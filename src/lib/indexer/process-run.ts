@@ -1,0 +1,189 @@
+/**
+ * Orchestrator for one `crawl_run`. Called from:
+ *  - The BullMQ worker (production).
+ *  - The integration test (directly, with deps injected).
+ *
+ * Sequence:
+ *   1. Mark the run `running`.
+ *   2. Resolve the CrawlSource, its Collection, the Collection's pinned
+ *      EmbeddingModel, and the EmbeddingModel's ProviderCredential.
+ *   3. Run Crawlee (HTTP fetch).
+ *   4. For each page: sha256 → chunk → embed → two-phase persist.
+ *   5. Mark the run `completed` (or `failed` on uncaught exceptions).
+ *
+ * Failures inside per-page handling are logged + counted but don't fail the
+ * whole run — partial coverage is more useful than zero coverage.
+ */
+import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
+import type { EmbeddingModelV3 } from "@ai-sdk/provider";
+import { db } from "@/lib/db/client";
+import {
+  collection,
+  collectionSource,
+  crawlRun,
+  crawlSource,
+  embeddingModel,
+} from "@/lib/db/schema";
+import { decryptString } from "@/lib/crypto/encryption";
+import { logger } from "@/lib/logger";
+import { runCrawl, type CrawlRunnerInput } from "@/lib/crawler/crawl-runner";
+import { splitText } from "@/lib/indexer/chunking";
+import { embedAll } from "@/lib/indexer/embedding";
+import { persistPage } from "@/lib/indexer/persistence";
+import {
+  embeddingModelForCredential,
+} from "@/lib/providers/ai-sdk-factory";
+import { loadProviderCredential } from "@/lib/providers/credentials";
+
+/**
+ * Optional dep injection for tests. In prod, all defaults are used.
+ */
+export type ProcessRunDeps = {
+  /** Override the embedder. Defaults to `ai-sdk-factory` resolving the credential. */
+  embeddingModelFactory?: (
+    credentialId: string,
+    modelName: string,
+  ) => Promise<EmbeddingModelV3>;
+  /** Override the crawler. Defaults to Crawlee CheerioCrawler. */
+  runCrawl?: (input: CrawlRunnerInput) => Promise<{ url: string; title: string | null; rawText: string }[]>;
+};
+
+export async function processCrawlRun(
+  runId: string,
+  deps: ProcessRunDeps = {},
+): Promise<void> {
+  const log = logger.child({ runId });
+
+  // ---- 1. Load context ----------------------------------------------------
+  // Split the joins into separate checks so the error message points at the
+  // actual broken link (rather than a generic "join returned nothing").
+  const [runRow] = await db
+    .select()
+    .from(crawlRun)
+    .where(eq(crawlRun.id, runId))
+    .limit(1);
+  if (!runRow) throw new Error(`crawl_run ${runId} not found`);
+
+  const [sourceRow] = await db
+    .select()
+    .from(crawlSource)
+    .where(eq(crawlSource.id, runRow.crawlSourceId))
+    .limit(1);
+  if (!sourceRow) {
+    throw new Error(`crawl_source ${runRow.crawlSourceId} not found (orphaned crawl_run ${runId})`);
+  }
+
+  // Phase 1 simplification: if a source belongs to multiple Collections,
+  // we pick the first one. Phase 2+ may carry the embedding_model_id on
+  // crawl_run itself.
+  const [linkRow] = await db
+    .select({ model: embeddingModel })
+    .from(collectionSource)
+    .innerJoin(collection, eq(collection.id, collectionSource.collectionId))
+    .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
+    .where(eq(collectionSource.crawlSourceId, sourceRow.id))
+    .limit(1);
+  if (!linkRow) {
+    throw new Error(
+      `crawl_source ${sourceRow.id} is not linked to any Collection — register it via POST /api/collections/{slug}/sources instead of inserting directly`,
+    );
+  }
+
+  const run = runRow;
+  const source = sourceRow;
+  const model = linkRow.model;
+
+  // ---- 2. Mark running ---------------------------------------------------
+  await db
+    .update(crawlRun)
+    .set({ status: "running", startedAt: new Date() })
+    .where(eq(crawlRun.id, run.id));
+
+  try {
+    // ---- 3. Resolve embedding model -------------------------------------
+    const embedder: EmbeddingModelV3 = deps.embeddingModelFactory
+      ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
+      : await defaultEmbedderFactory(model.providerCredentialId, model.modelName);
+
+    // ---- 4. Crawl ---------------------------------------------------------
+    const httpAuth = await resolveHttpAuth(source);
+    const crawler = deps.runCrawl ?? runCrawl;
+    const pages = await crawler({
+      seedUrl: source.url,
+      crawlType: source.crawlType,
+      depth: source.depth,
+      httpAuth,
+    });
+
+    log.info({ pageCount: pages.length }, "crawl finished, persisting");
+
+    // ---- 5. Per-page indexing -------------------------------------------
+    let persistedCount = 0;
+    for (const p of pages) {
+      try {
+        const contentHash = createHash("sha256").update(p.rawText).digest();
+        const chunks = await splitText(p.rawText);
+        const embeddings = await embedAll(chunks, embedder);
+        await persistPage({
+          page: {
+            url: p.url,
+            title: p.title,
+            rawText: p.rawText,
+            contentHash,
+            sourceCrawlSourceId: source.id,
+          },
+          chunks,
+          embeddings,
+          embeddingModelId: model.id,
+          dim: model.dim,
+        });
+        persistedCount += 1;
+      } catch (err) {
+        log.error({ err, url: p.url }, "page indexing failed; continuing");
+      }
+    }
+
+    // ---- 6. Finalize ----------------------------------------------------
+    await db
+      .update(crawlRun)
+      .set({
+        status: "completed",
+        finishedAt: new Date(),
+        pagesCount: persistedCount,
+        terminationReason: pages.length === persistedCount ? "ok" : "partial",
+      })
+      .where(eq(crawlRun.id, run.id));
+
+    log.info({ persistedCount, totalCrawled: pages.length }, "run completed");
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await db
+      .update(crawlRun)
+      .set({
+        status: "failed",
+        finishedAt: new Date(),
+        error: message.slice(0, 4000),
+      })
+      .where(eq(crawlRun.id, run.id));
+    throw err;
+  }
+}
+
+async function defaultEmbedderFactory(
+  credentialId: string,
+  modelName: string,
+): Promise<EmbeddingModelV3> {
+  const cred = await loadProviderCredential(credentialId);
+  if (!cred) throw new Error(`provider_credential ${credentialId} not found`);
+  return embeddingModelForCredential(cred, modelName);
+}
+
+async function resolveHttpAuth(
+  source: typeof crawlSource.$inferSelect,
+): Promise<{ user: string; password: string } | null> {
+  if (!source.httpAuthUser || !source.httpAuthPassEncrypted) return null;
+  const password = decryptString(source.httpAuthPassEncrypted);
+  return { user: source.httpAuthUser, password };
+}
+

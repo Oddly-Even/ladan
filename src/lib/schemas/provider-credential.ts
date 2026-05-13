@@ -1,0 +1,34 @@
+import { z } from "@/lib/openapi/zod";
+
+export const ProviderKindSchema = z
+  .enum(["openai", "anthropic", "openai-compatible"])
+  .openapi("ProviderKind", {
+    description: "Which API surface to use when decrypting the credential into an AI SDK client.",
+  });
+
+export const ProviderCredentialCreateSchema = z
+  .object({
+    kind: ProviderKindSchema,
+    label: z.string().min(1).max(120),
+    baseUrl: z.string().url().nullish(),
+    apiKey: z.string().min(1),
+  })
+  .refine((v) => v.kind !== "openai-compatible" || !!v.baseUrl, {
+    message: "openai-compatible credentials require a baseUrl",
+    path: ["baseUrl"],
+  })
+  .openapi("ProviderCredentialCreate");
+
+export const ProviderCredentialPublicSchema = z
+  .object({
+    id: z.uuid(),
+    kind: ProviderKindSchema,
+    label: z.string(),
+    baseUrl: z.string().nullable(),
+    apiKeyPreview: z.string(),
+    createdAt: z.iso.datetime(),
+  })
+  .openapi("ProviderCredentialPublic");
+
+export type ProviderCredentialCreate = z.infer<typeof ProviderCredentialCreateSchema>;
+export type ProviderCredentialPublicSerialized = z.infer<typeof ProviderCredentialPublicSchema>;

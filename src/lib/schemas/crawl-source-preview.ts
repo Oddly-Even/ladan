@@ -1,0 +1,64 @@
+import { z } from "@/lib/openapi/zod";
+import { CrawlTypeSchema, HttpAuthSchema } from "./crawl-source";
+
+export const CrawlSourcePreviewInputSchema = z
+  .object({
+    url: z.string().url(),
+    crawlType: CrawlTypeSchema,
+    depth: z.number().int().min(0).max(10),
+    httpAuth: HttpAuthSchema.nullish(),
+    maxSampleFetches: z.number().int().min(1).max(200).optional(),
+  })
+  .openapi("CrawlSourcePreviewInput");
+
+export const SeedProbeSchema = z
+  .object({
+    reachable: z.boolean(),
+    httpStatus: z.number().int().nullable(),
+    contentType: z.string().nullable(),
+    responseTimeMs: z.number().int().nullable(),
+    error: z.string().nullable(),
+  })
+  .openapi("SeedProbe");
+
+export const SitemapProbeSchema = z
+  .object({
+    found: z.boolean(),
+    locations: z.array(z.string().url()),
+    urlCount: z.number().int(),
+    sampleUrls: z.array(z.string().url()),
+  })
+  .openapi("SitemapProbe");
+
+export const SampleCrawlResultSchema = z
+  .object({
+    pagesFetched: z.number().int(),
+    urlsDiscovered: z.number().int(),
+    sampleUrls: z.array(z.string().url()),
+    hitCap: z.boolean(),
+  })
+  .openapi("SampleCrawlResult");
+
+export const RobotsTxtResultSchema = z
+  .object({
+    found: z.boolean(),
+    fetched: z.boolean(),
+    allowsSeed: z.boolean(),
+    crawlDelaySeconds: z.number().nullable(),
+    declaredSitemaps: z.array(z.string()),
+  })
+  .openapi("RobotsTxtResult");
+
+export const CrawlSourcePreviewSchema = z
+  .object({
+    method: z.literal("hybrid"),
+    seed: SeedProbeSchema,
+    robotsTxt: RobotsTxtResultSchema,
+    sitemap: SitemapProbeSchema,
+    sampleCrawl: SampleCrawlResultSchema,
+    warnings: z.array(z.string()),
+  })
+  .openapi("CrawlSourcePreview");
+
+export type CrawlSourcePreviewInput = z.infer<typeof CrawlSourcePreviewInputSchema>;
+export type CrawlSourcePreviewSerialized = z.infer<typeof CrawlSourcePreviewSchema>;

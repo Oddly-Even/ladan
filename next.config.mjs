@@ -1,0 +1,42 @@
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  reactStrictMode: true,
+
+  // Crawlee + got-scraping + header-generator load JSON data files via
+  // `fs.readFileSync` at runtime (browser-fingerprint headers, robots.txt
+  // parser, sitemap parser, etc.). Bundling them rewrites the file paths
+  // and the runtime reads break. Marking them external keeps them in
+  // node_modules so the original on-disk layout is intact.
+  //
+  // Also covers `@node-rs/argon2` (native bindings — must not be bundled),
+  // bullmq + ioredis (use Node net APIs that don't survive bundling on
+  // server runtimes), and pino-pretty (CJS-only worker).
+  serverExternalPackages: [
+    "crawlee",
+    "@crawlee/cheerio",
+    "@crawlee/http",
+    "@crawlee/basic",
+    "@crawlee/core",
+    "@crawlee/utils",
+    "@crawlee/browser-pool",
+    "@crawlee/puppeteer",
+    "@crawlee/playwright",
+    "header-generator",
+    "got-scraping",
+    "browser-pool",
+    "fingerprint-generator",
+    "fingerprint-injector",
+    "@node-rs/argon2",
+    "bullmq",
+    "ioredis",
+    "pino",
+    "pino-pretty",
+  ],
+
+  experimental: {
+    // Allow long-running streaming responses for the MCP route.
+    // Defaults are usually fine; pinned here for clarity.
+  },
+};
+
+export default nextConfig;

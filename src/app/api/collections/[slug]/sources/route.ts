@@ -1,0 +1,49 @@
+import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth/admin-guard";
+import { CrawlSourceCreateSchema } from "@/lib/schemas/crawl-source";
+import {
+  createCrawlSourceForCollection,
+  listCrawlSourcesForCollection,
+} from "@/lib/sources/crawl-sources";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ slug: string }> },
+) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
+
+  const { slug } = await params;
+  const parsed = CrawlSourceCreateSchema.safeParse(await request.json());
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "validation", issues: parsed.error.issues },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const row = await createCrawlSourceForCollection(slug, parsed.data);
+    return NextResponse.json(row, { status: 201 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("not found")) {
+      return NextResponse.json({ error: message }, { status: 404 });
+    }
+    throw err;
+  }
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ slug: string }> },
+) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
+
+  const { slug } = await params;
+  const items = await listCrawlSourcesForCollection(slug);
+  return NextResponse.json({ items });
+}

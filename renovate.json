@@ -1,0 +1,34 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "schedule": ["before 6am on monday"],
+  "labels": ["dependencies"],
+  "packageRules": [
+    {
+      "groupName": "Next.js + React",
+      "matchPackagePatterns": ["^next$", "^react", "eslint-config-next"]
+    },
+    {
+      "groupName": "Drizzle",
+      "matchPackagePatterns": ["^drizzle-"]
+    },
+    {
+      "groupName": "Vercel AI SDK",
+      "matchPackagePatterns": ["^@ai-sdk/", "^ai$"]
+    },
+    {
+      "groupName": "Test toolchain",
+      "matchPackagePatterns": ["^vitest", "^@testcontainers/", "^testcontainers$", "^fast-check$"]
+    },
+    {
+      "groupName": "TypeScript & types",
+      "matchPackagePatterns": ["^typescript$", "^@types/"]
+    },
+    {
+      "groupName": "Tailwind + shadcn",
+      "matchPackagePatterns": ["tailwindcss", "^@tailwindcss/", "^class-variance-authority$", "^tailwind-merge$", "^clsx$", "^lucide-react$"]
+    }
+  ],
+  "minimumReleaseAge": "3 days",
+  "rangeStrategy": "bump"
+}

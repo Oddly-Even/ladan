@@ -1,0 +1,50 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Builds
+.next
+out
+dist
+build
+
+# Bun
+.bun
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE
+.vscode/*
+!.vscode/settings.json.example
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test coverage
+coverage
+.nyc_output
+
+# Drizzle generated meta (keep migrations, ignore introspect dumps)
+drizzle/meta/_journal.json.bak
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Local volumes / data
+.data
+.cache

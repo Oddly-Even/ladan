@@ -1,0 +1,30 @@
+name: eneo-knowledge
+
+# Reuse the postgres + redis services declared at the repo root so we don't
+# duplicate their config. Requires Compose v2.20+.
+include:
+  - ../docker-compose.yml
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eneo-knowledge-dev
+    volumes:
+      - ..:/workspace:cached
+    ports:
+      # Next.js dev server
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # Topology-coupled to the compose network — these live with the compose
+      # file, not the env. Secrets (APP_ENCRYPTION_KEY, ADMIN_SECRET) come
+      # from .env.local (gitignored), which Bun and Next.js auto-load.
+      DATABASE_URL: postgres://eneo:eneo@postgres:5432/eneo_knowledge
+      REDIS_URL: redis://redis:6379
+    command: sleep infinity

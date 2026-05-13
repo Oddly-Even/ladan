@@ -1,0 +1,53 @@
+/**
+ * Service layer for embedding_model rows.
+ *
+ * Registering a model lazily creates the matching `chunk_embedding_{dim}`
+ * table — that's how a new dim ever appears in the schema. Multiple models
+ * sharing a dim reuse the same table (rows are filtered by
+ * `embedding_model_id` at query time).
+ */
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { embeddingModel, providerCredential } from "@/lib/db/schema";
+import { ensureChunkEmbeddingTable } from "@/lib/db/chunk-embedding-tables";
+import type { EmbeddingModelRow } from "./types";
+
+export type CreateEmbeddingModelInput = {
+  name: string;
+  providerCredentialId: string;
+  modelName: string;
+  dim: number;
+};
+
+export async function createEmbeddingModel(
+  input: CreateEmbeddingModelInput,
+): Promise<EmbeddingModelRow> {
+  // FK check up-front for a clear error message before DDL runs.
+  const [cred] = await db
+    .select({ id: providerCredential.id })
+    .from(providerCredential)
+    .where(eq(providerCredential.id, input.providerCredentialId))
+    .limit(1);
+  if (!cred) {
+    throw new Error(`provider_credential ${input.providerCredentialId} not found`);
+  }
+
+  await ensureChunkEmbeddingTable(input.dim);
+
+  const [row] = await db.insert(embeddingModel).values(input).returning();
+  if (!row) throw new Error("insert returned no row");
+  return row;
+}
+
+export async function listEmbeddingModels(): Promise<EmbeddingModelRow[]> {
+  return db.select().from(embeddingModel);
+}
+
+export async function loadEmbeddingModel(id: string): Promise<EmbeddingModelRow | null> {
+  const [row] = await db
+    .select()
+    .from(embeddingModel)
+    .where(eq(embeddingModel.id, id))
+    .limit(1);
+  return row ?? null;
+}

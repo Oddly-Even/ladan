@@ -1,0 +1,128 @@
+/**
+ * Two-phase persistence: the slow/external work (HTTP fetch, hashing,
+ * chunking, embedding) happens *outside* the transaction. Once we have a
+ * page's content hash + new chunk vectors, this module opens a short
+ * transaction to upsert the row, replace its chunks, and insert into
+ * `chunk_embedding_{dim}` — all in <100ms typically.
+ *
+ * `chunk_embedding_{dim}` rows cascade-delete via the FK to `chunk(id)`
+ * (see `chunk-embedding-tables.ts`), so we just delete chunks; embeddings
+ * follow.
+ */
+import { eq, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { chunk, page } from "@/lib/db/schema";
+import { tableNameForDim } from "@/lib/db/chunk-embedding-tables";
+
+export type PersistInput = {
+  page: {
+    url: string;
+    title: string | null;
+    rawText: string;
+    contentHash: Buffer;
+    sourceCrawlSourceId: string;
+  };
+  chunks: string[];
+  embeddings: number[][];
+  embeddingModelId: string;
+  dim: number;
+};
+
+export type PersistResult = {
+  pageId: string;
+  contentChanged: boolean;
+  chunksWritten: number;
+};
+
+export async function persistPage(input: PersistInput): Promise<PersistResult> {
+  if (input.chunks.length !== input.embeddings.length) {
+    throw new Error(
+      `chunks/embeddings length mismatch: ${input.chunks.length} vs ${input.embeddings.length}`,
+    );
+  }
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: page.id, contentHash: page.contentHash })
+      .from(page)
+      .where(eq(page.url, input.page.url))
+      .limit(1);
+
+    let pageId: string;
+    let contentChanged: boolean;
+
+    if (!existing) {
+      const [inserted] = await tx
+        .insert(page)
+        .values({
+          url: input.page.url,
+          title: input.page.title,
+          rawText: input.page.rawText,
+          contentHash: input.page.contentHash,
+          fetchedAt: new Date(),
+          sourceCrawlSourceId: input.page.sourceCrawlSourceId,
+        })
+        .returning({ id: page.id });
+      if (!inserted) throw new Error("insert returned no row");
+      pageId = inserted.id;
+      contentChanged = true;
+    } else if (!existing.contentHash.equals(input.page.contentHash)) {
+      await tx
+        .update(page)
+        .set({
+          title: input.page.title,
+          rawText: input.page.rawText,
+          contentHash: input.page.contentHash,
+          fetchedAt: new Date(),
+          sourceCrawlSourceId: input.page.sourceCrawlSourceId,
+        })
+        .where(eq(page.id, existing.id));
+      pageId = existing.id;
+      contentChanged = true;
+    } else {
+      pageId = existing.id;
+      contentChanged = false;
+    }
+
+    if (!contentChanged) {
+      return { pageId, contentChanged: false, chunksWritten: 0 };
+    }
+
+    // Replace chunks — cascade-deletes embeddings.
+    await tx.delete(chunk).where(eq(chunk.pageId, pageId));
+
+    if (input.chunks.length === 0) {
+      return { pageId, contentChanged, chunksWritten: 0 };
+    }
+
+    const chunkRows = await tx
+      .insert(chunk)
+      .values(
+        input.chunks.map((text, idx) => ({
+          pageId,
+          chunkNo: idx,
+          text,
+        })),
+      )
+      .returning({ id: chunk.id, chunkNo: chunk.chunkNo });
+
+    // Sort chunkRows by chunkNo so embeddings line up.
+    chunkRows.sort((a, b) => a.chunkNo - b.chunkNo);
+
+    const tableName = tableNameForDim(input.dim);
+    const rows = chunkRows.map((c, i) => {
+      const emb = input.embeddings[i];
+      if (!emb) throw new Error(`missing embedding for chunk ${i}`);
+      // pgvector accepts the literal `[a,b,c]` array form via a text cast.
+      const embLiteral = "[" + emb.join(",") + "]";
+      return sql`(${c.id}::uuid, ${input.embeddingModelId}::uuid, ${embLiteral}::vector)`;
+    });
+
+    await tx.execute(sql`
+      INSERT INTO ${sql.raw(`"${tableName}"`)} (chunk_id, embedding_model_id, embedding)
+      VALUES ${sql.join(rows, sql`, `)}
+    `);
+
+    return { pageId, contentChanged, chunksWritten: chunkRows.length };
+  });
+}

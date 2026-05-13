@@ -1,0 +1,22 @@
+/**
+ * Re-exported row types so callers don't have to import drizzle's
+ * `InferSelectModel` everywhere.
+ */
+import type { InferSelectModel } from "drizzle-orm";
+import {
+  collection,
+  crawlRun,
+  crawlSource,
+  embeddingModel,
+  page,
+  providerCredential,
+} from "@/lib/db/schema";
+
+export type ProviderCredentialRow = InferSelectModel<typeof providerCredential>;
+export type EmbeddingModelRow = InferSelectModel<typeof embeddingModel>;
+export type CollectionRow = InferSelectModel<typeof collection>;
+export type CrawlSourceRow = InferSelectModel<typeof crawlSource>;
+export type CrawlRunRow = InferSelectModel<typeof crawlRun>;
+export type PageRow = InferSelectModel<typeof page>;
+
+export type ProviderKind = ProviderCredentialRow["kind"];

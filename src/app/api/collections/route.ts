@@ -1,0 +1,45 @@
+import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth/admin-guard";
+import { CollectionCreateSchema } from "@/lib/schemas/collection";
+import {
+  createCollection,
+  listCollections,
+} from "@/lib/providers/collections";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
+
+  const parsed = CollectionCreateSchema.safeParse(await request.json());
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "validation", issues: parsed.error.issues },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const created = await createCollection(parsed.data);
+    return NextResponse.json(created, { status: 201 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // Postgres unique violation surfaces as code 23505 in postgres.js.
+    if (typeof err === "object" && err && "code" in err && (err as { code: string }).code === "23505") {
+      return NextResponse.json({ error: "slug already taken" }, { status: 409 });
+    }
+    if (message.includes("not found")) {
+      return NextResponse.json({ error: message }, { status: 404 });
+    }
+    throw err;
+  }
+}
+
+export async function GET(request: Request) {
+  const denied = requireAdmin(request);
+  if (denied) return denied;
+
+  const items = await listCollections();
+  return NextResponse.json({ items });
+}

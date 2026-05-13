@@ -1,0 +1,184 @@
+#!/usr/bin/env bun
+/**
+ * Operator CLI — same service functions as the REST routes, no HTTP. Run
+ * via `bun run cli <subcommand>` or, inside the dev container,
+ * `docker exec eneo-knowledge-dev bun run cli ...`.
+ *
+ * The CLI is the canonical way to seed a fresh deployment because the
+ * Collection bearer token is **only ever shown at creation time** —
+ * shells preserve scrollback, which makes CLI nicer than copy-pasting
+ * from curl output.
+ */
+import { Command } from "commander";
+import { createProviderCredential, listProviderCredentials } from "@/lib/providers/credentials";
+import { createEmbeddingModel, listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { createCollection, listCollections } from "@/lib/providers/collections";
+import {
+  createCrawlSourceForCollection,
+  listCrawlSourcesForCollection,
+} from "@/lib/sources/crawl-sources";
+import { enqueueRun, listRunsForSource } from "@/lib/sources/crawl-runs";
+import { previewCrawlSource } from "@/lib/crawler/preview";
+import { ProviderCredentialCreateSchema } from "@/lib/schemas/provider-credential";
+import { EmbeddingModelCreateSchema } from "@/lib/schemas/embedding-model";
+import { CollectionCreateSchema } from "@/lib/schemas/collection";
+import { CrawlSourceCreateSchema } from "@/lib/schemas/crawl-source";
+import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
+
+const program = new Command();
+program.name("eneo-knowledge").description("Operator CLI").version("0.0.0");
+
+const cred = program.command("credential").description("Provider credentials");
+
+cred
+  .command("create")
+  .requiredOption("--kind <kind>", "openai | anthropic | openai-compatible")
+  .requiredOption("--label <label>", "Human-readable name")
+  .option("--base-url <url>", "Required for openai-compatible (vLLM, Ollama, ...)")
+  .requiredOption("--api-key <key>", "Cleartext API key (encrypted at rest immediately)")
+  .action(async (opts) => {
+    const input = ProviderCredentialCreateSchema.parse({
+      kind: opts.kind,
+      label: opts.label,
+      baseUrl: opts.baseUrl ?? null,
+      apiKey: opts.apiKey,
+    });
+    const row = await createProviderCredential(input);
+    console.log(JSON.stringify(row, null, 2));
+  });
+
+cred.command("list").action(async () => {
+  const items = await listProviderCredentials();
+  console.log(JSON.stringify(items, null, 2));
+});
+
+const model = program.command("embedding-model").description("Embedding models");
+
+model
+  .command("create")
+  .requiredOption("--name <name>")
+  .requiredOption("--provider-credential-id <id>")
+  .requiredOption("--model-name <name>", "Wire-level model id, e.g. text-embedding-3-small")
+  .requiredOption("--dim <n>", "Vector dimension", (v) => Number.parseInt(v, 10))
+  .action(async (opts) => {
+    const input = EmbeddingModelCreateSchema.parse({
+      name: opts.name,
+      providerCredentialId: opts.providerCredentialId,
+      modelName: opts.modelName,
+      dim: opts.dim,
+    });
+    const row = await createEmbeddingModel(input);
+    console.log(JSON.stringify(row, null, 2));
+  });
+
+model.command("list").action(async () => {
+  const items = await listEmbeddingModels();
+  console.log(JSON.stringify(items, null, 2));
+});
+
+const coll = program.command("collection").description("Collections");
+
+coll
+  .command("create")
+  .requiredOption("--slug <slug>")
+  .requiredOption("--name <name>")
+  .requiredOption("--embedding-model-id <id>")
+  .action(async (opts) => {
+    const input = CollectionCreateSchema.parse({
+      slug: opts.slug,
+      name: opts.name,
+      embeddingModelId: opts.embeddingModelId,
+    });
+    const created = await createCollection(input);
+    console.log(JSON.stringify(created, null, 2));
+    console.error("\n⚠️  mcpBearerToken is shown ONLY ONCE — copy it now.\n");
+  });
+
+coll.command("list").action(async () => {
+  const items = await listCollections();
+  console.log(JSON.stringify(items, null, 2));
+});
+
+const source = program.command("source").description("Crawl sources");
+
+source
+  .command("create")
+  .requiredOption("--collection <slug>", "Collection slug to attach the source to")
+  .requiredOption("--url <url>")
+  .requiredOption("--crawl-type <type>", "crawl | sitemap")
+  .requiredOption("--depth <n>", "Link depth (0 = seed-only)", (v) => Number.parseInt(v, 10))
+  .option(
+    "--update-interval-minutes <n>",
+    "Auto-recrawl every N minutes (min 5, max 525600). Omit for manual-only.",
+    (v) => Number.parseInt(v, 10),
+  )
+  .option("--http-auth-user <user>")
+  .option("--http-auth-password <pass>")
+  .action(async (opts) => {
+    const httpAuth = opts.httpAuthUser
+      ? { user: opts.httpAuthUser, password: opts.httpAuthPassword }
+      : null;
+    const input = CrawlSourceCreateSchema.parse({
+      url: opts.url,
+      crawlType: opts.crawlType,
+      depth: opts.depth,
+      updateIntervalMinutes: opts.updateIntervalMinutes ?? null,
+      httpAuth,
+    });
+    const row = await createCrawlSourceForCollection(opts.collection, input);
+    console.log(JSON.stringify(row, null, 2));
+  });
+
+source
+  .command("list")
+  .requiredOption("--collection <slug>")
+  .action(async (opts) => {
+    const items = await listCrawlSourcesForCollection(opts.collection);
+    console.log(JSON.stringify(items, null, 2));
+  });
+
+source
+  .command("preview")
+  .description("Dry-run a candidate CrawlSource — no DB writes")
+  .requiredOption("--url <url>")
+  .requiredOption("--crawl-type <type>", "crawl | sitemap")
+  .requiredOption("--depth <n>", "Link depth", (v) => Number.parseInt(v, 10))
+  .option("--max-sample-fetches <n>", "Cap on sample-crawl fetches (1..200)", (v) =>
+    Number.parseInt(v, 10),
+  )
+  .option("--http-auth-user <user>")
+  .option("--http-auth-password <pass>")
+  .action(async (opts) => {
+    const httpAuth = opts.httpAuthUser
+      ? { user: opts.httpAuthUser, password: opts.httpAuthPassword }
+      : null;
+    const input = CrawlSourcePreviewInputSchema.parse({
+      url: opts.url,
+      crawlType: opts.crawlType,
+      depth: opts.depth,
+      maxSampleFetches: opts.maxSampleFetches,
+      httpAuth,
+    });
+    const result = await previewCrawlSource(input);
+    console.log(JSON.stringify(result, null, 2));
+  });
+
+const run = program.command("run").description("Crawl runs");
+
+run
+  .command("trigger")
+  .requiredOption("--source-id <id>", "CrawlSource UUID")
+  .action(async (opts) => {
+    const row = await enqueueRun(opts.sourceId);
+    console.log(JSON.stringify(row, null, 2));
+  });
+
+run
+  .command("list")
+  .requiredOption("--source-id <id>")
+  .action(async (opts) => {
+    const items = await listRunsForSource(opts.sourceId);
+    console.log(JSON.stringify(items, null, 2));
+  });
+
+await program.parseAsync(process.argv);
