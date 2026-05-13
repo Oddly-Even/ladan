@@ -1,16 +1,29 @@
 /**
- * `search_knowledge` — Phase 1's only tool. Pinned name, pinned input shape,
- * pinned response envelope. Schema is golden-tested at
- * `tests/integration/golden/search_knowledge.json` so any drift breaks CI.
+ * `search_knowledge` tool kind. Each MCP server may attach 0+ instances of
+ * this tool; each instance has a wire-format `toolName` (what the MCP
+ * client sees) and a config `{ collectionId: <uuid> }` that pins the
+ * Collection it searches over. So one MCP server can expose:
+ *   - `search_knowledge`         → Collection A
+ *   - `search_knowledge_business` → Collection B
+ * …with eneo listing them as two distinct tools the LLM can pick from.
+ *
+ * The input/output schema is pinned and CI-tested against
+ * `tests/integration/golden/search_knowledge.json` so adding new tool
+ * NAMES doesn't drift the SHAPE.
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { searchKnowledge, type SearchDeps } from "@/lib/mcp/search-service";
-import type { ToolContext, ToolDefinition } from "@/lib/mcp/types";
+import type { ToolDefinition } from "@/lib/mcp/types";
 
-export const SEARCH_KNOWLEDGE_NAME = "search_knowledge";
+export const SEARCH_KNOWLEDGE_KIND = "search_knowledge";
 
-const SEARCH_KNOWLEDGE_DESCRIPTION =
+export const SearchKnowledgeConfigSchema = z.object({
+  collectionId: z.uuid(),
+});
+export type SearchKnowledgeConfig = z.infer<typeof SearchKnowledgeConfigSchema>;
+
+const DEFAULT_DESCRIPTION =
   "Semantic search over the knowledge collection. Returns the top_k passages most relevant to the query as JSON in a single text content item.";
 
 const inputSchema = {
@@ -28,42 +41,40 @@ const inputSchema = {
     .describe("Number of results to return (1–25, default 5)"),
 };
 
-/**
- * eneo's MCPProxy session enforces a 4 KB cap on tool-call responses
- * (`backend/src/intric/mcp_servers/infrastructure/proxy/mcp_proxy_session.py:193`).
- * We cap at ~3.5 KB to leave margin for the MCP framing overhead.
- */
 const RESPONSE_CAP_BYTES = 3_584;
 
-export function buildSearchKnowledgeTool(searchDeps: SearchDeps = {}): ToolDefinition {
+export type BuildSearchKnowledgeArgs = {
+  toolName: string;
+  config: SearchKnowledgeConfig;
+  description?: string;
+  searchDeps?: SearchDeps;
+};
+
+export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDefinition {
+  const description = args.description ?? DEFAULT_DESCRIPTION;
   return {
-    name: SEARCH_KNOWLEDGE_NAME,
-    description: SEARCH_KNOWLEDGE_DESCRIPTION,
+    name: args.toolName,
+    description,
     inputSchema,
-    register(server: McpServer, ctx: ToolContext) {
+    register(server: McpServer) {
       server.registerTool(
-        SEARCH_KNOWLEDGE_NAME,
-        {
-          description: SEARCH_KNOWLEDGE_DESCRIPTION,
-          inputSchema,
-        },
+        args.toolName,
+        { description, inputSchema },
         async ({ query, top_k }) => {
-          const results = await searchKnowledge(ctx.collectionId, query, top_k, searchDeps);
+          const results = await searchKnowledge(
+            args.config.collectionId,
+            query,
+            top_k,
+            args.searchDeps,
+          );
           const text = capJson(JSON.stringify({ results }), RESPONSE_CAP_BYTES, results);
-          return {
-            content: [{ type: "text", text }],
-          };
+          return { content: [{ type: "text", text }] };
         },
       );
     },
   };
 }
 
-/**
- * Pop results off the tail until the serialized JSON fits under the cap.
- * Better than truncating mid-string — keeps the JSON parseable on eneo's
- * side and just returns fewer results.
- */
 function capJson(
   initial: string,
   cap: number,

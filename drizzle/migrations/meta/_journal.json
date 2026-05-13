@@ -15,6 +15,27 @@
       "when": 1778682853268,
       "tag": "0001_dapper_steel_serpent",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1778700850669,
+      "tag": "0002_peaceful_skaar",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1778704018704,
+      "tag": "0003_curved_leper_queen",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1778704269925,
+      "tag": "0004_sweet_infant_terrible",
+      "breakpoints": true
     }
   ]
 }

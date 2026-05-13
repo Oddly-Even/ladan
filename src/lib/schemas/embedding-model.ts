@@ -6,6 +6,23 @@ export const EmbeddingModelCreateSchema = z
     providerCredentialId: z.uuid(),
     modelName: z.string().min(1).max(120),
     dim: z.number().int().min(1).max(4096),
+    /**
+     * Tokens per chunk (cl100k_base / tiktoken). Default 512 — a safe
+     * middle ground that fits comfortably under every modern embedding
+     * model's context window (3-small: 8191, nomic: 8192, BGE-large: 512).
+     * Operators can bump for richer retrieval; the upper guard prevents
+     * accidentally exceeding the smaller models' limits.
+     */
+    chunkSize: z.number().int().min(64).max(8000).default(512).optional(),
+    chunkOverlap: z.number().int().min(0).max(2000).default(64).optional(),
+    /**
+     * Prefixes for models that require them (e5: `passage: ` / `query: `,
+     * nomic-embed-text: `search_document: ` / `search_query: `, Snowflake
+     * Arctic queries need a long instruction, OpenAI + most BGE need
+     * nothing). Stored as raw strings.
+     */
+    passagePrefix: z.string().max(200).default("").optional(),
+    queryPrefix: z.string().max(200).default("").optional(),
   })
   .openapi("EmbeddingModelCreate");
 
@@ -16,6 +33,10 @@ export const EmbeddingModelPublicSchema = z
     providerCredentialId: z.uuid(),
     modelName: z.string(),
     dim: z.number().int(),
+    chunkSize: z.number().int(),
+    chunkOverlap: z.number().int(),
+    passagePrefix: z.string(),
+    queryPrefix: z.string(),
     createdAt: z.iso.datetime(),
   })
   .openapi("EmbeddingModelPublic");

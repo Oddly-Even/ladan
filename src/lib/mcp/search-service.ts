@@ -47,6 +47,7 @@ export async function searchKnowledge(
       modelName: embeddingModel.modelName,
       providerCredentialId: embeddingModel.providerCredentialId,
       dim: embeddingModel.dim,
+      queryPrefix: embeddingModel.queryPrefix,
     })
     .from(collection)
     .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
@@ -55,9 +56,14 @@ export async function searchKnowledge(
 
   if (!meta) throw new Error(`collection ${collectionId} not found`);
 
+  // Apply the model's query prefix (e5/nomic/Arctic etc. need this — see
+  // the embedding_model.queryPrefix column doc for the full rationale).
+  // Tests inject their own embedder via `deps.embedQuery` and bypass this
+  // — fine because their deterministic embedder doesn't care about prefixes.
+  const prefixedQuery = meta.queryPrefix ? `${meta.queryPrefix}${query}` : query;
   const queryVec = deps.embedQuery
-    ? await deps.embedQuery(collectionId, query)
-    : await defaultEmbedQuery(meta.providerCredentialId, meta.modelName, query);
+    ? await deps.embedQuery(collectionId, prefixedQuery)
+    : await defaultEmbedQuery(meta.providerCredentialId, meta.modelName, prefixedQuery);
 
   if (queryVec.length !== meta.dim) {
     throw new Error(

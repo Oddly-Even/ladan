@@ -15,11 +15,7 @@ import {
   EmbeddingModelCreateSchema,
   EmbeddingModelPublicSchema,
 } from "@/lib/schemas/embedding-model";
-import {
-  CollectionCreateSchema,
-  CollectionCreatedSchema,
-  CollectionPublicSchema,
-} from "@/lib/schemas/collection";
+import { CollectionCreateSchema, CollectionPublicSchema } from "@/lib/schemas/collection";
 import {
   CrawlSourceCreateSchema,
   CrawlSourcePublicSchema,
@@ -172,7 +168,8 @@ registry.registerPath({
 registry.registerPath({
   method: "post",
   path: "/api/collections",
-  summary: "Create a Collection. Returns the MCP bearer exactly once.",
+  summary:
+    "Create a Collection. MCP exposure is configured separately under /api/mcp-servers.",
   security: adminAuth,
   request: {
     body: {
@@ -182,9 +179,8 @@ registry.registerPath({
   },
   responses: {
     201: {
-      description:
-        "Collection created. `mcpBearerToken` is the **only** time you'll see the cleartext — record it now.",
-      content: { "application/json": { schema: CollectionCreatedSchema } },
+      description: "Collection created",
+      content: { "application/json": { schema: CollectionPublicSchema } },
     },
     400: { description: "Validation error" },
     401: { description: "Missing or invalid admin bearer" },
@@ -195,7 +191,7 @@ registry.registerPath({
 registry.registerPath({
   method: "get",
   path: "/api/collections",
-  summary: "List Collections (preview only — never returns the cleartext bearer)",
+  summary: "List Collections",
   security: adminAuth,
   responses: {
     200: {

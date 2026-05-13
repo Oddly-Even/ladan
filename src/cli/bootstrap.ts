@@ -14,6 +14,13 @@ import { createProviderCredential, listProviderCredentials } from "@/lib/provide
 import { createEmbeddingModel, listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { createCollection, listCollections } from "@/lib/providers/collections";
 import {
+  addToolToMcpServer,
+  createMcpServer,
+  listMcpServers,
+  listToolsForMcpServer,
+} from "@/lib/mcp/mcp-servers";
+import { SEARCH_KNOWLEDGE_KIND } from "@/lib/mcp/tools/search-knowledge";
+import {
   createCrawlSourceForCollection,
   listCrawlSourcesForCollection,
 } from "@/lib/sources/crawl-sources";
@@ -91,7 +98,9 @@ coll
     });
     const created = await createCollection(input);
     console.log(JSON.stringify(created, null, 2));
-    console.error("\n⚠️  mcpBearerToken is shown ONLY ONCE — copy it now.\n");
+    console.error(
+      "\nℹ️  Collection has no MCP bearer of its own. Create an MCP server (`bootstrap mcp-server create`) and attach a search_knowledge tool (`bootstrap mcp-server add-tool`) pointing at this Collection.\n",
+    );
   });
 
 coll.command("list").action(async () => {
@@ -178,6 +187,52 @@ run
   .requiredOption("--source-id <id>")
   .action(async (opts) => {
     const items = await listRunsForSource(opts.sourceId);
+    console.log(JSON.stringify(items, null, 2));
+  });
+
+const mcp = program.command("mcp-server").description("MCP servers (exposes tools)");
+
+mcp
+  .command("create")
+  .requiredOption("--slug <slug>")
+  .requiredOption("--name <name>")
+  .action(async (opts) => {
+    const created = await createMcpServer({ slug: opts.slug, name: opts.name });
+    console.log(JSON.stringify(created, null, 2));
+    console.error(
+      "\n⚠️  mcpBearerToken is shown ONLY ONCE — copy it now and store with the same hygiene you'd give a long-lived API key.\n",
+    );
+  });
+
+mcp.command("list").action(async () => {
+  const items = await listMcpServers();
+  console.log(JSON.stringify(items, null, 2));
+});
+
+mcp
+  .command("add-tool")
+  .requiredOption("--mcp-server-id <id>")
+  .requiredOption("--tool-kind <kind>", "Phase 1: search_knowledge")
+  .requiredOption("--tool-name <name>", "Wire-format name shown to MCP clients in tools/list")
+  .requiredOption("--collection-id <id>", "Collection the search_knowledge tool will read")
+  .action(async (opts) => {
+    if (opts.toolKind !== SEARCH_KNOWLEDGE_KIND) {
+      throw new Error(`unknown tool kind ${opts.toolKind} (Phase 1 supports: ${SEARCH_KNOWLEDGE_KIND})`);
+    }
+    const row = await addToolToMcpServer({
+      mcpServerId: opts.mcpServerId,
+      toolKind: opts.toolKind,
+      toolName: opts.toolName,
+      config: { collectionId: opts.collectionId },
+    });
+    console.log(JSON.stringify(row, null, 2));
+  });
+
+mcp
+  .command("list-tools")
+  .requiredOption("--mcp-server-id <id>")
+  .action(async (opts) => {
+    const items = await listToolsForMcpServer(opts.mcpServerId);
     console.log(JSON.stringify(items, null, 2));
   });
 

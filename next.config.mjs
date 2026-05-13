@@ -31,6 +31,9 @@ const nextConfig = {
     "ioredis",
     "pino",
     "pino-pretty",
+    "jsdom",
+    "@mozilla/readability",
+    "turndown",
   ],
 
   experimental: {

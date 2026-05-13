@@ -1,19 +1,58 @@
 /**
- * Tool registry — Phase 1 returns a single hard-coded tool for every
- * Collection. Phase 2+ will resolve per-Collection tool lists from a
- * `collection_tool` table here, leaving the rest of the codebase unchanged.
+ * Tool registry — maps a `mcp_server_tool` row (kind + name + config) to a
+ * concrete `ToolDefinition` ready to register on an McpServer instance.
  *
- * The `searchDeps` arg is for tests (injects a deterministic query embedder).
+ * Phase 1 ships one kind: `search_knowledge`. Adding a new tool kind
+ * (e.g. `document_map_reduce`) means:
+ *   1. Add an entry to `TOOL_KIND_BUILDERS` below.
+ *   2. Define the kind's config schema + handler in `src/lib/mcp/tools/...`.
+ *
+ * Nothing else changes — the route handler, the auth path, the OpenAPI
+ * surface stay the same.
  */
-import { buildSearchKnowledgeTool } from "./tools/search-knowledge";
 import type { SearchDeps } from "./search-service";
+import {
+  SEARCH_KNOWLEDGE_KIND,
+  SearchKnowledgeConfigSchema,
+  buildSearchKnowledgeTool,
+} from "./tools/search-knowledge";
+import { listToolsForMcpServer } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 
-export function toolsForCollection(
-  _collectionId: string,
+type ToolKindBuilder = (
+  toolName: string,
+  config: unknown,
+  searchDeps?: SearchDeps,
+) => ToolDefinition;
+
+const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
+  [SEARCH_KNOWLEDGE_KIND]: (toolName, config, searchDeps) =>
+    buildSearchKnowledgeTool({
+      toolName,
+      config: SearchKnowledgeConfigSchema.parse(config),
+      searchDeps,
+    }),
+};
+
+export function isKnownToolKind(kind: string): boolean {
+  return kind in TOOL_KIND_BUILDERS;
+}
+
+export async function toolsForMcpServer(
+  mcpServerId: string,
   searchDeps: SearchDeps = {},
-): ToolDefinition[] {
-  // Hard-coded for Phase 1. Future signature stays the same; only the body
-  // changes when `collection_tool` lands.
-  return [buildSearchKnowledgeTool(searchDeps)];
+): Promise<ToolDefinition[]> {
+  const rows = await listToolsForMcpServer(mcpServerId);
+  const tools: ToolDefinition[] = [];
+  for (const row of rows) {
+    const build = TOOL_KIND_BUILDERS[row.toolKind];
+    if (!build) {
+      // Unknown kind in the DB — log + skip rather than fail the whole
+      // server. Lets us deploy schema-supported kinds before code support.
+      console.warn(`Unknown MCP tool kind "${row.toolKind}" on server ${mcpServerId}; skipping.`);
+      continue;
+    }
+    tools.push(build(row.toolName, row.config, searchDeps));
+  }
+  return tools;
 }

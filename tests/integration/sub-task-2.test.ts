@@ -20,17 +20,18 @@ import {
   loadProviderCredential,
 } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
+import { createCollection } from "@/lib/providers/collections";
 import {
-  createCollection,
-  resolveCollectionByBearer,
-} from "@/lib/providers/collections";
+  createMcpServer,
+  resolveMcpServerByBearer,
+} from "@/lib/mcp/mcp-servers";
 import { decryptString } from "@/lib/crypto/encryption";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 
 beforeAll(async () => {
   // Sanity: globalSetup should have left us with empty tables.
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -88,7 +89,11 @@ describe("sub-task 2: bootstrap pipeline", () => {
     expect(indexRows.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("issues a bearer, returns it once, persists only the hash + preview, and verifies the right token (rejects wrong ones)", async () => {
+  it("issues an MCP-server bearer, returns it once, persists only the hash + preview, and verifies the right token (rejects wrong ones)", async () => {
+    // A Collection itself has no bearer anymore; the bearer lives on the
+    // mcp_server row that fronts it. Collections + MCP servers are now
+    // independent — a single MCP server might expose tools that target
+    // multiple Collections (or none).
     const cred = await createProviderCredential({
       kind: "openai",
       label: "C Provider",
@@ -100,26 +105,29 @@ describe("sub-task 2: bootstrap pipeline", () => {
       modelName: "text-embedding-3-small",
       dim: 1536,
     });
-
-    const created = await createCollection({
+    await createCollection({
       slug: "sundsvall-public-test",
       name: "Sundsvall public (test)",
       embeddingModelId: model.id,
     });
 
-    expect(created.mcpBearerToken).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-    expect(created.mcpTokenPreview).toBe(created.mcpBearerToken.slice(-4));
-    expect(created.mcpEndpoint).toBe("http://localhost:3000/mcp/sundsvall-public-test");
+    const server = await createMcpServer({
+      slug: "sundsvall-public-mcp",
+      name: "Sundsvall public MCP",
+    });
 
-    const right = await resolveCollectionByBearer(created.slug, created.mcpBearerToken);
+    expect(server.mcpBearerToken).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    expect(server.mcpTokenPreview).toBe(server.mcpBearerToken.slice(-4));
+    expect(server.mcpEndpoint).toBe("http://localhost:3000/mcp/sundsvall-public-mcp");
+
+    const right = await resolveMcpServerByBearer(server.slug, server.mcpBearerToken);
     expect(right).not.toBeNull();
-    expect(right!.id).toBe(created.id);
-    expect(right!.embeddingModelId).toBe(model.id);
+    expect(right!.id).toBe(server.id);
 
-    const wrong = await resolveCollectionByBearer(created.slug, "not-the-real-token");
+    const wrong = await resolveMcpServerByBearer(server.slug, "not-the-real-token");
     expect(wrong).toBeNull();
 
-    const unknownSlug = await resolveCollectionByBearer("does-not-exist", created.mcpBearerToken);
+    const unknownSlug = await resolveMcpServerByBearer("does-not-exist", server.mcpBearerToken);
     expect(unknownSlug).toBeNull();
   });
 

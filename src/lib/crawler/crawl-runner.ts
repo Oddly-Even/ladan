@@ -20,6 +20,7 @@ import { CheerioCrawler } from "@crawlee/cheerio";
 import { Configuration } from "@crawlee/core";
 import { Sitemap } from "@crawlee/utils";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
+import { extractContent } from "./extract";
 
 export type CrawlPage = {
   url: string;
@@ -58,20 +59,33 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlPage[]> {
       requestHandlerTimeoutSecs: 30,
       respectRobotsTxtFile: true,
       maxRequestsPerCrawl: input.maxRequestsPerCrawl ?? 200,
-      ...(basicAuthHeader && {
-        preNavigationHooks: [
-          async ({ request }) => {
-            request.headers = { ...request.headers, Authorization: basicAuthHeader };
-          },
-        ],
-      }),
+      preNavigationHooks: [
+        // Disable HTTP/2 — `got` + `http2-wrapper` has a strict origin-vs-server
+        // check that rejects responses where the server's `:authority` includes
+        // an explicit `:443` and the request URL didn't (some CDN/origin combos
+        // do this, e.g. `oddlyeven.se`). Falling back to HTTP/1.1 sidesteps
+        // the bug; perf cost is irrelevant for polite crawls.
+        async (_ctx, gotOptions) => {
+          (gotOptions as { http2?: boolean }).http2 = false;
+        },
+        ...(basicAuthHeader
+          ? [
+              async ({ request }: { request: { headers?: Record<string, string> } }) => {
+                request.headers = { ...(request.headers ?? {}), Authorization: basicAuthHeader };
+              },
+            ]
+          : []),
+      ],
       async requestHandler({ $, request, enqueueLinks }) {
-        const title = $("title").first().text().trim() || null;
-        const text = $("body").text().replace(/\s+/g, " ").trim();
+        const url = request.loadedUrl ?? request.url;
+        // Markdown via Readability+Turndown (with cheerio noise-strip fallback).
+        // Stops `<script>` contents from polluting chunks and preserves
+        // structure (headings, lists, links) for the chunker.
+        const extracted = extractContent($.html(), url);
         pages.push({
-          url: request.loadedUrl ?? request.url,
-          title,
-          rawText: text,
+          url,
+          title: extracted.title,
+          rawText: extracted.markdown,
         });
 
         if (input.crawlType === "crawl" && input.depth > 0) {

@@ -22,20 +22,24 @@ export const CollectionPublicSchema = z
     slug: z.string(),
     name: z.string(),
     embeddingModelId: z.uuid(),
-    mcpTokenPreview: z.string(),
-    mcpEndpoint: z.string().url().optional(),
     createdAt: z.iso.datetime(),
   })
   .openapi("CollectionPublic");
 
-export const CollectionCreatedSchema = CollectionPublicSchema.extend({
-  mcpBearerToken: z.string().openapi({
-    description:
-      "The Bearer token to register in eneo's MCP-server config. Returned exactly once at creation; only its 4-char preview is persisted.",
-  }),
-  mcpEndpoint: z.string().url(),
-}).openapi("CollectionCreated");
+/**
+ * Patch shape for editing an existing Collection. Only `name` is editable —
+ * `slug` is intentionally immutable (eneo + MCP tools store the URL or the
+ * collection id, but operators who paste `/mcp/{slug}` into eneo's config
+ * shouldn't have their links broken by an in-place rename), and
+ * `embeddingModelId` swaps are deferred to Phase 2 (the embedding migration
+ * job — `[[project-eneo-knowledge-stack]]` memory has the design).
+ */
+export const CollectionUpdateSchema = z
+  .object({
+    name: z.string().min(1).max(200).optional(),
+  })
+  .openapi("CollectionUpdate");
 
 export type CollectionCreate = z.infer<typeof CollectionCreateSchema>;
+export type CollectionUpdate = z.infer<typeof CollectionUpdateSchema>;
 export type CollectionPublicSerialized = z.infer<typeof CollectionPublicSchema>;
-export type CollectionCreatedSerialized = z.infer<typeof CollectionCreatedSchema>;

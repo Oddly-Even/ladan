@@ -53,5 +53,21 @@ export const CrawlSourcePublicSchema = z
   })
   .openapi("CrawlSourcePublic");
 
+/**
+ * Patch shape for editing an existing CrawlSource. Every field is optional;
+ * absent fields leave the existing value alone. `httpAuth: null` explicitly
+ * clears the stored basic-auth credentials; `httpAuth: undefined` keeps them.
+ */
+export const CrawlSourceUpdateSchema = z
+  .object({
+    url: z.string().url().optional(),
+    crawlType: CrawlTypeSchema.optional(),
+    depth: z.number().int().min(0).max(10).optional(),
+    updateIntervalMinutes: UpdateIntervalMinutesSchema.optional(),
+    httpAuth: HttpAuthSchema.nullish(),
+  })
+  .openapi("CrawlSourceUpdate");
+
 export type CrawlSourceCreate = z.infer<typeof CrawlSourceCreateSchema>;
+export type CrawlSourceUpdate = z.infer<typeof CrawlSourceUpdateSchema>;
 export type CrawlSourcePublicSerialized = z.infer<typeof CrawlSourcePublicSchema>;

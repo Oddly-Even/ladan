@@ -1,41 +1,80 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { resolveCollectionByBearer } from "@/lib/providers/collections";
+import { SESSION_COOKIE, decodeSession } from "@/lib/auth/session";
 
 /**
- * Bearer-auth gate for `/mcp/:slug` routes. Resolves the collection from the
- * URL slug + bearer token, then forwards `x-collection-id` and
- * `x-embedding-model-id` to the route handler so the MCP handler doesn't
- * have to re-authenticate.
+ * Lightweight edge gate. Deliberately keeps its import graph minimal:
+ *   - `@/lib/auth/session` is in-memory AES decrypt + Zod — no DB, no I/O.
  *
- * Next.js 16 renamed `middleware.ts` → `proxy.ts`; the proxy runtime is
- * `nodejs` (not configurable), which is exactly what we need for
- * `@node-rs/argon2` to load.
+ * Notably, **MCP bearer verification has moved** to
+ * `src/app/mcp/[slug]/route.ts`. Putting `resolveMcpServerByBearer` here
+ * forced `proxy.ts` to import `@/lib/db/client` (postgres + drizzle),
+ * which made every edit anywhere downstream invalidate proxy.ts and broke
+ * HMR with `adapterFn is not a function` errors after a few hot reloads.
+ *
+ * Three responsibilities now:
+ *   1. `/mcp/:slug` — pass through. The route handler authenticates.
+ *   2. Operator API — require either an admin-bearer header OR a valid
+ *      session cookie. Cheap presence checks; no DB lookups.
+ *   3. Operator UI — redirect to `/login` if no valid session cookie.
+ *
+ * `proxy` is exported as `const` (not `function`) because Next.js 16's HMR
+ * binds const exports more reliably across recompiles in the proxy file
+ * specifically; function-declaration exports sometimes resolved to the
+ * Module namespace object during a transient HMR state.
  */
 const BEARER_PREFIX = "Bearer ";
 
-export async function proxy(request: NextRequest) {
-  const match = /^\/mcp\/([^/?#]+)/.exec(request.nextUrl.pathname);
-  if (!match) return NextResponse.next();
-  const slug = match[1];
-  if (!slug) return NextResponse.next();
+const PUBLIC_UI_PATHS = ["/login"];
+const PUBLIC_API_PREFIXES = [
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/healthz",
+  "/api/readyz",
+  "/api/openapi.json",
+];
 
-  const header = request.headers.get("authorization") ?? "";
-  if (!header.startsWith(BEARER_PREFIX)) {
-    return NextResponse.json({ error: "missing bearer" }, { status: 401 });
+function isPublicPath(pathname: string): boolean {
+  if (PUBLIC_UI_PATHS.includes(pathname)) return true;
+  if (pathname === "/api-docs") return true;
+  for (const prefix of PUBLIC_API_PREFIXES) {
+    if (pathname === prefix || pathname.startsWith(prefix + "/")) return true;
   }
-  const token = header.slice(BEARER_PREFIX.length).trim();
-
-  const resolved = await resolveCollectionByBearer(slug, token);
-  if (!resolved) {
-    return NextResponse.json({ error: "invalid bearer" }, { status: 401 });
-  }
-
-  const forwarded = new Headers(request.headers);
-  forwarded.set("x-collection-id", resolved.id);
-  forwarded.set("x-embedding-model-id", resolved.embeddingModelId);
-  return NextResponse.next({ request: { headers: forwarded } });
+  return false;
 }
 
+export const proxy = async (request: NextRequest) => {
+  const { pathname } = request.nextUrl;
+
+  // /mcp/:slug — pass through. Route handler does its own bearer auth.
+  if (pathname.startsWith("/mcp/")) {
+    return NextResponse.next();
+  }
+
+  // Operator API — bearer (CLI/curl) OR session cookie (UI).
+  if (pathname.startsWith("/api/") && !isPublicPath(pathname)) {
+    const bearer = request.headers.get("authorization") ?? "";
+    const cookie = request.cookies.get(SESSION_COOKIE)?.value;
+    const hasBearer = bearer.startsWith(BEARER_PREFIX);
+    const hasValidSession = cookie ? decodeSession(cookie) !== null : false;
+    if (!hasBearer && !hasValidSession) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+    return NextResponse.next();
+  }
+
+  // Operator UI pages.
+  if (isPublicPath(pathname)) return NextResponse.next();
+
+  const sessionCookie = request.cookies.get(SESSION_COOKIE)?.value;
+  if (!sessionCookie || !decodeSession(sessionCookie)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.searchParams.set("next", pathname);
+    return NextResponse.redirect(url);
+  }
+  return NextResponse.next();
+};
+
 export const config = {
-  matcher: "/mcp/:path*",
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };

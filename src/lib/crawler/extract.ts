@@ -1,0 +1,101 @@
+/**
+ * HTML → Markdown extraction for crawled pages.
+ *
+ * Strategy:
+ *   1. Run Mozilla Readability (Firefox's reader-mode algorithm) — drops
+ *      nav, footer, sidebars, cookie banners, "läs mer" boilerplate, etc.
+ *      Returns the "main article" subtree as cleaned HTML.
+ *   2. If Readability returns ≥200 chars of textContent, convert that
+ *      subtree to Markdown via Turndown. Preserves headings, lists,
+ *      links (anchor text + URL), code blocks.
+ *   3. Otherwise fall back: strip noise tags (script/style/svg/iframe/nav/
+ *      footer/aside) from the body, turndown the rest. Catches pages
+ *      Readability bails on (listing pages, sitemaps, very short pages).
+ *
+ * Why Markdown not plain text:
+ *   - Heading levels give natural chunk boundaries for the splitter.
+ *   - Code blocks are explicitly delimited (triple-backtick), so they're
+ *     embedded in context rather than as orphan token soup.
+ *   - Link anchor text + URL are both preserved, which matters for RAG
+ *     ("Visit [Stadshuset](/about)" vs bare "Visit Stadshuset").
+ *
+ * Performance note: jsdom + cheerio both parse HTML separately on
+ * fallback. Cheap enough for our crawl-time pipeline (parse is microsec
+ * per KB).
+ */
+import * as cheerio from "cheerio";
+import { Readability } from "@mozilla/readability";
+import { JSDOM, VirtualConsole } from "jsdom";
+import TurndownService from "turndown";
+
+const turndown = new TurndownService({
+  headingStyle: "atx",
+  bulletListMarker: "-",
+  codeBlockStyle: "fenced",
+  emDelimiter: "_",
+});
+
+// Belt-and-braces: even if these snuck through Readability's main-content
+// pass, ensure they never reach the chunker. `svg` is intentionally not in
+// this list — it's an SVG-namespace element, not HTMLElementTagNameMap, so
+// Turndown's typed `.remove()` rejects it. The cheerio fallback strips it
+// explicitly, and Readability prunes presentational SVG content as part of
+// its main-content pass.
+turndown.remove(["script", "style", "noscript", "iframe"]);
+
+export type ExtractedContent = {
+  title: string | null;
+  markdown: string;
+  /** Whether Readability's main-content extraction succeeded. */
+  readabilityUsed: boolean;
+};
+
+/**
+ * Minimum text length Readability's output must have for us to trust it.
+ * Below this, fallback to whole-body extraction — Readability heuristics
+ * tend to over-prune on short pages, listing pages, sitemaps, etc.
+ */
+const READABILITY_MIN_CHARS = 200;
+
+export function extractContent(html: string, url: string): ExtractedContent {
+  // ---- Readability path ---------------------------------------------------
+  try {
+    // Silence jsdom's CSS / resource warnings — they're useless for crawling.
+    const virtualConsole = new VirtualConsole();
+    virtualConsole.on("error", () => {});
+    virtualConsole.on("warn", () => {});
+    virtualConsole.on("jsdomError", () => {});
+
+    const dom = new JSDOM(html, { url, virtualConsole });
+    // Readability mutates the document — clone first so we can still fall
+    // back to cheerio on the original HTML if needed.
+    const docClone = dom.window.document.cloneNode(true) as unknown as Document;
+    const reader = new Readability(docClone);
+    const article = reader.parse();
+    const text = article?.textContent?.trim() ?? "";
+    if (article && article.content && text.length >= READABILITY_MIN_CHARS) {
+      return {
+        title: article.title?.trim() || null,
+        markdown: turndown.turndown(article.content).trim(),
+        readabilityUsed: true,
+      };
+    }
+  } catch {
+    // jsdom can throw on extremely malformed input. Fall through.
+  }
+
+  // ---- Fallback: strip noise, markdown the rest --------------------------
+  const $ = cheerio.load(html);
+  // Grab title before stripping <head>; we don't strip head itself, but
+  // some sites put scripts in head — just being explicit.
+  const title = $("title").first().text().trim() || null;
+  $(
+    "script, style, noscript, svg, iframe, link, meta, nav, footer, aside, header",
+  ).remove();
+  const bodyHtml = $("body").html() ?? "";
+  return {
+    title,
+    markdown: turndown.turndown(bodyHtml).trim(),
+    readabilityUsed: false,
+  };
+}

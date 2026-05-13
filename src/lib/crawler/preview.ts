@@ -261,13 +261,21 @@ async function runSampleCrawl(
       requestHandlerTimeoutSecs: 10,
       respectRobotsTxtFile: false,
       maxRequestsPerCrawl: maxFetches,
-      ...(basicAuthHeader && {
-        preNavigationHooks: [
-          async ({ request }) => {
-            request.headers = { ...request.headers, Authorization: basicAuthHeader };
-          },
-        ],
-      }),
+      preNavigationHooks: [
+        // See crawl-runner.ts for the HTTP/2 disable rationale. The preview's
+        // sample crawl hits arbitrary operator-provided sites and must
+        // tolerate the same CDN/origin oddities.
+        async (_ctx, gotOptions) => {
+          (gotOptions as { http2?: boolean }).http2 = false;
+        },
+        ...(basicAuthHeader
+          ? [
+              async ({ request }: { request: { headers?: Record<string, string> } }) => {
+                request.headers = { ...(request.headers ?? {}), Authorization: basicAuthHeader };
+              },
+            ]
+          : []),
+      ],
       async requestHandler({ $, request, enqueueLinks }) {
         pagesFetched += 1;
         const here = request.loadedUrl ?? request.url;

@@ -1,0 +1,84 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireSession } from "@/lib/auth/session";
+import {
+  CrawlSourceCreateSchema,
+  CrawlSourceUpdateSchema,
+} from "@/lib/schemas/crawl-source";
+import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
+import {
+  createCrawlSourceForCollection,
+  deleteCrawlSource,
+  listCrawlSourcesForCollection,
+  loadCrawlSourceInCollection,
+  unlinkSourceFromCollection,
+  updateCrawlSource,
+} from "@/lib/sources/crawl-sources";
+import { enqueueRun, listRunsForSource } from "@/lib/sources/crawl-runs";
+import { previewCrawlSource } from "@/lib/crawler/preview";
+
+export async function listSourcesAction(collectionSlug: string) {
+  await requireSession();
+  return listCrawlSourcesForCollection(collectionSlug);
+}
+
+export async function createSourceAction(collectionSlug: string, input: unknown) {
+  await requireSession();
+  const parsed = CrawlSourceCreateSchema.parse(input);
+  const row = await createCrawlSourceForCollection(collectionSlug, parsed);
+  revalidatePath(`/collections/${collectionSlug}`);
+  return row;
+}
+
+export async function deleteSourceAction(collectionSlug: string, sourceId: string) {
+  await requireSession();
+  const result = await deleteCrawlSource(sourceId);
+  revalidatePath(`/collections/${collectionSlug}`);
+  return result;
+}
+
+/**
+ * "Remove from this collection." Unlinks; if no Collection still references
+ * the source after the unlink, fully deletes it (cascades pages, runs,
+ * embeddings + cancels the scheduler).
+ */
+export async function unlinkSourceAction(collectionSlug: string, sourceId: string) {
+  await requireSession();
+  const result = await unlinkSourceFromCollection(collectionSlug, sourceId);
+  revalidatePath(`/collections/${collectionSlug}`);
+  return result;
+}
+
+export async function updateSourceAction(
+  collectionSlug: string,
+  sourceId: string,
+  input: unknown,
+) {
+  await requireSession();
+  const parsed = CrawlSourceUpdateSchema.parse(input);
+  const updated = await updateCrawlSource(sourceId, parsed);
+  if (!updated) throw new Error(`source ${sourceId} not found`);
+  revalidatePath(`/collections/${collectionSlug}`);
+  return updated;
+}
+
+export async function previewSourceAction(input: unknown) {
+  await requireSession();
+  const parsed = CrawlSourcePreviewInputSchema.parse(input);
+  return previewCrawlSource(parsed);
+}
+
+export async function triggerRunAction(collectionSlug: string, sourceId: string) {
+  await requireSession();
+  const source = await loadCrawlSourceInCollection(collectionSlug, sourceId);
+  if (!source) throw new Error(`source ${sourceId} not in collection ${collectionSlug}`);
+  const run = await enqueueRun(source.id);
+  revalidatePath(`/collections/${collectionSlug}`);
+  return run;
+}
+
+export async function listRunsAction(sourceId: string) {
+  await requireSession();
+  return listRunsForSource(sourceId);
+}

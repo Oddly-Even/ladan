@@ -1,0 +1,209 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { listRunsAction, triggerRunAction, unlinkSourceAction } from "@/app/actions/sources";
+import type { CrawlRunRow, CrawlSourceRow } from "@/lib/providers/types";
+import { EditSourceDialog } from "./edit-source-dialog";
+
+type SourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
+
+export function SourceCard({
+  source,
+  collectionSlug,
+}: {
+  source: SourcePublic;
+  collectionSlug: string;
+}) {
+  const router = useRouter();
+  const [runs, setRuns] = useState<CrawlRunRow[] | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [, startTransition] = useTransition();
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    async function tick() {
+      const next = await listRunsAction(source.id);
+      if (cancelled) return;
+      setRuns(next);
+      const hasActive = next.some((r) => r.status === "queued" || r.status === "running");
+      timer = setTimeout(tick, hasActive ? 3_000 : 15_000);
+    }
+    tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [source.id]);
+
+  function onTrigger() {
+    startTransition(async () => {
+      try {
+        await triggerRunAction(collectionSlug, source.id);
+        toast.success("Run queued");
+        const next = await listRunsAction(source.id);
+        setRuns(next);
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to queue run");
+      }
+    });
+  }
+
+  async function onConfirmDelete() {
+    setDeleting(true);
+    try {
+      const result = await unlinkSourceAction(collectionSlug, source.id);
+      switch (result.kind) {
+        case "unlinked":
+          toast.success(
+            `Removed from this collection. Source is still used by ${result.remainingLinkCount} other collection(s).`,
+          );
+          break;
+        case "unlinked-and-deleted":
+          toast.success("Source removed (was only used here; pages + runs cascaded out).");
+          break;
+        case "not-linked":
+          toast.message("Source was already unlinked.");
+          break;
+      }
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to remove source");
+    } finally {
+      setDeleting(false);
+      setConfirmingDelete(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">
+          <a
+            href={source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:underline"
+          >
+            {source.url}
+          </a>
+        </CardTitle>
+        <CardDescription className="flex flex-wrap items-center gap-2 text-xs">
+          <Badge variant="outline">{source.crawlType}</Badge>
+          <Badge variant="outline">depth {source.depth}</Badge>
+          <Badge variant="outline">
+            {source.updateIntervalMinutes === null
+              ? "manual only"
+              : `every ${source.updateIntervalMinutes} min`}
+          </Badge>
+          {source.httpAuthUser ? (
+            <Badge variant="outline">basic auth: {source.httpAuthUser}</Badge>
+          ) : null}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3 text-xs">
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">Recent runs</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={onTrigger}>
+              Run now
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-destructive"
+              onClick={() => setConfirmingDelete(true)}
+            >
+              Remove
+            </Button>
+          </div>
+        </div>
+        {runs === null ? (
+          <div className="text-muted-foreground">Loading…</div>
+        ) : runs.length === 0 ? (
+          <div className="text-muted-foreground">No runs yet.</div>
+        ) : (
+          <ul className="grid gap-1">
+            {runs.slice(0, 5).map((r) => (
+              <li key={r.id} className="flex items-center justify-between font-mono">
+                <span>
+                  <Badge variant={statusVariant(r.status)}>{r.status}</Badge>{" "}
+                  {r.pagesCount} page(s)
+                  {r.terminationReason ? ` · ${r.terminationReason}` : ""}
+                </span>
+                <span className="text-muted-foreground">
+                  {r.finishedAt
+                    ? new Date(r.finishedAt).toLocaleString()
+                    : new Date(r.createdAt).toLocaleString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+
+      <EditSourceDialog
+        collectionSlug={collectionSlug}
+        source={source}
+        open={editing}
+        onOpenChange={setEditing}
+      />
+
+      <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Remove source from this collection?</DialogTitle>
+            <DialogDescription>
+              The source link to <code>{collectionSlug}</code> will be deleted. If this source is
+              not referenced by any other Collection, it will be fully removed along with its
+              pages, chunks, and embeddings.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={onConfirmDelete} disabled={deleting}>
+              {deleting ? "Removing…" : "Remove"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  );
+}
+
+function statusVariant(
+  status: CrawlRunRow["status"],
+): "default" | "secondary" | "destructive" | "outline" {
+  switch (status) {
+    case "completed":
+      return "secondary";
+    case "running":
+      return "default";
+    case "failed":
+      return "destructive";
+    default:
+      return "outline";
+  }
+}

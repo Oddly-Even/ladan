@@ -1,35 +1,90 @@
 /**
- * MCP streamable-HTTP endpoint per Collection. Bearer-auth happens in
- * `src/proxy.ts` (Next.js proxy/middleware), which sets the
- * `x-collection-id` and `x-embedding-model-id` headers on success. This
- * handler trusts those headers — if proxy.ts didn't run, the headers are
- * absent and we 401.
+ * MCP streamable-HTTP endpoint per MCP server.
  *
- * Per request: build a fresh McpServer (stateless), connect a fresh
- * transport, hand off the Request to the transport, return its Response.
- * No session state lives in this process.
+ * Two cross-origin concerns to handle:
+ *
+ *   1. CORS preflight (`OPTIONS`) — the MCP Inspector and any browser-based
+ *      MCP client at a different origin will preflight before sending the
+ *      actual request. Without CORS headers, the browser blocks the
+ *      subsequent POST with a useless "Failed to fetch" message. We
+ *      respond to OPTIONS with the full preflight headers and attach the
+ *      same `Access-Control-*` headers to every other response (including
+ *      the 401s — otherwise the browser hides the underlying error).
+ *
+ *   2. Bearer auth happens HERE (not in `src/proxy.ts`), so proxy.ts's
+ *      import graph stays light and HMR remains stable. The bearer-failed
+ *      code path returns 401 before any server/transport setup runs, so
+ *      the overhead vs. proxy-side auth is negligible (one extra DB
+ *      round-trip on success, none on failure).
  */
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { createMcpServer } from "@/lib/mcp/server";
+import { resolveMcpServerByBearer } from "@/lib/mcp/mcp-servers";
+import { createMcpServerInstance } from "@/lib/mcp/server";
 
 export const dynamic = "force-dynamic";
 
-async function handle(request: Request): Promise<Response> {
-  const collectionId = request.headers.get("x-collection-id");
-  const embeddingModelId = request.headers.get("x-embedding-model-id");
-  if (!collectionId || !embeddingModelId) {
-    return new Response("unauthorized", { status: 401 });
+const BEARER_PREFIX = "Bearer ";
+
+/**
+ * Wide-open CORS — the bearer token in `Authorization` is the actual auth
+ * gate, and `Allow-Origin: *` is the only mode that combines cleanly with
+ * arbitrary bearer-token clients (Inspector running at any port, eneo
+ * deployed at any URL, etc.). If we ever need to lock this down,
+ * environment-driven origin whitelisting goes here.
+ */
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS, DELETE",
+  "Access-Control-Allow-Headers":
+    "Authorization, Content-Type, Mcp-Session-Id, Last-Event-ID, Mcp-Protocol-Version",
+  "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version",
+  "Access-Control-Max-Age": "86400",
+};
+
+function withCors(response: Response): Response {
+  for (const [k, v] of Object.entries(CORS_HEADERS)) {
+    response.headers.set(k, v);
+  }
+  return response;
+}
+
+function jsonError(status: number, body: { error: string }): Response {
+  return withCors(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    }),
+  );
+}
+
+export function OPTIONS(): Response {
+  return new Response(null, { status: 204, headers: CORS_HEADERS });
+}
+
+async function handle(
+  request: Request,
+  { params }: { params: Promise<{ slug: string }> },
+): Promise<Response> {
+  const { slug } = await params;
+
+  const header = request.headers.get("authorization") ?? "";
+  if (!header.startsWith(BEARER_PREFIX)) {
+    return jsonError(401, { error: "missing bearer" });
+  }
+  const token = header.slice(BEARER_PREFIX.length).trim();
+
+  const resolved = await resolveMcpServerByBearer(slug, token);
+  if (!resolved) {
+    return jsonError(401, { error: "invalid bearer" });
   }
 
-  const server = createMcpServer({ collectionId, embeddingModelId });
+  const server = await createMcpServerInstance({ mcpServerId: resolved.id });
   const transport = new WebStandardStreamableHTTPServerTransport({
-    // Stateless mode — undefined generator turns session tracking off.
     sessionIdGenerator: undefined,
-    // JSON-only responses; eneo's client doesn't need SSE for search_knowledge.
     enableJsonResponse: true,
   });
   await server.connect(transport);
-  return transport.handleRequest(request);
+  return withCors(await transport.handleRequest(request));
 }
 
 export { handle as GET, handle as POST };

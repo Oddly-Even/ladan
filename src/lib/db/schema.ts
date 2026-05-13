@@ -1,6 +1,7 @@
 import {
   customType,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -50,6 +51,26 @@ export const embeddingModel = pgTable(
       .notNull(),
     modelName: text("model_name").notNull(),
     dim: integer("dim").notNull(),
+    /**
+     * Per-model chunking config. Stored in **tokens** (cl100k_base), not
+     * characters — so Swedish text and English text get equivalent
+     * semantic-density chunks. Operator can override per model when
+     * registering; defaults are reasonable for most modern embedding
+     * models with ≥2k token context (text-embedding-3-small, nomic, BGE).
+     */
+    chunkSize: integer("chunk_size").notNull().default(512),
+    chunkOverlap: integer("chunk_overlap").notNull().default(64),
+    /**
+     * Required prefixes for some model families. e5: "passage: " / "query: ",
+     * nomic-embed-text: "search_document: " / "search_query: ", Snowflake
+     * Arctic: empty / "Represent this sentence for searching relevant
+     * passages: ", OpenAI / BGE-non-icl: both empty. Without the right
+     * prefix, retrieval quality silently collapses on the affected models.
+     * Stored as raw strings so the operator can paste exactly what their
+     * model card prescribes.
+     */
+    passagePrefix: text("passage_prefix").notNull().default(""),
+    queryPrefix: text("query_prefix").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -61,6 +82,15 @@ export const embeddingModel = pgTable(
 // Collections & sources
 // ---------------------------------------------------------------------------
 
+/**
+ * A Collection is a logical grouping of CrawlSources (via `collection_source`)
+ * with a pinned embedding model. It owns crawled content but does NOT own an
+ * MCP endpoint — those live on `mcp_server` rows independently, and one or
+ * more `mcp_server_tool` rows can target a Collection. This decoupling lets a
+ * single MCP server expose multiple tools (e.g., one `search_knowledge` per
+ * Collection) or no Collection-bound tools at all (a future map-reduce tool
+ * over an uploaded document, etc.).
+ */
 export const collection = pgTable("collection", {
   id: uuid("id").primaryKey().defaultRandom(),
   slug: text("slug").notNull().unique(),
@@ -68,10 +98,47 @@ export const collection = pgTable("collection", {
   embeddingModelId: uuid("embedding_model_id")
     .references(() => embeddingModel.id)
     .notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * MCP server: a separately-addressable endpoint with its own bearer token
+ * and tool list. Slug is part of the URL: `/mcp/{slug}`.
+ */
+export const mcpServer = pgTable("mcp_server", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
   mcpTokenHash: text("mcp_token_hash").notNull(),
   mcpTokenPreview: text("mcp_token_preview").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * One tool exposed by an MCP server. `toolKind` is the implementation
+ * (Phase 1: only `search_knowledge`); `toolName` is the wire-format name
+ * that the MCP client sees in `tools/list`. Same kind can appear multiple
+ * times on one server with different names + configs (e.g. two
+ * search_knowledge instances pointing at different Collections).
+ *
+ * `config` is a per-kind JSON blob — `search_knowledge` requires
+ * `{ collectionId }`; future kinds will validate their own shapes at
+ * write time.
+ */
+export const mcpServerTool = pgTable(
+  "mcp_server_tool",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    mcpServerId: uuid("mcp_server_id")
+      .references(() => mcpServer.id, { onDelete: "cascade" })
+      .notNull(),
+    toolKind: text("tool_kind").notNull(),
+    toolName: text("tool_name").notNull(),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("mcp_server_tool_name_uq").on(t.mcpServerId, t.toolName)],
+);
 
 export const crawlSource = pgTable("crawl_source", {
   id: uuid("id").primaryKey().defaultRandom(),

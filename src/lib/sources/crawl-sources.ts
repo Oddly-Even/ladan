@@ -136,11 +136,114 @@ export async function loadCrawlSourceInCollection(
   return row?.source ?? null;
 }
 
+export type UpdateCrawlSourceInput = {
+  url?: string;
+  crawlType?: "crawl" | "sitemap";
+  depth?: number;
+  /** undefined = don't touch; null = switch to manual-only; number = reschedule. */
+  updateIntervalMinutes?: number | null;
+  /** undefined = don't touch; null = clear basic auth; object = replace. */
+  httpAuth?: { user: string; password: string } | null;
+};
+
+/**
+ * Patch-update a CrawlSource. If `updateIntervalMinutes` changes value
+ * (including to/from null), the BullMQ scheduler is re-upserted or
+ * cancelled accordingly so the next tick reflects the new schedule
+ * without a worker restart.
+ */
+export async function updateCrawlSource(
+  id: string,
+  input: UpdateCrawlSourceInput,
+): Promise<CrawlSourcePublic | null> {
+  const [existing] = await db
+    .select()
+    .from(crawlSource)
+    .where(eq(crawlSource.id, id))
+    .limit(1);
+  if (!existing) return null;
+
+  const patch: Partial<typeof crawlSource.$inferInsert> = {};
+  if (input.url !== undefined) patch.url = input.url;
+  if (input.crawlType !== undefined) patch.crawlType = input.crawlType;
+  if (input.depth !== undefined) patch.depth = input.depth;
+  if (input.updateIntervalMinutes !== undefined) {
+    patch.updateIntervalMinutes = input.updateIntervalMinutes;
+  }
+  if (input.httpAuth !== undefined) {
+    if (input.httpAuth === null) {
+      patch.httpAuthUser = null;
+      patch.httpAuthPassEncrypted = null;
+    } else {
+      patch.httpAuthUser = input.httpAuth.user;
+      patch.httpAuthPassEncrypted = encryptString(input.httpAuth.password);
+    }
+  }
+
+  const [updated] =
+    Object.keys(patch).length > 0
+      ? await db.update(crawlSource).set(patch).where(eq(crawlSource.id, id)).returning()
+      : [existing];
+
+  // Adjust scheduler whenever the interval was explicitly provided.
+  if (input.updateIntervalMinutes !== undefined) {
+    if (input.updateIntervalMinutes === null) {
+      await cancelRepeating(id);
+    } else {
+      await scheduleRepeating(id, input.updateIntervalMinutes);
+    }
+  }
+
+  return updated ? toPublic(updated) : null;
+}
+
 /** Distinguishes "no such id" from "still linked to N collections" for the REST layer. */
 export type DeleteCrawlSourceResult =
   | { kind: "deleted" }
   | { kind: "not-found" }
   | { kind: "still-linked"; linkedCollectionIds: string[] };
+
+/**
+ * Result of removing a source's link from one Collection. If the source has
+ * no more `collection_source` rows after the unlink, we go ahead and delete
+ * it (and cascade pages/runs/embeddings via the FKs). Otherwise it stays
+ * alive for the remaining Collections.
+ */
+export type UnlinkSourceResult =
+  | { kind: "unlinked"; remainingLinkCount: number }
+  | { kind: "unlinked-and-deleted" }
+  | { kind: "not-linked" };
+
+export async function unlinkSourceFromCollection(
+  collectionSlug: string,
+  sourceId: string,
+): Promise<UnlinkSourceResult> {
+  const c = await loadCollectionBySlug(collectionSlug);
+  if (!c) return { kind: "not-linked" };
+
+  const deleted = await db
+    .delete(collectionSource)
+    .where(
+      and(
+        eq(collectionSource.collectionId, c.id),
+        eq(collectionSource.crawlSourceId, sourceId),
+      ),
+    )
+    .returning({ crawlSourceId: collectionSource.crawlSourceId });
+  if (deleted.length === 0) return { kind: "not-linked" };
+
+  const remaining = await db
+    .select({ id: collectionSource.crawlSourceId })
+    .from(collectionSource)
+    .where(eq(collectionSource.crawlSourceId, sourceId));
+
+  if (remaining.length === 0) {
+    await cancelRepeating(sourceId);
+    await db.delete(crawlSource).where(eq(crawlSource.id, sourceId));
+    return { kind: "unlinked-and-deleted" };
+  }
+  return { kind: "unlinked", remainingLinkCount: remaining.length };
+}
 
 /**
  * Delete a CrawlSource only when no Collection references it. Operators

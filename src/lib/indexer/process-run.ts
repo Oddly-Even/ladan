@@ -123,8 +123,11 @@ export async function processCrawlRun(
     for (const p of pages) {
       try {
         const contentHash = createHash("sha256").update(p.rawText).digest();
-        const chunks = await splitText(p.rawText);
-        const embeddings = await embedAll(chunks, embedder);
+        const chunks = await splitText(p.rawText, {
+          chunkSize: model.chunkSize,
+          chunkOverlap: model.chunkOverlap,
+        });
+        const embeddings = await embedAll(chunks, embedder, model.passagePrefix);
         await persistPage({
           page: {
             url: p.url,
