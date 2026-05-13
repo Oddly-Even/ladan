@@ -23,6 +23,7 @@ import { CheerioCrawler } from "@crawlee/cheerio";
 import { Configuration } from "@crawlee/core";
 import { RobotsTxtFile, Sitemap } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
+import { isInSeedScope, pathPrefixGlobs } from "./scope";
 
 export type BasicAuth = { user: string; password: string };
 
@@ -46,7 +47,10 @@ export type SeedProbe = {
 export type SitemapProbe = {
   found: boolean;
   locations: string[];
+  /** URLs in the sitemap matching the seed-prefix scope — what we'd ingest. */
   urlCount: number;
+  /** Total URLs in the sitemap (any path). Lets operators see the proportion. */
+  totalUrlsInSitemap: number;
   sampleUrls: string[];
 };
 
@@ -151,6 +155,7 @@ async function probeSeed(url: string, auth: BasicAuth | null): Promise<SeedProbe
 
 async function probeSitemap(seedUrl: string, _auth: BasicAuth | null): Promise<SitemapProbe> {
   const allUrls = new Set<string>();
+  let totalInSitemap = 0;
   const workingLocations: string[] = [];
   const seedOrigin = new URL(seedUrl).origin;
 
@@ -178,13 +183,17 @@ async function probeSitemap(seedUrl: string, _auth: BasicAuth | null): Promise<S
     );
   }
 
-  // 3. Load each surviving candidate.
+  // 3. Load each surviving candidate. Filter by seed-prefix scope —
+  //    `crawlType=sitemap` shouldn't bypass the operator's stated intent.
   for (const smUrl of candidates) {
     try {
       const sm = await Sitemap.load(smUrl);
       if (sm.urls.length > 0) {
         workingLocations.push(smUrl);
-        for (const u of sm.urls) allUrls.add(u);
+        totalInSitemap += sm.urls.length;
+        for (const u of sm.urls) {
+          if (isInSeedScope(seedUrl, u)) allUrls.add(u);
+        }
       }
     } catch (err) {
       logger.debug({ smUrl, err: String(err) }, "sitemap not reachable");
@@ -195,6 +204,7 @@ async function probeSitemap(seedUrl: string, _auth: BasicAuth | null): Promise<S
     found: allUrls.size > 0,
     locations: workingLocations,
     urlCount: allUrls.size,
+    totalUrlsInSitemap: totalInSitemap,
     sampleUrls: Array.from(allUrls).slice(0, 10),
   };
 }
@@ -275,9 +285,14 @@ async function runSampleCrawl(
           }
         });
 
-        // Drive further fetches when depth allows.
+        // Drive further fetches when depth allows. Path-scoped so the
+        // sample count reflects what the real crawl would do — matching
+        // crawl-runner.ts's `pathPrefixGlobs` behavior.
         if (input.crawlType === "crawl" && input.depth > 0) {
-          await enqueueLinks({ strategy: "same-hostname" });
+          await enqueueLinks({
+            strategy: "same-hostname",
+            globs: pathPrefixGlobs(input.url),
+          });
         }
       },
     },

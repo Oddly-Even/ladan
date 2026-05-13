@@ -17,5 +17,21 @@ export default defineConfig({
     setupFiles: ["./tests/setup-env.ts"],
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    // Test files share the test database + redis DB index, so concurrent
+    // execution would clobber each other (TRUNCATE in one file deletes
+    // FK-referenced rows the other file just inserted). Two switches needed:
+    //
+    //   - `pool: "forks"` + `singleFork: true`  → all tests in ONE OS process
+    //     (cheaper, no per-file fork startup).
+    //   - `fileParallelism: false`              → that one process runs the
+    //     test FILES one at a time, not interleaved via async concurrency.
+    //
+    // Serial is fast enough — wall-clock is dominated by the preview's
+    // intentional 20-second timeout-handling test.
+    pool: "forks",
+    // `poolOptions` is typed under `vitest/node` but not re-exported on the
+    // narrower `vitest/config` InlineConfig type Vitest 4 surfaces. Cast.
+    ...({ poolOptions: { forks: { singleFork: true } } } as Record<string, unknown>),
+    fileParallelism: false,
   },
 });

@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { CheerioCrawler } from "@crawlee/cheerio";
 import { Configuration } from "@crawlee/core";
 import { Sitemap } from "@crawlee/utils";
+import { isInSeedScope, pathPrefixGlobs } from "./scope";
 
 export type CrawlPage = {
   url: string;
@@ -74,8 +75,16 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlPage[]> {
         });
 
         if (input.crawlType === "crawl" && input.depth > 0) {
-          await enqueueLinks({ strategy: "same-hostname" });
+          // Scope link-following to the seed URL's path prefix — matches
+          // operator intuition ("I added /upplev because I only care about
+          // /upplev"). For a full-site crawl, seed with the site root.
+          await enqueueLinks({
+            strategy: "same-hostname",
+            globs: pathPrefixGlobs(input.seedUrl),
+          });
         }
+        // sitemap mode: no link-following — the sitemap is the authoritative
+        // list of URLs and we already filtered it before queueing.
       },
     },
     config,
@@ -84,7 +93,12 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlPage[]> {
   try {
     if (input.crawlType === "sitemap") {
       const { urls } = await Sitemap.load(input.seedUrl);
-      await crawler.addRequests(urls);
+      // Apply the seed-prefix scope to sitemap URLs too — `crawlType=sitemap`
+      // shouldn't bypass the operator's stated intent ("I seeded /upplev,
+      // I only want /upplev/* content"). To ingest the whole sitemap, seed
+      // with the site root.
+      const scopedUrls = urls.filter((u) => isInSeedScope(input.seedUrl, u));
+      await crawler.addRequests(scopedUrls);
     } else {
       await crawler.addRequests([input.seedUrl]);
     }

@@ -101,7 +101,7 @@ export const collectionSource = pgTable(
 export const crawlRun = pgTable("crawl_run", {
   id: uuid("id").primaryKey().defaultRandom(),
   crawlSourceId: uuid("crawl_source_id")
-    .references(() => crawlSource.id)
+    .references(() => crawlSource.id, { onDelete: "cascade" })
     .notNull(),
   status: text("status", {
     enum: ["queued", "running", "completed", "failed"],
@@ -126,7 +126,7 @@ export const page = pgTable("page", {
   rawText: text("raw_text").notNull(),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
   sourceCrawlSourceId: uuid("source_crawl_source_id")
-    .references(() => crawlSource.id)
+    .references(() => crawlSource.id, { onDelete: "cascade" })
     .notNull(),
 });
 

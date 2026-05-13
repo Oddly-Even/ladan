@@ -25,7 +25,20 @@ export const SitemapProbeSchema = z
   .object({
     found: z.boolean(),
     locations: z.array(z.string().url()),
-    urlCount: z.number().int(),
+    urlCount: z
+      .number()
+      .int()
+      .openapi({
+        description:
+          "URLs in the sitemap that match the seed-prefix scope — what we'd actually ingest.",
+      }),
+    totalUrlsInSitemap: z
+      .number()
+      .int()
+      .openapi({
+        description:
+          "Total URLs declared in the discovered sitemap(s), regardless of scope. Lets operators see the proportion of the site they're targeting.",
+      }),
     sampleUrls: z.array(z.string().url()),
   })
   .openapi("SitemapProbe");

@@ -210,6 +210,46 @@ registry.registerPath({
   },
 });
 
+registry.registerPath({
+  method: "delete",
+  path: "/api/collections/{slug}",
+  summary:
+    "Delete a Collection. Sources stay (they may be referenced by other Collections). To delete sources too, see DELETE /api/sources/{id}.",
+  security: adminAuth,
+  request: { params: z.object({ slug: z.string() }) },
+  responses: {
+    204: { description: "Deleted" },
+    401: { description: "Missing or invalid admin bearer" },
+    404: { description: "Not found" },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/sources/{id}",
+  summary:
+    "Delete a CrawlSource and cascade-remove its runs/pages/chunks/embeddings. Only allowed when no Collection still references the source; otherwise returns 409 with the list of referencing Collection ids.",
+  security: adminAuth,
+  request: { params: z.object({ id: z.uuid() }) },
+  responses: {
+    204: { description: "Deleted" },
+    401: { description: "Missing or invalid admin bearer" },
+    404: { description: "Not found" },
+    409: {
+      description: "Source still linked to one or more Collections; unlink first",
+      content: {
+        "application/json": {
+          schema: z.object({
+            error: z.string(),
+            linkedCollectionIds: z.array(z.uuid()),
+            hint: z.string(),
+          }),
+        },
+      },
+    },
+  },
+});
+
 // Crawl-source dry-run preview — Collection-independent
 registry.registerPath({
   method: "post",

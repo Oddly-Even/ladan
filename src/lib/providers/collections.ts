@@ -76,6 +76,24 @@ export async function listCollections(): Promise<CollectionListItem[]> {
 }
 
 /**
+ * Delete a Collection by slug. Cascades to `collection_source` (FK is
+ * `ON DELETE CASCADE`), so source rows themselves are NOT touched — they
+ * may still be referenced by other Collections. A source that's now
+ * unlinked from every Collection stays until an operator deletes it
+ * explicitly via `deleteCrawlSource`.
+ *
+ * Returns `null` if no Collection with that slug exists; otherwise the
+ * deleted Collection's id (for caller diagnostics).
+ */
+export async function deleteCollectionBySlug(slug: string): Promise<string | null> {
+  const deleted = await db
+    .delete(collection)
+    .where(eq(collection.slug, slug))
+    .returning({ id: collection.id });
+  return deleted[0]?.id ?? null;
+}
+
+/**
  * Look up a collection by slug, verify the candidate bearer matches its
  * hash, and return `collection.id` on success or `null` on any failure.
  * Used by `src/middleware.ts` / `src/app/mcp/[slug]/route.ts` for

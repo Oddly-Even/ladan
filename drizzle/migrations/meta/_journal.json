@@ -8,6 +8,13 @@
       "when": 1778661875767,
       "tag": "0000_sticky_baron_zemo",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1778682853268,
+      "tag": "0001_dapper_steel_serpent",
+      "breakpoints": true
     }
   ]
 }

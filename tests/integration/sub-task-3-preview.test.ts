@@ -53,9 +53,13 @@ describe("sub-task 3.5: dry-run preview", () => {
     expect(result.seed.contentType ?? "").toContain("text/html");
     expect(result.seed.error).toBeNull();
 
-    // Sitemap probe found 5 URLs
+    // Sitemap probe: total 5 URLs declared in sitemap, but only `/seed`
+    // matches the seed-prefix scope (the other 4 are at sibling paths
+    // /about, /contact, /news, /team). Confirms scope filtering applies
+    // to sitemap-mode discovery too.
     expect(result.sitemap.found).toBe(true);
-    expect(result.sitemap.urlCount).toBe(5);
+    expect(result.sitemap.totalUrlsInSitemap).toBe(5);
+    expect(result.sitemap.urlCount).toBe(1);
     expect(result.sitemap.locations.some((loc) => loc.endsWith("/sitemap.xml"))).toBe(true);
 
     // Sample crawl actually fetched the seed + discovered linked URLs

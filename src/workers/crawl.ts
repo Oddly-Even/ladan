@@ -14,6 +14,7 @@ import { db } from "@/lib/db/client";
 import { crawlSource } from "@/lib/db/schema";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { enqueueRun } from "@/lib/sources/crawl-runs";
+import { crawlSourceHasCollectionLinks } from "@/lib/sources/crawl-sources";
 import { logger } from "@/lib/logger";
 
 const worker = new Worker<CrawlJobData>(
@@ -23,8 +24,9 @@ const worker = new Worker<CrawlJobData>(
 
     if (job.name === "recurring") {
       // Defensive: a recurring scheduler in Redis can outlive its
-      // CrawlSource (manual deletion, dev-DB truncate, etc.). If the source
-      // is gone, self-cancel the scheduler instead of crashing every tick.
+      // CrawlSource OR its Collection links. Either makes the upcoming
+      // run pointless (no source to crawl, or no embedding model to pick).
+      // Self-cancel rather than crashing every tick.
       const [exists] = await db
         .select({ id: crawlSource.id })
         .from(crawlSource)
@@ -34,6 +36,15 @@ const worker = new Worker<CrawlJobData>(
         log.warn(
           { crawlSourceId: job.data.crawlSourceId },
           "recurring tick for missing crawl_source; cancelling scheduler",
+        );
+        await cancelRepeating(job.data.crawlSourceId);
+        return;
+      }
+      const linked = await crawlSourceHasCollectionLinks(job.data.crawlSourceId);
+      if (!linked) {
+        log.warn(
+          { crawlSourceId: job.data.crawlSourceId },
+          "recurring tick for orphan crawl_source (no Collection link); cancelling scheduler",
         );
         await cancelRepeating(job.data.crawlSourceId);
         return;

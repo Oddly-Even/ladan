@@ -1,0 +1,29 @@
+{
+  "name": "search_knowledge",
+  "description": "Semantic search over the knowledge collection. Returns the top_k passages most relevant to the query as JSON in a single text content item.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512,
+        "description": "Search query in natural language (1–512 chars)"
+      },
+      "top_k": {
+        "default": 5,
+        "description": "Number of results to return (1–25, default 5)",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 25
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+    "taskSupport": "forbidden"
+  }
+}

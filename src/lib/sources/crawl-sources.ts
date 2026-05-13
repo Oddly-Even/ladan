@@ -136,11 +136,52 @@ export async function loadCrawlSourceInCollection(
   return row?.source ?? null;
 }
 
-export async function deleteCrawlSource(id: string): Promise<boolean> {
+/** Distinguishes "no such id" from "still linked to N collections" for the REST layer. */
+export type DeleteCrawlSourceResult =
+  | { kind: "deleted" }
+  | { kind: "not-found" }
+  | { kind: "still-linked"; linkedCollectionIds: string[] };
+
+/**
+ * Delete a CrawlSource only when no Collection references it. Operators
+ * unlink first by deleting the referencing Collection(s); this is
+ * deliberate so a Collection delete never accidentally wipes content that
+ * other Collections still rely on.
+ *
+ * On `deleted`, the source row goes plus everything that CASCADEs from
+ * it: `crawl_run`, `page`, `chunk`, and `chunk_embedding_{dim}` rows
+ * (via the FK chain). Also cancels the recurring BullMQ scheduler if
+ * one was registered.
+ */
+export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceResult> {
+  // FK check first — better UX than letting the operator's DELETE fail
+  // with a raw 23503 and no list of who's still referencing the source.
+  const links = await db
+    .select({ collectionId: collectionSource.collectionId })
+    .from(collectionSource)
+    .where(eq(collectionSource.crawlSourceId, id));
+  if (links.length > 0) {
+    return { kind: "still-linked", linkedCollectionIds: links.map((l) => l.collectionId) };
+  }
+
   await cancelRepeating(id);
   const deleted = await db
     .delete(crawlSource)
     .where(eq(crawlSource.id, id))
     .returning({ id: crawlSource.id });
-  return deleted.length > 0;
+  return deleted.length > 0 ? { kind: "deleted" } : { kind: "not-found" };
+}
+
+/**
+ * Lookup helper for the worker's self-healing path: does this source have
+ * any Collection link rows? An orphan source's scheduler should be
+ * cancelled — there's no embedding model to choose anyway.
+ */
+export async function crawlSourceHasCollectionLinks(id: string): Promise<boolean> {
+  const [row] = await db
+    .select({ exists: collectionSource.crawlSourceId })
+    .from(collectionSource)
+    .where(eq(collectionSource.crawlSourceId, id))
+    .limit(1);
+  return row !== undefined;
 }
