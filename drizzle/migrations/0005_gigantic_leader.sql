@@ -1,0 +1,1 @@
+ALTER TABLE "mcp_server_tool" ADD COLUMN "description" text DEFAULT '' NOT NULL;

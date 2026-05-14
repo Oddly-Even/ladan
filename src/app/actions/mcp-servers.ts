@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
-import { McpServerCreateSchema, McpServerToolAddSchema } from "@/lib/schemas/mcp-server";
+import {
+  McpServerCreateSchema,
+  McpServerToolAddSchema,
+  McpServerToolUpdateSchema,
+  McpServerUpdateSchema,
+} from "@/lib/schemas/mcp-server";
 import {
   addToolToMcpServer,
   createMcpServer,
@@ -11,6 +16,8 @@ import {
   listMcpServers,
   listToolsForMcpServer,
   loadMcpServerBySlug,
+  updateMcpServer,
+  updateMcpServerTool,
 } from "@/lib/mcp/mcp-servers";
 
 export async function listMcpServersAction() {
@@ -31,6 +38,15 @@ export async function createMcpServerAction(input: unknown) {
   return created;
 }
 
+export async function updateMcpServerAction(slug: string, input: unknown) {
+  await requireSession();
+  const parsed = McpServerUpdateSchema.parse(input);
+  const updated = await updateMcpServer(slug, parsed);
+  if (!updated) throw new Error(`mcp_server ${slug} not found`);
+  revalidatePath("/mcp-servers");
+  return updated;
+}
+
 export async function deleteMcpServerAction(slug: string) {
   await requireSession();
   const id = await deleteMcpServerBySlug(slug);
@@ -49,6 +65,15 @@ export async function addToolAction(mcpServerId: string, input: unknown) {
   const row = await addToolToMcpServer({ mcpServerId, ...parsed });
   revalidatePath("/mcp-servers");
   return row;
+}
+
+export async function updateToolAction(toolId: string, input: unknown) {
+  await requireSession();
+  const parsed = McpServerToolUpdateSchema.parse(input);
+  const updated = await updateMcpServerTool(toolId, parsed);
+  if (!updated) throw new Error(`mcp_server_tool ${toolId} not found`);
+  revalidatePath("/mcp-servers");
+  return updated;
 }
 
 export async function deleteToolAction(toolId: string) {

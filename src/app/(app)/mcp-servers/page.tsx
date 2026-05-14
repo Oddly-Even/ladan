@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerToolsPanel } from "./mcp-server-tools-panel";
+import { McpServerActions } from "./mcp-server-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -45,9 +46,19 @@ export default async function McpServersPage() {
           {servers.map((s) => (
             <Card key={s.id}>
               <CardHeader>
-                <CardTitle className="flex items-baseline justify-between">
-                  <span>{s.name}</span>
-                  <Badge variant="secondary">token …{s.mcpTokenPreview}</Badge>
+                <CardTitle className="flex items-start justify-between gap-2">
+                  <div className="grid gap-1">
+                    <span>{s.name}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-normal">
+                      <code className="text-muted-foreground font-mono">{s.slug}</code>
+                      <Badge variant="secondary">token …{s.mcpTokenPreview}</Badge>
+                    </div>
+                  </div>
+                  <McpServerActions
+                    slug={s.slug}
+                    name={s.name}
+                    toolCount={(toolsByServer[s.id] ?? []).length}
+                  />
                 </CardTitle>
                 <CardDescription className="font-mono text-xs">
                   {baseUrl}/mcp/{s.slug}

@@ -20,7 +20,7 @@ bun install
 bun run db:migrate
 
 # 4. Run the app + worker (two terminals or backgrounded)
-bun run dev          # Next.js on http://localhost:3000
+bun run dev          # Next.js on http://localhost:3001
 bun run worker:dev   # BullMQ worker
 ```
 
@@ -38,13 +38,13 @@ ADMIN_SECRET=$(openssl rand -hex 32)
 
 Full env reference:
 
-| Variable             | Required | Default                                                | Purpose                                                                                  |
-|----------------------|----------|--------------------------------------------------------|------------------------------------------------------------------------------------------|
-| `DATABASE_URL`       | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge`    | Postgres (with pgvector). Pre-set in the devcontainer.                                   |
-| `REDIS_URL`          | yes      | `redis://redis:6379`                                   | BullMQ broker. Pre-set in the devcontainer.                                              |
-| `APP_ENCRYPTION_KEY` | yes      | —                                                      | 32 raw bytes (base64). Used for AES-256-GCM at rest. Losing this = re-enter every secret.|
-| `ADMIN_SECRET`       | yes      | —                                                      | `Authorization: Bearer <secret>` gate on `/api/...` operator routes.                     |
-| `PUBLIC_BASE_URL`    | no       | `http://localhost:3000`                                | Used when returning the MCP endpoint URL on collection creation.                         |
+| Variable             | Required | Default                                             | Purpose                                                                                   |
+| -------------------- | -------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                                    |
+| `REDIS_URL`          | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                               |
+| `APP_ENCRYPTION_KEY` | yes      | —                                                   | 32 raw bytes (base64). Used for AES-256-GCM at rest. Losing this = re-enter every secret. |
+| `ADMIN_SECRET`       | yes      | —                                                   | `Authorization: Bearer <secret>` gate on `/api/...` operator routes.                      |
+| `PUBLIC_BASE_URL`    | no       | `http://localhost:3001`                             | Used when returning the MCP endpoint URL on collection creation.                          |
 
 ## Architecture
 

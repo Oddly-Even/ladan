@@ -36,12 +36,28 @@ export const McpServerToolAddSchema = z
       .min(1)
       .max(120)
       .regex(/^[a-z0-9_]+$/, "lowercase letters, digits, underscores"),
+    description: z
+      .string()
+      .max(1000)
+      .default("")
+      .optional()
+      .openapi({
+        description:
+          "What the LLM reads when deciding whether to invoke this tool. Empty falls back to the kind's hardcoded default. Critical for disambiguating multiple instances of the same kind.",
+      }),
     config: z.record(z.string(), z.unknown()).openapi({
       description:
         "Per-kind config. For `search_knowledge`, `{ collectionId: <uuid> }`.",
     }),
   })
   .openapi("McpServerToolAdd");
+
+export const McpServerToolUpdateSchema = z
+  .object({
+    description: z.string().max(1000).optional(),
+    config: z.record(z.string(), z.unknown()).optional(),
+  })
+  .openapi("McpServerToolUpdate");
 
 export const McpServerToolPublicSchema = z
   .object({
@@ -54,5 +70,20 @@ export const McpServerToolPublicSchema = z
   })
   .openapi("McpServerToolPublic");
 
+/**
+ * Patch shape for editing an existing MCP server. `slug` is intentionally
+ * immutable — it's the URL identifier eneo's MCP-server config points at,
+ * and renaming it would break every running integration. Bearer rotation
+ * is a separate operation (not implemented yet); operators currently
+ * "rotate" by deleting and recreating the server.
+ */
+export const McpServerUpdateSchema = z
+  .object({
+    name: z.string().min(1).max(200).optional(),
+  })
+  .openapi("McpServerUpdate");
+
 export type McpServerCreate = z.infer<typeof McpServerCreateSchema>;
+export type McpServerUpdate = z.infer<typeof McpServerUpdateSchema>;
 export type McpServerToolAdd = z.infer<typeof McpServerToolAddSchema>;
+export type McpServerToolUpdate = z.infer<typeof McpServerToolUpdateSchema>;

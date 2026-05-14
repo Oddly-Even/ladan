@@ -15,7 +15,7 @@ services:
       - ..:/workspace:cached
     ports:
       # Next.js dev server
-      - "3000:3000"
+      - "3001:3001"
     depends_on:
       postgres:
         condition: service_healthy

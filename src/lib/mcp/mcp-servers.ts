@@ -70,6 +70,27 @@ export async function loadMcpServerBySlug(slug: string): Promise<McpServerPublic
   return row ? publicShape(row) : null;
 }
 
+export type UpdateMcpServerInput = {
+  name?: string;
+};
+
+export async function updateMcpServer(
+  slug: string,
+  input: UpdateMcpServerInput,
+): Promise<McpServerPublic | null> {
+  const patch: Partial<typeof mcpServer.$inferInsert> = {};
+  if (input.name !== undefined) patch.name = input.name;
+  if (Object.keys(patch).length === 0) {
+    return loadMcpServerBySlug(slug);
+  }
+  const [updated] = await db
+    .update(mcpServer)
+    .set(patch)
+    .where(eq(mcpServer.slug, slug))
+    .returning();
+  return updated ? publicShape(updated) : null;
+}
+
 export async function deleteMcpServerBySlug(slug: string): Promise<string | null> {
   const deleted = await db
     .delete(mcpServer)
@@ -105,13 +126,52 @@ export type AddMcpServerToolInput = {
   mcpServerId: string;
   toolKind: string;
   toolName: string;
+  /** Empty string ⇒ fall back to the kind's default at register-time. */
+  description?: string;
   config: Record<string, unknown>;
 };
 
 export async function addToolToMcpServer(input: AddMcpServerToolInput): Promise<McpServerToolRow> {
-  const [row] = await db.insert(mcpServerTool).values(input).returning();
+  const [row] = await db
+    .insert(mcpServerTool)
+    .values({
+      mcpServerId: input.mcpServerId,
+      toolKind: input.toolKind,
+      toolName: input.toolName,
+      description: input.description ?? "",
+      config: input.config,
+    })
+    .returning();
   if (!row) throw new Error("insert returned no row");
   return row;
+}
+
+export type UpdateMcpServerToolInput = {
+  description?: string;
+  config?: Record<string, unknown>;
+};
+
+export async function updateMcpServerTool(
+  id: string,
+  input: UpdateMcpServerToolInput,
+): Promise<McpServerToolRow | null> {
+  const patch: Partial<typeof mcpServerTool.$inferInsert> = {};
+  if (input.description !== undefined) patch.description = input.description;
+  if (input.config !== undefined) patch.config = input.config;
+  if (Object.keys(patch).length === 0) {
+    const [row] = await db
+      .select()
+      .from(mcpServerTool)
+      .where(eq(mcpServerTool.id, id))
+      .limit(1);
+    return row ?? null;
+  }
+  const [updated] = await db
+    .update(mcpServerTool)
+    .set(patch)
+    .where(eq(mcpServerTool.id, id))
+    .returning();
+  return updated ?? null;
 }
 
 export async function listToolsForMcpServer(mcpServerId: string): Promise<McpServerToolRow[]> {

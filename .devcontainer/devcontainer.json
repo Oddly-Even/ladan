@@ -6,9 +6,9 @@
   "shutdownAction": "stopCompose",
   "remoteUser": "bun",
   "postCreateCommand": "bun --version && echo 'Devcontainer ready. Next: bun install && bun run db:migrate'",
-  "forwardPorts": [3000],
+  "forwardPorts": [3001],
   "portsAttributes": {
-    "3000": { "label": "Next.js dev server", "onAutoForward": "notify" }
+    "3001": { "label": "Next.js dev server", "onAutoForward": "notify" }
   },
   "customizations": {
     "vscode": {

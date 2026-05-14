@@ -17,7 +17,7 @@ const ConfigSchema = z.object({
       { message: "APP_ENCRYPTION_KEY must decode to exactly 32 bytes" },
     ),
   ADMIN_SECRET: z.string().min(16, "ADMIN_SECRET should be at least 16 chars"),
-  PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
+  PUBLIC_BASE_URL: z.string().url().default("http://localhost:3001"),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

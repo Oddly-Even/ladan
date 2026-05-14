@@ -134,6 +134,15 @@ export const mcpServerTool = pgTable(
       .notNull(),
     toolKind: text("tool_kind").notNull(),
     toolName: text("tool_name").notNull(),
+    /**
+     * What the MCP client sees in `tools/list` and what LLMs read to decide
+     * whether to invoke this tool. Critical when one MCP server exposes
+     * multiple instances of the same kind (e.g., several `search_knowledge`
+     * tools pointing at different Collections) — without per-instance
+     * descriptions, the LLM has only the wire name to disambiguate.
+     * Empty string ⇒ fall back to the kind's hardcoded default.
+     */
+    description: text("description").notNull().default(""),
     config: jsonb("config").$type<Record<string, unknown>>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
