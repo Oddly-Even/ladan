@@ -3,6 +3,9 @@ import { listMcpServers, listToolsForMcpServer } from "@/lib/mcp/mcp-servers";
 import { loadConfig } from "@/lib/config";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Server } from "lucide-react";
 import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerToolsPanel } from "./mcp-server-tools-panel";
 import { McpServerActions } from "./mcp-server-actions";
@@ -22,36 +25,37 @@ export default async function McpServersPage() {
   );
 
   return (
-    <div className="grid gap-6">
-      <header className="flex items-baseline justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">MCP servers</h1>
-          <p className="text-muted-foreground text-sm">
-            Each MCP server is an independent endpoint with its own bearer token. Attach tools
-            to it — Phase 1 ships <code>search_knowledge</code>, future kinds will include
-            map-reduce over uploaded documents and MCP-to-MCP composition.
-          </p>
-        </div>
-        <NewMcpServerDialog />
-      </header>
+    <div>
+      <PageHeader
+        title="MCP servers"
+        subtitle={
+          <>
+            Each server is an independent endpoint with its own bearer token. Attach tools to
+            expose Collections — Phase 1 ships <code className="font-mono">search_knowledge</code>;
+            future kinds will include map-reduce over uploaded documents and MCP-to-MCP composition.
+          </>
+        }
+        action={<NewMcpServerDialog />}
+      />
 
       {servers.length === 0 ? (
-        <Card>
-          <CardContent className="text-muted-foreground py-12 text-center text-sm">
-            No MCP servers yet. Create one to start exposing tools.
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={<Server className="size-5" strokeWidth={1.5} />}
+          title="No MCP servers yet"
+          description="Create one to start exposing tools to AI agents over MCP."
+          primaryAction={<NewMcpServerDialog />}
+        />
       ) : (
         <div className="grid gap-4">
           {servers.map((s) => (
-            <Card key={s.id}>
+            <Card key={s.id} id={`server-${s.id}`}>
               <CardHeader>
                 <CardTitle className="flex items-start justify-between gap-2">
                   <div className="grid gap-1">
                     <span>{s.name}</span>
                     <div className="flex flex-wrap items-center gap-2 text-xs font-normal">
                       <code className="text-muted-foreground font-mono">{s.slug}</code>
-                      <Badge variant="secondary">token …{s.mcpTokenPreview}</Badge>
+                      <Badge variant="outline" className="font-mono">token …{s.mcpTokenPreview}</Badge>
                     </div>
                   </div>
                   <McpServerActions

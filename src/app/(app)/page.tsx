@@ -1,56 +1,49 @@
 import Link from "next/link";
-import { listCollections } from "@/lib/providers/collections";
+import { Library } from "lucide-react";
+import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
 import { NewCollectionDialog } from "./new-collection-dialog";
+import { CollectionCard } from "./_components/collection-card";
 
 export const dynamic = "force-dynamic";
 
 export default async function CollectionsPage() {
-  const [collections, models] = await Promise.all([listCollections(), listEmbeddingModels()]);
+  const [collections, models] = await Promise.all([
+    listCollectionsWithStats(),
+    listEmbeddingModels(),
+  ]);
 
   return (
-    <div className="grid gap-6">
-      <header className="flex items-baseline justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Collections</h1>
-          <p className="text-muted-foreground text-sm">
-            A Collection groups crawl sources under a pinned embedding model. To expose one over
-            MCP, attach a <code>search_knowledge</code> tool to an MCP server.
-          </p>
-        </div>
-        <NewCollectionDialog availableModels={models} />
-      </header>
+    <div>
+      <PageHeader
+        title="Collections"
+        subtitle="Crawled web sources grouped into searchable, MCP-addressable spaces."
+        action={<NewCollectionDialog availableModels={models} />}
+      />
 
       {collections.length === 0 ? (
-        <Card>
-          <CardContent className="text-muted-foreground py-12 text-center text-sm">
-            No collections yet. Create one to start ingesting content.
-            {models.length === 0 ? (
-              <p className="mt-2">
-                You'll first need to register an embedding model under{" "}
-                <Link href="/providers" className="underline">
-                  Providers &amp; models
-                </Link>
-                .
-              </p>
-            ) : null}
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={<Library className="size-5" strokeWidth={1.5} />}
+          title="No collections yet"
+          description="Collections group crawled sources under a single embedding model. Create one to start ingesting."
+          primaryAction={<NewCollectionDialog availableModels={models} />}
+          secondaryAction={
+            models.length === 0 ? (
+              <Link
+                href="/providers"
+                className="text-[13px] text-muted-foreground underline-offset-4 hover:underline"
+              >
+                Set up an embedding model →
+              </Link>
+            ) : null
+          }
+        />
       ) : (
         <div className="grid gap-3">
           {collections.map((c) => (
-            <Link key={c.id} href={`/collections/${c.slug}`}>
-              <Card className="hover:bg-accent/40 transition">
-                <CardHeader className="flex flex-row items-baseline justify-between">
-                  <CardTitle className="text-base">{c.name}</CardTitle>
-                  <code className="text-muted-foreground text-xs">{c.slug}</code>
-                </CardHeader>
-                <CardContent className="text-muted-foreground text-xs">
-                  created {new Date(c.createdAt).toLocaleDateString()}
-                </CardContent>
-              </Card>
-            </Link>
+            <CollectionCard key={c.id} collection={c} />
           ))}
         </div>
       )}

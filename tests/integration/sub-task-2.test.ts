@@ -118,7 +118,7 @@ describe("sub-task 2: bootstrap pipeline", () => {
 
     expect(server.mcpBearerToken).toMatch(/^[A-Za-z0-9_-]{40,}$/);
     expect(server.mcpTokenPreview).toBe(server.mcpBearerToken.slice(-4));
-    expect(server.mcpEndpoint).toBe("http://localhost:3000/mcp/sundsvall-public-mcp");
+    expect(server.mcpEndpoint).toBe("http://localhost:3001/mcp/sundsvall-public-mcp");
 
     const right = await resolveMcpServerByBearer(server.slug, server.mcpBearerToken);
     expect(right).not.toBeNull();

@@ -10,7 +10,7 @@
  * `{ collectionId: <uuid> }`. Future kinds (e.g. `document_map_reduce`,
  * `mcp_proxy`) will register their own configs without schema changes.
  */
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { mcpServer, mcpServerTool } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
@@ -179,6 +179,74 @@ export async function listToolsForMcpServer(mcpServerId: string): Promise<McpSer
     .select()
     .from(mcpServerTool)
     .where(eq(mcpServerTool.mcpServerId, mcpServerId));
+}
+
+export type McpServerExposingCollection = McpServerPublic & {
+  mcpEndpoint: string;
+  tools: Array<{
+    id: string;
+    toolKind: string;
+    toolName: string;
+    description: string;
+    config: Record<string, unknown>;
+  }>;
+};
+
+/**
+ * Find every MCP server that exposes the given Collection — i.e. has at
+ * least one tool whose `config.collectionId` matches. Returns unique servers
+ * with the matching tools attached. A server may have *other* tools that
+ * target different collections; those are intentionally not surfaced here
+ * (the Collection detail page only cares about tools that point at it).
+ *
+ * The `mcp_server_tool.config` is a JSONB column; we use the `->>` operator
+ * to extract the `collectionId` field as text and compare against the uuid.
+ */
+export async function listMcpServersForCollection(
+  collectionId: string,
+): Promise<McpServerExposingCollection[]> {
+  const rows = await db
+    .select({
+      id: mcpServer.id,
+      slug: mcpServer.slug,
+      name: mcpServer.name,
+      mcpTokenPreview: mcpServer.mcpTokenPreview,
+      createdAt: mcpServer.createdAt,
+      toolId: mcpServerTool.id,
+      toolKind: mcpServerTool.toolKind,
+      toolName: mcpServerTool.toolName,
+      toolDescription: mcpServerTool.description,
+      toolConfig: mcpServerTool.config,
+    })
+    .from(mcpServerTool)
+    .innerJoin(mcpServer, eq(mcpServer.id, mcpServerTool.mcpServerId))
+    .where(sql`${mcpServerTool.config}->>'collectionId' = ${collectionId}`)
+    .orderBy(mcpServer.createdAt);
+
+  const byServer = new Map<string, McpServerExposingCollection>();
+  for (const r of rows) {
+    let server = byServer.get(r.id);
+    if (!server) {
+      server = {
+        id: r.id,
+        slug: r.slug,
+        name: r.name,
+        mcpTokenPreview: r.mcpTokenPreview,
+        createdAt: r.createdAt,
+        mcpEndpoint: mcpEndpointFor(r.slug),
+        tools: [],
+      };
+      byServer.set(r.id, server);
+    }
+    server.tools.push({
+      id: r.toolId,
+      toolKind: r.toolKind,
+      toolName: r.toolName,
+      description: r.toolDescription,
+      config: r.toolConfig,
+    });
+  }
+  return [...byServer.values()];
 }
 
 export async function deleteMcpServerTool(id: string): Promise<boolean> {

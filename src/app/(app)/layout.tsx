@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { Toaster } from "@/components/ui/sonner";
 import { requireSession } from "@/lib/auth/session";
-import { LogoutButton } from "./logout-button";
+import { NavLink } from "./_components/nav-link";
+import { SidebarFooter } from "./_components/sidebar-footer";
+import { CommandPalette } from "./_components/command-palette";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Belt-and-braces — proxy.ts already redirects unauthenticated requests to
@@ -10,36 +11,34 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   await requireSession();
 
   return (
-    <div className="grid min-h-svh grid-cols-[220px_1fr] bg-background text-foreground">
-      <aside className="border-r border-border bg-sidebar text-sidebar-foreground">
-        <div className="flex h-14 items-center px-4 font-semibold tracking-tight">
-          eneo-knowledge
-        </div>
-        <nav className="flex flex-col gap-1 px-2 text-sm">
-          <NavLink href="/">Collections</NavLink>
-          <NavLink href="/mcp-servers">MCP servers</NavLink>
-          <NavLink href="/providers">Providers &amp; models</NavLink>
-          <NavLink href="/api-docs">API docs</NavLink>
-        </nav>
-        <div className="absolute bottom-4 left-4">
-          <LogoutButton />
-        </div>
-      </aside>
-      <main className="overflow-y-auto">
-        <div className="mx-auto max-w-5xl p-6">{children}</div>
-      </main>
+    <>
+      <div className="grid h-svh grid-cols-[220px_1fr] overflow-hidden bg-background text-foreground">
+        <aside className="flex h-full flex-col border-r border-border-strong bg-surface-sunken text-sidebar-foreground">
+          <div className="flex h-14 items-center border-b border-border-strong px-4">
+            <span className="font-mono text-[13px] tracking-tight text-foreground">eneo</span>
+            <span className="text-[13px] text-muted-foreground">&nbsp;knowledge</span>
+          </div>
+          <nav className="flex flex-col gap-0.5 px-4 pt-3 text-sm">
+            <NavLink href="/">Collections</NavLink>
+            <NavLink href="/mcp-servers">MCP servers</NavLink>
+            <NavLink href="/providers">Providers &amp; models</NavLink>
+            <NavLink href="/api-docs">API docs</NavLink>
+          </nav>
+          <SidebarFooter />
+        </aside>
+        <main className="overflow-y-auto">
+          <div className="mx-auto max-w-5xl px-8 py-7 animate-in fade-in slide-in-from-bottom-1 duration-300 ease-[var(--ease-out-quart)]">
+            {children}
+          </div>
+        </main>
+      </div>
+      {/*
+        Portals + fixed-position siblings live outside the grid so their mount
+        elements (e.g. Sonner's <section>) don't auto-place as extra grid rows
+        that compress the aside's height.
+      */}
+      <CommandPalette />
       <Toaster />
-    </div>
-  );
-}
-
-function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="rounded-md px-3 py-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-    >
-      {children}
-    </Link>
+    </>
   );
 }

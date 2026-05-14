@@ -2,7 +2,7 @@ import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
+import { PageHeader } from "@/components/ui/page-header";
 import { NewCredentialDialog } from "./new-credential-dialog";
 import { NewEmbeddingModelDialog } from "./new-embedding-model-dialog";
 
@@ -15,18 +15,15 @@ export default async function ProvidersPage() {
   ]);
 
   return (
-    <div className="grid gap-8">
-      <header>
-        <h1 className="text-2xl font-semibold">Providers &amp; embedding models</h1>
-        <p className="text-muted-foreground text-sm">
-          API keys are encrypted at rest with AES-256-GCM. Only the last 4 characters are kept
-          in plaintext as a preview.
-        </p>
-      </header>
+    <div className="grid gap-10">
+      <PageHeader
+        title="Providers & embedding models"
+        subtitle="API keys are encrypted at rest with AES-256-GCM. Only the last 4 characters are kept in plaintext as a preview."
+      />
 
       <section className="grid gap-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-lg font-medium">Provider credentials</h2>
+          <h2 className="text-base font-medium tracking-[-0.01em]">Provider credentials</h2>
           <NewCredentialDialog />
         </div>
         {credentials.length === 0 ? (
@@ -56,11 +53,9 @@ export default async function ProvidersPage() {
         )}
       </section>
 
-      <Separator />
-
       <section className="grid gap-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-lg font-medium">Embedding models</h2>
+          <h2 className="text-base font-medium tracking-[-0.01em]">Embedding models</h2>
           <NewEmbeddingModelDialog
             credentials={credentials.map((c) => ({ id: c.id, label: c.label, kind: c.kind }))}
           />

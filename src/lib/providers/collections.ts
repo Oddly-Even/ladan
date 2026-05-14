@@ -4,9 +4,15 @@
  * endpoint — those live on `mcp_server` rows and reference Collections via
  * `mcp_server_tool.config.collectionId`. See `src/lib/mcp/mcp-servers.ts`.
  */
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, embeddingModel } from "@/lib/db/schema";
+import {
+  collection,
+  collectionSource,
+  crawlRun,
+  crawlSource,
+  embeddingModel,
+} from "@/lib/db/schema";
 import type { CollectionRow } from "./types";
 
 export type CreateCollectionInput = {
@@ -34,6 +40,48 @@ export async function createCollection(
 
 export async function listCollections(): Promise<CollectionPublic[]> {
   return db.select().from(collection);
+}
+
+export type CollectionWithStats = CollectionRow & {
+  modelName: string;
+  modelId: string;
+  dim: number;
+  sourceCount: number;
+  lastCrawlStartedAt: Date | null;
+};
+
+/**
+ * One query — collection + pinned model + source count + most-recent crawl
+ * across all of the collection's sources. LEFT JOINs so a Collection with
+ * zero sources / zero crawl runs still returns a row.
+ *
+ * If `crawl_run` grows large, swap the inner `LEFT JOIN crawl_run` for a
+ * pre-aggregated subquery on `crawl_run(crawl_source_id, MAX(started_at))`
+ * — it's index-friendly on `crawl_source_id` and avoids aggregating raw
+ * rows in the main query plan.
+ */
+export async function listCollectionsWithStats(): Promise<CollectionWithStats[]> {
+  const rows = await db
+    .select({
+      id: collection.id,
+      slug: collection.slug,
+      name: collection.name,
+      embeddingModelId: collection.embeddingModelId,
+      createdAt: collection.createdAt,
+      modelName: embeddingModel.name,
+      modelId: embeddingModel.modelName,
+      dim: embeddingModel.dim,
+      sourceCount: sql<number>`COUNT(DISTINCT ${collectionSource.crawlSourceId})::int`,
+      lastCrawlStartedAt: sql<Date | null>`MAX(${crawlRun.startedAt})`,
+    })
+    .from(collection)
+    .leftJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
+    .leftJoin(collectionSource, eq(collectionSource.collectionId, collection.id))
+    .leftJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId))
+    .leftJoin(crawlRun, eq(crawlRun.crawlSourceId, crawlSource.id))
+    .groupBy(collection.id, embeddingModel.id)
+    .orderBy(sql`${collection.createdAt} DESC`);
+  return rows as CollectionWithStats[];
 }
 
 export async function loadCollectionBySlug(slug: string): Promise<CollectionRow | null> {
