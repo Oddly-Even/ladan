@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { ArrowUpRight, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { listRunsAction, triggerRunAction, unlinkSourceAction } from "@/app/actions/sources";
 import type { CrawlRunRow, CrawlSourceRow } from "@/lib/providers/types";
+import { RunStatusPill } from "@/app/(app)/_components/run-status-pill";
 import { EditSourceDialog } from "./edit-source-dialog";
 
 type SourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
@@ -100,18 +102,23 @@ export function SourceCard({
     }
   }
 
+  const detailHref = `/sources/${source.id}?from=${encodeURIComponent(collectionSlug)}`;
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">
-          <a
-            href={source.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:underline"
+          <Link
+            href={detailHref}
+            className="group/url inline-flex items-center gap-1 transition-colors hover:text-brand"
           >
-            {source.url}
-          </a>
+            <span className="truncate">{source.url}</span>
+            <ArrowUpRight
+              aria-hidden
+              strokeWidth={1.75}
+              className="size-3.5 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/url:opacity-100"
+            />
+          </Link>
         </CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-2 text-xs">
           <Badge variant="outline">{source.crawlType}</Badge>
@@ -165,13 +172,14 @@ export function SourceCard({
         ) : (
           <ul className="grid gap-1">
             {runs.slice(0, 5).map((r) => (
-              <li key={r.id} className="flex items-center justify-between font-mono">
-                <span>
-                  <Badge variant={statusVariant(r.status)}>{r.status}</Badge>{" "}
-                  {r.pagesCount} page(s)
-                  {r.terminationReason ? ` · ${r.terminationReason}` : ""}
+              <li key={r.id} className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <RunStatusPill status={r.status} terminationReason={r.terminationReason} />
+                  <span className="font-mono text-muted-foreground">
+                    {r.pagesCount} page(s)
+                  </span>
                 </span>
-                <span className="text-muted-foreground">
+                <span className="font-mono text-muted-foreground">
                   {r.finishedAt
                     ? new Date(r.finishedAt).toLocaleString()
                     : new Date(r.createdAt).toLocaleString()}
@@ -211,19 +219,4 @@ export function SourceCard({
       </Dialog>
     </Card>
   );
-}
-
-function statusVariant(
-  status: CrawlRunRow["status"],
-): "default" | "secondary" | "destructive" | "outline" {
-  switch (status) {
-    case "completed":
-      return "secondary";
-    case "running":
-      return "default";
-    case "failed":
-      return "destructive";
-    default:
-      return "outline";
-  }
 }

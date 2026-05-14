@@ -69,7 +69,21 @@ const worker = new Worker<CrawlJobData>(
 
 worker.on("ready", () => logger.info({ worker: "crawl" }, "ready"));
 worker.on("failed", (job, err) => {
-  logger.error({ jobId: job?.id, err: err.message }, "job failed");
+  // Include `cause` so drizzle's "Failed query: ..." wrapper doesn't hide the
+  // underlying postgres error (sqlState / code / detail). Bit on Phase 1 of
+  // the source-detail rollout where `42P01` was hidden behind a wrap.
+  const cause = (err as Error & { cause?: unknown }).cause;
+  logger.error(
+    {
+      jobId: job?.id,
+      err: err.message,
+      cause:
+        cause instanceof Error
+          ? { message: cause.message, ...(cause as object) }
+          : cause,
+    },
+    "job failed",
+  );
 });
 
 const shutdown = async () => {

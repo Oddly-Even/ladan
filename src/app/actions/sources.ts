@@ -15,7 +15,11 @@ import {
   unlinkSourceFromCollection,
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
-import { enqueueRun, listRunsForSource } from "@/lib/sources/crawl-runs";
+import {
+  enqueueRun,
+  listRunPagesForRun,
+  listRunsForSource,
+} from "@/lib/sources/crawl-runs";
 import { previewCrawlSource } from "@/lib/crawler/preview";
 
 export async function listSourcesAction(collectionSlug: string) {
@@ -81,4 +85,9 @@ export async function triggerRunAction(collectionSlug: string, sourceId: string)
 export async function listRunsAction(sourceId: string) {
   await requireSession();
   return listRunsForSource(sourceId);
+}
+
+export async function listRunPagesAction(runId: string) {
+  await requireSession();
+  return listRunPagesForRun(runId);
 }

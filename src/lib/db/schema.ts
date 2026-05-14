@@ -219,6 +219,47 @@ export const chunk = pgTable(
   (t) => [uniqueIndex("chunk_page_chunk_no_uq").on(t.pageId, t.chunkNo)],
 );
 
+/**
+ * Per-URL event log for a `crawl_run`. One row per (run, url) — captures the
+ * outcome of every URL Crawlee touched during that run so the operator can
+ * answer "which URL failed and why?" on the Source detail page.
+ *
+ * Statuses:
+ *   - `indexed`        — fetched + content changed (or new); page persisted.
+ *   - `unchanged`      — fetched; same content_hash as existing page row.
+ *   - `http_error`     — Crawlee got a non-2xx after retries. `http_status` set.
+ *   - `timeout`        — request handler timed out.
+ *   - `fetch_error`    — other Crawlee-side failure (DNS, malformed, etc).
+ *   - `indexing_error` — fetched OK but chunking/embedding/persist failed.
+ *
+ * `page_id` links to the persisted page row (null for failures). FK uses
+ * `SET NULL` so deleting a `page` doesn't blow away historic event rows.
+ */
+export const crawlRunPage = pgTable(
+  "crawl_run_page",
+  {
+    crawlRunId: uuid("crawl_run_id")
+      .references(() => crawlRun.id, { onDelete: "cascade" })
+      .notNull(),
+    url: text("url").notNull(),
+    status: text("status", {
+      enum: [
+        "indexed",
+        "unchanged",
+        "http_error",
+        "timeout",
+        "fetch_error",
+        "indexing_error",
+      ],
+    }).notNull(),
+    httpStatus: integer("http_status"),
+    errorMessage: text("error_message"),
+    pageId: uuid("page_id").references(() => page.id, { onDelete: "set null" }),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.crawlRunId, t.url] })],
+);
+
 // ---------------------------------------------------------------------------
 // `chunk_embedding_{dim}` tables are NOT defined here. They're created at
 // runtime (lazily, on first registration of an embedding_model with that dim)

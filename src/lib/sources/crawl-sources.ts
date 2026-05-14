@@ -9,19 +9,21 @@
  * `null` means manual-only — only the operator's `POST .../runs` produces
  * crawl_run rows.
  */
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   collection,
   collectionSource,
+  crawlRun,
   crawlSource,
+  page,
 } from "@/lib/db/schema";
 import { encryptString } from "@/lib/crypto/encryption";
 import {
   cancelRepeating,
   scheduleRepeating,
 } from "@/lib/queue/queues";
-import type { CrawlSourceRow } from "@/lib/providers/types";
+import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
 
 export type CreateCrawlSourceInput = {
   url: string;
@@ -273,6 +275,100 @@ export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceRe
     .where(eq(crawlSource.id, id))
     .returning({ id: crawlSource.id });
   return deleted.length > 0 ? { kind: "deleted" } : { kind: "not-found" };
+}
+
+/**
+ * Top-level source lookup by id (not collection-scoped). Returns the
+ * source plus the list of Collections it's linked to — the Source detail
+ * page needs both for the back-link affordance and the "in N Collections"
+ * badge.
+ */
+export type CrawlSourceWithCollections = CrawlSourcePublic & {
+  collections: { id: string; slug: string; name: string }[];
+};
+
+export async function loadCrawlSource(
+  id: string,
+): Promise<CrawlSourceWithCollections | null> {
+  const [row] = await db
+    .select()
+    .from(crawlSource)
+    .where(eq(crawlSource.id, id))
+    .limit(1);
+  if (!row) return null;
+
+  const linkedRows = await db
+    .select({
+      id: collection.id,
+      slug: collection.slug,
+      name: collection.name,
+    })
+    .from(collectionSource)
+    .innerJoin(collection, eq(collection.id, collectionSource.collectionId))
+    .where(eq(collectionSource.crawlSourceId, id));
+
+  return { ...toPublic(row), collections: linkedRows };
+}
+
+/**
+ * Pages currently indexed for a source. Used by the Source detail page's
+ * "Indexed pages" table. Paginated — a healthy crawl can produce thousands.
+ */
+export async function listPagesForSource(
+  sourceId: string,
+  opts: { limit?: number; offset?: number } = {},
+): Promise<PageRow[]> {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  return db
+    .select()
+    .from(page)
+    .where(eq(page.sourceCrawlSourceId, sourceId))
+    .orderBy(desc(page.fetchedAt))
+    .limit(limit)
+    .offset(offset);
+}
+
+export type SourceStats = {
+  totalPagesIndexed: number;
+  lastRun: CrawlRunRow | null;
+  runsTotal: number;
+  runsFailed: number;
+};
+
+/**
+ * Aggregate stats shown in the 3-up tiles at the top of the Source detail
+ * page. Two cheap queries — `page` count is FK-indexed, `crawl_run` aggregate
+ * is grouped on `crawl_source_id`.
+ */
+export async function sourceStats(sourceId: string): Promise<SourceStats> {
+  const [pageCountRow] = await db
+    .select({ count: sql<number>`COUNT(*)::int` })
+    .from(page)
+    .where(eq(page.sourceCrawlSourceId, sourceId));
+  const totalPagesIndexed = pageCountRow?.count ?? 0;
+
+  const [runAggRow] = await db
+    .select({
+      total: sql<number>`COUNT(*)::int`,
+      failed: sql<number>`COUNT(*) FILTER (WHERE ${crawlRun.status} = 'failed')::int`,
+    })
+    .from(crawlRun)
+    .where(eq(crawlRun.crawlSourceId, sourceId));
+
+  const [lastRun] = await db
+    .select()
+    .from(crawlRun)
+    .where(eq(crawlRun.crawlSourceId, sourceId))
+    .orderBy(desc(crawlRun.createdAt))
+    .limit(1);
+
+  return {
+    totalPagesIndexed,
+    lastRun: lastRun ?? null,
+    runsTotal: runAggRow?.total ?? 0,
+    runsFailed: runAggRow?.failed ?? 0,
+  };
 }
 
 /**

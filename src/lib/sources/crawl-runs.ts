@@ -3,11 +3,27 @@
  * a `queued` row — the worker handler transitions it through `running` →
  * `completed | failed`.
  */
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { crawlRun } from "@/lib/db/schema";
+import { crawlRun, crawlRunPage } from "@/lib/db/schema";
 import { enqueueRunOnce } from "@/lib/queue/queues";
 import type { CrawlRunRow } from "@/lib/providers/types";
+
+export type CrawlRunPageRow = typeof crawlRunPage.$inferSelect;
+export type CrawlRunPageStatus = CrawlRunPageRow["status"];
+
+export type RunPageCounts = Record<CrawlRunPageStatus, number>;
+
+function emptyCounts(): RunPageCounts {
+  return {
+    indexed: 0,
+    unchanged: 0,
+    http_error: 0,
+    timeout: 0,
+    fetch_error: 0,
+    indexing_error: 0,
+  };
+}
 
 export async function enqueueRun(crawlSourceId: string): Promise<CrawlRunRow> {
   const [row] = await db
@@ -40,4 +56,78 @@ export async function loadRun(runId: string): Promise<CrawlRunRow | null> {
     .where(eq(crawlRun.id, runId))
     .limit(1);
   return row ?? null;
+}
+
+/**
+ * Per-URL outcomes for one run, ordered failures-first so the operator
+ * lands on the rows they probably care about. Within each group rows are
+ * stable by URL alphabetically.
+ *
+ * Failure-first ordering: indexing_error → fetch_error → timeout →
+ * http_error → unchanged → indexed.
+ */
+export async function listRunPagesForRun(runId: string): Promise<CrawlRunPageRow[]> {
+  return db
+    .select()
+    .from(crawlRunPage)
+    .where(eq(crawlRunPage.crawlRunId, runId))
+    .orderBy(
+      sql`CASE ${crawlRunPage.status}
+        WHEN 'indexing_error' THEN 0
+        WHEN 'fetch_error'    THEN 1
+        WHEN 'timeout'        THEN 2
+        WHEN 'http_error'     THEN 3
+        WHEN 'unchanged'      THEN 4
+        WHEN 'indexed'        THEN 5
+        ELSE 6
+      END`,
+      crawlRunPage.url,
+    );
+}
+
+/**
+ * Per-status counts for one run — what the "✓ 124 indexed · 3 unchanged
+ * · 1 indexing_error" summary chip on the Run history row reads from.
+ * Single grouped query.
+ */
+export async function runPageCountsByStatus(runId: string): Promise<RunPageCounts> {
+  const rows = await db
+    .select({
+      status: crawlRunPage.status,
+      count: sql<number>`COUNT(*)::int`,
+    })
+    .from(crawlRunPage)
+    .where(eq(crawlRunPage.crawlRunId, runId))
+    .groupBy(crawlRunPage.status);
+
+  const out = emptyCounts();
+  for (const r of rows) out[r.status] = r.count;
+  return out;
+}
+
+/**
+ * Counts for a list of runs in one query — used by the run-history table so
+ * the per-row summary chips don't trigger N round-trips.
+ */
+export async function runPageCountsForRuns(
+  runIds: string[],
+): Promise<Map<string, RunPageCounts>> {
+  if (runIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      runId: crawlRunPage.crawlRunId,
+      status: crawlRunPage.status,
+      count: sql<number>`COUNT(*)::int`,
+    })
+    .from(crawlRunPage)
+    .where(inArray(crawlRunPage.crawlRunId, runIds))
+    .groupBy(crawlRunPage.crawlRunId, crawlRunPage.status);
+
+  const out = new Map<string, RunPageCounts>();
+  for (const id of runIds) out.set(id, emptyCounts());
+  for (const r of rows) {
+    const counts = out.get(r.runId);
+    if (counts) counts[r.status] = r.count;
+  }
+  return out;
 }

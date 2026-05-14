@@ -22,12 +22,17 @@ import {
   collection,
   collectionSource,
   crawlRun,
+  crawlRunPage,
   crawlSource,
   embeddingModel,
 } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
 import { logger } from "@/lib/logger";
-import { runCrawl, type CrawlRunnerInput } from "@/lib/crawler/crawl-runner";
+import {
+  runCrawl,
+  type CrawlOutcome,
+  type CrawlRunnerInput,
+} from "@/lib/crawler/crawl-runner";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAll } from "@/lib/indexer/embedding";
 import { persistPage } from "@/lib/indexer/persistence";
@@ -46,7 +51,7 @@ export type ProcessRunDeps = {
     modelName: string,
   ) => Promise<EmbeddingModelV3>;
   /** Override the crawler. Defaults to Crawlee CheerioCrawler. */
-  runCrawl?: (input: CrawlRunnerInput) => Promise<{ url: string; title: string | null; rawText: string }[]>;
+  runCrawl?: (input: CrawlRunnerInput) => Promise<CrawlOutcome>;
 };
 
 export async function processCrawlRun(
@@ -109,18 +114,45 @@ export async function processCrawlRun(
     // ---- 4. Crawl ---------------------------------------------------------
     const httpAuth = await resolveHttpAuth(source);
     const crawler = deps.runCrawl ?? runCrawl;
-    const pages = await crawler({
+    const outcome = await crawler({
       seedUrl: source.url,
       crawlType: source.crawlType,
       depth: source.depth,
       httpAuth,
     });
 
-    log.info({ pageCount: pages.length }, "crawl finished, persisting");
+    log.info(
+      { okCount: outcome.ok.length, failedCount: outcome.failed.length },
+      "crawl finished, persisting",
+    );
 
-    // ---- 5. Per-page indexing -------------------------------------------
-    let persistedCount = 0;
-    for (const p of pages) {
+    // ---- 5. Record Crawlee-side failures (one batch insert) ---------------
+    // `onConflictDoNothing` on `(crawl_run_id, url)` — Crawlee occasionally
+    // surfaces the same URL twice in one run (redirect to normalized form,
+    // duplicate enqueue race, …). The PK collision would otherwise crash
+    // the whole run; we'd rather keep the first observation.
+    if (outcome.failed.length > 0) {
+      await db
+        .insert(crawlRunPage)
+        .values(
+          outcome.failed.map((f) => ({
+            crawlRunId: run.id,
+            url: f.url,
+            status: f.status,
+            httpStatus: f.httpStatus ?? null,
+            errorMessage: f.errorMessage.slice(0, 4000),
+          })),
+        )
+        .onConflictDoNothing({
+          target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+        });
+    }
+
+    // ---- 6. Per-page indexing — write one crawl_run_page row per URL -----
+    let indexedCount = 0;
+    let unchangedCount = 0;
+    let indexingErrorCount = 0;
+    for (const p of outcome.ok) {
       try {
         const contentHash = createHash("sha256").update(p.rawText).digest();
         const chunks = await splitText(p.rawText, {
@@ -128,7 +160,7 @@ export async function processCrawlRun(
           chunkOverlap: model.chunkOverlap,
         });
         const embeddings = await embedAll(chunks, embedder, model.passagePrefix);
-        await persistPage({
+        const result = await persistPage({
           page: {
             url: p.url,
             title: p.title,
@@ -141,24 +173,59 @@ export async function processCrawlRun(
           embeddingModelId: model.id,
           dim: model.dim,
         });
-        persistedCount += 1;
+        await db
+          .insert(crawlRunPage)
+          .values({
+            crawlRunId: run.id,
+            url: p.url,
+            status: result.contentChanged ? "indexed" : "unchanged",
+            pageId: result.pageId,
+          })
+          .onConflictDoNothing({
+            target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+          });
+        if (result.contentChanged) indexedCount += 1;
+        else unchangedCount += 1;
       } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        await db
+          .insert(crawlRunPage)
+          .values({
+            crawlRunId: run.id,
+            url: p.url,
+            status: "indexing_error",
+            errorMessage: message.slice(0, 4000),
+          })
+          .onConflictDoNothing({
+            target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+          });
+        indexingErrorCount += 1;
         log.error({ err, url: p.url }, "page indexing failed; continuing");
       }
     }
 
-    // ---- 6. Finalize ----------------------------------------------------
+    // ---- 7. Finalize ----------------------------------------------------
+    const cleanRun =
+      outcome.failed.length === 0 && indexingErrorCount === 0;
     await db
       .update(crawlRun)
       .set({
         status: "completed",
         finishedAt: new Date(),
-        pagesCount: persistedCount,
-        terminationReason: pages.length === persistedCount ? "ok" : "partial",
+        pagesCount: indexedCount,
+        terminationReason: cleanRun ? "ok" : "partial",
       })
       .where(eq(crawlRun.id, run.id));
 
-    log.info({ persistedCount, totalCrawled: pages.length }, "run completed");
+    log.info(
+      {
+        indexedCount,
+        unchangedCount,
+        indexingErrorCount,
+        fetchFailedCount: outcome.failed.length,
+      },
+      "run completed",
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await db

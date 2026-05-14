@@ -28,6 +28,23 @@ export type CrawlPage = {
   rawText: string;
 };
 
+/**
+ * Per-URL failure surfaced from Crawlee's `failedRequestHandler` — fires
+ * AFTER retries are exhausted. Classified into a small enum so the UI can
+ * render badge variants + the operator can filter "show only timeouts".
+ */
+export type FailedUrl = {
+  url: string;
+  status: "http_error" | "timeout" | "fetch_error";
+  httpStatus?: number;
+  errorMessage: string;
+};
+
+export type CrawlOutcome = {
+  ok: CrawlPage[];
+  failed: FailedUrl[];
+};
+
 export type CrawlRunnerInput = {
   seedUrl: string;
   crawlType: "crawl" | "sitemap";
@@ -36,8 +53,22 @@ export type CrawlRunnerInput = {
   maxRequestsPerCrawl?: number;
 };
 
-export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlPage[]> {
+function classifyError(
+  error: unknown,
+  httpStatus: number | undefined,
+): { status: FailedUrl["status"]; httpStatus?: number } {
+  if (httpStatus !== undefined && httpStatus >= 400) {
+    return { status: "http_error", httpStatus };
+  }
+  const name = error instanceof Error ? error.name : "";
+  const message = error instanceof Error ? error.message : String(error);
+  if (name === "AbortError" || /timeout/i.test(message)) return { status: "timeout" };
+  return { status: "fetch_error" };
+}
+
+export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   const pages: CrawlPage[] = [];
+  const failed: FailedUrl[] = [];
 
   // Isolated per-call storage so concurrent runs (or test re-runs) don't
   // share Crawlee's request-queue/dataset state.
@@ -100,6 +131,21 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlPage[]> {
         // sitemap mode: no link-following — the sitemap is the authoritative
         // list of URLs and we already filtered it before queueing.
       },
+      // Fires AFTER `maxRequestRetries` is exhausted, so each URL appears
+      // at most once. We classify the error into our enum and pass it back
+      // to `process-run.ts` for persistence into `crawl_run_page`.
+      failedRequestHandler({ request, response }, error) {
+        const url = request.loadedUrl ?? request.url;
+        const httpStatus = response?.statusCode;
+        const cls = classifyError(error, httpStatus);
+        failed.push({
+          url,
+          status: cls.status,
+          httpStatus: cls.httpStatus,
+          errorMessage:
+            error instanceof Error ? error.message : String(error),
+        });
+      },
     },
     config,
   );
@@ -123,5 +169,5 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlPage[]> {
     rmSync(storageDir, { recursive: true, force: true });
   }
 
-  return pages;
+  return { ok: pages, failed };
 }
