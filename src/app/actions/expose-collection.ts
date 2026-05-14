@@ -48,7 +48,7 @@ export async function exposeCollectionAsMcpAction(
     mcpServerId: server.id,
     toolKind: SEARCH_KNOWLEDGE_KIND,
     toolName: "search_knowledge",
-    config: { collectionId: collection.id },
+    config: { collectionIds: [collection.id] },
   });
 
   revalidatePath("/mcp-servers");

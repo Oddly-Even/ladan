@@ -26,6 +26,30 @@ export const EmbeddingModelCreateSchema = z
   })
   .openapi("EmbeddingModelCreate");
 
+/**
+ * Patch shape for editing an existing embedding model.
+ *
+ * Editable: display name, chunking params, prefixes. These only affect
+ * *future* ingestion + query embedding — already-stored chunks/embeddings
+ * keep the values they were created with until the source is re-crawled.
+ *
+ * Immutable: `modelName` (wire-level id — changing means a different model),
+ * `dim` (determines which `chunk_embedding_{dim}` table the rows live in),
+ * `providerCredentialId` (re-pointing would orphan existing embeddings).
+ * Operators who need to change those should register a new model and migrate.
+ */
+export const EmbeddingModelUpdateSchema = z
+  .object({
+    name: z.string().min(1).max(120).optional(),
+    chunkSize: z.number().int().min(64).max(8000).optional(),
+    chunkOverlap: z.number().int().min(0).max(2000).optional(),
+    passagePrefix: z.string().max(200).optional(),
+    queryPrefix: z.string().max(200).optional(),
+  })
+  .openapi("EmbeddingModelUpdate");
+
+export type EmbeddingModelUpdate = z.infer<typeof EmbeddingModelUpdateSchema>;
+
 export const EmbeddingModelPublicSchema = z
   .object({
     id: z.uuid(),

@@ -13,6 +13,11 @@ services:
     container_name: eneo-knowledge-dev
     volumes:
       - ..:/workspace:cached
+      # Keep node_modules and .next on the VM's native FS, not bind-mounted
+      # through VirtioFS — eliminates the host↔VM roundtrip storm that
+      # otherwise pegs OrbStack Helper during `bun run dev`.
+      - node_modules:/workspace/node_modules
+      - next_cache:/workspace/.next
     ports:
       # Next.js dev server
       - "3001:3001"
@@ -28,3 +33,7 @@ services:
       DATABASE_URL: postgres://eneo:eneo@postgres:5432/eneo_knowledge
       REDIS_URL: redis://redis:6379
     command: sleep infinity
+
+volumes:
+  node_modules:
+  next_cache:

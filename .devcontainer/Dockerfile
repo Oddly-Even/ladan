@@ -26,6 +26,13 @@ RUN echo "bun ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/bun \
 # Friendly shell
 RUN chsh -s /usr/bin/zsh bun
 
+# Pre-create named-volume mount points owned by `bun` so that node_modules
+# and .next (mounted as named volumes in compose) are writable without a
+# post-start chown. Docker preserves these permissions when the volume is
+# first initialized.
+RUN mkdir -p /workspace/node_modules /workspace/.next \
+    && chown -R bun:bun /workspace
+
 USER bun
 WORKDIR /workspace
 

@@ -24,11 +24,11 @@ import type { McpServerExposingCollection } from "@/lib/mcp/mcp-servers";
 
 /**
  * Side panel shown on the Collection detail page. Lists every MCP server
- * exposing this Collection (matched by `mcp_server_tool.config.collectionId`)
+ * exposing this Collection (matched by `mcp_server_tool.config.collectionIds`)
  * and offers a one-click "Expose as MCP" action when none exist yet.
  *
- * Read-only: managing tools happens on `/mcp-servers#server-{id}` — the
- * "Manage →" link jumps to the exact server card there.
+ * Read-only: managing tools happens on `/mcp-servers/{slug}` — the
+ * "Manage →" link navigates to the dedicated server page.
  */
 export function McpExposurePanel({
   collectionSlug,
@@ -188,7 +188,7 @@ function ServerCard({ server }: { server: McpServerExposingCollection }) {
       </div>
 
       <Link
-        href={`/mcp-servers#server-${server.id}`}
+        href={`/mcp-servers/${server.slug}`}
         className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
       >
         Manage

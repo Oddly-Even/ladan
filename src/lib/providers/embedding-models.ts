@@ -51,3 +51,38 @@ export async function loadEmbeddingModel(id: string): Promise<EmbeddingModelRow 
     .limit(1);
   return row ?? null;
 }
+
+export type UpdateEmbeddingModelInput = {
+  name?: string;
+  chunkSize?: number;
+  chunkOverlap?: number;
+  passagePrefix?: string;
+  queryPrefix?: string;
+};
+
+/**
+ * Patch an embedding model. Only the "tunable" fields are accepted — see the
+ * comment on `EmbeddingModelUpdateSchema` for why `modelName`, `dim`, and the
+ * credential link are intentionally immutable. Returns the updated row or
+ * null if the model doesn't exist.
+ */
+export async function updateEmbeddingModel(
+  id: string,
+  input: UpdateEmbeddingModelInput,
+): Promise<EmbeddingModelRow | null> {
+  const patch: Partial<typeof embeddingModel.$inferInsert> = {};
+  if (input.name !== undefined) patch.name = input.name;
+  if (input.chunkSize !== undefined) patch.chunkSize = input.chunkSize;
+  if (input.chunkOverlap !== undefined) patch.chunkOverlap = input.chunkOverlap;
+  if (input.passagePrefix !== undefined) patch.passagePrefix = input.passagePrefix;
+  if (input.queryPrefix !== undefined) patch.queryPrefix = input.queryPrefix;
+  if (Object.keys(patch).length === 0) {
+    return loadEmbeddingModel(id);
+  }
+  const [updated] = await db
+    .update(embeddingModel)
+    .set(patch)
+    .where(eq(embeddingModel.id, id))
+    .returning();
+  return updated ?? null;
+}

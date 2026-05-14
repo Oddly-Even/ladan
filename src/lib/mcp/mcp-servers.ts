@@ -10,11 +10,12 @@
  * `{ collectionId: <uuid> }`. Future kinds (e.g. `document_map_reduce`,
  * `mcp_proxy`) will register their own configs without schema changes.
  */
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { mcpServer, mcpServerTool } from "@/lib/db/schema";
+import { collection, embeddingModel, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
 import { loadConfig } from "@/lib/config";
+import type { CollectionRow } from "@/lib/providers/types";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
 export type McpServerToolRow = typeof mcpServerTool.$inferSelect;
@@ -132,6 +133,9 @@ export type AddMcpServerToolInput = {
 };
 
 export async function addToolToMcpServer(input: AddMcpServerToolInput): Promise<McpServerToolRow> {
+  if (input.toolKind === "search_knowledge") {
+    await assertSearchKnowledgeConfig(input.config);
+  }
   const [row] = await db
     .insert(mcpServerTool)
     .values({
@@ -144,6 +148,26 @@ export async function addToolToMcpServer(input: AddMcpServerToolInput): Promise<
     .returning();
   if (!row) throw new Error("insert returned no row");
   return row;
+}
+
+/**
+ * Defense-in-depth check at the service layer: the schema validates shape
+ * (`{ collectionIds: uuid[] }`) but the same-embedding-model invariant
+ * spans rows so it needs a DB round-trip. Both sides matter: the schema
+ * keeps malformed JSON out, this keeps semantically-impossible
+ * combinations out.
+ */
+async function assertSearchKnowledgeConfig(config: Record<string, unknown>): Promise<void> {
+  const raw = config.collectionIds;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new Error("search_knowledge config requires `collectionIds` (non-empty array of UUIDs)");
+  }
+  for (const v of raw) {
+    if (typeof v !== "string") {
+      throw new Error("search_knowledge `collectionIds` must contain UUID strings");
+    }
+  }
+  await assertCollectionsShareEmbeddingModel(raw as string[]);
 }
 
 export type UpdateMcpServerToolInput = {
@@ -166,6 +190,21 @@ export async function updateMcpServerTool(
       .limit(1);
     return row ?? null;
   }
+
+  if (input.config !== undefined) {
+    // Re-validate the search_knowledge invariant on every config edit. We
+    // need the row's `toolKind` to know whether to apply this check.
+    const [existing] = await db
+      .select({ toolKind: mcpServerTool.toolKind })
+      .from(mcpServerTool)
+      .where(eq(mcpServerTool.id, id))
+      .limit(1);
+    if (!existing) return null;
+    if (existing.toolKind === "search_knowledge") {
+      await assertSearchKnowledgeConfig(input.config);
+    }
+  }
+
   const [updated] = await db
     .update(mcpServerTool)
     .set(patch)
@@ -194,13 +233,16 @@ export type McpServerExposingCollection = McpServerPublic & {
 
 /**
  * Find every MCP server that exposes the given Collection — i.e. has at
- * least one tool whose `config.collectionId` matches. Returns unique servers
- * with the matching tools attached. A server may have *other* tools that
- * target different collections; those are intentionally not surfaced here
- * (the Collection detail page only cares about tools that point at it).
+ * least one tool whose `config.collectionIds` array contains the id.
+ * Returns unique servers with the matching tools attached. A server may
+ * have *other* tools that target different collection sets; those are
+ * intentionally not surfaced here (the Collection detail page only cares
+ * about tools that point at it).
  *
- * The `mcp_server_tool.config` is a JSONB column; we use the `->>` operator
- * to extract the `collectionId` field as text and compare against the uuid.
+ * The `mcp_server_tool.config` is a JSONB column; we use the `@>`
+ * containment operator to test whether `config->'collectionIds'` contains
+ * the given uuid string. Index-friendly under a `gin` index if we add one
+ * later.
  */
 export async function listMcpServersForCollection(
   collectionId: string,
@@ -220,7 +262,9 @@ export async function listMcpServersForCollection(
     })
     .from(mcpServerTool)
     .innerJoin(mcpServer, eq(mcpServer.id, mcpServerTool.mcpServerId))
-    .where(sql`${mcpServerTool.config}->>'collectionId' = ${collectionId}`)
+    .where(
+      sql`${mcpServerTool.config}->'collectionIds' @> ${JSON.stringify([collectionId])}::jsonb`,
+    )
     .orderBy(mcpServer.createdAt);
 
   const byServer = new Map<string, McpServerExposingCollection>();
@@ -255,4 +299,37 @@ export async function deleteMcpServerTool(id: string): Promise<boolean> {
     .where(eq(mcpServerTool.id, id))
     .returning({ id: mcpServerTool.id });
   return deleted.length > 0;
+}
+
+/**
+ * Validate the multi-collection invariant for `search_knowledge` tools: all
+ * `collectionIds` must reference existing Collections that share a single
+ * `embedding_model_id`. Returns the shared `embeddingModelId` on success
+ * for callers that want to surface it; throws with a clear message on
+ * mismatch or missing rows.
+ */
+export async function assertCollectionsShareEmbeddingModel(
+  collectionIds: string[],
+): Promise<{ embeddingModelId: string }> {
+  if (collectionIds.length === 0) {
+    throw new Error("at least one collectionId is required");
+  }
+  const rows = await db
+    .select({ id: collection.id, embeddingModelId: collection.embeddingModelId })
+    .from(collection)
+    .where(inArray(collection.id, collectionIds));
+  if (rows.length !== collectionIds.length) {
+    const found = new Set(rows.map((r) => r.id));
+    const missing = collectionIds.filter((id) => !found.has(id));
+    throw new Error(`collection(s) not found: ${missing.join(", ")}`);
+  }
+  const first = rows[0]!.embeddingModelId;
+  for (const r of rows) {
+    if (r.embeddingModelId !== first) {
+      throw new Error(
+        "all collections in one search_knowledge tool must share the same embedding model",
+      );
+    }
+  }
+  return { embeddingModelId: first };
 }

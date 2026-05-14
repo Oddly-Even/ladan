@@ -43,6 +43,13 @@
       "when": 1778705542827,
       "tag": "0005_gigantic_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1779000000000,
+      "tag": "0006_search_knowledge_collection_ids",
+      "breakpoints": true
     }
   ]
 }

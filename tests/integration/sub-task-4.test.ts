@@ -114,7 +114,7 @@ async function makeMcpServerForCollection(
     mcpServerId: server.id,
     toolKind: SEARCH_KNOWLEDGE_KIND,
     toolName,
-    config: { collectionId },
+    config: { collectionIds: [collectionId] },
   });
   return server.id;
 }
