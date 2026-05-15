@@ -1,0 +1,121 @@
+/**
+ * Shared upload pipeline used by both the REST endpoint (admin bearer) and
+ * the server action (session cookie). Extracted so the two entry points
+ * don't drift on validation, S3-then-DB ordering, rollback semantics, or
+ * the queued response shape.
+ *
+ * Throws `UploadError` with an HTTP-friendly `status` for the REST handler
+ * to map back into a `NextResponse.json(...)`. The server action re-throws
+ * — `Error.message` is what the toast surfaces in the dialog.
+ */
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { collection } from "@/lib/db/schema";
+import { loadConfig } from "@/lib/config";
+import { s3Storage, storageKeyForFile } from "./storage";
+import { createUploadedFile, type UploadedFileRow } from "./uploaded-files";
+import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
+import { SUPPORTED_MIME_TYPES, getExtractor } from "./extractors";
+import { fileContentHash } from "./process-file-ingest";
+import { logger } from "@/lib/logger";
+
+export class UploadError extends Error {
+  readonly status: number;
+  readonly extra?: Record<string, unknown>;
+  constructor(message: string, status: number, extra?: Record<string, unknown>) {
+    super(message);
+    this.name = "UploadError";
+    this.status = status;
+    this.extra = extra;
+  }
+}
+
+export type UploadResult = Pick<
+  UploadedFileRow,
+  "id" | "name" | "mimeType" | "sizeBytes" | "status" | "createdAt"
+>;
+
+/**
+ * Side effects: PUT to S3 → INSERT `uploaded_file` → enqueue ingest job.
+ * If the DB insert fails the S3 object is best-effort cleaned up; if cleanup
+ * fails an orphan object remains (bounded, recoverable via bucket lifecycle).
+ */
+export async function performUpload(
+  collectionSlug: string,
+  file: File,
+): Promise<UploadResult> {
+  const [col] = await db
+    .select({ id: collection.id, embeddingModelId: collection.embeddingModelId })
+    .from(collection)
+    .where(eq(collection.slug, collectionSlug))
+    .limit(1);
+  if (!col) {
+    throw new UploadError(`collection ${collectionSlug} not found`, 404);
+  }
+
+  const mime = (file.type || "application/octet-stream").toLowerCase();
+  if (!getExtractor(mime)) {
+    throw new UploadError(`unsupported file type: ${mime}`, 415, {
+      supported: SUPPORTED_MIME_TYPES,
+    });
+  }
+
+  const maxBytes = loadConfig().MAX_UPLOAD_BYTES;
+  if (file.size > maxBytes) {
+    throw new UploadError("file too large", 413, { sizeBytes: file.size, maxBytes });
+  }
+  if (file.size === 0) {
+    throw new UploadError("empty file", 400);
+  }
+
+  const bytes = Buffer.from(await file.arrayBuffer());
+
+  // Pre-mint the file id so the S3 storage key + the DB row stay aligned.
+  const fileId = crypto.randomUUID();
+  const storageKey = storageKeyForFile(col.id, fileId, file.name);
+
+  try {
+    await s3Storage().put(storageKey, bytes, mime);
+  } catch (err) {
+    logger.error({ err, storageKey }, "s3 upload failed");
+    throw new UploadError("storage upload failed", 502, {
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  const contentHash = fileContentHash(bytes);
+
+  let row: UploadedFileRow;
+  try {
+    row = await createUploadedFile({
+      id: fileId,
+      collectionId: col.id,
+      name: file.name,
+      mimeType: mime,
+      sizeBytes: file.size,
+      embeddingModelId: col.embeddingModelId,
+      storageKey,
+      contentHash,
+    });
+  } catch (err) {
+    try {
+      await s3Storage().delete(storageKey);
+    } catch (cleanupErr) {
+      logger.warn(
+        { err: cleanupErr, storageKey },
+        "failed to clean up orphan s3 object after insert failure",
+      );
+    }
+    throw err;
+  }
+
+  await enqueueFileIngest(row.id);
+  return {
+    id: row.id,
+    name: row.name,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    status: row.status,
+    createdAt: row.createdAt,
+  };
+}

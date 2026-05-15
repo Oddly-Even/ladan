@@ -31,6 +31,10 @@ export type SearchHit = {
   source_url: string;
   title: string | null;
   score: number;
+  /** PDF page or page range ("5" or "5-7") — set when the chunk comes from an uploaded file with paginated structure. */
+  pageRange?: string | null;
+  /** Heading path ("Intro > Background") — set for DOCX file chunks. */
+  section?: string | null;
 };
 
 export type SearchDeps = {
@@ -115,31 +119,76 @@ export async function searchKnowledge(
   }
   const idArrayLiteral = "ARRAY[" + collectionIds.map((id) => `'${id}'`).join(",") + "]::uuid[]";
 
-  // kNN over the union of the requested collections. `embedding <=> :vec`
-  // is pgvector's cosine-distance operator; lower = closer, so we ORDER BY
-  // ASC. Score is `1 - distance` so larger = more relevant in the response.
+  // kNN over the union of the requested collections, federated across two
+  // content sources: crawled pages AND operator-uploaded files. The two
+  // branches are UNIONed before the final ORDER+LIMIT. Each branch uses its
+  // own kNN-friendly index walk (`embedding <=> :vec` is pgvector's cosine
+  // distance — lower = closer). Score is `1 - distance` so larger = more
+  // relevant; the outer sort orders by score DESC.
+  //
+  // Per-branch LIMIT of `topK * 2` lets each source contribute generously
+  // without scanning the full table — the outer LIMIT trims the merged set.
+  const innerLimit = topK * 2;
   const hits = await db.execute(sql`
-    SELECT
-      c.text                                              AS text,
-      p.url                                               AS source_url,
-      p.title                                             AS title,
-      (1 - (e.embedding <=> ${literal}::vector))::float8  AS score
-    FROM ${sql.raw(`"${tableName}"`)} e
-    INNER JOIN chunk c             ON c.id = e.chunk_id
-    INNER JOIN page p              ON p.id = c.page_id
-    INNER JOIN crawl_source cs     ON cs.id = p.source_crawl_source_id
-    INNER JOIN collection_source x ON x.crawl_source_id = cs.id
-    WHERE x.collection_id        = ANY(${sql.raw(idArrayLiteral)})
-      AND e.embedding_model_id   = ${meta.embeddingModelId}::uuid
-    ORDER BY e.embedding <=> ${literal}::vector ASC
+    SELECT * FROM (
+      -- Page-bound chunks (crawled web content)
+      SELECT
+        c.text                                              AS text,
+        p.url                                               AS source_url,
+        p.title                                             AS title,
+        NULL::text                                          AS page_range,
+        NULL::text                                          AS section,
+        (1 - (e.embedding <=> ${literal}::vector))::float8  AS score
+      FROM ${sql.raw(`"${tableName}"`)} e
+      INNER JOIN chunk c             ON c.id = e.chunk_id AND c.page_id IS NOT NULL
+      INNER JOIN page p              ON p.id = c.page_id
+      INNER JOIN crawl_source cs     ON cs.id = p.source_crawl_source_id
+      INNER JOIN collection_source x ON x.crawl_source_id = cs.id
+      WHERE x.collection_id        = ANY(${sql.raw(idArrayLiteral)})
+        AND e.embedding_model_id   = ${meta.embeddingModelId}::uuid
+      ORDER BY e.embedding <=> ${literal}::vector ASC
+      LIMIT ${innerLimit}
+    )
+    UNION ALL
+    SELECT * FROM (
+      -- File-bound chunks (operator-uploaded files)
+      SELECT
+        c.text                                              AS text,
+        '/api/collections/' || col.slug || '/files/' || uf.id || '/download' AS source_url,
+        uf.name                                             AS title,
+        c.page_range                                        AS page_range,
+        c.section                                           AS section,
+        (1 - (e.embedding <=> ${literal}::vector))::float8  AS score
+      FROM ${sql.raw(`"${tableName}"`)} e
+      INNER JOIN chunk c            ON c.id = e.chunk_id AND c.uploaded_file_id IS NOT NULL
+      INNER JOIN uploaded_file uf   ON uf.id = c.uploaded_file_id
+      INNER JOIN collection col     ON col.id = uf.collection_id
+      WHERE uf.collection_id       = ANY(${sql.raw(idArrayLiteral)})
+        AND uf.status              = 'ready'
+        AND e.embedding_model_id   = ${meta.embeddingModelId}::uuid
+      ORDER BY e.embedding <=> ${literal}::vector ASC
+      LIMIT ${innerLimit}
+    )
+    ORDER BY score DESC
     LIMIT ${topK}
   `);
 
-  return (hits as unknown as SearchHit[]).map((r) => ({
+  type Row = {
+    text: string;
+    source_url: string;
+    title: string | null;
+    page_range: string | null;
+    section: string | null;
+    score: number;
+  };
+
+  return (hits as unknown as Row[]).map((r) => ({
     text: r.text,
     source_url: r.source_url,
     title: r.title,
     score: r.score,
+    pageRange: r.page_range,
+    section: r.section,
   }));
 }
 

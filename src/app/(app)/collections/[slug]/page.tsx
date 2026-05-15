@@ -6,6 +6,7 @@ import { listCrawlSourcesForCollection } from "@/lib/sources/crawl-sources";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -15,6 +16,7 @@ import { NewSourceDialog } from "./new-source-dialog";
 import { SourceCard } from "./source-card";
 import { CollectionActions } from "./collection-actions";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
+import { UploadedFilesPanel } from "./uploaded-files-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -30,8 +32,9 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   if (!row) notFound();
   const { collection: c, model } = row;
 
-  const [sources, mcpServers, templates, allCollectionRows, models] = await Promise.all([
+  const [sources, files, mcpServers, templates, allCollectionRows, models] = await Promise.all([
     listCrawlSourcesForCollection(slug),
+    listUploadedFilesForCollection(slug),
     listMcpServersForCollection(c.id),
     listTemplatesAction(),
     listCollections(),
@@ -74,32 +77,36 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       />
 
       <div className="grid gap-8 lg:grid-cols-[1fr_320px] lg:gap-10">
-        <section className="grid gap-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-base font-medium tracking-[-0.01em]">
-              Crawl sources ({sources.length})
-            </h2>
-            <NewSourceDialog collectionSlug={c.slug} />
-          </div>
-          {sources.length === 0 ? (
-            <Card>
-              <CardContent>
-                <EmptyState
-                  size="sm"
-                  icon={<Globe className="size-4" strokeWidth={1.5} />}
-                  title="No sources yet"
-                  description="Add a URL above to start crawling. Each source can be scheduled for periodic re-crawls."
-                />
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-3">
-              {sources.map((s) => (
-                <SourceCard key={s.id} source={s} collectionSlug={c.slug} />
-              ))}
+        <div className="grid gap-8">
+          <section className="grid gap-3">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-base font-medium tracking-[-0.01em]">
+                Crawl sources ({sources.length})
+              </h2>
+              <NewSourceDialog collectionSlug={c.slug} />
             </div>
-          )}
-        </section>
+            {sources.length === 0 ? (
+              <Card>
+                <CardContent>
+                  <EmptyState
+                    size="sm"
+                    icon={<Globe className="size-4" strokeWidth={1.5} />}
+                    title="No sources yet"
+                    description="Add a URL above to start crawling. Each source can be scheduled for periodic re-crawls."
+                  />
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-3">
+                {sources.map((s) => (
+                  <SourceCard key={s.id} source={s} collectionSlug={c.slug} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <UploadedFilesPanel collectionSlug={c.slug} initialFiles={files} />
+        </div>
 
         <McpExposurePanel
           collectionSlug={c.slug}

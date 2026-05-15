@@ -1,0 +1,109 @@
+/**
+ * Thin abstraction over an S3-compatible object store. Production deployments
+ * point `S3_ENDPOINT` at AWS S3, Cloudflare R2, Backblaze B2, etc.; the dev
+ * environment uses MinIO. The same `@aws-sdk/client-s3` client works for all.
+ *
+ * Only the four operations the upload pipeline needs are exposed. Presigned
+ * URLs are kept as an optional capability for v2 — v1 always proxies downloads
+ * through the route handler.
+ */
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import type { Readable } from "node:stream";
+import { loadConfig } from "@/lib/config";
+
+export type FileStorage = {
+  put(key: string, body: Buffer, mimeType: string): Promise<void>;
+  /**
+   * Returns a Node `Readable` stream. The caller is responsible for piping
+   * it to its destination (HTTP response, write-to-buffer, etc).
+   */
+  get(key: string): Promise<Readable>;
+  delete(key: string): Promise<void>;
+};
+
+let cached: { client: S3Client; storage: FileStorage } | null = null;
+
+function buildClient(): { client: S3Client; bucket: string } {
+  const cfg = loadConfig();
+  const client = new S3Client({
+    endpoint: cfg.S3_ENDPOINT,
+    region: cfg.S3_REGION,
+    forcePathStyle: cfg.S3_FORCE_PATH_STYLE,
+    credentials: {
+      accessKeyId: cfg.S3_ACCESS_KEY_ID,
+      secretAccessKey: cfg.S3_SECRET_ACCESS_KEY,
+    },
+  });
+  return { client, bucket: cfg.S3_BUCKET };
+}
+
+/** Singleton accessor — first call builds + caches; subsequent calls return the same instance. */
+export function s3Storage(): FileStorage {
+  if (cached) return cached.storage;
+
+  const { client, bucket } = buildClient();
+
+  const storage: FileStorage = {
+    async put(key, body, mimeType) {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: body,
+          ContentType: mimeType,
+        }),
+      );
+    },
+
+    async get(key) {
+      const result = await client.send(
+        new GetObjectCommand({ Bucket: bucket, Key: key }),
+      );
+      if (!result.Body) throw new Error(`s3 object missing body: ${key}`);
+      // The SDK's StreamingBlobPayloadOutputTypes is a Node Readable when run
+      // under the Node/Bun runtime — narrow to that for the caller.
+      return result.Body as Readable;
+    },
+
+    async delete(key) {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
+  };
+
+  cached = { client, storage };
+  return storage;
+}
+
+/**
+ * Convenience helper: read an S3 object fully into a Buffer. Useful for the
+ * ingestion worker that needs the whole file in memory to hand to the
+ * extractor (PDFs + DOCX libs both want a Buffer rather than a stream).
+ */
+export async function s3GetBuffer(key: string): Promise<Buffer> {
+  const stream = await s3Storage().get(key);
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Convention: `collections/{collectionId}/files/{fileId}/{filename}`. The
+ * filename is cosmetic — lookups use `uploaded_file.storage_key`.
+ */
+export function storageKeyForFile(
+  collectionId: string,
+  fileId: string,
+  filename: string,
+): string {
+  // Sanitize the filename component minimally — strip path separators and
+  // control chars but keep readability for operators browsing the bucket.
+  const safeName = filename.replace(/[/\\\x00-\x1f]/g, "_").slice(0, 200);
+  return `collections/${collectionId}/files/${fileId}/${safeName}`;
+}

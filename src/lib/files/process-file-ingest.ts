@@ -1,0 +1,170 @@
+/**
+ * File ingestion orchestrator. Called from the BullMQ worker
+ * (`src/workers/file-ingest.ts`) and directly from integration tests with
+ * deterministic embedder injection.
+ *
+ * Pipeline:
+ *   1. Load `uploaded_file` row → mark `processing`.
+ *   2. Resolve EmbeddingModel + provider credential → embedder.
+ *   3. Stream the file bytes from S3.
+ *   4. Run the mime-specific extractor → `ExtractionResult`.
+ *   5. Chunk with locators using the model's chunkSize/overlap.
+ *   6. Embed all chunks.
+ *   7. Single-transaction persist: chunk rows + chunk_embedding_{dim}.
+ *   8. Mark `ready` with extractedMarkdown + pageCount.
+ *
+ * On any exception: mark `failed` with a truncated error message. Throws
+ * upward too so BullMQ records the failure for the operator.
+ */
+import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
+import type { EmbeddingModelV3 } from "@ai-sdk/provider";
+import { db } from "@/lib/db/client";
+import { embeddingModel } from "@/lib/db/schema";
+import { ensureChunkEmbeddingTable } from "@/lib/db/chunk-embedding-tables";
+import { embedAll } from "@/lib/indexer/embedding";
+import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+import { loadProviderCredential } from "@/lib/providers/credentials";
+import { logger } from "@/lib/logger";
+import { getExtractor } from "./extractors";
+import { chunkWithLocators } from "./chunk-with-locators";
+import { persistFileChunks } from "./persistence";
+import { s3GetBuffer } from "./storage";
+import {
+  loadUploadedFile,
+  updateFileStatus,
+} from "./uploaded-files";
+
+export type ProcessFileIngestDeps = {
+  /** Inject a deterministic embedder in tests. */
+  embeddingModelFactory?: (
+    credentialId: string,
+    modelName: string,
+  ) => Promise<EmbeddingModelV3>;
+  /** Inject the raw bytes (skips the S3 fetch). For tests + future callers
+   *  who already have the bytes in memory. */
+  rawBytesOverride?: Buffer;
+};
+
+export async function processFileIngest(
+  uploadedFileId: string,
+  deps: ProcessFileIngestDeps = {},
+): Promise<void> {
+  const log = logger.child({ uploadedFileId });
+
+  const file = await loadUploadedFile(uploadedFileId);
+  if (!file) {
+    log.warn("file row missing; skipping ingest");
+    return;
+  }
+
+  // Already processed by an earlier attempt? Don't redo work.
+  if (file.status === "ready") {
+    log.info("file already ready; skipping");
+    return;
+  }
+
+  const extractor = getExtractor(file.mimeType);
+  if (!extractor) {
+    await updateFileStatus(file.id, {
+      status: "failed",
+      error: `unsupported mime type: ${file.mimeType}`,
+    });
+    throw new Error(`unsupported mime type: ${file.mimeType}`);
+  }
+
+  await updateFileStatus(file.id, { status: "processing" });
+
+  try {
+    // ---- 2. Resolve embedder ---------------------------------------------
+    const [model] = await db
+      .select()
+      .from(embeddingModel)
+      .where(eq(embeddingModel.id, file.embeddingModelId))
+      .limit(1);
+    if (!model) throw new Error(`embedding_model ${file.embeddingModelId} not found`);
+
+    const embedder: EmbeddingModelV3 = deps.embeddingModelFactory
+      ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
+      : await defaultEmbedderFactory(model.providerCredentialId, model.modelName);
+
+    // ---- 3. Fetch bytes --------------------------------------------------
+    const bytes = deps.rawBytesOverride ?? (await s3GetBuffer(file.storageKey));
+
+    // ---- 4. Extract ------------------------------------------------------
+    const extraction = await extractor(bytes);
+    if (!extraction.fullMarkdown.trim()) {
+      await updateFileStatus(file.id, {
+        status: "failed",
+        error: "no extractable text",
+      });
+      log.warn("no extractable text in file");
+      return;
+    }
+
+    // ---- 5. Chunk --------------------------------------------------------
+    const chunks = await chunkWithLocators(extraction.segments, {
+      chunkSize: model.chunkSize,
+      chunkOverlap: model.chunkOverlap,
+    });
+
+    if (chunks.length === 0) {
+      await updateFileStatus(file.id, {
+        status: "failed",
+        error: "extractor produced no chunkable segments",
+      });
+      return;
+    }
+
+    // ---- 6. Embed --------------------------------------------------------
+    const embeddings = await embedAll(
+      chunks.map((c) => c.text),
+      embedder,
+      model.passagePrefix,
+    );
+
+    // ---- 7. Persist ------------------------------------------------------
+    await ensureChunkEmbeddingTable(model.dim);
+    await persistFileChunks({
+      uploadedFileId: file.id,
+      chunks,
+      embeddings,
+      embeddingModelId: model.id,
+      dim: model.dim,
+    });
+
+    // ---- 8. Finalize -----------------------------------------------------
+    await updateFileStatus(file.id, {
+      status: "ready",
+      extractedMarkdown: extraction.fullMarkdown,
+      pageCount: extraction.pageCount,
+    });
+
+    log.info(
+      { chunks: chunks.length, pageCount: extraction.pageCount },
+      "file ingest completed",
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await updateFileStatus(file.id, { status: "failed", error: message });
+    log.error({ err }, "file ingest failed");
+    throw err;
+  }
+}
+
+async function defaultEmbedderFactory(
+  credentialId: string,
+  modelName: string,
+): Promise<EmbeddingModelV3> {
+  const cred = await loadProviderCredential(credentialId);
+  if (!cred) throw new Error(`provider_credential ${credentialId} not found`);
+  return embeddingModelForCredential(cred, modelName);
+}
+
+/**
+ * Compute content hash from raw bytes — used at upload time before insert
+ * so the column has a value from the start.
+ */
+export function fileContentHash(bytes: Buffer): Buffer {
+  return createHash("sha256").update(bytes).digest();
+}

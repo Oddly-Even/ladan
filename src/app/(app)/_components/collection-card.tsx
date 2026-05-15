@@ -14,9 +14,18 @@ import type { CollectionWithStats } from "@/lib/providers/collections";
  *  └────────────────────────────────────────────────────────────────┘
  */
 export function CollectionCard({ collection }: { collection: CollectionWithStats }) {
-  const { name, slug, modelName, modelId, dim, sourceCount, lastCrawlStartedAt, createdAt } =
-    collection;
-  const status = computeStatus(sourceCount, lastCrawlStartedAt);
+  const {
+    name,
+    slug,
+    modelName,
+    modelId,
+    dim,
+    sourceCount,
+    fileCount,
+    lastCrawlStartedAt,
+    createdAt,
+  } = collection;
+  const status = computeStatus(sourceCount + fileCount, lastCrawlStartedAt);
 
   return (
     <Link href={`/collections/${slug}`} className="block">
@@ -51,6 +60,11 @@ export function CollectionCard({ collection }: { collection: CollectionWithStats
               {sourceCount} {sourceCount === 1 ? "source" : "sources"}
             </span>
           </span>
+          {fileCount > 0 ? (
+            <span>
+              {fileCount} {fileCount === 1 ? "file" : "files"}
+            </span>
+          ) : null}
           <span>
             {lastCrawlStartedAt
               ? `Last crawl ${formatRelative(lastCrawlStartedAt)}`

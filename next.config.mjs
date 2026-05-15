@@ -34,6 +34,12 @@ const nextConfig = {
     "jsdom",
     "@mozilla/readability",
     "turndown",
+    // File extraction (uploaded files): unpdf wraps pdfjs-dist; mammoth uses
+    // native fs paths for embedded resources. Both must stay in node_modules.
+    "unpdf",
+    "pdfjs-dist",
+    "mammoth",
+    "@aws-sdk/client-s3",
   ],
 
   experimental: {

@@ -12,6 +12,7 @@ import {
   crawlRun,
   crawlSource,
   embeddingModel,
+  uploadedFile,
 } from "@/lib/db/schema";
 import type { CollectionRow } from "./types";
 
@@ -45,13 +46,16 @@ export type CollectionWithStats = CollectionRow & {
   modelId: string;
   dim: number;
   sourceCount: number;
+  fileCount: number;
   lastCrawlStartedAt: Date | null;
 };
 
 /**
- * One query — collection + pinned model + source count + most-recent crawl
- * across all of the collection's sources. LEFT JOINs so a Collection with
- * zero sources / zero crawl runs still returns a row.
+ * One query — collection + pinned model + source count + uploaded-file count
+ * + most-recent crawl across all of the collection's sources. LEFT JOINs so
+ * a Collection with zero sources / zero crawl runs / zero files still
+ * returns a row. `COUNT(DISTINCT …)` is required because the LEFT JOINs
+ * fan out — without DISTINCT every crawl_run multiplies the file count.
  *
  * If `crawl_run` grows large, swap the inner `LEFT JOIN crawl_run` for a
  * pre-aggregated subquery on `crawl_run(crawl_source_id, MAX(started_at))`
@@ -70,6 +74,7 @@ export async function listCollectionsWithStats(): Promise<CollectionWithStats[]>
       modelId: embeddingModel.modelName,
       dim: embeddingModel.dim,
       sourceCount: sql<number>`COUNT(DISTINCT ${collectionSource.crawlSourceId})::int`,
+      fileCount: sql<number>`COUNT(DISTINCT ${uploadedFile.id})::int`,
       lastCrawlStartedAt: sql<Date | null>`MAX(${crawlRun.startedAt})`,
     })
     .from(collection)
@@ -77,6 +82,7 @@ export async function listCollectionsWithStats(): Promise<CollectionWithStats[]>
     .leftJoin(collectionSource, eq(collectionSource.collectionId, collection.id))
     .leftJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId))
     .leftJoin(crawlRun, eq(crawlRun.crawlSourceId, crawlSource.id))
+    .leftJoin(uploadedFile, eq(uploadedFile.collectionId, collection.id))
     .groupBy(collection.id, embeddingModel.id)
     .orderBy(sql`${collection.createdAt} DESC`);
   return rows as CollectionWithStats[];

@@ -59,12 +59,13 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
     inputSchema,
     register(server: McpServer) {
       server.registerTool(args.toolName, { description, inputSchema }, async ({ query, top_k }) => {
-        const results = await searchKnowledge(
+        const hits = await searchKnowledge(
           args.config.collectionIds,
           query,
           top_k,
           args.searchDeps,
         );
+        const results = hits.map(formatHit);
         const text = capJson(JSON.stringify({ results }), RESPONSE_CAP_BYTES, results);
         return { content: [{ type: "text", text }] };
       });
@@ -72,11 +73,42 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
   };
 }
 
-function capJson(
-  initial: string,
-  cap: number,
-  results: { text: string; source_url: string; title: string | null; score: number }[],
-): string {
+type FormattedHit = {
+  text: string;
+  source_url: string;
+  title: string | null;
+  score: number;
+  /** Set only for paginated uploaded files (e.g. PDFs). LLM uses this for citations. */
+  page_range?: string;
+  /** Set only for files with heading structure (e.g. DOCX). */
+  section?: string;
+};
+
+/**
+ * Strip null locator fields so crawl-hit responses stay minimal while file
+ * hits carry the citation metadata. JSON.stringify omits `undefined` —
+ * leaving nulls in would noise up the response with `"page_range": null`.
+ */
+function formatHit(hit: {
+  text: string;
+  source_url: string;
+  title: string | null;
+  score: number;
+  pageRange?: string | null;
+  section?: string | null;
+}): FormattedHit {
+  const formatted: FormattedHit = {
+    text: hit.text,
+    source_url: hit.source_url,
+    title: hit.title,
+    score: hit.score,
+  };
+  if (hit.pageRange) formatted.page_range = hit.pageRange;
+  if (hit.section) formatted.section = hit.section;
+  return formatted;
+}
+
+function capJson(initial: string, cap: number, results: FormattedHit[]): string {
   if (Buffer.byteLength(initial, "utf8") <= cap) return initial;
   const working = [...results];
   while (working.length > 0) {

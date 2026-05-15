@@ -1,0 +1,69 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireSession } from "@/lib/auth/session";
+import {
+  deleteUploadedFile,
+  listUploadedFilesForCollection,
+  loadUploadedFilePreview,
+  loadUploadedFileScopedTo,
+} from "@/lib/files/uploaded-files";
+import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
+import { performUpload } from "@/lib/files/upload";
+
+export async function listFilesForCollectionAction(slug: string) {
+  await requireSession();
+  return listUploadedFilesForCollection(slug);
+}
+
+export async function getFilePreviewAction(slug: string, fileId: string) {
+  await requireSession();
+  const preview = await loadUploadedFilePreview(slug, fileId);
+  if (!preview) throw new Error(`file ${fileId} not found in collection ${slug}`);
+  return preview;
+}
+
+/**
+ * Session-auth upload path used by the in-app `UploadFileDialog`. Server
+ * actions transport FormData natively, so the dialog doesn't need to set
+ * any auth headers — the session cookie is attached by Next automatically.
+ */
+export async function uploadFileAction(slug: string, formData: FormData) {
+  await requireSession();
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    throw new Error("missing `file` form field");
+  }
+  const result = await performUpload(slug, file);
+  revalidatePath(`/collections/${slug}`);
+  return result;
+}
+
+export async function deleteFileAction(slug: string, fileId: string) {
+  await requireSession();
+  const scoped = await loadUploadedFileScopedTo(slug, fileId);
+  if (!scoped || !scoped.inCollection) {
+    throw new Error(`file ${fileId} not found in collection ${slug}`);
+  }
+  const result = await deleteUploadedFile(fileId);
+  revalidatePath(`/collections/${slug}`);
+  return result;
+}
+
+/**
+ * Re-enqueue an already-uploaded file for ingestion. Useful when:
+ *   - A previous ingest failed (file in `failed` status, S3 bytes are still
+ *     there).
+ *   - The operator changed the Collection's embedding model (existing files
+ *     are now invisible until re-embedded).
+ */
+export async function reingestFileAction(slug: string, fileId: string) {
+  await requireSession();
+  const scoped = await loadUploadedFileScopedTo(slug, fileId);
+  if (!scoped || !scoped.inCollection) {
+    throw new Error(`file ${fileId} not found in collection ${slug}`);
+  }
+  await enqueueFileIngest(fileId);
+  revalidatePath(`/collections/${slug}`);
+  return { enqueued: true };
+}

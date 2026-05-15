@@ -1,8 +1,8 @@
 # eneo-knowledge
 
-Centralized, dedup-aware crawler + knowledge service that exposes content to [eneo](https://github.com/eneo-ai/eneo) via per-server MCP endpoints. One MCP server can expose multiple `search_knowledge` tools targeting different Collections.
+Centralized, dedup-aware crawler + knowledge service that exposes content to [eneo](https://github.com/eneo-ai/eneo) via per-server MCP endpoints. One MCP server can expose multiple `search_knowledge` tools targeting different Collections. Collections combine crawled web pages **and** operator-uploaded files (PDF/DOCX/Markdown/TXT) into a single retrievable knowledge surface.
 
-Single-tenant per deployment. All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelcontextprotocol/sdk` (MCP server) + Drizzle ORM + pgvector + Vercel AI SDK.
+Single-tenant per deployment. All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelcontextprotocol/sdk` (MCP server) + Drizzle ORM + pgvector + Vercel AI SDK + S3-compatible object storage (MinIO in dev).
 
 ## Local development
 
@@ -22,10 +22,18 @@ cat > .env.local <<EOF
 PUBLIC_BASE_URL="http://localhost:3001"
 APP_ENCRYPTION_KEY=$(openssl rand -base64 32)
 ADMIN_SECRET=$(openssl rand -hex 32)
+
+# S3-compatible object storage for file uploads. Devcontainer points at the
+# bundled MinIO service; override these in production to target AWS/R2/B2.
+S3_ENDPOINT=http://minio:9000
+S3_REGION=us-east-1
+S3_BUCKET=eneo-knowledge
+S3_ACCESS_KEY_ID=eneo
+S3_SECRET_ACCESS_KEY=eneo-dev-only
 EOF
 ```
 
-`DATABASE_URL` and `REDIS_URL` are **not** set here — they are topology-coupled to the compose network and injected by `.devcontainer/docker-compose.yml`. If you ever run the app outside the devcontainer, add them yourself.
+`DATABASE_URL`, `REDIS_URL`, and the `S3_*` block are **also** injected by `.devcontainer/docker-compose.yml` with the values above, so the devcontainer works whether `.env.local` declares them or not. The redundant declaration here makes the file portable when you run the app outside the devcontainer.
 
 > **Don't lose `APP_ENCRYPTION_KEY`.** It wraps provider API keys and basic-auth credentials at rest with AES-256-GCM. Rotate it and every stored secret needs to be re-entered.
 
@@ -36,7 +44,7 @@ code .
 # F1 → "Dev Containers: Reopen in Container"
 ```
 
-First boot builds the image and starts `postgres` (pgvector/pg16) + `redis` (7-alpine) + `dev` (Bun on Debian).
+First boot builds the image and starts `postgres` (pgvector/pg16) + `redis` (7-alpine) + `minio` (S3-compatible object storage) + `dev` (Bun on Debian). MinIO consoles at `http://localhost:9001` with `eneo` / `eneo-dev-only`.
 
 Prefer the CLI? `docker compose -f .devcontainer/docker-compose.yml up -d --build` then `docker exec -it eneo-knowledge-dev zsh`.
 
@@ -49,13 +57,14 @@ bun install
 bun run db:migrate
 ```
 
-### 4. Run the app + worker
+### 4. Run the app + workers
 
-Two terminals (or one backgrounded):
+Three terminals (or two backgrounded). Crawl and file-ingest run on separate BullMQ queues so neither pipeline blocks the other:
 
 ```bash
-bun run dev          # Next.js on http://localhost:3001
-bun run worker:dev   # BullMQ worker (crawls, embeds)
+bun run dev                  # Next.js on http://localhost:3001
+bun run worker:crawl:dev     # BullMQ worker — crawl jobs (fetch + chunk + embed pages)
+bun run worker:files:dev     # BullMQ worker — file-ingest jobs (extract + chunk + embed uploaded files)
 ```
 
 Log in to the operator UI at <http://localhost:3001/login> with the `ADMIN_SECRET` you generated above.
@@ -70,18 +79,21 @@ Or use the operator UI under `/providers` and `/`.
 
 ### Day-to-day commands
 
-| Command               | What it does                                               |
-| --------------------- | ---------------------------------------------------------- |
-| `bun run dev`         | Next.js dev server on `:3001`                              |
-| `bun run worker:dev`  | BullMQ worker with `--watch`                               |
-| `bun run test`        | Vitest (serial — see note below)                           |
-| `bun run lint`        | ESLint via `next lint`                                     |
-| `bun run typecheck`   | `tsc --noEmit`                                             |
-| `bun run format`      | Prettier write                                             |
-| `bun run db:generate` | Drizzle Kit — diff schema, emit SQL migration              |
-| `bun run db:migrate`  | Apply pending migrations                                   |
-| `bun run db:studio`   | Drizzle Studio at <https://local.drizzle.studio>           |
-| `bun run cli`         | Operator CLI (`bootstrap`, provider/collection management) |
+| Command                       | What it does                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| `bun run dev`                 | Next.js dev server on `:3001`                                                 |
+| `bun run worker:crawl:dev`    | Crawl worker with `--watch` (Crawlee, page chunking + embedding)              |
+| `bun run worker:crawl:start`  | Crawl worker without watch (production / smoke)                               |
+| `bun run worker:files:dev`    | File-ingest worker with `--watch` (PDF/DOCX/MD/TXT extraction + embedding)    |
+| `bun run worker:files:start`  | File-ingest worker without watch                                              |
+| `bun run test`                | Vitest (serial — see note below)                                              |
+| `bun run lint`                | ESLint                                                                        |
+| `bun run typecheck`           | `tsc --noEmit`                                                                |
+| `bun run format`              | Prettier write                                                                |
+| `bun run db:generate`         | Drizzle Kit — diff schema, emit SQL migration                                 |
+| `bun run db:migrate`          | Apply pending migrations                                                      |
+| `bun run db:studio`           | Drizzle Studio at <https://local.drizzle.studio>                              |
+| `bun run cli`                 | Operator CLI (`bootstrap`, provider/collection management)                    |
 
 Tests are serial by design (`pool: forks` + `singleFork: true`) — they share the devcontainer's Postgres and Redis. Don't try to parallelize them; the suite TRUNCATEs between files.
 
@@ -96,13 +108,43 @@ docker exec eneo-knowledge-dev bun run typecheck
 
 ## Environment reference
 
-| Variable             | Required | Default                                             | Purpose                                                                       |
-| -------------------- | -------- | --------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `DATABASE_URL`       | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                        |
-| `REDIS_URL`          | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                   |
-| `APP_ENCRYPTION_KEY` | yes      | —                                                   | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.   |
-| `ADMIN_SECRET`       | yes      | —                                                   | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes. |
-| `PUBLIC_BASE_URL`    | no       | `http://localhost:3001`                             | Used when returning MCP endpoint URLs to operators.                           |
+| Variable                | Required | Default                                             | Purpose                                                                                       |
+| ----------------------- | -------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`          | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                                        |
+| `REDIS_URL`             | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                                   |
+| `APP_ENCRYPTION_KEY`    | yes      | —                                                   | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                   |
+| `ADMIN_SECRET`          | yes      | —                                                   | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                 |
+| `PUBLIC_BASE_URL`       | no       | `http://localhost:3001`                             | Used when returning MCP endpoint URLs to operators.                                           |
+| `S3_ENDPOINT`           | yes      | `http://minio:9000` (devcontainer)                  | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts. |
+| `S3_REGION`             | yes      | `us-east-1`                                         | Region string. R2 accepts `auto`; AWS requires a real region.                                 |
+| `S3_BUCKET`             | yes      | `eneo-knowledge` (devcontainer)                     | Bucket holding uploaded file bytes. Created automatically in dev by the `minio-init` job.     |
+| `S3_ACCESS_KEY_ID`      | yes      | `eneo` (devcontainer)                               | S3 access key ID.                                                                             |
+| `S3_SECRET_ACCESS_KEY`  | yes      | `eneo-dev-only` (devcontainer)                      | S3 secret access key.                                                                         |
+| `S3_FORCE_PATH_STYLE`   | no       | `true`                                              | MinIO + most non-AWS hosters need this `true`. AWS works either way.                          |
+| `MAX_UPLOAD_BYTES`      | no       | `52428800` (50 MB)                                  | Per-upload byte cap enforced by the upload endpoint.                                          |
+
+## File uploads
+
+Every Collection accepts file uploads alongside crawled pages. The two content sources share the embedding pipeline and the same `chunk` / `chunk_embedding_{dim}` tables — `search_knowledge` returns hits from both in one ranked list, with citations that point at the right page of a PDF or section of a DOCX.
+
+**Supported MIME types** (v1): `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX), `text/markdown`, `text/plain`.
+
+**Pipeline** (per file):
+
+1. Operator uploads via the Collection detail page → `POST /api/collections/{slug}/files` (multipart) → bytes streamed to S3 at `collections/{collectionId}/files/{fileId}/{filename}`.
+2. `uploaded_file` row inserted with status `queued`, then a BullMQ job is enqueued on the `file-ingest` queue.
+3. The file-ingest worker extracts text to **markdown** using a pluggable `FileExtractor` registry (`src/lib/files/extractors/`):
+   - PDF → `unpdf` (per-page text, pure JS, wraps each page as `## Page N`)
+   - DOCX → `mammoth` → `turndown` (heading-aware HTML → markdown, captures heading paths for `section` locators)
+   - MD / TXT → passthrough
+4. Each segment is chunked independently (chunks never straddle page or heading boundaries — keeps citations unambiguous), embedded against the Collection's pinned embedding model, and persisted to the polymorphic `chunk` table with `pageRange` ("5" or "5-7") or `section` ("Introduction > Background") metadata.
+5. Status flips to `ready`. The extracted markdown lives on `uploaded_file.extracted_markdown` so the operator UI can render a preview without re-extracting from S3.
+
+**Swapping the parser** (e.g. LlamaParse, Mistral OCR, Marker, vision-model OCR) is a one-file change in `src/lib/files/extractors/index.ts` — every downstream consumer (worker, chunker, search) uses the same `FileExtractor` contract regardless of which library does the work.
+
+**Citations in search results**: file-bound hits in `search_knowledge` carry an additional `pageRange` or `section` field plus a `source_url` pointing at `/api/collections/{slug}/files/{fileId}/download`. LLMs can cite "page 5 of contract.pdf" or "the 'Background' section of report.docx" with a working link.
+
+**Two workers, two queues**: crawl jobs and file-ingest jobs run on separate BullMQ queues (`crawl` and `file-ingest`) with separate worker processes (`worker:crawl:*` and `worker:files:*` scripts). Neither pipeline blocks the other — a long-running site crawl won't delay file-ingestion, and vice versa.
 
 ## Authentication model
 

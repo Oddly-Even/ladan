@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+  check,
   customType,
   integer,
   jsonb,
@@ -222,17 +224,70 @@ export const page = pgTable("page", {
     .notNull(),
 });
 
+/**
+ * Operator-uploaded file persisted to S3-compatible object storage. Metadata
+ * + extracted markdown live here; chunks land in `chunk` (with
+ * `uploadedFileId` set instead of `pageId`); embeddings reuse the same
+ * `chunk_embedding_{dim}` tables crawl content uses. Search merges both
+ * sources in `searchKnowledge`.
+ */
+export const uploadedFile = pgTable("uploaded_file", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  collectionId: uuid("collection_id")
+    .references(() => collection.id, { onDelete: "cascade" })
+    .notNull(),
+  name: text("name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  status: text("status", { enum: ["queued", "processing", "ready", "failed"] }).notNull(),
+  error: text("error"),
+  /**
+   * Resolved from collection.embedding_model_id at upload time. Stored
+   * explicitly so a later Collection-level swap doesn't make existing files
+   * mysteriously unreachable — they keep their original model.
+   */
+  embeddingModelId: uuid("embedding_model_id")
+    .references(() => embeddingModel.id)
+    .notNull(),
+  pageCount: integer("page_count"),
+  storageKey: text("storage_key").notNull(),
+  extractedMarkdown: text("extracted_markdown"),
+  contentHash: bytea("content_hash"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+});
+
+/**
+ * One chunk of an indexed content unit. Source-polymorphic:
+ *   - `pageId` set (and `uploadedFileId` null) → chunk derived from a
+ *     crawled page (the original case).
+ *   - `uploadedFileId` set (and `pageId` null) → chunk derived from an
+ *     operator-uploaded file.
+ * The CHECK constraint enforces exactly-one-set. `pageRange` ("5" or "5-7")
+ * and `section` ("Heading 1 > Heading 2") carry citation locators for the
+ * file path; both are NULL for page-derived chunks.
+ */
 export const chunk = pgTable(
   "chunk",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    pageId: uuid("page_id")
-      .references(() => page.id, { onDelete: "cascade" })
-      .notNull(),
+    pageId: uuid("page_id").references(() => page.id, { onDelete: "cascade" }),
+    uploadedFileId: uuid("uploaded_file_id").references(() => uploadedFile.id, {
+      onDelete: "cascade",
+    }),
     chunkNo: integer("chunk_no").notNull(),
     text: text("text").notNull(),
+    pageRange: text("page_range"),
+    section: text("section"),
   },
-  (t) => [uniqueIndex("chunk_page_chunk_no_uq").on(t.pageId, t.chunkNo)],
+  (t) => [
+    uniqueIndex("chunk_page_chunk_no_uq").on(t.pageId, t.chunkNo),
+    uniqueIndex("chunk_uploaded_file_chunk_no_uq").on(t.uploadedFileId, t.chunkNo),
+    check(
+      "chunk_source_xor_check",
+      sql`(${t.pageId} IS NOT NULL) <> (${t.uploadedFileId} IS NOT NULL)`,
+    ),
+  ],
 );
 
 /**
