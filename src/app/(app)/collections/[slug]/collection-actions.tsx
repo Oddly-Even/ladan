@@ -90,9 +90,9 @@ export function CollectionActions({ slug, name }: Props) {
                 deleted — they stay alive for any other Collection that references them.
               </span>
               <span className="text-destructive">
-                Any MCP-server tools whose <code>config.collectionId</code> points here will
-                start returning empty results on their next call. Update those tools (or remove
-                them) to keep the MCP endpoint useful.
+                Any MCP-server tools whose <code>config.collectionId</code> points here will start
+                returning empty results on their next call. Update those tools (or remove them) to
+                keep the MCP endpoint useful.
               </span>
             </DialogDescription>
           </DialogHeader>

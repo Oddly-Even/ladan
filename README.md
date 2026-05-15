@@ -70,18 +70,18 @@ Or use the operator UI under `/providers` and `/`.
 
 ### Day-to-day commands
 
-| Command                 | What it does                                                  |
-| ----------------------- | ------------------------------------------------------------- |
-| `bun run dev`           | Next.js dev server on `:3001`                                 |
-| `bun run worker:dev`    | BullMQ worker with `--watch`                                  |
-| `bun run test`          | Vitest (serial — see note below)                              |
-| `bun run lint`          | ESLint via `next lint`                                        |
-| `bun run typecheck`     | `tsc --noEmit`                                                |
-| `bun run format`        | Prettier write                                                |
-| `bun run db:generate`   | Drizzle Kit — diff schema, emit SQL migration                 |
-| `bun run db:migrate`    | Apply pending migrations                                      |
-| `bun run db:studio`     | Drizzle Studio at <https://local.drizzle.studio>              |
-| `bun run cli`           | Operator CLI (`bootstrap`, provider/collection management)    |
+| Command               | What it does                                               |
+| --------------------- | ---------------------------------------------------------- |
+| `bun run dev`         | Next.js dev server on `:3001`                              |
+| `bun run worker:dev`  | BullMQ worker with `--watch`                               |
+| `bun run test`        | Vitest (serial — see note below)                           |
+| `bun run lint`        | ESLint via `next lint`                                     |
+| `bun run typecheck`   | `tsc --noEmit`                                             |
+| `bun run format`      | Prettier write                                             |
+| `bun run db:generate` | Drizzle Kit — diff schema, emit SQL migration              |
+| `bun run db:migrate`  | Apply pending migrations                                   |
+| `bun run db:studio`   | Drizzle Studio at <https://local.drizzle.studio>           |
+| `bun run cli`         | Operator CLI (`bootstrap`, provider/collection management) |
 
 Tests are serial by design (`pool: forks` + `singleFork: true`) — they share the devcontainer's Postgres and Redis. Don't try to parallelize them; the suite TRUNCATEs between files.
 
@@ -96,13 +96,13 @@ docker exec eneo-knowledge-dev bun run typecheck
 
 ## Environment reference
 
-| Variable             | Required | Default                                             | Purpose                                                                                   |
-| -------------------- | -------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                                    |
-| `REDIS_URL`          | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                               |
-| `APP_ENCRYPTION_KEY` | yes      | —                                                   | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.               |
-| `ADMIN_SECRET`       | yes      | —                                                   | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.             |
-| `PUBLIC_BASE_URL`    | no       | `http://localhost:3001`                             | Used when returning MCP endpoint URLs to operators.                                       |
+| Variable             | Required | Default                                             | Purpose                                                                       |
+| -------------------- | -------- | --------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `DATABASE_URL`       | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                        |
+| `REDIS_URL`          | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                   |
+| `APP_ENCRYPTION_KEY` | yes      | —                                                   | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.   |
+| `ADMIN_SECRET`       | yes      | —                                                   | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes. |
+| `PUBLIC_BASE_URL`    | no       | `http://localhost:3001`                             | Used when returning MCP endpoint URLs to operators.                           |
 
 ## Authentication model
 
@@ -113,7 +113,7 @@ Two independent auth systems — don't confuse them:
 
 ## Database design
 
-Postgres + pgvector. Schema lives in `src/lib/db/schema.ts` with one deliberate exception — see *Per-dimension embedding tables* below.
+Postgres + pgvector. Schema lives in `src/lib/db/schema.ts` with one deliberate exception — see _Per-dimension embedding tables_ below.
 
 ### Per-dimension embedding tables (the dynamic part)
 
@@ -133,7 +133,7 @@ The solution: one physical table per dimension, created **lazily on first regist
 
 The catch: a `vector` column with no declared dim **cannot back an HNSW or IVFFlat index**. Both index types need a known dimension at create-time. Eneo therefore has no vector index on the embedding column — kNN runs as a sequential scan + sort by `<=>` on every query.
 
-That works in eneo's access pattern because queries filter aggressively *before* the kNN:
+That works in eneo's access pattern because queries filter aggressively _before_ the kNN:
 
 - Always by `tenant_id` (cascade FK + enforced in every query)
 - Then by parent (`info_blob_id` → `collection` / `website` / `integration_knowledge`)
@@ -149,7 +149,7 @@ By the time the cosine sort happens, you're scanning a few thousand chunks. Brut
 
 Index-supported kNN is therefore non-negotiable, which forces a fixed-dim column, which forces one physical table per dim. The lazy-create + dim-cap pattern is the lightest way to keep that automatic for the operator.
 
-A partial-index trick on a shared table (`CREATE INDEX ... USING hnsw ((embedding::vector(1536)) vector_cosine_ops) WHERE dim = 1536`) would in principle preserve the single-table shape *and* give indexes, but every query has to include `WHERE dim = ?` and the cast in the query has to match the cast in the index — same number of physical structures as per-dim tables, more footguns. Not worth it.
+A partial-index trick on a shared table (`CREATE INDEX ... USING hnsw ((embedding::vector(1536)) vector_cosine_ops) WHERE dim = 1536`) would in principle preserve the single-table shape _and_ give indexes, but every query has to include `WHERE dim = ?` and the cast in the query has to match the cast in the index — same number of physical structures as per-dim tables, more footguns. Not worth it.
 
 ### Other design choices worth knowing
 

@@ -111,18 +111,13 @@ export type McpTemplate = {
 
 export type McpToolResult = {
   content: Array<
-    | { type: "text"; text: string }
-    | { type: "image"; data: string; mimeType: string }
+    { type: "text"; text: string } | { type: "image"; data: string; mimeType: string }
   >;
   isError?: boolean;
 };
 
 export type McpServerContext = {
-  searchKnowledge(args: {
-    collections: string[];
-    query: string;
-    topK?: number;
-  }): Promise<unknown>;
+  searchKnowledge(args: { collections: string[]; query: string; topK?: number }): Promise<unknown>;
   env(name: string): string | undefined;
   log: {
     info(msg: string, data?: Record<string, unknown>): void;

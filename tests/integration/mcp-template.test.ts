@@ -114,10 +114,7 @@ async function connectedClient(mcpServerId: string) {
 describe("template-backed MCP server (knowledge template)", () => {
   it("materializes search_knowledge over the configured collections and returns matching hits", async () => {
     const text = "Stadshuset har öppet måndag till fredag 08-17.";
-    const collection = await setupCollection(
-      "template-knowledge",
-      `<p>${text}</p>`,
-    );
+    const collection = await setupCollection("template-knowledge", `<p>${text}</p>`);
 
     const server = await createMcpServerFromTemplate({
       slug: "template-knowledge-mcp",
@@ -152,8 +149,6 @@ describe("template-backed MCP server (knowledge template)", () => {
       parameterValues: { collections: ["does-not-exist"] },
     });
 
-    await expect(connectedClient(server.id)).rejects.toThrow(
-      /unknown collection slug/i,
-    );
+    await expect(connectedClient(server.id)).rejects.toThrow(/unknown collection slug/i);
   });
 });

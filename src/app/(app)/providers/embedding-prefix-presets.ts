@@ -43,7 +43,8 @@ export const PREFIX_PRESETS: PrefixPreset[] = [
   {
     id: "arctic",
     label: "Snowflake Arctic Embed",
-    description: "Snowflake/snowflake-arctic-embed-* — query gets an instruction, passages are bare.",
+    description:
+      "Snowflake/snowflake-arctic-embed-* — query gets an instruction, passages are bare.",
     passagePrefix: "",
     queryPrefix: "Represent this sentence for searching relevant passages: ",
   },

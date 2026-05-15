@@ -35,10 +35,7 @@ export type ChunkingOptions = {
   chunkOverlap: number;
 };
 
-export async function splitText(
-  text: string,
-  opts: ChunkingOptions,
-): Promise<string[]> {
+export async function splitText(text: string, opts: ChunkingOptions): Promise<string[]> {
   if (!text.trim()) return [];
   const splitter = new TokenTextSplitter({
     encodingName: "cl100k_base",

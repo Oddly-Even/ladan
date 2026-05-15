@@ -148,11 +148,7 @@ export async function materializeServerTools(
     return [];
   }
 
-  const resolved = await resolveParameters(
-    server.id,
-    template,
-    server.parameterValues ?? {},
-  );
+  const resolved = await resolveParameters(server.id, template, server.parameterValues ?? {});
   const toolDefs = template.materialize(resolved);
   return toolDefs.map((td) => toToolDefinition(td, searchDeps));
 }

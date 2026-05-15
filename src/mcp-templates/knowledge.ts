@@ -11,14 +11,12 @@ import { defineMcpTemplate } from "@/lib/mcp/templates";
 export default defineMcpTemplate({
   id: "knowledge",
   name: "Knowledge search",
-  description:
-    "Standard semantic search over a set of Collections. Exposes search_knowledge.",
+  description: "Standard semantic search over a set of Collections. Exposes search_knowledge.",
   parameters: {
     collections: {
       type: "collection_list",
       label: "Collections",
-      description:
-        "Collections this server searches over. Must share an embedding model.",
+      description: "Collections this server searches over. Must share an embedding model.",
       required: true,
       minItems: 1,
     },

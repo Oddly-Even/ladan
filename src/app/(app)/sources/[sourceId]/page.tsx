@@ -1,15 +1,8 @@
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
-import {
-  listPagesForSource,
-  loadCrawlSource,
-  sourceStats,
-} from "@/lib/sources/crawl-sources";
-import {
-  listRunsForSource,
-  runPageCountsForRuns,
-} from "@/lib/sources/crawl-runs";
+import { listPagesForSource, loadCrawlSource, sourceStats } from "@/lib/sources/crawl-sources";
+import { listRunsForSource, runPageCountsForRuns } from "@/lib/sources/crawl-runs";
 import { SourceStatsTiles } from "./_components/source-stats";
 import { RunHistoryTable } from "./_components/run-history-table";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
@@ -48,8 +41,7 @@ export default async function SourceDetailPage({
   // specific Collection's source card); fall back to the first linked
   // Collection if it exists; otherwise route home.
   const backCollection =
-    (from ? source.collections.find((c) => c.slug === from) : undefined) ??
-    source.collections[0];
+    (from ? source.collections.find((c) => c.slug === from) : undefined) ?? source.collections[0];
   const backHref = backCollection ? `/collections/${backCollection.slug}` : "/";
   const backLabel = backCollection?.name ?? "Collections";
 
@@ -72,7 +64,7 @@ export default async function SourceDetailPage({
               <Badge variant="outline">basic auth: {source.httpAuthUser}</Badge>
             ) : null}
             {source.collections.length > 1 ? (
-              <span className="text-[12px] text-muted-foreground">
+              <span className="text-muted-foreground text-[12px]">
                 · in {source.collections.length} Collections
               </span>
             ) : null}

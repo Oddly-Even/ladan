@@ -4,10 +4,7 @@ import { deleteCollectionBySlug } from "@/lib/providers/collections";
 
 export const dynamic = "force-dynamic";
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ slug: string }> },
-) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const denied = requireAdmin(request);
   if (denied) return denied;
 

@@ -217,7 +217,9 @@ mcp
   .requiredOption("--collection-id <id>", "Collection the search_knowledge tool will read")
   .action(async (opts) => {
     if (opts.toolKind !== SEARCH_KNOWLEDGE_KIND) {
-      throw new Error(`unknown tool kind ${opts.toolKind} (Phase 1 supports: ${SEARCH_KNOWLEDGE_KIND})`);
+      throw new Error(
+        `unknown tool kind ${opts.toolKind} (Phase 1 supports: ${SEARCH_KNOWLEDGE_KIND})`,
+      );
     }
     const row = await addToolToMcpServer({
       mcpServerId: opts.mcpServerId,

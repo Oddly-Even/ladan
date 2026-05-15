@@ -22,10 +22,7 @@ export async function POST(
 
   const source = await loadCrawlSourceInCollection(parsed.data.slug, parsed.data.sourceId);
   if (!source) {
-    return NextResponse.json(
-      { error: "source not found in this collection" },
-      { status: 404 },
-    );
+    return NextResponse.json({ error: "source not found in this collection" }, { status: 404 });
   }
 
   const run = await enqueueRun(source.id);
@@ -46,10 +43,7 @@ export async function GET(
 
   const source = await loadCrawlSourceInCollection(parsed.data.slug, parsed.data.sourceId);
   if (!source) {
-    return NextResponse.json(
-      { error: "source not found in this collection" },
-      { status: 404 },
-    );
+    return NextResponse.json({ error: "source not found in this collection" }, { status: 404 });
   }
 
   const items = await listRunsForSource(source.id);

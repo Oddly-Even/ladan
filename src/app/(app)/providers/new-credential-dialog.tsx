@@ -14,7 +14,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { createProviderCredentialAction } from "@/app/actions/providers";
 
 type Kind = "openai" | "anthropic" | "openai-compatible";
@@ -63,70 +69,72 @@ export function NewCredentialDialog() {
       <Button onClick={() => setOpen(true)}>+ Add credential</Button>
       <Dialog open={open} onOpenChange={(o) => (o ? setOpen(o) : close())}>
         <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add provider credential</DialogTitle>
-          <DialogDescription>
-            The API key is encrypted at rest immediately. Only the last 4 chars are kept as a
-            preview.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={onSubmit} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="kind">Provider kind</Label>
-            <Select value={kind} onValueChange={(v) => v && setKind(v as Kind)}>
-              <SelectTrigger id="kind">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="openai">OpenAI</SelectItem>
-                <SelectItem value="anthropic">Anthropic</SelectItem>
-                <SelectItem value="openai-compatible">OpenAI-compatible (vLLM, Ollama, …)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="label">Label</Label>
-            <Input
-              id="label"
-              required
-              placeholder="Production OpenAI"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </div>
-          {kind === "openai-compatible" ? (
+          <DialogHeader>
+            <DialogTitle>Add provider credential</DialogTitle>
+            <DialogDescription>
+              The API key is encrypted at rest immediately. Only the last 4 chars are kept as a
+              preview.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={onSubmit} className="grid gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="baseUrl">Base URL</Label>
+              <Label htmlFor="kind">Provider kind</Label>
+              <Select value={kind} onValueChange={(v) => v && setKind(v as Kind)}>
+                <SelectTrigger id="kind">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="openai">OpenAI</SelectItem>
+                  <SelectItem value="anthropic">Anthropic</SelectItem>
+                  <SelectItem value="openai-compatible">
+                    OpenAI-compatible (vLLM, Ollama, …)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="label">Label</Label>
               <Input
-                id="baseUrl"
-                type="url"
+                id="label"
                 required
-                placeholder="https://vllm.example/v1"
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder="Production OpenAI"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
               />
             </div>
-          ) : null}
-          <div className="grid gap-2">
-            <Label htmlFor="apiKey">API key</Label>
-            <Input
-              id="apiKey"
-              type="password"
-              required
-              autoComplete="off"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-            />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submitting || !label || !apiKey}>
-              {submitting ? "Adding…" : "Add"}
-            </Button>
-          </DialogFooter>
-        </form>
+            {kind === "openai-compatible" ? (
+              <div className="grid gap-2">
+                <Label htmlFor="baseUrl">Base URL</Label>
+                <Input
+                  id="baseUrl"
+                  type="url"
+                  required
+                  placeholder="https://vllm.example/v1"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                />
+              </div>
+            ) : null}
+            <div className="grid gap-2">
+              <Label htmlFor="apiKey">API key</Label>
+              <Input
+                id="apiKey"
+                type="password"
+                required
+                autoComplete="off"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={close}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={submitting || !label || !apiKey}>
+                {submitting ? "Adding…" : "Add"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </>

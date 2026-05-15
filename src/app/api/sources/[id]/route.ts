@@ -13,10 +13,7 @@ export const dynamic = "force-dynamic";
  * references the source — operator must delete or unlink the referencing
  * Collection(s) first.
  */
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const denied = requireAdmin(request);
   if (denied) return denied;
 

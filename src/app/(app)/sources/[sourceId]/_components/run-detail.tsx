@@ -6,10 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { listRunPagesAction } from "@/app/actions/sources";
-import type {
-  CrawlRunPageRow,
-  CrawlRunPageStatus,
-} from "@/lib/sources/crawl-runs";
+import type { CrawlRunPageRow, CrawlRunPageStatus } from "@/lib/sources/crawl-runs";
 
 /**
  * Per-URL outcome list for one run. Loaded on demand (the run-history row
@@ -43,9 +40,7 @@ export function RunDetail({ runId }: { runId: string }) {
   }, [runId]);
 
   if (error) {
-    return (
-      <div className="px-4 py-3 text-[12px] text-destructive">{error}</div>
-    );
+    return <div className="text-destructive px-4 py-3 text-[12px]">{error}</div>;
   }
 
   if (rows === null) {
@@ -60,9 +55,8 @@ export function RunDetail({ runId }: { runId: string }) {
 
   if (rows.length === 0) {
     return (
-      <div className="px-4 py-4 text-center text-[12px] text-muted-foreground">
-        No per-URL events recorded. This run pre-dates per-URL tracking, or no URLs
-        were attempted.
+      <div className="text-muted-foreground px-4 py-4 text-center text-[12px]">
+        No per-URL events recorded. This run pre-dates per-URL tracking, or no URLs were attempted.
       </div>
     );
   }
@@ -71,7 +65,7 @@ export function RunDetail({ runId }: { runId: string }) {
   const visible = showUnchanged ? rows : rows.filter((r) => r.status !== "unchanged");
 
   return (
-    <div className="grid gap-2 border-t border-border-subtle px-4 py-3">
+    <div className="border-border-subtle grid gap-2 border-t px-4 py-3">
       {unchangedCount > 0 ? (
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-muted-foreground">
@@ -80,7 +74,7 @@ export function RunDetail({ runId }: { runId: string }) {
           <button
             type="button"
             onClick={() => setShowUnchanged((v) => !v)}
-            className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            className="text-muted-foreground hover:text-foreground underline-offset-4 hover:underline"
           >
             {showUnchanged
               ? `Hide unchanged (${unchangedCount})`
@@ -93,19 +87,19 @@ export function RunDetail({ runId }: { runId: string }) {
         {visible.map((r) => (
           <li
             key={r.url}
-            className="grid grid-cols-[110px_1fr_auto] items-center gap-3 rounded-md px-2 py-1 text-[12px] hover:bg-surface-2"
+            className="hover:bg-surface-2 grid grid-cols-[110px_1fr_auto] items-center gap-3 rounded-md px-2 py-1 text-[12px]"
           >
             <StatusBadge status={r.status} />
             <a
               href={r.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="truncate font-mono text-foreground transition-colors hover:text-brand"
+              className="text-foreground hover:text-brand truncate font-mono transition-colors"
               title={r.url}
             >
               {r.url}
             </a>
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="text-muted-foreground font-mono text-[11px]">
               {r.httpStatus !== null && r.httpStatus !== undefined
                 ? r.httpStatus
                 : r.errorMessage

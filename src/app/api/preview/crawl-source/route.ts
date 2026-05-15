@@ -17,10 +17,7 @@ export async function POST(request: Request) {
 
   const parsed = CrawlSourcePreviewInputSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "validation", issues: parsed.error.issues },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
 
   const result = await previewCrawlSource(parsed.data);

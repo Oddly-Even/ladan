@@ -8,20 +8,14 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ slug: string }> },
-) {
+export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const denied = requireAdmin(request);
   if (denied) return denied;
 
   const { slug } = await params;
   const parsed = CrawlSourceCreateSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "validation", issues: parsed.error.issues },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
 
   try {
@@ -36,10 +30,7 @@ export async function POST(
   }
 }
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ slug: string }> },
-) {
+export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const denied = requireAdmin(request);
   if (denied) return denied;
 

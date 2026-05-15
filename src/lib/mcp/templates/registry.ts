@@ -21,10 +21,7 @@ export function defineMcpTemplate<T extends McpTemplate>(template: T): T {
 /** Side-effect registration — call from `src/mcp-templates/index.ts`. */
 export function registerMcpTemplate(template: McpTemplate): void {
   if (registry.has(template.id)) {
-    logger.warn(
-      { id: template.id },
-      "mcp template registered twice; the latest definition wins",
-    );
+    logger.warn({ id: template.id }, "mcp template registered twice; the latest definition wins");
   }
   registry.set(template.id, template);
 }

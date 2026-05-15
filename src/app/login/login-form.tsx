@@ -68,8 +68,8 @@ export function LoginForm({ next }: { next?: string }) {
             {submitting ? "Signing in…" : "Sign in"}
           </Button>
           <p className="text-muted-foreground text-xs">
-            OIDC sign-in is on the roadmap. For now this matches the <code>ADMIN_SECRET</code>{" "}
-            env var.
+            OIDC sign-in is on the roadmap. For now this matches the <code>ADMIN_SECRET</code> env
+            var.
           </p>
         </form>
       </CardContent>

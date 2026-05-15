@@ -91,10 +91,10 @@ function ParameterValueDisplay({
   return (
     <div className="grid gap-1">
       <div className="flex items-baseline gap-2">
-        <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
+        <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
           {decl.label}
         </span>
-        <code className="font-mono text-[10px] text-muted-foreground">{paramKey}</code>
+        <code className="text-muted-foreground font-mono text-[10px]">{paramKey}</code>
       </div>
       <div className="flex flex-wrap items-center gap-1">
         {renderValue(decl, value, collections)}
@@ -109,13 +109,13 @@ function renderValue(
   collections: CollectionOption[],
 ): React.ReactNode {
   if (value === undefined || value === null) {
-    return <span className="text-[12px] italic text-muted-foreground">(not set)</span>;
+    return <span className="text-muted-foreground text-[12px] italic">(not set)</span>;
   }
   switch (decl.type) {
     case "collection_list": {
       const slugs = Array.isArray(value) ? (value as string[]) : [];
       if (slugs.length === 0)
-        return <span className="text-[12px] italic text-muted-foreground">(none)</span>;
+        return <span className="text-muted-foreground text-[12px] italic">(none)</span>;
       return slugs.map((slug) => {
         const c = collections.find((x) => x.slug === slug);
         return (
@@ -126,9 +126,7 @@ function renderValue(
       });
     }
     default:
-      return (
-        <code className="font-mono text-[12px]">{JSON.stringify(value)}</code>
-      );
+      return <code className="font-mono text-[12px]">{JSON.stringify(value)}</code>;
   }
 }
 
@@ -189,8 +187,8 @@ function EditDialogForm({
       <DialogHeader>
         <DialogTitle>Edit configuration</DialogTitle>
         <DialogDescription>
-          Update the parameter values for this template-backed server. The tool surface
-          re-derives on the next request.
+          Update the parameter values for this template-backed server. The tool surface re-derives
+          on the next request.
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={onSubmit} className="grid gap-4">
@@ -243,7 +241,7 @@ function EditField({
       );
     default:
       return (
-        <p className="text-[12px] text-destructive">
+        <p className="text-destructive text-[12px]">
           Unsupported parameter type: <code>{decl.type}</code>
         </p>
       );
@@ -267,7 +265,7 @@ function CollectionListEdit({
   const pinnedModelId =
     selected.size === 0
       ? null
-      : collections.find((c) => selected.has(c.slug))?.embeddingModelId ?? null;
+      : (collections.find((c) => selected.has(c.slug))?.embeddingModelId ?? null);
 
   function toggle(slug: string) {
     const next = new Set(selected);
@@ -283,15 +281,13 @@ function CollectionListEdit({
         {decl.required ? <span className="text-destructive"> *</span> : null}
       </Label>
       {decl.description ? (
-        <p className="text-[11px] text-muted-foreground">{decl.description}</p>
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
       ) : null}
-      <div className="grid max-h-60 gap-1 overflow-y-auto rounded-md border border-border p-1">
+      <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
         {collections.map((c) => {
           const isChecked = selected.has(c.slug);
           const incompatible =
-            pinnedModelId !== null &&
-            c.embeddingModelId !== pinnedModelId &&
-            !isChecked;
+            pinnedModelId !== null && c.embeddingModelId !== pinnedModelId && !isChecked;
           return (
             <label
               key={c.id}
@@ -299,7 +295,7 @@ function CollectionListEdit({
                 "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
                 incompatible
                   ? "cursor-not-allowed opacity-50"
-                  : "cursor-pointer hover:bg-surface-2",
+                  : "hover:bg-surface-2 cursor-pointer",
               )}
             >
               <CheckboxPrimitive.Root
@@ -307,9 +303,9 @@ function CollectionListEdit({
                 disabled={incompatible}
                 onCheckedChange={() => toggle(c.slug)}
                 className={cn(
-                  "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border border-border bg-background transition-colors",
+                  "border-border bg-background mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
                   "data-checked:border-brand data-checked:bg-brand",
-                  "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-ring",
+                  "focus-visible:ring-brand-ring focus-visible:ring-[3px] focus-visible:outline-none",
                   incompatible && "pointer-events-none",
                 )}
               >
@@ -317,14 +313,14 @@ function CollectionListEdit({
                   <Check className="size-3" strokeWidth={3} />
                 </CheckboxPrimitive.Indicator>
               </CheckboxPrimitive.Root>
-              <div className="min-w-0 grid gap-0.5">
+              <div className="grid min-w-0 gap-0.5">
                 <div className="flex items-center gap-2">
                   <span className="truncate font-medium">{c.name}</span>
                   <Badge variant="outline" className="font-mono text-[10px]">
                     {c.dim}d
                   </Badge>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-muted-foreground">
+                <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
                   <span>{c.slug}</span>
                   <span aria-hidden>·</span>
                   <span>{c.modelName}</span>

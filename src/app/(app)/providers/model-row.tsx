@@ -22,7 +22,7 @@ export function ModelRow({ model }: { model: EditableEmbeddingModel }) {
     <>
       <TableRow
         onClick={() => setOpen(true)}
-        className="group/row cursor-pointer hover:bg-surface-2"
+        className="group/row hover:bg-surface-2 cursor-pointer"
       >
         <TableCell className="px-4 font-medium tracking-[-0.005em]">
           <span className="inline-flex items-center gap-2">
@@ -30,15 +30,15 @@ export function ModelRow({ model }: { model: EditableEmbeddingModel }) {
             <Pencil
               aria-hidden
               strokeWidth={1.75}
-              className="size-3 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/row:opacity-100"
+              className="text-muted-foreground size-3 opacity-0 transition-opacity duration-150 group-hover/row:opacity-100"
             />
           </span>
         </TableCell>
-        <TableCell className="font-mono text-[12px] text-muted-foreground">
+        <TableCell className="text-muted-foreground font-mono text-[12px]">
           {model.modelName}
         </TableCell>
         <TableCell className="font-mono text-[12px]">{model.dim}</TableCell>
-        <TableCell className="font-mono text-[12px] text-muted-foreground">
+        <TableCell className="text-muted-foreground font-mono text-[12px]">
           {model.chunkSize} · {model.chunkOverlap}
         </TableCell>
         <TableCell className="pr-4 text-right">
@@ -47,7 +47,7 @@ export function ModelRow({ model }: { model: EditableEmbeddingModel }) {
               prefixed
             </Badge>
           ) : (
-            <span className="text-[11px] text-muted-foreground">none</span>
+            <span className="text-muted-foreground text-[11px]">none</span>
           )}
         </TableCell>
       </TableRow>

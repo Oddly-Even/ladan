@@ -50,8 +50,7 @@ export function buildParameterSchema(template: McpTemplate): z.ZodType<Parameter
         break;
     }
 
-    const required =
-      "required" in decl ? decl.required !== false : false;
+    const required = "required" in decl ? decl.required !== false : false;
     shape[key] = required ? schema : schema.optional();
   }
 

@@ -11,18 +11,9 @@
  */
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import {
-  collection,
-  collectionSource,
-  crawlRun,
-  crawlSource,
-  page,
-} from "@/lib/db/schema";
+import { collection, collectionSource, crawlRun, crawlSource, page } from "@/lib/db/schema";
 import { encryptString } from "@/lib/crypto/encryption";
-import {
-  cancelRepeating,
-  scheduleRepeating,
-} from "@/lib/queue/queues";
+import { cancelRepeating, scheduleRepeating } from "@/lib/queue/queues";
 import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
 
 export type CreateCrawlSourceInput = {
@@ -54,9 +45,7 @@ export async function createCrawlSourceForCollection(
   input: CreateCrawlSourceInput,
 ): Promise<CrawlSourcePublic> {
   const httpAuthUser = input.httpAuth?.user ?? null;
-  const httpAuthPassEncrypted = input.httpAuth
-    ? encryptString(input.httpAuth.password)
-    : null;
+  const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
 
   // Source + link insert must be atomic; otherwise a partial failure leaves
   // an orphan crawl_source with no collection_source row, which `processCrawlRun`
@@ -128,10 +117,7 @@ export async function loadCrawlSourceInCollection(
     .from(collectionSource)
     .innerJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId))
     .where(
-      and(
-        eq(collectionSource.collectionId, c.id),
-        eq(collectionSource.crawlSourceId, sourceId),
-      ),
+      and(eq(collectionSource.collectionId, c.id), eq(collectionSource.crawlSourceId, sourceId)),
     )
     .limit(1);
 
@@ -158,11 +144,7 @@ export async function updateCrawlSource(
   id: string,
   input: UpdateCrawlSourceInput,
 ): Promise<CrawlSourcePublic | null> {
-  const [existing] = await db
-    .select()
-    .from(crawlSource)
-    .where(eq(crawlSource.id, id))
-    .limit(1);
+  const [existing] = await db.select().from(crawlSource).where(eq(crawlSource.id, id)).limit(1);
   if (!existing) return null;
 
   const patch: Partial<typeof crawlSource.$inferInsert> = {};
@@ -226,10 +208,7 @@ export async function unlinkSourceFromCollection(
   const deleted = await db
     .delete(collectionSource)
     .where(
-      and(
-        eq(collectionSource.collectionId, c.id),
-        eq(collectionSource.crawlSourceId, sourceId),
-      ),
+      and(eq(collectionSource.collectionId, c.id), eq(collectionSource.crawlSourceId, sourceId)),
     )
     .returning({ crawlSourceId: collectionSource.crawlSourceId });
   if (deleted.length === 0) return { kind: "not-linked" };
@@ -287,14 +266,8 @@ export type CrawlSourceWithCollections = CrawlSourcePublic & {
   collections: { id: string; slug: string; name: string }[];
 };
 
-export async function loadCrawlSource(
-  id: string,
-): Promise<CrawlSourceWithCollections | null> {
-  const [row] = await db
-    .select()
-    .from(crawlSource)
-    .where(eq(crawlSource.id, id))
-    .limit(1);
+export async function loadCrawlSource(id: string): Promise<CrawlSourceWithCollections | null> {
+  const [row] = await db.select().from(crawlSource).where(eq(crawlSource.id, id)).limit(1);
   if (!row) return null;
 
   const linkedRows = await db

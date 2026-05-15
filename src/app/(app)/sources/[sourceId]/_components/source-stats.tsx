@@ -12,31 +12,24 @@ export function SourceStatsTiles({ stats }: { stats: SourceStats }) {
   return (
     <div className="mb-6 grid gap-3 sm:grid-cols-3">
       <Tile label="Pages indexed" value={stats.totalPagesIndexed.toLocaleString()}>
-        <span className="text-[11px] text-muted-foreground">
-          across all runs to date
-        </span>
+        <span className="text-muted-foreground text-[11px]">across all runs to date</span>
       </Tile>
       <Tile label="Last run" value={renderLastRun(stats)}>
         {stats.lastRun ? (
-          <span className="text-[11px] text-muted-foreground">
-            {stats.lastRun.startedAt
-              ? formatRelative(stats.lastRun.startedAt)
-              : "queued"}
+          <span className="text-muted-foreground text-[11px]">
+            {stats.lastRun.startedAt ? formatRelative(stats.lastRun.startedAt) : "queued"}
           </span>
         ) : (
-          <span className="text-[11px] text-muted-foreground">no runs yet</span>
+          <span className="text-muted-foreground text-[11px]">no runs yet</span>
         )}
       </Tile>
-      <Tile
-        label="Runs total"
-        value={stats.runsTotal.toLocaleString()}
-      >
+      <Tile label="Runs total" value={stats.runsTotal.toLocaleString()}>
         {stats.runsFailed > 0 ? (
           <Badge variant="destructive" className="text-[10px]">
             {stats.runsFailed} failed
           </Badge>
         ) : (
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-muted-foreground text-[11px]">
             {stats.runsTotal === 0 ? "—" : "all healthy"}
           </span>
         )}
@@ -56,10 +49,8 @@ function Tile({
 }) {
   return (
     <Card className="grid gap-1 px-4 py-3">
-      <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-        {label}
-      </div>
-      <div className="text-[22px] font-semibold leading-7 tracking-[-0.015em] text-foreground">
+      <div className="text-muted-foreground text-[11px] tracking-wide uppercase">{label}</div>
+      <div className="text-foreground text-[22px] leading-7 font-semibold tracking-[-0.015em]">
         {value}
       </div>
       <div className="min-h-[16px]">{children}</div>
@@ -74,14 +65,11 @@ function renderLastRun(stats: SourceStats): React.ReactNode {
     status === "completed"
       ? terminationReason === "ok"
         ? "ok"
-        : terminationReason ?? "completed"
+        : (terminationReason ?? "completed")
       : status;
   return (
     <span
-      className={cn(
-        "inline-flex items-center gap-2",
-        status === "failed" && "text-destructive",
-      )}
+      className={cn("inline-flex items-center gap-2", status === "failed" && "text-destructive")}
     >
       <span aria-hidden className={cn("size-2 rounded-full", statusDotClass(status))} />
       <span className="text-[18px] font-medium tracking-[-0.01em]">{label}</span>

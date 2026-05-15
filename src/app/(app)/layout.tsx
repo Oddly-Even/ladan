@@ -12,11 +12,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <>
-      <div className="grid h-svh grid-cols-[220px_1fr] overflow-hidden bg-background text-foreground">
-        <aside className="flex h-full flex-col border-r border-border-strong bg-surface-sunken text-sidebar-foreground">
-          <div className="flex h-14 items-center border-b border-border-strong px-4">
-            <span className="font-mono text-[13px] tracking-tight text-foreground">eneo</span>
-            <span className="text-[13px] text-muted-foreground">&nbsp;knowledge</span>
+      <div className="bg-background text-foreground grid h-svh grid-cols-[220px_1fr] overflow-hidden">
+        <aside className="border-border-strong bg-surface-sunken text-sidebar-foreground flex h-full flex-col border-r">
+          <div className="border-border-strong flex h-14 items-center border-b px-4">
+            <span className="text-foreground font-mono text-[13px] tracking-tight">eneo</span>
+            <span className="text-muted-foreground text-[13px]">&nbsp;knowledge</span>
           </div>
           <nav className="flex flex-col gap-0.5 px-4 pt-3 text-sm">
             <NavLink href="/">Collections</NavLink>
@@ -27,7 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <SidebarFooter />
         </aside>
         <main className="overflow-y-auto">
-          <div className="mx-auto max-w-5xl px-8 py-7 animate-in fade-in slide-in-from-bottom-1 duration-300 ease-[var(--ease-out-quart)]">
+          <div className="animate-in fade-in slide-in-from-bottom-1 mx-auto max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
             {children}
           </div>
         </main>

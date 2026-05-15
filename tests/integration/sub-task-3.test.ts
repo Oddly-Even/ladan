@@ -17,11 +17,7 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRun, loadRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import {
-  cancelRepeating,
-  closeQueueConnections,
-  crawlQueue,
-} from "@/lib/queue/queues";
+import { cancelRepeating, closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { startFixtureServer, type FixtureServer } from "../helpers/fixture-server";
@@ -132,9 +128,7 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
     });
     const chunkRowsAfter1 = await db.execute(sql`SELECT id FROM chunk`);
     expect(chunkRowsAfter1.length).toBeGreaterThan(0);
-    const firstChunkIds = (chunkRowsAfter1 as unknown as { id: string }[])
-      .map((r) => r.id)
-      .sort();
+    const firstChunkIds = (chunkRowsAfter1 as unknown as { id: string }[]).map((r) => r.id).sort();
 
     // Second run on the same URL with same content — chunks should NOT be replaced.
     const r2 = await enqueueRun(source.id);
@@ -142,9 +136,7 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
       embeddingModelFactory: async () => deterministicEmbedder(DIM),
     });
     const chunkRowsAfter2 = await db.execute(sql`SELECT id FROM chunk`);
-    const secondChunkIds = (chunkRowsAfter2 as unknown as { id: string }[])
-      .map((r) => r.id)
-      .sort();
+    const secondChunkIds = (chunkRowsAfter2 as unknown as { id: string }[]).map((r) => r.id).sort();
     expect(secondChunkIds).toEqual(firstChunkIds);
   });
 

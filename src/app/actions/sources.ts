@@ -2,10 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
-import {
-  CrawlSourceCreateSchema,
-  CrawlSourceUpdateSchema,
-} from "@/lib/schemas/crawl-source";
+import { CrawlSourceCreateSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 import {
   createCrawlSourceForCollection,
@@ -15,11 +12,7 @@ import {
   unlinkSourceFromCollection,
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
-import {
-  enqueueRun,
-  listRunPagesForRun,
-  listRunsForSource,
-} from "@/lib/sources/crawl-runs";
+import { enqueueRun, listRunPagesForRun, listRunsForSource } from "@/lib/sources/crawl-runs";
 import { previewCrawlSource } from "@/lib/crawler/preview";
 
 export async function listSourcesAction(collectionSlug: string) {
@@ -54,11 +47,7 @@ export async function unlinkSourceAction(collectionSlug: string, sourceId: strin
   return result;
 }
 
-export async function updateSourceAction(
-  collectionSlug: string,
-  sourceId: string,
-  input: unknown,
-) {
+export async function updateSourceAction(collectionSlug: string, sourceId: string, input: unknown) {
   await requireSession();
   const parsed = CrawlSourceUpdateSchema.parse(input);
   const updated = await updateCrawlSource(sourceId, parsed);

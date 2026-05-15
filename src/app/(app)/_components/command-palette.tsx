@@ -14,7 +14,11 @@ type Entry = {
 
 const ENTRIES: Entry[] = [
   { label: "Collections", href: "/", icon: <Library className="size-4" strokeWidth={1.5} /> },
-  { label: "MCP servers", href: "/mcp-servers", icon: <Server className="size-4" strokeWidth={1.5} /> },
+  {
+    label: "MCP servers",
+    href: "/mcp-servers",
+    icon: <Server className="size-4" strokeWidth={1.5} />,
+  },
   {
     label: "Providers & models",
     href: "/providers",
@@ -79,11 +83,9 @@ export function CommandPalette() {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop
-          className="fixed inset-0 isolate z-50 bg-black/10 duration-150 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
-        />
+        <DialogPrimitive.Backdrop className="data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 fixed inset-0 isolate z-50 bg-black/10 duration-150 supports-backdrop-filter:backdrop-blur-xs" />
         <DialogPrimitive.Popup
-          className="fixed left-1/2 top-[20%] z-50 w-full max-w-md -translate-x-1/2 overflow-hidden rounded-xl bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-lg duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+          className="bg-popover text-popover-foreground ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 fixed top-[20%] left-1/2 z-50 w-full max-w-md -translate-x-1/2 overflow-hidden rounded-xl shadow-lg ring-1 duration-150 outline-none"
           onKeyDown={onListKeyDown}
         >
           <DialogPrimitive.Title className="sr-only">Quick nav</DialogPrimitive.Title>
@@ -98,13 +100,11 @@ export function CommandPalette() {
               setQuery(e.target.value);
               setActive(0);
             }}
-            className="h-11 w-full border-b border-border-subtle bg-transparent px-4 text-sm outline-none placeholder:text-muted-foreground"
+            className="border-border-subtle placeholder:text-muted-foreground h-11 w-full border-b bg-transparent px-4 text-sm outline-none"
           />
           <ul className="max-h-72 overflow-y-auto p-1">
             {filtered.length === 0 ? (
-              <li className="px-3 py-6 text-center text-xs text-muted-foreground">
-                No matches
-              </li>
+              <li className="text-muted-foreground px-3 py-6 text-center text-xs">No matches</li>
             ) : (
               filtered.map((e, i) => (
                 <li key={e.href}>
@@ -122,17 +122,16 @@ export function CommandPalette() {
                     </span>
                     <span className="flex-1">{e.label}</span>
                     {i === active ? (
-                      <ArrowRight className="size-3.5 text-muted-foreground" strokeWidth={1.5} />
+                      <ArrowRight className="text-muted-foreground size-3.5" strokeWidth={1.5} />
                     ) : null}
                   </button>
                 </li>
               ))
             )}
           </ul>
-          <div className="flex items-center justify-between border-t border-border-subtle px-3 py-2 text-[11px] text-muted-foreground">
+          <div className="border-border-subtle text-muted-foreground flex items-center justify-between border-t px-3 py-2 text-[11px]">
             <span>
-              <kbd className="font-mono">↑↓</kbd> navigate{" "}
-              <kbd className="font-mono">↵</kbd> select
+              <kbd className="font-mono">↑↓</kbd> navigate <kbd className="font-mono">↵</kbd> select
             </span>
             <span>
               <kbd className="font-mono">esc</kbd> close

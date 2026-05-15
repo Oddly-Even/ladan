@@ -22,14 +22,14 @@ export function NavLink({ href, children }: { href: string; children: React.Reac
       className={cn(
         "relative rounded-md px-3 py-1.5 text-[13px] transition-colors duration-150 ease-[var(--ease-out-quart)]",
         active
-          ? "bg-brand-muted font-medium text-foreground"
+          ? "bg-brand-muted text-foreground font-medium"
           : "text-muted-foreground hover:text-foreground",
       )}
     >
       {active ? (
         <span
           aria-hidden
-          className="absolute top-1.5 bottom-1.5 -left-2 w-[2px] rounded-full bg-brand"
+          className="bg-brand absolute top-1.5 bottom-1.5 -left-2 w-[2px] rounded-full"
         />
       ) : null}
       {children}

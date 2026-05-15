@@ -67,12 +67,7 @@ export function EditCollectionDialog({ slug, initialName, open, onOpenChange }: 
         <form onSubmit={onSubmit} className="grid gap-4">
           <div className="grid gap-2">
             <Label htmlFor="name">Name</Label>
-            <Input
-              id="name"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+            <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={close}>

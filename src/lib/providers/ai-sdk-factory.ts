@@ -36,7 +36,9 @@ export function embeddingModelForCredential(
       return provider.textEmbeddingModel(modelName);
     }
     case "anthropic": {
-      throw new Error("anthropic credentials cannot be used for embeddings; pick an OpenAI or openai-compatible provider");
+      throw new Error(
+        "anthropic credentials cannot be used for embeddings; pick an OpenAI or openai-compatible provider",
+      );
     }
   }
 }

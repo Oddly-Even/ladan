@@ -4,9 +4,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function ProvidersLoading() {
   return (
     <div className="grid gap-10">
-      <header className="border-b border-border-subtle pb-5">
+      <header className="border-border-subtle border-b pb-5">
         <div className="flex items-start justify-between gap-6">
-          <div className="min-w-0 grid gap-2">
+          <div className="grid min-w-0 gap-2">
             <Skeleton className="h-7 w-72" />
             <Skeleton className="h-4 w-96" />
           </div>

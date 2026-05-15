@@ -14,7 +14,7 @@ export default async function LoginPage({
   if (await getSession()) redirect("/");
   const { next } = await searchParams;
   return (
-    <main className="flex min-h-svh items-center justify-center bg-background p-4">
+    <main className="bg-background flex min-h-svh items-center justify-center p-4">
       <LoginForm next={next} />
     </main>
   );

@@ -33,7 +33,7 @@ export default async function CollectionsPage() {
             models.length === 0 ? (
               <Link
                 href="/providers"
-                className="text-[13px] text-muted-foreground underline-offset-4 hover:underline"
+                className="text-muted-foreground text-[13px] underline-offset-4 hover:underline"
               >
                 Set up an embedding model →
               </Link>

@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin-guard";
 import { EmbeddingModelCreateSchema } from "@/lib/schemas/embedding-model";
-import {
-  createEmbeddingModel,
-  listEmbeddingModels,
-} from "@/lib/providers/embedding-models";
+import { createEmbeddingModel, listEmbeddingModels } from "@/lib/providers/embedding-models";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +11,7 @@ export async function POST(request: Request) {
 
   const parsed = EmbeddingModelCreateSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "validation", issues: parsed.error.issues },
-      { status: 400 },
-    );
+    return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
 
   try {

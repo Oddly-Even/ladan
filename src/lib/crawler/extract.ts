@@ -89,9 +89,7 @@ export function extractContent(html: string, url: string): ExtractedContent {
   // Grab title before stripping <head>; we don't strip head itself, but
   // some sites put scripts in head — just being explicit.
   const title = $("title").first().text().trim() || null;
-  $(
-    "script, style, noscript, svg, iframe, link, meta, nav, footer, aside, header",
-  ).remove();
+  $("script, style, noscript, svg, iframe, link, meta, nav, footer, aside, header").remove();
   const bodyHtml = $("body").html() ?? "";
   return {
     title,

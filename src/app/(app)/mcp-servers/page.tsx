@@ -56,8 +56,8 @@ export default async function McpServersPage() {
         title="MCP servers"
         subtitle={
           <>
-            Each server is an independent endpoint with its own bearer token. Click into a
-            server to attach Collections and manage its tools.
+            Each server is an independent endpoint with its own bearer token. Click into a server to
+            attach Collections and manage its tools.
           </>
         }
         action={<NewMcpServerDialog templates={templates} collections={collections} />}
@@ -87,7 +87,7 @@ export default async function McpServersPage() {
                       href={`/mcp-servers/${s.slug}`}
                       className="group/title min-w-0 flex-1 outline-none"
                     >
-                      <div className="flex items-center gap-2 text-foreground transition-colors group-hover/title:text-foreground">
+                      <div className="text-foreground group-hover/title:text-foreground flex items-center gap-2 transition-colors">
                         <span className="font-medium tracking-[-0.005em]">{s.name}</span>
                         {s.templateId ? (
                           <Badge variant="soft" className="font-mono text-[10px]">
@@ -96,18 +96,14 @@ export default async function McpServersPage() {
                         ) : null}
                         <ArrowRight
                           aria-hidden
-                          className="size-4 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/title:opacity-100"
+                          className="text-muted-foreground size-4 opacity-0 transition-opacity duration-150 group-hover/title:opacity-100"
                           strokeWidth={1.75}
                         />
                       </div>
                     </Link>
-                    <McpServerActions
-                      slug={s.slug}
-                      name={s.name}
-                      toolCount={tools.length}
-                    />
+                    <McpServerActions slug={s.slug} name={s.name} toolCount={tools.length} />
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px] text-muted-foreground">
+                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
                     <span>{s.slug}</span>
                     <span aria-hidden>·</span>
                     <Badge variant="outline" className="font-mono">
@@ -118,7 +114,7 @@ export default async function McpServersPage() {
                       {baseUrl}/mcp/{s.slug}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
+                  <div className="text-muted-foreground flex items-center justify-between gap-2 text-[12px]">
                     <span>
                       {tools.length === 0 ? (
                         <span className="italic">No tools attached</span>
@@ -136,7 +132,7 @@ export default async function McpServersPage() {
                     </span>
                     <Link
                       href={`/mcp-servers/${s.slug}`}
-                      className="inline-flex items-center gap-1 text-foreground transition-colors hover:text-brand"
+                      className="text-foreground hover:text-brand inline-flex items-center gap-1 transition-colors"
                     >
                       Manage
                       <ArrowRight className="size-3" aria-hidden />

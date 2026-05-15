@@ -110,13 +110,13 @@ export function SourceCard({
         <CardTitle className="text-base">
           <Link
             href={detailHref}
-            className="group/url inline-flex items-center gap-1 transition-colors hover:text-brand"
+            className="group/url hover:text-brand inline-flex items-center gap-1 transition-colors"
           >
             <span className="truncate">{source.url}</span>
             <ArrowUpRight
               aria-hidden
               strokeWidth={1.75}
-              className="size-3.5 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/url:opacity-100"
+              className="text-muted-foreground size-3.5 opacity-0 transition-opacity duration-150 group-hover/url:opacity-100"
             />
           </Link>
         </CardTitle>
@@ -154,10 +154,7 @@ export function SourceCard({
                   Edit
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  onClick={() => setConfirmingDelete(true)}
-                >
+                <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
                   <Trash2 />
                   Remove
                 </DropdownMenuItem>
@@ -175,11 +172,9 @@ export function SourceCard({
               <li key={r.id} className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2">
                   <RunStatusPill status={r.status} terminationReason={r.terminationReason} />
-                  <span className="font-mono text-muted-foreground">
-                    {r.pagesCount} page(s)
-                  </span>
+                  <span className="text-muted-foreground font-mono">{r.pagesCount} page(s)</span>
                 </span>
-                <span className="font-mono text-muted-foreground">
+                <span className="text-muted-foreground font-mono">
                   {r.finishedAt
                     ? new Date(r.finishedAt).toLocaleString()
                     : new Date(r.createdAt).toLocaleString()}
@@ -203,8 +198,8 @@ export function SourceCard({
             <DialogTitle>Remove source from this collection?</DialogTitle>
             <DialogDescription>
               The source link to <code>{collectionSlug}</code> will be deleted. If this source is
-              not referenced by any other Collection, it will be fully removed along with its
-              pages, chunks, and embeddings.
+              not referenced by any other Collection, it will be fully removed along with its pages,
+              chunks, and embeddings.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

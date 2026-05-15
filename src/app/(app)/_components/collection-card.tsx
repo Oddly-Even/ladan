@@ -22,14 +22,14 @@ export function CollectionCard({ collection }: { collection: CollectionWithStats
     <Link href={`/collections/${slug}`} className="block">
       <Card interactive className="px-5 py-4">
         <div className="flex items-center justify-between gap-3">
-          <div className="font-medium tracking-[-0.005em] text-foreground">{name}</div>
+          <div className="text-foreground font-medium tracking-[-0.005em]">{name}</div>
           <ArrowRight
             aria-hidden
-            className="size-4 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/card:opacity-100"
+            className="text-muted-foreground size-4 opacity-0 transition-opacity duration-150 group-hover/card:opacity-100"
             strokeWidth={1.75}
           />
         </div>
-        <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px] text-muted-foreground">
+        <div className="text-muted-foreground -mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
           <span>{slug}</span>
           {modelName ? (
             <>
@@ -44,12 +44,9 @@ export function CollectionCard({ collection }: { collection: CollectionWithStats
             </>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground">
+        <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
           <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className={cn("size-1.5 rounded-full", statusDotClass(status))}
-            />
+            <span aria-hidden className={cn("size-1.5 rounded-full", statusDotClass(status))} />
             <span>
               {sourceCount} {sourceCount === 1 ? "source" : "sources"}
             </span>

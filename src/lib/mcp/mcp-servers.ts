@@ -237,11 +237,7 @@ export async function updateMcpServerTool(
   if (input.description !== undefined) patch.description = input.description;
   if (input.config !== undefined) patch.config = input.config;
   if (Object.keys(patch).length === 0) {
-    const [row] = await db
-      .select()
-      .from(mcpServerTool)
-      .where(eq(mcpServerTool.id, id))
-      .limit(1);
+    const [row] = await db.select().from(mcpServerTool).where(eq(mcpServerTool.id, id)).limit(1);
     return row ?? null;
   }
 
@@ -268,10 +264,7 @@ export async function updateMcpServerTool(
 }
 
 export async function listToolsForMcpServer(mcpServerId: string): Promise<McpServerToolRow[]> {
-  return db
-    .select()
-    .from(mcpServerTool)
-    .where(eq(mcpServerTool.mcpServerId, mcpServerId));
+  return db.select().from(mcpServerTool).where(eq(mcpServerTool.mcpServerId, mcpServerId));
 }
 
 export type McpServerExposingCollection = McpServerPublic & {

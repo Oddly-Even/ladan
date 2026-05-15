@@ -44,11 +44,7 @@ export async function listEmbeddingModels(): Promise<EmbeddingModelRow[]> {
 }
 
 export async function loadEmbeddingModel(id: string): Promise<EmbeddingModelRow | null> {
-  const [row] = await db
-    .select()
-    .from(embeddingModel)
-    .where(eq(embeddingModel.id, id))
-    .limit(1);
+  const [row] = await db.select().from(embeddingModel).where(eq(embeddingModel.id, id)).limit(1);
   return row ?? null;
 }
 

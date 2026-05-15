@@ -60,7 +60,7 @@ export function McpServerToolsPanel({
 
   if (tools.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-border-subtle px-4 py-8 text-center text-[12px] text-muted-foreground">
+      <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-[12px]">
         No tools yet. Add one above to expose Collections over MCP.
       </div>
     );
@@ -76,7 +76,7 @@ export function McpServerToolsPanel({
         return (
           <div
             key={t.id}
-            className="grid gap-2 rounded-lg border border-border-subtle bg-card px-4 py-3 ring-1 ring-foreground/5"
+            className="border-border-subtle bg-card ring-foreground/5 grid gap-2 rounded-lg border px-4 py-3 ring-1"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="grid min-w-0 gap-1">
@@ -87,11 +87,11 @@ export function McpServerToolsPanel({
                   <code className="truncate font-mono text-[12px]">{t.toolName}</code>
                 </div>
                 {t.description ? (
-                  <p className="text-[12px] italic text-muted-foreground">
+                  <p className="text-muted-foreground text-[12px] italic">
                     &ldquo;{t.description}&rdquo;
                   </p>
                 ) : (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-muted-foreground text-[11px]">
                     (no custom description — kind default in use)
                   </p>
                 )}
@@ -118,14 +118,12 @@ export function McpServerToolsPanel({
               </DropdownMenu>
             </div>
             {t.toolKind === "search_knowledge" ? (
-              <div className="grid gap-1 border-t border-border-subtle pt-2">
-                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              <div className="border-border-subtle grid gap-1 border-t pt-2">
+                <div className="text-muted-foreground text-[11px] tracking-wide uppercase">
                   Searches
                 </div>
                 {attached.length === 0 ? (
-                  <div className="text-[12px] text-muted-foreground">
-                    No Collections in scope.
-                  </div>
+                  <div className="text-muted-foreground text-[12px]">No Collections in scope.</div>
                 ) : (
                   <ul className="grid gap-1">
                     {attached.map((c) => (
@@ -134,19 +132,19 @@ export function McpServerToolsPanel({
                         className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px]"
                       >
                         <span className="font-medium tracking-[-0.005em]">{c.name}</span>
-                        <code className="font-mono text-[11px] text-muted-foreground">
+                        <code className="text-muted-foreground font-mono text-[11px]">
                           {c.slug}
                         </code>
                         <span aria-hidden className="text-muted-foreground">
                           ·
                         </span>
-                        <span className="font-mono text-[11px] text-muted-foreground">
+                        <span className="text-muted-foreground font-mono text-[11px]">
                           {c.modelName}
                         </span>
                         <span aria-hidden className="text-muted-foreground">
                           ·
                         </span>
-                        <span className="font-mono text-[11px] text-muted-foreground">
+                        <span className="text-muted-foreground font-mono text-[11px]">
                           {c.dim}d
                         </span>
                       </li>

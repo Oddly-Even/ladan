@@ -22,10 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  deleteMcpServerAction,
-  updateMcpServerAction,
-} from "@/app/actions/mcp-servers";
+import { deleteMcpServerAction, updateMcpServerAction } from "@/app/actions/mcp-servers";
 
 type Props = { slug: string; name: string; toolCount: number };
 
@@ -103,8 +100,8 @@ export function McpServerActions({ slug, name, toolCount }: Props) {
             <DialogDescription>
               The slug (<code>{slug}</code>) is immutable — eneo&apos;s MCP-server config and any
               external MCP clients point at the URL <code>/mcp/{slug}</code>, so renaming would
-              break running integrations. To rotate the bearer token, delete and recreate the
-              MCP server (tools cascade-delete; you&apos;ll need to re-attach them).
+              break running integrations. To rotate the bearer token, delete and recreate the MCP
+              server (tools cascade-delete; you&apos;ll need to re-attach them).
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={onSave} className="grid gap-4">
@@ -143,9 +140,9 @@ export function McpServerActions({ slug, name, toolCount }: Props) {
             <DialogDescription className="grid gap-2">
               <span>
                 The MCP server <code>{slug}</code> will be removed, along with its{" "}
-                <strong>{toolCount}</strong> attached tool(s) (FK cascade). The bearer token
-                stops working immediately — any external client still pointed at this URL will
-                see 401s on its next call.
+                <strong>{toolCount}</strong> attached tool(s) (FK cascade). The bearer token stops
+                working immediately — any external client still pointed at this URL will see 401s on
+                its next call.
               </span>
               <span>
                 Collections referenced by the deleted tools are <em>not</em> touched.

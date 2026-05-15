@@ -2,10 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  TemplatePickerDialog,
-  type CollectionOption,
-} from "./_components/template-picker-dialog";
+import { TemplatePickerDialog, type CollectionOption } from "./_components/template-picker-dialog";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 
 /**

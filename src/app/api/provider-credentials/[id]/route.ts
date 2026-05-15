@@ -5,10 +5,7 @@ import { deleteProviderCredential } from "@/lib/providers/credentials";
 
 const ParamsSchema = z.object({ id: z.uuid() });
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const denied = requireAdmin(request);
   if (denied) return denied;
 

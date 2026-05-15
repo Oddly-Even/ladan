@@ -19,10 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import {
-  createSearchToolAction,
-  updateSearchToolAction,
-} from "@/app/actions/attach-collection";
+import { createSearchToolAction, updateSearchToolAction } from "@/app/actions/attach-collection";
 
 export type CollectionPickerRow = {
   id: string;
@@ -167,8 +164,8 @@ function SearchToolDialogForm({
           )}
         </DialogTitle>
         <DialogDescription>
-          Pick the Collections this tool searches across. All Collections in one tool must
-          share an embedding model — incompatible options are disabled below.
+          Pick the Collections this tool searches across. All Collections in one tool must share an
+          embedding model — incompatible options are disabled below.
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={onSubmit} className="grid gap-4">
@@ -176,7 +173,7 @@ function SearchToolDialogForm({
           <div className="flex items-baseline justify-between">
             <Label>Collections</Label>
             {pinnedModelId ? (
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-muted-foreground text-[11px]">
                 Pinned to:{" "}
                 <span className="font-mono">
                   {collections.find((c) => c.id === pinnedModelId)?.modelName ?? ""}
@@ -184,9 +181,9 @@ function SearchToolDialogForm({
               </span>
             ) : null}
           </div>
-          <div className="grid max-h-60 gap-1 overflow-y-auto rounded-md border border-border p-1">
+          <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
             {collections.length === 0 ? (
-              <div className="py-6 text-center text-xs text-muted-foreground">
+              <div className="text-muted-foreground py-6 text-center text-xs">
                 No Collections exist yet. Create one first under{" "}
                 <span className="font-mono">/</span> (Collections).
               </div>
@@ -194,9 +191,7 @@ function SearchToolDialogForm({
               collections.map((c) => {
                 const isChecked = selected.has(c.id);
                 const incompatible =
-                  pinnedModelId !== null &&
-                  c.embeddingModelId !== pinnedModelId &&
-                  !isChecked;
+                  pinnedModelId !== null && c.embeddingModelId !== pinnedModelId && !isChecked;
                 return (
                   <label
                     key={c.id}
@@ -204,7 +199,7 @@ function SearchToolDialogForm({
                       "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
                       incompatible
                         ? "cursor-not-allowed opacity-50"
-                        : "cursor-pointer hover:bg-surface-2",
+                        : "hover:bg-surface-2 cursor-pointer",
                     )}
                     title={
                       incompatible
@@ -217,9 +212,9 @@ function SearchToolDialogForm({
                       disabled={incompatible}
                       onCheckedChange={() => toggle(c.id)}
                       className={cn(
-                        "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border border-border bg-background transition-colors",
+                        "border-border bg-background mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
                         "data-checked:border-brand data-checked:bg-brand",
-                        "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-ring",
+                        "focus-visible:ring-brand-ring focus-visible:ring-[3px] focus-visible:outline-none",
                         incompatible && "pointer-events-none",
                       )}
                     >
@@ -227,14 +222,14 @@ function SearchToolDialogForm({
                         <Check className="size-3" strokeWidth={3} />
                       </CheckboxPrimitive.Indicator>
                     </CheckboxPrimitive.Root>
-                    <div className="min-w-0 grid gap-0.5">
+                    <div className="grid min-w-0 gap-0.5">
                       <div className="flex items-center gap-2">
                         <span className="truncate font-medium">{c.name}</span>
                         <Badge variant="outline" className="font-mono text-[10px]">
                           {c.dim}d
                         </Badge>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-muted-foreground">
+                      <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
                         <span>{c.slug}</span>
                         <span aria-hidden>·</span>
                         <span>{c.modelName}</span>
@@ -245,7 +240,7 @@ function SearchToolDialogForm({
               })
             )}
           </div>
-          <p className="text-[11px] text-muted-foreground">{selected.size} selected</p>
+          <p className="text-muted-foreground text-[11px]">{selected.size} selected</p>
         </div>
 
         {!isEdit ? (
@@ -260,15 +255,14 @@ function SearchToolDialogForm({
               value={toolName}
               onChange={(e) => setToolName(e.target.value)}
             />
-            <p className="text-[11px] text-muted-foreground">
-              Leave empty to auto-derive. Names are unique per server — duplicates auto-suffix
-              with <code className="font-mono">_2</code>, <code className="font-mono">_3</code>, …
+            <p className="text-muted-foreground text-[11px]">
+              Leave empty to auto-derive. Names are unique per server — duplicates auto-suffix with{" "}
+              <code className="font-mono">_2</code>, <code className="font-mono">_3</code>, …
             </p>
           </div>
         ) : (
-          <p className="text-[11px] text-muted-foreground">
-            Wire-format name is immutable (MCP clients cache by name). To rename, remove and
-            re-add.
+          <p className="text-muted-foreground text-[11px]">
+            Wire-format name is immutable (MCP clients cache by name). To rename, remove and re-add.
           </p>
         )}
 
@@ -290,13 +284,7 @@ function SearchToolDialogForm({
             Cancel
           </Button>
           <Button type="submit" disabled={submitting || selected.size === 0}>
-            {submitting
-              ? isEdit
-                ? "Saving…"
-                : "Creating…"
-              : isEdit
-                ? "Save"
-                : "Create tool"}
+            {submitting ? (isEdit ? "Saving…" : "Creating…") : isEdit ? "Save" : "Create tool"}
           </Button>
         </DialogFooter>
       </form>

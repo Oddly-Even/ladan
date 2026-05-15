@@ -5,13 +5,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { NewCredentialDialog } from "./new-credential-dialog";
 import { NewEmbeddingModelDialog } from "./new-embedding-model-dialog";
 import { ModelRow } from "./model-row";
@@ -60,21 +54,22 @@ export default async function ProvidersPage() {
                   rows below. A 2px brand-color stripe on the left edge
                   pins the visual identity of the provider band.
                 */}
-                <CardHeader className="relative flex flex-row items-center justify-between gap-3 rounded-t-xl border-b border-border bg-surface-sunken py-4">
+                <CardHeader className="border-border bg-surface-sunken relative flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-4">
                   <span
                     aria-hidden
-                    className="absolute top-3 bottom-3 left-0 w-[2px] rounded-full bg-brand"
+                    className="bg-brand absolute top-3 bottom-3 left-0 w-[2px] rounded-full"
                   />
                   <div className="grid min-w-0 gap-1 pl-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-[14px] font-medium tracking-[-0.005em]">
-                        {c.label}
-                      </span>
-                      <Badge variant="soft" className="font-mono text-[10px] uppercase tracking-wide">
+                      <span className="text-[14px] font-medium tracking-[-0.005em]">{c.label}</span>
+                      <Badge
+                        variant="soft"
+                        className="font-mono text-[10px] tracking-wide uppercase"
+                      >
                         {c.kind}
                       </Badge>
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-muted-foreground">
+                    <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px]">
                       <span>key …{c.apiKeyPreview}</span>
                       {c.baseUrl ? (
                         <>
@@ -92,26 +87,26 @@ export default async function ProvidersPage() {
                 </CardHeader>
                 <CardContent className="px-0">
                   {provModels.length === 0 ? (
-                    <div className="px-4 py-8 text-center text-[12px] text-muted-foreground">
+                    <div className="text-muted-foreground px-4 py-8 text-center text-[12px]">
                       No embedding models registered under this provider yet.
                     </div>
                   ) : (
                     <Table>
                       <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                          <TableHead className="px-4 text-[11px] font-normal uppercase tracking-wide text-muted-foreground">
+                          <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
                             Display name
                           </TableHead>
-                          <TableHead className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">
+                          <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                             Wire model id
                           </TableHead>
-                          <TableHead className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">
+                          <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                             Dim
                           </TableHead>
-                          <TableHead className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">
+                          <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                             Chunk · overlap
                           </TableHead>
-                          <TableHead className="pr-4 text-right text-[11px] font-normal uppercase tracking-wide text-muted-foreground">
+                          <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
                             Prefixes
                           </TableHead>
                         </TableRow>

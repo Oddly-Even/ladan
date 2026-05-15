@@ -4,11 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { z } from "@/lib/openapi/zod";
 import { CollectionSlugSchema } from "@/lib/schemas/collection";
-import {
-  buildParameterSchema,
-  getMcpTemplate,
-  listMcpTemplates,
-} from "@/lib/mcp/templates";
+import { buildParameterSchema, getMcpTemplate, listMcpTemplates } from "@/lib/mcp/templates";
 import type { McpTemplate, McpTemplateParameter } from "@/lib/mcp/templates";
 import {
   createMcpServerFromTemplate,

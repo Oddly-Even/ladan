@@ -77,10 +77,7 @@ worker.on("failed", (job, err) => {
     {
       jobId: job?.id,
       err: err.message,
-      cause:
-        cause instanceof Error
-          ? { message: cause.message, ...(cause as object) }
-          : cause,
+      cause: cause instanceof Error ? { message: cause.message, ...(cause as object) } : cause,
     },
     "job failed",
   );

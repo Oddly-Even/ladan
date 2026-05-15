@@ -5,10 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RunDetail } from "./run-detail";
 import { RunStatusPill, type RunStatus } from "@/app/(app)/_components/run-status-pill";
-import type {
-  CrawlRunPageStatus,
-  RunPageCounts,
-} from "@/lib/sources/crawl-runs";
+import type { CrawlRunPageStatus, RunPageCounts } from "@/lib/sources/crawl-runs";
 
 export type RunRow = {
   id: string;
@@ -37,9 +34,8 @@ export function RunHistoryTable({
 
   if (runs.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-border-subtle px-4 py-8 text-center text-[12px] text-muted-foreground">
-        No runs yet. Trigger one from the Collection page or wait for the next
-        scheduled tick.
+      <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-[12px]">
+        No runs yet. Trigger one from the Collection page or wait for the next scheduled tick.
       </div>
     );
   }
@@ -52,19 +48,19 @@ export function RunHistoryTable({
         return (
           <li
             key={r.id}
-            className="overflow-hidden rounded-lg border border-border-subtle bg-card ring-1 ring-foreground/5"
+            className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1"
           >
             <button
               type="button"
               onClick={() => setExpanded(isOpen ? null : r.id)}
-              className="grid w-full grid-cols-[auto_auto_1fr_auto] items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2"
+              className="hover:bg-surface-2 grid w-full grid-cols-[auto_auto_1fr_auto] items-center gap-3 px-4 py-3 text-left transition-colors"
               aria-expanded={isOpen}
             >
               <ChevronRight
                 aria-hidden
                 strokeWidth={1.75}
                 className={cn(
-                  "size-4 text-muted-foreground transition-transform duration-150",
+                  "text-muted-foreground size-4 transition-transform duration-150",
                   isOpen && "rotate-90",
                 )}
               />
@@ -74,12 +70,10 @@ export function RunHistoryTable({
                   {counts ? <CountsSummary counts={counts} /> : null}
                 </div>
                 {r.error ? (
-                  <span className="truncate text-[11px] text-destructive">
-                    {r.error}
-                  </span>
+                  <span className="text-destructive truncate text-[11px]">{r.error}</span>
                 ) : null}
               </div>
-              <span className="font-mono text-[11px] text-muted-foreground">
+              <span className="text-muted-foreground font-mono text-[11px]">
                 {formatTimestamp(r.finishedAt ?? r.startedAt ?? r.createdAt)}
               </span>
             </button>
@@ -103,13 +97,13 @@ function CountsSummary({ counts }: { counts: RunPageCounts }) {
   const parts = all.filter((p) => p.n > 0);
 
   if (parts.length === 0) {
-    return <span className="text-[11px] text-muted-foreground">no per-URL data</span>;
+    return <span className="text-muted-foreground text-[11px]">no per-URL data</span>;
   }
 
   return (
     <>
       {parts.map((p, i) => (
-        <span key={p.key} className="font-mono text-muted-foreground">
+        <span key={p.key} className="text-muted-foreground font-mono">
           {i > 0 ? <span aria-hidden> · </span> : null}
           <span className="text-foreground">{p.n}</span> {p.label}
         </span>

@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function SourceDetailLoading() {
   return (
     <div>
-      <header className="mb-6 border-b border-border-subtle pb-5">
+      <header className="border-border-subtle mb-6 border-b pb-5">
         <Skeleton className="mb-3 h-4 w-32" />
         <Skeleton className="h-7 w-96" />
         <Skeleton className="mt-2 h-4 w-72" />

@@ -73,9 +73,7 @@ export const embeddingModel = pgTable(
     queryPrefix: text("query_prefix").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
-    uniqueIndex("embedding_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
-  ],
+  (t) => [uniqueIndex("embedding_model_provider_model_uq").on(t.providerCredentialId, t.modelName)],
 );
 
 // ---------------------------------------------------------------------------
@@ -261,14 +259,7 @@ export const crawlRunPage = pgTable(
       .notNull(),
     url: text("url").notNull(),
     status: text("status", {
-      enum: [
-        "indexed",
-        "unchanged",
-        "http_error",
-        "timeout",
-        "fetch_error",
-        "indexing_error",
-      ],
+      enum: ["indexed", "unchanged", "http_error", "timeout", "fetch_error", "indexing_error"],
     }).notNull(),
     httpStatus: integer("http_status"),
     errorMessage: text("error_message"),

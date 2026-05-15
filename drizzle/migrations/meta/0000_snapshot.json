@@ -62,12 +62,8 @@
           "name": "chunk_page_id_page_id_fk",
           "tableFrom": "chunk",
           "tableTo": "page",
-          "columnsFrom": [
-            "page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -133,12 +129,8 @@
           "name": "collection_embedding_model_id_embedding_model_id_fk",
           "tableFrom": "collection",
           "tableTo": "embedding_model",
-          "columnsFrom": [
-            "embedding_model_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["embedding_model_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -148,9 +140,7 @@
         "collection_slug_unique": {
           "name": "collection_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
+          "columns": ["slug"]
         }
       },
       "policies": {},
@@ -187,12 +177,8 @@
           "name": "collection_source_collection_id_collection_id_fk",
           "tableFrom": "collection_source",
           "tableTo": "collection",
-          "columnsFrom": [
-            "collection_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["collection_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -200,12 +186,8 @@
           "name": "collection_source_crawl_source_id_crawl_source_id_fk",
           "tableFrom": "collection_source",
           "tableTo": "crawl_source",
-          "columnsFrom": [
-            "crawl_source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["crawl_source_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -213,10 +195,7 @@
       "compositePrimaryKeys": {
         "collection_source_collection_id_crawl_source_id_pk": {
           "name": "collection_source_collection_id_crawl_source_id_pk",
-          "columns": [
-            "collection_id",
-            "crawl_source_id"
-          ]
+          "columns": ["collection_id", "crawl_source_id"]
         }
       },
       "uniqueConstraints": {},
@@ -292,12 +271,8 @@
           "name": "crawl_run_crawl_source_id_crawl_source_id_fk",
           "tableFrom": "crawl_run",
           "tableTo": "crawl_source",
-          "columnsFrom": [
-            "crawl_source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["crawl_source_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -442,12 +417,8 @@
           "name": "embedding_model_provider_credential_id_provider_credential_id_fk",
           "tableFrom": "embedding_model",
           "tableTo": "provider_credential",
-          "columnsFrom": [
-            "provider_credential_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["provider_credential_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -512,12 +483,8 @@
           "name": "page_source_crawl_source_id_crawl_source_id_fk",
           "tableFrom": "page",
           "tableTo": "crawl_source",
-          "columnsFrom": [
-            "source_crawl_source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_crawl_source_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -527,9 +494,7 @@
         "page_url_unique": {
           "name": "page_url_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "url"
-          ]
+          "columns": ["url"]
         }
       },
       "policies": {},

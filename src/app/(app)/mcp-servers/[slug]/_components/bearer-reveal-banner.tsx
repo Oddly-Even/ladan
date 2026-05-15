@@ -37,13 +37,7 @@ function getServerToken() {
  *
  * Bearer never travels via URL or server — same-tab handoff only.
  */
-export function BearerRevealBanner({
-  slug,
-  endpoint,
-}: {
-  slug: string;
-  endpoint: string;
-}) {
+export function BearerRevealBanner({ slug, endpoint }: { slug: string; endpoint: string }) {
   const initialToken = useSyncExternalStore(
     noopSubscribe,
     () => readInitialToken(slug),
@@ -68,29 +62,29 @@ export function BearerRevealBanner({
   }
 
   return (
-    <div className="relative mb-6 grid gap-3 rounded-xl bg-brand-muted px-4 py-3 ring-1 ring-brand/30">
+    <div className="bg-brand-muted ring-brand/30 relative mb-6 grid gap-3 rounded-xl px-4 py-3 ring-1">
       <button
         type="button"
         onClick={() => setDismissed(true)}
-        className="absolute top-2 right-2 text-muted-foreground transition-colors hover:text-foreground"
+        className="text-muted-foreground hover:text-foreground absolute top-2 right-2 transition-colors"
         aria-label="Dismiss"
       >
         <X className="size-4" strokeWidth={1.75} />
       </button>
       <div className="flex items-start gap-2">
-        <ShieldCheck className="mt-0.5 size-4 text-brand" strokeWidth={1.75} aria-hidden />
+        <ShieldCheck className="text-brand mt-0.5 size-4" strokeWidth={1.75} aria-hidden />
         <div className="grid gap-0.5">
-          <div className="text-[13px] font-medium tracking-[-0.005em] text-foreground">
+          <div className="text-foreground text-[13px] font-medium tracking-[-0.005em]">
             Server created — copy the bearer now
           </div>
-          <div className="text-[12px] text-muted-foreground">
+          <div className="text-muted-foreground text-[12px]">
             This is the only time the cleartext token is shown. Lost it? Delete the server and
             re-create.
           </div>
         </div>
       </div>
       <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
-        <code className="overflow-x-auto rounded-md border border-border-subtle bg-surface-1 px-2 py-1.5 font-mono text-[11px] text-foreground">
+        <code className="border-border-subtle bg-surface-1 text-foreground overflow-x-auto rounded-md border px-2 py-1.5 font-mono text-[11px]">
           {token}
         </code>
         <div className="flex items-center gap-2">
@@ -110,7 +104,7 @@ export function BearerRevealBanner({
           </Button>
         </div>
       </div>
-      <div className="text-[11px] text-muted-foreground">
+      <div className="text-muted-foreground text-[11px]">
         Endpoint: <code className="font-mono">{endpoint}</code>
       </div>
     </div>

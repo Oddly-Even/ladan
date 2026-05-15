@@ -1,10 +1,7 @@
 import { notFound } from "next/navigation";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
-import {
-  listToolsForMcpServer,
-  loadMcpServerBySlug,
-} from "@/lib/mcp/mcp-servers";
+import { listToolsForMcpServer, loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import { loadConfig } from "@/lib/config";
 import { PageHeader } from "@/components/ui/page-header";
@@ -30,10 +27,7 @@ export default async function McpServerDetailPage({
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [collectionRows, models] = await Promise.all([
-    listCollections(),
-    listEmbeddingModels(),
-  ]);
+  const [collectionRows, models] = await Promise.all([listCollections(), listEmbeddingModels()]);
 
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;
@@ -62,9 +56,7 @@ export default async function McpServerDetailPage({
     : [];
 
   // Legacy/freeform path: load tool rows for the existing panel.
-  const legacyTools = isTemplateBacked
-    ? []
-    : await listToolsForMcpServer(server.id);
+  const legacyTools = isTemplateBacked ? [] : await listToolsForMcpServer(server.id);
 
   return (
     <div>
@@ -95,9 +87,7 @@ export default async function McpServerDetailPage({
           <McpServerActions
             slug={server.slug}
             name={server.name}
-            toolCount={
-              isTemplateBacked ? previewToolNames.length : legacyTools.length
-            }
+            toolCount={isTemplateBacked ? previewToolNames.length : legacyTools.length}
           />
         }
       />
@@ -119,16 +109,14 @@ export default async function McpServerDetailPage({
               collections={collections}
             />
             <section className="grid gap-3">
-              <h2 className="text-base font-medium tracking-[-0.01em]">
-                Tool surface
-              </h2>
-              <p className="text-[11px] text-muted-foreground">
-                Materialized by the <code className="font-mono">{template.id}</code> template.
-                Edit Configuration above to change.
+              <h2 className="text-base font-medium tracking-[-0.01em]">Tool surface</h2>
+              <p className="text-muted-foreground text-[11px]">
+                Materialized by the <code className="font-mono">{template.id}</code> template. Edit
+                Configuration above to change.
               </p>
               <div className="flex flex-wrap gap-2">
                 {previewToolNames.length === 0 ? (
-                  <span className="text-[12px] italic text-muted-foreground">
+                  <span className="text-muted-foreground text-[12px] italic">
                     No tools — check configuration is valid.
                   </span>
                 ) : (
@@ -142,9 +130,9 @@ export default async function McpServerDetailPage({
             </section>
           </div>
         ) : (
-          <Card className="px-4 py-8 text-center text-[12px] text-destructive">
-            Template <code className="font-mono">{server.templateId}</code> is not registered.
-            The server cannot serve tools until the template is restored.
+          <Card className="text-destructive px-4 py-8 text-center text-[12px]">
+            Template <code className="font-mono">{server.templateId}</code> is not registered. The
+            server cannot serve tools until the template is restored.
           </Card>
         )
       ) : (

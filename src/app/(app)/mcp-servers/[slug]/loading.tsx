@@ -3,10 +3,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function McpServerDetailLoading() {
   return (
     <div>
-      <header className="mb-6 border-b border-border-subtle pb-5">
+      <header className="border-border-subtle mb-6 border-b pb-5">
         <Skeleton className="mb-3 h-4 w-28" />
         <div className="flex items-start justify-between gap-6">
-          <div className="min-w-0 grid gap-2">
+          <div className="grid min-w-0 gap-2">
             <Skeleton className="h-7 w-56" />
             <Skeleton className="h-4 w-96" />
           </div>

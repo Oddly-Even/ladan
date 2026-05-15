@@ -15,16 +15,10 @@ import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "@/lib/db/client";
-import {
-  createProviderCredential,
-  loadProviderCredential,
-} from "@/lib/providers/credentials";
+import { createProviderCredential, loadProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import {
-  createMcpServer,
-  resolveMcpServerByBearer,
-} from "@/lib/mcp/mcp-servers";
+import { createMcpServer, resolveMcpServerByBearer } from "@/lib/mcp/mcp-servers";
 import { decryptString } from "@/lib/crypto/encryption";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 

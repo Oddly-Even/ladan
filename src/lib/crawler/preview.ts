@@ -228,10 +228,7 @@ async function headExists(url: string): Promise<boolean> {
 // Sample crawl — capped, link-counting only (no body extraction)
 // ---------------------------------------------------------------------------
 
-async function runSampleCrawl(
-  input: PreviewInput,
-  maxFetches: number,
-): Promise<SampleCrawlResult> {
+async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<SampleCrawlResult> {
   const discovered = new Set<string>();
   let pagesFetched = 0;
 
@@ -242,8 +239,7 @@ async function runSampleCrawl(
   });
 
   const basicAuthHeader = input.httpAuth
-    ? "Basic " +
-      Buffer.from(`${input.httpAuth.user}:${input.httpAuth.password}`).toString("base64")
+    ? "Basic " + Buffer.from(`${input.httpAuth.user}:${input.httpAuth.password}`).toString("base64")
     : null;
 
   const seedHost = new URL(input.url).host;
@@ -356,8 +352,7 @@ async function probeRobots(seedUrl: string): Promise<RobotsResult> {
       found: true,
       fetched: true,
       allowsSeed: typeof r.isAllowed === "function" ? r.isAllowed(seedUrl) : true,
-      crawlDelaySeconds:
-        typeof r.getCrawlDelay === "function" ? (r.getCrawlDelay() ?? null) : null,
+      crawlDelaySeconds: typeof r.getCrawlDelay === "function" ? (r.getCrawlDelay() ?? null) : null,
       declaredSitemaps: typeof r.getSitemaps === "function" ? r.getSitemaps() : [],
     };
   } catch {
@@ -408,11 +403,7 @@ function deriveWarnings(args: {
   if (args.sitemap.found && args.sitemap.urlCount > 10_000) {
     w.push("sitemap_url_count_exceeded_10000");
   }
-  if (
-    args.sitemap.found &&
-    args.sampleCrawl.urlsDiscovered > 0 &&
-    args.sitemap.urlCount > 0
-  ) {
+  if (args.sitemap.found && args.sampleCrawl.urlsDiscovered > 0 && args.sitemap.urlCount > 0) {
     const ratio = args.sampleCrawl.urlsDiscovered / args.sitemap.urlCount;
     if (ratio > 2) {
       w.push("sample_crawl_found_far_more_urls_than_sitemap");

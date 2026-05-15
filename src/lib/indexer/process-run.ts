@@ -28,17 +28,11 @@ import {
 } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
 import { logger } from "@/lib/logger";
-import {
-  runCrawl,
-  type CrawlOutcome,
-  type CrawlRunnerInput,
-} from "@/lib/crawler/crawl-runner";
+import { runCrawl, type CrawlOutcome, type CrawlRunnerInput } from "@/lib/crawler/crawl-runner";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAll } from "@/lib/indexer/embedding";
 import { persistPage } from "@/lib/indexer/persistence";
-import {
-  embeddingModelForCredential,
-} from "@/lib/providers/ai-sdk-factory";
+import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 
 /**
@@ -46,28 +40,18 @@ import { loadProviderCredential } from "@/lib/providers/credentials";
  */
 export type ProcessRunDeps = {
   /** Override the embedder. Defaults to `ai-sdk-factory` resolving the credential. */
-  embeddingModelFactory?: (
-    credentialId: string,
-    modelName: string,
-  ) => Promise<EmbeddingModelV3>;
+  embeddingModelFactory?: (credentialId: string, modelName: string) => Promise<EmbeddingModelV3>;
   /** Override the crawler. Defaults to Crawlee CheerioCrawler. */
   runCrawl?: (input: CrawlRunnerInput) => Promise<CrawlOutcome>;
 };
 
-export async function processCrawlRun(
-  runId: string,
-  deps: ProcessRunDeps = {},
-): Promise<void> {
+export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}): Promise<void> {
   const log = logger.child({ runId });
 
   // ---- 1. Load context ----------------------------------------------------
   // Split the joins into separate checks so the error message points at the
   // actual broken link (rather than a generic "join returned nothing").
-  const [runRow] = await db
-    .select()
-    .from(crawlRun)
-    .where(eq(crawlRun.id, runId))
-    .limit(1);
+  const [runRow] = await db.select().from(crawlRun).where(eq(crawlRun.id, runId)).limit(1);
   if (!runRow) throw new Error(`crawl_run ${runId} not found`);
 
   const [sourceRow] = await db
@@ -205,8 +189,7 @@ export async function processCrawlRun(
     }
 
     // ---- 7. Finalize ----------------------------------------------------
-    const cleanRun =
-      outcome.failed.length === 0 && indexingErrorCount === 0;
+    const cleanRun = outcome.failed.length === 0 && indexingErrorCount === 0;
     await db
       .update(crawlRun)
       .set({
@@ -256,4 +239,3 @@ async function resolveHttpAuth(
   const password = decryptString(source.httpAuthPassEncrypted);
   return { user: source.httpAuthUser, password };
 }
-

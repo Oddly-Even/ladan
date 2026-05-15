@@ -23,9 +23,7 @@ export type CreateCollectionInput = {
 
 export type CollectionPublic = CollectionRow;
 
-export async function createCollection(
-  input: CreateCollectionInput,
-): Promise<CollectionPublic> {
+export async function createCollection(input: CreateCollectionInput): Promise<CollectionPublic> {
   const [model] = await db
     .select({ id: embeddingModel.id })
     .from(embeddingModel)

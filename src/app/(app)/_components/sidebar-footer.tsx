@@ -28,7 +28,7 @@ export function SidebarFooter() {
       <button
         type="button"
         onClick={openPalette}
-        className="flex items-center justify-between rounded-md border border-border-subtle bg-surface-1 px-2 py-1.5 text-[11px] text-muted-foreground transition-colors duration-150 ease-[var(--ease-out-quart)] hover:bg-surface-2 hover:text-foreground"
+        className="border-border-subtle bg-surface-1 text-muted-foreground hover:bg-surface-2 hover:text-foreground flex items-center justify-between rounded-md border px-2 py-1.5 text-[11px] transition-colors duration-150 ease-[var(--ease-out-quart)]"
       >
         <span>Quick nav</span>
         <kbd className="font-mono text-[10px] tracking-tight">{mac ? "⌘K" : "Ctrl K"}</kbd>

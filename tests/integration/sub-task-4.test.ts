@@ -160,10 +160,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
 
   it("tools/call returns JSON-in-text under 3.5 KB with hits from the crawled domain", async () => {
     const text = "Stadshuset har öppet måndag till fredag 08-17. Stängt på helger.";
-    const { collectionId, sourceDomain } = await ingestFixture(
-      "mcp-call",
-      `<p>${text}</p>`,
-    );
+    const { collectionId, sourceDomain } = await ingestFixture("mcp-call", `<p>${text}</p>`);
     const mcpServerId = await makeMcpServerForCollection("mcp-call-server", collectionId);
     const { client } = await connectedClient(mcpServerId);
 

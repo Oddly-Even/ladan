@@ -81,11 +81,11 @@ export function McpExposurePanel({
   return (
     <aside className="grid gap-3 lg:sticky lg:top-7">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-[13px] font-medium tracking-[-0.005em] text-foreground">
+        <h2 className="text-foreground text-[13px] font-medium tracking-[-0.005em]">
           MCP exposure
         </h2>
         {servers.length > 0 ? (
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-muted-foreground text-[11px]">
             {servers.length} {servers.length === 1 ? "server" : "servers"}
           </span>
         ) : null}
@@ -154,12 +154,12 @@ function ServerCard({ server }: { server: McpServerExposingCollection }) {
     <Card className="grid gap-3 px-4 py-3">
       <div className="grid gap-1">
         <div className="flex items-center gap-2">
-          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-brand" />
+          <span aria-hidden className="bg-brand size-1.5 shrink-0 rounded-full" />
           <span className="truncate text-[13px] font-medium tracking-[-0.005em]">
             {server.name}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+        <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
           <code className="truncate font-mono">{server.slug}</code>
           <Badge variant="outline" className="font-mono">
             …{server.mcpTokenPreview}
@@ -172,17 +172,17 @@ function ServerCard({ server }: { server: McpServerExposingCollection }) {
         onClick={copyEndpoint}
         title={server.mcpEndpoint}
         className={cn(
-          "group flex min-w-0 items-center justify-between gap-2 rounded-md border border-border-subtle bg-surface-1 px-2 py-1.5 text-left text-[11px] transition-colors duration-150 ease-[var(--ease-out-quart)] hover:bg-surface-2",
+          "group border-border-subtle bg-surface-1 hover:bg-surface-2 flex min-w-0 items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left text-[11px] transition-colors duration-150 ease-[var(--ease-out-quart)]",
         )}
       >
-        <code className="min-w-0 flex-1 truncate font-mono text-foreground">
+        <code className="text-foreground min-w-0 flex-1 truncate font-mono">
           {server.mcpEndpoint}
         </code>
         {copied ? (
-          <Check className="size-3 shrink-0 text-success" aria-hidden />
+          <Check className="text-success size-3 shrink-0" aria-hidden />
         ) : (
           <Copy
-            className="size-3 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+            className="text-muted-foreground group-hover:text-foreground size-3 shrink-0 transition-colors"
             aria-hidden
           />
         )}
@@ -198,7 +198,7 @@ function ServerCard({ server }: { server: McpServerExposingCollection }) {
 
       <Link
         href={`/mcp-servers/${server.slug}`}
-        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[11px] transition-colors"
       >
         Manage
         <ArrowUpRight className="size-3" aria-hidden />

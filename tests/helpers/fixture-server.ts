@@ -71,7 +71,9 @@ export async function startFixtureServer(
       return;
     }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(`<!doctype html><html><head><title>${f.title}</title></head><body>${f.bodyHtml}</body></html>`);
+    res.end(
+      `<!doctype html><html><head><title>${f.title}</title></head><body>${f.bodyHtml}</body></html>`,
+    );
   });
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

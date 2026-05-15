@@ -16,10 +16,7 @@ import {
   EmbeddingModelPublicSchema,
 } from "@/lib/schemas/embedding-model";
 import { CollectionCreateSchema, CollectionPublicSchema } from "@/lib/schemas/collection";
-import {
-  CrawlSourceCreateSchema,
-  CrawlSourcePublicSchema,
-} from "@/lib/schemas/crawl-source";
+import { CrawlSourceCreateSchema, CrawlSourcePublicSchema } from "@/lib/schemas/crawl-source";
 import { CrawlRunPublicSchema } from "@/lib/schemas/crawl-run";
 import {
   CrawlSourcePreviewInputSchema,
@@ -168,8 +165,7 @@ registry.registerPath({
 registry.registerPath({
   method: "post",
   path: "/api/collections",
-  summary:
-    "Create a Collection. MCP exposure is configured separately under /api/mcp-servers.",
+  summary: "Create a Collection. MCP exposure is configured separately under /api/mcp-servers.",
   security: adminAuth,
   request: {
     body: {
@@ -273,7 +269,8 @@ registry.registerPath({
 registry.registerPath({
   method: "post",
   path: "/api/collections/{slug}/sources",
-  summary: "Register a crawl source within a Collection. `updateIntervalMinutes` schedules auto-recrawl.",
+  summary:
+    "Register a crawl source within a Collection. `updateIntervalMinutes` schedules auto-recrawl.",
   security: adminAuth,
   request: {
     params: z.object({ slug: z.string() }),

@@ -50,11 +50,7 @@ export async function listRunsForSource(crawlSourceId: string): Promise<CrawlRun
 }
 
 export async function loadRun(runId: string): Promise<CrawlRunRow | null> {
-  const [row] = await db
-    .select()
-    .from(crawlRun)
-    .where(eq(crawlRun.id, runId))
-    .limit(1);
+  const [row] = await db.select().from(crawlRun).where(eq(crawlRun.id, runId)).limit(1);
   return row ?? null;
 }
 
@@ -109,9 +105,7 @@ export async function runPageCountsByStatus(runId: string): Promise<RunPageCount
  * Counts for a list of runs in one query — used by the run-history table so
  * the per-row summary chips don't trigger N round-trips.
  */
-export async function runPageCountsForRuns(
-  runIds: string[],
-): Promise<Map<string, RunPageCounts>> {
+export async function runPageCountsForRuns(runIds: string[]): Promise<Map<string, RunPageCounts>> {
   if (runIds.length === 0) return new Map();
   const rows = await db
     .select({

@@ -36,18 +36,12 @@ export const McpServerToolAddSchema = z
       .min(1)
       .max(120)
       .regex(/^[a-z0-9_]+$/, "lowercase letters, digits, underscores"),
-    description: z
-      .string()
-      .max(1000)
-      .default("")
-      .optional()
-      .openapi({
-        description:
-          "What the LLM reads when deciding whether to invoke this tool. Empty falls back to the kind's hardcoded default. Critical for disambiguating multiple instances of the same kind.",
-      }),
-    config: z.record(z.string(), z.unknown()).openapi({
+    description: z.string().max(1000).default("").optional().openapi({
       description:
-        "Per-kind config. For `search_knowledge`, `{ collectionId: <uuid> }`.",
+        "What the LLM reads when deciding whether to invoke this tool. Empty falls back to the kind's hardcoded default. Critical for disambiguating multiple instances of the same kind.",
+    }),
+    config: z.record(z.string(), z.unknown()).openapi({
+      description: "Per-kind config. For `search_knowledge`, `{ collectionId: <uuid> }`.",
     }),
   })
   .openapi("McpServerToolAdd");

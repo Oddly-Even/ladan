@@ -113,8 +113,7 @@ export async function searchKnowledge(
   for (const id of collectionIds) {
     if (!UUID_RE.test(id)) throw new Error(`malformed collectionId: ${id}`);
   }
-  const idArrayLiteral =
-    "ARRAY[" + collectionIds.map((id) => `'${id}'`).join(",") + "]::uuid[]";
+  const idArrayLiteral = "ARRAY[" + collectionIds.map((id) => `'${id}'`).join(",") + "]::uuid[]";
 
   // kNN over the union of the requested collections. `embedding <=> :vec`
   // is pgvector's cosine-distance operator; lower = closer, so we ORDER BY

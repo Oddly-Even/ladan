@@ -22,11 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { updateEmbeddingModelAction } from "@/app/actions/providers";
-import {
-  CUSTOM_PREFIX_ID,
-  PREFIX_PRESETS,
-  matchPrefixPreset,
-} from "./embedding-prefix-presets";
+import { CUSTOM_PREFIX_ID, PREFIX_PRESETS, matchPrefixPreset } from "./embedding-prefix-presets";
 
 export type EditableEmbeddingModel = {
   id: string;
@@ -117,19 +113,14 @@ function EditEmbeddingModelForm({
         <DialogDescription>
           The wire-level model id (<code className="font-mono">{model.modelName}</code>), the
           dimension ({model.dim}), and the credential link are immutable — changing them would
-          orphan existing embeddings. To change them, register a new model and re-crawl.
-          Edits here only affect future ingestion + queries.
+          orphan existing embeddings. To change them, register a new model and re-crawl. Edits here
+          only affect future ingestion + queries.
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={onSubmit} className="grid gap-4">
         <div className="grid gap-2">
           <Label htmlFor="edit-name">Display name</Label>
-          <Input
-            id="edit-name"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
+          <Input id="edit-name" required value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div className="grid gap-2">
@@ -205,9 +196,8 @@ function EditEmbeddingModelForm({
         ) : null}
 
         <p className="text-muted-foreground text-xs">
-          Existing chunks + embeddings keep the chunk-size / overlap they were created with
-          until the source is re-crawled. Prefix changes apply on the next query and next
-          ingest.
+          Existing chunks + embeddings keep the chunk-size / overlap they were created with until
+          the source is re-crawled. Prefix changes apply on the next query and next ingest.
         </p>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

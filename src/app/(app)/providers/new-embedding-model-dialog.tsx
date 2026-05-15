@@ -14,7 +14,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { createEmbeddingModelAction } from "@/app/actions/providers";
 import { CUSTOM_PREFIX_ID, PREFIX_PRESETS } from "./embedding-prefix-presets";
 
@@ -128,15 +134,15 @@ export function NewEmbeddingModelDialog({
           <DialogHeader>
             <DialogTitle>Add embedding model</DialogTitle>
             <DialogDescription>
-              Registering creates the matching <code>chunk_embedding_{`{dim}`}</code> table on
-              first use. The dimension must match the upstream model.
+              Registering creates the matching <code>chunk_embedding_{`{dim}`}</code> table on first
+              use. The dimension must match the upstream model.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={onSubmit} className="grid gap-4">
             {lockedCredential ? (
               <div className="grid gap-1">
-                <Label className="text-xs text-muted-foreground">Credential</Label>
-                <div className="rounded-md border border-border bg-muted/30 px-2.5 py-1.5 text-sm">
+                <Label className="text-muted-foreground text-xs">Credential</Label>
+                <div className="border-border bg-muted/30 rounded-md border px-2.5 py-1.5 text-sm">
                   {lockedCredential.label}{" "}
                   <span className="text-muted-foreground">· {lockedCredential.kind}</span>
                 </div>
@@ -239,10 +245,7 @@ export function NewEmbeddingModelDialog({
 
                 <div className="grid gap-2">
                   <Label htmlFor="prefixPreset">Prefix preset</Label>
-                  <Select
-                    value={prefixPreset}
-                    onValueChange={(v) => v && applyPrefixPreset(v)}
-                  >
+                  <Select value={prefixPreset} onValueChange={(v) => v && applyPrefixPreset(v)}>
                     <SelectTrigger id="prefixPreset" className="w-full">
                       <SelectValue placeholder="None" />
                     </SelectTrigger>
@@ -257,8 +260,7 @@ export function NewEmbeddingModelDialog({
                   </Select>
                   {prefixPreset === CUSTOM_PREFIX_ID ? (
                     <p className="text-muted-foreground text-xs">
-                      Free-text prefixes for niche models. Leave either blank to skip that
-                      side.
+                      Free-text prefixes for niche models. Leave either blank to skip that side.
                     </p>
                   ) : (
                     <p className="text-muted-foreground text-xs">

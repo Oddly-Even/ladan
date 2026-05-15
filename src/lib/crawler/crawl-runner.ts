@@ -79,8 +79,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   });
 
   const basicAuthHeader = input.httpAuth
-    ? "Basic " +
-      Buffer.from(`${input.httpAuth.user}:${input.httpAuth.password}`).toString("base64")
+    ? "Basic " + Buffer.from(`${input.httpAuth.user}:${input.httpAuth.password}`).toString("base64")
     : null;
 
   const crawler = new CheerioCrawler(
@@ -142,8 +141,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           url,
           status: cls.status,
           httpStatus: cls.httpStatus,
-          errorMessage:
-            error instanceof Error ? error.message : String(error),
+          errorMessage: error instanceof Error ? error.message : String(error),
         });
       },
     },

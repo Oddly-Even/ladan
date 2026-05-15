@@ -41,7 +41,7 @@ export function EmptyState({
       {icon ? (
         <div
           className={cn(
-            "mb-5 flex items-center justify-center rounded-full bg-surface-1 ring-1 ring-foreground/10 text-muted-foreground",
+            "bg-surface-1 ring-foreground/10 text-muted-foreground mb-5 flex items-center justify-center rounded-full ring-1",
             size === "default" ? "size-12" : "size-9",
           )}
         >
@@ -50,7 +50,7 @@ export function EmptyState({
       ) : null}
       <h2
         className={cn(
-          "font-medium tracking-[-0.01em] text-foreground",
+          "text-foreground font-medium tracking-[-0.01em]",
           size === "default" ? "text-base" : "text-[14px]",
         )}
       >
@@ -59,7 +59,7 @@ export function EmptyState({
       {description ? (
         <p
           className={cn(
-            "mt-2 max-w-md text-muted-foreground",
+            "text-muted-foreground mt-2 max-w-md",
             size === "default" ? "text-[13px] leading-5" : "text-xs leading-[18px]",
           )}
         >

@@ -14,7 +14,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { updateSourceAction } from "@/app/actions/sources";
 import type { CrawlSourceRow } from "@/lib/providers/types";
 
@@ -95,8 +101,8 @@ export function EditSourceDialog({ collectionSlug, source, open, onOpenChange }:
         <DialogHeader>
           <DialogTitle>Edit source</DialogTitle>
           <DialogDescription>
-            Changes take effect on the next crawl run. The interval change re-schedules the
-            BullMQ recurring job immediately.
+            Changes take effect on the next crawl run. The interval change re-schedules the BullMQ
+            recurring job immediately.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="grid gap-4">

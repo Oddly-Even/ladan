@@ -14,7 +14,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { createCollectionAction } from "@/app/actions/collections";
 
 type EmbeddingModelOption = {
@@ -24,7 +30,11 @@ type EmbeddingModelOption = {
   dim: number;
 };
 
-export function NewCollectionDialog({ availableModels }: { availableModels: EmbeddingModelOption[] }) {
+export function NewCollectionDialog({
+  availableModels,
+}: {
+  availableModels: EmbeddingModelOption[];
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [slug, setSlug] = useState("");
@@ -46,7 +56,9 @@ export function NewCollectionDialog({ availableModels }: { availableModels: Embe
     setSubmitting(true);
     try {
       await createCollectionAction({ slug, name, embeddingModelId: modelId });
-      toast.success("Collection created. To expose it via MCP, attach a search_knowledge tool to an MCP server.");
+      toast.success(
+        "Collection created. To expose it via MCP, attach a search_knowledge tool to an MCP server.",
+      );
       router.refresh();
       close();
     } catch (err) {
@@ -101,7 +113,10 @@ export function NewCollectionDialog({ availableModels }: { availableModels: Embe
                 <SelectContent>
                   {availableModels.map((m) => (
                     <SelectItem key={m.id} value={m.id}>
-                      {m.name} <span className="text-muted-foreground">· {m.modelName} · dim {m.dim}</span>
+                      {m.name}{" "}
+                      <span className="text-muted-foreground">
+                        · {m.modelName} · dim {m.dim}
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
