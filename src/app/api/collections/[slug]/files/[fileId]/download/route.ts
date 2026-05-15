@@ -37,7 +37,10 @@ export async function GET(request: Request, ctx: { params: Params }) {
   } catch (err) {
     logger.warn({ err, storageKey: f.storageKey }, "s3 get failed; storage object missing");
     return NextResponse.json(
-      { error: "file storage object missing", detail: err instanceof Error ? err.message : String(err) },
+      {
+        error: "file storage object missing",
+        detail: err instanceof Error ? err.message : String(err),
+      },
       { status: 404 },
     );
   }
@@ -47,9 +50,7 @@ export async function GET(request: Request, ctx: { params: Params }) {
   const webStream = new ReadableStream({
     start(controller) {
       stream.on("data", (chunk: Buffer | string) => {
-        controller.enqueue(
-          typeof chunk === "string" ? Buffer.from(chunk) : new Uint8Array(chunk),
-        );
+        controller.enqueue(typeof chunk === "string" ? Buffer.from(chunk) : new Uint8Array(chunk));
       });
       stream.on("end", () => controller.close());
       stream.on("error", (err) => controller.error(err));

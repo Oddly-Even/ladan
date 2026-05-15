@@ -19,7 +19,7 @@ import type { ExtractionResult, ExtractedSegment, FileExtractor } from "../extra
 
 // One shared TurndownService — config is stateless; safe to reuse.
 const turndown = new TurndownService({
-  headingStyle: "atx",        // # / ## / ### — easier to parse than setext
+  headingStyle: "atx", // # / ## / ### — easier to parse than setext
   bulletListMarker: "-",
   codeBlockStyle: "fenced",
   emDelimiter: "_",

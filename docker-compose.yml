@@ -42,8 +42,8 @@ services:
       MINIO_ROOT_USER: eneo
       MINIO_ROOT_PASSWORD: eneo-dev-only
     ports:
-      - "9000:9000"  # S3 API
-      - "9001:9001"  # web console (http://localhost:9001)
+      - "9000:9000" # S3 API
+      - "9001:9001" # web console (http://localhost:9001)
     volumes:
       - minio-data:/data
     healthcheck:

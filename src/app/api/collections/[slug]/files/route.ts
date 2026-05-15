@@ -66,7 +66,10 @@ export async function POST(request: Request, ctx: { params: Params }) {
     return NextResponse.json(result, { status: 202 });
   } catch (err) {
     if (err instanceof UploadError) {
-      return NextResponse.json({ error: err.message, ...(err.extra ?? {}) }, { status: err.status });
+      return NextResponse.json(
+        { error: err.message, ...(err.extra ?? {}) },
+        { status: err.status },
+      );
     }
     throw err;
   }

@@ -7,10 +7,7 @@
  */
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin-guard";
-import {
-  deleteUploadedFile,
-  loadUploadedFileScopedTo,
-} from "@/lib/files/uploaded-files";
+import { deleteUploadedFile, loadUploadedFileScopedTo } from "@/lib/files/uploaded-files";
 
 export const dynamic = "force-dynamic";
 

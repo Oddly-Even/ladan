@@ -28,11 +28,7 @@ const getMountedServerSnapshot = () => false;
  */
 export function ThemeSwitch() {
   const { theme, setTheme } = useTheme();
-  const mounted = useSyncExternalStore(
-    NO_SUBSCRIBE,
-    getMountedSnapshot,
-    getMountedServerSnapshot,
-  );
+  const mounted = useSyncExternalStore(NO_SUBSCRIBE, getMountedSnapshot, getMountedServerSnapshot);
   const active = mounted ? (theme ?? "system") : null;
 
   return (
@@ -54,7 +50,7 @@ export function ThemeSwitch() {
             title={opt.label}
             onClick={() => setTheme(opt.value)}
             className={cn(
-              "ease-[var(--ease-out-quart)] flex flex-1 items-center justify-center rounded py-1 transition-colors duration-150",
+              "flex flex-1 items-center justify-center rounded py-1 transition-colors duration-150 ease-[var(--ease-out-quart)]",
               isActive
                 ? "bg-surface-2 text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground",

@@ -79,21 +79,21 @@ Or use the operator UI under `/providers` and `/`.
 
 ### Day-to-day commands
 
-| Command                       | What it does                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------------- |
-| `bun run dev`                 | Next.js dev server on `:3001`                                                 |
-| `bun run worker:crawl:dev`    | Crawl worker with `--watch` (Crawlee, page chunking + embedding)              |
-| `bun run worker:crawl:start`  | Crawl worker without watch (production / smoke)                               |
-| `bun run worker:files:dev`    | File-ingest worker with `--watch` (PDF/DOCX/MD/TXT extraction + embedding)    |
-| `bun run worker:files:start`  | File-ingest worker without watch                                              |
-| `bun run test`                | Vitest (serial — see note below)                                              |
-| `bun run lint`                | ESLint                                                                        |
-| `bun run typecheck`           | `tsc --noEmit`                                                                |
-| `bun run format`              | Prettier write                                                                |
-| `bun run db:generate`         | Drizzle Kit — diff schema, emit SQL migration                                 |
-| `bun run db:migrate`          | Apply pending migrations                                                      |
-| `bun run db:studio`           | Drizzle Studio at <https://local.drizzle.studio>                              |
-| `bun run cli`                 | Operator CLI (`bootstrap`, provider/collection management)                    |
+| Command                      | What it does                                                               |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `bun run dev`                | Next.js dev server on `:3001`                                              |
+| `bun run worker:crawl:dev`   | Crawl worker with `--watch` (Crawlee, page chunking + embedding)           |
+| `bun run worker:crawl:start` | Crawl worker without watch (production / smoke)                            |
+| `bun run worker:files:dev`   | File-ingest worker with `--watch` (PDF/DOCX/MD/TXT extraction + embedding) |
+| `bun run worker:files:start` | File-ingest worker without watch                                           |
+| `bun run test`               | Vitest (serial — see note below)                                           |
+| `bun run lint`               | ESLint                                                                     |
+| `bun run typecheck`          | `tsc --noEmit`                                                             |
+| `bun run format`             | Prettier write                                                             |
+| `bun run db:generate`        | Drizzle Kit — diff schema, emit SQL migration                              |
+| `bun run db:migrate`         | Apply pending migrations                                                   |
+| `bun run db:studio`          | Drizzle Studio at <https://local.drizzle.studio>                           |
+| `bun run cli`                | Operator CLI (`bootstrap`, provider/collection management)                 |
 
 Tests are serial by design (`pool: forks` + `singleFork: true`) — they share the devcontainer's Postgres and Redis. Don't try to parallelize them; the suite TRUNCATEs between files.
 
@@ -108,20 +108,20 @@ docker exec eneo-knowledge-dev bun run typecheck
 
 ## Environment reference
 
-| Variable                | Required | Default                                             | Purpose                                                                                       |
-| ----------------------- | -------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`          | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                                        |
-| `REDIS_URL`             | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                                   |
-| `APP_ENCRYPTION_KEY`    | yes      | —                                                   | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                   |
-| `ADMIN_SECRET`          | yes      | —                                                   | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                 |
-| `PUBLIC_BASE_URL`       | no       | `http://localhost:3001`                             | Used when returning MCP endpoint URLs to operators.                                           |
-| `S3_ENDPOINT`           | yes      | `http://minio:9000` (devcontainer)                  | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts. |
-| `S3_REGION`             | yes      | `us-east-1`                                         | Region string. R2 accepts `auto`; AWS requires a real region.                                 |
-| `S3_BUCKET`             | yes      | `eneo-knowledge` (devcontainer)                     | Bucket holding uploaded file bytes. Created automatically in dev by the `minio-init` job.     |
-| `S3_ACCESS_KEY_ID`      | yes      | `eneo` (devcontainer)                               | S3 access key ID.                                                                             |
-| `S3_SECRET_ACCESS_KEY`  | yes      | `eneo-dev-only` (devcontainer)                      | S3 secret access key.                                                                         |
-| `S3_FORCE_PATH_STYLE`   | no       | `true`                                              | MinIO + most non-AWS hosters need this `true`. AWS works either way.                          |
-| `MAX_UPLOAD_BYTES`      | no       | `52428800` (50 MB)                                  | Per-upload byte cap enforced by the upload endpoint.                                          |
+| Variable               | Required | Default                                             | Purpose                                                                                       |
+| ---------------------- | -------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`         | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                                        |
+| `REDIS_URL`            | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                                   |
+| `APP_ENCRYPTION_KEY`   | yes      | —                                                   | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                   |
+| `ADMIN_SECRET`         | yes      | —                                                   | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                 |
+| `PUBLIC_BASE_URL`      | no       | `http://localhost:3001`                             | Used when returning MCP endpoint URLs to operators.                                           |
+| `S3_ENDPOINT`          | yes      | `http://minio:9000` (devcontainer)                  | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts. |
+| `S3_REGION`            | yes      | `us-east-1`                                         | Region string. R2 accepts `auto`; AWS requires a real region.                                 |
+| `S3_BUCKET`            | yes      | `eneo-knowledge` (devcontainer)                     | Bucket holding uploaded file bytes. Created automatically in dev by the `minio-init` job.     |
+| `S3_ACCESS_KEY_ID`     | yes      | `eneo` (devcontainer)                               | S3 access key ID.                                                                             |
+| `S3_SECRET_ACCESS_KEY` | yes      | `eneo-dev-only` (devcontainer)                      | S3 secret access key.                                                                         |
+| `S3_FORCE_PATH_STYLE`  | no       | `true`                                              | MinIO + most non-AWS hosters need this `true`. AWS works either way.                          |
+| `MAX_UPLOAD_BYTES`     | no       | `52428800` (50 MB)                                  | Per-upload byte cap enforced by the upload endpoint.                                          |
 
 ## File uploads
 

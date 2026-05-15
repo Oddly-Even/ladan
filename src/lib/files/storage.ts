@@ -61,9 +61,7 @@ export function s3Storage(): FileStorage {
     },
 
     async get(key) {
-      const result = await client.send(
-        new GetObjectCommand({ Bucket: bucket, Key: key }),
-      );
+      const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
       if (!result.Body) throw new Error(`s3 object missing body: ${key}`);
       // The SDK's StreamingBlobPayloadOutputTypes is a Node Readable when run
       // under the Node/Bun runtime — narrow to that for the caller.
@@ -97,11 +95,7 @@ export async function s3GetBuffer(key: string): Promise<Buffer> {
  * Convention: `collections/{collectionId}/files/{fileId}/{filename}`. The
  * filename is cosmetic — lookups use `uploaded_file.storage_key`.
  */
-export function storageKeyForFile(
-  collectionId: string,
-  fileId: string,
-  filename: string,
-): string {
+export function storageKeyForFile(collectionId: string, fileId: string, filename: string): string {
   // Sanitize the filename component minimally — strip path separators and
   // control chars but keep readability for operators browsing the bucket.
   const safeName = filename.replace(/[/\\\x00-\x1f]/g, "_").slice(0, 200);

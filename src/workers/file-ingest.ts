@@ -13,10 +13,7 @@
  */
 import { Worker } from "bullmq";
 import { redisConnection } from "@/lib/queue/connection";
-import {
-  FILE_INGEST_QUEUE,
-  type FileIngestJobData,
-} from "@/lib/queue/file-ingest-queue";
+import { FILE_INGEST_QUEUE, type FileIngestJobData } from "@/lib/queue/file-ingest-queue";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { logger } from "@/lib/logger";
 
@@ -43,10 +40,7 @@ worker.on("failed", (job, err) => {
     {
       jobId: job?.id,
       err: err.message,
-      cause:
-        cause instanceof Error
-          ? { message: cause.message, ...(cause as object) }
-          : cause,
+      cause: cause instanceof Error ? { message: cause.message, ...(cause as object) } : cause,
     },
     "file-ingest job failed",
   );

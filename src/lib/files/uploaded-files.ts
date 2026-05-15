@@ -40,9 +40,7 @@ export type CreateUploadedFileInput = {
   contentHash: Buffer;
 };
 
-export async function createUploadedFile(
-  input: CreateUploadedFileInput,
-): Promise<UploadedFileRow> {
+export async function createUploadedFile(input: CreateUploadedFileInput): Promise<UploadedFileRow> {
   const [row] = await db
     .insert(uploadedFile)
     .values({
@@ -62,11 +60,7 @@ export async function createUploadedFile(
 }
 
 export async function loadUploadedFile(id: string): Promise<UploadedFileRow | null> {
-  const [row] = await db
-    .select()
-    .from(uploadedFile)
-    .where(eq(uploadedFile.id, id))
-    .limit(1);
+  const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, id)).limit(1);
   return row ?? null;
 }
 
@@ -181,10 +175,7 @@ export type UpdateStatusInput =
     }
   | { status: "failed"; error: string };
 
-export async function updateFileStatus(
-  id: string,
-  input: UpdateStatusInput,
-): Promise<void> {
+export async function updateFileStatus(id: string, input: UpdateStatusInput): Promise<void> {
   const patch: Partial<typeof uploadedFile.$inferInsert> = { status: input.status };
   if (input.status === "ready") {
     patch.extractedMarkdown = input.extractedMarkdown;

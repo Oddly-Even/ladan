@@ -83,7 +83,7 @@ export function CommandPalette() {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 fixed inset-0 isolate z-50 bg-foreground/40 duration-150 supports-backdrop-filter:backdrop-blur-sm supports-backdrop-filter:bg-foreground/30" />
+        <DialogPrimitive.Backdrop className="data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 bg-foreground/40 supports-backdrop-filter:bg-foreground/30 fixed inset-0 isolate z-50 duration-150 supports-backdrop-filter:backdrop-blur-sm" />
         <DialogPrimitive.Popup
           className="bg-popover text-popover-foreground ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 fixed top-[20%] left-1/2 z-50 w-full max-w-md -translate-x-1/2 overflow-hidden rounded-xl shadow-lg ring-1 duration-150 outline-none"
           onKeyDown={onListKeyDown}

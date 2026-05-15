@@ -30,17 +30,11 @@ import { getExtractor } from "./extractors";
 import { chunkWithLocators } from "./chunk-with-locators";
 import { persistFileChunks } from "./persistence";
 import { s3GetBuffer } from "./storage";
-import {
-  loadUploadedFile,
-  updateFileStatus,
-} from "./uploaded-files";
+import { loadUploadedFile, updateFileStatus } from "./uploaded-files";
 
 export type ProcessFileIngestDeps = {
   /** Inject a deterministic embedder in tests. */
-  embeddingModelFactory?: (
-    credentialId: string,
-    modelName: string,
-  ) => Promise<EmbeddingModelV3>;
+  embeddingModelFactory?: (credentialId: string, modelName: string) => Promise<EmbeddingModelV3>;
   /** Inject the raw bytes (skips the S3 fetch). For tests + future callers
    *  who already have the bytes in memory. */
   rawBytesOverride?: Buffer;
@@ -140,10 +134,7 @@ export async function processFileIngest(
       pageCount: extraction.pageCount,
     });
 
-    log.info(
-      { chunks: chunks.length, pageCount: extraction.pageCount },
-      "file ingest completed",
-    );
+    log.info({ chunks: chunks.length, pageCount: extraction.pageCount }, "file ingest completed");
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await updateFileStatus(file.id, { status: "failed", error: message });

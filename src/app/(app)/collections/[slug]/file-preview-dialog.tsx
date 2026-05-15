@@ -110,13 +110,7 @@ function PreviewMeta({ preview }: { preview: Preview }) {
   );
 }
 
-function NotReadyState({
-  status,
-  error,
-}: {
-  status: Preview["status"];
-  error: string | null;
-}) {
+function NotReadyState({ status, error }: { status: Preview["status"]; error: string | null }) {
   if (status === "failed") {
     return (
       <div className="grid gap-2 py-6">

@@ -167,7 +167,9 @@ function UploadedFileItem({
           onClick={() => setPreviewOpen(true)}
           disabled={!previewable}
           className="hover:text-brand truncate text-left text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-          title={previewable ? "Preview extracted markdown" : `Preview available once status is ready`}
+          title={
+            previewable ? "Preview extracted markdown" : `Preview available once status is ready`
+          }
         >
           {file.name}
         </button>
