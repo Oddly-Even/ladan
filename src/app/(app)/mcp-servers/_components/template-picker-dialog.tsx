@@ -126,42 +126,72 @@ export function TemplatePickerDialog({
         {step === 1 ? (
           <>
             <DialogHeader>
-              <DialogTitle>{triggerLabel ?? "New MCP server"}</DialogTitle>
+              <div className="flex items-baseline justify-between gap-3">
+                <DialogTitle>{triggerLabel ?? "New MCP server"}</DialogTitle>
+                <span className="font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+                  Step 1 / 2
+                </span>
+              </div>
               <DialogDescription>
-                Pick a template — a code-defined recipe for the server&apos;s tool surface. The next
-                step asks for the template&apos;s parameters.
+                Templates are pre-built server types that define which tools the MCP exposes
+                (semantic search, document retrieval, custom integrations). Pick one — the
+                next step asks for its parameters.
               </DialogDescription>
             </DialogHeader>
-            {eligible.length === 0 ? (
-              <p className="text-[12px] text-muted-foreground">
-                No templates match this context.
-              </p>
-            ) : (
-              <ul className="grid max-h-72 gap-1 overflow-y-auto">
-                {eligible.map((t) => (
-                  <li key={t.id}>
-                    <button
-                      type="button"
-                      onClick={() => setTemplateId(t.id)}
-                      className={cn(
-                        "grid w-full gap-1 rounded-md border px-3 py-2.5 text-left transition-colors",
-                        t.id === templateId
-                          ? "border-brand bg-brand-muted"
-                          : "border-border hover:bg-surface-2",
-                      )}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium tracking-[-0.005em]">{t.name}</span>
-                        <Badge variant="outline" className="font-mono text-[10px]">
-                          {t.id}
-                        </Badge>
-                      </div>
-                      <p className="text-[12px] text-muted-foreground">{t.description}</p>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className="grid gap-2">
+              <div className="text-[10px] font-mono uppercase tracking-wide text-muted-foreground">
+                Available templates ({eligible.length})
+              </div>
+              {eligible.length === 0 ? (
+                <p className="rounded-md border border-dashed border-border-subtle px-3 py-6 text-center text-[12px] text-muted-foreground">
+                  No templates match this context.
+                </p>
+              ) : (
+                <ul className="grid max-h-72 gap-2 overflow-y-auto">
+                  {eligible.map((t) => {
+                    const isSelected = t.id === templateId;
+                    return (
+                      <li key={t.id}>
+                        <button
+                          type="button"
+                          onClick={() => setTemplateId(t.id)}
+                          aria-pressed={isSelected}
+                          className={cn(
+                            "grid w-full grid-cols-[auto_1fr_auto] items-start gap-3 rounded-lg border px-3 py-3 text-left transition-colors",
+                            isSelected
+                              ? "border-brand bg-brand-muted ring-1 ring-brand/30"
+                              : "border-border hover:bg-surface-2",
+                          )}
+                        >
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+                              isSelected
+                                ? "border-brand"
+                                : "border-border-strong",
+                            )}
+                          >
+                            {isSelected ? (
+                              <span className="size-2 rounded-full bg-brand" />
+                            ) : null}
+                          </span>
+                          <div className="grid min-w-0 gap-1">
+                            <span className="font-medium tracking-[-0.005em]">{t.name}</span>
+                            <p className="text-[12px] leading-snug text-muted-foreground">
+                              {t.description}
+                            </p>
+                          </div>
+                          <code className="mt-0.5 self-start font-mono text-[10px] text-muted-foreground">
+                            {t.id}
+                          </code>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
             <DialogFooter>
               <Button variant="ghost" onClick={() => onOpenChange(false)}>
                 Cancel
@@ -174,18 +204,30 @@ export function TemplatePickerDialog({
         ) : (
           <>
             <DialogHeader>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
-                  aria-label="Back"
-                >
-                  <ChevronLeft className="size-4" />
-                </button>
-                <DialogTitle>{selectedTemplate?.name}</DialogTitle>
+              <div className="flex items-baseline justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+                    aria-label="Back to template selection"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
+                  <DialogTitle>Configure {selectedTemplate?.name}</DialogTitle>
+                </div>
+                <span className="font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+                  Step 2 / 2
+                </span>
               </div>
-              <DialogDescription>{selectedTemplate?.description}</DialogDescription>
+              <DialogDescription>
+                <span className="inline-flex items-center gap-1.5">
+                  <Badge variant="soft" className="font-mono text-[10px]">
+                    template: {selectedTemplate?.id}
+                  </Badge>
+                </span>
+                <span className="ml-2">{selectedTemplate?.description}</span>
+              </DialogDescription>
             </DialogHeader>
             <form onSubmit={onSubmit} className="grid gap-4">
               <div className="grid gap-2">
