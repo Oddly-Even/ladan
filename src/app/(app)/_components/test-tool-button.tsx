@@ -1,0 +1,46 @@
+"use client";
+
+import { useState } from "react";
+import { Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ToolPlaygroundDialog } from "./tool-playground-dialog";
+
+/**
+ * Shared "Test" affordance for an MCP tool. Hosts the dialog's open state
+ * locally so the parent server component (template-path tools, legacy
+ * tools panel) just renders the trigger and passes the tool identity.
+ *
+ * Renders as a small icon-led button by default; pass `variant`/`size` to
+ * adapt to the surrounding affordances.
+ */
+export function TestToolButton({
+  serverSlug,
+  toolName,
+  toolKind,
+  description,
+  variant = "outline",
+  size = "sm",
+}: {
+  serverSlug: string;
+  toolName: string;
+  toolKind: string;
+  description?: string | null;
+  variant?: React.ComponentProps<typeof Button>["variant"];
+  size?: React.ComponentProps<typeof Button>["size"];
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}>
+        <Play />
+        Test
+      </Button>
+      <ToolPlaygroundDialog
+        mode={{ kind: "tool", serverSlug, toolName, toolKind, description }}
+        open={open}
+        onOpenChange={setOpen}
+      />
+    </>
+  );
+}

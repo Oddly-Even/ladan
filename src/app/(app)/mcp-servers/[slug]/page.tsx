@@ -12,6 +12,7 @@ import { McpServerActions } from "../mcp-server-actions";
 import { BearerRevealBanner } from "./_components/bearer-reveal-banner";
 import { AddSearchToolButton } from "./_components/search-tool-dialog";
 import { TemplateConfigPanel } from "./_components/template-config-panel";
+import { TestToolButton } from "@/app/(app)/_components/test-tool-button";
 // Side-effect: register templates so getMcpTemplate resolves them.
 import "@/mcp-templates";
 
@@ -51,8 +52,14 @@ export default async function McpServerDetailPage({
   // Tool surface preview for template-backed servers: call `materialize`
   // with the raw parameter values (slugs, not ids — pure function; display
   // info only, the actual materialization at /mcp/{slug} resolves to ids).
-  const previewToolNames = template
-    ? template.materialize(server.parameterValues ?? {}).map((t) => t.name ?? t.kind)
+  // Keep `kind` + `description` so the per-tool Test button can hand the
+  // dialog enough context to render its header.
+  const previewTools = template
+    ? template.materialize(server.parameterValues ?? {}).map((t) => ({
+        name: t.name ?? t.kind,
+        kind: t.kind,
+        description: t.description ?? null,
+      }))
     : [];
 
   // Legacy/freeform path: load tool rows for the existing panel.
@@ -87,7 +94,7 @@ export default async function McpServerDetailPage({
           <McpServerActions
             slug={server.slug}
             name={server.name}
-            toolCount={isTemplateBacked ? previewToolNames.length : legacyTools.length}
+            toolCount={isTemplateBacked ? previewTools.length : legacyTools.length}
           />
         }
       />
@@ -114,19 +121,33 @@ export default async function McpServerDetailPage({
                 Materialized by the <code className="font-mono">{template.id}</code> template. Edit
                 Configuration above to change.
               </p>
-              <div className="flex flex-wrap gap-2">
-                {previewToolNames.length === 0 ? (
-                  <span className="text-muted-foreground text-[12px] italic">
-                    No tools — check configuration is valid.
-                  </span>
-                ) : (
-                  previewToolNames.map((name) => (
-                    <Badge key={name} variant="outline" className="font-mono">
-                      {name}
-                    </Badge>
-                  ))
-                )}
-              </div>
+              {previewTools.length === 0 ? (
+                <span className="text-muted-foreground text-[12px] italic">
+                  No tools — check configuration is valid.
+                </span>
+              ) : (
+                <ul className="grid gap-2">
+                  {previewTools.map((tool) => (
+                    <li
+                      key={tool.name}
+                      className="border-border bg-surface-1 flex items-center justify-between gap-3 rounded-md border px-3 py-2"
+                    >
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="truncate font-mono text-[12px]">{tool.name}</span>
+                        <span className="text-muted-foreground truncate font-mono text-[10px]">
+                          {tool.kind}
+                        </span>
+                      </div>
+                      <TestToolButton
+                        serverSlug={server.slug}
+                        toolName={tool.name}
+                        toolKind={tool.kind}
+                        description={tool.description}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           </div>
         ) : (

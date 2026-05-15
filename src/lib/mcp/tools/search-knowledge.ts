@@ -18,10 +18,18 @@
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { searchKnowledge, type SearchDeps } from "@/lib/mcp/search-service";
+import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import {
+  SEARCH_KNOWLEDGE_KIND,
+  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+} from "./search-knowledge-meta";
 
-export const SEARCH_KNOWLEDGE_KIND = "search_knowledge";
+// Re-exported so existing server-side imports (`@/lib/mcp/tools/search-knowledge`)
+// keep their surface. Client components should import the pure constants
+// directly from `./search-knowledge-meta` to avoid pulling this module
+// (which has Node-only transitive deps via search-service → db/client).
+export { SEARCH_KNOWLEDGE_KIND, SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES };
 
 export const SearchKnowledgeConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
@@ -31,7 +39,13 @@ export type SearchKnowledgeConfig = z.infer<typeof SearchKnowledgeConfigSchema>;
 const DEFAULT_DESCRIPTION =
   "Semantic search over the knowledge collection. Returns the top_k passages most relevant to the query as JSON in a single text content item.";
 
-const inputSchema = {
+/**
+ * Pinned input schema for the `search_knowledge` tool. Exported so the
+ * operator playground (`src/app/actions/tool-playground.ts`) can parse
+ * incoming params against the SAME constraints the MCP wire uses — no
+ * drift between "what the LLM submits" and "what the playground submits".
+ */
+export const SearchKnowledgeInputSchema = z.object({
   query: z.string().min(1).max(512).describe("Search query in natural language (1-512 chars)"),
   top_k: z
     .number()
@@ -40,9 +54,8 @@ const inputSchema = {
     .max(25)
     .default(5)
     .describe("Number of results to return (1-25, default 5)"),
-};
+});
 
-const RESPONSE_CAP_BYTES = 3_584;
 
 export type BuildSearchKnowledgeArgs = {
   toolName: string;
@@ -53,6 +66,7 @@ export type BuildSearchKnowledgeArgs = {
 
 export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDefinition {
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const inputSchema = SearchKnowledgeInputSchema.shape;
   return {
     name: args.toolName,
     description,
@@ -65,12 +79,27 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
           top_k,
           args.searchDeps,
         );
-        const results = hits.map(formatHit);
-        const text = capJson(JSON.stringify({ results }), RESPONSE_CAP_BYTES, results);
+        const text = formatSearchKnowledgeResponse(hits);
         return { content: [{ type: "text", text }] };
       });
     },
   };
+}
+
+/**
+ * Single source of truth for the wire-format bytes the LLM receives.
+ * Used by:
+ *   - `buildSearchKnowledgeTool` for the actual MCP response
+ *   - the operator playground action so the "LLM view" tab shows the same
+ *     bytes the LLM would actually consume.
+ */
+export function formatSearchKnowledgeResponse(hits: SearchHit[]): string {
+  const results = hits.map(formatHit);
+  return capJson(
+    JSON.stringify({ results }),
+    SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+    results,
+  );
 }
 
 type FormattedHit = {

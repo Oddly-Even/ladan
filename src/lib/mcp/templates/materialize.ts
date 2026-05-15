@@ -23,6 +23,7 @@ import {
   SEARCH_KNOWLEDGE_KIND,
   SearchKnowledgeConfigSchema,
   buildSearchKnowledgeTool,
+  type SearchKnowledgeConfig,
 } from "@/lib/mcp/tools/search-knowledge";
 import type { SearchDeps } from "@/lib/mcp/search-service";
 import type { ToolDefinition } from "@/lib/mcp/types";
@@ -101,6 +102,37 @@ async function resolveParameters(
 }
 
 /**
+ * (kind, name, config) tuple for a materialized tool. Used by the operator
+ * playground action to dispatch a manual invocation through `runTool`
+ * without spinning up the MCP transport. New kinds extend this union.
+ */
+export type MaterializedToolConfig = {
+  kind: typeof SEARCH_KNOWLEDGE_KIND;
+  name: string;
+  config: SearchKnowledgeConfig;
+  description: string | undefined;
+};
+
+/**
+ * Single source of truth for translating a `TemplateToolDef` into its
+ * (kind, config) tuple. Both `toToolDefinition` (live MCP binding) and
+ * `materializeServerToolConfigs` (playground dispatch) call this so the
+ * two paths can't drift on what a kind's config shape is.
+ */
+function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig {
+  switch (toolDef.kind) {
+    case "search_knowledge": {
+      return {
+        kind: SEARCH_KNOWLEDGE_KIND,
+        name: toolDef.name ?? SEARCH_KNOWLEDGE_KIND,
+        config: SearchKnowledgeConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
+  }
+}
+
+/**
  * Translate a `TemplateToolDef` into a `ToolDefinition`. New tool kinds
  * extend the switch as their builders land.
  */
@@ -108,17 +140,15 @@ function toToolDefinition(
   toolDef: TemplateToolDef,
   searchDeps: SearchDeps | undefined,
 ): ToolDefinition {
-  switch (toolDef.kind) {
-    case "search_knowledge": {
-      const collectionIds = toolDef.collections;
-      const config = SearchKnowledgeConfigSchema.parse({ collectionIds });
+  const mat = toMaterializedConfig(toolDef);
+  switch (mat.kind) {
+    case SEARCH_KNOWLEDGE_KIND:
       return buildSearchKnowledgeTool({
-        toolName: toolDef.name ?? SEARCH_KNOWLEDGE_KIND,
-        config,
-        description: toolDef.description,
+        toolName: mat.name,
+        config: mat.config,
+        description: mat.description,
         searchDeps,
       });
-    }
   }
 }
 
@@ -151,6 +181,23 @@ export async function materializeServerTools(
   const resolved = await resolveParameters(server.id, template, server.parameterValues ?? {});
   const toolDefs = template.materialize(resolved);
   return toolDefs.map((td) => toToolDefinition(td, searchDeps));
+}
+
+/**
+ * Sibling of `materializeServerTools` that returns (kind, name, config)
+ * tuples instead of MCP-binding-ready closures. Used by the playground
+ * action so it can dispatch through `runTool` without going through the
+ * MCP transport.
+ */
+export async function materializeServerToolConfigs(
+  server: TemplateBackedServerRow,
+): Promise<MaterializedToolConfig[]> {
+  const template = getMcpTemplate(server.templateId);
+  if (!template) {
+    throw new Error(`template ${server.templateId} is not registered`);
+  }
+  const resolved = await resolveParameters(server.id, template, server.parameterValues ?? {});
+  return template.materialize(resolved).map(toMaterializedConfig);
 }
 
 /** Drop any cached resolution for a server — call after parameter updates. */

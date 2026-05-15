@@ -18,6 +18,7 @@ import {
   SearchToolDialog,
   type CollectionPickerRow,
 } from "./[slug]/_components/search-tool-dialog";
+import { TestToolButton } from "@/app/(app)/_components/test-tool-button";
 
 export type ToolListItem = {
   id: string;
@@ -96,26 +97,34 @@ export function McpServerToolsPanel({
                   </p>
                 )}
               </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button size="icon-sm" variant="ghost" aria-label="Tool actions">
-                      <MoreHorizontal />
-                    </Button>
-                  }
+              <div className="flex items-center gap-1">
+                <TestToolButton
+                  serverSlug={serverSlug}
+                  toolName={t.toolName}
+                  toolKind={t.toolKind}
+                  description={t.description || null}
                 />
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => setEditing(t)}>
-                    <Pencil />
-                    Edit
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onClick={() => onRemove(t.id)}>
-                    <Trash2 />
-                    Remove
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button size="icon-sm" variant="ghost" aria-label="Tool actions">
+                        <MoreHorizontal />
+                      </Button>
+                    }
+                  />
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => setEditing(t)}>
+                      <Pencil />
+                      Edit
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onClick={() => onRemove(t.id)}>
+                      <Trash2 />
+                      Remove
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
             {t.toolKind === "search_knowledge" ? (
               <div className="border-border-subtle grid gap-1 border-t pt-2">
