@@ -59,8 +59,8 @@ export function EditCollectionDialog({ slug, initialName, open, onOpenChange }: 
         <DialogHeader>
           <DialogTitle>Edit collection</DialogTitle>
           <DialogDescription>
-            The slug (<code>{slug}</code>) is immutable — it's referenced by MCP-server tool
-            configs and may be cited in eneo's MCP-server URL. Embedding model is similarly
+            The slug (<code>{slug}</code>) is immutable — it&apos;s referenced by MCP-server tool
+            configs and may be cited in eneo&apos;s MCP-server URL. Embedding model is similarly
             pinned; a future Phase will add an in-platform re-embed migration.
           </DialogDescription>
         </DialogHeader>

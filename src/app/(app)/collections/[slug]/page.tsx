@@ -7,7 +7,6 @@ import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";

@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { LogoutButton } from "../logout-button";
+
+const NO_SUBSCRIBE = () => () => {};
+const getMacSnapshot = () => /Mac|iPhone|iPod|iPad/i.test(navigator.platform);
+const getMacServerSnapshot = () => true;
 
 /**
  * Sidebar bottom region. The `⌘K` row dispatches a synthetic keydown so the
@@ -9,14 +13,10 @@ import { LogoutButton } from "../logout-button";
  * in one place, this is just an alternative trigger surface.
  */
 export function SidebarFooter() {
-  const [mac, setMac] = useState(true);
-
-  useEffect(() => {
-    // Display the right modifier glyph. Defaults to ⌘ during SSR; corrects on
-    // mount. The keyboard shortcut listener in CommandPalette already accepts
-    // both metaKey and ctrlKey.
-    setMac(/Mac|iPhone|iPod|iPad/i.test(navigator.platform));
-  }, []);
+  // Display the right modifier glyph. SSR returns ⌘; the client snapshot reads
+  // navigator.platform on mount. CommandPalette's keydown listener accepts
+  // both metaKey and ctrlKey regardless of glyph shown.
+  const mac = useSyncExternalStore(NO_SUBSCRIBE, getMacSnapshot, getMacServerSnapshot);
 
   function openPalette() {
     const event = new KeyboardEvent("keydown", { key: "k", metaKey: mac, ctrlKey: !mac });

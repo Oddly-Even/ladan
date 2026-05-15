@@ -84,7 +84,7 @@ export function NewSourceDialog({ collectionSlug }: { collectionSlug: string }) 
         <DialogHeader>
           <DialogTitle>Add crawl source</DialogTitle>
           <DialogDescription>
-            Link-following is scoped to the seed URL's path prefix. To crawl a whole site, seed
+            Link-following is scoped to the seed URL&apos;s path prefix. To crawl a whole site, seed
             with the root.
           </DialogDescription>
         </DialogHeader>

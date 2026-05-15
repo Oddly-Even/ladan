@@ -16,6 +16,23 @@ import {
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpServerExposingCollection } from "@/lib/mcp/mcp-servers";
 
+function seedCollectionParameter(
+  templates: TemplateForUi[],
+  collectionSlug: string,
+): Record<string, unknown> {
+  for (const t of templates) {
+    for (const [key, decl] of Object.entries(t.parameters)) {
+      if (decl.type === "collection_list") {
+        return { [key]: [collectionSlug] };
+      }
+      if (decl.type === "collection_single") {
+        return { [key]: collectionSlug };
+      }
+    }
+  }
+  return {};
+}
+
 /**
  * Side panel shown on the Collection detail page. Lists every MCP server
  * exposing this Collection and offers a template-aware "+ Expose as MCP"
@@ -53,22 +70,13 @@ export function McpExposurePanel({
     [templates],
   );
 
-  // Pre-fill: find the first collection_list parameter across the eligible
-  // templates and seed it with the current Collection's slug. (Other
-  // parameters stay blank for the operator to fill.)
-  const initialParameterValues = useMemo<Record<string, unknown>>(() => {
-    for (const t of eligibleTemplates) {
-      for (const [key, decl] of Object.entries(t.parameters)) {
-        if (decl.type === "collection_list") {
-          return { [key]: [collectionSlug] };
-        }
-        if (decl.type === "collection_single") {
-          return { [key]: collectionSlug };
-        }
-      }
-    }
-    return {};
-  }, [eligibleTemplates, collectionSlug]);
+  // Pre-fill: find the first collection_list / collection_single parameter
+  // across the eligible templates and seed it with the current Collection's
+  // slug. Other parameters stay blank for the operator to fill.
+  const initialParameterValues = useMemo<Record<string, unknown>>(
+    () => seedCollectionParameter(eligibleTemplates, collectionSlug),
+    [eligibleTemplates, collectionSlug],
+  );
 
   return (
     <aside className="grid gap-3 lg:sticky lg:top-7">

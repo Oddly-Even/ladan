@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Pencil } from "lucide-react";
@@ -132,8 +132,26 @@ function renderValue(
   }
 }
 
-function EditDialog({
-  open,
+function EditDialog(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  serverSlug: string;
+  template: TemplateForUi;
+  parameterValues: Record<string, unknown>;
+  collections: CollectionOption[];
+}) {
+  // Mount the form only while open so each opening starts from the latest
+  // parameterValues prop — no Effect-driven reset needed.
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        {props.open ? <EditDialogForm {...props} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditDialogForm({
   onOpenChange,
   serverSlug,
   template,
@@ -151,10 +169,6 @@ function EditDialog({
   const [values, setValues] = useState<Record<string, unknown>>(parameterValues);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (open) setValues(parameterValues);
-  }, [open, parameterValues]);
-
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
@@ -171,37 +185,35 @@ function EditDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Edit configuration</DialogTitle>
-          <DialogDescription>
-            Update the parameter values for this template-backed server. The tool surface
-            re-derives on the next request.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={onSubmit} className="grid gap-4">
-          {Object.entries(template.parameters).map(([key, decl]) => (
-            <EditField
-              key={key}
-              paramKey={key}
-              decl={decl}
-              value={values[key]}
-              collections={collections}
-              onChange={(v) => setValues((prev) => ({ ...prev, [key]: v }))}
-            />
-          ))}
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "Saving…" : "Save"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <>
+      <DialogHeader>
+        <DialogTitle>Edit configuration</DialogTitle>
+        <DialogDescription>
+          Update the parameter values for this template-backed server. The tool surface
+          re-derives on the next request.
+        </DialogDescription>
+      </DialogHeader>
+      <form onSubmit={onSubmit} className="grid gap-4">
+        {Object.entries(template.parameters).map(([key, decl]) => (
+          <EditField
+            key={key}
+            paramKey={key}
+            decl={decl}
+            value={values[key]}
+            collections={collections}
+            onChange={(v) => setValues((prev) => ({ ...prev, [key]: v }))}
+          />
+        ))}
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={submitting}>
+            {submitting ? "Saving…" : "Save"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </>
   );
 }
 

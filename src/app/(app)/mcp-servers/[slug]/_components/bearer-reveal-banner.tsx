@@ -1,19 +1,39 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Check, Copy, ShieldCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const STORAGE_PREFIX = "mcp-bearer:";
 
+// Per-slug cache so getSnapshot is idempotent across re-renders (incl. StrictMode
+// double-invoke). On the first read we pull from sessionStorage and clear it;
+// subsequent reads return the cached value.
+const tokenCache = new Map<string, string | null>();
+
+function noopSubscribe() {
+  return () => {};
+}
+
+function readInitialToken(slug: string): string | null {
+  if (tokenCache.has(slug)) return tokenCache.get(slug) ?? null;
+  const key = STORAGE_PREFIX + slug;
+  const value = window.sessionStorage.getItem(key);
+  tokenCache.set(slug, value);
+  if (value) window.sessionStorage.removeItem(key);
+  return value;
+}
+
+function getServerToken() {
+  return null;
+}
+
 /**
  * One-shot bearer reveal. After `NewMcpServerDialog` creates the server it
  * writes the cleartext into `sessionStorage[mcp-bearer:{slug}]` and redirects
- * here. This component reads + holds the value in React state, then clears
- * the storage key immediately so a refresh or a second tab won't surface it
- * again. The banner stays visible until the operator clicks "I've saved it"
- * or copies the value.
+ * here. We read via useSyncExternalStore (SSR-safe; clears storage on first
+ * client read) and let the operator dismiss via local state.
  *
  * Bearer never travels via URL or server — same-tab handoff only.
  */
@@ -24,19 +44,15 @@ export function BearerRevealBanner({
   slug: string;
   endpoint: string;
 }) {
-  const [token, setToken] = useState<string | null>(null);
+  const initialToken = useSyncExternalStore(
+    noopSubscribe,
+    () => readInitialToken(slug),
+    getServerToken,
+  );
+  const [dismissed, setDismissed] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const key = STORAGE_PREFIX + slug;
-    const value = window.sessionStorage.getItem(key);
-    if (value) {
-      setToken(value);
-      window.sessionStorage.removeItem(key);
-    }
-  }, [slug]);
-
+  const token = dismissed ? null : initialToken;
   if (!token) return null;
 
   async function copyToken() {
@@ -55,7 +71,7 @@ export function BearerRevealBanner({
     <div className="relative mb-6 grid gap-3 rounded-xl bg-brand-muted px-4 py-3 ring-1 ring-brand/30">
       <button
         type="button"
-        onClick={() => setToken(null)}
+        onClick={() => setDismissed(true)}
         className="absolute top-2 right-2 text-muted-foreground transition-colors hover:text-foreground"
         aria-label="Dismiss"
       >
@@ -89,7 +105,7 @@ export function BearerRevealBanner({
               </>
             )}
           </Button>
-          <Button size="sm" onClick={() => setToken(null)}>
+          <Button size="sm" onClick={() => setDismissed(true)}>
             I&apos;ve saved it
           </Button>
         </div>

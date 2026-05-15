@@ -101,10 +101,10 @@ export function McpServerActions({ slug, name, toolCount }: Props) {
           <DialogHeader>
             <DialogTitle>Edit MCP server</DialogTitle>
             <DialogDescription>
-              The slug (<code>{slug}</code>) is immutable — eneo's MCP-server config and any
+              The slug (<code>{slug}</code>) is immutable — eneo&apos;s MCP-server config and any
               external MCP clients point at the URL <code>/mcp/{slug}</code>, so renaming would
               break running integrations. To rotate the bearer token, delete and recreate the
-              MCP server (tools cascade-delete; you'll need to re-attach them).
+              MCP server (tools cascade-delete; you&apos;ll need to re-attach them).
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={onSave} className="grid gap-4">

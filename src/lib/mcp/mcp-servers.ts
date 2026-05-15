@@ -12,10 +12,9 @@
  */
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, embeddingModel, mcpServer, mcpServerTool } from "@/lib/db/schema";
+import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
 import { loadConfig } from "@/lib/config";
-import type { CollectionRow } from "@/lib/providers/types";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
 export type McpServerToolRow = typeof mcpServerTool.$inferSelect;

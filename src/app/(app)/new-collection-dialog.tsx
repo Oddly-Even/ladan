@@ -66,7 +66,7 @@ export function NewCollectionDialog({ availableModels }: { availableModels: Embe
           <DialogHeader>
             <DialogTitle>New collection</DialogTitle>
             <DialogDescription>
-              The slug is the Collection's stable identifier. MCP exposure happens separately
+              The slug is the Collection&apos;s stable identifier. MCP exposure happens separately
               under <strong>MCP servers</strong>.
             </DialogDescription>
           </DialogHeader>

@@ -32,18 +32,14 @@ const DEFAULT_DESCRIPTION =
   "Semantic search over the knowledge collection. Returns the top_k passages most relevant to the query as JSON in a single text content item.";
 
 const inputSchema = {
-  query: z
-    .string()
-    .min(1)
-    .max(512)
-    .describe("Search query in natural language (1–512 chars)"),
+  query: z.string().min(1).max(512).describe("Search query in natural language (1-512 chars)"),
   top_k: z
     .number()
     .int()
     .min(1)
     .max(25)
     .default(5)
-    .describe("Number of results to return (1–25, default 5)"),
+    .describe("Number of results to return (1-25, default 5)"),
 };
 
 const RESPONSE_CAP_BYTES = 3_584;
@@ -62,20 +58,16 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
     description,
     inputSchema,
     register(server: McpServer) {
-      server.registerTool(
-        args.toolName,
-        { description, inputSchema },
-        async ({ query, top_k }) => {
-          const results = await searchKnowledge(
-            args.config.collectionIds,
-            query,
-            top_k,
-            args.searchDeps,
-          );
-          const text = capJson(JSON.stringify({ results }), RESPONSE_CAP_BYTES, results);
-          return { content: [{ type: "text", text }] };
-        },
-      );
+      server.registerTool(args.toolName, { description, inputSchema }, async ({ query, top_k }) => {
+        const results = await searchKnowledge(
+          args.config.collectionIds,
+          query,
+          top_k,
+          args.searchDeps,
+        );
+        const text = capJson(JSON.stringify({ results }), RESPONSE_CAP_BYTES, results);
+        return { content: [{ type: "text", text }] };
+      });
     },
   };
 }

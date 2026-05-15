@@ -128,8 +128,8 @@ export function TemplatePickerDialog({
             <DialogHeader>
               <DialogTitle>{triggerLabel ?? "New MCP server"}</DialogTitle>
               <DialogDescription>
-                Pick a template — a code-defined recipe for the server's tool surface. The next
-                step asks for the template's parameters.
+                Pick a template — a code-defined recipe for the server&apos;s tool surface. The next
+                step asks for the template&apos;s parameters.
               </DialogDescription>
             </DialogHeader>
             {eligible.length === 0 ? (
@@ -217,7 +217,6 @@ export function TemplatePickerDialog({
                 ? Object.entries(selectedTemplate.parameters).map(([key, decl]) => (
                     <ParameterField
                       key={key}
-                      name={key}
                       decl={decl}
                       value={paramValues[key]}
                       collections={collections}
@@ -247,13 +246,11 @@ export function TemplatePickerDialog({
 // ---------------------------------------------------------------------------
 
 function ParameterField({
-  name,
   decl,
   value,
   collections,
   onCollectionsChange,
 }: {
-  name: string;
   decl: McpTemplateParameter;
   value: unknown;
   collections: CollectionOption[];
@@ -263,7 +260,6 @@ function ParameterField({
     case "collection_list":
       return (
         <CollectionListField
-          name={name}
           decl={decl}
           value={Array.isArray(value) ? (value as string[]) : []}
           collections={collections}
@@ -281,19 +277,17 @@ function ParameterField({
 }
 
 function CollectionListField({
-  name,
   decl,
   value,
   collections,
   onChange,
 }: {
-  name: string;
   decl: Extract<McpTemplateParameter, { type: "collection_list" }>;
   value: string[];
   collections: CollectionOption[];
   onChange: (slugs: string[]) => void;
 }) {
-  const selected = new Set(value);
+  const selected = useMemo(() => new Set(value), [value]);
 
   // Same embedding-model invariant as SearchToolDialog: once one collection
   // is picked, incompatible ones gray out.

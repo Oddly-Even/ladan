@@ -28,7 +28,7 @@ export function IndexedPagesTable({
 }) {
   if (pages.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-border-subtle px-4 py-8 text-center text-[12px] text-muted-foreground">
+      <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-[12px]">
         No pages indexed yet. Trigger a run to start ingesting.
       </div>
     );
@@ -38,17 +38,17 @@ export function IndexedPagesTable({
   const end = Math.min(page * pageSize, total);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border-subtle bg-card ring-1 ring-foreground/5">
+    <div className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1">
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="px-4 text-[11px] font-normal uppercase tracking-wide text-muted-foreground">
+            <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
               Title
             </TableHead>
-            <TableHead className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">
+            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
               URL
             </TableHead>
-            <TableHead className="pr-4 text-right text-[11px] font-normal uppercase tracking-wide text-muted-foreground">
+            <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
               Fetched
             </TableHead>
           </TableRow>
@@ -64,23 +64,23 @@ export function IndexedPagesTable({
                   href={p.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex max-w-full items-center gap-1 truncate font-mono text-[12px] text-muted-foreground transition-colors hover:text-brand"
+                  className="text-muted-foreground hover:text-brand inline-flex max-w-full items-center gap-1 truncate font-mono text-[12px] transition-colors"
                   title={p.url}
                 >
                   <span className="truncate">{p.url}</span>
                   <ExternalLink className="size-3 shrink-0" aria-hidden />
                 </a>
               </TableCell>
-              <TableCell className="pr-4 text-right font-mono text-[11px] text-muted-foreground">
+              <TableCell className="text-muted-foreground pr-4 text-right font-mono text-[11px]">
                 {formatTimestamp(p.fetchedAt)}
               </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
-      <div className="flex items-center justify-between border-t border-border-subtle px-4 py-2 text-[11px] text-muted-foreground">
+      <div className="border-border-subtle text-muted-foreground flex items-center justify-between border-t px-4 py-2 text-[11px]">
         <span>
-          Showing {start}–{end} of {total}
+          Showing {start}-{end} of {total}
         </span>
       </div>
     </div>

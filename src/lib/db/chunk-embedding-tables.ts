@@ -12,7 +12,7 @@ import { db } from "./client";
  *
  * **Cap on dim values**: an attacker who can register embedding models could
  * spam unbounded DDL. We hard-fail if the dim isn't in [1, MAX_DIM]; in
- * practice the operator sees 1–3 distinct dims (1536 for OpenAI's
+ * practice the operator sees 1-3 distinct dims (1536 for OpenAI's
  * text-embedding-3-small, 768 for nomic-embed-text, etc.).
  */
 const MAX_DIM = 4096;
@@ -30,7 +30,8 @@ export async function ensureChunkEmbeddingTable(dim: number): Promise<string> {
   // pgvector extension must already exist (created by the initial migration).
   // Identifier interpolation is safe here because `tableName` is derived from a
   // validated integer, not from untrusted input.
-  await db.execute(sql.raw(`
+  await db.execute(
+    sql.raw(`
     CREATE TABLE IF NOT EXISTS "${tableName}" (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       chunk_id uuid NOT NULL REFERENCES chunk(id) ON DELETE CASCADE,
@@ -39,12 +40,15 @@ export async function ensureChunkEmbeddingTable(dim: number): Promise<string> {
       created_at timestamptz NOT NULL DEFAULT now(),
       CONSTRAINT "${tableName}_chunk_model_uq" UNIQUE (chunk_id, embedding_model_id)
     );
-  `));
+  `),
+  );
 
-  await db.execute(sql.raw(`
+  await db.execute(
+    sql.raw(`
     CREATE INDEX IF NOT EXISTS "${tableName}_embedding_hnsw"
       ON "${tableName}" USING hnsw (embedding vector_cosine_ops);
-  `));
+  `),
+  );
 
   return tableName;
 }
