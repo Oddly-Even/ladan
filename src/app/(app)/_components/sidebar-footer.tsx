@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { LogoutButton } from "../logout-button";
+import { ThemeSwitch } from "./theme-switch";
 
 const NO_SUBSCRIBE = () => () => {};
 const getMacSnapshot = () => /Mac|iPhone|iPod|iPad/i.test(navigator.platform);
@@ -33,6 +34,7 @@ export function SidebarFooter() {
         <span>Quick nav</span>
         <kbd className="font-mono text-[10px] tracking-tight">{mac ? "⌘K" : "Ctrl K"}</kbd>
       </button>
+      <ThemeSwitch />
       <LogoutButton />
     </div>
   );
