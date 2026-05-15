@@ -61,6 +61,61 @@ export async function createMcpServer(input: CreateMcpServerInput): Promise<McpS
   };
 }
 
+export type CreateMcpServerFromTemplateInput = {
+  slug: string;
+  name: string;
+  templateId: string;
+  parameterValues: Record<string, unknown>;
+};
+
+/**
+ * Create a template-backed MCP server. Parameter validation happens at the
+ * action layer (which knows the template); this service just persists the
+ * row and mints the bearer.
+ */
+export async function createMcpServerFromTemplate(
+  input: CreateMcpServerFromTemplateInput,
+): Promise<McpServerWithBearer> {
+  const bearer = await mintBearer();
+  const [row] = await db
+    .insert(mcpServer)
+    .values({
+      slug: input.slug,
+      name: input.name,
+      mcpTokenHash: bearer.hash,
+      mcpTokenPreview: bearer.preview,
+      templateId: input.templateId,
+      parameterValues: input.parameterValues,
+    })
+    .returning();
+  if (!row) throw new Error("insert returned no row");
+  return {
+    ...publicShape(row),
+    mcpBearerToken: bearer.cleartext,
+    mcpEndpoint: mcpEndpointFor(row.slug),
+  };
+}
+
+/**
+ * Replace a template-backed server's parameter values. Caller is
+ * responsible for validating against the template's schema. Invalidates the
+ * materialize resolution cache so the next request sees the new values.
+ */
+export async function updateMcpServerParameters(
+  slug: string,
+  parameterValues: Record<string, unknown>,
+): Promise<McpServerPublic | null> {
+  const [updated] = await db
+    .update(mcpServer)
+    .set({ parameterValues })
+    .where(eq(mcpServer.slug, slug))
+    .returning();
+  if (!updated) return null;
+  const { invalidateResolutionCache } = await import("./templates/materialize");
+  invalidateResolutionCache(updated.id);
+  return publicShape(updated);
+}
+
 export async function listMcpServers(): Promise<McpServerPublic[]> {
   const rows = await db.select().from(mcpServer);
   return rows.map(publicShape);
@@ -253,6 +308,8 @@ export async function listMcpServersForCollection(
       slug: mcpServer.slug,
       name: mcpServer.name,
       mcpTokenPreview: mcpServer.mcpTokenPreview,
+      templateId: mcpServer.templateId,
+      parameterValues: mcpServer.parameterValues,
       createdAt: mcpServer.createdAt,
       toolId: mcpServerTool.id,
       toolKind: mcpServerTool.toolKind,
@@ -276,6 +333,8 @@ export async function listMcpServersForCollection(
         slug: r.slug,
         name: r.name,
         mcpTokenPreview: r.mcpTokenPreview,
+        templateId: r.templateId,
+        parameterValues: r.parameterValues,
         createdAt: r.createdAt,
         mcpEndpoint: mcpEndpointFor(r.slug),
         tools: [],

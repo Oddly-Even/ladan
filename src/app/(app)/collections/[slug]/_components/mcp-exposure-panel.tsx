@@ -1,61 +1,74 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Copy, Plug, ArrowUpRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
-import { exposeCollectionAsMcpAction } from "@/app/actions/expose-collection";
+import {
+  TemplatePickerDialog,
+  type CollectionOption,
+} from "@/app/(app)/mcp-servers/_components/template-picker-dialog";
+import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpServerExposingCollection } from "@/lib/mcp/mcp-servers";
 
 /**
  * Side panel shown on the Collection detail page. Lists every MCP server
- * exposing this Collection (matched by `mcp_server_tool.config.collectionIds`)
- * and offers a one-click "Expose as MCP" action when none exist yet.
+ * exposing this Collection and offers a template-aware "+ Expose as MCP"
+ * action when none exist yet.
  *
- * Read-only: managing tools happens on `/mcp-servers/{slug}` — the
- * "Manage →" link navigates to the dedicated server page.
+ * The expose flow opens the shared `TemplatePickerDialog` with two
+ * adaptations: (a) templates are filtered to ones that accept a collection
+ * parameter, and (b) the current Collection slug is pre-filled into the
+ * first matching `collection_list` / `collection_single` parameter.
+ *
+ * Read-only otherwise: managing tools happens on `/mcp-servers/{slug}` —
+ * the "Manage →" link navigates to the dedicated server page.
  */
 export function McpExposurePanel({
   collectionSlug,
   servers,
+  templates,
+  collections,
 }: {
   collectionSlug: string;
   servers: McpServerExposingCollection[];
+  templates: TemplateForUi[];
+  collections: CollectionOption[];
 }) {
-  const router = useRouter();
-  const [bearerReveal, setBearerReveal] = useState<{
-    endpoint: string;
-    token: string;
-  } | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [exposeOpen, setExposeOpen] = useState(false);
 
-  async function onExpose() {
-    setSubmitting(true);
-    try {
-      const result = await exposeCollectionAsMcpAction(collectionSlug);
-      setBearerReveal({ endpoint: result.mcpEndpoint, token: result.mcpBearerToken });
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to expose Collection");
-    } finally {
-      setSubmitting(false);
+  // Filter to templates that have at least one collection_* parameter.
+  const eligibleTemplates = useMemo(
+    () =>
+      templates.filter((t) =>
+        Object.values(t.parameters).some(
+          (p) => p.type === "collection_list" || p.type === "collection_single",
+        ),
+      ),
+    [templates],
+  );
+
+  // Pre-fill: find the first collection_list parameter across the eligible
+  // templates and seed it with the current Collection's slug. (Other
+  // parameters stay blank for the operator to fill.)
+  const initialParameterValues = useMemo<Record<string, unknown>>(() => {
+    for (const t of eligibleTemplates) {
+      for (const [key, decl] of Object.entries(t.parameters)) {
+        if (decl.type === "collection_list") {
+          return { [key]: [collectionSlug] };
+        }
+        if (decl.type === "collection_single") {
+          return { [key]: collectionSlug };
+        }
+      }
     }
-  }
+    return {};
+  }, [eligibleTemplates, collectionSlug]);
 
   return (
     <aside className="grid gap-3 lg:sticky lg:top-7">
@@ -76,10 +89,14 @@ export function McpExposurePanel({
             size="sm"
             icon={<Plug className="size-4" strokeWidth={1.5} />}
             title="Not exposed yet"
-            description="Create an MCP server pinned to this Collection. AI agents that connect with the issued bearer token will be able to call search_knowledge against it."
+            description="Create an MCP server pinned to this Collection. Pick a template that suits the workload — Knowledge search is the standard one."
             primaryAction={
-              <Button onClick={onExpose} disabled={submitting} size="sm">
-                {submitting ? "Exposing…" : "+ Expose as MCP"}
+              <Button
+                onClick={() => setExposeOpen(true)}
+                disabled={eligibleTemplates.length === 0}
+                size="sm"
+              >
+                + Expose as MCP
               </Button>
             }
           />
@@ -89,40 +106,24 @@ export function McpExposurePanel({
           {servers.map((s) => (
             <ServerCard key={s.id} server={s} />
           ))}
+          <Button
+            onClick={() => setExposeOpen(true)}
+            disabled={eligibleTemplates.length === 0}
+            size="sm"
+            variant="outline"
+          >
+            + Expose under another server
+          </Button>
         </div>
       )}
 
-      <Dialog
-        open={!!bearerReveal}
-        onOpenChange={(o) => (!o ? setBearerReveal(null) : undefined)}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>MCP server created</DialogTitle>
-            <DialogDescription>
-              Copy the bearer token now — it's the only time it's shown. Lost it? Delete the
-              server and re-expose.
-            </DialogDescription>
-          </DialogHeader>
-          {bearerReveal ? (
-            <Alert>
-              <AlertDescription className="grid gap-3 text-xs">
-                <div>
-                  <div className="text-muted-foreground">MCP endpoint</div>
-                  <code className="break-all font-mono">{bearerReveal.endpoint}</code>
-                </div>
-                <div>
-                  <div className="text-muted-foreground">Bearer token</div>
-                  <code className="break-all font-mono">{bearerReveal.token}</code>
-                </div>
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          <DialogFooter>
-            <Button onClick={() => setBearerReveal(null)}>I've saved it</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <TemplatePickerDialog
+        open={exposeOpen}
+        onOpenChange={setExposeOpen}
+        templates={eligibleTemplates}
+        collections={collections}
+        initialParameterValues={initialParameterValues}
+      />
     </aside>
   );
 }

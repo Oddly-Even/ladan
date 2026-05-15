@@ -4,6 +4,9 @@ import { db } from "@/lib/db/client";
 import { collection, embeddingModel } from "@/lib/db/schema";
 import { listCrawlSourcesForCollection } from "@/lib/sources/crawl-sources";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
+import { listCollections } from "@/lib/providers/collections";
+import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -28,10 +31,26 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   if (!row) notFound();
   const { collection: c, model } = row;
 
-  const [sources, mcpServers] = await Promise.all([
+  const [sources, mcpServers, templates, allCollectionRows, models] = await Promise.all([
     listCrawlSourcesForCollection(slug),
     listMcpServersForCollection(c.id),
+    listTemplatesAction(),
+    listCollections(),
+    listEmbeddingModels(),
   ]);
+
+  const modelById = new Map(models.map((m) => [m.id, m]));
+  const allCollections = allCollectionRows.map((col) => {
+    const m = modelById.get(col.embeddingModelId);
+    return {
+      id: col.id,
+      slug: col.slug,
+      name: col.name,
+      embeddingModelId: col.embeddingModelId,
+      modelName: m?.modelName ?? "(unknown)",
+      dim: m?.dim ?? 0,
+    };
+  });
 
   return (
     <div>
@@ -83,7 +102,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           )}
         </section>
 
-        <McpExposurePanel collectionSlug={c.slug} servers={mcpServers} />
+        <McpExposurePanel
+          collectionSlug={c.slug}
+          servers={mcpServers}
+          templates={templates}
+          collections={allCollections}
+        />
       </div>
     </div>
   );

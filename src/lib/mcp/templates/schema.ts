@@ -1,0 +1,59 @@
+/**
+ * Build a per-template Zod schema for parameter validation. The operator's
+ * supplied values land in `mcp_server.parameter_values`; we Zod-validate
+ * against the template's declared parameter shape on every create/update.
+ *
+ * Secret parameters are accepted in their CLEARTEXT form here — encryption
+ * happens at the service layer just before insert. Stored values use a
+ * `{ __encrypted: <base64> }` envelope so the read path can distinguish
+ * "already encrypted" from "needs encryption".
+ */
+import { z } from "zod";
+import type { McpTemplate } from "./types";
+
+export type ParameterValueMap = Record<string, unknown>;
+
+export function buildParameterSchema(template: McpTemplate): z.ZodType<ParameterValueMap> {
+  const shape: Record<string, z.ZodTypeAny> = {};
+
+  for (const [key, decl] of Object.entries(template.parameters)) {
+    let schema: z.ZodTypeAny;
+
+    switch (decl.type) {
+      case "collection_list": {
+        let arr = z.array(z.string().min(1));
+        if (decl.minItems !== undefined) arr = arr.min(decl.minItems);
+        schema = arr;
+        break;
+      }
+      case "collection_single":
+        schema = z.string().min(1);
+        break;
+      case "secret":
+        schema = z.string().min(1);
+        break;
+      case "string": {
+        let s = z.string();
+        if (decl.pattern) s = s.regex(new RegExp(decl.pattern));
+        schema = s;
+        break;
+      }
+      case "number": {
+        let n = z.number().int();
+        if (decl.min !== undefined) n = n.min(decl.min);
+        if (decl.max !== undefined) n = n.max(decl.max);
+        schema = n;
+        break;
+      }
+      case "boolean":
+        schema = z.boolean();
+        break;
+    }
+
+    const required =
+      "required" in decl ? decl.required !== false : false;
+    shape[key] = required ? schema : schema.optional();
+  }
+
+  return z.object(shape).strict() as unknown as z.ZodType<ParameterValueMap>;
+}

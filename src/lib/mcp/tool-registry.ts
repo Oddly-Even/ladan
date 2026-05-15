@@ -2,14 +2,20 @@
  * Tool registry — maps a `mcp_server_tool` row (kind + name + config) to a
  * concrete `ToolDefinition` ready to register on an McpServer instance.
  *
- * Phase 1 ships one kind: `search_knowledge`. Adding a new tool kind
- * (e.g. `document_map_reduce`) means:
+ * Two paths through `toolsForMcpServer`:
+ *   - Template-backed server (`mcp_server.template_id` is set) → look up the
+ *     template, resolve operator parameters, call `template.materialize(...)`,
+ *     and translate each emitted tool def via this module's builders.
+ *   - Legacy/freeform server (`template_id` is null) → enumerate
+ *     `mcp_server_tool` rows and dispatch through `TOOL_KIND_BUILDERS` directly.
+ *
+ * Adding a new tool kind means:
  *   1. Add an entry to `TOOL_KIND_BUILDERS` below.
  *   2. Define the kind's config schema + handler in `src/lib/mcp/tools/...`.
- *
- * Nothing else changes — the route handler, the auth path, the OpenAPI
- * surface stay the same.
  */
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { mcpServer } from "@/lib/db/schema";
 import type { SearchDeps } from "./search-service";
 import {
   SEARCH_KNOWLEDGE_KIND,
@@ -18,6 +24,11 @@ import {
 } from "./tools/search-knowledge";
 import { listToolsForMcpServer } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
+import { materializeServerTools } from "./templates/materialize";
+
+// Side-effect import: registers every built-in MCP template. Must run before
+// any request asks for a template-backed server's tools.
+import "@/mcp-templates";
 
 type ToolKindBuilder = (
   toolName: string,
@@ -46,13 +57,36 @@ export async function toolsForMcpServer(
   mcpServerId: string,
   searchDeps: SearchDeps = {},
 ): Promise<ToolDefinition[]> {
+  // Look the server up first so we can route by `templateId`. One round-trip
+  // we'd be doing anyway for either path (template lookup or tool-row query).
+  const [server] = await db
+    .select({
+      id: mcpServer.id,
+      templateId: mcpServer.templateId,
+      parameterValues: mcpServer.parameterValues,
+    })
+    .from(mcpServer)
+    .where(eq(mcpServer.id, mcpServerId))
+    .limit(1);
+  if (!server) return [];
+
+  if (server.templateId) {
+    return materializeServerTools(
+      {
+        id: server.id,
+        templateId: server.templateId,
+        parameterValues: server.parameterValues,
+      },
+      searchDeps,
+    );
+  }
+
+  // Legacy / freeform path.
   const rows = await listToolsForMcpServer(mcpServerId);
   const tools: ToolDefinition[] = [];
   for (const row of rows) {
     const build = TOOL_KIND_BUILDERS[row.toolKind];
     if (!build) {
-      // Unknown kind in the DB — log + skip rather than fail the whole
-      // server. Lets us deploy schema-supported kinds before code support.
       console.warn(`Unknown MCP tool kind "${row.toolKind}" on server ${mcpServerId}; skipping.`);
       continue;
     }

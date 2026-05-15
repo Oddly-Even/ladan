@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ArrowRight, Server } from "lucide-react";
 import { listMcpServers, listToolsForMcpServer } from "@/lib/mcp/mcp-servers";
+import { listCollections } from "@/lib/providers/collections";
+import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { loadConfig } from "@/lib/config";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -14,8 +17,28 @@ export const dynamic = "force-dynamic";
 const SUMMARY_MAX_CHARS = 40;
 
 export default async function McpServersPage() {
-  const servers = await listMcpServers();
+  const [servers, templates, collectionRows, models] = await Promise.all([
+    listMcpServers(),
+    listTemplatesAction(),
+    listCollections(),
+    listEmbeddingModels(),
+  ]);
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
+
+  // Resolve Collections with their embedding-model metadata so the template
+  // picker's multi-select can enforce the same-model invariant client-side.
+  const modelById = new Map(models.map((m) => [m.id, m]));
+  const collections = collectionRows.map((c) => {
+    const m = modelById.get(c.embeddingModelId);
+    return {
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      embeddingModelId: c.embeddingModelId,
+      modelName: m?.modelName ?? "(unknown)",
+      dim: m?.dim ?? 0,
+    };
+  });
 
   // Tool counts + a short summary string per server. Single DB round-trip
   // per server is acceptable — once `listMcpServers` returns counts via a
@@ -37,7 +60,7 @@ export default async function McpServersPage() {
             server to attach Collections and manage its tools.
           </>
         }
-        action={<NewMcpServerDialog />}
+        action={<NewMcpServerDialog templates={templates} collections={collections} />}
       />
 
       {servers.length === 0 ? (
@@ -45,7 +68,7 @@ export default async function McpServersPage() {
           icon={<Server className="size-5" strokeWidth={1.5} />}
           title="No MCP servers yet"
           description="Create one to start exposing tools to AI agents over MCP."
-          primaryAction={<NewMcpServerDialog />}
+          primaryAction={<NewMcpServerDialog templates={templates} collections={collections} />}
         />
       ) : (
         <div className="grid gap-3">
@@ -66,6 +89,11 @@ export default async function McpServersPage() {
                     >
                       <div className="flex items-center gap-2 text-foreground transition-colors group-hover/title:text-foreground">
                         <span className="font-medium tracking-[-0.005em]">{s.name}</span>
+                        {s.templateId ? (
+                          <Badge variant="soft" className="font-mono text-[10px]">
+                            {s.templateId}
+                          </Badge>
+                        ) : null}
                         <ArrowRight
                           aria-hidden
                           className="size-4 text-muted-foreground opacity-0 transition-opacity duration-150 group-hover/title:opacity-100"

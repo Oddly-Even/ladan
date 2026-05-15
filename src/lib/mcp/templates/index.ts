@@ -1,0 +1,27 @@
+/**
+ * Public surface for MCP templates. Operator-authored template files import
+ * `defineMcpTemplate` from here; the rest of the app uses the registry +
+ * materialize helpers.
+ */
+export {
+  defineMcpTemplate,
+  registerMcpTemplate,
+  getMcpTemplate,
+  listMcpTemplates,
+} from "./registry";
+export { buildParameterSchema } from "./schema";
+export { materializeServerTools, invalidateResolutionCache } from "./materialize";
+export type {
+  McpTemplate,
+  McpTemplateParameter,
+  CollectionListParam,
+  CollectionSingleParam,
+  SecretParam,
+  StringParam,
+  NumberParam,
+  BooleanParam,
+  TemplateToolDef,
+  SearchKnowledgeToolDef,
+  McpServerContext,
+  McpToolResult,
+} from "./types";

@@ -104,6 +104,16 @@ export const collection = pgTable("collection", {
 /**
  * MCP server: a separately-addressable endpoint with its own bearer token
  * and tool list. Slug is part of the URL: `/mcp/{slug}`.
+ *
+ * Two flavors of server coexist:
+ *  - **Template-backed** (recommended): `templateId` references a code-defined
+ *    template in `src/mcp-templates/`; `parameterValues` carries the operator's
+ *    answers to the template's parameter prompts. Tools are materialized on
+ *    every request from `template.materialize(parameterValues)` — no rows in
+ *    `mcp_server_tool`.
+ *  - **Legacy / freeform**: `templateId` is null; tools live as
+ *    `mcp_server_tool` rows that the operator manages directly from the UI.
+ *    Kept for backwards-compat with servers created before templates landed.
  */
 export const mcpServer = pgTable("mcp_server", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -111,6 +121,14 @@ export const mcpServer = pgTable("mcp_server", {
   name: text("name").notNull(),
   mcpTokenHash: text("mcp_token_hash").notNull(),
   mcpTokenPreview: text("mcp_token_preview").notNull(),
+  /** Template id (e.g. "knowledge") — null for legacy/freeform servers. */
+  templateId: text("template_id"),
+  /**
+   * Operator-supplied values for the template's declared parameters. Shape
+   * is template-dependent; validated against the template's parameter schema
+   * at write time. Secrets are encrypted via `encryptString` before storage.
+   */
+  parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
