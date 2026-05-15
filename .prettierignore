@@ -1,0 +1,5 @@
+tests/integration/golden/
+.next/
+out/
+build/
+drizzle/migrations/

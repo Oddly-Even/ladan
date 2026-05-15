@@ -38,6 +38,12 @@ jobs:
     env:
       DATABASE_URL: postgres://eneo:eneo@localhost:5432/eneo_knowledge
       REDIS_URL: redis://localhost:6379
+      # tests/global-setup.ts + tests/setup-env.ts default to the dev-container
+      # hostnames (`postgres` / `redis`). In CI the service containers are
+      # reachable on localhost, so override here.
+      ADMIN_DATABASE_URL: postgres://eneo:eneo@localhost:5432/eneo_knowledge
+      TEST_DATABASE_URL: postgres://eneo:eneo@localhost:5432/eneo_knowledge_test
+      TEST_REDIS_URL: redis://localhost:6379/1
       # Dev-only secrets for CI — generated per-run, never deployed.
       APP_ENCRYPTION_KEY: ${{ secrets.CI_APP_ENCRYPTION_KEY || 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=' }}
       ADMIN_SECRET: ci-admin-secret-not-real-and-not-short-enough

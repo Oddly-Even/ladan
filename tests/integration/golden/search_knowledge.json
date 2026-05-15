@@ -18,7 +18,9 @@
         "maximum": 25
       }
     },
-    "required": ["query"],
+    "required": [
+      "query"
+    ],
     "$schema": "http://json-schema.org/draft-07/schema#"
   },
   "execution": {
