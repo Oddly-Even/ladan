@@ -56,7 +56,6 @@ export const SearchKnowledgeInputSchema = z.object({
     .describe("Number of results to return (1-25, default 5)"),
 });
 
-
 export type BuildSearchKnowledgeArgs = {
   toolName: string;
   config: SearchKnowledgeConfig;
@@ -95,11 +94,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
  */
 export function formatSearchKnowledgeResponse(hits: SearchHit[]): string {
   const results = hits.map(formatHit);
-  return capJson(
-    JSON.stringify({ results }),
-    SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
-    results,
-  );
+  return capJson(JSON.stringify({ results }), SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES, results);
 }
 
 type FormattedHit = {

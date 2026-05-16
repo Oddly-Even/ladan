@@ -61,7 +61,7 @@ export function SearchHitList({
             than the dialog. The `whitespace-pre-wrap` still preserves
             newlines and runs of spaces in the chunk text.
           */}
-          <p className="text-foreground/90 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <p className="text-foreground/90 text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
             {hit.text}
           </p>
           <a

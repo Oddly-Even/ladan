@@ -29,7 +29,10 @@ import {
   createMcpServer,
   createMcpServerFromTemplate,
 } from "@/lib/mcp/mcp-servers";
-import { SEARCH_KNOWLEDGE_KIND, SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES } from "@/lib/mcp/tools/search-knowledge";
+import {
+  SEARCH_KNOWLEDGE_KIND,
+  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+} from "@/lib/mcp/tools/search-knowledge";
 import { runToolOnServer } from "@/lib/mcp/tools/run-tool-on-server";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the `knowledge` template.
@@ -102,9 +105,7 @@ async function setupCollection(
   return { id: c.id, slug: c.slug, sourceDomain: new URL(fixtureServer.url).host };
 }
 
-async function setupEmptyCollection(
-  slug: string,
-): Promise<{ id: string; slug: string }> {
+async function setupEmptyCollection(slug: string): Promise<{ id: string; slug: string }> {
   const cred = await createProviderCredential({
     kind: "openai",
     label: `${slug}-cred`,

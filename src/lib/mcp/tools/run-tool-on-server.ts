@@ -32,9 +32,7 @@ export async function runToolOnServer(
     });
     const match = tools.find((t) => t.name === toolName);
     if (!match) {
-      throw new Error(
-        `tool "${toolName}" not found on template-backed server "${serverSlug}"`,
-      );
+      throw new Error(`tool "${toolName}" not found on template-backed server "${serverSlug}"`);
     }
     return runTool({ kind: match.kind, config: match.config, params }, searchDeps);
   }
