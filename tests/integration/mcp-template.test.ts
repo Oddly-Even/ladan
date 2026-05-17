@@ -95,6 +95,11 @@ async function setupCollection(slug: string, bodyHtml: string) {
 async function connectedClient(mcpServerId: string) {
   const server = await createMcpServerInstance({
     mcpServerId,
+    ctx: {
+      mcpServerId,
+      mcpServerSlug: "test",
+      publicBaseUrl: "http://localhost:3001",
+    },
     searchDeps: {
       embedQuery: async (_collectionId: string, q: string) => {
         const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });

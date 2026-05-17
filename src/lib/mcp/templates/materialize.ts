@@ -25,11 +25,35 @@ import {
   buildSearchKnowledgeTool,
   type SearchKnowledgeConfig,
 } from "@/lib/mcp/tools/search-knowledge";
-import type { SearchDeps } from "@/lib/mcp/search-service";
+import {
+  FILE_WORKBENCH_INGEST_URL_KIND,
+  buildFileWorkbenchIngestUrlTool,
+} from "@/lib/mcp/tools/file-workbench/ingest-url";
+import {
+  FILE_WORKBENCH_QA_KIND,
+  QaConfigSchema,
+  buildFileWorkbenchQaTool,
+  type QaConfig,
+} from "@/lib/mcp/tools/file-workbench/qa";
+import {
+  FILE_WORKBENCH_SUMMARIZE_KIND,
+  SummarizeConfigSchema,
+  buildFileWorkbenchSummarizeTool,
+  type SummarizeConfig,
+} from "@/lib/mcp/tools/file-workbench/summarize";
+import {
+  FILE_WORKBENCH_LIST_FILES_KIND,
+  buildFileWorkbenchListFilesTool,
+} from "@/lib/mcp/tools/file-workbench/list-files";
+import {
+  FILE_WORKBENCH_DELETE_FILE_KIND,
+  buildFileWorkbenchDeleteFileTool,
+} from "@/lib/mcp/tools/file-workbench/delete-file";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import type { ToolDeps } from "@/lib/mcp/server";
 import { getMcpTemplate } from "./registry";
 import { buildParameterSchema } from "./schema";
-import type { McpTemplate, TemplateToolDef } from "./types";
+import type { McpTemplate, TemplateToolDef, ToolContext } from "./types";
 
 type ResolvedParams = Record<string, unknown>;
 
@@ -106,12 +130,40 @@ async function resolveParameters(
  * playground action to dispatch a manual invocation through `runTool`
  * without spinning up the MCP transport. New kinds extend this union.
  */
-export type MaterializedToolConfig = {
-  kind: typeof SEARCH_KNOWLEDGE_KIND;
-  name: string;
-  config: SearchKnowledgeConfig;
-  description: string | undefined;
-};
+export type MaterializedToolConfig =
+  | {
+      kind: typeof SEARCH_KNOWLEDGE_KIND;
+      name: string;
+      config: SearchKnowledgeConfig;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof FILE_WORKBENCH_INGEST_URL_KIND;
+      name: string;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof FILE_WORKBENCH_QA_KIND;
+      name: string;
+      config: QaConfig;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof FILE_WORKBENCH_SUMMARIZE_KIND;
+      name: string;
+      config: SummarizeConfig;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof FILE_WORKBENCH_LIST_FILES_KIND;
+      name: string;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof FILE_WORKBENCH_DELETE_FILE_KIND;
+      name: string;
+      description: string | undefined;
+    };
 
 /**
  * Single source of truth for translating a `TemplateToolDef` into its
@@ -129,6 +181,49 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         description: toolDef.description,
       };
     }
+    case "file_workbench_ingest_url": {
+      return {
+        kind: FILE_WORKBENCH_INGEST_URL_KIND,
+        name: toolDef.name ?? "ingest_url",
+        description: toolDef.description,
+      };
+    }
+    case "file_workbench_qa": {
+      return {
+        kind: FILE_WORKBENCH_QA_KIND,
+        name: toolDef.name ?? "qa",
+        config: QaConfigSchema.parse({
+          pinnedCollectionIds: toolDef.pinnedCollectionIds,
+          embeddingModelId: toolDef.embeddingModelId,
+          completionModelId: toolDef.completionModelId,
+        }),
+        description: toolDef.description,
+      };
+    }
+    case "file_workbench_summarize": {
+      return {
+        kind: FILE_WORKBENCH_SUMMARIZE_KIND,
+        name: toolDef.name ?? "summarize",
+        config: SummarizeConfigSchema.parse({
+          completionModelId: toolDef.completionModelId,
+        }),
+        description: toolDef.description,
+      };
+    }
+    case "file_workbench_list_files": {
+      return {
+        kind: FILE_WORKBENCH_LIST_FILES_KIND,
+        name: toolDef.name ?? "list_files",
+        description: toolDef.description,
+      };
+    }
+    case "file_workbench_delete_file": {
+      return {
+        kind: FILE_WORKBENCH_DELETE_FILE_KIND,
+        name: toolDef.name ?? "delete_file",
+        description: toolDef.description,
+      };
+    }
   }
 }
 
@@ -138,7 +233,8 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
  */
 function toToolDefinition(
   toolDef: TemplateToolDef,
-  searchDeps: SearchDeps | undefined,
+  ctx: ToolContext,
+  toolDeps: ToolDeps,
 ): ToolDefinition {
   const mat = toMaterializedConfig(toolDef);
   switch (mat.kind) {
@@ -147,7 +243,50 @@ function toToolDefinition(
         toolName: mat.name,
         config: mat.config,
         description: mat.description,
-        searchDeps,
+        searchDeps: toolDeps.searchDeps,
+      });
+    case FILE_WORKBENCH_INGEST_URL_KIND:
+      return buildFileWorkbenchIngestUrlTool({
+        toolName: mat.name,
+        description: mat.description,
+        ctx,
+      });
+    case FILE_WORKBENCH_QA_KIND: {
+      // Merge the per-kind injected qaGraphDeps with the searchDeps so a
+      // deterministic embedder flows through to both the embed-query node
+      // and (transitively) searchKnowledge.
+      const mergedGraphDeps = toolDeps.qaGraphDeps ?? {};
+      const graphDeps =
+        toolDeps.searchDeps && !mergedGraphDeps.searchDeps
+          ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
+          : mergedGraphDeps;
+      return buildFileWorkbenchQaTool({
+        toolName: mat.name,
+        config: mat.config,
+        description: mat.description,
+        ctx,
+        graphDeps,
+      });
+    }
+    case FILE_WORKBENCH_SUMMARIZE_KIND:
+      return buildFileWorkbenchSummarizeTool({
+        toolName: mat.name,
+        config: mat.config,
+        description: mat.description,
+        ctx,
+        graphDeps: toolDeps.summarizeGraphDeps,
+      });
+    case FILE_WORKBENCH_LIST_FILES_KIND:
+      return buildFileWorkbenchListFilesTool({
+        toolName: mat.name,
+        description: mat.description,
+        ctx,
+      });
+    case FILE_WORKBENCH_DELETE_FILE_KIND:
+      return buildFileWorkbenchDeleteFileTool({
+        toolName: mat.name,
+        description: mat.description,
+        ctx,
       });
   }
 }
@@ -167,7 +306,8 @@ export type TemplateBackedServerRow = {
  */
 export async function materializeServerTools(
   server: TemplateBackedServerRow,
-  searchDeps?: SearchDeps,
+  ctx: ToolContext,
+  toolDeps: ToolDeps = {},
 ): Promise<ToolDefinition[]> {
   const template = getMcpTemplate(server.templateId);
   if (!template) {
@@ -180,7 +320,7 @@ export async function materializeServerTools(
 
   const resolved = await resolveParameters(server.id, template, server.parameterValues ?? {});
   const toolDefs = template.materialize(resolved);
-  return toolDefs.map((td) => toToolDefinition(td, searchDeps));
+  return toolDefs.map((td) => toToolDefinition(td, ctx, toolDeps));
 }
 
 /**

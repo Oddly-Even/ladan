@@ -13,19 +13,36 @@
  */
 import { Worker } from "bullmq";
 import { redisConnection } from "@/lib/queue/connection";
-import { FILE_INGEST_QUEUE, type FileIngestJobData } from "@/lib/queue/file-ingest-queue";
+import {
+  FILE_INGEST_QUEUE,
+  FILE_INGEST_JOB,
+  MCP_CLEANUP_JOB,
+  scheduleMcpCleanup,
+  type FileIngestJobData,
+} from "@/lib/queue/file-ingest-queue";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
+import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
 import { logger } from "@/lib/logger";
 
 const worker = new Worker<FileIngestJobData>(
   FILE_INGEST_QUEUE,
   async (job) => {
     const log = logger.child({ jobId: job.id, jobName: job.name });
-    if (!job.data.uploadedFileId) {
-      throw new Error("file-ingest job missing uploadedFileId");
+    if (job.name === MCP_CLEANUP_JOB) {
+      log.info("running mcp cleanup pass");
+      const r = await cleanupExpiredMcpFiles();
+      log.info(r, "mcp cleanup done");
+      return;
     }
-    log.info({ uploadedFileId: job.data.uploadedFileId }, "processing file");
-    await processFileIngest(job.data.uploadedFileId);
+    if (job.name === FILE_INGEST_JOB || job.name === "ingest") {
+      if (!job.data.uploadedFileId) {
+        throw new Error("file-ingest job missing uploadedFileId");
+      }
+      log.info({ uploadedFileId: job.data.uploadedFileId }, "processing file");
+      await processFileIngest(job.data.uploadedFileId);
+      return;
+    }
+    log.warn({ jobName: job.name }, "unknown job kind; skipping");
   },
   {
     connection: redisConnection(),
@@ -33,7 +50,18 @@ const worker = new Worker<FileIngestJobData>(
   },
 );
 
-worker.on("ready", () => logger.info({ worker: "file-ingest" }, "ready"));
+worker.on("ready", async () => {
+  logger.info({ worker: "file-ingest" }, "ready");
+  try {
+    await scheduleMcpCleanup();
+    logger.info("mcp cleanup scheduler registered");
+  } catch (err) {
+    logger.error(
+      { err: err instanceof Error ? err.message : err },
+      "failed to register mcp cleanup scheduler",
+    );
+  }
+});
 worker.on("failed", (job, err) => {
   const cause = (err as Error & { cause?: unknown }).cause;
   logger.error(

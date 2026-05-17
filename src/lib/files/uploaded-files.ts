@@ -4,7 +4,7 @@
  * the REST route; ingestion (extract + chunk + embed + persist) lives in
  * the worker.
  */
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, uploadedFile } from "@/lib/db/schema";
 import { s3Storage } from "./storage";
@@ -59,6 +59,50 @@ export async function createUploadedFile(input: CreateUploadedFileInput): Promis
   return row;
 }
 
+export type CreateMcpUploadedFileInput = {
+  /** Pre-minted so the S3 storage key + DB row stay aligned. */
+  id?: string;
+  mcpServerId: string;
+  mcpSessionId: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  embeddingModelId: string;
+  storageKey: string;
+  contentHash: Buffer;
+  expiresAt: Date;
+};
+
+/**
+ * MCP-owned, session-scoped, ephemeral upload. Sibling of `createUploadedFile`
+ * — kept separate so the Collection-mode and MCP-mode invariants stay obvious
+ * at call sites (no awkward branching on a single discriminated input).
+ * The CHECK constraint on `uploaded_file` enforces the XOR at the DB level
+ * as defense in depth.
+ */
+export async function createMcpUploadedFile(
+  input: CreateMcpUploadedFileInput,
+): Promise<UploadedFileRow> {
+  const [row] = await db
+    .insert(uploadedFile)
+    .values({
+      ...(input.id ? { id: input.id } : {}),
+      mcpServerId: input.mcpServerId,
+      mcpSessionId: input.mcpSessionId,
+      name: input.name,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      status: "queued",
+      embeddingModelId: input.embeddingModelId,
+      storageKey: input.storageKey,
+      contentHash: input.contentHash,
+      expiresAt: input.expiresAt,
+    })
+    .returning();
+  if (!row) throw new Error("insert returned no row");
+  return row;
+}
+
 export async function loadUploadedFile(id: string): Promise<UploadedFileRow | null> {
   const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, id)).limit(1);
   return row ?? null;
@@ -80,6 +124,9 @@ export async function listUploadedFilesForCollection(
     .select({
       id: uploadedFile.id,
       collectionId: uploadedFile.collectionId,
+      mcpServerId: uploadedFile.mcpServerId,
+      mcpSessionId: uploadedFile.mcpSessionId,
+      expiresAt: uploadedFile.expiresAt,
       name: uploadedFile.name,
       mimeType: uploadedFile.mimeType,
       sizeBytes: uploadedFile.sizeBytes,
@@ -119,6 +166,9 @@ export async function loadUploadedFilePreview(
     .select({
       id: uploadedFile.id,
       collectionId: uploadedFile.collectionId,
+      mcpServerId: uploadedFile.mcpServerId,
+      mcpSessionId: uploadedFile.mcpSessionId,
+      expiresAt: uploadedFile.expiresAt,
       name: uploadedFile.name,
       mimeType: uploadedFile.mimeType,
       sizeBytes: uploadedFile.sizeBytes,
@@ -187,6 +237,93 @@ export async function updateFileStatus(id: string, input: UpdateStatusInput): Pr
     patch.processedAt = new Date();
   }
   await db.update(uploadedFile).set(patch).where(eq(uploadedFile.id, id));
+}
+
+// ---------------------------------------------------------------------------
+// MCP-owned file helpers (file-workbench template)
+// ---------------------------------------------------------------------------
+
+export type McpFilePublic = {
+  file_id: string;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+  status: UploadedFileStatus;
+  expires_at: Date;
+  created_at: Date;
+};
+
+/**
+ * List MCP-owned files for a (server, session) pair. Filters out expired
+ * rows defensively in addition to the cleanup job — a query landing during
+ * the cleanup interval still doesn't surface stale files.
+ */
+export async function listMcpFilesForSession(
+  mcpServerId: string,
+  mcpSessionId: string,
+): Promise<McpFilePublic[]> {
+  const rows = await db
+    .select({
+      id: uploadedFile.id,
+      name: uploadedFile.name,
+      mimeType: uploadedFile.mimeType,
+      sizeBytes: uploadedFile.sizeBytes,
+      status: uploadedFile.status,
+      expiresAt: uploadedFile.expiresAt,
+      createdAt: uploadedFile.createdAt,
+    })
+    .from(uploadedFile)
+    .where(
+      and(
+        eq(uploadedFile.mcpServerId, mcpServerId),
+        eq(uploadedFile.mcpSessionId, mcpSessionId),
+        gt(uploadedFile.expiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(uploadedFile.createdAt));
+  return rows.map((r) => ({
+    file_id: r.id,
+    name: r.name,
+    mime_type: r.mimeType,
+    size_bytes: r.sizeBytes,
+    status: r.status,
+    expires_at: r.expiresAt!, // non-null per the CHECK constraint
+    created_at: r.createdAt,
+  }));
+}
+
+/**
+ * Delete an MCP-owned file iff it belongs to the (server, session) pair.
+ * Returns `false` when the file doesn't exist OR belongs to a different
+ * session — same surface for both so we don't leak "this id exists" probes.
+ */
+export async function deleteMcpFileScopedToSession(
+  fileId: string,
+  mcpServerId: string,
+  mcpSessionId: string,
+): Promise<{ deleted: boolean }> {
+  const [row] = await db
+    .delete(uploadedFile)
+    .where(
+      and(
+        eq(uploadedFile.id, fileId),
+        eq(uploadedFile.mcpServerId, mcpServerId),
+        eq(uploadedFile.mcpSessionId, mcpSessionId),
+      ),
+    )
+    .returning({ storageKey: uploadedFile.storageKey });
+  if (!row) return { deleted: false };
+  try {
+    await s3Storage().delete(row.storageKey);
+  } catch (err) {
+    // Same rationale as `deleteUploadedFile`: orphan S3 object is bounded
+    // and recoverable; lost DB row isn't.
+    console.warn("s3 delete failed; orphan mcp object left behind", {
+      storageKey: row.storageKey,
+      err: err instanceof Error ? err.message : String(err),
+    });
+  }
+  return { deleted: true };
 }
 
 /**

@@ -10,6 +10,11 @@ import { ToolPlaygroundDialog } from "./tool-playground-dialog";
  * locally so the parent server component (template-path tools, legacy
  * tools panel) just renders the trigger and passes the tool identity.
  *
+ * The dialog now dispatches via the in-memory MCP transport and renders
+ * per-kind input forms — so every registered tool kind is testable from
+ * the same affordance. Sessions for file-workbench tools are synthesized
+ * (and operator-overridable) inside the dialog.
+ *
  * Renders as a small icon-led button by default; pass `variant`/`size` to
  * adapt to the surrounding affordances.
  */

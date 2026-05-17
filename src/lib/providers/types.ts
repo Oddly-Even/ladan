@@ -5,6 +5,7 @@
 import type { InferSelectModel } from "drizzle-orm";
 import {
   collection,
+  completionModel,
   crawlRun,
   crawlSource,
   embeddingModel,
@@ -14,6 +15,7 @@ import {
 
 export type ProviderCredentialRow = InferSelectModel<typeof providerCredential>;
 export type EmbeddingModelRow = InferSelectModel<typeof embeddingModel>;
+export type CompletionModelRow = InferSelectModel<typeof completionModel>;
 export type CollectionRow = InferSelectModel<typeof collection>;
 export type CrawlSourceRow = InferSelectModel<typeof crawlSource>;
 export type CrawlRunRow = InferSelectModel<typeof crawlRun>;

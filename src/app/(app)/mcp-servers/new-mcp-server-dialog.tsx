@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { TemplatePickerDialog, type CollectionOption } from "./_components/template-picker-dialog";
+import {
+  TemplatePickerDialog,
+  type CollectionOption,
+  type CompletionModelOption,
+  type EmbeddingModelOption,
+} from "./_components/template-picker-dialog";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 
 /**
@@ -14,9 +19,13 @@ import type { TemplateForUi } from "@/app/actions/mcp-templates";
 export function NewMcpServerDialog({
   templates,
   collections,
+  completionModels,
+  embeddingModels,
 }: {
   templates: TemplateForUi[];
   collections: CollectionOption[];
+  completionModels: CompletionModelOption[];
+  embeddingModels: EmbeddingModelOption[];
 }) {
   const [open, setOpen] = useState(false);
 
@@ -30,6 +39,8 @@ export function NewMcpServerDialog({
         onOpenChange={setOpen}
         templates={templates}
         collections={collections}
+        completionModels={completionModels}
+        embeddingModels={embeddingModels}
       />
     </>
   );

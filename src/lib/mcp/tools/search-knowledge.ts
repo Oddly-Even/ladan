@@ -73,9 +73,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
     register(server: McpServer) {
       server.registerTool(args.toolName, { description, inputSchema }, async ({ query, top_k }) => {
         const hits = await searchKnowledge(
-          args.config.collectionIds,
-          query,
-          top_k,
+          { collectionIds: args.config.collectionIds, query, topK: top_k },
           args.searchDeps,
         );
         const text = formatSearchKnowledgeResponse(hits);

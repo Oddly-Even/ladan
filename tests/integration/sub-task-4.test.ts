@@ -122,6 +122,11 @@ async function makeMcpServerForCollection(
 async function connectedClient(mcpServerId: string) {
   const server = await createMcpServerInstance({
     mcpServerId,
+    ctx: {
+      mcpServerId,
+      mcpServerSlug: "test",
+      publicBaseUrl: "http://localhost:3001",
+    },
     searchDeps: {
       // Same deterministic embedder ⇒ query vector == ingest vector for identical text.
       embedQuery: async (_collectionId: string, q: string) => {

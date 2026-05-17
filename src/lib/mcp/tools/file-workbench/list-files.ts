@@ -1,0 +1,59 @@
+/**
+ * `file_workbench_list_files` tool. Returns the calling session's
+ * (mcpServerId, mcpSessionId) files. Sessionless calls error out — without
+ * scoping, a list call would leak across all chat sessions sharing a bearer.
+ */
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolDefinition } from "@/lib/mcp/types";
+import type { ToolContext } from "@/lib/mcp/templates/types";
+import { listMcpFilesForSession } from "@/lib/files/uploaded-files";
+import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
+
+export const FILE_WORKBENCH_LIST_FILES_KIND = "file_workbench_list_files" as const;
+
+const DEFAULT_DESCRIPTION =
+  "List files uploaded in the current chat session. Returns each file_id with its name, MIME type, size, status, and expiry.";
+
+// No input args.
+const InputSchema = z.object({});
+
+export type BuildFileWorkbenchListFilesArgs = {
+  toolName: string;
+  description?: string;
+  ctx: ToolContext;
+};
+
+export function buildFileWorkbenchListFilesTool(
+  args: BuildFileWorkbenchListFilesArgs,
+): ToolDefinition {
+  const description = args.description ?? DEFAULT_DESCRIPTION;
+  return {
+    name: args.toolName,
+    description,
+    inputSchema: InputSchema.shape,
+    register(server: McpServer) {
+      server.registerTool(
+        args.toolName,
+        { description, inputSchema: InputSchema.shape },
+        async (_input, extra) => {
+          try {
+            const sessionId = assertSessionId(extra?.sessionId);
+            const files = await listMcpFilesForSession(args.ctx.mcpServerId, sessionId);
+            return {
+              content: [{ type: "text", text: JSON.stringify({ files }) }],
+            };
+          } catch (err) {
+            if (err instanceof FileWorkbenchAuthError) {
+              return {
+                content: [{ type: "text", text: err.message }],
+                isError: true,
+              };
+            }
+            throw err;
+          }
+        },
+      );
+    },
+  };
+}

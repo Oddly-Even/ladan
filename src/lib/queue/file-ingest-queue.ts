@@ -10,8 +10,17 @@ import { redisConnection } from "./connection";
 
 export const FILE_INGEST_QUEUE = "file-ingest";
 
+/**
+ * Job names dispatched on the file-ingest queue. Both share the worker
+ * process for ops simplicity; the worker dispatches on `job.name` to the
+ * right handler.
+ */
+export const FILE_INGEST_JOB = "ingest" as const;
+export const MCP_CLEANUP_JOB = "cleanup-mcp-expired" as const;
+
 export type FileIngestJobData = {
-  uploadedFileId: string;
+  /** Present for `ingest` jobs; absent for cleanup. */
+  uploadedFileId?: string;
 };
 
 let cachedQueue: Queue<FileIngestJobData> | null = null;
@@ -32,9 +41,25 @@ export function fileIngestQueue(): Queue<FileIngestJobData> {
 
 export async function enqueueFileIngest(uploadedFileId: string): Promise<void> {
   await fileIngestQueue().add(
-    "ingest",
+    FILE_INGEST_JOB,
     { uploadedFileId },
     { jobId: `file-${uploadedFileId}` }, // idempotent across retries
+  );
+}
+
+/**
+ * Register the recurring MCP-cleanup job scheduler. Idempotent — calling on
+ * every worker boot is safe; BullMQ keeps the latest cadence.
+ */
+export async function scheduleMcpCleanup(everyMs: number = 15 * 60_000): Promise<void> {
+  await fileIngestQueue().upsertJobScheduler(
+    "mcp-cleanup",
+    { every: everyMs },
+    {
+      name: MCP_CLEANUP_JOB,
+      data: {},
+      opts: { attempts: 1, removeOnComplete: true, removeOnFail: { count: 100 } },
+    },
   );
 }
 

@@ -8,6 +8,10 @@ import {
   EmbeddingModelUpdateSchema,
 } from "@/lib/schemas/embedding-model";
 import {
+  CompletionModelCreateSchema,
+  CompletionModelUpdateSchema,
+} from "@/lib/schemas/completion-model";
+import {
   createProviderCredential,
   deleteProviderCredential,
   listProviderCredentials,
@@ -17,6 +21,12 @@ import {
   listEmbeddingModels,
   updateEmbeddingModel,
 } from "@/lib/providers/embedding-models";
+import {
+  createCompletionModel,
+  deleteCompletionModel,
+  listCompletionModels,
+  updateCompletionModel,
+} from "@/lib/providers/completion-models";
 
 export async function listProviderCredentialsAction() {
   await requireSession();
@@ -60,4 +70,36 @@ export async function updateEmbeddingModelAction(id: string, input: unknown) {
   revalidatePath("/providers");
   revalidatePath("/");
   return updated;
+}
+
+export async function listCompletionModelsAction() {
+  await requireSession();
+  return listCompletionModels();
+}
+
+export async function createCompletionModelAction(input: unknown) {
+  await requireSession();
+  const parsed = CompletionModelCreateSchema.parse(input);
+  const row = await createCompletionModel(parsed);
+  revalidatePath("/providers");
+  revalidatePath("/mcp-servers");
+  return row;
+}
+
+export async function updateCompletionModelAction(id: string, input: unknown) {
+  await requireSession();
+  const parsed = CompletionModelUpdateSchema.parse(input);
+  const updated = await updateCompletionModel(id, parsed);
+  if (!updated) throw new Error(`completion_model ${id} not found`);
+  revalidatePath("/providers");
+  revalidatePath("/mcp-servers");
+  return updated;
+}
+
+export async function deleteCompletionModelAction(id: string) {
+  await requireSession();
+  const result = await deleteCompletionModel(id);
+  revalidatePath("/providers");
+  revalidatePath("/mcp-servers");
+  return result;
 }

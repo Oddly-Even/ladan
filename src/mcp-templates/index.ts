@@ -9,5 +9,7 @@
  */
 import { registerMcpTemplate } from "@/lib/mcp/templates";
 import knowledge from "./knowledge";
+import fileWorkbench from "./file-workbench";
 
 registerMcpTemplate(knowledge);
+registerMcpTemplate(fileWorkbench);

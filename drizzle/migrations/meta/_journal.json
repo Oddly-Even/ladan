@@ -71,6 +71,20 @@
       "when": 1779000003000,
       "tag": "0009_marvelous_shotgun",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1779000004000,
+      "tag": "0010_flawless_impossible_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1779000005000,
+      "tag": "0011_neat_bloodscream",
+      "breakpoints": true
     }
   ]
 }

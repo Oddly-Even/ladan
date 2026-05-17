@@ -42,53 +42,138 @@ export type SearchDeps = {
   embedQuery?: (collectionId: string, query: string) => Promise<number[]>;
 };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type SearchKnowledgeOptions = {
+  /**
+   * Collections to search over. May be empty when `uploadedFileIds` is set —
+   * file-workbench QA searches uploaded files directly (no pinned Collections).
+   */
+  collectionIds: string[];
+  /**
+   * Direct file references (file-workbench QA). When set, these files are
+   * searched IN ADDITION to anything in `collectionIds`. Files passed by id
+   * bypass the Collection-scope check (the file row's own
+   * `mcp_server_id`/`mcp_session_id` scoping is enforced upstream by
+   * `assertSessionOwnsFiles`).
+   */
+  uploadedFileIds?: string[];
+  query: string;
+  topK: number;
+  /**
+   * Required when `collectionIds` is empty. When `collectionIds` is set the
+   * embedding model is derived from those rows and this field, if supplied,
+   * must match — caught as defense in depth.
+   */
+  embeddingModelId?: string;
+};
+
 export async function searchKnowledge(
-  collectionIds: string[],
-  query: string,
-  topK: number,
+  options: SearchKnowledgeOptions,
   deps: SearchDeps = {},
 ): Promise<SearchHit[]> {
-  if (collectionIds.length === 0) {
-    throw new Error("searchKnowledge requires at least one collectionId");
+  const { collectionIds, uploadedFileIds = [], query, topK } = options;
+  if (collectionIds.length === 0 && uploadedFileIds.length === 0) {
+    throw new Error("searchKnowledge requires at least one collectionId or uploadedFileId");
   }
 
-  // Resolve each Collection's embedding model and assert they all share
-  // one. We deliberately don't try to merge across models — see invariant
-  // (3) at the top of the file.
-  const rows = await db
-    .select({
-      collectionId: collection.id,
-      embeddingModelId: collection.embeddingModelId,
-      modelName: embeddingModel.modelName,
-      providerCredentialId: embeddingModel.providerCredentialId,
-      dim: embeddingModel.dim,
-      queryPrefix: embeddingModel.queryPrefix,
-    })
-    .from(collection)
-    .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
-    .where(inArray(collection.id, collectionIds));
-
-  if (rows.length !== collectionIds.length) {
-    const found = new Set(rows.map((r) => r.collectionId));
-    const missing = collectionIds.filter((id) => !found.has(id));
-    throw new Error(`collection(s) not found: ${missing.join(", ")}`);
-  }
-
-  const firstRow = rows[0]!;
-  const meta = {
-    embeddingModelId: firstRow.embeddingModelId,
-    modelName: firstRow.modelName,
-    providerCredentialId: firstRow.providerCredentialId,
-    dim: firstRow.dim,
-    queryPrefix: firstRow.queryPrefix,
+  // Resolve the embedding model. Two ways in:
+  //   - via `collectionIds` (existing behavior — each collection pins a
+  //     model, all must agree).
+  //   - via `uploadedFileIds` only (file-workbench QA — each file pins a
+  //     model directly, all must agree; the explicit `embeddingModelId`
+  //     option still has to match).
+  let meta: {
+    embeddingModelId: string;
+    modelName: string;
+    providerCredentialId: string;
+    dim: number;
+    queryPrefix: string | null;
   };
-  for (const r of rows) {
-    if (r.embeddingModelId !== meta.embeddingModelId) {
+  let probeCollectionId: string | null = null;
+
+  if (collectionIds.length > 0) {
+    const rows = await db
+      .select({
+        collectionId: collection.id,
+        embeddingModelId: collection.embeddingModelId,
+        modelName: embeddingModel.modelName,
+        providerCredentialId: embeddingModel.providerCredentialId,
+        dim: embeddingModel.dim,
+        queryPrefix: embeddingModel.queryPrefix,
+      })
+      .from(collection)
+      .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
+      .where(inArray(collection.id, collectionIds));
+
+    if (rows.length !== collectionIds.length) {
+      const found = new Set(rows.map((r) => r.collectionId));
+      const missing = collectionIds.filter((id) => !found.has(id));
+      throw new Error(`collection(s) not found: ${missing.join(", ")}`);
+    }
+
+    const firstRow = rows[0]!;
+    meta = {
+      embeddingModelId: firstRow.embeddingModelId,
+      modelName: firstRow.modelName,
+      providerCredentialId: firstRow.providerCredentialId,
+      dim: firstRow.dim,
+      queryPrefix: firstRow.queryPrefix,
+    };
+    probeCollectionId = firstRow.collectionId;
+
+    for (const r of rows) {
+      if (r.embeddingModelId !== meta.embeddingModelId) {
+        throw new Error(
+          `multi-collection search_knowledge requires all collections to share the same embedding_model_id; ` +
+            `mismatch on collection ${r.collectionId}`,
+        );
+      }
+    }
+  } else {
+    // Files-only path. Derive the model from the file rows themselves.
+    if (!options.embeddingModelId) {
       throw new Error(
-        `multi-collection search_knowledge requires all collections to share the same embedding_model_id; ` +
-          `mismatch on collection ${r.collectionId}`,
+        "searchKnowledge with only uploadedFileIds requires an explicit embeddingModelId",
       );
     }
+    const fileRows = await db
+      .select({
+        embeddingModelId: sql<string>`uploaded_file.embedding_model_id`,
+        modelName: embeddingModel.modelName,
+        providerCredentialId: embeddingModel.providerCredentialId,
+        dim: embeddingModel.dim,
+        queryPrefix: embeddingModel.queryPrefix,
+      })
+      .from(sql`uploaded_file`)
+      .innerJoin(embeddingModel, sql`uploaded_file.embedding_model_id = ${embeddingModel.id}`)
+      .where(sql`uploaded_file.id = ANY(${sql.raw(idArrayLiteralFor(uploadedFileIds))})`);
+    if (fileRows.length === 0) {
+      throw new Error(`uploaded_file(s) not found: ${uploadedFileIds.join(", ")}`);
+    }
+    const firstFile = fileRows[0]!;
+    meta = {
+      embeddingModelId: firstFile.embeddingModelId,
+      modelName: firstFile.modelName,
+      providerCredentialId: firstFile.providerCredentialId,
+      dim: firstFile.dim,
+      queryPrefix: firstFile.queryPrefix,
+    };
+    for (const r of fileRows) {
+      if (r.embeddingModelId !== meta.embeddingModelId) {
+        throw new Error(
+          `all uploadedFileIds must share the same embedding_model_id; mismatch detected`,
+        );
+      }
+    }
+  }
+
+  // If collectionIds and an explicit embeddingModelId are both provided,
+  // assert they agree — protects against an upstream params bug.
+  if (options.embeddingModelId && options.embeddingModelId !== meta.embeddingModelId) {
+    throw new Error(
+      `embeddingModelId ${options.embeddingModelId} does not match the derived embedding model ${meta.embeddingModelId}`,
+    );
   }
 
   // Apply the model's query prefix (e5/nomic/Arctic etc. need this — see
@@ -97,38 +182,36 @@ export async function searchKnowledge(
   // — fine because their deterministic embedder doesn't care about prefixes.
   const prefixedQuery = meta.queryPrefix ? `${meta.queryPrefix}${query}` : query;
   const queryVec = deps.embedQuery
-    ? await deps.embedQuery(firstRow.collectionId, prefixedQuery)
+    ? await deps.embedQuery(probeCollectionId ?? "(files-only)", prefixedQuery)
     : await defaultEmbedQuery(meta.providerCredentialId, meta.modelName, prefixedQuery);
 
   if (queryVec.length !== meta.dim) {
-    throw new Error(
-      `query vector dim ${queryVec.length} != collections' embedding model dim ${meta.dim}`,
-    );
+    throw new Error(`query vector dim ${queryVec.length} != embedding model dim ${meta.dim}`);
   }
 
   const tableName = tableNameForDim(meta.dim);
   const literal = "[" + queryVec.join(",") + "]";
 
-  // Build an ARRAY[...]::uuid[] literal from validated UUIDs (each value
-  // was already checked by `SearchKnowledgeConfigSchema.uuid()` at write
-  // time, plus the DB column is uuid, but we re-assert the regex here
-  // before string interpolation as defense in depth).
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  // Validate UUID inputs before string interpolation (defense in depth — the
+  // upstream Zod schemas already check uuid()).
   for (const id of collectionIds) {
     if (!UUID_RE.test(id)) throw new Error(`malformed collectionId: ${id}`);
   }
-  const idArrayLiteral = "ARRAY[" + collectionIds.map((id) => `'${id}'`).join(",") + "]::uuid[]";
+  for (const id of uploadedFileIds) {
+    if (!UUID_RE.test(id)) throw new Error(`malformed uploadedFileId: ${id}`);
+  }
+  const collectionIdArrayLiteral = idArrayLiteralFor(collectionIds);
+  const fileIdArrayLiteral = idArrayLiteralFor(uploadedFileIds);
 
-  // kNN over the union of the requested collections, federated across two
-  // content sources: crawled pages AND operator-uploaded files. The two
-  // branches are UNIONed before the final ORDER+LIMIT. Each branch uses its
-  // own kNN-friendly index walk (`embedding <=> :vec` is pgvector's cosine
-  // distance — lower = closer). Score is `1 - distance` so larger = more
-  // relevant; the outer sort orders by score DESC.
-  //
-  // Per-branch LIMIT of `topK * 2` lets each source contribute generously
-  // without scanning the full table — the outer LIMIT trims the merged set.
+  // kNN over the union of the requested collections AND uploaded files.
+  // Branches are UNIONed before the final ORDER+LIMIT. Per-branch LIMIT
+  // of `topK * 2` lets each source contribute generously without scanning
+  // the full table; the outer LIMIT trims the merged set.
   const innerLimit = topK * 2;
+
+  // Empty-set short-circuits: when a branch's id array is empty,
+  // `WHERE ... = ANY(ARRAY[]::uuid[])` is always false, so the branch
+  // contributes zero rows. No special-casing needed.
   const hits = await db.execute(sql`
     SELECT * FROM (
       -- Page-bound chunks (crawled web content)
@@ -144,17 +227,21 @@ export async function searchKnowledge(
       INNER JOIN page p              ON p.id = c.page_id
       INNER JOIN crawl_source cs     ON cs.id = p.source_crawl_source_id
       INNER JOIN collection_source x ON x.crawl_source_id = cs.id
-      WHERE x.collection_id        = ANY(${sql.raw(idArrayLiteral)})
+      WHERE x.collection_id        = ANY(${sql.raw(collectionIdArrayLiteral)})
         AND e.embedding_model_id   = ${meta.embeddingModelId}::uuid
       ORDER BY e.embedding <=> ${literal}::vector ASC
       LIMIT ${innerLimit}
     )
     UNION ALL
     SELECT * FROM (
-      -- File-bound chunks (operator-uploaded files)
+      -- File-bound chunks (uploaded files, scoped to either a Collection or
+      -- explicitly via uploadedFileIds for file-workbench QA).
       SELECT
         c.text                                              AS text,
-        '/api/collections/' || col.slug || '/files/' || uf.id || '/download' AS source_url,
+        CASE
+          WHEN col.slug IS NOT NULL THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
+          ELSE '/api/mcp/' || (SELECT slug FROM mcp_server WHERE id = uf.mcp_server_id) || '/files/' || uf.id
+        END                                                 AS source_url,
         uf.name                                             AS title,
         c.page_range                                        AS page_range,
         c.section                                           AS section,
@@ -162,8 +249,11 @@ export async function searchKnowledge(
       FROM ${sql.raw(`"${tableName}"`)} e
       INNER JOIN chunk c            ON c.id = e.chunk_id AND c.uploaded_file_id IS NOT NULL
       INNER JOIN uploaded_file uf   ON uf.id = c.uploaded_file_id
-      INNER JOIN collection col     ON col.id = uf.collection_id
-      WHERE uf.collection_id       = ANY(${sql.raw(idArrayLiteral)})
+      LEFT  JOIN collection col     ON col.id = uf.collection_id
+      WHERE (
+              uf.collection_id = ANY(${sql.raw(collectionIdArrayLiteral)})
+              OR uf.id          = ANY(${sql.raw(fileIdArrayLiteral)})
+            )
         AND uf.status              = 'ready'
         AND e.embedding_model_id   = ${meta.embeddingModelId}::uuid
       ORDER BY e.embedding <=> ${literal}::vector ASC
@@ -202,4 +292,9 @@ async function defaultEmbedQuery(
   const model: EmbeddingModelV3 = embeddingModelForCredential(cred, modelName);
   const { embedding } = await embed({ model, value: query });
   return embedding;
+}
+
+function idArrayLiteralFor(ids: string[]): string {
+  if (ids.length === 0) return "ARRAY[]::uuid[]";
+  return "ARRAY[" + ids.map((id) => `'${id}'`).join(",") + "]::uuid[]";
 }

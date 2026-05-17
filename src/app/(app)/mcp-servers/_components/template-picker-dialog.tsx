@@ -31,6 +31,21 @@ export type CollectionOption = {
   dim: number;
 };
 
+export type CompletionModelOption = {
+  id: string;
+  name: string;
+  modelName: string;
+  providerCredentialId: string;
+};
+
+export type EmbeddingModelOption = {
+  id: string;
+  name: string;
+  modelName: string;
+  dim: number;
+  providerCredentialId: string;
+};
+
 /**
  * Two-step dialog for instantiating an MCP server from a template.
  *
@@ -50,6 +65,8 @@ export function TemplatePickerDialog({
   onOpenChange,
   templates,
   collections,
+  completionModels = [],
+  embeddingModels = [],
   initialParameterValues,
   templateFilter,
   triggerLabel,
@@ -58,6 +75,8 @@ export function TemplatePickerDialog({
   onOpenChange: (open: boolean) => void;
   templates: TemplateForUi[];
   collections: CollectionOption[];
+  completionModels?: CompletionModelOption[];
+  embeddingModels?: EmbeddingModelOption[];
   initialParameterValues?: Record<string, unknown>;
   templateFilter?: (t: TemplateForUi) => boolean;
   triggerLabel?: string;
@@ -94,9 +113,16 @@ export function TemplatePickerDialog({
 
   const selectedTemplate = eligible.find((t) => t.id === templateId) ?? null;
 
-  function onCollectionsParamChange(paramKey: string, slugs: string[]) {
-    setParamValues((prev) => ({ ...prev, [paramKey]: slugs }));
+  function onParamChange(paramKey: string, value: unknown) {
+    setParamValues((prev) => ({ ...prev, [paramKey]: value }));
   }
+
+  // Defaults aren't backfilled into state — fields show them as placeholders.
+  // Operators who want the default just leave the field empty; the parameter
+  // schema's `.optional()` (when `required: false`) means the server-side
+  // service reads `value ?? defaultValue` at runtime. Keeping defaults out of
+  // state avoids the setState-in-effect anti-pattern and keeps the submitted
+  // payload tight (only the operator's explicit choices land in JSONB).
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -122,7 +148,7 @@ export function TemplatePickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-md">
         {step === 1 ? (
           <>
             <DialogHeader>
@@ -225,43 +251,47 @@ export function TemplatePickerDialog({
                 <span className="ml-2">{selectedTemplate?.description}</span>
               </DialogDescription>
             </DialogHeader>
-            <form onSubmit={onSubmit} className="grid gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="t-slug">Slug</Label>
-                <Input
-                  id="t-slug"
-                  required
-                  pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
-                  placeholder="sundsvall-public"
-                  value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
-                />
-                <p className="text-muted-foreground text-[11px]">
-                  Part of the MCP URL ({`/mcp/{slug}`}); immutable after create.
-                </p>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="t-name">Name</Label>
-                <Input
-                  id="t-name"
-                  required
-                  placeholder="Sundsvall public MCP"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </div>
+            <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+              <div className="-mr-2 grid min-h-0 flex-1 gap-4 overflow-y-auto pr-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="t-slug">Slug</Label>
+                  <Input
+                    id="t-slug"
+                    required
+                    pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+                    placeholder="sundsvall-public"
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value)}
+                  />
+                  <p className="text-muted-foreground text-[11px]">
+                    Part of the MCP URL ({`/mcp/{slug}`}); immutable after create.
+                  </p>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="t-name">Name</Label>
+                  <Input
+                    id="t-name"
+                    required
+                    placeholder="Sundsvall public MCP"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
 
-              {selectedTemplate
-                ? Object.entries(selectedTemplate.parameters).map(([key, decl]) => (
-                    <ParameterField
-                      key={key}
-                      decl={decl}
-                      value={paramValues[key]}
-                      collections={collections}
-                      onCollectionsChange={(slugs) => onCollectionsParamChange(key, slugs)}
-                    />
-                  ))
-                : null}
+                {selectedTemplate
+                  ? Object.entries(selectedTemplate.parameters).map(([key, decl]) => (
+                      <ParameterField
+                        key={key}
+                        decl={decl}
+                        value={paramValues[key]}
+                        collections={collections}
+                        completionModels={completionModels}
+                        embeddingModels={embeddingModels}
+                        onChange={(v) => onParamChange(key, v)}
+                      />
+                    ))
+                  : null}
+              </div>
 
               <DialogFooter>
                 <Button type="button" variant="ghost" onClick={() => setStep(1)}>
@@ -287,12 +317,16 @@ function ParameterField({
   decl,
   value,
   collections,
-  onCollectionsChange,
+  completionModels,
+  embeddingModels,
+  onChange,
 }: {
   decl: McpTemplateParameter;
   value: unknown;
   collections: CollectionOption[];
-  onCollectionsChange: (slugs: string[]) => void;
+  completionModels: CompletionModelOption[];
+  embeddingModels: EmbeddingModelOption[];
+  onChange: (value: unknown) => void;
 }) {
   switch (decl.type) {
     case "collection_list":
@@ -301,10 +335,44 @@ function ParameterField({
           decl={decl}
           value={Array.isArray(value) ? (value as string[]) : []}
           collections={collections}
-          onChange={onCollectionsChange}
+          onChange={onChange}
         />
       );
-    // Future: collection_single, secret, string, number, boolean
+    case "string":
+      return (
+        <StringField
+          decl={decl}
+          value={typeof value === "string" ? value : ""}
+          onChange={onChange}
+        />
+      );
+    case "number":
+      return (
+        <NumberField
+          decl={decl}
+          value={typeof value === "number" ? value : undefined}
+          onChange={onChange}
+        />
+      );
+    case "completion_model_single":
+      return (
+        <CompletionModelSingleField
+          decl={decl}
+          value={typeof value === "string" ? value : ""}
+          options={completionModels}
+          onChange={onChange}
+        />
+      );
+    case "embedding_model_single":
+      return (
+        <EmbeddingModelSingleField
+          decl={decl}
+          value={typeof value === "string" ? value : ""}
+          options={embeddingModels}
+          onChange={onChange}
+        />
+      );
+    // Future: collection_single, secret, boolean
     default:
       return (
         <p className="text-destructive text-[12px]">
@@ -312,6 +380,164 @@ function ParameterField({
         </p>
       );
   }
+}
+
+function EmbeddingModelSingleField({
+  decl,
+  value,
+  options,
+  onChange,
+}: {
+  decl: Extract<McpTemplateParameter, { type: "embedding_model_single" }>;
+  value: string;
+  options: EmbeddingModelOption[];
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={`param-${decl.label}`}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      {options.length === 0 ? (
+        <p className="text-destructive text-[11px]">
+          No embedding models registered yet — add one under Providers first.
+        </p>
+      ) : (
+        <select
+          id={`param-${decl.label}`}
+          required={decl.required ?? false}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+        >
+          <option value="">Select an embedding model…</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name} ({o.modelName}, {o.dim}d)
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+function CompletionModelSingleField({
+  decl,
+  value,
+  options,
+  onChange,
+}: {
+  decl: Extract<McpTemplateParameter, { type: "completion_model_single" }>;
+  value: string;
+  options: CompletionModelOption[];
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={`param-${decl.label}`}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      {options.length === 0 ? (
+        <p className="text-destructive text-[11px]">
+          No chat models registered yet — add one under Providers first.
+        </p>
+      ) : (
+        <select
+          id={`param-${decl.label}`}
+          required={decl.required ?? false}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+        >
+          <option value="">Select a chat model…</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name} ({o.modelName})
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+function StringField({
+  decl,
+  value,
+  onChange,
+}: {
+  decl: Extract<McpTemplateParameter, { type: "string" }>;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={`param-${decl.label}`}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      <Input
+        id={`param-${decl.label}`}
+        required={decl.required ?? false}
+        pattern={decl.pattern}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={decl.defaultValue ?? ""}
+      />
+    </div>
+  );
+}
+
+function NumberField({
+  decl,
+  value,
+  onChange,
+}: {
+  decl: Extract<McpTemplateParameter, { type: "number" }>;
+  value: number | undefined;
+  onChange: (v: number | undefined) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={`param-${decl.label}`}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      <Input
+        id={`param-${decl.label}`}
+        type="number"
+        required={decl.required ?? false}
+        min={decl.min}
+        max={decl.max}
+        value={value === undefined ? "" : value}
+        onChange={(e) => {
+          const raw = e.target.value;
+          if (raw === "") {
+            onChange(undefined);
+            return;
+          }
+          const n = Number(raw);
+          onChange(Number.isFinite(n) ? n : undefined);
+        }}
+        placeholder={decl.defaultValue !== undefined ? String(decl.defaultValue) : undefined}
+      />
+    </div>
+  );
 }
 
 function CollectionListField({

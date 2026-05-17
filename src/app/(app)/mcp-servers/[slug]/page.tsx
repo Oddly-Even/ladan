@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listToolsForMcpServer, loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import { loadConfig } from "@/lib/config";
@@ -12,7 +13,10 @@ import { McpServerActions } from "../mcp-server-actions";
 import { BearerRevealBanner } from "./_components/bearer-reveal-banner";
 import { AddSearchToolButton } from "./_components/search-tool-dialog";
 import { TemplateConfigPanel } from "./_components/template-config-panel";
+import { PlaygroundSessionBar } from "./_components/playground-session-bar";
 import { TestToolButton } from "@/app/(app)/_components/test-tool-button";
+import { PlaygroundSessionProvider } from "@/app/(app)/_components/playground-session-context";
+import { isSessionScopedToolKind } from "@/lib/mcp/tools/playground-config";
 // Side-effect: register templates so getMcpTemplate resolves them.
 import "@/mcp-templates";
 
@@ -28,7 +32,11 @@ export default async function McpServerDetailPage({
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [collectionRows, models] = await Promise.all([listCollections(), listEmbeddingModels()]);
+  const [collectionRows, models, completionModelRows] = await Promise.all([
+    listCollections(),
+    listEmbeddingModels(),
+    listCompletionModels(),
+  ]);
 
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;
@@ -45,6 +53,20 @@ export default async function McpServerDetailPage({
       dim: m?.dim ?? 0,
     };
   });
+
+  const embeddingModelOptions = models.map((m) => ({
+    id: m.id,
+    name: m.name,
+    modelName: m.modelName,
+    dim: m.dim,
+    providerCredentialId: m.providerCredentialId,
+  }));
+  const completionModelOptions = completionModelRows.map((m) => ({
+    id: m.id,
+    name: m.name,
+    modelName: m.modelName,
+    providerCredentialId: m.providerCredentialId,
+  }));
 
   const isTemplateBacked = server.templateId !== null;
   const template = server.templateId ? getMcpTemplate(server.templateId) : null;
@@ -103,53 +125,60 @@ export default async function McpServerDetailPage({
 
       {isTemplateBacked ? (
         template ? (
-          <div className="grid gap-8">
-            <TemplateConfigPanel
-              serverSlug={server.slug}
-              template={{
-                id: template.id,
-                name: template.name,
-                description: template.description,
-                parameters: template.parameters,
-              }}
-              parameterValues={server.parameterValues ?? {}}
-              collections={collections}
-            />
-            <section className="grid gap-3">
-              <h2 className="text-base font-medium tracking-[-0.01em]">Tool surface</h2>
-              <p className="text-muted-foreground text-[11px]">
-                Materialized by the <code className="font-mono">{template.id}</code> template. Edit
-                Configuration above to change.
-              </p>
-              {previewTools.length === 0 ? (
-                <span className="text-muted-foreground text-[12px] italic">
-                  No tools — check configuration is valid.
-                </span>
-              ) : (
-                <ul className="grid gap-2">
-                  {previewTools.map((tool) => (
-                    <li
-                      key={tool.name}
-                      className="border-border bg-surface-1 flex items-center justify-between gap-3 rounded-md border px-3 py-2"
-                    >
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <span className="truncate font-mono text-[12px]">{tool.name}</span>
-                        <span className="text-muted-foreground truncate font-mono text-[10px]">
-                          {tool.kind}
-                        </span>
-                      </div>
-                      <TestToolButton
-                        serverSlug={server.slug}
-                        toolName={tool.name}
-                        toolKind={tool.kind}
-                        description={tool.description}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </div>
+          <PlaygroundSessionProvider>
+            <div className="grid gap-8">
+              {previewTools.some((t) => isSessionScopedToolKind(t.kind)) ? (
+                <PlaygroundSessionBar />
+              ) : null}
+              <TemplateConfigPanel
+                serverSlug={server.slug}
+                template={{
+                  id: template.id,
+                  name: template.name,
+                  description: template.description,
+                  parameters: template.parameters,
+                }}
+                parameterValues={server.parameterValues ?? {}}
+                collections={collections}
+                embeddingModels={embeddingModelOptions}
+                completionModels={completionModelOptions}
+              />
+              <section className="grid gap-3">
+                <h2 className="text-base font-medium tracking-[-0.01em]">Tool surface</h2>
+                <p className="text-muted-foreground text-[11px]">
+                  Materialized by the <code className="font-mono">{template.id}</code> template.
+                  Edit Configuration above to change.
+                </p>
+                {previewTools.length === 0 ? (
+                  <span className="text-muted-foreground text-[12px] italic">
+                    No tools — check configuration is valid.
+                  </span>
+                ) : (
+                  <ul className="grid gap-2">
+                    {previewTools.map((tool) => (
+                      <li
+                        key={tool.name}
+                        className="border-border bg-surface-1 flex items-center justify-between gap-3 rounded-md border px-3 py-2"
+                      >
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="truncate font-mono text-[12px]">{tool.name}</span>
+                          <span className="text-muted-foreground truncate font-mono text-[10px]">
+                            {tool.kind}
+                          </span>
+                        </div>
+                        <TestToolButton
+                          serverSlug={server.slug}
+                          toolName={tool.name}
+                          toolKind={tool.kind}
+                          description={tool.description}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+          </PlaygroundSessionProvider>
         ) : (
           <Card className="text-destructive px-4 py-8 text-center text-[12px]">
             Template <code className="font-mono">{server.templateId}</code> is not registered. The

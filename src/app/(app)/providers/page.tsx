@@ -1,6 +1,7 @@
 import { KeyRound } from "lucide-react";
 import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listCompletionModels } from "@/lib/providers/completion-models";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -8,21 +9,30 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { NewCredentialDialog } from "./new-credential-dialog";
 import { NewEmbeddingModelDialog } from "./new-embedding-model-dialog";
+import { NewCompletionModelDialog } from "./new-completion-model-dialog";
 import { ModelRow } from "./model-row";
+import { CompletionModelRow } from "./completion-model-row";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProvidersPage() {
-  const [credentials, models] = await Promise.all([
+  const [credentials, embeddingModels, completionModels] = await Promise.all([
     listProviderCredentials(),
     listEmbeddingModels(),
+    listCompletionModels(),
   ]);
 
-  const modelsByCredential = new Map<string, typeof models>();
-  for (const m of models) {
-    const list = modelsByCredential.get(m.providerCredentialId) ?? [];
+  const embeddingByCredential = new Map<string, typeof embeddingModels>();
+  for (const m of embeddingModels) {
+    const list = embeddingByCredential.get(m.providerCredentialId) ?? [];
     list.push(m);
-    modelsByCredential.set(m.providerCredentialId, list);
+    embeddingByCredential.set(m.providerCredentialId, list);
+  }
+  const completionByCredential = new Map<string, typeof completionModels>();
+  for (const m of completionModels) {
+    const list = completionByCredential.get(m.providerCredentialId) ?? [];
+    list.push(m);
+    completionByCredential.set(m.providerCredentialId, list);
   }
 
   const credentialOptions = credentials.map((c) => ({ id: c.id, label: c.label, kind: c.kind }));
@@ -30,8 +40,8 @@ export default async function ProvidersPage() {
   return (
     <div>
       <PageHeader
-        title="Providers & embedding models"
-        subtitle="API keys are encrypted at rest with AES-256-GCM. Only the last 4 characters are kept in plaintext as a preview. Embedding models belong to a provider — each one creates or shares a chunk_embedding_{dim} table on first use."
+        title="Providers, embedding & chat models"
+        subtitle="API keys are encrypted at rest with AES-256-GCM. Each provider can host any number of embedding models (used by Collections) and chat models (used by file-workbench's qa & summarize)."
         action={<NewCredentialDialog />}
       />
 
@@ -45,15 +55,10 @@ export default async function ProvidersPage() {
       ) : (
         <div className="grid gap-5">
           {credentials.map((c) => {
-            const provModels = modelsByCredential.get(c.id) ?? [];
+            const provEmbeddings = embeddingByCredential.get(c.id) ?? [];
+            const provCompletions = completionByCredential.get(c.id) ?? [];
             return (
               <Card key={c.id} className="gap-0 py-0">
-                {/*
-                  Provider header sits on a slightly sunken surface so it
-                  reads as a "container header" distinct from the model
-                  rows below. A 2px brand-color stripe on the left edge
-                  pins the visual identity of the provider band.
-                */}
                 <CardHeader className="border-border bg-surface-sunken relative flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-4">
                   <span
                     aria-hidden
@@ -79,61 +84,123 @@ export default async function ProvidersPage() {
                       ) : null}
                     </div>
                   </div>
-                  <NewEmbeddingModelDialog
-                    credentials={credentialOptions}
-                    defaultCredentialId={c.id}
-                    triggerSize="sm"
-                  />
+                  <div className="flex items-center gap-2">
+                    <NewEmbeddingModelDialog
+                      credentials={credentialOptions}
+                      defaultCredentialId={c.id}
+                      triggerSize="sm"
+                    />
+                    <NewCompletionModelDialog
+                      credentials={credentialOptions}
+                      defaultCredentialId={c.id}
+                      triggerSize="sm"
+                    />
+                  </div>
                 </CardHeader>
-                <CardContent className="px-0">
-                  {provModels.length === 0 ? (
-                    <div className="text-muted-foreground px-4 py-8 text-center text-[12px]">
-                      No embedding models registered under this provider yet.
-                    </div>
-                  ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="hover:bg-transparent">
-                          <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
-                            Display name
-                          </TableHead>
-                          <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                            Wire model id
-                          </TableHead>
-                          <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                            Dim
-                          </TableHead>
-                          <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                            Chunk · overlap
-                          </TableHead>
-                          <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
-                            Prefixes
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {provModels.map((m) => (
-                          <ModelRow
-                            key={m.id}
-                            model={{
-                              id: m.id,
-                              name: m.name,
-                              modelName: m.modelName,
-                              dim: m.dim,
-                              chunkSize: m.chunkSize,
-                              chunkOverlap: m.chunkOverlap,
-                              passagePrefix: m.passagePrefix ?? "",
-                              queryPrefix: m.queryPrefix ?? "",
-                            }}
-                          />
-                        ))}
-                      </TableBody>
-                    </Table>
-                  )}
+                <CardContent className="grid gap-3 px-0 py-3">
+                  <ModelSection
+                    title="Embedding models"
+                    emptyMessage="No embedding models registered under this provider yet."
+                  >
+                    {provEmbeddings.length === 0 ? null : (
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+                              Display name
+                            </TableHead>
+                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                              Wire model id
+                            </TableHead>
+                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                              Dim
+                            </TableHead>
+                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                              Chunk · overlap
+                            </TableHead>
+                            <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                              Prefixes
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {provEmbeddings.map((m) => (
+                            <ModelRow
+                              key={m.id}
+                              model={{
+                                id: m.id,
+                                name: m.name,
+                                modelName: m.modelName,
+                                dim: m.dim,
+                                chunkSize: m.chunkSize,
+                                chunkOverlap: m.chunkOverlap,
+                                passagePrefix: m.passagePrefix ?? "",
+                                queryPrefix: m.queryPrefix ?? "",
+                              }}
+                            />
+                          ))}
+                        </TableBody>
+                      </Table>
+                    )}
+                  </ModelSection>
+
+                  <ModelSection
+                    title="Chat models"
+                    emptyMessage="No chat models registered under this provider yet."
+                  >
+                    {provCompletions.length === 0 ? null : (
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+                              Display name
+                            </TableHead>
+                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                              Wire model id
+                            </TableHead>
+                            <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                              Actions
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {provCompletions.map((m) => (
+                            <CompletionModelRow
+                              key={m.id}
+                              model={{ id: m.id, name: m.name, modelName: m.modelName }}
+                            />
+                          ))}
+                        </TableBody>
+                      </Table>
+                    )}
+                  </ModelSection>
                 </CardContent>
               </Card>
             );
           })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ModelSection({
+  title,
+  emptyMessage,
+  children,
+}: {
+  title: string;
+  emptyMessage: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <div className="text-muted-foreground px-4 pb-1 text-[10px] font-medium tracking-wide uppercase">
+        {title}
+      </div>
+      {children ?? (
+        <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
+          {emptyMessage}
         </div>
       )}
     </div>

@@ -42,6 +42,12 @@ services:
       S3_ACCESS_KEY_ID: eneo
       S3_SECRET_ACCESS_KEY: eneo-dev-only
       S3_FORCE_PATH_STYLE: "true"
+      # file_workbench `ingest_url` SSRF guard knobs — dev only. In prod
+      # the in-cluster object store has a public hostname so the guard
+      # doesn't fire; if it does, set URL_INGEST_ALLOWLIST to the specific
+      # host instead of opening up all private IPs.
+      URL_INGEST_ALLOW_HTTP: "true"
+      URL_INGEST_ALLOW_PRIVATE_IPS: "true"
     command: sleep infinity
 
 volumes:

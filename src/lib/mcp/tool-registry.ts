@@ -16,7 +16,6 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
-import type { SearchDeps } from "./search-service";
 import {
   SEARCH_KNOWLEDGE_KIND,
   SearchKnowledgeConfigSchema,
@@ -25,6 +24,8 @@ import {
 import { listToolsForMcpServer } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
+import type { ToolContext } from "./templates/types";
+import type { ToolDeps } from "./server";
 
 // Side-effect import: registers every built-in MCP template. Must run before
 // any request asks for a template-backed server's tools.
@@ -34,18 +35,19 @@ type ToolKindBuilder = (
   toolName: string,
   config: unknown,
   description: string,
-  searchDeps?: SearchDeps,
+  ctx: ToolContext,
+  toolDeps: ToolDeps,
 ) => ToolDefinition;
 
 const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
-  [SEARCH_KNOWLEDGE_KIND]: (toolName, config, description, searchDeps) =>
+  [SEARCH_KNOWLEDGE_KIND]: (toolName, config, description, _ctx, toolDeps) =>
     buildSearchKnowledgeTool({
       toolName,
       config: SearchKnowledgeConfigSchema.parse(config),
       // Empty `description` means "no per-instance override" → tool falls
       // back to the kind's hardcoded default inside `buildSearchKnowledgeTool`.
       description: description || undefined,
-      searchDeps,
+      searchDeps: toolDeps.searchDeps,
     }),
 };
 
@@ -55,7 +57,8 @@ export function isKnownToolKind(kind: string): boolean {
 
 export async function toolsForMcpServer(
   mcpServerId: string,
-  searchDeps: SearchDeps = {},
+  ctx: ToolContext,
+  toolDeps: ToolDeps = {},
 ): Promise<ToolDefinition[]> {
   // Look the server up first so we can route by `templateId`. One round-trip
   // we'd be doing anyway for either path (template lookup or tool-row query).
@@ -77,7 +80,8 @@ export async function toolsForMcpServer(
         templateId: server.templateId,
         parameterValues: server.parameterValues,
       },
-      searchDeps,
+      ctx,
+      toolDeps,
     );
   }
 
@@ -90,7 +94,7 @@ export async function toolsForMcpServer(
       console.warn(`Unknown MCP tool kind "${row.toolKind}" on server ${mcpServerId}; skipping.`);
       continue;
     }
-    tools.push(build(row.toolName, row.config, row.description, searchDeps));
+    tools.push(build(row.toolName, row.config, row.description, ctx, toolDeps));
   }
   return tools;
 }

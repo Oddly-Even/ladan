@@ -63,13 +63,40 @@ export type BooleanParam = {
   defaultValue?: boolean;
 };
 
+/**
+ * Single completion-model pick. Operator gets a dropdown of registered
+ * `completion_model` rows; the stored value is the row's UUID. Tools
+ * resolve the id at use time via `loadCompletionModel(id)` and then
+ * `chatModelForCredential(cred, modelName)`.
+ */
+export type CompletionModelSingleParam = {
+  type: "completion_model_single";
+  label: string;
+  description?: string;
+  required?: boolean;
+};
+
+/**
+ * Single embedding-model pick. Operator gets a dropdown of registered
+ * `embedding_model` rows; the stored value is the row's UUID. Sibling of
+ * `completion_model_single` for the embedding side.
+ */
+export type EmbeddingModelSingleParam = {
+  type: "embedding_model_single";
+  label: string;
+  description?: string;
+  required?: boolean;
+};
+
 export type McpTemplateParameter =
   | CollectionListParam
   | CollectionSingleParam
   | SecretParam
   | StringParam
   | NumberParam
-  | BooleanParam;
+  | BooleanParam
+  | CompletionModelSingleParam
+  | EmbeddingModelSingleParam;
 
 // ---------------------------------------------------------------------------
 // Tool declarations — what `materialize` returns
@@ -83,9 +110,67 @@ export type SearchKnowledgeToolDef = {
   collections: string[];
 };
 
-export type TemplateToolDef = SearchKnowledgeToolDef;
-// Future kinds (`get_document`, `list_sources`, `http_fetch`, `custom`) will
-// extend this union as their builders land. v1 ships search_knowledge only.
+/**
+ * file-workbench: fetch a file from a (signed) URL and index it. The host
+ * (eneo's chat backend) uploads the user-attached file to its own storage,
+ * mints a signed URL, and tells the LLM the URL. The LLM calls this tool
+ * with the URL; our server downloads, validates, persists, and queues
+ * ingest. Bytes never traverse MCP wire — only the URL string does.
+ */
+export type FileWorkbenchIngestUrlToolDef = {
+  kind: "file_workbench_ingest_url";
+  name?: string;
+  description?: string;
+};
+
+/**
+ * file-workbench: ask a question against uploaded files + pinned collections.
+ * Backed by a LangGraph state machine (embed → retrieve → synthesize).
+ */
+export type FileWorkbenchQaToolDef = {
+  kind: "file_workbench_qa";
+  name?: string;
+  description?: string;
+  /** Collection ids the materialize step resolved from the template's pinned_collections slugs. */
+  pinnedCollectionIds: string[];
+  embeddingModelId: string;
+  /** completion_model.id — resolved at call time to (provider credential, model name). */
+  completionModelId: string;
+};
+
+/**
+ * file-workbench: summarize a single file via map-reduce. Backed by a
+ * LangGraph state machine (loadChunks → mapSummarize → reduceSummarize).
+ */
+export type FileWorkbenchSummarizeToolDef = {
+  kind: "file_workbench_summarize";
+  name?: string;
+  description?: string;
+  /** completion_model.id — resolved at call time. */
+  completionModelId: string;
+};
+
+/** file-workbench: list the calling session's uploaded files. */
+export type FileWorkbenchListFilesToolDef = {
+  kind: "file_workbench_list_files";
+  name?: string;
+  description?: string;
+};
+
+/** file-workbench: delete a single file from the calling session. */
+export type FileWorkbenchDeleteFileToolDef = {
+  kind: "file_workbench_delete_file";
+  name?: string;
+  description?: string;
+};
+
+export type TemplateToolDef =
+  | SearchKnowledgeToolDef
+  | FileWorkbenchIngestUrlToolDef
+  | FileWorkbenchQaToolDef
+  | FileWorkbenchSummarizeToolDef
+  | FileWorkbenchListFilesToolDef
+  | FileWorkbenchDeleteFileToolDef;
 
 // ---------------------------------------------------------------------------
 // Template definition
@@ -116,14 +201,20 @@ export type McpToolResult = {
   isError?: boolean;
 };
 
-export type McpServerContext = {
-  searchKnowledge(args: { collections: string[]; query: string; topK?: number }): Promise<unknown>;
-  env(name: string): string | undefined;
-  log: {
-    info(msg: string, data?: Record<string, unknown>): void;
-    warn(msg: string, data?: Record<string, unknown>): void;
-    error(msg: string, data?: Record<string, unknown>): void;
-  };
+/**
+ * Per-session context handed to tool builders at registration time. The
+ * McpServer is bound to one session for its lifetime — created during the
+ * MCP `initialize` request, reused for every subsequent tool call.
+ *
+ * `sessionId` is NOT in this type. The MCP protocol's session is exposed
+ * to tool callbacks through `RequestHandlerExtra.sessionId` per call —
+ * tools read it from there. Build-time ctx carries only the
+ * non-per-call fields.
+ */
+export type ToolContext = {
+  mcpServerId: string;
+  mcpServerSlug: string;
+  publicBaseUrl: string;
 };
 
 // Helper export for templates that need Zod types inline

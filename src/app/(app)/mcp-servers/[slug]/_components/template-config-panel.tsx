@@ -7,6 +7,7 @@ import { Pencil } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -22,7 +23,11 @@ import { cn } from "@/lib/utils";
 import { updateServerParametersAction } from "@/app/actions/mcp-templates";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
-import type { CollectionOption } from "../../_components/template-picker-dialog";
+import type {
+  CollectionOption,
+  CompletionModelOption,
+  EmbeddingModelOption,
+} from "../../_components/template-picker-dialog";
 
 /**
  * Read-only view of a template-backed server's configuration, with an
@@ -37,11 +42,15 @@ export function TemplateConfigPanel({
   template,
   parameterValues,
   collections,
+  embeddingModels,
+  completionModels,
 }: {
   serverSlug: string;
   template: TemplateForUi;
   parameterValues: Record<string, unknown>;
   collections: CollectionOption[];
+  embeddingModels: EmbeddingModelOption[];
+  completionModels: CompletionModelOption[];
 }) {
   const [editing, setEditing] = useState(false);
 
@@ -61,6 +70,8 @@ export function TemplateConfigPanel({
             decl={decl}
             value={parameterValues[key]}
             collections={collections}
+            embeddingModels={embeddingModels}
+            completionModels={completionModels}
           />
         ))}
       </Card>
@@ -72,6 +83,8 @@ export function TemplateConfigPanel({
         template={template}
         parameterValues={parameterValues}
         collections={collections}
+        embeddingModels={embeddingModels}
+        completionModels={completionModels}
       />
     </div>
   );
@@ -82,11 +95,15 @@ function ParameterValueDisplay({
   decl,
   value,
   collections,
+  embeddingModels,
+  completionModels,
 }: {
   paramKey: string;
   decl: McpTemplateParameter;
   value: unknown;
   collections: CollectionOption[];
+  embeddingModels: EmbeddingModelOption[];
+  completionModels: CompletionModelOption[];
 }) {
   return (
     <div className="grid gap-1">
@@ -97,7 +114,7 @@ function ParameterValueDisplay({
         <code className="text-muted-foreground font-mono text-[10px]">{paramKey}</code>
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        {renderValue(decl, value, collections)}
+        {renderValue(decl, value, collections, embeddingModels, completionModels)}
       </div>
     </div>
   );
@@ -107,8 +124,10 @@ function renderValue(
   decl: McpTemplateParameter,
   value: unknown,
   collections: CollectionOption[],
+  embeddingModels: EmbeddingModelOption[],
+  completionModels: CompletionModelOption[],
 ): React.ReactNode {
-  if (value === undefined || value === null) {
+  if (value === undefined || value === null || value === "") {
     return <span className="text-muted-foreground text-[12px] italic">(not set)</span>;
   }
   switch (decl.type) {
@@ -125,6 +144,36 @@ function renderValue(
         );
       });
     }
+    case "embedding_model_single": {
+      const id = typeof value === "string" ? value : "";
+      const m = embeddingModels.find((x) => x.id === id);
+      return m ? (
+        <span className="text-[12px]">
+          <span className="font-medium">{m.name}</span>{" "}
+          <span className="text-muted-foreground font-mono text-[11px]">
+            ({m.modelName}, {m.dim}d)
+          </span>
+        </span>
+      ) : (
+        <span className="text-destructive font-mono text-[11px]">unknown id: {id}</span>
+      );
+    }
+    case "completion_model_single": {
+      const id = typeof value === "string" ? value : "";
+      const m = completionModels.find((x) => x.id === id);
+      return m ? (
+        <span className="text-[12px]">
+          <span className="font-medium">{m.name}</span>{" "}
+          <span className="text-muted-foreground font-mono text-[11px]">({m.modelName})</span>
+        </span>
+      ) : (
+        <span className="text-destructive font-mono text-[11px]">unknown id: {id}</span>
+      );
+    }
+    case "string":
+    case "number":
+    case "boolean":
+      return <code className="font-mono text-[12px]">{String(value)}</code>;
     default:
       return <code className="font-mono text-[12px]">{JSON.stringify(value)}</code>;
   }
@@ -137,12 +186,14 @@ function EditDialog(props: {
   template: TemplateForUi;
   parameterValues: Record<string, unknown>;
   collections: CollectionOption[];
+  embeddingModels: EmbeddingModelOption[];
+  completionModels: CompletionModelOption[];
 }) {
   // Mount the form only while open so each opening starts from the latest
   // parameterValues prop — no Effect-driven reset needed.
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-md">
         {props.open ? <EditDialogForm {...props} /> : null}
       </DialogContent>
     </Dialog>
@@ -155,6 +206,8 @@ function EditDialogForm({
   template,
   parameterValues,
   collections,
+  embeddingModels,
+  completionModels,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -162,6 +215,8 @@ function EditDialogForm({
   template: TemplateForUi;
   parameterValues: Record<string, unknown>;
   collections: CollectionOption[];
+  embeddingModels: EmbeddingModelOption[];
+  completionModels: CompletionModelOption[];
 }) {
   const router = useRouter();
   const [values, setValues] = useState<Record<string, unknown>>(parameterValues);
@@ -191,17 +246,21 @@ function EditDialogForm({
           on the next request.
         </DialogDescription>
       </DialogHeader>
-      <form onSubmit={onSubmit} className="grid gap-4">
-        {Object.entries(template.parameters).map(([key, decl]) => (
-          <EditField
-            key={key}
-            paramKey={key}
-            decl={decl}
-            value={values[key]}
-            collections={collections}
-            onChange={(v) => setValues((prev) => ({ ...prev, [key]: v }))}
-          />
-        ))}
+      <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+        <div className="-mr-2 grid min-h-0 flex-1 gap-4 overflow-y-auto pr-2">
+          {Object.entries(template.parameters).map(([key, decl]) => (
+            <EditField
+              key={key}
+              paramKey={key}
+              decl={decl}
+              value={values[key]}
+              collections={collections}
+              embeddingModels={embeddingModels}
+              completionModels={completionModels}
+              onChange={(v) => setValues((prev) => ({ ...prev, [key]: v }))}
+            />
+          ))}
+        </div>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
@@ -220,12 +279,16 @@ function EditField({
   decl,
   value,
   collections,
+  embeddingModels,
+  completionModels,
   onChange,
 }: {
   paramKey: string;
   decl: McpTemplateParameter;
   value: unknown;
   collections: CollectionOption[];
+  embeddingModels: EmbeddingModelOption[];
+  completionModels: CompletionModelOption[];
   onChange: (next: unknown) => void;
 }) {
   switch (decl.type) {
@@ -239,6 +302,52 @@ function EditField({
           onChange={onChange}
         />
       );
+    case "embedding_model_single":
+      return (
+        <ModelSelectEdit
+          paramKey={paramKey}
+          decl={decl}
+          value={typeof value === "string" ? value : ""}
+          options={embeddingModels.map((m) => ({
+            id: m.id,
+            label: `${m.name} (${m.modelName}, ${m.dim}d)`,
+          }))}
+          emptyMessage="No embedding models registered yet — add one under Providers."
+          onChange={onChange}
+        />
+      );
+    case "completion_model_single":
+      return (
+        <ModelSelectEdit
+          paramKey={paramKey}
+          decl={decl}
+          value={typeof value === "string" ? value : ""}
+          options={completionModels.map((m) => ({
+            id: m.id,
+            label: `${m.name} (${m.modelName})`,
+          }))}
+          emptyMessage="No chat models registered yet — add one under Providers."
+          onChange={onChange}
+        />
+      );
+    case "string":
+      return (
+        <StringEdit
+          paramKey={paramKey}
+          decl={decl}
+          value={typeof value === "string" ? value : ""}
+          onChange={onChange}
+        />
+      );
+    case "number":
+      return (
+        <NumberEdit
+          paramKey={paramKey}
+          decl={decl}
+          value={typeof value === "number" ? value : undefined}
+          onChange={onChange}
+        />
+      );
     default:
       return (
         <p className="text-destructive text-[12px]">
@@ -246,6 +355,123 @@ function EditField({
         </p>
       );
   }
+}
+
+function ModelSelectEdit({
+  paramKey,
+  decl,
+  value,
+  options,
+  emptyMessage,
+  onChange,
+}: {
+  paramKey: string;
+  decl: McpTemplateParameter & { label: string; description?: string; required?: boolean };
+  value: string;
+  options: Array<{ id: string; label: string }>;
+  emptyMessage: string;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={paramKey}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      {options.length === 0 ? (
+        <p className="text-destructive text-[11px]">{emptyMessage}</p>
+      ) : (
+        <select
+          id={paramKey}
+          required={decl.required ?? false}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+        >
+          <option value="">Select…</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+function StringEdit({
+  paramKey,
+  decl,
+  value,
+  onChange,
+}: {
+  paramKey: string;
+  decl: Extract<McpTemplateParameter, { type: "string" }>;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={paramKey}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      <Input
+        id={paramKey}
+        required={decl.required ?? false}
+        pattern={decl.pattern}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={decl.defaultValue ?? ""}
+      />
+    </div>
+  );
+}
+
+function NumberEdit({
+  paramKey,
+  decl,
+  value,
+  onChange,
+}: {
+  paramKey: string;
+  decl: Extract<McpTemplateParameter, { type: "number" }>;
+  value: number | undefined;
+  onChange: (next: number | undefined) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={paramKey}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      <Input
+        id={paramKey}
+        type="number"
+        required={decl.required ?? false}
+        min={decl.min}
+        max={decl.max}
+        value={value === undefined ? "" : value}
+        onChange={(e) => {
+          const raw = e.target.value;
+          if (raw === "") return onChange(undefined);
+          const n = Number(raw);
+          onChange(Number.isFinite(n) ? n : undefined);
+        }}
+        placeholder={decl.defaultValue !== undefined ? String(decl.defaultValue) : undefined}
+      />
+    </div>
+  );
 }
 
 function CollectionListEdit({

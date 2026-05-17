@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   customType,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -76,6 +77,36 @@ export const embeddingModel = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("embedding_model_provider_model_uq").on(t.providerCredentialId, t.modelName)],
+);
+
+/**
+ * Chat/completion model registry — the LLM counterpart to `embedding_model`.
+ * Each row pins a (provider credential, wire-level model id) pair under a
+ * human-readable name. Templates reference completion models by id (via the
+ * `completion_model_single` parameter type) so operators pick from a
+ * dropdown instead of typing UUIDs + model strings by hand.
+ *
+ * Sampling params (temperature, top_p, max_tokens, system prompts) are
+ * deliberately NOT stored here — they belong to the caller (qa graph,
+ * summarize graph, future tools) so a single model row can drive many
+ * different prompt strategies. If per-row defaults become useful later,
+ * they're additive columns.
+ */
+export const completionModel = pgTable(
+  "completion_model",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    providerCredentialId: uuid("provider_credential_id")
+      .references(() => providerCredential.id)
+      .notNull(),
+    /** Wire-level model id, e.g. `gpt-4o-mini`, `claude-3-5-sonnet-latest`, `meta-llama/Llama-3.1-8B-Instruct`. */
+    modelName: text("model_name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("completion_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+  ],
 );
 
 // ---------------------------------------------------------------------------
@@ -230,32 +261,60 @@ export const page = pgTable("page", {
  * `uploadedFileId` set instead of `pageId`); embeddings reuse the same
  * `chunk_embedding_{dim}` tables crawl content uses. Search merges both
  * sources in `searchKnowledge`.
+ *
+ * Two ownership modes (enforced by `uploaded_file_ownership_xor` CHECK):
+ *   - **Collection-owned, permanent**: `collectionId` set; the other MCP
+ *     columns NULL. Created via the operator UI / REST file endpoints.
+ *   - **MCP-owned, session-scoped, ephemeral**: `mcpServerId` +
+ *     `mcpSessionId` + `expiresAt` set; `collectionId` NULL. Created via
+ *     the `file-workbench` template's REST upload endpoint, scoped to a
+ *     client-supplied chat session, purged automatically by the cleanup job.
  */
-export const uploadedFile = pgTable("uploaded_file", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  collectionId: uuid("collection_id")
-    .references(() => collection.id, { onDelete: "cascade" })
-    .notNull(),
-  name: text("name").notNull(),
-  mimeType: text("mime_type").notNull(),
-  sizeBytes: integer("size_bytes").notNull(),
-  status: text("status", { enum: ["queued", "processing", "ready", "failed"] }).notNull(),
-  error: text("error"),
-  /**
-   * Resolved from collection.embedding_model_id at upload time. Stored
-   * explicitly so a later Collection-level swap doesn't make existing files
-   * mysteriously unreachable — they keep their original model.
-   */
-  embeddingModelId: uuid("embedding_model_id")
-    .references(() => embeddingModel.id)
-    .notNull(),
-  pageCount: integer("page_count"),
-  storageKey: text("storage_key").notNull(),
-  extractedMarkdown: text("extracted_markdown"),
-  contentHash: bytea("content_hash"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  processedAt: timestamp("processed_at", { withTimezone: true }),
-});
+export const uploadedFile = pgTable(
+  "uploaded_file",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    collectionId: uuid("collection_id").references(() => collection.id, {
+      onDelete: "cascade",
+    }),
+    /** Set ⇔ this row is MCP-owned (uploaded via /api/mcp/{slug}/files). */
+    mcpServerId: uuid("mcp_server_id").references(() => mcpServer.id, {
+      onDelete: "cascade",
+    }),
+    /** Client-supplied `Mcp-Session-Id` header value. Opaque scoping label. */
+    mcpSessionId: text("mcp_session_id"),
+    name: text("name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    status: text("status", { enum: ["queued", "processing", "ready", "failed"] }).notNull(),
+    error: text("error"),
+    /**
+     * Resolved from collection.embedding_model_id at upload time. Stored
+     * explicitly so a later Collection-level swap doesn't make existing files
+     * mysteriously unreachable — they keep their original model.
+     */
+    embeddingModelId: uuid("embedding_model_id")
+      .references(() => embeddingModel.id)
+      .notNull(),
+    pageCount: integer("page_count"),
+    storageKey: text("storage_key").notNull(),
+    extractedMarkdown: text("extracted_markdown"),
+    contentHash: bytea("content_hash"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    /** Set ⇔ MCP-owned. Cleanup job purges rows past this timestamp. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("uploaded_file_mcp_session_idx").on(t.mcpServerId, t.mcpSessionId),
+    index("uploaded_file_expires_at_idx").on(t.expiresAt),
+    check(
+      "uploaded_file_ownership_xor",
+      sql`(${t.collectionId} IS NOT NULL AND ${t.mcpServerId} IS NULL AND ${t.mcpSessionId} IS NULL AND ${t.expiresAt} IS NULL)
+       OR (${t.collectionId} IS NULL AND ${t.mcpServerId} IS NOT NULL AND ${t.mcpSessionId} IS NOT NULL AND ${t.expiresAt} IS NOT NULL)`,
+    ),
+  ],
+);
 
 /**
  * One chunk of an indexed content unit. Source-polymorphic:

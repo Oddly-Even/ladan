@@ -34,7 +34,12 @@ export async function runToolOnServer(
     if (!match) {
       throw new Error(`tool "${toolName}" not found on template-backed server "${serverSlug}"`);
     }
-    return runTool({ kind: match.kind, config: match.config, params }, searchDeps);
+    // Some materialized tool variants carry no config (e.g. file-workbench
+    // instruction tools). runTool's dispatch will route by `kind`, so passing
+    // `null` for variants without a config is fine — those kinds either
+    // ignore the field or aren't yet supported in the playground.
+    const config = "config" in match ? match.config : null;
+    return runTool({ kind: match.kind, config, params }, searchDeps);
   }
 
   const legacyTools = await listToolsForMcpServer(server.id);

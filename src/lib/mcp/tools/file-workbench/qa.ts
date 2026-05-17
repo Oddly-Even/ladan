@@ -1,0 +1,88 @@
+/**
+ * `file_workbench_qa` tool. Wraps the qa LangGraph with the MCP-specific
+ * concerns: input validation, session-scope authorization on the file ids,
+ * and a JSON-encoded response.
+ *
+ * Builder accepts both `ToolContext` (built once per HTTP request) and an
+ * optional `graphDeps` for test injection.
+ */
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolDefinition } from "@/lib/mcp/types";
+import type { ToolContext } from "@/lib/mcp/templates/types";
+import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
+import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
+
+export const FILE_WORKBENCH_QA_KIND = "file_workbench_qa" as const;
+
+export const QaConfigSchema = z.object({
+  pinnedCollectionIds: z.array(z.uuid()).default([]),
+  embeddingModelId: z.uuid(),
+  completionModelId: z.uuid(),
+});
+export type QaConfig = z.infer<typeof QaConfigSchema>;
+
+const DEFAULT_DESCRIPTION =
+  "Ask a question against uploaded files (referenced by file_id) and the server's pinned collections. Returns a grounded answer with numbered citations.";
+
+export const QaInputSchema = z.object({
+  question: z.string().min(1).max(2000).describe("The user's question (1-2000 chars)."),
+  file_ids: z
+    .array(z.uuid())
+    .min(1)
+    .max(20)
+    .describe("file_ids returned by the upload_file flow; at least one required."),
+  top_k: z
+    .number()
+    .int()
+    .min(1)
+    .max(25)
+    .default(8)
+    .describe("Number of source passages to retrieve before synthesis (1-25, default 8)."),
+});
+
+export type BuildFileWorkbenchQaArgs = {
+  toolName: string;
+  config: QaConfig;
+  description?: string;
+  ctx: ToolContext;
+  graphDeps?: QaGraphDeps;
+};
+
+export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDefinition {
+  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const inputSchema = QaInputSchema.shape;
+  return {
+    name: args.toolName,
+    description,
+    inputSchema,
+    register(server: McpServer) {
+      server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
+        try {
+          const sessionId = assertSessionId(extra?.sessionId);
+          await assertSessionOwnsFiles(input.file_ids, args.ctx.mcpServerId, sessionId);
+          const result = await runQa(
+            {
+              question: input.question,
+              fileIds: input.file_ids,
+              pinnedCollectionIds: args.config.pinnedCollectionIds,
+              embeddingModelId: args.config.embeddingModelId,
+              completionModelId: args.config.completionModelId,
+              topK: input.top_k,
+            },
+            args.graphDeps,
+          );
+          return { content: [{ type: "text", text: JSON.stringify(result) }] };
+        } catch (err) {
+          if (err instanceof FileWorkbenchAuthError) {
+            return {
+              content: [{ type: "text", text: err.message }],
+              isError: true,
+            };
+          }
+          throw err;
+        }
+      });
+    },
+  };
+}

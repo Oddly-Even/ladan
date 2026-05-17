@@ -1,0 +1,91 @@
+/**
+ * `file-workbench` template — chat-driven file uploads + (in later phases)
+ * qa, summarize, list_files, delete_file. Operators pin optional Collections
+ * to blend into Q&A answers; the LLM uploads files ad-hoc via REST and
+ * references them by file_id.
+ *
+ * Phase 1 ships only `upload_file` (the instructions tool). Phases 2-4 add
+ * the qa, summarize, list/delete tool kinds via LangGraph graphs.
+ *
+ * **Why a separate template (not extending `knowledge`):** file-workbench
+ * has different parameters (LLM model + credential), different storage
+ * semantics (ephemeral, session-scoped), and a different tool surface. See
+ * memory: project-file-workbench-template + project-mcp-session-header.
+ */
+import { defineMcpTemplate } from "@/lib/mcp/templates";
+
+export default defineMcpTemplate({
+  id: "file-workbench",
+  name: "File workbench",
+  description:
+    "Ad-hoc file uploads with qa/summarize and optional pinned Collections. Session-scoped, ephemeral (default 24h TTL). Requires Mcp-Session-Id header on every request.",
+  parameters: {
+    pinned_collections: {
+      type: "collection_list",
+      label: "Pinned collections",
+      description:
+        "Optional collections to blend into Q&A alongside uploaded files. Must share the embedding model below.",
+      required: false,
+    },
+    embedding_model_id: {
+      type: "embedding_model_single",
+      label: "Embedding model",
+      description:
+        "Registered embedding model used for uploaded files. Must match every pinned collection's embedding model.",
+      required: true,
+    },
+    completion_model_id: {
+      type: "completion_model_single",
+      label: "Chat model",
+      description: "Registered completion model used for qa and summarize.",
+      required: true,
+    },
+    file_ttl_hours: {
+      type: "number",
+      label: "File TTL (hours)",
+      description: "How long uploaded files live before automatic cleanup.",
+      required: false,
+      defaultValue: 24,
+      min: 1,
+      max: 24 * 30,
+    },
+    max_files_per_session: {
+      type: "number",
+      label: "Max concurrent files per chat session",
+      description: "Soft cap; the REST endpoint returns HTTP 429 when reached.",
+      required: false,
+      defaultValue: 20,
+      min: 1,
+      max: 200,
+    },
+  },
+  materialize(params) {
+    // After parameter resolution, `pinned_collections` is an array of
+    // resolved Collection UUIDs (the resolver turns slugs into ids).
+    const pinnedCollectionIds = Array.isArray(params.pinned_collections)
+      ? (params.pinned_collections as string[])
+      : [];
+    const embedding_model_id =
+      typeof params.embedding_model_id === "string" ? params.embedding_model_id : "";
+    const completion_model_id =
+      typeof params.completion_model_id === "string" ? params.completion_model_id : "";
+
+    return [
+      { kind: "file_workbench_ingest_url", name: "ingest_url" },
+      { kind: "file_workbench_list_files", name: "list_files" },
+      { kind: "file_workbench_delete_file", name: "delete_file" },
+      {
+        kind: "file_workbench_qa",
+        name: "qa",
+        pinnedCollectionIds,
+        embeddingModelId: embedding_model_id,
+        completionModelId: completion_model_id,
+      },
+      {
+        kind: "file_workbench_summarize",
+        name: "summarize",
+        completionModelId: completion_model_id,
+      },
+    ];
+  },
+});

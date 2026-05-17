@@ -55,9 +55,7 @@ export async function runTool(
       const config = SearchKnowledgeConfigSchema.parse(input.config);
       const params = SearchKnowledgeInputSchema.parse(input.params);
       const hits = await searchKnowledge(
-        config.collectionIds,
-        params.query,
-        params.top_k,
+        { collectionIds: config.collectionIds, query: params.query, topK: params.top_k },
         searchDeps,
       );
       const llmView = formatSearchKnowledgeResponse(hits);

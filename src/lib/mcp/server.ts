@@ -10,15 +10,43 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { toolsForMcpServer } from "./tool-registry";
 import type { SearchDeps } from "./search-service";
+import type { QaGraphDeps } from "@/lib/llm/graphs/qa";
+import type { SummarizeGraphDeps } from "@/lib/llm/graphs/summarize";
+import type { ToolContext } from "./templates/types";
+
+/**
+ * Per-tool-kind test-injection seams. Production callers (the MCP route
+ * handler) omit this — production tools use real provider factories. Tests
+ * pass deterministic embedders / chat fakes here. Each future tool kind
+ * with non-trivial dependencies extends this bag.
+ */
+export type ToolDeps = {
+  searchDeps?: SearchDeps;
+  qaGraphDeps?: QaGraphDeps;
+  summarizeGraphDeps?: SummarizeGraphDeps;
+};
 
 export type CreateMcpServerOptions = {
   mcpServerId: string;
+  /**
+   * Per-request context built from the route handler's HTTP request. Carries
+   * the client-supplied `Mcp-Session-Id` and other request-scoped fields so
+   * tools registered in this McpServer instance close over them.
+   */
+  ctx: ToolContext;
+  toolDeps?: ToolDeps;
+  /** @deprecated Pass via `toolDeps.searchDeps` — kept for back-compat. */
   searchDeps?: SearchDeps;
 };
 
 export async function createMcpServerInstance(opts: CreateMcpServerOptions): Promise<McpServer> {
   const server = new McpServer({ name: "eneo-knowledge", version: "0.1.0" });
-  const tools = await toolsForMcpServer(opts.mcpServerId, opts.searchDeps);
+  const toolDeps: ToolDeps = {
+    searchDeps: opts.toolDeps?.searchDeps ?? opts.searchDeps,
+    qaGraphDeps: opts.toolDeps?.qaGraphDeps,
+    summarizeGraphDeps: opts.toolDeps?.summarizeGraphDeps,
+  };
+  const tools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps);
   for (const tool of tools) tool.register(server);
   return server;
 }

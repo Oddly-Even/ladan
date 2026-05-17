@@ -48,6 +48,15 @@ export function buildParameterSchema(template: McpTemplate): z.ZodType<Parameter
       case "boolean":
         schema = z.boolean();
         break;
+      case "completion_model_single":
+        // Stored value is a completion_model.id (UUID). Existence is
+        // verified at the action layer via assertCompletionModelExists.
+        schema = z.uuid();
+        break;
+      case "embedding_model_single":
+        // Stored value is an embedding_model.id (UUID).
+        schema = z.uuid();
+        break;
     }
 
     const required = "required" in decl ? decl.required !== false : false;

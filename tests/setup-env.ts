@@ -32,4 +32,10 @@ process.env.S3_ACCESS_KEY_ID ??= "eneo";
 process.env.S3_SECRET_ACCESS_KEY ??= "eneo-dev-only";
 process.env.S3_FORCE_PATH_STYLE ??= "true";
 
+// URL ingest in tests targets the local fixture HTTP server (loopback).
+// Default SSRF behavior would reject those; loosen here. Both flags stay
+// off in production — that's the whole point of the guard.
+process.env.URL_INGEST_ALLOW_HTTP ??= "true";
+process.env.URL_INGEST_ALLOW_PRIVATE_IPS ??= "true";
+
 // Vitest sets NODE_ENV='test' itself; nothing to do here.

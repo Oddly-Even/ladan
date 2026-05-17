@@ -1,0 +1,83 @@
+/**
+ * Service layer for `completion_model` rows. Mirrors the embedding-model
+ * service shape so the operator's mental model is the same on both sides:
+ *
+ *   1. Pick a provider credential.
+ *   2. Register a model (`createCompletionModel`) — pins the wire-level
+ *      model id under a human-readable name.
+ *   3. Templates / tools reference the row by id; the chat-model factory
+ *      loads the row at use time to materialize a `LanguageModelV3`.
+ *
+ * Sampling params (temperature, top_p, max_tokens, system) live on the
+ * caller, not the row — same model can drive many prompt strategies.
+ */
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { completionModel, providerCredential } from "@/lib/db/schema";
+import type { CompletionModelRow } from "./types";
+
+export type CreateCompletionModelInput = {
+  name: string;
+  providerCredentialId: string;
+  modelName: string;
+};
+
+export async function createCompletionModel(
+  input: CreateCompletionModelInput,
+): Promise<CompletionModelRow> {
+  // FK check up-front for a clear error before the insert hits the constraint.
+  const [cred] = await db
+    .select({ id: providerCredential.id })
+    .from(providerCredential)
+    .where(eq(providerCredential.id, input.providerCredentialId))
+    .limit(1);
+  if (!cred) {
+    throw new Error(`provider_credential ${input.providerCredentialId} not found`);
+  }
+
+  const [row] = await db.insert(completionModel).values(input).returning();
+  if (!row) throw new Error("insert returned no row");
+  return row;
+}
+
+export async function listCompletionModels(): Promise<CompletionModelRow[]> {
+  return db.select().from(completionModel);
+}
+
+export async function loadCompletionModel(id: string): Promise<CompletionModelRow | null> {
+  const [row] = await db.select().from(completionModel).where(eq(completionModel.id, id)).limit(1);
+  return row ?? null;
+}
+
+export type UpdateCompletionModelInput = {
+  name?: string;
+};
+
+/**
+ * Patch a completion model. Only `name` is editable — the (credential,
+ * modelName) pair is the model's identity. Operators who need a different
+ * model register a new row.
+ */
+export async function updateCompletionModel(
+  id: string,
+  input: UpdateCompletionModelInput,
+): Promise<CompletionModelRow | null> {
+  const patch: Partial<typeof completionModel.$inferInsert> = {};
+  if (input.name !== undefined) patch.name = input.name;
+  if (Object.keys(patch).length === 0) return loadCompletionModel(id);
+
+  const [updated] = await db
+    .update(completionModel)
+    .set(patch)
+    .where(eq(completionModel.id, id))
+    .returning();
+  return updated ?? null;
+}
+
+export async function deleteCompletionModel(id: string): Promise<{ deleted: boolean }> {
+  const [row] = await db
+    .delete(completionModel)
+    .where(eq(completionModel.id, id))
+    .returning({ id: completionModel.id });
+  return { deleted: !!row };
+}

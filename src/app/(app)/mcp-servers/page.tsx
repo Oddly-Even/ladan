@@ -3,6 +3,7 @@ import { ArrowRight, Server } from "lucide-react";
 import { listMcpServers, listToolsForMcpServer } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { loadConfig } from "@/lib/config";
 import { Card } from "@/components/ui/card";
@@ -17,11 +18,12 @@ export const dynamic = "force-dynamic";
 const SUMMARY_MAX_CHARS = 40;
 
 export default async function McpServersPage() {
-  const [servers, templates, collectionRows, models] = await Promise.all([
+  const [servers, templates, collectionRows, models, completionModels] = await Promise.all([
     listMcpServers(),
     listTemplatesAction(),
     listCollections(),
     listEmbeddingModels(),
+    listCompletionModels(),
   ]);
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
 
@@ -39,6 +41,21 @@ export default async function McpServersPage() {
       dim: m?.dim ?? 0,
     };
   });
+
+  const completionModelOptions = completionModels.map((m) => ({
+    id: m.id,
+    name: m.name,
+    modelName: m.modelName,
+    providerCredentialId: m.providerCredentialId,
+  }));
+
+  const embeddingModelOptions = models.map((m) => ({
+    id: m.id,
+    name: m.name,
+    modelName: m.modelName,
+    dim: m.dim,
+    providerCredentialId: m.providerCredentialId,
+  }));
 
   // Tool counts + a short summary string per server. Single DB round-trip
   // per server is acceptable — once `listMcpServers` returns counts via a
@@ -60,7 +77,14 @@ export default async function McpServersPage() {
             attach Collections and manage its tools.
           </>
         }
-        action={<NewMcpServerDialog templates={templates} collections={collections} />}
+        action={
+          <NewMcpServerDialog
+            templates={templates}
+            collections={collections}
+            completionModels={completionModelOptions}
+            embeddingModels={embeddingModelOptions}
+          />
+        }
       />
 
       {servers.length === 0 ? (
@@ -68,7 +92,14 @@ export default async function McpServersPage() {
           icon={<Server className="size-5" strokeWidth={1.5} />}
           title="No MCP servers yet"
           description="Create one to start exposing tools to AI agents over MCP."
-          primaryAction={<NewMcpServerDialog templates={templates} collections={collections} />}
+          primaryAction={
+            <NewMcpServerDialog
+              templates={templates}
+              collections={collections}
+              completionModels={completionModelOptions}
+              embeddingModels={embeddingModelOptions}
+            />
+          }
         />
       ) : (
         <div className="grid gap-3">

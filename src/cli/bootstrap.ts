@@ -12,6 +12,7 @@
 import { Command } from "commander";
 import { createProviderCredential, listProviderCredentials } from "@/lib/providers/credentials";
 import { createEmbeddingModel, listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { createCompletionModel, listCompletionModels } from "@/lib/providers/completion-models";
 import { createCollection, listCollections } from "@/lib/providers/collections";
 import {
   addToolToMcpServer,
@@ -28,6 +29,7 @@ import { enqueueRun, listRunsForSource } from "@/lib/sources/crawl-runs";
 import { previewCrawlSource } from "@/lib/crawler/preview";
 import { ProviderCredentialCreateSchema } from "@/lib/schemas/provider-credential";
 import { EmbeddingModelCreateSchema } from "@/lib/schemas/embedding-model";
+import { CompletionModelCreateSchema } from "@/lib/schemas/completion-model";
 import { CollectionCreateSchema } from "@/lib/schemas/collection";
 import { CrawlSourceCreateSchema } from "@/lib/schemas/crawl-source";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
@@ -80,6 +82,31 @@ model
 
 model.command("list").action(async () => {
   const items = await listEmbeddingModels();
+  console.log(JSON.stringify(items, null, 2));
+});
+
+const chat = program.command("completion-model").description("Chat / completion models");
+
+chat
+  .command("create")
+  .requiredOption("--name <name>")
+  .requiredOption("--provider-credential-id <id>")
+  .requiredOption(
+    "--model-name <name>",
+    "Wire-level model id, e.g. gpt-4o-mini, claude-3-5-sonnet-latest",
+  )
+  .action(async (opts) => {
+    const input = CompletionModelCreateSchema.parse({
+      name: opts.name,
+      providerCredentialId: opts.providerCredentialId,
+      modelName: opts.modelName,
+    });
+    const row = await createCompletionModel(input);
+    console.log(JSON.stringify(row, null, 2));
+  });
+
+chat.command("list").action(async () => {
+  const items = await listCompletionModels();
   console.log(JSON.stringify(items, null, 2));
 });
 

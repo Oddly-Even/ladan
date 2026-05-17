@@ -1,0 +1,62 @@
+"use client";
+
+import { Copy, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { usePlaygroundSession } from "@/app/(app)/_components/playground-session-context";
+
+/**
+ * Shows the shared `Mcp-Session-Id` that every Test dialog on this page
+ * uses. Operators regenerate from here when they want a fresh session
+ * (e.g. to verify cross-session isolation); copy the id to paste into
+ * MCP Inspector or a curl test.
+ *
+ * Plain styled <div> rather than <Card> — Card forces `flex-col` which
+ * fights the inline row layout this bar wants.
+ */
+export function PlaygroundSessionBar() {
+  const ctx = usePlaygroundSession();
+  if (!ctx) return null;
+
+  const { sessionId, regenerate } = ctx;
+
+  function copy() {
+    if (!sessionId) return;
+    void navigator.clipboard.writeText(sessionId);
+    toast.success("Session id copied");
+  }
+
+  return (
+    <div className="border-border bg-card ring-foreground/10 flex items-center gap-3 rounded-xl border-0 px-4 py-3 ring-1">
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+          Playground · Mcp-Session-Id
+        </span>
+        <code className="truncate font-mono text-[12px]">
+          {sessionId || <span className="text-muted-foreground italic">Generating…</span>}
+        </code>
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={copy}
+        disabled={!sessionId}
+        aria-label="Copy session id"
+      >
+        <Copy className="size-3.5" />
+        Copy
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={regenerate}
+        aria-label="Regenerate session id"
+      >
+        <RefreshCw className="size-3.5" />
+        Regenerate
+      </Button>
+    </div>
+  );
+}
