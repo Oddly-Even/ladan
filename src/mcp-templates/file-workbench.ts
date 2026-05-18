@@ -18,7 +18,11 @@ export default defineMcpTemplate({
   id: "file-workbench",
   name: "File workbench",
   description:
-    "Ad-hoc file uploads with qa/summarize and optional pinned Collections. Session-scoped, ephemeral (default 24h TTL). Requires Mcp-Session-Id header on every request.",
+    "Ad-hoc file uploads with qa/summarize and optional pinned Collections. " +
+    "Two integration shapes: " +
+    "(1) **MCP-protocol path** — the LLM calls `ingest_url(url)` with a URL the host minted (Claude Workspace, Cursor, any spec-compliant host). " +
+    "(2) **Service-to-service path** — hosts without file storage (e.g. eneo) POST bytes to `/api/mcp/{slug}/files` and persist the returned `url`; pass that URL to the LLM later; `ingest_url` short-circuits since it's our own URL. " +
+    "Optional `Mcp-Session-Id` header on upload chooses session-scoped (ephemeral, TTL) vs host-scoped (permanent, accessible across sessions).",
   parameters: {
     pinned_collections: {
       type: "collection_list",

@@ -1,0 +1,4 @@
+ALTER TABLE "uploaded_file" DROP CONSTRAINT "uploaded_file_ownership_xor";--> statement-breakpoint
+ALTER TABLE "uploaded_file" ADD CONSTRAINT "uploaded_file_ownership_xor" CHECK (("uploaded_file"."collection_id" IS NOT NULL AND "uploaded_file"."mcp_server_id" IS NULL AND "uploaded_file"."mcp_session_id" IS NULL AND "uploaded_file"."expires_at" IS NULL)
+       OR ("uploaded_file"."collection_id" IS NULL AND "uploaded_file"."mcp_server_id" IS NOT NULL AND "uploaded_file"."mcp_session_id" IS NOT NULL AND "uploaded_file"."expires_at" IS NOT NULL)
+       OR ("uploaded_file"."collection_id" IS NULL AND "uploaded_file"."mcp_server_id" IS NOT NULL AND "uploaded_file"."mcp_session_id" IS NULL AND "uploaded_file"."expires_at" IS NULL));

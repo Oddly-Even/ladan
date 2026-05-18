@@ -161,12 +161,27 @@ describe("file-workbench Phase 1", () => {
     ]);
   });
 
-  it("ingest_url: fetches the URL, indexes the file, returns a file_id", async () => {
+  it("ingest_url: fetches the URL, drives ingestion to ready, returns status=ready", async () => {
     const fixture = await startTextFileServer("From URL fixture: planets.\n");
     try {
       const { server } = await setupServer("workbench-url");
       const sessionId = "session-url";
-      const { client } = await connectedClient(server.id, server.slug, sessionId);
+      // The real wait blocks on a BullMQ worker we don't run in tests; inject
+      // a wait that drives `processFileIngest` synchronously and then reads
+      // the row back. The tool then sees the row as `ready` and the test
+      // verifies the chunks landed.
+      const { client } = await connectedClient(server.id, server.slug, sessionId, {
+        ingestUrlDeps: {
+          waitForFileReady: async (fileId) => {
+            await processFileIngest(fileId, {
+              embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+            });
+            const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId));
+            if (!row) throw new Error(`file ${fileId} vanished mid-test`);
+            return row;
+          },
+        },
+      });
       const result = await client.callTool({
         name: "ingest_url",
         arguments: { url: `${fixture.url}/file.txt`, filename: "planets.txt" },
@@ -178,13 +193,39 @@ describe("file-workbench Phase 1", () => {
         status: string;
       };
       expect(payload.file_id).toMatch(/^[0-9a-f-]{36}$/);
-      expect(payload.status).toBe("queued");
-      // Run the ingest synchronously so we can assert chunks land.
-      await processFileIngest(payload.file_id, {
-        embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
-      });
+      expect(payload.status).toBe("ready");
       const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, payload.file_id));
       expect(chunks.length).toBeGreaterThan(0);
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  it("ingest_url: surfaces a timeout error if ingestion does not complete in time", async () => {
+    const fixture = await startTextFileServer("Timeout fixture\n");
+    try {
+      const { server } = await setupServer("workbench-url-timeout");
+      const sessionId = "session-url-timeout";
+      // Short-circuit the wait deps to a tight timeout — file stays `queued`
+      // because nothing in this test drives ingestion. The tool must surface
+      // a clean isError=true with status='queued' and a retry-able message.
+      const { client } = await connectedClient(server.id, server.slug, sessionId, {
+        ingestUrlDeps: { waitTimeoutMs: 50 },
+      });
+      const result = await client.callTool({
+        name: "ingest_url",
+        arguments: { url: `${fixture.url}/file.txt` },
+      });
+      const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+      expect(errored.isError).toBe(true);
+      const payload = JSON.parse(errored.content[0]?.text ?? "{}") as {
+        error: string;
+        status: string;
+        file_id: string;
+      };
+      expect(payload.status).toBe("queued");
+      expect(payload.file_id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(payload.error).toMatch(/retry ingest_url|list_files/);
     } finally {
       await fixture.close();
     }
@@ -223,7 +264,9 @@ describe("file-workbench Phase 1", () => {
     // extractor strips the parameter, but the row preserves the full mime.
     expect(result.mime_type).toMatch(/^text\/plain/);
     expect(result.file_id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(new Date(result.expires_at).getTime()).toBeGreaterThan(Date.now());
+    // Session-scoped upload → expires_at is set and in the future.
+    expect(result.expires_at).not.toBeNull();
+    expect(new Date(result.expires_at!).getTime()).toBeGreaterThan(Date.now());
 
     // Run the ingest synchronously with a deterministic embedder.
     await processFileIngest(result.file_id, {
@@ -253,6 +296,80 @@ describe("file-workbench Phase 1", () => {
       sql`SELECT chunk_id FROM ${sql.raw(`chunk_embedding_${model.dim}`)} WHERE embedding_model_id = ${model.id}`,
     );
     expect(embRows.length).toBe(chunks.length);
+  });
+
+  it("host-scoped upload: no session header → no expiry, accessible from any session", async () => {
+    const { server } = await setupServer("workbench-host");
+    const file = new File(["Host-scoped fixture content."], "host.txt", { type: "text/plain" });
+
+    // Upload WITHOUT a session id → host-scoped.
+    const result = await performMcpUpload(server.slug, undefined, file);
+    expect(result.expires_at).toBeNull();
+    expect(result.url).toBe(`http://localhost:3001/api/files/${result.file_id}`);
+
+    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, result.file_id));
+    expect(row?.mcpServerId).toBe(server.id);
+    expect(row?.mcpSessionId).toBeNull();
+    expect(row?.expiresAt).toBeNull();
+
+    // Index, then verify two different sessions can both see + qa it.
+    await processFileIngest(result.file_id, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    });
+
+    for (const sessionId of ["session-A", "session-B"]) {
+      const { client } = await connectedClient(server.id, server.slug, sessionId, {
+        searchDeps: {
+          embedQuery: async (_c, q) => {
+            const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
+            return out.embeddings[0]!;
+          },
+        },
+        qaGraphDeps: {
+          buildChatModel: () => deterministicChatModel({ responsePrefix: "HOST-QA:" }),
+        },
+      });
+      const qaRes = await client.callTool({
+        name: "qa",
+        arguments: { question: "What does the file say?", file_ids: [result.file_id] },
+      });
+      const errored = qaRes as { isError?: boolean; content: Array<{ text?: string }> };
+      expect(errored.isError).toBeFalsy();
+      const payload = JSON.parse(errored.content[0]!.text ?? "{}") as { answer: string };
+      expect(payload.answer).toContain("HOST-QA:");
+    }
+  });
+
+  it("ingest_url: short-circuits on self-URLs (no duplicate file row)", async () => {
+    const { server } = await setupServer("workbench-self-url");
+    const sessionId = "session-self";
+
+    // Upload session-scoped via REST.
+    const file = new File(["Self-URL fixture."], "self.txt", { type: "text/plain" });
+    const upload = await performMcpUpload(server.slug, sessionId, file);
+    await processFileIngest(upload.file_id, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    });
+
+    // Call ingest_url with the URL the upload returned — should resolve to the
+    // same file_id without creating a duplicate.
+    const { client } = await connectedClient(server.id, server.slug, sessionId);
+    const beforeCount = await db.select().from(uploadedFile);
+    const result = await client.callTool({
+      name: "ingest_url",
+      arguments: { url: upload.url },
+    });
+    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+    expect(errored.isError).toBeFalsy();
+    const payload = JSON.parse(errored.content[0]!.text ?? "{}") as {
+      file_id: string;
+      status: string;
+    };
+    expect(payload.file_id).toBe(upload.file_id);
+    expect(payload.status).toBe("ready");
+
+    const afterCount = await db.select().from(uploadedFile);
+    expect(afterCount.length).toBe(beforeCount.length);
   });
 
   it("qa: returns a grounded answer with citations against an uploaded file", async () => {

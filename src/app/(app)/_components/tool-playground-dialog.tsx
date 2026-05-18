@@ -18,10 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  runToolOnServerAction,
-  presignFileForPlaygroundAction,
-} from "@/app/actions/tool-playground";
+import { runToolOnServerAction } from "@/app/actions/tool-playground";
 
 /**
  * Operator playground for MCP tools. Generic across every tool kind:
@@ -50,11 +47,10 @@ type FieldDecl =
       rows?: number;
       max?: number;
     }
-  | { name: string; kind: "text"; label: string; placeholder?: string }
+  | { name: string; kind: "text"; label: string; placeholder?: string; helpText?: string }
   | { name: string; kind: "number"; label: string; min?: number; max?: number; default: number }
   | { name: string; kind: "select"; label: string; options: string[]; default: string }
-  | { name: string; kind: "lines"; label: string; placeholder?: string; rows?: number }
-  | { name: string; kind: "file"; label: string; helpText?: string };
+  | { name: string; kind: "lines"; label: string; placeholder?: string; rows?: number };
 
 /**
  * Per-kind input field declarations. New tool kinds extend this map; the
@@ -75,17 +71,12 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
   ],
   file_workbench_ingest_url: [
     {
-      name: "file",
-      kind: "file",
-      label: "File (mimics prod: uploads to MinIO + mints presigned URL)",
-      helpText:
-        "Picking a file uploads it to a transient bucket prefix and mints a 5-min presigned GET URL, then calls ingest_url(url) — same path eneo would use.",
-    },
-    {
       name: "url",
       kind: "text",
-      label: "Or paste an HTTPS URL directly",
+      label: "URL",
       placeholder: "https://example.com/file.pdf",
+      helpText:
+        "Paste an external HTTPS URL, or the self-URL returned by the Files panel above (short-circuits without re-fetching).",
     },
     {
       name: "filename",
@@ -163,30 +154,8 @@ export function ToolPlaygroundDialog({
     setRunning(true);
     setError(null);
     try {
-      // Special case: ingest_url's file picker is a convenience that mimics
-      // the prod flow (host uploads to its bucket, mints signed URL, hands
-      // URL to MCP). We upload to a transient prefix + presign here so the
-      // dialog still calls the MCP tool with a URL — same wire path the
-      // LLM would use in production.
-      let argsForRun = projectArgs(fields, values);
+      const argsForRun = projectArgs(fields, values);
       if (mode.toolKind === "file_workbench_ingest_url") {
-        const file = values["file"];
-        const manualUrl =
-          typeof argsForRun["url"] === "string" ? (argsForRun["url"] as string).trim() : "";
-        if (file instanceof File) {
-          const fd = new FormData();
-          fd.set("file", file);
-          const presigned = await presignFileForPlaygroundAction(fd);
-          argsForRun = { ...argsForRun, url: presigned.url };
-          delete argsForRun["file"];
-        } else if (manualUrl) {
-          // Use the manually-pasted URL as-is.
-          delete argsForRun["file"];
-        } else {
-          setError("Pick a file or paste a URL.");
-          setRunning(false);
-          return;
-        }
         // Strip empty filename — let the server fall back to URL/Content-Disposition.
         if (!argsForRun["filename"]) delete argsForRun["filename"];
       }
@@ -355,6 +324,9 @@ function FieldRow({
             value={typeof value === "string" ? value : ""}
             onChange={(e) => onChange(e.target.value)}
           />
+          {field.helpText ? (
+            <p className="text-muted-foreground text-[11px]">{field.helpText}</p>
+          ) : null}
         </div>
       );
     case "number":
@@ -406,30 +378,6 @@ function FieldRow({
           />
         </div>
       );
-    case "file": {
-      const file = value instanceof File ? value : null;
-      return (
-        <div className="grid gap-2">
-          <Label htmlFor={`pf-${field.name}`}>{field.label}</Label>
-          <Input
-            id={`pf-${field.name}`}
-            type="file"
-            onChange={(e) => {
-              const f = e.target.files?.[0] ?? null;
-              onChange(f);
-            }}
-          />
-          {file ? (
-            <p className="text-muted-foreground font-mono text-[11px]">
-              {file.name} · {file.size.toLocaleString()} bytes · {file.type || "(no MIME)"}
-            </p>
-          ) : null}
-          {field.helpText ? (
-            <p className="text-muted-foreground text-[11px]">{field.helpText}</p>
-          ) : null}
-        </div>
-      );
-    }
   }
 }
 

@@ -12,6 +12,7 @@ import { toolsForMcpServer } from "./tool-registry";
 import type { SearchDeps } from "./search-service";
 import type { QaGraphDeps } from "@/lib/llm/graphs/qa";
 import type { SummarizeGraphDeps } from "@/lib/llm/graphs/summarize";
+import type { IngestUrlDeps } from "./tools/file-workbench/ingest-url";
 import type { ToolContext } from "./templates/types";
 
 /**
@@ -24,6 +25,7 @@ export type ToolDeps = {
   searchDeps?: SearchDeps;
   qaGraphDeps?: QaGraphDeps;
   summarizeGraphDeps?: SummarizeGraphDeps;
+  ingestUrlDeps?: IngestUrlDeps;
 };
 
 export type CreateMcpServerOptions = {
@@ -45,6 +47,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     searchDeps: opts.toolDeps?.searchDeps ?? opts.searchDeps,
     qaGraphDeps: opts.toolDeps?.qaGraphDeps,
     summarizeGraphDeps: opts.toolDeps?.summarizeGraphDeps,
+    ingestUrlDeps: opts.toolDeps?.ingestUrlDeps,
   };
   const tools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps);
   for (const tool of tools) tool.register(server);

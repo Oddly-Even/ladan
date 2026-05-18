@@ -1,8 +1,11 @@
 # eneo-knowledge
 
-Centralized, dedup-aware crawler + knowledge service that exposes content to [eneo](https://github.com/eneo-ai/eneo) via per-server MCP endpoints. One MCP server can expose multiple `search_knowledge` tools targeting different Collections. Collections combine crawled web pages **and** operator-uploaded files (PDF/DOCX/Markdown/TXT) into a single retrievable knowledge surface.
+Centralized, dedup-aware crawler + knowledge service that exposes content to [eneo](https://github.com/eneo-ai/eneo) via per-server MCP endpoints. Two MCP server templates ship today:
 
-Single-tenant per deployment. All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelcontextprotocol/sdk` (MCP server) + Drizzle ORM + pgvector + Vercel AI SDK + S3-compatible object storage (MinIO in dev).
+- **`knowledge`** — operator pins Collections; one or more `search_knowledge` tools surface the retrievable corpus. Collections combine crawled web pages **and** operator-uploaded files (PDF/DOCX/Markdown/TXT) into a single ranked search.
+- **`file-workbench`** — ad-hoc file Q&A and summarization. The LLM client uploads files via `ingest_url` (MCP-canonical) or its host POSTs bytes directly to `/api/files` (storage-less-host pattern, used by eneo). Files index against an embedding model, then `qa` / `summarize` / `list_files` / `delete_file` operate on `file_id`s.
+
+Single-tenant per deployment. All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelcontextprotocol/sdk` (MCP server) + LangGraph (file-workbench `qa` + `summarize` graphs) + Drizzle ORM + pgvector + Vercel AI SDK + S3-compatible object storage (MinIO in dev).
 
 ## Local development
 
@@ -122,6 +125,10 @@ docker exec eneo-knowledge-dev bun run typecheck
 | `S3_SECRET_ACCESS_KEY` | yes      | `eneo-dev-only` (devcontainer)                      | S3 secret access key.                                                                         |
 | `S3_FORCE_PATH_STYLE`  | no       | `true`                                              | MinIO + most non-AWS hosters need this `true`. AWS works either way.                          |
 | `MAX_UPLOAD_BYTES`     | no       | `52428800` (50 MB)                                  | Per-upload byte cap enforced by the upload endpoint.                                          |
+| `FILE_STORAGE_DEFAULT_SERVER_SLUG` | no | —                                            | Default file-workbench server slug for admin-bearer `/api/files` uploads. Without it, admin uploads fall back to auto-detect (works when exactly one file-workbench server exists). Deployments with multiple file-workbench servers either set this or require `X-Mcp-Server` per request. |
+| `URL_INGEST_ALLOWLIST` | no       | —                                                   | Optional comma-separated hostname allowlist for `ingest_url` fetches. Unset = any public host allowed (after SSRF guard).                                                |
+| `URL_INGEST_ALLOW_HTTP` / `URL_INGEST_ALLOW_PRIVATE_IPS` | no | —                       | Dev escape hatches for the `ingest_url` SSRF guard. Leave unset in production. |
+| `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY` | no | —                                       | Set both to enable LangSmith tracing for the file-workbench `qa` + `summarize` graphs.        |
 
 ## File uploads
 
@@ -146,12 +153,34 @@ Every Collection accepts file uploads alongside crawled pages. The two content s
 
 **Two workers, two queues**: crawl jobs and file-ingest jobs run on separate BullMQ queues (`crawl` and `file-ingest`) with separate worker processes (`worker:crawl:*` and `worker:files:*` scripts). Neither pipeline blocks the other — a long-running site crawl won't delay file-ingestion, and vice versa.
 
+## file-workbench template
+
+Ad-hoc file Q&A and summarization for chat-style hosts. Each `file-workbench` MCP server is configured with an embedding model, an LLM credential + model, and (optionally) pinned Collections that blend into `qa` retrieval alongside the user's uploaded files.
+
+**Tools exposed:** `ingest_url`, `qa`, `summarize`, `list_files`, `delete_file`.
+
+**Two integration shapes** for getting bytes in:
+
+1. **MCP-canonical** — host hands the LLM a URL; LLM calls `ingest_url(url)`. The server fetches (SSRF-guarded), validates MIME + size, persists, indexes, and waits until `status='ready'` before returning a `file_id`. Works for any host that can mint a URL (Claude Workspace, Cursor, MCP Inspector).
+
+2. **Storage-less host** (eneo's pattern) — host POSTs bytes directly to `POST /api/files` with `Authorization: Bearer <ADMIN_SECRET>` and an optional `Mcp-Session-Id` header:
+   - **Omit** the session header for *host-scoped, permanent* storage (default for hosts that persist `url` and reference it across many chat sessions).
+   - **Include** the session header for *session-scoped, ephemeral* storage with a TTL.
+
+   Response includes a `url` field (`{PUBLIC_BASE_URL}/api/files/{file_id}`) that the host persists. Later, the LLM calls `ingest_url(url)` — `ingest_url` recognizes its own host as a self-URL, looks the file up, and returns the existing `file_id` without re-fetching. Cross-server isolation: a different MCP server can't pivot to another's files via id-guessing.
+
+   Slug resolution under admin auth follows: `X-Mcp-Server` header → `FILE_STORAGE_DEFAULT_SERVER_SLUG` env → auto-detect (single file-workbench server). Multi-server deployments must disambiguate explicitly.
+
+**Wait-for-ready:** `ingest_url` blocks on `uploaded_file.status` until the BullMQ file-ingest worker flips it to `ready` (default 30 s timeout). The LLM never observes `queued`/`processing`, so a fast-following `qa`/`summarize` in the same turn always finds the file ready.
+
+**LLM session scoping:** the MCP transport uses protocol-native sessions (server-minted `Mcp-Session-Id` on `initialize`). File-workbench tools refuse to run without an established MCP session. Files uploaded via `ingest_url` are bound to the calling LLM's MCP session; files uploaded via `/api/files` are host-scoped (visible from any MCP session under the same server) unless the host explicitly opts into session scoping. Cross-session pivots on session-scoped files are rejected.
+
 ## Authentication model
 
 Two independent auth systems — don't confuse them:
 
-- **`ADMIN_SECRET`** gates the operator surface: the `/login` cookie session and the `/api/*` admin REST routes.
-- **Per-MCP-server bearers** gate `/mcp/{slug}`. Each MCP server has its own argon2id-hashed bearer minted at creation time. The admin secret is **not** a valid bearer for MCP endpoints.
+- **`ADMIN_SECRET`** gates the operator surface: the `/login` cookie session, the `/api/*` admin REST routes, and the file-workbench storage-less-host `POST /api/files` upload path.
+- **Per-MCP-server bearers** gate `/mcp/{slug}`. Each MCP server has its own argon2id-hashed bearer minted at creation time. The admin secret is **not** a valid bearer for MCP endpoints. (`POST /api/files` accepts either the admin bearer *or* a per-MCP-server bearer; the bearer alone identifies the owning server in the latter case.)
 
 ## Database design
 
@@ -223,8 +252,4 @@ A partial-index trick on a shared table (`CREATE INDEX ... USING hnsw ((embeddin
 
 ## Architecture
 
-See the approved plan at `.claude/plans/quirky-wondering-backus.md` for the Phase 1 substantive design.
-
-## Status
-
-Phase 1 — tracer bullet, mostly shipped. Crawl URLs into Collections, expose `search_knowledge` over MCP, ground answers in retrieved chunks. The remaining manual smoke test against a local eneo instance is the last item before Phase 1 closes.
+See the approved plan at `.claude/plans/quirky-wondering-backus.md` for the Phase 1 substantive design (crawl + Collections + `search_knowledge`) and `.claude/plans/we-have-a-new-elegant-waterfall.md` for the file-workbench template + storage-less-host integration shape.

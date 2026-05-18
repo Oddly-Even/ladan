@@ -4,7 +4,7 @@
  * the REST route; ingestion (extract + chunk + embed + persist) lives in
  * the worker.
  */
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, uploadedFile } from "@/lib/db/schema";
 import { s3Storage } from "./storage";
@@ -63,22 +63,23 @@ export type CreateMcpUploadedFileInput = {
   /** Pre-minted so the S3 storage key + DB row stay aligned. */
   id?: string;
   mcpServerId: string;
-  mcpSessionId: string;
+  /** Set ⇒ session-scoped ephemeral. Undefined ⇒ host-scoped permanent. */
+  mcpSessionId: string | undefined;
   name: string;
   mimeType: string;
   sizeBytes: number;
   embeddingModelId: string;
   storageKey: string;
   contentHash: Buffer;
-  expiresAt: Date;
+  /** Set ⇒ session-scoped. Null ⇒ host-scoped (never expires). */
+  expiresAt: Date | null;
 };
 
 /**
- * MCP-owned, session-scoped, ephemeral upload. Sibling of `createUploadedFile`
- * — kept separate so the Collection-mode and MCP-mode invariants stay obvious
- * at call sites (no awkward branching on a single discriminated input).
- * The CHECK constraint on `uploaded_file` enforces the XOR at the DB level
- * as defense in depth.
+ * MCP-owned upload — either session-scoped + ephemeral (`mcpSessionId` +
+ * `expiresAt` set) OR host-scoped + permanent (both null). Sibling of
+ * `createUploadedFile` for Collection-owned files. The CHECK constraint on
+ * `uploaded_file` enforces the XOR at the DB level as defense in depth.
  */
 export async function createMcpUploadedFile(
   input: CreateMcpUploadedFileInput,
@@ -88,7 +89,7 @@ export async function createMcpUploadedFile(
     .values({
       ...(input.id ? { id: input.id } : {}),
       mcpServerId: input.mcpServerId,
-      mcpSessionId: input.mcpSessionId,
+      mcpSessionId: input.mcpSessionId ?? null,
       name: input.name,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
@@ -249,14 +250,19 @@ export type McpFilePublic = {
   mime_type: string;
   size_bytes: number;
   status: UploadedFileStatus;
-  expires_at: Date;
+  /** Null for host-scoped (permanent) files. */
+  expires_at: Date | null;
+  /** "session" when bound to the current chat session; "host" when permanent. */
+  scope: "session" | "host";
   created_at: Date;
 };
 
 /**
- * List MCP-owned files for a (server, session) pair. Filters out expired
- * rows defensively in addition to the cleanup job — a query landing during
- * the cleanup interval still doesn't surface stale files.
+ * Files visible from a (server, session) pair: session-scoped rows for that
+ * exact session AND all host-scoped (`mcpSessionId IS NULL`) rows for the
+ * server. Filters out expired rows defensively — a query landing during the
+ * cleanup interval still doesn't surface stale files. Host-scoped rows have
+ * `expires_at = NULL` and are returned unconditionally.
  */
 export async function listMcpFilesForSession(
   mcpServerId: string,
@@ -269,6 +275,7 @@ export async function listMcpFilesForSession(
       mimeType: uploadedFile.mimeType,
       sizeBytes: uploadedFile.sizeBytes,
       status: uploadedFile.status,
+      mcpSessionId: uploadedFile.mcpSessionId,
       expiresAt: uploadedFile.expiresAt,
       createdAt: uploadedFile.createdAt,
     })
@@ -276,8 +283,12 @@ export async function listMcpFilesForSession(
     .where(
       and(
         eq(uploadedFile.mcpServerId, mcpServerId),
-        eq(uploadedFile.mcpSessionId, mcpSessionId),
-        gt(uploadedFile.expiresAt, new Date()),
+        or(
+          // session-scoped: must match session AND not expired
+          and(eq(uploadedFile.mcpSessionId, mcpSessionId), gt(uploadedFile.expiresAt, new Date())),
+          // host-scoped: session id is NULL, no expiry
+          isNull(uploadedFile.mcpSessionId),
+        ),
       ),
     )
     .orderBy(desc(uploadedFile.createdAt));
@@ -287,15 +298,20 @@ export async function listMcpFilesForSession(
     mime_type: r.mimeType,
     size_bytes: r.sizeBytes,
     status: r.status,
-    expires_at: r.expiresAt!, // non-null per the CHECK constraint
+    expires_at: r.expiresAt,
+    scope: r.mcpSessionId === null ? "host" : "session",
     created_at: r.createdAt,
   }));
 }
 
 /**
- * Delete an MCP-owned file iff it belongs to the (server, session) pair.
- * Returns `false` when the file doesn't exist OR belongs to a different
- * session — same surface for both so we don't leak "this id exists" probes.
+ * Delete an MCP-owned file iff visible from the (server, session) pair:
+ *   - session-scoped rows owned by `mcpSessionId`, OR
+ *   - host-scoped rows under `mcpServerId` (any session can delete; they're
+ *     long-lived storage the operator/host manages).
+ *
+ * Returns `false` when not found — same surface as "exists but you don't own
+ * it" so we don't leak id existence.
  */
 export async function deleteMcpFileScopedToSession(
   fileId: string,
@@ -308,7 +324,7 @@ export async function deleteMcpFileScopedToSession(
       and(
         eq(uploadedFile.id, fileId),
         eq(uploadedFile.mcpServerId, mcpServerId),
-        eq(uploadedFile.mcpSessionId, mcpSessionId),
+        or(eq(uploadedFile.mcpSessionId, mcpSessionId), isNull(uploadedFile.mcpSessionId)),
       ),
     )
     .returning({ storageKey: uploadedFile.storageKey });
@@ -366,4 +382,64 @@ export async function fileExists(id: string): Promise<boolean> {
     .where(eq(uploadedFile.id, id))
     .limit(1);
   return !!row;
+}
+
+export class FileIngestTimeoutError extends Error {
+  readonly fileId: string;
+  readonly lastStatus: UploadedFileStatus;
+  readonly waitedMs: number;
+  constructor(fileId: string, lastStatus: UploadedFileStatus, waitedMs: number) {
+    super(
+      `file ${fileId} still ${lastStatus} after ${waitedMs}ms — ingestion has not yet completed`,
+    );
+    this.name = "FileIngestTimeoutError";
+    this.fileId = fileId;
+    this.lastStatus = lastStatus;
+    this.waitedMs = waitedMs;
+  }
+}
+
+export class FileIngestFailedError extends Error {
+  readonly fileId: string;
+  readonly detail: string | null;
+  constructor(fileId: string, detail: string | null) {
+    super(`file ${fileId} ingestion failed${detail ? `: ${detail}` : ""}`);
+    this.name = "FileIngestFailedError";
+    this.fileId = fileId;
+    this.detail = detail;
+  }
+}
+
+/**
+ * Poll `uploaded_file.status` until it reaches `ready` (success) or
+ * `failed` (error). Throws `FileIngestTimeoutError` after `timeoutMs`
+ * (default 30s) if the file is still `queued`/`processing`. Used by
+ * the MCP `ingest_url` tool so callers (LLMs) never observe an
+ * intermediate state — a subsequent `qa`/`summarize` is guaranteed
+ * to find the file ready.
+ *
+ * The wait is interruptible and re-reads on a short cadence — fine
+ * for typical ingest times of <5s; the timeout exists to bound MCP
+ * tool latency, not to enforce a hard limit on actual ingest cost.
+ */
+export async function waitForFileReady(
+  fileId: string,
+  opts: { timeoutMs?: number; pollMs?: number } = {},
+): Promise<UploadedFileRow> {
+  const timeoutMs = opts.timeoutMs ?? 30_000;
+  const pollMs = opts.pollMs ?? 400;
+  const startedAt = Date.now();
+  const deadline = startedAt + timeoutMs;
+  let lastStatus: UploadedFileStatus = "queued";
+  for (;;) {
+    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId)).limit(1);
+    if (!row) throw new Error(`file ${fileId} not found`);
+    lastStatus = row.status;
+    if (row.status === "ready") return row;
+    if (row.status === "failed") throw new FileIngestFailedError(fileId, row.error);
+    if (Date.now() >= deadline) {
+      throw new FileIngestTimeoutError(fileId, lastStatus, Date.now() - startedAt);
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
 }

@@ -67,20 +67,31 @@ function readParams(parameterValues: Record<string, unknown> | null): FileWorkbe
 
 export type McpUploadResult = {
   file_id: string;
+  /**
+   * Canonical URL pointing at the original bytes — `{publicBaseUrl}/api/mcp/{slug}/files/{file_id}`.
+   * Stable for host-scoped uploads; valid until `expires_at` for session-scoped.
+   * Hosts persist this URL and later pass it back via the MCP `ingest_url` tool.
+   */
+  url: string;
   status: UploadedFileRow["status"];
   name: string;
   mime_type: string;
   size_bytes: number;
-  expires_at: string;
+  /** ISO timestamp for session-scoped uploads; `null` for host-scoped (permanent). */
+  expires_at: string | null;
 };
 
 /**
- * Body of POST /api/mcp/{slug}/files. Throws `McpUploadError` whose `status`
- * maps directly to an HTTP response code.
+ * Body of POST /api/mcp/{slug}/files. `sessionId` chooses the scoping:
+ *   - present ⇒ session-scoped, ephemeral (TTL from template params)
+ *   - undefined ⇒ host-scoped, permanent (storage-less hosts persist the URL
+ *     and reference the file across many chat sessions)
+ *
+ * Throws `McpUploadError` whose `status` maps directly to an HTTP response code.
  */
 export async function performMcpUpload(
   slug: string,
-  sessionId: string,
+  sessionId: string | undefined,
   file: File,
 ): Promise<McpUploadResult> {
   const bytes = Buffer.from(await file.arrayBuffer());
@@ -89,10 +100,11 @@ export async function performMcpUpload(
 }
 
 /**
- * URL-driven sibling of `performMcpUpload`. The MCP `ingest_url` tool +
- * the playground-mimic path both go through here. Fetch + SSRF live in
- * `fetchFileFromUrl`; this function shares the validation + persistence
- * tail with `performMcpUpload`.
+ * URL-driven sibling of `performMcpUpload`. The MCP `ingest_url` tool
+ * goes through here. Fetch + SSRF live in `fetchFileFromUrl`; this
+ * function shares the validation + persistence tail with `performMcpUpload`.
+ * Always session-scoped — the LLM driving `ingest_url` is already in a
+ * session and the file lifetime should match.
  */
 export async function performMcpUploadFromUrl(
   slug: string,
@@ -120,13 +132,14 @@ export async function performMcpUploadFromUrl(
 
 async function persistMcpUpload(input: {
   slug: string;
-  sessionId: string;
+  sessionId: string | undefined;
   bytes: Buffer;
   mime: string;
   filename: string;
 }): Promise<McpUploadResult> {
   const { slug, sessionId, bytes, filename } = input;
   const mime = input.mime.toLowerCase();
+  const hostScoped = !sessionId;
   // 1. Resolve server + assert template binding.
   const [server] = await db
     .select({
@@ -163,28 +176,31 @@ async function persistMcpUpload(input: {
     throw new McpUploadError("empty file", 400);
   }
 
-  // 3. Enforce per-session cap (only count non-expired rows).
-  const cap = params.max_files_per_session ?? 20;
-  const [countRow] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(uploadedFile)
-    .where(
-      and(
-        eq(uploadedFile.mcpServerId, server.id),
-        eq(uploadedFile.mcpSessionId, sessionId),
-        gt(uploadedFile.expiresAt, new Date()),
-      ),
-    );
-  if (countRow && countRow.n >= cap) {
-    throw new McpUploadError(
-      `max ${cap} concurrent files per session reached; delete some before uploading more`,
-      429,
-    );
+  // 3. Enforce per-session cap (only for session-scoped uploads; host-scoped
+  //    uploads bypass the cap — operators manage retention manually).
+  if (!hostScoped) {
+    const cap = params.max_files_per_session ?? 20;
+    const [countRow] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(uploadedFile)
+      .where(
+        and(
+          eq(uploadedFile.mcpServerId, server.id),
+          eq(uploadedFile.mcpSessionId, sessionId!),
+          gt(uploadedFile.expiresAt, new Date()),
+        ),
+      );
+    if (countRow && countRow.n >= cap) {
+      throw new McpUploadError(
+        `max ${cap} concurrent files per session reached; delete some before uploading more`,
+        429,
+      );
+    }
   }
 
   // 4. S3 upload (pre-mint file id so the storage key + DB row align).
   const fileId = crypto.randomUUID();
-  const storageKey = storageKeyForMcpFile(server.id, sessionId, fileId, filename);
+  const storageKey = storageKeyForMcpFile(server.id, sessionId ?? "_host", fileId, filename);
 
   try {
     await s3Storage().put(storageKey, bytes, mime);
@@ -197,7 +213,7 @@ async function persistMcpUpload(input: {
 
   // 5. DB insert + enqueue ingest. Roll back the S3 object on insert failure.
   const ttlHours = params.file_ttl_hours ?? 24;
-  const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
+  const expiresAt = hostScoped ? null : new Date(Date.now() + ttlHours * 60 * 60 * 1000);
   const contentHash = fileContentHash(bytes);
 
   let row: UploadedFileRow;
@@ -228,12 +244,17 @@ async function persistMcpUpload(input: {
 
   await enqueueFileIngest(row.id);
 
+  const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   return {
     file_id: row.id,
+    // Slug-less, protocol-agnostic URL: hosts persist this string without
+    // caring that the file is consumed by file-workbench MCP tools. The
+    // bearer alone identifies the owning server.
+    url: `${baseUrl}/api/files/${row.id}`,
     status: row.status,
     name: row.name,
     mime_type: row.mimeType,
     size_bytes: row.sizeBytes,
-    expires_at: expiresAt.toISOString(),
+    expires_at: expiresAt ? expiresAt.toISOString() : null,
   };
 }

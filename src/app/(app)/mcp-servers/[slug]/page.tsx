@@ -14,6 +14,7 @@ import { BearerRevealBanner } from "./_components/bearer-reveal-banner";
 import { AddSearchToolButton } from "./_components/search-tool-dialog";
 import { TemplateConfigPanel } from "./_components/template-config-panel";
 import { PlaygroundSessionBar } from "./_components/playground-session-bar";
+import { PlaygroundFilesPanel } from "./_components/playground-files-panel";
 import { TestToolButton } from "@/app/(app)/_components/test-tool-button";
 import { PlaygroundSessionProvider } from "@/app/(app)/_components/playground-session-context";
 import { isSessionScopedToolKind } from "@/lib/mcp/tools/playground-config";
@@ -128,7 +129,10 @@ export default async function McpServerDetailPage({
           <PlaygroundSessionProvider>
             <div className="grid gap-8">
               {previewTools.some((t) => isSessionScopedToolKind(t.kind)) ? (
-                <PlaygroundSessionBar />
+                <>
+                  <PlaygroundSessionBar />
+                  <PlaygroundFilesPanel serverSlug={server.slug} />
+                </>
               ) : null}
               <TemplateConfigPanel
                 serverSlug={server.slug}

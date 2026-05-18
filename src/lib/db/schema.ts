@@ -262,13 +262,19 @@ export const page = pgTable("page", {
  * `chunk_embedding_{dim}` tables crawl content uses. Search merges both
  * sources in `searchKnowledge`.
  *
- * Two ownership modes (enforced by `uploaded_file_ownership_xor` CHECK):
+ * Three ownership modes (enforced by `uploaded_file_ownership_xor` CHECK):
  *   - **Collection-owned, permanent**: `collectionId` set; the other MCP
  *     columns NULL. Created via the operator UI / REST file endpoints.
- *   - **MCP-owned, session-scoped, ephemeral**: `mcpServerId` +
- *     `mcpSessionId` + `expiresAt` set; `collectionId` NULL. Created via
- *     the `file-workbench` template's REST upload endpoint, scoped to a
- *     client-supplied chat session, purged automatically by the cleanup job.
+ *   - **MCP session-scoped, ephemeral**: `mcpServerId` + `mcpSessionId` +
+ *     `expiresAt` set; `collectionId` NULL. Created via the `file-workbench`
+ *     template's REST upload endpoint with an `Mcp-Session-Id` header,
+ *     scoped to that chat session, purged automatically by the cleanup job.
+ *   - **MCP host-scoped, permanent**: `mcpServerId` set; `mcpSessionId` +
+ *     `expiresAt` + `collectionId` NULL. Created via the same REST endpoint
+ *     WITHOUT a session header — the file outlives any single chat session
+ *     (storage-less hosts like eneo persist the file URL and reference it
+ *     across many chats). Visible to qa/summarize from any session under
+ *     the same `mcpServerId`.
  */
 export const uploadedFile = pgTable(
   "uploaded_file",
@@ -311,7 +317,8 @@ export const uploadedFile = pgTable(
     check(
       "uploaded_file_ownership_xor",
       sql`(${t.collectionId} IS NOT NULL AND ${t.mcpServerId} IS NULL AND ${t.mcpSessionId} IS NULL AND ${t.expiresAt} IS NULL)
-       OR (${t.collectionId} IS NULL AND ${t.mcpServerId} IS NOT NULL AND ${t.mcpSessionId} IS NOT NULL AND ${t.expiresAt} IS NOT NULL)`,
+       OR (${t.collectionId} IS NULL AND ${t.mcpServerId} IS NOT NULL AND ${t.mcpSessionId} IS NOT NULL AND ${t.expiresAt} IS NOT NULL)
+       OR (${t.collectionId} IS NULL AND ${t.mcpServerId} IS NOT NULL AND ${t.mcpSessionId} IS NULL AND ${t.expiresAt} IS NULL)`,
     ),
   ],
 );

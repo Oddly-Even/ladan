@@ -72,7 +72,25 @@ export async function fetchFileFromUrl(
   clearTimeout(timeout);
 
   if (!response.ok) {
-    throw new UrlIngestError(`URL fetch returned HTTP ${response.status}`, 502);
+    // Surface as much detail as the origin gave us so the operator can
+    // diagnose 401/403/etc. Truncate the body so an HTML error page doesn't
+    // overflow the MCP wire response.
+    let bodySnippet = "";
+    try {
+      const text = await response.text();
+      bodySnippet = text.slice(0, 500);
+    } catch {
+      bodySnippet = "(could not read response body)";
+    }
+    const wwwAuth = response.headers.get("www-authenticate");
+    const serverHdr = response.headers.get("server");
+    const ctype = response.headers.get("content-type");
+    throw new UrlIngestError(
+      `URL fetch returned HTTP ${response.status} from ${response.url || url.toString()}; ` +
+        `server=${serverHdr ?? "?"}; content-type=${ctype ?? "?"}; ` +
+        `www-authenticate=${wwwAuth ?? "(none)"}; body=${bodySnippet}`,
+      502,
+    );
   }
 
   // Re-check the final response's URL (after redirects) — a redirect could

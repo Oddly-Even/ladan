@@ -37,6 +37,16 @@ const ConfigSchema = z.object({
     .int()
     .min(1)
     .default(50 * 1024 * 1024),
+
+  /**
+   * Slug of the default file-workbench MCP server to route `/api/files`
+   * uploads to when the caller authenticates with ADMIN_SECRET and does
+   * NOT supply an `X-Mcp-Server` header. Lets storage-less hosts (e.g.
+   * eneo) configure a single `FILE_STORAGE_URL` + `FILE_STORAGE_BEARER`
+   * without knowing about MCP server identity. Unset ⇒ admin-bearer
+   * uploads without `X-Mcp-Server` are rejected with 400.
+   */
+  FILE_STORAGE_DEFAULT_SERVER_SLUG: z.string().min(1).optional(),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

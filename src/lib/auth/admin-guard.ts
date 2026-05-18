@@ -19,19 +19,24 @@ export function requireAdmin(request: Request): NextResponse | null {
     return NextResponse.json({ error: "missing bearer" }, { status: 401 });
   }
   const presented = header.slice(BEARER_PREFIX.length).trim();
-  const expected = loadConfig().ADMIN_SECRET;
-
-  // timingSafeEqual requires equal-length buffers — pad-then-mismatch keeps
-  // the comparison constant-time regardless of which side is shorter.
-  const a = Buffer.from(presented, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  if (a.length !== b.length) {
-    return NextResponse.json({ error: "invalid bearer" }, { status: 401 });
-  }
-  if (!timingSafeEqual(a, b)) {
+  if (!matchesAdminBearer(presented)) {
     return NextResponse.json({ error: "invalid bearer" }, { status: 401 });
   }
   return null;
+}
+
+/**
+ * Constant-time comparison of a presented bearer against `ADMIN_SECRET`.
+ * Exposed separately so routes that accept multiple auth shapes (e.g.
+ * `/api/files`, which accepts ADMIN_SECRET OR a per-MCP-server bearer) can
+ * test for admin without short-circuiting the response.
+ */
+export function matchesAdminBearer(presented: string): boolean {
+  const expected = loadConfig().ADMIN_SECRET;
+  const a = Buffer.from(presented, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 /**

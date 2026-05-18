@@ -173,6 +173,59 @@ export async function resolveMcpServerByBearer(
   return ok ? { id: row.id } : null;
 }
 
+/**
+ * Slug-less bearer resolution used by the file-workbench REST endpoints
+ * (`POST /api/files`, `GET /api/files/{fileId}`). Iterates all
+ * `mcp_server` rows and argon2-verifies each — O(N) in number of MCP
+ * servers, fine at single-tenant scale (typical N=1–5).
+ *
+ * Returns the server row when the bearer matches exactly one server.
+ * Returns null on no match. Bearers are guaranteed-unique (random 32
+ * bytes minted at server-create time), so multiple matches shouldn't
+ * happen; we still take the first.
+ */
+export async function resolveMcpServerByBearerOnly(
+  candidate: string,
+): Promise<{ id: string; slug: string } | null> {
+  const rows = await db
+    .select({
+      id: mcpServer.id,
+      slug: mcpServer.slug,
+      mcpTokenHash: mcpServer.mcpTokenHash,
+    })
+    .from(mcpServer);
+  for (const row of rows) {
+    if (await verifyBearer(row.mcpTokenHash, candidate)) {
+      return { id: row.id, slug: row.slug };
+    }
+  }
+  return null;
+}
+
+/**
+ * Find the unique file-workbench MCP server registered in this deployment.
+ * Used by the `/api/files` admin-bearer path to auto-route uploads when no
+ * `X-Mcp-Server` header and no `FILE_STORAGE_DEFAULT_SERVER_SLUG` env are
+ * present — single-tenant deployments (1 file-workbench server) get the
+ * "truly generic" storage experience; multi-server deployments must
+ * explicitly disambiguate.
+ *
+ * Returns `{ count, slug }` where `count` is 0 / 1 / "many" so callers
+ * can emit a precise error message.
+ */
+export async function findUniqueTemplateServer(
+  templateId: string,
+): Promise<{ count: 0 } | { count: 1; slug: string } | { count: "many" }> {
+  const rows = await db
+    .select({ slug: mcpServer.slug })
+    .from(mcpServer)
+    .where(eq(mcpServer.templateId, templateId))
+    .limit(2);
+  if (rows.length === 0) return { count: 0 };
+  if (rows.length === 1) return { count: 1, slug: rows[0]!.slug };
+  return { count: "many" };
+}
+
 // ---------------------------------------------------------------------------
 // Tools attached to an MCP server
 // ---------------------------------------------------------------------------

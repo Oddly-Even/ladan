@@ -250,6 +250,7 @@ function toToolDefinition(
         toolName: mat.name,
         description: mat.description,
         ctx,
+        deps: toolDeps.ingestUrlDeps,
       });
     case FILE_WORKBENCH_QA_KIND: {
       // Merge the per-kind injected qaGraphDeps with the searchDeps so a
