@@ -13,6 +13,7 @@ import {
   type SummarizeStyle,
 } from "@/lib/llm/graphs/summarize";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
+import { assertNoTabularFiles } from "./tabular-authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 
 export const FILE_WORKBENCH_SUMMARIZE_KIND = "file_workbench_summarize" as const;
@@ -60,6 +61,7 @@ export function buildFileWorkbenchSummarizeTool(
           const sessionId = assertSessionId(extra?.sessionId);
           const ref = parseFileRef(input.file_id);
           await assertSessionOwnsFiles([ref], args.ctx.mcpServerId, sessionId);
+          await assertNoTabularFiles([ref], args.ctx.mcpServerId, sessionId);
           const result = await runSummarize(
             {
               fileId: ref.uuid,

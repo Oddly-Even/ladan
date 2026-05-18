@@ -1,0 +1,138 @@
+/**
+ * `file_workbench_query_table` tool. Executes an LLM-supplied SQL statement
+ * against a tabular (csv/xlsx) file uploaded in this session. The file is
+ * exposed inside DuckDB as a temporary view named `t` — the LLM writes
+ * `SELECT … FROM t WHERE …` without needing to know the on-disk path.
+ *
+ * Safety:
+ *   - The host LLM is operator-trusted, so we don't sandbox arbitrary SQL.
+ *     Runaway row counts are bounded by the wrapper `LIMIT (rowLimit + 1)`
+ *     (501st row sets `truncated: true` so the LLM knows to refine).
+ *     Runaway *compute* (a CPU-bound query against a huge file) is not
+ *     bounded in Phase 1 — DuckDB doesn't expose `statement_timeout`;
+ *     Phase 3 (limits hardening) wires `connection.interrupt()` via a race
+ *     with `setTimeout`.
+ *   - DuckDB errors are returned to the LLM verbatim so it can fix syntax
+ *     and try again.
+ *
+ * Phase 1: every call re-fetches bytes from S3 to `os.tmpdir()`. Phase 3 will
+ * add an LRU temp-file cache keyed on `content_hash`.
+ */
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolDefinition } from "@/lib/mcp/types";
+import type { ToolContext } from "@/lib/mcp/templates/types";
+import { materializeCsvFromS3, runQuery } from "@/lib/files/tabular/duckdb";
+import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
+import { FileRefSchema, parseFileRef } from "./file-ref";
+import { loadAuthorizedTabularFile } from "./tabular-authorize";
+
+export const FILE_WORKBENCH_QUERY_TABLE_KIND = "file_workbench_query_table" as const;
+
+const DEFAULT_ROW_LIMIT = 500;
+
+const DEFAULT_DESCRIPTION =
+  "Run a SQL query against a tabular file (csv/xlsx) uploaded in this session. The file is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT department, SUM(salary) FROM t GROUP BY 1`. DuckDB SQL dialect. Call inspect_table first to discover column names + types. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`.";
+
+export const QueryTableInputSchema = z.object({
+  file_id: FileRefSchema.describe(
+    "file_id from ingest_urls / list_files. Composite '{name}#{uuid}' — pass it verbatim.",
+  ),
+  sql: z.string().min(1).max(10_000).describe("DuckDB SQL. Reference the data via the alias `t`."),
+  // `z.preprocess` so the operator playground (which always submits a string)
+  // can leave the field blank and have it round-trip as `undefined`.
+  sheet: z
+    .preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z.string().min(1).max(200).optional(),
+    )
+    .describe(
+      "Optional sheet name (xlsx only — csv files have a single sheet named 'Sheet1'). When omitted, the first sheet is queried.",
+    ),
+});
+
+export type BuildQueryTableArgs = {
+  toolName: string;
+  description?: string;
+  ctx: ToolContext;
+};
+
+export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
+  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const inputSchema = QueryTableInputSchema.shape;
+  return {
+    name: args.toolName,
+    description,
+    inputSchema,
+    register(server: McpServer) {
+      server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
+        try {
+          const sessionId = assertSessionId(extra?.sessionId);
+          const ref = parseFileRef(input.file_id);
+          const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
+
+          const sheet =
+            input.sheet === undefined
+              ? file.tabularMetadata.sheets[0]
+              : file.tabularMetadata.sheets.find((s) => s.name === input.sheet);
+          if (!sheet) {
+            const available = file.tabularMetadata.sheets.map((s) => s.name).join(", ");
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: `sheet '${input.sheet}' not found in ${file.name}; available: ${available}`,
+                },
+              ],
+              isError: true,
+            };
+          }
+
+          // Materialize the sheet's CSV to /tmp (deterministic path on
+          // content_hash). Phase 3 caches; Phase 1 always pulls.
+          const csvPath = await materializeCsvFromS3(
+            sheet.sheetStorageKey,
+            file.contentHash.toString("hex"),
+          );
+
+          let result;
+          try {
+            result = await runQuery({
+              csvPath,
+              sql: input.sql,
+              rowLimit: DEFAULT_ROW_LIMIT,
+            });
+          } catch (err) {
+            // Surface DuckDB errors verbatim so the LLM can self-correct
+            // syntax — these aren't auth failures, they're the LLM's bug.
+            const message = err instanceof Error ? err.message : String(err);
+            return {
+              content: [{ type: "text", text: JSON.stringify({ error: message, sql: input.sql }) }],
+              isError: true,
+            };
+          }
+
+          return {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  columns: result.columns,
+                  rows: result.rows,
+                  returned_rows: result.returnedRows,
+                  truncated: result.truncated,
+                  row_limit: DEFAULT_ROW_LIMIT,
+                }),
+              },
+            ],
+          };
+        } catch (err) {
+          if (err instanceof FileWorkbenchAuthError) {
+            return { content: [{ type: "text", text: err.message }], isError: true };
+          }
+          throw err;
+        }
+      });
+    },
+  };
+}

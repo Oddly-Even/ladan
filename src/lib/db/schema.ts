@@ -310,6 +310,25 @@ export const uploadedFile = pgTable(
     processedAt: timestamp("processed_at", { withTimezone: true }),
     /** Set ⇔ MCP-owned. Cleanup job purges rows past this timestamp. */
     expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /**
+     * Populated by the tabular ingest path (csv / xlsx) instead of chunks +
+     * embeddings. Cached sheet/column/type info for the `inspect_table` tool
+     * (no need to re-parse the CSV on every call); `sheetStorageKey` points
+     * the `query_table` tool at the CSV blob DuckDB reads. `sampleRows` are
+     * capped at 5 — enough for the LLM to see the data shape, small enough
+     * to keep the jsonb column bounded. Null for non-tabular files (the
+     * chunk/embed pipeline).
+     */
+    tabularMetadata: jsonb("tabular_metadata").$type<{
+      kind: "csv" | "xlsx";
+      sheets: Array<{
+        name: string;
+        columns: Array<{ name: string; type: string }>;
+        rowCount: number;
+        sheetStorageKey: string;
+        sampleRows: Array<Record<string, unknown>>;
+      }>;
+    }>(),
   },
   (t) => [
     index("uploaded_file_mcp_session_idx").on(t.mcpServerId, t.mcpSessionId),

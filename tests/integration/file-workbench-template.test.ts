@@ -160,7 +160,7 @@ function textPayload(result: unknown): string {
 }
 
 describe("file-workbench Phase 1", () => {
-  it("registers all five file-workbench tools", async () => {
+  it("registers all seven file-workbench tools", async () => {
     const { server } = await setupServer("workbench-1");
     const sessionId = "session-abc-123";
     const { client } = await connectedClient(server.id, server.slug, sessionId);
@@ -169,8 +169,10 @@ describe("file-workbench Phase 1", () => {
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
       "delete_file",
       "ingest_urls",
+      "inspect_table",
       "list_files",
       "qa",
+      "query_table",
       "summarize",
     ]);
   });

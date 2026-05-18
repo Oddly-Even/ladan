@@ -132,6 +132,46 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
       default: "executive",
     },
   ],
+  file_workbench_inspect_table: [
+    {
+      name: "file_id",
+      kind: "text",
+      label: "file_id",
+      placeholder: "people.csv#a1b2c3d4-…",
+      helpText: "Composite from ingest_urls / list_files for a csv/xlsx file ('{name}#{uuid}').",
+    },
+    {
+      name: "sheet",
+      kind: "text",
+      label: "Sheet (optional, xlsx only)",
+      placeholder: "Sheet1",
+      helpText: "Sheet name for xlsx files. Omit for csv or to use the first sheet.",
+    },
+  ],
+  file_workbench_query_table: [
+    {
+      name: "file_id",
+      kind: "text",
+      label: "file_id",
+      placeholder: "people.csv#a1b2c3d4-…",
+      helpText: "Composite from ingest_urls / list_files for a csv/xlsx file ('{name}#{uuid}').",
+    },
+    {
+      name: "sql",
+      kind: "textarea",
+      label: "SQL (the file is exposed as alias `t`)",
+      placeholder: "SELECT department, SUM(salary) FROM t GROUP BY 1 ORDER BY 2 DESC",
+      rows: 4,
+      max: 10_000,
+    },
+    {
+      name: "sheet",
+      kind: "text",
+      label: "Sheet (optional, xlsx only)",
+      placeholder: "Sheet1",
+      helpText: "Sheet name for xlsx files. Omit for csv or to use the first sheet.",
+    },
+  ],
 };
 
 type PlaygroundResult = { text: string; isError: boolean };

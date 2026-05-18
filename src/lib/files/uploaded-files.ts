@@ -138,6 +138,7 @@ export async function listUploadedFilesForCollection(
       pageCount: uploadedFile.pageCount,
       createdAt: uploadedFile.createdAt,
       processedAt: uploadedFile.processedAt,
+      tabularMetadata: uploadedFile.tabularMetadata,
     })
     .from(uploadedFile)
     .innerJoin(collection, eq(collection.id, uploadedFile.collectionId))
@@ -180,6 +181,7 @@ export async function loadUploadedFilePreview(
       pageCount: uploadedFile.pageCount,
       createdAt: uploadedFile.createdAt,
       processedAt: uploadedFile.processedAt,
+      tabularMetadata: uploadedFile.tabularMetadata,
       extractedMarkdown: uploadedFile.extractedMarkdown,
       collectionSlug: collection.slug,
     })

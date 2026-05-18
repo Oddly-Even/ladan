@@ -12,6 +12,7 @@ import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
+import { assertNoTabularFiles } from "./tabular-authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 
 export const FILE_WORKBENCH_QA_KIND = "file_workbench_qa" as const;
@@ -65,6 +66,7 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
           const sessionId = assertSessionId(extra?.sessionId);
           const refs = input.file_ids.map(parseFileRef);
           await assertSessionOwnsFiles(refs, args.ctx.mcpServerId, sessionId);
+          await assertNoTabularFiles(refs, args.ctx.mcpServerId, sessionId);
           const result = await runQa(
             {
               question: input.question,

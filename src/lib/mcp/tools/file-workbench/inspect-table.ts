@@ -1,0 +1,101 @@
+/**
+ * `file_workbench_inspect_table` tool. Returns the cached schema, row count,
+ * and a small sample of rows for a tabular (csv/xlsx) file. Pure metadata
+ * read — no DuckDB roundtrip — because the ingest path persists everything
+ * the LLM needs into `uploaded_file.tabular_metadata`.
+ *
+ * The host LLM calls this first to discover the column names + types, then
+ * calls `query_table` with a SQL statement against the alias `t`.
+ */
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolDefinition } from "@/lib/mcp/types";
+import type { ToolContext } from "@/lib/mcp/templates/types";
+import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
+import { FileRefSchema, parseFileRef } from "./file-ref";
+import { loadAuthorizedTabularFile } from "./tabular-authorize";
+
+export const FILE_WORKBENCH_INSPECT_TABLE_KIND = "file_workbench_inspect_table" as const;
+
+const DEFAULT_DESCRIPTION =
+  "Inspect a tabular file (csv/xlsx) uploaded in this session. Returns column names + types, row count, and up to 5 sample rows. Call this before query_table so you know the schema and can write valid SQL against the alias `t`.";
+
+export const InspectTableInputSchema = z.object({
+  file_id: FileRefSchema.describe(
+    "file_id from ingest_urls / list_files. Composite '{name}#{uuid}' — pass it verbatim.",
+  ),
+  // `z.preprocess` so the operator playground (which always submits a string)
+  // can leave the field blank and have it round-trip as `undefined`. LLM
+  // callers either omit the key entirely or send a real name.
+  sheet: z
+    .preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z.string().min(1).max(200).optional(),
+    )
+    .describe(
+      "Optional sheet name (xlsx only — csv files have a single sheet named 'Sheet1'). When omitted, the first sheet is returned.",
+    ),
+});
+
+export type BuildInspectTableArgs = {
+  toolName: string;
+  description?: string;
+  ctx: ToolContext;
+};
+
+export function buildInspectTableTool(args: BuildInspectTableArgs): ToolDefinition {
+  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const inputSchema = InspectTableInputSchema.shape;
+  return {
+    name: args.toolName,
+    description,
+    inputSchema,
+    register(server: McpServer) {
+      server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
+        try {
+          const sessionId = assertSessionId(extra?.sessionId);
+          const ref = parseFileRef(input.file_id);
+          const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
+
+          const sheet =
+            input.sheet === undefined
+              ? file.tabularMetadata.sheets[0]
+              : file.tabularMetadata.sheets.find((s) => s.name === input.sheet);
+          if (!sheet) {
+            const available = file.tabularMetadata.sheets.map((s) => s.name).join(", ");
+            throw new FileWorkbenchAuthError(
+              `sheet '${input.sheet}' not found in ${file.name}; available: ${available}`,
+            );
+          }
+
+          return {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  name: file.name,
+                  kind: file.tabularMetadata.kind,
+                  sheet: {
+                    name: sheet.name,
+                    columns: sheet.columns,
+                    row_count: sheet.rowCount,
+                    sample_rows: sheet.sampleRows,
+                  },
+                  available_sheets: file.tabularMetadata.sheets.map((s) => s.name),
+                  // The LLM writes `SELECT … FROM t WHERE …`. Surface this so
+                  // it doesn't try to invent a generated identifier.
+                  query_alias: "t",
+                }),
+              },
+            ],
+          };
+        } catch (err) {
+          if (err instanceof FileWorkbenchAuthError) {
+            return { content: [{ type: "text", text: err.message }], isError: true };
+          }
+          throw err;
+        }
+      });
+    },
+  };
+}

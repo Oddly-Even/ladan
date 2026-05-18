@@ -13,6 +13,7 @@ import { db } from "@/lib/db/client";
 import { stagedFile } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import { SUPPORTED_MIME_TYPES, getExtractor } from "./extractors";
+import { TABULAR_MIME_TYPES, getTabularKind } from "./tabular";
 import { fileContentHash } from "./process-file-ingest";
 import { s3Storage, storageKeyForStagedFile } from "./storage";
 import { logger } from "@/lib/logger";
@@ -63,9 +64,9 @@ export async function performStagedUpload(file: File): Promise<StagedUploadPubli
   const mime = (file.type || "application/octet-stream").toLowerCase();
   const baseMime = mime.split(";")[0]?.trim() ?? "";
 
-  if (!getExtractor(baseMime)) {
+  if (!getExtractor(baseMime) && !getTabularKind(baseMime)) {
     throw new StagedUploadError(`unsupported file type: ${mime}`, 415, {
-      supported: SUPPORTED_MIME_TYPES,
+      supported: [...SUPPORTED_MIME_TYPES, ...TABULAR_MIME_TYPES],
     });
   }
 

@@ -24,6 +24,7 @@ import { createMcpUploadedFile, type UploadedFileRow } from "./uploaded-files";
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
 import { loadConfig } from "@/lib/config";
 import { SUPPORTED_MIME_TYPES, getExtractor } from "./extractors";
+import { TABULAR_MIME_TYPES, getTabularKind } from "./tabular";
 import { fileContentHash } from "./process-file-ingest";
 import { fetchFileFromUrl, UrlIngestError } from "./url-ingest";
 import { deleteStagedFile, loadStagedFile } from "./staged-files";
@@ -207,10 +208,11 @@ async function persistMcpUpload(input: {
 
   const params = readParams(server.parameterValues);
 
-  // 2. Validate MIME + size.
-  if (!getExtractor(mime)) {
+  // 2. Validate MIME + size. Accept either a text-extractor MIME (chunk +
+  //    embed pipeline) OR a tabular MIME (SQL-backed inspect/query path).
+  if (!getExtractor(mime) && !getTabularKind(mime)) {
     throw new McpUploadError(`unsupported file type: ${mime}`, 415, {
-      supported: SUPPORTED_MIME_TYPES,
+      supported: [...SUPPORTED_MIME_TYPES, ...TABULAR_MIME_TYPES],
     });
   }
   const maxBytes = loadConfig().MAX_UPLOAD_BYTES;

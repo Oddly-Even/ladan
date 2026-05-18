@@ -62,8 +62,13 @@ jobs:
       # containers can't override CMD, and the official minio image needs
       # `server /data` to start (see docker-compose.yml). Bitnami's
       # auto-server image was moved to `bitnamilegacy/*` in Aug 2025, so we
-      # stay on the upstream image and provision the bucket via `mc`.
+      # stay on the upstream image and create the bucket via the preinstalled
+      # AWS CLI (S3 API, no second image pull).
       - name: Start MinIO
+        env:
+          AWS_ACCESS_KEY_ID: eneo
+          AWS_SECRET_ACCESS_KEY: eneo-dev-only
+          AWS_DEFAULT_REGION: us-east-1
         run: |
           docker run -d --name minio \
             -p 9000:9000 \
@@ -74,10 +79,7 @@ jobs:
             curl -fsS http://localhost:9000/minio/health/live && break
             sleep 1
           done
-          docker run --rm --network host minio/mc:latest sh -c "
-            mc alias set local http://localhost:9000 eneo eneo-dev-only &&
-            mc mb --ignore-existing local/eneo-knowledge
-          "
+          aws --endpoint-url http://localhost:9000 s3 mb s3://eneo-knowledge
 
       - name: Migrate DB
         run: bun run db:migrate

@@ -27,6 +27,8 @@ import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { logger } from "@/lib/logger";
 import { getExtractor } from "./extractors";
+import { getTabularKind } from "./tabular";
+import { processTabularIngest } from "./tabular/process-tabular-ingest";
 import { chunkWithLocators } from "./chunk-with-locators";
 import { persistFileChunks } from "./persistence";
 import { s3GetBuffer } from "./storage";
@@ -55,6 +57,13 @@ export async function processFileIngest(
   // Already processed by an earlier attempt? Don't redo work.
   if (file.status === "ready") {
     log.info("file already ready; skipping");
+    return;
+  }
+
+  // Tabular files (csv/xlsx) skip the chunk+embed pipeline — they go through
+  // the SQL-backed path that caches schema/sample into tabular_metadata.
+  if (getTabularKind(file.mimeType)) {
+    await processTabularIngest(uploadedFileId);
     return;
   }
 

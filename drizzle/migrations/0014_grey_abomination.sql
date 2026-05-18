@@ -1,0 +1,1 @@
+ALTER TABLE "uploaded_file" ADD COLUMN "tabular_metadata" jsonb;

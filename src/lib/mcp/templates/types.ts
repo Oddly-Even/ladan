@@ -164,13 +164,37 @@ export type FileWorkbenchDeleteFileToolDef = {
   description?: string;
 };
 
+/**
+ * file-workbench: inspect a tabular (csv/xlsx) file — returns the cached
+ * schema, row count, and a sample of rows. Pure metadata read; no DuckDB
+ * roundtrip. Sibling of `query_table` for the SQL-backed tabular path.
+ */
+export type FileWorkbenchInspectTableToolDef = {
+  kind: "file_workbench_inspect_table";
+  name?: string;
+  description?: string;
+};
+
+/**
+ * file-workbench: run a SQL query against a tabular (csv/xlsx) file. The
+ * file is exposed as the alias `t`; results capped at 500 rows and the
+ * DuckDB statement timeout caps compute.
+ */
+export type FileWorkbenchQueryTableToolDef = {
+  kind: "file_workbench_query_table";
+  name?: string;
+  description?: string;
+};
+
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | FileWorkbenchIngestUrlToolDef
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef
   | FileWorkbenchListFilesToolDef
-  | FileWorkbenchDeleteFileToolDef;
+  | FileWorkbenchDeleteFileToolDef
+  | FileWorkbenchInspectTableToolDef
+  | FileWorkbenchQueryTableToolDef;
 
 // ---------------------------------------------------------------------------
 // Template definition

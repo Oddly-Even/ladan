@@ -1,17 +1,28 @@
 /**
  * MCP streamable-HTTP endpoint per MCP server.
  *
- * Session model: protocol-native.
- *   - `sessionIdGenerator` is set, so the transport mints an
- *     `Mcp-Session-Id` on the client's `initialize` request and the SDK
- *     enforces that subsequent requests carry the same header.
- *   - We keep a module-level `SESSIONS` map keyed by session id: each
- *     entry owns an `McpServer` + `WebStandardStreamableHTTPServerTransport`
- *     pair that's reused across every request for that session. Tools
- *     read `extra.sessionId` per-call (file-workbench uses this for
- *     cross-session file isolation).
- *   - DELETE removes a session; an idle-TTL sweep evicts dead sessions
- *     so the map can't grow unbounded.
+ * Session model: protocol-native fast path + stateless reconstitute fallback.
+ *   - On `initialize` (no `Mcp-Session-Id` header), the transport mints a
+ *     fresh session id via `sessionIdGenerator`, stores the McpServer +
+ *     transport pair in the module-level `SESSIONS` map, and returns the
+ *     id in the response header.
+ *   - On subsequent requests carrying that same id, we hit the cached
+ *     entry and reuse the live transport. Tools read `extra.sessionId`
+ *     per-call (file-workbench uses this for cross-session file isolation).
+ *   - **Reconstitute path** (this matters when the client persists the
+ *     session id past our process lifetime — eneo binds the id to its
+ *     chat-session row, so it can survive a knowledge-server restart, or
+ *     the 1-hour idle eviction sweep). When a request arrives with an
+ *     `Mcp-Session-Id` we don't recognize, we spin a fresh transport in
+ *     stateless mode (`sessionIdGenerator: undefined`), pre-bind
+ *     `transport.sessionId = <header>` so `extra.sessionId` propagates,
+ *     handle the one request, and discard. No initialize is required —
+ *     stateless transports skip that enforcement. Per the SDK contract,
+ *     a stateless transport cannot be reused, so we don't cache it.
+ *   - DELETE removes a hot session from the map.
+ *   - The idle-TTL sweep evicts dead sessions so the map can't grow
+ *     unbounded; the reconstitute path catches any subsequent requests
+ *     for evicted ids.
  *
  * Cross-origin concerns:
  *   - CORS preflight via the shared helpers in `src/lib/mcp/cors.ts`.
@@ -87,7 +98,7 @@ async function handle(
 
   const sessionHeader = request.headers.get("mcp-session-id") ?? undefined;
 
-  // Existing session — route through the stored transport.
+  // Existing session in this process — hot fast path.
   if (sessionHeader && SESSIONS.has(sessionHeader)) {
     const entry = SESSIONS.get(sessionHeader)!;
     if (entry.mcpServerId !== resolved.id) {
@@ -99,15 +110,51 @@ async function handle(
     return withMcpCors(await entry.transport.handleRequest(request));
   }
 
-  // No existing session — the request must be `initialize`. For any other
-  // method, the SDK would 400; we forward to the transport to get the
-  // canonical error response.
+  // No existing in-memory session.
   let parsedBody: unknown;
   try {
     parsedBody = await request.clone().json();
   } catch {
     parsedBody = undefined;
   }
+
+  // Reconstitute path: client supplied a session id we don't know — process
+  // restart, idle eviction, or a session bound to another server replica.
+  // Handle the single request in stateless mode bound to that id, then
+  // discard. Tools see `extra.sessionId === sessionHeader` because the
+  // protocol layer reads it off `transport.sessionId`.
+  if (sessionHeader) {
+    if (!isValidClientSessionId(sessionHeader)) {
+      return mcpJsonError(400, { error: "invalid Mcp-Session-Id" });
+    }
+    const ctx: ToolContext = {
+      mcpServerId: resolved.id,
+      mcpServerSlug: slug,
+      publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+    };
+    const mcpServer = await createMcpServerInstance({ mcpServerId: resolved.id, ctx });
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      // Stateless: no `initialize` enforcement, no session lifecycle. Per
+      // the SDK, a stateless transport handles exactly one request — we
+      // create a fresh one per reconstituted request and discard.
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    // Pre-bind so `extra.sessionId` propagates the client's id into tool
+    // callbacks (protocol.js reads `transport.sessionId` directly).
+    transport.sessionId = sessionHeader;
+    await mcpServer.connect(transport);
+    logger.info(
+      { slug, sid: sessionHeader, mode: "stateless-reconstitute" },
+      "mcp session reconstituted (cold)",
+    );
+    return withMcpCors(
+      await transport.handleRequest(request, parsedBody !== undefined ? { parsedBody } : undefined),
+    );
+  }
+
+  // No session header at all — must be `initialize`. Anything else is an
+  // outright protocol error.
   if (!isInitializeRequest(parsedBody)) {
     return mcpJsonError(400, {
       error:
@@ -115,7 +162,7 @@ async function handle(
     });
   }
 
-  // Initialize → spin a new session.
+  // Initialize → spin a new hot session backed by SESSIONS.
   const ctx: ToolContext = {
     mcpServerId: resolved.id,
     mcpServerSlug: slug,
@@ -141,6 +188,18 @@ async function handle(
   });
   await mcpServer.connect(transport);
   return withMcpCors(await transport.handleRequest(request, { parsedBody }));
+}
+
+/**
+ * Validate a client-supplied `Mcp-Session-Id` before we let it shape tool
+ * behavior. The header is opaque to the protocol but lands in S3 storage
+ * keys, log lines, and tool responses — bound the length and shape.
+ */
+function isValidClientSessionId(value: string): boolean {
+  if (value.length === 0 || value.length > 200) return false;
+  // Printable ASCII only — no control chars, no path/quote characters that
+  // could trip downstream loggers, storage-key formatters, or JSON callers.
+  return /^[A-Za-z0-9._\-:]+$/.test(value);
 }
 
 export { handle as GET, handle as POST, handle as DELETE };

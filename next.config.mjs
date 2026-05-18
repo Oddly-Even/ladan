@@ -40,6 +40,11 @@ const nextConfig = {
     "pdfjs-dist",
     "mammoth",
     "@aws-sdk/client-s3",
+    // DuckDB: native (.node) addon — `@duckdb/node-bindings` requires a
+    // platform-specific binary that can't be bundled into the client (or
+    // even into the Next server build) without rewriting the require paths.
+    "@duckdb/node-api",
+    "@duckdb/node-bindings",
   ],
 
   experimental: {

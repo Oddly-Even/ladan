@@ -49,6 +49,14 @@ import {
   FILE_WORKBENCH_DELETE_FILE_KIND,
   buildFileWorkbenchDeleteFileTool,
 } from "@/lib/mcp/tools/file-workbench/delete-file";
+import {
+  FILE_WORKBENCH_INSPECT_TABLE_KIND,
+  buildInspectTableTool,
+} from "@/lib/mcp/tools/file-workbench/inspect-table";
+import {
+  FILE_WORKBENCH_QUERY_TABLE_KIND,
+  buildQueryTableTool,
+} from "@/lib/mcp/tools/file-workbench/query-table";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { getMcpTemplate } from "./registry";
@@ -163,6 +171,16 @@ export type MaterializedToolConfig =
       kind: typeof FILE_WORKBENCH_DELETE_FILE_KIND;
       name: string;
       description: string | undefined;
+    }
+  | {
+      kind: typeof FILE_WORKBENCH_INSPECT_TABLE_KIND;
+      name: string;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof FILE_WORKBENCH_QUERY_TABLE_KIND;
+      name: string;
+      description: string | undefined;
     };
 
 /**
@@ -221,6 +239,20 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_DELETE_FILE_KIND,
         name: toolDef.name ?? "delete_file",
+        description: toolDef.description,
+      };
+    }
+    case "file_workbench_inspect_table": {
+      return {
+        kind: FILE_WORKBENCH_INSPECT_TABLE_KIND,
+        name: toolDef.name ?? "inspect_table",
+        description: toolDef.description,
+      };
+    }
+    case "file_workbench_query_table": {
+      return {
+        kind: FILE_WORKBENCH_QUERY_TABLE_KIND,
+        name: toolDef.name ?? "query_table",
         description: toolDef.description,
       };
     }
@@ -285,6 +317,18 @@ function toToolDefinition(
       });
     case FILE_WORKBENCH_DELETE_FILE_KIND:
       return buildFileWorkbenchDeleteFileTool({
+        toolName: mat.name,
+        description: mat.description,
+        ctx,
+      });
+    case FILE_WORKBENCH_INSPECT_TABLE_KIND:
+      return buildInspectTableTool({
+        toolName: mat.name,
+        description: mat.description,
+        ctx,
+      });
+    case FILE_WORKBENCH_QUERY_TABLE_KIND:
+      return buildQueryTableTool({
         toolName: mat.name,
         description: mat.description,
         ctx,

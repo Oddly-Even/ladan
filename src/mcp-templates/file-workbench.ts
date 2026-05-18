@@ -90,6 +90,8 @@ export default defineMcpTemplate({
         name: "summarize",
         completionModelId: completion_model_id,
       },
+      { kind: "file_workbench_inspect_table", name: "inspect_table" },
+      { kind: "file_workbench_query_table", name: "query_table" },
     ];
   },
 });
