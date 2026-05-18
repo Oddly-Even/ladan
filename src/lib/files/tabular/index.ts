@@ -17,6 +17,10 @@ export type TabularKind = "csv" | "xlsx";
 
 const TABULAR_MIME_TO_KIND: Record<string, TabularKind> = {
   "text/csv": "csv",
+  // Modern Excel (.xlsx). Legacy .xls is intentionally not in Phase 1/2;
+  // ExcelJS supports reading it but the format is rare enough that we
+  // wait for a real ask before widening.
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
 };
 
 export function getTabularKind(mimeType: string): TabularKind | null {

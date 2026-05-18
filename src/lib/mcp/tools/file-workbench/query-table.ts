@@ -22,7 +22,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
-import { materializeCsvFromS3, runQuery } from "@/lib/files/tabular/duckdb";
+import { QueryRejectedError, materializeCsvFromS3, runQuery } from "@/lib/files/tabular/duckdb";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 import { loadAuthorizedTabularFile } from "./tabular-authorize";
@@ -89,11 +89,8 @@ export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
           }
 
           // Materialize the sheet's CSV to /tmp (deterministic path on
-          // content_hash). Phase 3 caches; Phase 1 always pulls.
-          const csvPath = await materializeCsvFromS3(
-            sheet.sheetStorageKey,
-            file.contentHash.toString("hex"),
-          );
+          // the storage key). Phase 3 caches; Phase 1 always pulls.
+          const csvPath = await materializeCsvFromS3(sheet.sheetStorageKey);
 
           let result;
           try {
@@ -103,9 +100,16 @@ export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
               rowLimit: DEFAULT_ROW_LIMIT,
             });
           } catch (err) {
-            // Surface DuckDB errors verbatim so the LLM can self-correct
-            // syntax — these aren't auth failures, they're the LLM's bug.
-            const message = err instanceof Error ? err.message : String(err);
+            // QueryRejectedError = structural gate (multi-statement, not a
+            // SELECT, etc.); the message is already LLM-facing. Anything
+            // else is a DuckDB parse/execution error — surface its verbatim
+            // text so the LLM can self-correct syntax.
+            const message =
+              err instanceof QueryRejectedError
+                ? err.message
+                : err instanceof Error
+                  ? err.message
+                  : String(err);
             return {
               content: [{ type: "text", text: JSON.stringify({ error: message, sql: input.sql }) }],
               isError: true,

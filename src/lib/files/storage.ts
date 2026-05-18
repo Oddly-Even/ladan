@@ -127,3 +127,21 @@ export function storageKeyForStagedFile(id: string, filename: string): string {
   const safeName = filename.replace(/[/\\\x00-\x1f]/g, "_").slice(0, 200);
   return `staged/${id}/${safeName}`;
 }
+
+/**
+ * Per-sheet CSV key for an XLSX upload. Sits as a sibling of the file's
+ * own object: `mcp/{srv}/{ses}/{fileId}/{filename}.xlsx` →
+ * `mcp/{srv}/{ses}/{fileId}/sheets/{idx}-{slug}.csv`. Index-prefix the slug
+ * so two sheets that slugify to the same string get unique keys ("Q3 Sales"
+ * + "Q3-Sales" both → "q3-sales" but as "0-q3-sales.csv" + "1-q3-sales.csv").
+ */
+export function storageKeyForSheetCsv(
+  parentStorageKey: string,
+  index: number,
+  sheetSlug: string,
+): string {
+  const lastSlash = parentStorageKey.lastIndexOf("/");
+  const dir = lastSlash >= 0 ? parentStorageKey.slice(0, lastSlash) : parentStorageKey;
+  const safeSlug = sheetSlug.replace(/[/\\\x00-\x1f]/g, "_").slice(0, 80);
+  return `${dir}/sheets/${index}-${safeSlug}.csv`;
+}

@@ -45,6 +45,10 @@ const nextConfig = {
     // even into the Next server build) without rewriting the require paths.
     "@duckdb/node-api",
     "@duckdb/node-bindings",
+    // ExcelJS: uses dynamic require() + streaming archive readers that
+    // webpack mangles; keep it in node_modules so the import graph is
+    // resolved at runtime.
+    "exceljs",
   ],
 
   experimental: {

@@ -47,6 +47,7 @@
     "commander": "^14.0.3",
     "crawlee": "^3.16.0",
     "drizzle-orm": "^0.45.2",
+    "exceljs": "^4.4.0",
     "ioredis": "^5.10.1",
     "js-tiktoken": "^1.0.21",
     "jsdom": "^29.1.1",

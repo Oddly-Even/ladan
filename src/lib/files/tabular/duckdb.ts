@@ -1,67 +1,94 @@
 /**
- * DuckDB wrapper used by the tabular ingest + query paths. One in-memory
- * DuckDBInstance per process (lazy), a fresh connection per call (cheap —
- * sub-millisecond). Each connection registers a temporary view `t` over a
- * CSV path so the host LLM writes `SELECT … FROM t` without needing to know
- * the generated identifier or the underlying file path.
+ * DuckDB wrapper used by the tabular ingest + query paths.
  *
- * Safety:
- *   - CSV paths are minted internally (`tempCsvPath(contentHash)`) under
- *     `os.tmpdir()`, so they aren't user-controlled. We still single-quote
- *     them defensively inside DuckDB SQL.
- *   - User SQL (from the host LLM) is wrapped as `SELECT * FROM (<sql>)
- *     LIMIT (rowLimit + 1)` so a runaway-row query is bounded; the (rowLimit
- *     + 1)th row signals `truncated: true`.
- *   - Statement timeout is intentionally NOT enforced in Phase 1. DuckDB
- *     doesn't expose a `statement_timeout` setting — cancellation goes
- *     through `connection.interrupt()` from another task. Phase 3 (limits
- *     hardening) wires a race between the query and a `setTimeout` that
- *     calls `interrupt()`. Until then, the rowLimit wrapper is the only
- *     bound, which is acceptable for the operator-trusted host LLM.
+ * Two execution lanes, intentionally isolated:
+ *   - **Ingest lane (`describeCsv`)** — server-trusted SQL only (DESCRIBE,
+ *     COUNT, SELECT LIMIT 5). Shares a process-global `DuckDBInstance`
+ *     because it never executes LLM-supplied SQL.
+ *   - **User-query lane (`runQuery`)** — executes LLM-supplied SQL inside a
+ *     **per-call, throwaway `DuckDBInstance`**. The hardening barrage we
+ *     apply (see below) is sticky per-instance — `lock_configuration = true`
+ *     in particular cannot be undone. A throwaway instance contains all of
+ *     it; when it's closed, the next call gets a fresh instance.
  *
- * Phase 3 will also add an LRU temp-file cache keyed on `content_hash` so
- * repeat queries skip the S3 fetch.
+ * Hardening (`runQuery` only — `describeCsv` runs server-trusted SQL):
+ *   1. `extractStatements` + `prepare(0).statementType === SELECT` rejects
+ *      non-SELECTs (DROP, COPY, INSTALL, LOAD, ATTACH, DETACH, INSERT,
+ *      UPDATE, DELETE, ALTER, SET, EXPLAIN, PRAGMA, ...) before any SET
+ *      barrage runs, with a clear LLM-facing message.
+ *   2. The CSV is materialized into an in-memory `TEMP TABLE t` *before*
+ *      lockdown so `prepare()` name-resolution can see it.
+ *   3. SET barrage (in this exact order — `lock_configuration` must be LAST):
+ *        - `enable_external_access = false`   — master switch; blocks fs +
+ *          http + s3 + ATTACH-external in one knob (replaces older
+ *          `disabled_filesystems`).
+ *        - `allow_community_extensions = false`
+ *        - `autoinstall_known_extensions = false`
+ *        - `autoload_known_extensions = false`  — closes the side-channel
+ *          where some functions silently auto-load extensions.
+ *        - `memory_limit = '256MB'`            — caps RAM per query.
+ *        - `max_temp_directory_size = '256MB'` — caps spill-to-disk.
+ *        - `threads = 1`                       — single-thread so the user
+ *          query can't saturate CPU.
+ *        - `lock_configuration = true`         — freezes everything above;
+ *          a hypothetical bypass that smuggled a SET into user SQL can't
+ *          loosen any of the above. Sticky per-instance.
+ *   4. The wrapped user query (`SELECT * FROM (<user>) AS _user_q LIMIT
+ *      rowLimit+1`) runs under `runWithTimeout`, which races
+ *      `runAndReadAll` against a `setTimeout` and calls `conn.interrupt()`
+ *      on expiry — caps runaway compute (default 10s).
  */
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
+import {
+  DuckDBInstance,
+  StatementType,
+  type DuckDBConnection,
+  type DuckDBExtractedStatements,
+} from "@duckdb/node-api";
 import { s3GetBuffer } from "@/lib/files/storage";
 
 const TMP_DIR = join(tmpdir(), "eneo-knowledge-duckdb");
 
-let _instance: Promise<DuckDBInstance> | null = null;
-function getInstance(): Promise<DuckDBInstance> {
-  if (!_instance) _instance = DuckDBInstance.create(":memory:");
-  return _instance;
+/**
+ * Process-global instance for the ingest lane. Never executes LLM-supplied
+ * SQL, so it doesn't need the per-call lockdown that `runQuery` uses.
+ */
+let _ingestInstance: Promise<DuckDBInstance> | null = null;
+function getIngestInstance(): Promise<DuckDBInstance> {
+  if (!_ingestInstance) _ingestInstance = DuckDBInstance.create(":memory:");
+  return _ingestInstance;
 }
 
-async function openConnection(): Promise<DuckDBConnection> {
-  const instance = await getInstance();
+async function openIngestConnection(): Promise<DuckDBConnection> {
+  const instance = await getIngestInstance();
   return instance.connect();
 }
 
 /**
- * Render a temp-file path for a given content hash. The hash makes the path
- * stable across repeat queries of the same file (so the LRU cache in Phase 3
- * can dedup) and collision-free across different files.
+ * Render a temp-file path for an S3 storage key. We hash the key so the temp
+ * path is stable across repeat queries of the same sheet (Phase 3 LRU cache
+ * can dedup) and collision-free across different sheets. Keying on the
+ * storageKey rather than the file's content hash matters once XLSX lands —
+ * one xlsx file holds many sheets, each with the same parent contentHash
+ * but a distinct sheetStorageKey.
  */
-export function tempCsvPath(contentHashHex: string): string {
-  return join(TMP_DIR, `${contentHashHex}.csv`);
+export function tempCsvPath(storageKey: string): string {
+  const hash = createHash("sha256").update(storageKey).digest("hex").slice(0, 32);
+  return join(TMP_DIR, `${hash}.csv`);
 }
 
 /**
  * Pull bytes from S3 and write them to the deterministic temp path. Used by
- * both the ingest path (one-shot describe) and the query path (every
- * invocation). Idempotent — overwrites any existing file with the same hash.
+ * the query path on every invocation. Idempotent — overwrites any existing
+ * file at the path.
  */
-export async function materializeCsvFromS3(
-  storageKey: string,
-  contentHashHex: string,
-): Promise<string> {
+export async function materializeCsvFromS3(storageKey: string): Promise<string> {
   await mkdir(TMP_DIR, { recursive: true });
   const bytes = await s3GetBuffer(storageKey);
-  const path = tempCsvPath(contentHashHex);
+  const path = tempCsvPath(storageKey);
   await writeFile(path, bytes);
   return path;
 }
@@ -84,7 +111,7 @@ export type DescribeCsvResult = {
  * never has to re-parse the file.
  */
 export async function describeCsv(csvPath: string): Promise<DescribeCsvResult> {
-  const conn = await openConnection();
+  const conn = await openIngestConnection();
   try {
     const csvLit = quoteSqlString(csvPath);
 
@@ -116,6 +143,9 @@ export type RunQueryInput = {
   /** Maximum rows returned to the caller (default 500). The wrapper requests
    *  `rowLimit + 1` so we can detect truncation. */
   rowLimit?: number;
+  /** Hard timeout on the user query in milliseconds (default 10_000).
+   *  On expiry we call `conn.interrupt()` and throw `QueryRejectedError`. */
+  timeoutMs?: number;
 };
 
 export type RunQueryResult = {
@@ -128,29 +158,152 @@ export type RunQueryResult = {
 };
 
 /**
- * Execute a SQL string against the CSV at `csvPath`. The user SQL is wrapped
- * in `SELECT * FROM (…) AS _user_q LIMIT (rowLimit + 1)` so a runaway SELECT
- * never streams unbounded rows to the caller; the (rowLimit+1)th row sets
- * `truncated: true`. The CSV is exposed inside the connection as a temporary
- * view named `t` so the LLM writes `SELECT … FROM t WHERE …` without seeing
- * the path.
+ * Thrown when the supplied SQL fails a structural gate (multi-statement,
+ * not a SELECT, etc.). Carries an LLM-facing message — the tool builder
+ * surfaces these directly without prepending "DuckDB error".
+ */
+export class QueryRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "QueryRejectedError";
+  }
+}
+
+/**
+ * StatementType ids the sandbox allows. SELECT only — anything else is
+ * either a mutation (INSERT/UPDATE/DELETE/COPY/DROP/ALTER), a privileged
+ * operation (ATTACH/DETACH/SET/LOAD/EXTENSION), or a meta-statement we
+ * can't safely subquery into our `SELECT * FROM (…)` row-limiter wrapper
+ * (EXPLAIN/PRAGMA). If real demand surfaces for EXPLAIN we'd special-case
+ * it to skip the wrap; for now keep the surface tight.
+ */
+const ALLOWED_USER_STATEMENT_TYPES = new Set<number>([StatementType.SELECT]);
+
+/**
+ * Execute a SQL string against the CSV at `csvPath` inside a per-query
+ * sandbox. See the module header for the full hardening sequence; in short:
+ * materialize CSV → validate statement type → SET barrage (ending with
+ * `lock_configuration = true`) → run wrapped query under a timeout race.
+ *
+ * The instance is closed in `finally`, so the per-call lockdown is
+ * contained — the next call gets a fresh instance.
  */
 export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
   const rowLimit = input.rowLimit ?? 500;
-  const conn = await openConnection();
+  const timeoutMs = input.timeoutMs ?? 10_000;
+  const instance = await DuckDBInstance.create(":memory:");
   try {
-    await conn.run(
-      `CREATE OR REPLACE TEMPORARY VIEW t AS SELECT * FROM read_csv_auto(${quoteSqlString(input.csvPath)})`,
-    );
-    const wrapped = `SELECT * FROM (${input.sql}) AS _user_q LIMIT ${rowLimit + 1}`;
-    const reader = await conn.runAndReadAll(wrapped);
-    const columns = reader.columnNames();
-    const allRows = reader.getRowsJson() as unknown[][];
-    const truncated = allRows.length > rowLimit;
-    const rows = truncated ? allRows.slice(0, rowLimit) : allRows;
-    return { columns, rows, returnedRows: rows.length, truncated };
+    const conn = await instance.connect();
+    try {
+      // 1. Materialize into memory. Must happen before lockdown (the CSV
+      //    read needs the local filesystem) and before validation (so
+      //    `prepare()` can resolve `t`).
+      await conn.run(
+        `CREATE TEMPORARY TABLE t AS SELECT * FROM read_csv_auto(${quoteSqlString(input.csvPath)})`,
+      );
+
+      // 2. Structural validation — single SELECT. prepare() plans but does
+      //    not execute, so a malicious `read_csv_auto('/etc/passwd')` is
+      //    still safe here; step 3's lockdown catches it at execution.
+      await assertSingleReadOnlyStatement(conn, input.sql);
+
+      // 3. Hardening SET barrage. Order matters — `lock_configuration` LAST.
+      await conn.run(`SET enable_external_access = false`);
+      await conn.run(`SET allow_community_extensions = false`);
+      await conn.run(`SET autoinstall_known_extensions = false`);
+      await conn.run(`SET autoload_known_extensions = false`);
+      await conn.run(`SET memory_limit = '256MB'`);
+      await conn.run(`SET max_temp_directory_size = '256MB'`);
+      await conn.run(`SET threads = 1`);
+      await conn.run(`SET lock_configuration = true`);
+
+      // 4. Run the wrapped user query under a timeout race.
+      const wrapped = `SELECT * FROM (${input.sql}) AS _user_q LIMIT ${rowLimit + 1}`;
+      const reader = await runWithTimeout(conn, wrapped, timeoutMs);
+      const columns = reader.columnNames();
+      const allRows = reader.getRowsJson() as unknown[][];
+      const truncated = allRows.length > rowLimit;
+      const rows = truncated ? allRows.slice(0, rowLimit) : allRows;
+      return { columns, rows, returnedRows: rows.length, truncated };
+    } finally {
+      conn.closeSync();
+    }
   } finally {
-    conn.closeSync();
+    instance.closeSync();
+  }
+}
+
+/**
+ * Run a DuckDB query under a hard wall-clock timeout. On expiry we call
+ * `conn.interrupt()` — this causes the in-flight `runAndReadAll` to throw —
+ * and re-throw as `QueryRejectedError` with an LLM-facing message. If the
+ * query finishes first, the timer is cleared and the result returns as-is.
+ *
+ * No Promise.race needed: the interrupt forces the awaited call to throw,
+ * and we check the `timedOut` flag in the catch to decide which error to
+ * surface.
+ */
+async function runWithTimeout(
+  conn: DuckDBConnection,
+  sql: string,
+  timeoutMs: number,
+): Promise<Awaited<ReturnType<DuckDBConnection["runAndReadAll"]>>> {
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      conn.interrupt();
+    } catch {
+      // Best-effort: interrupt may no-op if the query already returned.
+    }
+  }, timeoutMs);
+  try {
+    return await conn.runAndReadAll(sql);
+  } catch (err) {
+    if (timedOut) {
+      throw new QueryRejectedError(
+        `query exceeded ${timeoutMs}ms timeout — refine with WHERE / LIMIT or simpler aggregates`,
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Validate that the LLM-supplied SQL is structurally something we'll
+ * execute: exactly one statement, type SELECT or EXPLAIN. Anything else is
+ * rejected with a clear message the LLM can act on.
+ *
+ * Implementation: ask DuckDB to parse-and-prepare. The prepared statement
+ * exposes its `statementType`. Parse errors propagate as the raw DuckDB
+ * message (caught upstream and surfaced as `{error, sql}` to the LLM).
+ */
+async function assertSingleReadOnlyStatement(conn: DuckDBConnection, sql: string): Promise<void> {
+  let extracted: DuckDBExtractedStatements;
+  try {
+    extracted = await conn.extractStatements(sql);
+  } catch (err) {
+    // Re-throw with the same message so the tool's outer catch surfaces it
+    // verbatim. Don't wrap in QueryRejectedError — parse errors are LLM
+    // syntax errors, not authorization rejections.
+    throw err instanceof Error ? err : new Error(String(err));
+  }
+  if (extracted.count !== 1) {
+    throw new QueryRejectedError(
+      `query_table accepts exactly one statement; got ${extracted.count}. Combine into a single SELECT (CTEs are fine) or split into separate tool calls.`,
+    );
+  }
+  const prepared = await extracted.prepare(0);
+  try {
+    if (!ALLOWED_USER_STATEMENT_TYPES.has(prepared.statementType)) {
+      throw new QueryRejectedError(
+        `query_table is read-only — only SELECT statements are allowed. The supplied statement type is not permitted.`,
+      );
+    }
+  } finally {
+    prepared.destroySync();
   }
 }
 
