@@ -117,3 +117,13 @@ export function storageKeyForMcpFile(
   const safeSession = mcpSessionId.replace(/[/\\\x00-\x1f]/g, "_").slice(0, 128);
   return `mcp/${mcpServerId}/${safeSession}/${fileId}/${safeName}`;
 }
+
+/**
+ * Convention for staged (pre-ingestion) uploads: `staged/{id}/{filename}`.
+ * No MCP server / session scope — staging is a generic bytes-on-the-shelf
+ * tier, consumed by `ingest_urls` into the MCP-scoped layer.
+ */
+export function storageKeyForStagedFile(id: string, filename: string): string {
+  const safeName = filename.replace(/[/\\\x00-\x1f]/g, "_").slice(0, 200);
+  return `staged/${id}/${safeName}`;
+}

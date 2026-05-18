@@ -20,8 +20,8 @@ export default defineMcpTemplate({
   description:
     "Ad-hoc file uploads with qa/summarize and optional pinned Collections. " +
     "Two integration shapes: " +
-    "(1) **MCP-protocol path** — the LLM calls `ingest_url(url)` with a URL the host minted (Claude Workspace, Cursor, any spec-compliant host). " +
-    "(2) **Service-to-service path** — hosts without file storage (e.g. eneo) POST bytes to `/api/mcp/{slug}/files` and persist the returned `url`; pass that URL to the LLM later; `ingest_url` short-circuits since it's our own URL. " +
+    "(1) **MCP-protocol path** — the LLM calls `ingest_urls(urls)` with one or more URLs the host minted (Claude Workspace, Cursor, any spec-compliant host). " +
+    "(2) **Service-to-service path** — hosts without file storage (e.g. eneo) POST bytes to `/api/files` and persist the returned `url`; pass those URLs to the LLM later; `ingest_urls` short-circuits since they're our own URLs. " +
     "Optional `Mcp-Session-Id` header on upload chooses session-scoped (ephemeral, TTL) vs host-scoped (permanent, accessible across sessions).",
   parameters: {
     pinned_collections: {
@@ -75,7 +75,7 @@ export default defineMcpTemplate({
       typeof params.completion_model_id === "string" ? params.completion_model_id : "";
 
     return [
-      { kind: "file_workbench_ingest_url", name: "ingest_url" },
+      { kind: "file_workbench_ingest_url", name: "ingest_urls" },
       { kind: "file_workbench_list_files", name: "list_files" },
       { kind: "file_workbench_delete_file", name: "delete_file" },
       {

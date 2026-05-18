@@ -3,20 +3,23 @@
  * session's scope before its TTL fires. Cross-session attempts get the
  * same "deleted: false" response as nonexistent ids — no probing.
  */
-import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import { deleteMcpFileScopedToSession } from "@/lib/files/uploaded-files";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
+import { FileRefSchema, parseFileRef } from "./file-ref";
 
 export const FILE_WORKBENCH_DELETE_FILE_KIND = "file_workbench_delete_file" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Delete a single uploaded file. Only files uploaded in the current chat session can be deleted.";
+  "Delete a single uploaded file. Only files uploaded in the current chat session can be deleted. Pass the composite file_id from ingest_urls / list_files.";
 
 export const DeleteFileInputSchema = z.object({
-  file_id: z.uuid().describe("file_id returned by upload_file."),
+  file_id: FileRefSchema.describe(
+    "file_id from ingest_urls / list_files. Composite '{name}#{uuid}' — pass it verbatim.",
+  ),
 });
 
 export type BuildFileWorkbenchDeleteFileArgs = {
@@ -38,10 +41,14 @@ export function buildFileWorkbenchDeleteFileTool(
       server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
         try {
           const sessionId = assertSessionId(extra?.sessionId);
+          const ref = parseFileRef(input.file_id);
+          // Pass the expected name through so name mismatches get the same
+          // {deleted: false} surface as missing ids — no existence leak.
           const result = await deleteMcpFileScopedToSession(
-            input.file_id,
+            ref.uuid,
             args.ctx.mcpServerId,
             sessionId,
+            ref.name,
           );
           return {
             content: [{ type: "text", text: JSON.stringify(result) }],

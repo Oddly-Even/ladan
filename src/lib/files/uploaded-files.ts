@@ -7,6 +7,7 @@
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, uploadedFile } from "@/lib/db/schema";
+import { buildFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
 import { s3Storage } from "./storage";
 
 export type UploadedFileRow = typeof uploadedFile.$inferSelect;
@@ -245,6 +246,11 @@ export async function updateFileStatus(id: string, input: UpdateStatusInput): Pr
 // ---------------------------------------------------------------------------
 
 export type McpFilePublic = {
+  /**
+   * Composite `{name}#{uuid}` — the canonical reference passed to qa /
+   * summarize / delete_file. The `name` field below is denormalized for
+   * UI rendering; treat `file_id` as authoritative.
+   */
   file_id: string;
   name: string;
   mime_type: string;
@@ -293,7 +299,7 @@ export async function listMcpFilesForSession(
     )
     .orderBy(desc(uploadedFile.createdAt));
   return rows.map((r) => ({
-    file_id: r.id,
+    file_id: buildFileRef(r.id, r.name),
     name: r.name,
     mime_type: r.mimeType,
     size_bytes: r.sizeBytes,
@@ -310,6 +316,12 @@ export async function listMcpFilesForSession(
  *   - host-scoped rows under `mcpServerId` (any session can delete; they're
  *     long-lived storage the operator/host manages).
  *
+ * When `expectedName` is supplied (called from the file-workbench
+ * `delete_file` tool with a composite file_id), the stored name must match
+ * after NFC normalization or the row is left intact. Mismatches return the
+ * same `{deleted: false}` surface as "id not found" — diverging would leak
+ * that a given UUID exists under a different name.
+ *
  * Returns `false` when not found — same surface as "exists but you don't own
  * it" so we don't leak id existence.
  */
@@ -317,7 +329,27 @@ export async function deleteMcpFileScopedToSession(
   fileId: string,
   mcpServerId: string,
   mcpSessionId: string,
+  expectedName?: string,
 ): Promise<{ deleted: boolean }> {
+  if (expectedName !== undefined) {
+    // Pre-flight name match: pull the row's name (still gated by server +
+    // session scoping) and bail if it doesn't match. No row → silent miss.
+    const [scoped] = await db
+      .select({ name: uploadedFile.name })
+      .from(uploadedFile)
+      .where(
+        and(
+          eq(uploadedFile.id, fileId),
+          eq(uploadedFile.mcpServerId, mcpServerId),
+          or(eq(uploadedFile.mcpSessionId, mcpSessionId), isNull(uploadedFile.mcpSessionId)),
+        ),
+      )
+      .limit(1);
+    if (!scoped) return { deleted: false };
+    if (scoped.name.normalize("NFC") !== expectedName.normalize("NFC")) {
+      return { deleted: false };
+    }
+  }
   const [row] = await db
     .delete(uploadedFile)
     .where(
@@ -382,6 +414,21 @@ export async function fileExists(id: string): Promise<boolean> {
     .where(eq(uploadedFile.id, id))
     .limit(1);
   return !!row;
+}
+
+/**
+ * Tiny helper used by file-workbench tools that surface error responses
+ * with a composite file_id — the wait/upload errors expose the UUID but
+ * not the original filename, so we look it up here for the composite.
+ * Returns null if the row vanished.
+ */
+export async function loadUploadedFileName(id: string): Promise<string | null> {
+  const [row] = await db
+    .select({ name: uploadedFile.name })
+    .from(uploadedFile)
+    .where(eq(uploadedFile.id, id))
+    .limit(1);
+  return row?.name ?? null;
 }
 
 export class FileIngestTimeoutError extends Error {

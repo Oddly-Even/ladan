@@ -1,18 +1,19 @@
 "use client";
 
 /**
- * "Files in this session" — the playground affordance for the service-to-
- * service upload path. Operators verify the full flow without curl:
+ * "Files in this session" — playground affordance that mirrors the prod
+ * wire shape. One click does what eneo + an LLM do in two:
  *
- *   1. Pick a file. Choose scope: session (ephemeral) or host (permanent).
- *   2. Hit Upload. The file POSTs to /api/mcp/{slug}/files via a server
- *      action (session-gated, no bearer needed locally).
- *   3. The list refreshes. Each row shows the file_id, `url` (the host-
- *      visible identifier), name, status, scope badge, expires_at.
- *   4. Copy buttons for file_id + url; Delete button per row.
+ *   1. Pick a file. Hit Upload.
+ *   2. Server-side: bytes get staged via `performStagedUpload` (same path
+ *      `POST /api/uploads` uses), then `ingest_urls` runs against the
+ *      resulting URL — copying the bytes into the current playground
+ *      session's MCP scope and one-shot-deleting the staged row.
+ *   3. The list refreshes via `list_files` — operators see the composite
+ *      file_id, status, name, expiry. Copy/delete affordances per row.
  *
- * Host-scoped files stay visible when the session id changes (per the
- * authz rules). Session-scoped files only show under their owning session.
+ * Every file shown here is session-scoped (host-scoped uploads retired
+ * along with the old `/api/files` direct path).
  */
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Copy, Trash2, Upload } from "lucide-react";
@@ -25,7 +26,7 @@ import { usePlaygroundSession } from "@/app/(app)/_components/playground-session
 import {
   deleteFileInPlaygroundAction,
   listFilesInPlaygroundAction,
-  uploadFileToServerAction,
+  uploadAndIngestForPlaygroundAction,
 } from "@/app/actions/tool-playground";
 
 type FileRow = {
@@ -35,7 +36,6 @@ type FileRow = {
   size_bytes: number;
   status: "queued" | "processing" | "ready" | "failed";
   expires_at: string | null;
-  scope: "session" | "host";
 };
 
 export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
@@ -43,7 +43,6 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
   const sessionId = ctx?.sessionId ?? "";
 
   const [files, setFiles] = useState<FileRow[]>([]);
-  const [scope, setScope] = useState<"session" | "host">("session");
   const [uploading, setUploading] = useState(false);
   const [, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -60,7 +59,6 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
           size_bytes: r.size_bytes,
           status: r.status,
           expires_at: r.expires_at ? new Date(r.expires_at).toISOString() : null,
-          scope: r.scope,
         })),
       );
     } catch (err) {
@@ -79,6 +77,10 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
   async function onUpload(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (uploading) return;
+    if (!sessionId) {
+      toast.error("No playground session — open the server detail page first");
+      return;
+    }
     const form = e.currentTarget;
     const fileField = (form.elements.namedItem("file") as HTMLInputElement)?.files?.[0];
     if (!fileField) {
@@ -88,12 +90,13 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
     setUploading(true);
     try {
       const fd = new FormData();
-      fd.set("serverSlug", serverSlug);
       fd.set("file", fileField);
-      if (scope === "session") fd.set("sessionId", sessionId);
-      // scope === "host" → omit sessionId; server treats as host-scoped.
-      const res = await uploadFileToServerAction(fd);
-      toast.success(`Uploaded — file_id ${res.file_id.slice(0, 8)}…`);
+      const { ingest } = await uploadAndIngestForPlaygroundAction(fd, serverSlug, sessionId);
+      if (ingest.isError) {
+        toast.error(`Ingest failed: ${ingest.text.slice(0, 200)}`);
+      } else {
+        toast.success(`Uploaded + ingested — ${fileField.name}`);
+      }
       if (fileInputRef.current) fileInputRef.current.value = "";
       void refresh();
     } catch (err) {
@@ -126,7 +129,7 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-[14px] font-medium tracking-[-0.005em]">Files in this session</h3>
         <span className="text-muted-foreground text-[11px]">
-          Service-to-service upload path — what storage-less hosts (e.g. eneo) use.
+          Stages bytes, then runs `ingest_urls` — same path eneo + an LLM take.
         </span>
       </div>
 
@@ -144,29 +147,13 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
               disabled={uploading}
             />
           </div>
-          <div className="grid w-44 gap-1.5">
-            <Label htmlFor="playground-upload-scope" className="text-[11px]">
-              Scope
-            </Label>
-            <select
-              id="playground-upload-scope"
-              value={scope}
-              onChange={(e) => setScope(e.target.value as "session" | "host")}
-              className="border-border bg-background h-9 rounded-md border px-3 text-sm"
-              disabled={uploading}
-            >
-              <option value="session">Session (ephemeral)</option>
-              <option value="host">Host (permanent)</option>
-            </select>
-          </div>
           <Button type="submit" size="sm" disabled={uploading || !sessionId}>
             <Upload className="size-3.5" />
             {uploading ? "Uploading…" : "Upload"}
           </Button>
         </div>
         <p className="text-muted-foreground text-[11px]">
-          Session-scoped files expire (TTL from template params); host-scoped files persist until
-          explicitly deleted and are visible from any chat session under this server.
+          The file is staged and ingested into the current playground session in one round-trip.
         </p>
       </form>
 
@@ -185,12 +172,6 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-[13px] font-medium">{f.name}</span>
-                    <Badge
-                      variant={f.scope === "host" ? "soft" : "outline"}
-                      className="font-mono text-[10px]"
-                    >
-                      {f.scope}
-                    </Badge>
                     <Badge
                       variant={f.status === "ready" ? "soft" : "outline"}
                       className="font-mono text-[10px]"

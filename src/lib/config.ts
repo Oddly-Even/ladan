@@ -39,14 +39,12 @@ const ConfigSchema = z.object({
     .default(50 * 1024 * 1024),
 
   /**
-   * Slug of the default file-workbench MCP server to route `/api/files`
-   * uploads to when the caller authenticates with ADMIN_SECRET and does
-   * NOT supply an `X-Mcp-Server` header. Lets storage-less hosts (e.g.
-   * eneo) configure a single `FILE_STORAGE_URL` + `FILE_STORAGE_BEARER`
-   * without knowing about MCP server identity. Unset ⇒ admin-bearer
-   * uploads without `X-Mcp-Server` are rejected with 400.
+   * TTL for rows in the generic staging tier (`POST /api/uploads`). Bytes
+   * land in `staged_file` and are consumed by `ingest_urls` (one-shot
+   * delete). Anything not consumed within the TTL is purged by the
+   * `cleanupExpiredStagedFiles` job. Default 24h.
    */
-  FILE_STORAGE_DEFAULT_SERVER_SLUG: z.string().min(1).optional(),
+  STAGED_FILE_TTL_HOURS: z.coerce.number().int().min(1).default(24),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

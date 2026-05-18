@@ -17,6 +17,7 @@ export const FILE_INGEST_QUEUE = "file-ingest";
  */
 export const FILE_INGEST_JOB = "ingest" as const;
 export const MCP_CLEANUP_JOB = "cleanup-mcp-expired" as const;
+export const STAGED_CLEANUP_JOB = "cleanup-staged-expired" as const;
 
 export type FileIngestJobData = {
   /** Present for `ingest` jobs; absent for cleanup. */
@@ -57,6 +58,22 @@ export async function scheduleMcpCleanup(everyMs: number = 15 * 60_000): Promise
     { every: everyMs },
     {
       name: MCP_CLEANUP_JOB,
+      data: {},
+      opts: { attempts: 1, removeOnComplete: true, removeOnFail: { count: 100 } },
+    },
+  );
+}
+
+/**
+ * Recurring staging-tier TTL purge. Same shape as `scheduleMcpCleanup`,
+ * separate job key so BullMQ tracks them independently.
+ */
+export async function scheduleStagedCleanup(everyMs: number = 15 * 60_000): Promise<void> {
+  await fileIngestQueue().upsertJobScheduler(
+    "staged-cleanup",
+    { every: everyMs },
+    {
+      name: STAGED_CLEANUP_JOB,
       data: {},
       opts: { attempts: 1, removeOnComplete: true, removeOnFail: { count: 100 } },
     },

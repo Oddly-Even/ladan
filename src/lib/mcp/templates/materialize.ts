@@ -184,7 +184,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
     case "file_workbench_ingest_url": {
       return {
         kind: FILE_WORKBENCH_INGEST_URL_KIND,
-        name: toolDef.name ?? "ingest_url",
+        name: toolDef.name ?? "ingest_urls",
         description: toolDef.description,
       };
     }

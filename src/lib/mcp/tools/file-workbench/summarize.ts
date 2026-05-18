@@ -13,6 +13,7 @@ import {
   type SummarizeStyle,
 } from "@/lib/llm/graphs/summarize";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
+import { FileRefSchema, parseFileRef } from "./file-ref";
 
 export const FILE_WORKBENCH_SUMMARIZE_KIND = "file_workbench_summarize" as const;
 
@@ -22,12 +23,14 @@ export const SummarizeConfigSchema = z.object({
 export type SummarizeConfig = z.infer<typeof SummarizeConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Summarize a single uploaded file via map-reduce. Pass the file_id from upload_file. Choose a style: executive | bullets | section_by_section.";
+  "Summarize a single uploaded file via map-reduce. Pass the composite file_id from ingest_urls / list_files. Choose a style: executive | bullets | section_by_section.";
 
 const STYLES: readonly SummarizeStyle[] = ["executive", "bullets", "section_by_section"];
 
 export const SummarizeInputSchema = z.object({
-  file_id: z.uuid().describe("file_id returned by upload_file."),
+  file_id: FileRefSchema.describe(
+    "file_id from ingest_urls / list_files. Composite '{name}#{uuid}' — pass it verbatim.",
+  ),
   style: z
     .enum(STYLES)
     .default("executive")
@@ -55,16 +58,21 @@ export function buildFileWorkbenchSummarizeTool(
       server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
         try {
           const sessionId = assertSessionId(extra?.sessionId);
-          await assertSessionOwnsFiles([input.file_id], args.ctx.mcpServerId, sessionId);
+          const ref = parseFileRef(input.file_id);
+          await assertSessionOwnsFiles([ref], args.ctx.mcpServerId, sessionId);
           const result = await runSummarize(
             {
-              fileId: input.file_id,
+              fileId: ref.uuid,
               completionModelId: args.config.completionModelId,
               style: input.style,
             },
             args.graphDeps,
           );
-          return { content: [{ type: "text", text: JSON.stringify(result) }] };
+          // Surface the filename alongside the summary so the LLM's reply
+          // can reference the original file naturally.
+          return {
+            content: [{ type: "text", text: JSON.stringify({ ...result, name: ref.name }) }],
+          };
         } catch (err) {
           if (err instanceof FileWorkbenchAuthError) {
             return {

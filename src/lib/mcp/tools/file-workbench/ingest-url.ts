@@ -1,45 +1,59 @@
 /**
- * `file_workbench_ingest_url` tool. The MCP-driven file ingestion path:
- * the host (eneo's chat backend) hands the LLM a signed URL pointing at
- * the file the user uploaded; the LLM calls this tool with that URL; our
- * server downloads, validates MIME + size, persists, queues ingest,
- * returns `file_id`. The file_id flows into qa/summarize/list_files/
- * delete_file under the same session.
+ * `file_workbench_ingest_urls` tool. Batch ingestion: the LLM passes one
+ * or more URLs (signed URLs from the host, or self-URLs we previously
+ * minted via REST upload), and the tool fans out — fetching + indexing
+ * each URL in parallel, blocking until every file reaches `status='ready'`
+ * (per-URL bounded by `waitTimeoutMs`).
  *
- * The bytes never travel over MCP JSON — only the URL does. SSRF guarding
- * is enforced upstream in `fetchFileFromUrl`.
+ * Each URL resolves via one of two paths:
+ *   1. Self-URL short-circuit: URL points at our own `/api/files/{id}`,
+ *      we look the file up and skip fetch + duplicate indexing.
+ *   2. External URL: fetch via `fetchFileFromUrl` (SSRF-guarded), persist,
+ *      enqueue ingest.
+ *
+ * Both paths converge through `waitForFileReady` so a follow-up
+ * qa/summarize call in the same LLM turn is guaranteed to find the files
+ * indexed. Per-URL failures (fetch error, timeout, ingest failure) are
+ * surfaced individually in the result array — one bad URL doesn't fail
+ * the whole batch. `isError: true` is set only when EVERY URL failed.
+ *
+ * Bytes never travel over MCP JSON — only URLs do. SSRF guarding is
+ * enforced upstream in `fetchFileFromUrl`.
  */
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { db } from "@/lib/db/client";
-import { uploadedFile } from "@/lib/db/schema";
-import { loadConfig } from "@/lib/config";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
-import { performMcpUploadFromUrl, McpUploadError } from "@/lib/files/mcp-upload";
+import {
+  performMcpUploadFromStaging,
+  performMcpUploadFromUrl,
+  McpUploadError,
+} from "@/lib/files/mcp-upload";
 import {
   FileIngestFailedError,
   FileIngestTimeoutError,
+  loadUploadedFileName,
   waitForFileReady as defaultWaitForFileReady,
   type UploadedFileRow,
 } from "@/lib/files/uploaded-files";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
+import { buildFileRef, parseFileRef } from "./file-ref";
 
 export const FILE_WORKBENCH_INGEST_URL_KIND = "file_workbench_ingest_url" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Fetch a file from a (signed) HTTPS URL, index it, and return a file_id usable by qa/summarize/list_files/delete_file in the same session. Bytes never travel over MCP — only the URL does.";
+  "Fetch one or more files from (signed) HTTPS URLs, index them, and return a file_id per URL usable by qa/summarize/list_files/delete_file in the same session. Pass multiple URLs to ingest them in parallel. Each `file_id` is the composite '{name}#{uuid}' — pass it verbatim to downstream tools. Bytes never travel over MCP — only URLs do.";
 
-export const IngestUrlInputSchema = z.object({
-  url: z.url().describe("HTTPS URL pointing at the file to ingest. Signed URLs are encouraged."),
-  filename: z
-    .string()
+const MAX_URLS_PER_CALL = 20;
+const DEFAULT_FANOUT_CONCURRENCY = 4;
+
+export const IngestUrlsInputSchema = z.object({
+  urls: z
+    .array(z.url())
     .min(1)
-    .max(200)
-    .optional()
+    .max(MAX_URLS_PER_CALL)
     .describe(
-      "Optional override for the stored filename. Falls back to Content-Disposition or the URL pathname.",
+      `HTTPS URLs to ingest. Up to ${MAX_URLS_PER_CALL} per call. Self-URLs short-circuit. Order is preserved in the response.`,
     ),
 });
 
@@ -51,8 +65,10 @@ export const IngestUrlInputSchema = z.object({
  */
 export type IngestUrlDeps = {
   waitForFileReady?: typeof defaultWaitForFileReady;
-  /** Override the default 30s timeout. Used by the timeout-behavior test. */
+  /** Override the default 30s per-file timeout. Used by the timeout-behavior test. */
   waitTimeoutMs?: number;
+  /** Override the default parallel-fetch concurrency. */
+  concurrency?: number;
 };
 
 export type BuildFileWorkbenchIngestUrlArgs = {
@@ -62,25 +78,37 @@ export type BuildFileWorkbenchIngestUrlArgs = {
   deps?: IngestUrlDeps;
 };
 
-/**
- * Match URLs of the form `{publicBaseUrl}/api/mcp/files/{file_id}` minted
- * by our own (slug-less) REST upload. Look up the file by id and confirm
- * it belongs to the current MCP server (cross-server pivot guard). Return
- * the existing file's metadata; the tool surfaces it as if a fresh ingest
- * happened — but no fetch, no duplicate row.
- */
-async function resolveSelfUrl(
-  rawUrl: string,
-  ctx: ToolContext,
-): Promise<{
-  file_id: string;
+type FileResultOk = {
   url: string;
+  file_id: string;
   status: string;
   name: string;
   mime_type: string;
   size_bytes: number;
   expires_at: string | null;
-} | null> {
+};
+
+type FileResultErr = {
+  url: string;
+  error: string;
+  file_id?: string;
+  status?: string;
+};
+
+type FileResult = FileResultOk | FileResultErr;
+
+/**
+ * Match URLs of the form `{publicBaseUrl}/api/uploads/{id}` minted by our
+ * own staging endpoint (`POST /api/uploads`). The staging tier is a
+ * generic, MCP-scope-less byte store — `ingest_urls` is what brings the
+ * bytes into a specific MCP session. Returns the staged file's id; the
+ * caller dispatches to `performMcpUploadFromStaging`.
+ *
+ * Anyone holding the per-MCP-server bearer + a valid staging id can
+ * ingest. The staging id is an unguessable UUID, so the bearer is the real
+ * gate (single-tenant trust model).
+ */
+function resolveStagedUrlId(rawUrl: string, ctx: ToolContext): string | null {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -89,33 +117,105 @@ async function resolveSelfUrl(
   }
   const baseUrl = new URL(ctx.publicBaseUrl);
   if (url.host !== baseUrl.host) return null;
-  // Slug-less, protocol-agnostic path shape: /api/files/{file_id}
-  const match = url.pathname.match(/^\/api\/files\/([0-9a-f-]{36})\/?$/i);
-  if (!match) return null;
-  const fileId = match[1]!;
+  const match = url.pathname.match(/^\/api\/uploads\/([0-9a-f-]{36})\/?$/i);
+  return match ? match[1]!.toLowerCase() : null;
+}
 
-  const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId)).limit(1);
-  if (!row || row.mcpServerId !== ctx.mcpServerId) return null;
+async function ingestOne(
+  rawUrl: string,
+  ctx: ToolContext,
+  sessionId: string,
+  waitForFileReady: typeof defaultWaitForFileReady,
+  waitTimeoutMs: number | undefined,
+): Promise<FileResult> {
+  try {
+    let fileId: string;
+    const stagedId = resolveStagedUrlId(rawUrl, ctx);
+    if (stagedId) {
+      // Staging self-URL: read bytes server-side, copy into MCP scope,
+      // one-shot-delete the staged row. `performMcpUploadFromStaging`
+      // returns the composite '{name}#{uuid}' — unwrap to the bare UUID
+      // for the wait/lookup.
+      const uploaded = await performMcpUploadFromStaging(ctx.mcpServerSlug, sessionId, stagedId);
+      fileId = parseFileRef(uploaded.file_id).uuid;
+    } else {
+      // External URL: fetch via SSRF-guarded HTTP, then persist + ingest.
+      const uploaded = await performMcpUploadFromUrl(ctx.mcpServerSlug, sessionId, rawUrl);
+      fileId = parseFileRef(uploaded.file_id).uuid;
+    }
 
-  const apiBase = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
-  return {
-    file_id: row.id,
-    url: `${apiBase}/api/files/${row.id}`,
-    status: row.status,
-    name: row.name,
-    mime_type: row.mimeType,
-    size_bytes: row.sizeBytes,
-    expires_at: row.expiresAt ? row.expiresAt.toISOString() : null,
-  };
+    const ready: UploadedFileRow = await waitForFileReady(fileId, {
+      ...(waitTimeoutMs !== undefined ? { timeoutMs: waitTimeoutMs } : {}),
+    });
+
+    return {
+      url: rawUrl,
+      file_id: buildFileRef(ready.id, ready.name),
+      status: ready.status,
+      name: ready.name,
+      mime_type: ready.mimeType,
+      size_bytes: ready.sizeBytes,
+      expires_at: ready.expiresAt ? ready.expiresAt.toISOString() : null,
+    };
+  } catch (err) {
+    if (err instanceof McpUploadError) {
+      return { url: rawUrl, error: err.message, status: "failed" };
+    }
+    if (err instanceof FileIngestTimeoutError) {
+      // Look up the name so the surfaced file_id matches the composite shape.
+      // If the row vanished, fall back to bare UUID — we still want to return
+      // something the user can poll on.
+      const name = await loadUploadedFileName(err.fileId);
+      return {
+        url: rawUrl,
+        error: `file is still ${err.lastStatus} after ${err.waitedMs}ms — call ingest_urls again with the same URL to keep waiting, or poll list_files until status='ready'.`,
+        file_id: name ? buildFileRef(err.fileId, name) : err.fileId,
+        status: err.lastStatus,
+      };
+    }
+    if (err instanceof FileIngestFailedError) {
+      const name = await loadUploadedFileName(err.fileId);
+      return {
+        url: rawUrl,
+        error: err.message,
+        file_id: name ? buildFileRef(err.fileId, name) : err.fileId,
+        status: "failed",
+      };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Worker-pool runner: dispatch `inputs` across at most `concurrency`
+ * concurrent workers, preserving input order in the result array.
+ */
+async function runWithConcurrency<T, R>(
+  inputs: T[],
+  concurrency: number,
+  task: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(inputs.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
+    for (;;) {
+      const i = cursor++;
+      if (i >= inputs.length) return;
+      results[i] = await task(inputs[i]!, i);
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }
 
 export function buildFileWorkbenchIngestUrlTool(
   args: BuildFileWorkbenchIngestUrlArgs,
 ): ToolDefinition {
   const description = args.description ?? DEFAULT_DESCRIPTION;
-  const inputSchema = IngestUrlInputSchema.shape;
+  const inputSchema = IngestUrlsInputSchema.shape;
   const waitForFileReady = args.deps?.waitForFileReady ?? defaultWaitForFileReady;
   const waitTimeoutMs = args.deps?.waitTimeoutMs;
+  const concurrency = args.deps?.concurrency ?? DEFAULT_FANOUT_CONCURRENCY;
   return {
     name: args.toolName,
     description,
@@ -124,89 +224,18 @@ export function buildFileWorkbenchIngestUrlTool(
       server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
         try {
           const sessionId = assertSessionId(extra?.sessionId);
-          // Resolve the file id via one of two paths:
-          //   1. Self-URL short-circuit: the URL points at our own REST
-          //      upload endpoint, so look up the existing file row.
-          //   2. External URL: fetch + index via `performMcpUploadFromUrl`.
-          let fileId: string;
-          const selfHit = await resolveSelfUrl(input.url, args.ctx);
-          if (selfHit) {
-            fileId = selfHit.file_id;
-          } else {
-            const uploaded = await performMcpUploadFromUrl(
-              args.ctx.mcpServerSlug,
-              sessionId,
-              input.url,
-              { filename: input.filename },
-            );
-            fileId = uploaded.file_id;
-          }
-
-          // Block until the worker finishes ingestion. Both paths converge
-          // here so a subsequent qa/summarize call from the same LLM turn
-          // is guaranteed to see status='ready'. Without this wait, the
-          // LLM's follow-up tool call races the worker and gets a confusing
-          // "forbidden, expired, or not-yet-ready" error.
-          const ready: UploadedFileRow = await waitForFileReady(fileId, {
-            ...(waitTimeoutMs !== undefined ? { timeoutMs: waitTimeoutMs } : {}),
-          });
-
-          const apiBase = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
-          const payload = {
-            file_id: ready.id,
-            url: `${apiBase}/api/files/${ready.id}`,
-            status: ready.status,
-            name: ready.name,
-            mime_type: ready.mimeType,
-            size_bytes: ready.sizeBytes,
-            expires_at: ready.expiresAt ? ready.expiresAt.toISOString() : null,
+          const results = await runWithConcurrency(input.urls, concurrency, (rawUrl) =>
+            ingestOne(rawUrl, args.ctx, sessionId, waitForFileReady, waitTimeoutMs),
+          );
+          const allFailed = results.every((r) => "error" in r);
+          return {
+            content: [{ type: "text", text: JSON.stringify({ files: results }) }],
+            ...(allFailed ? { isError: true as const } : {}),
           };
-          return { content: [{ type: "text", text: JSON.stringify(payload) }] };
         } catch (err) {
           if (err instanceof FileWorkbenchAuthError) {
             return {
               content: [{ type: "text", text: err.message }],
-              isError: true,
-            };
-          }
-          if (err instanceof McpUploadError) {
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: JSON.stringify({ error: err.message, status: err.status }),
-                },
-              ],
-              isError: true,
-            };
-          }
-          if (err instanceof FileIngestTimeoutError) {
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: JSON.stringify({
-                    error: `file is still ${err.lastStatus} after ${err.waitedMs}ms — retry ingest_url with the same URL to keep waiting, or poll list_files until status='ready'.`,
-                    file_id: err.fileId,
-                    status: err.lastStatus,
-                  }),
-                },
-              ],
-              isError: true,
-            };
-          }
-          if (err instanceof FileIngestFailedError) {
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: JSON.stringify({
-                    error: err.message,
-                    file_id: err.fileId,
-                    status: "failed",
-                  }),
-                },
-              ],
               isError: true,
             };
           }

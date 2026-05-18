@@ -3,7 +3,7 @@
 Centralized, dedup-aware crawler + knowledge service that exposes content to [eneo](https://github.com/eneo-ai/eneo) via per-server MCP endpoints. Two MCP server templates ship today:
 
 - **`knowledge`** — operator pins Collections; one or more `search_knowledge` tools surface the retrievable corpus. Collections combine crawled web pages **and** operator-uploaded files (PDF/DOCX/Markdown/TXT) into a single ranked search.
-- **`file-workbench`** — ad-hoc file Q&A and summarization. The LLM client uploads files via `ingest_url` (MCP-canonical) or its host POSTs bytes directly to `/api/files` (storage-less-host pattern, used by eneo). Files index against an embedding model, then `qa` / `summarize` / `list_files` / `delete_file` operate on `file_id`s.
+- **`file-workbench`** — ad-hoc file Q&A and summarization. The LLM ingests files via `ingest_urls` (MCP-canonical, batches up to 20 URLs per call). Hosts that lack their own file storage (eneo) stage bytes through `POST /api/uploads` first and inject the staging URL into the LLM context; `ingest_urls` short-circuits to consume them server-internally. Files index against an embedding model, then `qa` / `summarize` / `list_files` / `delete_file` operate on `file_id`s.
 
 Single-tenant per deployment. All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelcontextprotocol/sdk` (MCP server) + LangGraph (file-workbench `qa` + `summarize` graphs) + Drizzle ORM + pgvector + Vercel AI SDK + S3-compatible object storage (MinIO in dev).
 
@@ -111,24 +111,24 @@ docker exec eneo-knowledge-dev bun run typecheck
 
 ## Environment reference
 
-| Variable               | Required | Default                                             | Purpose                                                                                       |
-| ---------------------- | -------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`         | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                                        |
-| `REDIS_URL`            | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                                   |
-| `APP_ENCRYPTION_KEY`   | yes      | —                                                   | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                   |
-| `ADMIN_SECRET`         | yes      | —                                                   | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                 |
-| `PUBLIC_BASE_URL`      | no       | `http://localhost:3001`                             | Used when returning MCP endpoint URLs to operators.                                           |
-| `S3_ENDPOINT`          | yes      | `http://minio:9000` (devcontainer)                  | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts. |
-| `S3_REGION`            | yes      | `us-east-1`                                         | Region string. R2 accepts `auto`; AWS requires a real region.                                 |
-| `S3_BUCKET`            | yes      | `eneo-knowledge` (devcontainer)                     | Bucket holding uploaded file bytes. Created automatically in dev by the `minio-init` job.     |
-| `S3_ACCESS_KEY_ID`     | yes      | `eneo` (devcontainer)                               | S3 access key ID.                                                                             |
-| `S3_SECRET_ACCESS_KEY` | yes      | `eneo-dev-only` (devcontainer)                      | S3 secret access key.                                                                         |
-| `S3_FORCE_PATH_STYLE`  | no       | `true`                                              | MinIO + most non-AWS hosters need this `true`. AWS works either way.                          |
-| `MAX_UPLOAD_BYTES`     | no       | `52428800` (50 MB)                                  | Per-upload byte cap enforced by the upload endpoint.                                          |
-| `FILE_STORAGE_DEFAULT_SERVER_SLUG` | no | —                                            | Default file-workbench server slug for admin-bearer `/api/files` uploads. Without it, admin uploads fall back to auto-detect (works when exactly one file-workbench server exists). Deployments with multiple file-workbench servers either set this or require `X-Mcp-Server` per request. |
-| `URL_INGEST_ALLOWLIST` | no       | —                                                   | Optional comma-separated hostname allowlist for `ingest_url` fetches. Unset = any public host allowed (after SSRF guard).                                                |
-| `URL_INGEST_ALLOW_HTTP` / `URL_INGEST_ALLOW_PRIVATE_IPS` | no | —                       | Dev escape hatches for the `ingest_url` SSRF guard. Leave unset in production. |
-| `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY` | no | —                                       | Set both to enable LangSmith tracing for the file-workbench `qa` + `summarize` graphs.        |
+| Variable                                                 | Required | Default                                             | Purpose                                                                                                                                                                                                |
+| -------------------------------------------------------- | -------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                                           | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                                                                                                                                                 |
+| `REDIS_URL`                                              | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                                                                                                                                            |
+| `APP_ENCRYPTION_KEY`                                     | yes      | —                                                   | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                                                                                                                            |
+| `ADMIN_SECRET`                                           | yes      | —                                                   | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                                                                                                                          |
+| `PUBLIC_BASE_URL`                                        | no       | `http://localhost:3001`                             | Used when returning MCP endpoint URLs to operators.                                                                                                                                                    |
+| `S3_ENDPOINT`                                            | yes      | `http://minio:9000` (devcontainer)                  | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts.                                                                                                          |
+| `S3_REGION`                                              | yes      | `us-east-1`                                         | Region string. R2 accepts `auto`; AWS requires a real region.                                                                                                                                          |
+| `S3_BUCKET`                                              | yes      | `eneo-knowledge` (devcontainer)                     | Bucket holding uploaded file bytes. Created automatically in dev by the `minio-init` job.                                                                                                              |
+| `S3_ACCESS_KEY_ID`                                       | yes      | `eneo` (devcontainer)                               | S3 access key ID.                                                                                                                                                                                      |
+| `S3_SECRET_ACCESS_KEY`                                   | yes      | `eneo-dev-only` (devcontainer)                      | S3 secret access key.                                                                                                                                                                                  |
+| `S3_FORCE_PATH_STYLE`                                    | no       | `true`                                              | MinIO + most non-AWS hosters need this `true`. AWS works either way.                                                                                                                                   |
+| `MAX_UPLOAD_BYTES`                                       | no       | `52428800` (50 MB)                                  | Per-upload byte cap enforced by the upload endpoint.                                                                                                                                                   |
+| `STAGED_FILE_TTL_HOURS`                                  | no       | `24`                                                | TTL for rows in the staging tier (`POST /api/uploads`). Bytes are normally consumed by `ingest_urls` (one-shot delete). Anything not consumed within the TTL gets purged by the recurring cleanup job. |
+| `URL_INGEST_ALLOWLIST`                                   | no       | —                                                   | Optional comma-separated hostname allowlist for `ingest_urls` fetches. Unset = any public host allowed (after SSRF guard).                                                                             |
+| `URL_INGEST_ALLOW_HTTP` / `URL_INGEST_ALLOW_PRIVATE_IPS` | no       | —                                                   | Dev escape hatches for the `ingest_urls` SSRF guard. Leave unset in production.                                                                                                                        |
+| `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`              | no       | —                                                   | Set both to enable LangSmith tracing for the file-workbench `qa` + `summarize` graphs.                                                                                                                 |
 
 ## File uploads
 
@@ -157,30 +157,29 @@ Every Collection accepts file uploads alongside crawled pages. The two content s
 
 Ad-hoc file Q&A and summarization for chat-style hosts. Each `file-workbench` MCP server is configured with an embedding model, an LLM credential + model, and (optionally) pinned Collections that blend into `qa` retrieval alongside the user's uploaded files.
 
-**Tools exposed:** `ingest_url`, `qa`, `summarize`, `list_files`, `delete_file`.
+**Tools exposed:** `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`.
 
-**Two integration shapes** for getting bytes in:
+**File identifiers:** `file_id` is the composite `{name}#{uuid}` (e.g. `employees.docx#a1b2c3d4-…`). The LLM passes it verbatim from `ingest_urls` / `list_files` to `qa` / `summarize` / `delete_file`. The UUID suffix keeps it unguessable; the name prefix makes chat-UI tool-call traces legible (so a user reviewing `qa({file_ids: ["employees.docx#…"]})` can see which uploaded file the LLM picked). The server NFC-normalizes and validates the name part against `uploaded_file.name` on every call — name mismatches surface as explicit errors (qa/summarize) or silent `{deleted: false}` (delete_file, to avoid leaking that the UUID exists under a different name).
 
-1. **MCP-canonical** — host hands the LLM a URL; LLM calls `ingest_url(url)`. The server fetches (SSRF-guarded), validates MIME + size, persists, indexes, and waits until `status='ready'` before returning a `file_id`. Works for any host that can mint a URL (Claude Workspace, Cursor, MCP Inspector).
+**Two ways bytes get in:**
 
-2. **Storage-less host** (eneo's pattern) — host POSTs bytes directly to `POST /api/files` with `Authorization: Bearer <ADMIN_SECRET>` and an optional `Mcp-Session-Id` header:
-   - **Omit** the session header for *host-scoped, permanent* storage (default for hosts that persist `url` and reference it across many chat sessions).
-   - **Include** the session header for *session-scoped, ephemeral* storage with a TTL.
+1. **External URL → `ingest_urls`** — the LLM is handed a URL (host's own bucket, signed S3 URL, public HTTPS, etc.) and calls `ingest_urls({ urls: [...] })`. The server fans out (parallel fetch, default 4 concurrent), SSRF-guards each, validates MIME + size, persists, indexes, and waits until every file reaches `status='ready'` (per-file 30 s timeout) before returning a `files: [...]` array — one entry per input URL, with `file_id` on success or `error` on failure (one bad URL doesn't fail the batch). Up to 20 URLs per call. This is the path Claude Workspace / Cursor / any "normal" host takes.
 
-   Response includes a `url` field (`{PUBLIC_BASE_URL}/api/files/{file_id}`) that the host persists. Later, the LLM calls `ingest_url(url)` — `ingest_url` recognizes its own host as a self-URL, looks the file up, and returns the existing `file_id` without re-fetching. Cross-server isolation: a different MCP server can't pivot to another's files via id-guessing.
+2. **Staging tier → `ingest_urls`** (for hosts without their own file storage, e.g. eneo) — host POSTs bytes to `POST /api/uploads` with `Authorization: Bearer <bearer>` (admin secret OR any per-MCP-server bearer). The response gives back `{ id, url, expires_at, ... }`. The host persists the `url` (against a chat attachment, etc.) and later injects it into the LLM's context. The LLM then calls `ingest_urls({ urls: [<staging URL>] })` exactly as in shape (1); the server recognizes its own staging URL, reads the bytes server-internally, copies them into the calling MCP session, and **one-shot-deletes** the staging row. Staged rows that never get consumed are purged after `STAGED_FILE_TTL_HOURS` (default 24 h) by a recurring cleanup job.
 
-   Slug resolution under admin auth follows: `X-Mcp-Server` header → `FILE_STORAGE_DEFAULT_SERVER_SLUG` env → auto-detect (single file-workbench server). Multi-server deployments must disambiguate explicitly.
+   Either auth shape works on `/api/uploads`: the admin secret (operator / curl path) or the per-MCP-server bearer the host already holds to call `/mcp/{slug}`. Staging is intentionally outside any MCP scope, so which server's bearer was presented is irrelevant beyond authentication.
 
-**Wait-for-ready:** `ingest_url` blocks on `uploaded_file.status` until the BullMQ file-ingest worker flips it to `ready` (default 30 s timeout). The LLM never observes `queued`/`processing`, so a fast-following `qa`/`summarize` in the same turn always finds the file ready.
+**Wait-for-ready:** `ingest_urls` blocks on `uploaded_file.status` for each file until the BullMQ file-ingest worker flips it to `ready` (default 30 s timeout per file). The LLM never observes `queued`/`processing` from a successful result, so a fast-following `qa`/`summarize` in the same turn always finds files ready.
 
-**LLM session scoping:** the MCP transport uses protocol-native sessions (server-minted `Mcp-Session-Id` on `initialize`). File-workbench tools refuse to run without an established MCP session. Files uploaded via `ingest_url` are bound to the calling LLM's MCP session; files uploaded via `/api/files` are host-scoped (visible from any MCP session under the same server) unless the host explicitly opts into session scoping. Cross-session pivots on session-scoped files are rejected.
+**LLM session scoping:** the MCP transport uses protocol-native sessions (server-minted `Mcp-Session-Id` on `initialize`). File-workbench tools refuse to run without an established MCP session. Every file ingested via `ingest_urls` is bound to the calling LLM's MCP session — there's no host-scoped tier anymore. Cross-session probing on session-scoped files is rejected.
 
 ## Authentication model
 
 Two independent auth systems — don't confuse them:
 
-- **`ADMIN_SECRET`** gates the operator surface: the `/login` cookie session, the `/api/*` admin REST routes, and the file-workbench storage-less-host `POST /api/files` upload path.
-- **Per-MCP-server bearers** gate `/mcp/{slug}`. Each MCP server has its own argon2id-hashed bearer minted at creation time. The admin secret is **not** a valid bearer for MCP endpoints. (`POST /api/files` accepts either the admin bearer *or* a per-MCP-server bearer; the bearer alone identifies the owning server in the latter case.)
+- **`ADMIN_SECRET`** gates the operator surface: the `/login` cookie session and the `/api/*` admin REST routes.
+- **Per-MCP-server bearers** gate `/mcp/{slug}`. Each MCP server has its own argon2id-hashed bearer minted at creation time. The admin secret is **not** a valid bearer for MCP endpoints.
+- **`POST /api/uploads`** (and the `GET /api/uploads/{id}` download for parity) accepts **either** the admin secret **or** any per-MCP-server bearer — the staging tier doesn't bind to a specific server, so hosts can reuse whichever bearer they already have.
 
 ## Database design
 

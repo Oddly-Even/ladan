@@ -324,6 +324,36 @@ export const uploadedFile = pgTable(
 );
 
 /**
+ * Generic byte-storage staging tier. Decoupled from any MCP server scope:
+ * a host (e.g. eneo) POSTs bytes to `/api/uploads` and gets a URL handle;
+ * the LLM later calls `ingest_urls(url)` which recognizes the self-URL,
+ * reads the bytes from S3, persists them into a real MCP-scoped
+ * `uploaded_file` row, indexes them, and one-shot-deletes the staging row.
+ *
+ * Lifecycle: insert on upload → consume by `ingest_urls` (delete row + S3
+ * object) OR expire after `STAGED_FILE_TTL_HOURS` (cleanup job purges).
+ * The tier never accumulates beyond TTL.
+ *
+ * No status / no MCP fields — these are bytes-only. Validation (MIME / size)
+ * happens at upload time; ingestion semantics belong to the consumer side.
+ */
+export const stagedFile = pgTable(
+  "staged_file",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    storageKey: text("storage_key").notNull(),
+    contentHash: bytea("content_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** NOT NULL — staging is always transient. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("staged_file_expires_at_idx").on(t.expiresAt)],
+);
+
+/**
  * One chunk of an indexed content unit. Source-polymorphic:
  *   - `pageId` set (and `uploadedFileId` null) → chunk derived from a
  *     crawled page (the original case).

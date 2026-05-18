@@ -22,7 +22,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { chunk, uploadedFile } from "@/lib/db/schema";
+import { chunk, stagedFile, uploadedFile } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
@@ -31,14 +31,28 @@ import { createMcpServerInstance } from "@/lib/mcp/server";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
+import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
+import { performStagedUpload } from "@/lib/files/staged-files";
+import { s3Storage } from "@/lib/files/storage";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled file-workbench template.
 import "@/mcp-templates";
 
+import { buildFileRef, parseFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { deterministicChatModel } from "../helpers/deterministic-chat";
 
 const DIM = 1536;
+
+/** Build the composite '{name}#{uuid}' file_id used by qa/summarize/delete_file. */
+function composite(uuid: string, name: string): string {
+  return buildFileRef(uuid, name);
+}
+
+/** Extract the bare UUID from a composite file_id — for internal API + DB calls. */
+function uuidOf(fileId: string): string {
+  return parseFileRef(fileId).uuid;
+}
 
 afterAll(async () => {
   await closeQueueConnections();
@@ -46,7 +60,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, completion_model, provider_credential, crawl_source, crawl_run, page, chunk, uploaded_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, completion_model, provider_credential, crawl_source, crawl_run, page, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -154,14 +168,14 @@ describe("file-workbench Phase 1", () => {
     const tools = await client.listTools();
     expect(tools.tools.map((t) => t.name).sort()).toEqual([
       "delete_file",
-      "ingest_url",
+      "ingest_urls",
       "list_files",
       "qa",
       "summarize",
     ]);
   });
 
-  it("ingest_url: fetches the URL, drives ingestion to ready, returns status=ready", async () => {
+  it("ingest_urls: fetches a URL, drives ingestion to ready, returns status=ready", async () => {
     const fixture = await startTextFileServer("From URL fixture: planets.\n");
     try {
       const { server } = await setupServer("workbench-url");
@@ -183,62 +197,117 @@ describe("file-workbench Phase 1", () => {
         },
       });
       const result = await client.callTool({
-        name: "ingest_url",
-        arguments: { url: `${fixture.url}/file.txt`, filename: "planets.txt" },
+        name: "ingest_urls",
+        arguments: { urls: [`${fixture.url}/file.txt`] },
       });
       const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
       expect(errored.isError).toBeFalsy();
       const payload = JSON.parse(errored.content[0]!.text ?? "{}") as {
-        file_id: string;
-        status: string;
+        files: Array<{ file_id: string; status: string }>;
       };
-      expect(payload.file_id).toMatch(/^[0-9a-f-]{36}$/);
-      expect(payload.status).toBe("ready");
-      const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, payload.file_id));
+      expect(payload.files).toHaveLength(1);
+      // Composite shape '{name}#{uuid}'.
+      expect(payload.files[0]!.file_id).toMatch(/^file\.txt#[0-9a-f-]{36}$/);
+      expect(payload.files[0]!.status).toBe("ready");
+      const chunks = await db
+        .select()
+        .from(chunk)
+        .where(eq(chunk.uploadedFileId, uuidOf(payload.files[0]!.file_id)));
       expect(chunks.length).toBeGreaterThan(0);
     } finally {
       await fixture.close();
     }
   });
 
-  it("ingest_url: surfaces a timeout error if ingestion does not complete in time", async () => {
+  it("ingest_urls: batches multiple URLs in parallel; preserves order; partial-failure surfaces per-URL", async () => {
+    const goodA = await startTextFileServer("Good A content.\n");
+    const goodB = await startTextFileServer("Good B content.\n");
+    try {
+      const { server } = await setupServer("workbench-url-batch");
+      const sessionId = "session-url-batch";
+      const { client } = await connectedClient(server.id, server.slug, sessionId, {
+        ingestUrlDeps: {
+          waitForFileReady: async (fileId) => {
+            await processFileIngest(fileId, {
+              embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+            });
+            const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId));
+            if (!row) throw new Error(`file ${fileId} vanished mid-test`);
+            return row;
+          },
+        },
+      });
+      // Three URLs: two valid, one pointing at a closed port → fetch error.
+      // The whole batch must NOT fail; the bad URL surfaces as a per-URL error
+      // entry while the others land as `ready`.
+      const result = await client.callTool({
+        name: "ingest_urls",
+        arguments: {
+          urls: [
+            `${goodA.url}/file.txt`,
+            "http://127.0.0.1:1/should-fail.txt",
+            `${goodB.url}/file.txt`,
+          ],
+        },
+      });
+      const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+      expect(errored.isError).toBeFalsy(); // not ALL failed
+      const payload = JSON.parse(errored.content[0]!.text ?? "{}") as {
+        files: Array<{ file_id?: string; status?: string; error?: string; url: string }>;
+      };
+      expect(payload.files).toHaveLength(3);
+      // Order preserved: A, bad, B — successful entries return composite file_ids.
+      expect(payload.files[0]!.status).toBe("ready");
+      expect(payload.files[0]!.file_id).toMatch(/^file\.txt#[0-9a-f-]{36}$/);
+      expect(payload.files[1]!.error).toBeTruthy();
+      expect(payload.files[1]!.url).toBe("http://127.0.0.1:1/should-fail.txt");
+      expect(payload.files[2]!.status).toBe("ready");
+      expect(payload.files[2]!.file_id).toMatch(/^file\.txt#[0-9a-f-]{36}$/);
+    } finally {
+      await goodA.close();
+      await goodB.close();
+    }
+  });
+
+  it("ingest_urls: surfaces a timeout error per-URL if ingestion does not complete in time", async () => {
     const fixture = await startTextFileServer("Timeout fixture\n");
     try {
       const { server } = await setupServer("workbench-url-timeout");
       const sessionId = "session-url-timeout";
       // Short-circuit the wait deps to a tight timeout — file stays `queued`
       // because nothing in this test drives ingestion. The tool must surface
-      // a clean isError=true with status='queued' and a retry-able message.
+      // the per-URL timeout in the files array AND, since this is the only
+      // URL and it failed, set isError=true.
       const { client } = await connectedClient(server.id, server.slug, sessionId, {
         ingestUrlDeps: { waitTimeoutMs: 50 },
       });
       const result = await client.callTool({
-        name: "ingest_url",
-        arguments: { url: `${fixture.url}/file.txt` },
+        name: "ingest_urls",
+        arguments: { urls: [`${fixture.url}/file.txt`] },
       });
       const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
       expect(errored.isError).toBe(true);
       const payload = JSON.parse(errored.content[0]?.text ?? "{}") as {
-        error: string;
-        status: string;
-        file_id: string;
+        files: Array<{ error: string; status: string; file_id: string }>;
       };
-      expect(payload.status).toBe("queued");
-      expect(payload.file_id).toMatch(/^[0-9a-f-]{36}$/);
-      expect(payload.error).toMatch(/retry ingest_url|list_files/);
+      expect(payload.files).toHaveLength(1);
+      expect(payload.files[0]!.status).toBe("queued");
+      // Timeout path still surfaces the composite — looked up via loadUploadedFileName.
+      expect(payload.files[0]!.file_id).toMatch(/^file\.txt#[0-9a-f-]{36}$/);
+      expect(payload.files[0]!.error).toMatch(/ingest_urls|list_files/);
     } finally {
       await fixture.close();
     }
   });
 
-  it("ingest_url: refuses when the session header is missing", async () => {
+  it("ingest_urls: refuses when the session header is missing", async () => {
     const fixture = await startTextFileServer("anything");
     try {
       const { server } = await setupServer("workbench-url-no-session");
       const { client } = await connectedClient(server.id, server.slug, undefined);
       const result = await client.callTool({
-        name: "ingest_url",
-        arguments: { url: `${fixture.url}/file.txt` },
+        name: "ingest_urls",
+        arguments: { urls: [`${fixture.url}/file.txt`] },
       });
       const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
       expect(errored.isError).toBe(true);
@@ -263,13 +332,16 @@ describe("file-workbench Phase 1", () => {
     // The File constructor appends `;charset=utf-8` to text/plain — the
     // extractor strips the parameter, but the row preserves the full mime.
     expect(result.mime_type).toMatch(/^text\/plain/);
-    expect(result.file_id).toMatch(/^[0-9a-f-]{36}$/);
+    // Composite shape: '{name}#{uuid}'.
+    expect(result.file_id).toMatch(/^fixture\.txt#[0-9a-f-]{36}$/);
     // Session-scoped upload → expires_at is set and in the future.
     expect(result.expires_at).not.toBeNull();
     expect(new Date(result.expires_at!).getTime()).toBeGreaterThan(Date.now());
 
+    const uuid = uuidOf(result.file_id);
+
     // Run the ingest synchronously with a deterministic embedder.
-    await processFileIngest(result.file_id, {
+    await processFileIngest(uuid, {
       embeddingModelFactory: async (credId, modelName) => {
         expect(credId).toBe(cred.id);
         expect(modelName).toBe("fake-embed-1536");
@@ -278,18 +350,16 @@ describe("file-workbench Phase 1", () => {
     });
 
     // Row flipped to ready, chunks landed, MCP scoping fields preserved.
-    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, result.file_id));
+    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, uuid));
     expect(row?.status).toBe("ready");
     expect(row?.mcpServerId).toBe(server.id);
     expect(row?.mcpSessionId).toBe(sessionId);
     expect(row?.collectionId).toBeNull();
     expect(row?.expiresAt).toBeInstanceOf(Date);
 
-    const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, result.file_id));
+    const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, uuid));
     expect(chunks.length).toBeGreaterThan(0);
-    expect(chunks.every((c) => c.pageId === null && c.uploadedFileId === result.file_id)).toBe(
-      true,
-    );
+    expect(chunks.every((c) => c.pageId === null && c.uploadedFileId === uuid)).toBe(true);
 
     // The chunk_embedding_{dim} table got populated.
     const embRows = await db.execute(
@@ -298,79 +368,8 @@ describe("file-workbench Phase 1", () => {
     expect(embRows.length).toBe(chunks.length);
   });
 
-  it("host-scoped upload: no session header → no expiry, accessible from any session", async () => {
-    const { server } = await setupServer("workbench-host");
-    const file = new File(["Host-scoped fixture content."], "host.txt", { type: "text/plain" });
-
-    // Upload WITHOUT a session id → host-scoped.
-    const result = await performMcpUpload(server.slug, undefined, file);
-    expect(result.expires_at).toBeNull();
-    expect(result.url).toBe(`http://localhost:3001/api/files/${result.file_id}`);
-
-    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, result.file_id));
-    expect(row?.mcpServerId).toBe(server.id);
-    expect(row?.mcpSessionId).toBeNull();
-    expect(row?.expiresAt).toBeNull();
-
-    // Index, then verify two different sessions can both see + qa it.
-    await processFileIngest(result.file_id, {
-      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
-    });
-
-    for (const sessionId of ["session-A", "session-B"]) {
-      const { client } = await connectedClient(server.id, server.slug, sessionId, {
-        searchDeps: {
-          embedQuery: async (_c, q) => {
-            const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
-            return out.embeddings[0]!;
-          },
-        },
-        qaGraphDeps: {
-          buildChatModel: () => deterministicChatModel({ responsePrefix: "HOST-QA:" }),
-        },
-      });
-      const qaRes = await client.callTool({
-        name: "qa",
-        arguments: { question: "What does the file say?", file_ids: [result.file_id] },
-      });
-      const errored = qaRes as { isError?: boolean; content: Array<{ text?: string }> };
-      expect(errored.isError).toBeFalsy();
-      const payload = JSON.parse(errored.content[0]!.text ?? "{}") as { answer: string };
-      expect(payload.answer).toContain("HOST-QA:");
-    }
-  });
-
-  it("ingest_url: short-circuits on self-URLs (no duplicate file row)", async () => {
-    const { server } = await setupServer("workbench-self-url");
-    const sessionId = "session-self";
-
-    // Upload session-scoped via REST.
-    const file = new File(["Self-URL fixture."], "self.txt", { type: "text/plain" });
-    const upload = await performMcpUpload(server.slug, sessionId, file);
-    await processFileIngest(upload.file_id, {
-      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
-    });
-
-    // Call ingest_url with the URL the upload returned — should resolve to the
-    // same file_id without creating a duplicate.
-    const { client } = await connectedClient(server.id, server.slug, sessionId);
-    const beforeCount = await db.select().from(uploadedFile);
-    const result = await client.callTool({
-      name: "ingest_url",
-      arguments: { url: upload.url },
-    });
-    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
-    expect(errored.isError).toBeFalsy();
-    const payload = JSON.parse(errored.content[0]!.text ?? "{}") as {
-      file_id: string;
-      status: string;
-    };
-    expect(payload.file_id).toBe(upload.file_id);
-    expect(payload.status).toBe("ready");
-
-    const afterCount = await db.select().from(uploadedFile);
-    expect(afterCount.length).toBe(beforeCount.length);
-  });
+  // Host-scoped uploads + the /api/files self-URL short-circuit are both
+  // retired in favor of the staging tier — see the staged-file tests below.
 
   it("qa: returns a grounded answer with citations against an uploaded file", async () => {
     const { server } = await setupServer("workbench-qa");
@@ -381,7 +380,7 @@ describe("file-workbench Phase 1", () => {
       "The capital of France is Paris.\nWater boils at 100 degrees Celsius at sea level.";
     const file = new File([text], "facts.txt", { type: "text/plain" });
     const upload = await performMcpUpload(server.slug, sessionId, file);
-    await processFileIngest(upload.file_id, {
+    await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
 
@@ -422,7 +421,7 @@ describe("file-workbench Phase 1", () => {
     const text = "Confidential data for session A.";
     const file = new File([text], "secret.txt", { type: "text/plain" });
     const upload = await performMcpUpload(server.slug, sessionA, file);
-    await processFileIngest(upload.file_id, {
+    await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
 
@@ -452,7 +451,7 @@ describe("file-workbench Phase 1", () => {
     const text = "anything";
     const file = new File([text], "x.txt", { type: "text/plain" });
     const upload = await performMcpUpload(server.slug, "any-session", file);
-    await processFileIngest(upload.file_id, {
+    await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
 
@@ -482,7 +481,7 @@ describe("file-workbench Phase 1", () => {
       "Mars has the largest volcano in the Solar System.";
     const file = new File([text], "planets.txt", { type: "text/plain" });
     const upload = await performMcpUpload(server.slug, sessionId, file);
-    await processFileIngest(upload.file_id, {
+    await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
 
@@ -523,7 +522,7 @@ describe("file-workbench Phase 1", () => {
 
     const file = new File(["confidential"], "x.txt", { type: "text/plain" });
     const upload = await performMcpUpload(server.slug, sessionA, file);
-    await processFileIngest(upload.file_id, {
+    await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
 
@@ -579,7 +578,7 @@ describe("file-workbench Phase 1", () => {
     const sessionId = "session-del";
     const file = new File(["delete me"], "del.txt", { type: "text/plain" });
     const upload = await performMcpUpload(server.slug, sessionId, file);
-    await processFileIngest(upload.file_id, {
+    await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
 
@@ -587,7 +586,7 @@ describe("file-workbench Phase 1", () => {
     const chunksBefore = await db
       .select()
       .from(chunk)
-      .where(eq(chunk.uploadedFileId, upload.file_id));
+      .where(eq(chunk.uploadedFileId, uuidOf(upload.file_id)));
     expect(chunksBefore.length).toBeGreaterThan(0);
 
     const { client } = await connectedClient(server.id, server.slug, sessionId);
@@ -598,12 +597,15 @@ describe("file-workbench Phase 1", () => {
     const parsed = JSON.parse(textPayload(result)) as { deleted: boolean };
     expect(parsed.deleted).toBe(true);
 
-    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, upload.file_id));
+    const [row] = await db
+      .select()
+      .from(uploadedFile)
+      .where(eq(uploadedFile.id, uuidOf(upload.file_id)));
     expect(row).toBeUndefined();
     const chunksAfter = await db
       .select()
       .from(chunk)
-      .where(eq(chunk.uploadedFileId, upload.file_id));
+      .where(eq(chunk.uploadedFileId, uuidOf(upload.file_id)));
     expect(chunksAfter.length).toBe(0);
   });
 
@@ -623,8 +625,11 @@ describe("file-workbench Phase 1", () => {
     expect(parsed.deleted).toBe(false);
 
     // Row still there.
-    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, upload.file_id));
-    expect(row?.id).toBe(upload.file_id);
+    const [row] = await db
+      .select()
+      .from(uploadedFile)
+      .where(eq(uploadedFile.id, uuidOf(upload.file_id)));
+    expect(row?.id).toBe(uuidOf(upload.file_id));
   });
 
   it("cleanup job: purges expired rows + cascades chunks", async () => {
@@ -632,7 +637,7 @@ describe("file-workbench Phase 1", () => {
     const sessionId = "session-cleanup";
     const file = new File(["stale content"], "stale.txt", { type: "text/plain" });
     const upload = await performMcpUpload(server.slug, sessionId, file);
-    await processFileIngest(upload.file_id, {
+    await processFileIngest(uuidOf(upload.file_id), {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
 
@@ -640,15 +645,312 @@ describe("file-workbench Phase 1", () => {
     await db
       .update(uploadedFile)
       .set({ expiresAt: new Date(Date.now() - 60_000) })
-      .where(eq(uploadedFile.id, upload.file_id));
+      .where(eq(uploadedFile.id, uuidOf(upload.file_id)));
 
     const result = await cleanupExpiredMcpFiles({ now: new Date() });
     expect(result.purged).toBeGreaterThanOrEqual(1);
 
-    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, upload.file_id));
+    const [row] = await db
+      .select()
+      .from(uploadedFile)
+      .where(eq(uploadedFile.id, uuidOf(upload.file_id)));
     expect(row).toBeUndefined();
-    const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, upload.file_id));
+    const chunks = await db
+      .select()
+      .from(chunk)
+      .where(eq(chunk.uploadedFileId, uuidOf(upload.file_id)));
     expect(chunks.length).toBe(0);
+  });
+
+  // ---------------------------------------------------------------------
+  // Composite file_id integrity (qa/summarize/delete_file accept the
+  // '{name}#{uuid}' shape; bare UUIDs and name mismatches get rejected.)
+  // ---------------------------------------------------------------------
+
+  it("qa: rejects a bare UUID (composite required)", async () => {
+    const { server } = await setupServer("workbench-bare-uuid");
+    const sessionId = "session-bare-uuid";
+    const file = new File(["bare-uuid fixture"], "bare.txt", { type: "text/plain" });
+    const upload = await performMcpUpload(server.slug, sessionId, file);
+    await processFileIngest(uuidOf(upload.file_id), {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    });
+    const { client } = await connectedClient(server.id, server.slug, sessionId, {
+      qaGraphDeps: { buildChatModel: () => deterministicChatModel() },
+    });
+    // Pass the bare UUID (no `name#` prefix) — Zod refine on FileRefSchema
+    // must reject this before the handler runs.
+    const result = await client.callTool({
+      name: "qa",
+      arguments: { question: "anything", file_ids: [uuidOf(upload.file_id)] },
+    });
+    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+    expect(errored.isError).toBe(true);
+    expect(errored.content[0]?.text ?? "").toMatch(/composite|ingest_urls/);
+  });
+
+  it("qa: rejects a mismatched filename (NFC-equal check)", async () => {
+    const { server } = await setupServer("workbench-name-mismatch");
+    const sessionId = "session-name-mismatch";
+    const file = new File(["truth"], "employees.docx", { type: "text/plain" });
+    const upload = await performMcpUpload(server.slug, sessionId, file);
+    await processFileIngest(uuidOf(upload.file_id), {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    });
+    const { client } = await connectedClient(server.id, server.slug, sessionId, {
+      qaGraphDeps: { buildChatModel: () => deterministicChatModel() },
+    });
+    // Pass a composite with the right uuid but the wrong name.
+    const tampered = composite(uuidOf(upload.file_id), "salaries.docx");
+    const result = await client.callTool({
+      name: "qa",
+      arguments: { question: "anything", file_ids: [tampered] },
+    });
+    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+    expect(errored.isError).toBe(true);
+    expect(errored.content[0]?.text ?? "").toMatch(/name mismatch/);
+  });
+
+  it("delete_file: name mismatch returns deleted=false (no existence leak)", async () => {
+    const { server } = await setupServer("workbench-del-mismatch");
+    const sessionId = "session-del-mismatch";
+    const file = new File(["leave me"], "truth.txt", { type: "text/plain" });
+    const upload = await performMcpUpload(server.slug, sessionId, file);
+    const { client } = await connectedClient(server.id, server.slug, sessionId);
+    const tampered = composite(uuidOf(upload.file_id), "wrong.txt");
+    const result = await client.callTool({
+      name: "delete_file",
+      arguments: { file_id: tampered },
+    });
+    const parsed = JSON.parse(textPayload(result)) as { deleted: boolean };
+    // Silent miss — does NOT leak that the UUID actually exists under a
+    // different name. Mirrors the cross-session probe-resistance surface.
+    expect(parsed.deleted).toBe(false);
+    // Row untouched.
+    const [row] = await db
+      .select()
+      .from(uploadedFile)
+      .where(eq(uploadedFile.id, uuidOf(upload.file_id)));
+    expect(row?.id).toBe(uuidOf(upload.file_id));
+  });
+
+  it("qa: accepts NFD-form composite when stored name is NFC (Swedish filenames)", async () => {
+    const { server } = await setupServer("workbench-nfc");
+    const sessionId = "session-nfc";
+    // The string "översikt.pdf" in NFC (precomposed) is what gets stored.
+    const nfcName = "översikt.pdf".normalize("NFC");
+    const file = new File(["overview"], nfcName, { type: "text/plain" });
+    const upload = await performMcpUpload(server.slug, sessionId, file);
+    await processFileIngest(uuidOf(upload.file_id), {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    });
+    // Build the composite with NFD (decomposed) and confirm it still accepts.
+    const nfdName = nfcName.normalize("NFD");
+    expect(nfdName).not.toBe(nfcName); // sanity: NFD differs from NFC for `ö`
+    const ref = composite(uuidOf(upload.file_id), nfdName);
+    const { client } = await connectedClient(server.id, server.slug, sessionId, {
+      searchDeps: {
+        embedQuery: async (_c, q) => {
+          const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
+          return out.embeddings[0]!;
+        },
+      },
+      qaGraphDeps: { buildChatModel: () => deterministicChatModel() },
+    });
+    const result = await client.callTool({
+      name: "qa",
+      arguments: { question: "anything", file_ids: [ref] },
+    });
+    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+    expect(errored.isError).toBeFalsy();
+  });
+
+  it("composite slugifies filenames with spaces / non-ASCII chars (copy-paste-friendly)", async () => {
+    const { server } = await setupServer("workbench-slugify");
+    const sessionId = "session-slugify";
+    // Real-world-ish filename: Swedish, spaces, mixed case, an extension.
+    const oddName = "Stöd för OpenTelemetry-loggning.md";
+    const file = new File(["slugify fixture"], oddName, { type: "text/plain" });
+    const upload = await performMcpUpload(server.slug, sessionId, file);
+    // The composite slug-portion is lowercase ASCII with dashes — no spaces,
+    // no diacritics, but `.md` extension preserved.
+    expect(upload.file_id).toMatch(/^stod-for-opentelemetry-loggning\.md#[0-9a-f-]{36}$/);
+    const parsed = parseFileRef(upload.file_id);
+    expect(parsed.uuid).toMatch(/^[0-9a-f-]{36}$/);
+
+    await processFileIngest(parsed.uuid, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    });
+    // qa accepts the composite — slug round-trips through the integrity check.
+    const { client } = await connectedClient(server.id, server.slug, sessionId, {
+      searchDeps: {
+        embedQuery: async (_c, q) => {
+          const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
+          return out.embeddings[0]!;
+        },
+      },
+      qaGraphDeps: { buildChatModel: () => deterministicChatModel() },
+    });
+    const result = await client.callTool({
+      name: "qa",
+      arguments: { question: "anything", file_ids: [upload.file_id] },
+    });
+    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+    expect(errored.isError).toBeFalsy();
+  });
+
+  // ---------------------------------------------------------------------
+  // Staging tier (`/api/uploads` + `staged_file`) — uniform LLM trace for
+  // both eneo (host-without-storage) and Claude-Workspace-style hosts.
+  // ---------------------------------------------------------------------
+
+  it("performStagedUpload: lands bytes in staged_file + S3, returns a staging URL", async () => {
+    const file = new File(["staged content"], "fixture.txt", { type: "text/plain" });
+    const result = await performStagedUpload(file);
+    expect(result.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(result.url).toBe(`http://localhost:3001/api/uploads/${result.id}`);
+    expect(result.name).toBe("fixture.txt");
+    expect(result.mime_type).toMatch(/^text\/plain/);
+    expect(result.size_bytes).toBe(Buffer.byteLength("staged content"));
+    // Row + S3 object exist.
+    const [row] = await db.select().from(stagedFile).where(eq(stagedFile.id, result.id));
+    expect(row).toBeDefined();
+    expect(row?.storageKey).toMatch(/^staged\//);
+    expect(new Date(row!.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    const fetched = await s3Storage().get(row!.storageKey);
+    const chunks: Buffer[] = [];
+    for await (const c of fetched) chunks.push(c as Buffer);
+    expect(Buffer.concat(chunks).toString("utf8")).toBe("staged content");
+  });
+
+  it("performStagedUpload: rejects unsupported MIME types", async () => {
+    const file = new File(["binary"], "thing.bin", { type: "application/octet-stream" });
+    await expect(performStagedUpload(file)).rejects.toMatchObject({
+      status: 415,
+      name: "StagedUploadError",
+    });
+  });
+
+  it("performStagedUpload: rejects empty files", async () => {
+    const file = new File([], "empty.txt", { type: "text/plain" });
+    await expect(performStagedUpload(file)).rejects.toMatchObject({
+      status: 400,
+      name: "StagedUploadError",
+    });
+  });
+
+  it("ingest_urls: consumes a staged file (one-shot delete), produces a chunked MCP-scoped row", async () => {
+    const { server } = await setupServer("workbench-stage-consume");
+    const sessionId = "session-stage-consume";
+
+    // Stage via the shared helper.
+    const file = new File(["Staged-then-ingested fixture."], "stage.txt", { type: "text/plain" });
+    const staged = await performStagedUpload(file);
+    // Sanity: row + S3 object are present.
+    const [stagedRowBefore] = await db
+      .select()
+      .from(stagedFile)
+      .where(eq(stagedFile.id, staged.id));
+    expect(stagedRowBefore).toBeDefined();
+    const stagedKey = stagedRowBefore!.storageKey;
+
+    // Drive the LLM's wire path: hand the URL to `ingest_urls`. Inject a
+    // wait that runs `processFileIngest` synchronously so the tool returns
+    // status=ready (worker isn't running in tests).
+    const { client } = await connectedClient(server.id, server.slug, sessionId, {
+      ingestUrlDeps: {
+        waitForFileReady: async (fileId) => {
+          await processFileIngest(fileId, {
+            embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+          });
+          const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId));
+          if (!row) throw new Error(`file ${fileId} vanished mid-test`);
+          return row;
+        },
+      },
+    });
+    const result = await client.callTool({
+      name: "ingest_urls",
+      arguments: { urls: [staged.url] },
+    });
+    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+    expect(errored.isError).toBeFalsy();
+    const payload = JSON.parse(errored.content[0]!.text ?? "{}") as {
+      files: Array<{ file_id: string; status: string }>;
+    };
+    expect(payload.files).toHaveLength(1);
+    expect(payload.files[0]!.status).toBe("ready");
+    expect(payload.files[0]!.file_id).toMatch(/^stage\.txt#[0-9a-f-]{36}$/);
+
+    // MCP-scoped row exists + has chunks.
+    const newUuid = uuidOf(payload.files[0]!.file_id);
+    const [mcpRow] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, newUuid));
+    expect(mcpRow?.mcpServerId).toBe(server.id);
+    expect(mcpRow?.mcpSessionId).toBe(sessionId);
+    expect(mcpRow?.status).toBe("ready");
+    const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, newUuid));
+    expect(chunks.length).toBeGreaterThan(0);
+
+    // Staged row + S3 object gone (one-shot consume).
+    const [stagedAfter] = await db.select().from(stagedFile).where(eq(stagedFile.id, staged.id));
+    expect(stagedAfter).toBeUndefined();
+    await expect(s3Storage().get(stagedKey)).rejects.toThrow();
+  });
+
+  it("ingest_urls: surfaces a per-URL 404 when a staging id doesn't exist; other URLs unaffected", async () => {
+    const { server } = await setupServer("workbench-stage-missing");
+    const sessionId = "session-stage-missing";
+
+    // One valid stage + one bogus uuid.
+    const file = new File(["valid"], "good.txt", { type: "text/plain" });
+    const good = await performStagedUpload(file);
+    const bogus = `http://localhost:3001/api/uploads/${crypto.randomUUID()}`;
+
+    const { client } = await connectedClient(server.id, server.slug, sessionId, {
+      ingestUrlDeps: {
+        waitForFileReady: async (fileId) => {
+          await processFileIngest(fileId, {
+            embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+          });
+          const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, fileId));
+          if (!row) throw new Error(`file ${fileId} vanished mid-test`);
+          return row;
+        },
+      },
+    });
+    const result = await client.callTool({
+      name: "ingest_urls",
+      arguments: { urls: [good.url, bogus] },
+    });
+    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+    expect(errored.isError).toBeFalsy(); // mixed success — overall NOT failed
+    const payload = JSON.parse(errored.content[0]!.text ?? "{}") as {
+      files: Array<{ file_id?: string; error?: string; status?: string }>;
+    };
+    expect(payload.files).toHaveLength(2);
+    expect(payload.files[0]!.status).toBe("ready");
+    expect(payload.files[1]!.error).toMatch(/not found|expired/i);
+  });
+
+  it("cleanupExpiredStagedFiles: purges expired rows + S3 objects", async () => {
+    const file = new File(["expire me"], "expire.txt", { type: "text/plain" });
+    const staged = await performStagedUpload(file);
+    const [row] = await db.select().from(stagedFile).where(eq(stagedFile.id, staged.id));
+    expect(row).toBeDefined();
+    const storageKey = row!.storageKey;
+
+    // Backdate expiry into the past, run cleanup.
+    await db
+      .update(stagedFile)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(stagedFile.id, staged.id));
+
+    const result = await cleanupExpiredStagedFiles({ now: new Date() });
+    expect(result.purged).toBeGreaterThanOrEqual(1);
+
+    const [after] = await db.select().from(stagedFile).where(eq(stagedFile.id, staged.id));
+    expect(after).toBeUndefined();
+    await expect(s3Storage().get(storageKey)).rejects.toThrow();
   });
 
   it("rejects an upload to a server bound to a different template", async () => {

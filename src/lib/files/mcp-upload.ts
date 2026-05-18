@@ -18,13 +18,15 @@
 import { eq, and, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { mcpServer, uploadedFile } from "@/lib/db/schema";
-import { loadConfig } from "@/lib/config";
-import { s3Storage, storageKeyForMcpFile } from "./storage";
+import { buildFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
+import { s3GetBuffer, s3Storage, storageKeyForMcpFile } from "./storage";
 import { createMcpUploadedFile, type UploadedFileRow } from "./uploaded-files";
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
+import { loadConfig } from "@/lib/config";
 import { SUPPORTED_MIME_TYPES, getExtractor } from "./extractors";
 import { fileContentHash } from "./process-file-ingest";
 import { fetchFileFromUrl, UrlIngestError } from "./url-ingest";
+import { deleteStagedFile, loadStagedFile } from "./staged-files";
 import { logger } from "@/lib/logger";
 
 export class McpUploadError extends Error {
@@ -66,13 +68,11 @@ function readParams(parameterValues: Record<string, unknown> | null): FileWorkbe
 }
 
 export type McpUploadResult = {
-  file_id: string;
   /**
-   * Canonical URL pointing at the original bytes — `{publicBaseUrl}/api/mcp/{slug}/files/{file_id}`.
-   * Stable for host-scoped uploads; valid until `expires_at` for session-scoped.
-   * Hosts persist this URL and later pass it back via the MCP `ingest_url` tool.
+   * Composite `{name}#{uuid}` — the canonical reference passed to qa /
+   * summarize / delete_file. The LLM consumes this verbatim.
    */
-  url: string;
+  file_id: string;
   status: UploadedFileRow["status"];
   name: string;
   mime_type: string;
@@ -100,11 +100,56 @@ export async function performMcpUpload(
 }
 
 /**
- * URL-driven sibling of `performMcpUpload`. The MCP `ingest_url` tool
- * goes through here. Fetch + SSRF live in `fetchFileFromUrl`; this
- * function shares the validation + persistence tail with `performMcpUpload`.
- * Always session-scoped — the LLM driving `ingest_url` is already in a
- * session and the file lifetime should match.
+ * Staging-tier sibling of `performMcpUpload`. Reads bytes from a pre-staged
+ * `staged_file` row + S3 object, copies them into the MCP-scoped layer, then
+ * one-shot-deletes the staging row. Called from `ingest_urls` when the LLM
+ * hands us a self-URL pointing at `/api/uploads/<id>`.
+ *
+ * The staged row carries the original MIME + filename, so this function
+ * doesn't re-validate via `fetchFileFromUrl`'s heuristics — the shared
+ * `persistMcpUpload` tail still re-checks MIME against the extractor
+ * registry and re-checks size against `MAX_UPLOAD_BYTES`.
+ */
+export async function performMcpUploadFromStaging(
+  slug: string,
+  sessionId: string,
+  stagedId: string,
+): Promise<McpUploadResult> {
+  const staged = await loadStagedFile(stagedId);
+  if (!staged) {
+    throw new McpUploadError(`staged file ${stagedId} not found or expired`, 404);
+  }
+  let bytes: Buffer;
+  try {
+    bytes = await s3GetBuffer(staged.storageKey);
+  } catch (err) {
+    logger.error(
+      { err, stagedId, storageKey: staged.storageKey },
+      "staged-file consume: s3 read failed",
+    );
+    throw new McpUploadError("staged storage read failed", 502);
+  }
+  const result = await persistMcpUpload({
+    slug,
+    sessionId,
+    bytes,
+    mime: staged.mimeType,
+    filename: staged.name,
+  });
+  // One-shot consume: drop the staged row + S3 object. Best-effort — an
+  // orphan staging object is bounded (TTL purge catches it eventually).
+  await deleteStagedFile(stagedId).catch((err) => {
+    logger.warn({ stagedId, err }, "post-consume staged_file delete failed");
+  });
+  return result;
+}
+
+/**
+ * URL-driven sibling of `performMcpUpload`. The MCP `ingest_urls` tool
+ * goes through here for *external* URLs. Fetch + SSRF live in
+ * `fetchFileFromUrl`; this function shares the validation + persistence
+ * tail with `performMcpUpload`. Always session-scoped — the LLM driving
+ * `ingest_urls` is already in a session and the file lifetime should match.
  */
 export async function performMcpUploadFromUrl(
   slug: string,
@@ -244,13 +289,8 @@ async function persistMcpUpload(input: {
 
   await enqueueFileIngest(row.id);
 
-  const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   return {
-    file_id: row.id,
-    // Slug-less, protocol-agnostic URL: hosts persist this string without
-    // caring that the file is consumed by file-workbench MCP tools. The
-    // bearer alone identifies the owning server.
-    url: `${baseUrl}/api/files/${row.id}`,
+    file_id: buildFileRef(row.id, row.name),
     status: row.status,
     name: row.name,
     mime_type: row.mimeType,

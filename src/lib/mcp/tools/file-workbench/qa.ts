@@ -12,6 +12,7 @@ import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
+import { FileRefSchema, parseFileRef } from "./file-ref";
 
 export const FILE_WORKBENCH_QA_KIND = "file_workbench_qa" as const;
 
@@ -28,10 +29,12 @@ const DEFAULT_DESCRIPTION =
 export const QaInputSchema = z.object({
   question: z.string().min(1).max(2000).describe("The user's question (1-2000 chars)."),
   file_ids: z
-    .array(z.uuid())
+    .array(FileRefSchema)
     .min(1)
     .max(20)
-    .describe("file_ids returned by the upload_file flow; at least one required."),
+    .describe(
+      "file_ids from ingest_urls / list_files. Each one is the composite '{name}#{uuid}' — pass it verbatim.",
+    ),
   top_k: z
     .number()
     .int()
@@ -60,11 +63,12 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
       server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
         try {
           const sessionId = assertSessionId(extra?.sessionId);
-          await assertSessionOwnsFiles(input.file_ids, args.ctx.mcpServerId, sessionId);
+          const refs = input.file_ids.map(parseFileRef);
+          await assertSessionOwnsFiles(refs, args.ctx.mcpServerId, sessionId);
           const result = await runQa(
             {
               question: input.question,
-              fileIds: input.file_ids,
+              fileIds: refs.map((r) => r.uuid),
               pinnedCollectionIds: args.config.pinnedCollectionIds,
               embeddingModelId: args.config.embeddingModelId,
               completionModelId: args.config.completionModelId,

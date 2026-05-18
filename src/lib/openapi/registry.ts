@@ -42,7 +42,7 @@ const mcpBearerAuth = registry.registerComponent("securitySchemes", "McpServerBe
   scheme: "bearer",
   bearerFormat: "MCP_SERVER_TOKEN",
   description:
-    "Per-MCP-server bearer minted at server-create time. Used by the MCP wire endpoint at `/mcp/{slug}` and by the file storage endpoints under `/api/files`.",
+    "Per-MCP-server bearer minted at server-create time. Used by the MCP wire endpoint at `/mcp/{slug}`.",
 });
 
 // Health
@@ -374,61 +374,40 @@ registry.registerPath({
 });
 
 // ---------------------------------------------------------------------------
-// file-workbench REST surface — service-to-service file storage for hosts
-// that lack their own file backend (e.g. eneo). Auth uses the per-MCP-server
-// bearer, NOT the admin bearer. The MCP wire endpoint at `/mcp/{slug}` shares
-// the same bearer and is the LLM-facing surface.
+// Staging tier — generic byte storage for hosts that don't have their own
+// file backend (e.g. eneo). Admin-bearer only. The LLM's MCP `ingest_urls`
+// tool consumes staged URLs server-internally; the staging tier itself has
+// no MCP scope.
 // ---------------------------------------------------------------------------
 
-const McpUploadResponseSchema = z
+const StagedUploadResponseSchema = z
   .object({
-    file_id: z.uuid(),
+    id: z.uuid().describe("Opaque staging id (also embedded in `url`)."),
     url: z
       .url()
       .describe(
-        "Canonical URL for the file's bytes — `{publicBaseUrl}/api/files/{file_id}`. Persist this host-side and pass to the MCP `ingest_url` tool later.",
+        "Self-URL handle — `{publicBaseUrl}/api/uploads/{id}`. Persist this host-side and pass to the LLM; the LLM calls `ingest_urls(url)` and the server short-circuits to consume the staged bytes.",
       ),
-    status: z.enum(["queued", "processing", "ready", "failed"]),
     name: z.string(),
     mime_type: z.string(),
     size_bytes: z.number().int().nonnegative(),
     expires_at: z.iso
       .datetime()
-      .nullable()
-      .describe(
-        "Set for session-scoped uploads (TTL from template); null for host-scoped (permanent).",
-      ),
+      .describe("ISO timestamp; the cleanup job purges rows past this (default 24h)."),
   })
-  .openapi("McpUploadResponse");
+  .openapi("StagedUploadResponse");
 
 registry.registerPath({
   method: "post",
-  path: "/api/files",
+  path: "/api/uploads",
   summary:
-    "Upload a file. Service-to-service storage path used by storage-less hosts (e.g. eneo). The response's `url` is what hosts persist and later hand to the file-workbench MCP `ingest_url` tool (where it short-circuits since it's our own URL).",
+    "Upload bytes to the generic staging tier. The response's `url` is what hosts persist (e.g. against a chat attachment) and later inject into the LLM's context. The LLM passes it to the MCP `ingest_urls` tool, which recognizes the self-URL, reads the bytes server-side, copies them into the calling MCP session, and one-shot-deletes the staging row.",
   description:
-    "Auth — two accepted shapes:\n" +
-    "1. **Per-MCP-server bearer** (pick `McpServerBearer` in the dropdown). The bearer alone identifies the owning server.\n" +
-    "2. **ADMIN_SECRET**. The MCP server slug is resolved in this order: (a) `X-Mcp-Server: <slug>` request header (explicit override), (b) `FILE_STORAGE_DEFAULT_SERVER_SLUG` env, (c) auto-detect — when the deployment has exactly one file-workbench MCP server, that one is used. Single-tenant deployments thus get a truly slug-blind upload contract (eneo's pattern: just `Authorization` + `Mcp-Session-Id`).\n\n" +
-    "Optional `Mcp-Session-Id` header:\n" +
-    "- **Present** → session-scoped, ephemeral (TTL from the template's `file_ttl_hours` param).\n" +
-    "- **Absent** → host-scoped, permanent. Visible from any session under this server; never auto-expires. This is the pattern for hosts that persist the returned `url` long-term.\n\n" +
+    "Auth: any known bearer. `ADMIN_SECRET` (operator / curl path) OR any per-MCP-server bearer (the common case — hosts like eneo already hold a server bearer to call `/mcp/{slug}`, so reusing it here spares them a second secret). Staging doesn't bind to any server, so which MCP-server bearer was presented is irrelevant beyond authentication.\n\n" +
     "Body: `multipart/form-data` with a `file` field. Accepted MIME types: `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `text/markdown`, `text/plain`.\n\n" +
-    "Returns 202 with the upload metadata immediately; the worker chunks + embeds the file asynchronously. Use the MCP `qa`/`summarize` tools to read the indexed content (they 409 on `status != 'ready'` until ingest completes).",
+    "Lifecycle: staged rows live until either `ingest_urls` consumes them (immediate delete) or the TTL (`STAGED_FILE_TTL_HOURS`, default 24) elapses (cleanup job purges).",
   security: [{ [bearerAuth.name]: [] }, { [mcpBearerAuth.name]: [] }],
   request: {
-    headers: z.object({
-      "X-Mcp-Server": z
-        .string()
-        .optional()
-        .describe(
-          "Required when authenticating with ADMIN_SECRET; identifies the owning MCP server. Ignored when using a per-MCP-server bearer.",
-        ),
-      "Mcp-Session-Id": z
-        .string()
-        .optional()
-        .describe("Optional — present ⇒ session-scoped ephemeral; absent ⇒ host-scoped permanent."),
-    }),
     body: {
       required: true,
       content: {
@@ -442,55 +421,39 @@ registry.registerPath({
   },
   responses: {
     202: {
-      description: "Upload accepted; ingest queued.",
-      content: { "application/json": { schema: McpUploadResponseSchema } },
+      description: "Upload accepted; bytes staged.",
+      content: { "application/json": { schema: StagedUploadResponseSchema } },
     },
     400: { description: "Validation error (missing file, empty file, malformed multipart)." },
-    401: { description: "Missing or invalid MCP server bearer." },
-    409: { description: "Server is not bound to the `file-workbench` template." },
+    401: { description: "Missing or invalid admin bearer." },
     413: { description: "File too large (over `MAX_UPLOAD_BYTES`)." },
     415: { description: "Unsupported MIME type." },
-    429: {
-      description: "Per-session file cap reached (session-scoped uploads only).",
-    },
+    502: { description: "Storage write failed." },
   },
 });
 
 registry.registerPath({
   method: "get",
-  path: "/api/files/{fileId}",
+  path: "/api/uploads/{id}",
   summary:
-    "Download a file's original bytes. This is the endpoint the `url` field from the upload response points at — hosts hand the URL to the LLM, which passes it to the file-workbench MCP `ingest_url` tool, which short-circuits when the URL is one of ours.",
+    "Download the bytes of a staged file. Mostly for parity / ops debug — the production consume path (LLM-driven `ingest_urls`) reads from S3 server-internally, not through this HTTP endpoint.",
   description:
-    "Auth — two accepted shapes (same as `POST /api/files`):\n" +
-    "1. **Per-MCP-server bearer** — bearer identifies the server.\n" +
-    "2. **ADMIN_SECRET + `X-Mcp-Server: <slug>` header**.\n\n" +
-    "Cross-server isolation: a bearer (or admin+slug) for server A cannot fetch files belonging to server B even if the file_id is known — the response 404s.\n\n" +
-    "Streams bytes with the file's recorded `Content-Type`, `Content-Length`, and `Content-Disposition: attachment; filename*=UTF-8''{encoded-name}`.",
+    "Auth: any known bearer (admin or per-MCP-server). Returns the original bytes with `Content-Type`, `Content-Length`, and `Content-Disposition: attachment; filename*=UTF-8''{encoded-name}`.",
   security: [{ [bearerAuth.name]: [] }, { [mcpBearerAuth.name]: [] }],
   request: {
-    params: z.object({ fileId: z.uuid() }),
-    headers: z.object({
-      "X-Mcp-Server": z
-        .string()
-        .optional()
-        .describe(
-          "Required when authenticating with ADMIN_SECRET; identifies the owning MCP server.",
-        ),
-    }),
+    params: z.object({ id: z.uuid() }),
   },
   responses: {
     200: {
-      description: "File bytes",
+      description: "Staged file bytes.",
       content: {
         "application/octet-stream": {
           schema: z.string().describe("Binary file contents.") as never,
         },
       },
     },
-    401: { description: "Missing or invalid MCP server bearer." },
-    404: { description: "File not found for this server." },
-    409: { description: "File exists but is not yet `ready` (still queued/processing/failed)." },
+    401: { description: "Missing or invalid admin bearer." },
+    404: { description: "Staged file not found (consumed, expired, or never existed)." },
     502: { description: "Storage read failed." },
   },
 });

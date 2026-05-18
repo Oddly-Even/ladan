@@ -17,11 +17,14 @@ import {
   FILE_INGEST_QUEUE,
   FILE_INGEST_JOB,
   MCP_CLEANUP_JOB,
+  STAGED_CLEANUP_JOB,
   scheduleMcpCleanup,
+  scheduleStagedCleanup,
   type FileIngestJobData,
 } from "@/lib/queue/file-ingest-queue";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
+import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
 import { logger } from "@/lib/logger";
 
 const worker = new Worker<FileIngestJobData>(
@@ -32,6 +35,12 @@ const worker = new Worker<FileIngestJobData>(
       log.info("running mcp cleanup pass");
       const r = await cleanupExpiredMcpFiles();
       log.info(r, "mcp cleanup done");
+      return;
+    }
+    if (job.name === STAGED_CLEANUP_JOB) {
+      log.info("running staged cleanup pass");
+      const r = await cleanupExpiredStagedFiles();
+      log.info(r, "staged cleanup done");
       return;
     }
     if (job.name === FILE_INGEST_JOB || job.name === "ingest") {
@@ -54,11 +63,12 @@ worker.on("ready", async () => {
   logger.info({ worker: "file-ingest" }, "ready");
   try {
     await scheduleMcpCleanup();
-    logger.info("mcp cleanup scheduler registered");
+    await scheduleStagedCleanup();
+    logger.info("mcp + staged cleanup schedulers registered");
   } catch (err) {
     logger.error(
       { err: err instanceof Error ? err.message : err },
-      "failed to register mcp cleanup scheduler",
+      "failed to register cleanup schedulers",
     );
   }
 });

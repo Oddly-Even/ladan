@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { runToolOnServerAction } from "@/app/actions/tool-playground";
+import { runToolOnServerAction, uploadToStagingAction } from "@/app/actions/tool-playground";
 
 /**
  * Operator playground for MCP tools. Generic across every tool kind:
@@ -50,7 +50,15 @@ type FieldDecl =
   | { name: string; kind: "text"; label: string; placeholder?: string; helpText?: string }
   | { name: string; kind: "number"; label: string; min?: number; max?: number; default: number }
   | { name: string; kind: "select"; label: string; options: string[]; default: string }
-  | { name: string; kind: "lines"; label: string; placeholder?: string; rows?: number };
+  | {
+      name: string;
+      kind: "lines";
+      label: string;
+      placeholder?: string;
+      rows?: number;
+      helpText?: string;
+    }
+  | { name: string; kind: "files"; label: string; helpText?: string };
 
 /**
  * Per-kind input field declarations. New tool kinds extend this map; the
@@ -71,18 +79,18 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
   ],
   file_workbench_ingest_url: [
     {
-      name: "url",
-      kind: "text",
-      label: "URL",
-      placeholder: "https://example.com/file.pdf",
+      name: "files",
+      kind: "files",
+      label: "Pick file(s) to upload (optional)",
       helpText:
-        "Paste an external HTTPS URL, or the self-URL returned by the Files panel above (short-circuits without re-fetching).",
+        "Each picked file is POSTed to /api/uploads (the staging tier); the returned URL is appended to the `urls` list below.",
     },
     {
-      name: "filename",
-      kind: "text",
-      label: "Filename override (optional)",
-      placeholder: "report.pdf",
+      name: "urls",
+      kind: "lines",
+      label: "URLs (one per line, optional)",
+      placeholder: "https://example.com/file.pdf\nhttp://localhost:3001/api/files/<uuid>",
+      rows: 3,
     },
   ],
   file_workbench_list_files: [],
@@ -91,7 +99,9 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
       name: "file_id",
       kind: "text",
       label: "file_id",
-      placeholder: "uuid returned by upload_file",
+      placeholder: "employees.docx#a1b2c3d4-…",
+      helpText:
+        "Composite from ingest_urls / list_files (looks like 'employees.docx#<uuid>'). Pass it verbatim.",
     },
   ],
   file_workbench_qa: [
@@ -100,13 +110,20 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
       name: "file_ids",
       kind: "lines",
       label: "file_ids (one per line)",
-      placeholder: "uuid-1\nuuid-2",
+      placeholder: "employees.docx#a1b2c3d4-…\nsalaries.docx#e5f6a7b8-…",
       rows: 3,
+      helpText: "Each line is a composite file_id from ingest_urls / list_files ('{name}#{uuid}').",
     },
     { name: "top_k", kind: "number", label: "top_k", min: 1, max: 25, default: 8 },
   ],
   file_workbench_summarize: [
-    { name: "file_id", kind: "text", label: "file_id" },
+    {
+      name: "file_id",
+      kind: "text",
+      label: "file_id",
+      placeholder: "employees.docx#a1b2c3d4-…",
+      helpText: "Composite from ingest_urls / list_files ('{name}#{uuid}').",
+    },
     {
       name: "style",
       kind: "select",
@@ -156,8 +173,29 @@ export function ToolPlaygroundDialog({
     try {
       const argsForRun = projectArgs(fields, values);
       if (mode.toolKind === "file_workbench_ingest_url") {
-        // Strip empty filename — let the server fall back to URL/Content-Disposition.
-        if (!argsForRun["filename"]) delete argsForRun["filename"];
+        // Picked files → stage each via `POST /api/uploads`, append the
+        // resulting staging URL to the `urls` array. The MCP tool then
+        // consumes each URL just like an LLM-driven flow would.
+        const picked = values["files"];
+        const pickedFiles = Array.isArray(picked) ? (picked as File[]) : [];
+        const manualUrls = Array.isArray(argsForRun["urls"])
+          ? (argsForRun["urls"] as string[])
+          : [];
+        const uploadedUrls: string[] = [];
+        for (const file of pickedFiles) {
+          const fd = new FormData();
+          fd.set("file", file);
+          const staged = await uploadToStagingAction(fd);
+          uploadedUrls.push(staged.url);
+        }
+        const mergedUrls = [...uploadedUrls, ...manualUrls];
+        if (mergedUrls.length === 0) {
+          setError("Pick at least one file or paste at least one URL.");
+          setRunning(false);
+          return;
+        }
+        argsForRun["urls"] = mergedUrls;
+        delete argsForRun["files"];
       }
       const res = await runToolOnServerAction({
         serverSlug: mode.serverSlug,
@@ -259,6 +297,7 @@ function initialValues(fields: FieldDecl[]): Record<string, unknown> {
   for (const f of fields) {
     if (f.kind === "number") out[f.name] = f.default;
     else if (f.kind === "select") out[f.name] = f.default;
+    else if (f.kind === "files") out[f.name] = [] as File[];
     else out[f.name] = "";
   }
   return out;
@@ -283,6 +322,8 @@ function projectArgs(
     } else if (f.kind === "number") {
       const n = typeof v === "number" ? v : Number(v);
       out[f.name] = Number.isFinite(n) ? n : undefined;
+    } else if (f.kind === "files") {
+      out[f.name] = Array.isArray(v) ? (v as File[]) : [];
     } else {
       out[f.name] = typeof v === "string" ? v : "";
     }
@@ -376,8 +417,41 @@ function FieldRow({
             onChange={(e) => onChange(e.target.value)}
             className="font-mono text-[12px]"
           />
+          {field.helpText ? (
+            <p className="text-muted-foreground text-[11px]">{field.helpText}</p>
+          ) : null}
         </div>
       );
+    case "files": {
+      const files = Array.isArray(value) ? (value as File[]) : [];
+      return (
+        <div className="grid gap-2">
+          <Label htmlFor={`pf-${field.name}`}>{field.label}</Label>
+          <Input
+            id={`pf-${field.name}`}
+            type="file"
+            multiple
+            onChange={(e) => {
+              const list = e.target.files;
+              const picked = list ? Array.from(list) : [];
+              onChange(picked);
+            }}
+          />
+          {files.length > 0 ? (
+            <ul className="text-muted-foreground space-y-1 font-mono text-[11px]">
+              {files.map((f, i) => (
+                <li key={`${f.name}-${i}`}>
+                  {f.name} · {f.size.toLocaleString()} bytes · {f.type || "(no MIME)"}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {field.helpText ? (
+            <p className="text-muted-foreground text-[11px]">{field.helpText}</p>
+          ) : null}
+        </div>
+      );
+    }
   }
 }
 
