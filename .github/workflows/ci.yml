@@ -35,30 +35,12 @@ jobs:
           --health-interval 3s
           --health-timeout 3s
           --health-retries 20
-      minio:
-        # S3-compatible object storage. Dev uses `minio/minio` with an explicit
-        # `command: server /data` (see docker-compose.yml), but GitHub Actions
-        # service containers can't override CMD. Bitnami's image runs the
-        # server automatically and supports MINIO_DEFAULT_BUCKETS for one-shot
-        # bucket provisioning — same S3 API surface, just a CI convenience.
-        image: bitnami/minio:latest
-        env:
-          MINIO_ROOT_USER: eneo
-          MINIO_ROOT_PASSWORD: eneo-dev-only
-          MINIO_DEFAULT_BUCKETS: eneo-knowledge
-        ports:
-          - 9000:9000
-        options: >-
-          --health-cmd "curl -fsS http://localhost:9000/minio/health/live"
-          --health-interval 3s
-          --health-timeout 3s
-          --health-retries 20
     env:
       DATABASE_URL: postgres://eneo:eneo@localhost:5432/eneo_knowledge
       REDIS_URL: redis://localhost:6379
       # tests/global-setup.ts + tests/setup-env.ts default to the dev-container
-      # hostnames (`postgres` / `redis` / `minio`). In CI the service containers
-      # are reachable on localhost, so override here.
+      # hostnames (`postgres` / `redis` / `minio`). In CI everything is on
+      # localhost, so override here.
       ADMIN_DATABASE_URL: postgres://eneo:eneo@localhost:5432/eneo_knowledge
       TEST_DATABASE_URL: postgres://eneo:eneo@localhost:5432/eneo_knowledge_test
       TEST_REDIS_URL: redis://localhost:6379/1
@@ -75,6 +57,27 @@ jobs:
 
       - name: Install
         run: bun install --frozen-lockfile
+
+      # MinIO lives in a step (not `services:`) because GitHub Actions service
+      # containers can't override CMD, and the official minio image needs
+      # `server /data` to start (see docker-compose.yml). Bitnami's
+      # auto-server image was moved to `bitnamilegacy/*` in Aug 2025, so we
+      # stay on the upstream image and provision the bucket via `mc`.
+      - name: Start MinIO
+        run: |
+          docker run -d --name minio \
+            -p 9000:9000 \
+            -e MINIO_ROOT_USER=eneo \
+            -e MINIO_ROOT_PASSWORD=eneo-dev-only \
+            minio/minio:latest server /data
+          for i in {1..30}; do
+            curl -fsS http://localhost:9000/minio/health/live && break
+            sleep 1
+          done
+          docker run --rm --network host minio/mc:latest sh -c "
+            mc alias set local http://localhost:9000 eneo eneo-dev-only &&
+            mc mb --ignore-existing local/eneo-knowledge
+          "
 
       - name: Migrate DB
         run: bun run db:migrate
