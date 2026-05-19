@@ -11,6 +11,10 @@
  * bump when the operator swaps in a network-bound cloud parser via the
  * extractor registry.
  */
+// MUST be the first import — see the comment in `src/workers/crawl.ts`.
+import { register as registerOtel } from "@/lib/otel/bootstrap";
+registerOtel();
+
 import { Worker } from "bullmq";
 import { redisConnection } from "@/lib/queue/connection";
 import {

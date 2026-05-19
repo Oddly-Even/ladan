@@ -49,6 +49,20 @@ const nextConfig = {
     // webpack mangles; keep it in node_modules so the import graph is
     // resolved at runtime.
     "exceljs",
+    // OpenTelemetry SDK + auto-instrumentations require runtime module
+    // resolution against node_modules; bundling breaks the patcher.
+    "@opentelemetry/sdk-node",
+    "@opentelemetry/sdk-logs",
+    "@opentelemetry/sdk-metrics",
+    "@opentelemetry/sdk-trace-node",
+    "@opentelemetry/sdk-trace-base",
+    "@opentelemetry/auto-instrumentations-node",
+    "@opentelemetry/exporter-trace-otlp-http",
+    "@opentelemetry/exporter-metrics-otlp-http",
+    "@opentelemetry/exporter-logs-otlp-http",
+    "@opentelemetry/instrumentation",
+    "@opentelemetry/resources",
+    "@opentelemetry/semantic-conventions",
   ],
 
   experimental: {

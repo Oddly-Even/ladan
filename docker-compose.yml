@@ -67,6 +67,21 @@ services:
       "
     restart: "no"
 
+  jaeger:
+    # All-in-one Jaeger: OTLP collector + storage + UI in one container.
+    # Reachable as `http://jaeger:4318` from inside the compose network and
+    # at `http://localhost:16686` on the host for the UI. The app stays
+    # OTLP-agnostic — point `OTEL_EXPORTER_OTLP_ENDPOINT` at a different
+    # backend in prod (Tempo, SigNoz, Honeycomb, …) without code changes.
+    image: jaegertracing/all-in-one:latest
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686" # Jaeger UI
+      - "4318:4318" # OTLP/HTTP
+      - "4317:4317" # OTLP/gRPC (unused today; future-proofing)
+
 volumes:
   postgres-data:
   redis-data:

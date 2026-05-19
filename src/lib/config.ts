@@ -45,6 +45,21 @@ const ConfigSchema = z.object({
    * `cleanupExpiredStagedFiles` job. Default 24h.
    */
   STAGED_FILE_TTL_HOURS: z.coerce.number().int().min(1).default(24),
+
+  // ---- OpenTelemetry (Phase 2 observability) ----
+  // Master switch. Off in tests; flip to "true" in docker-compose / prod
+  // and point OTEL_EXPORTER_OTLP_ENDPOINT at a collector or backend.
+  // The SDK is only registered when this is "true"; otherwise every
+  // trace.getActiveSpan() call site hits the noop tracer and is free.
+  OTEL_ENABLED: z.coerce.boolean().default(false),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url().default("http://localhost:4318"),
+  // Comma-separated `key=value` pairs for backends needing auth headers
+  // (e.g. Honeycomb's `x-honeycomb-team`, Grafana Cloud Basic auth).
+  OTEL_EXPORTER_OTLP_HEADERS: z.string().optional(),
+  OTEL_SERVICE_NAME: z.string().default("eneo-knowledge"),
+  OTEL_DEPLOYMENT_ENVIRONMENT: z.string().default("production"),
+  // Set to "true" to surface the OTel SDK's internal diagnostic logs at DEBUG.
+  OTEL_DEBUG: z.coerce.boolean().default(false),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

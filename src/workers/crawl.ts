@@ -6,6 +6,12 @@
  * create the run row themselves (and enqueue a follow-up `run-once` so the
  * REST endpoints see exactly one run per scheduled tick).
  */
+// MUST be the first import: the OTel SDK patches require() / module
+// resolution as it boots, so anything imported before this line escapes
+// instrumentation. No-op when OTEL_ENABLED is not "true".
+import { register as registerOtel } from "@/lib/otel/bootstrap";
+registerOtel();
+
 import { eq } from "drizzle-orm";
 import { Worker } from "bullmq";
 import { redisConnection } from "@/lib/queue/connection";

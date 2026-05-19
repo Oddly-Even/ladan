@@ -42,6 +42,12 @@ services:
       S3_ACCESS_KEY_ID: eneo
       S3_SECRET_ACCESS_KEY: eneo-dev-only
       S3_FORCE_PATH_STYLE: "true"
+      # OTel exporter target — points at the Jaeger all-in-one service on
+      # this compose network. `OTEL_ENABLED` defaults to false so tests
+      # and a quiet dev session stay free of SDK overhead; flip it on in
+      # `.env.local` (or per-command: `OTEL_ENABLED=true bun run dev`)
+      # to see traces flow to http://localhost:16686.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     command: sleep infinity
 
 volumes:
