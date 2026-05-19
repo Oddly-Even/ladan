@@ -27,6 +27,7 @@ import {
   listCompletionModels,
   updateCompletionModel,
 } from "@/lib/providers/completion-models";
+import { withAudit } from "@/lib/audit/audited";
 
 export async function listProviderCredentialsAction() {
   await requireSession();
@@ -41,35 +42,74 @@ export async function listEmbeddingModelsAction() {
 export async function createProviderCredentialAction(input: unknown) {
   await requireSession();
   const parsed = ProviderCredentialCreateSchema.parse(input);
-  const row = await createProviderCredential(parsed);
-  revalidatePath("/providers");
-  return row;
+  return withAudit(
+    {
+      action: "admin.provider.create",
+      targetType: "provider_credential",
+      // `parsed.apiKey` is redacted by the audit layer's key-based pass.
+      params: parsed,
+    },
+    async () => {
+      const row = await createProviderCredential(parsed);
+      revalidatePath("/providers");
+      return row;
+    },
+  );
 }
 
 export async function deleteProviderCredentialAction(id: string) {
   await requireSession();
-  const found = await deleteProviderCredential(id);
-  revalidatePath("/providers");
-  return { found };
+  return withAudit(
+    {
+      action: "admin.provider.delete",
+      targetType: "provider_credential",
+      targetId: id,
+      params: { id },
+    },
+    async () => {
+      const found = await deleteProviderCredential(id);
+      revalidatePath("/providers");
+      return { found };
+    },
+  );
 }
 
 export async function createEmbeddingModelAction(input: unknown) {
   await requireSession();
   const parsed = EmbeddingModelCreateSchema.parse(input);
-  const row = await createEmbeddingModel(parsed);
-  revalidatePath("/providers");
-  revalidatePath("/");
-  return row;
+  return withAudit(
+    {
+      action: "admin.model.create",
+      targetType: "embedding_model",
+      params: { kind: "embedding", ...parsed },
+    },
+    async () => {
+      const row = await createEmbeddingModel(parsed);
+      revalidatePath("/providers");
+      revalidatePath("/");
+      return row;
+    },
+  );
 }
 
 export async function updateEmbeddingModelAction(id: string, input: unknown) {
   await requireSession();
   const parsed = EmbeddingModelUpdateSchema.parse(input);
-  const updated = await updateEmbeddingModel(id, parsed);
-  if (!updated) throw new Error(`embedding_model ${id} not found`);
-  revalidatePath("/providers");
-  revalidatePath("/");
-  return updated;
+  return withAudit(
+    {
+      action: "admin.model.update",
+      targetType: "embedding_model",
+      targetId: id,
+      params: { kind: "embedding", ...parsed },
+    },
+    async () => {
+      const updated = await updateEmbeddingModel(id, parsed);
+      if (!updated) throw new Error(`embedding_model ${id} not found`);
+      revalidatePath("/providers");
+      revalidatePath("/");
+      return updated;
+    },
+  );
 }
 
 export async function listCompletionModelsAction() {
@@ -80,26 +120,55 @@ export async function listCompletionModelsAction() {
 export async function createCompletionModelAction(input: unknown) {
   await requireSession();
   const parsed = CompletionModelCreateSchema.parse(input);
-  const row = await createCompletionModel(parsed);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return row;
+  return withAudit(
+    {
+      action: "admin.model.create",
+      targetType: "completion_model",
+      params: { kind: "completion", ...parsed },
+    },
+    async () => {
+      const row = await createCompletionModel(parsed);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return row;
+    },
+  );
 }
 
 export async function updateCompletionModelAction(id: string, input: unknown) {
   await requireSession();
   const parsed = CompletionModelUpdateSchema.parse(input);
-  const updated = await updateCompletionModel(id, parsed);
-  if (!updated) throw new Error(`completion_model ${id} not found`);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return updated;
+  return withAudit(
+    {
+      action: "admin.model.update",
+      targetType: "completion_model",
+      targetId: id,
+      params: { kind: "completion", ...parsed },
+    },
+    async () => {
+      const updated = await updateCompletionModel(id, parsed);
+      if (!updated) throw new Error(`completion_model ${id} not found`);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return updated;
+    },
+  );
 }
 
 export async function deleteCompletionModelAction(id: string) {
   await requireSession();
-  const result = await deleteCompletionModel(id);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return result;
+  return withAudit(
+    {
+      action: "admin.model.delete",
+      targetType: "completion_model",
+      targetId: id,
+      params: { kind: "completion", id },
+    },
+    async () => {
+      const result = await deleteCompletionModel(id);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return result;
+    },
+  );
 }

@@ -112,8 +112,8 @@ function EditCompletionModelForm({
         <DialogTitle>Edit chat model</DialogTitle>
         <DialogDescription>
           Wire-level model id (<code className="font-mono">{model.modelName}</code>) and the
-          credential link are immutable. Edit display name and pricing here; register a new model
-          to point at a different wire id.
+          credential link are immutable. Edit display name and pricing here; register a new model to
+          point at a different wire id.
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={onSubmit} className="grid gap-4">
@@ -130,10 +130,7 @@ function EditCompletionModelForm({
         <div className="grid gap-2">
           <Label>Pricing (per 1M tokens)</Label>
           <div className="grid grid-cols-[6rem_1fr_1fr] gap-2">
-            <Select
-              value={pricingCurrency}
-              onValueChange={(v) => v && setPricingCurrency(v)}
-            >
+            <Select value={pricingCurrency} onValueChange={(v) => v && setPricingCurrency(v)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -172,9 +169,9 @@ function EditCompletionModelForm({
           />
           <p className="text-muted-foreground text-xs">
             Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD.
-            Input + output prices are filled together (or both left blank); cached-input is
-            optional and only applies if your provider supports prompt caching. eneo does not
-            convert between currencies.
+            Input + output prices are filled together (or both left blank); cached-input is optional
+            and only applies if your provider supports prompt caching. eneo does not convert between
+            currencies.
           </p>
         </div>
 

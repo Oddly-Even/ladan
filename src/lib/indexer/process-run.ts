@@ -37,6 +37,8 @@ import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
+import { withLlmSpan } from "@/lib/usage/with-llm-span";
+import { recordAudit } from "@/lib/audit/recorder";
 
 /**
  * Optional dep injection for tests. In prod, all defaults are used.
@@ -94,10 +96,27 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   const providerKind = linkRow.providerKind;
 
   // ---- 2. Mark running ---------------------------------------------------
+  const startedAt = Date.now();
   await db
     .update(crawlRun)
     .set({ status: "running", startedAt: new Date() })
     .where(eq(crawlRun.id, run.id));
+
+  await recordAudit({
+    action: "crawl.run.start",
+    actorKind: "worker",
+    actorRef: "crawl-worker",
+    targetType: "crawl_run",
+    targetId: run.id,
+    params: {
+      crawlSourceId: source.id,
+      collectionId,
+      seedUrl: source.url,
+      crawlType: source.crawlType,
+      depth: source.depth,
+    },
+    result: "ok",
+  });
 
   try {
     // ---- 3. Resolve embedding model -------------------------------------
@@ -153,27 +172,27 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           chunkSize: model.chunkSize,
           chunkOverlap: model.chunkOverlap,
         });
-        const embedResult = await embedAll(
-          chunks,
-          embedder,
-          model.passagePrefix,
-          "crawl-embed",
-          { crawlRunId: run.id, collectionId },
-        );
-        await recordLlmUsage({
-          kind: "embed",
-          provider: providerKind,
-          modelKind: "embedding",
-          modelId: model.id,
-          modelName: model.modelName,
-          pricing: rowToEmbeddingPricing(model),
-          tokens: { inputTokens: embedResult.inputTokens },
-          latencyMs: embedResult.latencyMs,
-          attribution: {
-            phase: "crawl-embed",
+        const embedResult = await withLlmSpan("crawl-embed", async () => {
+          const r = await embedAll(chunks, embedder, model.passagePrefix, "crawl-embed", {
             crawlRunId: run.id,
             collectionId,
-          },
+          });
+          await recordLlmUsage({
+            kind: "embed",
+            provider: providerKind,
+            modelKind: "embedding",
+            modelId: model.id,
+            modelName: model.modelName,
+            pricing: rowToEmbeddingPricing(model),
+            tokens: { inputTokens: r.inputTokens },
+            latencyMs: r.latencyMs,
+            attribution: {
+              phase: "crawl-embed",
+              crawlRunId: run.id,
+              collectionId,
+            },
+          });
+          return r;
         });
         const result = await persistPage({
           page: {
@@ -240,6 +259,22 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       },
       "run completed",
     );
+
+    await recordAudit({
+      action: "crawl.run.finish",
+      actorKind: "worker",
+      actorRef: "crawl-worker",
+      targetType: "crawl_run",
+      targetId: run.id,
+      params: {
+        indexedCount,
+        unchangedCount,
+        indexingErrorCount,
+        fetchFailedCount: outcome.failed.length,
+      },
+      result: "ok",
+      latencyMs: Date.now() - startedAt,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await db
@@ -250,6 +285,17 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         error: message.slice(0, 4000),
       })
       .where(eq(crawlRun.id, run.id));
+    await recordAudit({
+      action: "crawl.run.finish",
+      actorKind: "worker",
+      actorRef: "crawl-worker",
+      targetType: "crawl_run",
+      targetId: run.id,
+      params: { crawlSourceId: source.id, collectionId },
+      result: "error",
+      errorMessage: message.slice(0, 1000),
+      latencyMs: Date.now() - startedAt,
+    });
     throw err;
   }
 }

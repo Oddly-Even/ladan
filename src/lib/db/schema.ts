@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigserial,
   check,
   customType,
   index,
@@ -586,6 +587,59 @@ export const usageEvent = pgTable(
       "usage_event_embed_no_output_cost",
       sql`${t.kind} = 'complete' OR (${t.outputTokens} IS NULL AND ${t.costOutput} IS NULL)`,
     ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// audit_log — compliance-grade append-only record.
+//
+// Every mutating endpoint, every MCP tool call, every admin action writes
+// one row. The chain is verified by walking it from genesis: each row's
+// row_hash = sha256(prev_hash ‖ canonical(this row's content)). Tamper-
+// evident: changing `params` after the fact would require recomputing the
+// row's row_hash AND every subsequent row's row_hash.
+//
+// `seq` (bigserial) gives chain order; advisory lock around insert prevents
+// a race where two concurrent writes both read the same prev_hash.
+//
+// `action` and `actor_kind` are plain text — the AuditAction discriminated
+// union in src/lib/audit/types.ts keeps the vocabulary central without DDL
+// churn when new actions are added.
+// ---------------------------------------------------------------------------
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: bigserial("seq", { mode: "bigint" }).notNull(),
+    ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
+    action: text("action").notNull(),
+    actorKind: text("actor_kind", {
+      enum: ["operator", "mcp-bearer", "worker", "system"],
+    }).notNull(),
+    actorRef: text("actor_ref"),
+    sessionRef: text("session_ref"),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    toolName: text("tool_name"),
+    /** Redacted input — see src/lib/audit/redact.ts. */
+    params: jsonb("params").notNull(),
+    result: text("result", { enum: ["ok", "error"] }).notNull(),
+    errorMessage: text("error_message"),
+    latencyMs: integer("latency_ms"),
+    traceId: text("trace_id"),
+    spanId: text("span_id"),
+    /** Previous row's row_hash. Genesis row uses 32 zero bytes. */
+    prevHash: bytea("prev_hash").notNull(),
+    /** sha256(prev_hash ‖ canonical(this row's content fields)). */
+    rowHash: bytea("row_hash").notNull(),
+  },
+  (t) => [
+    uniqueIndex("audit_log_seq_uq").on(t.seq),
+    index("audit_log_ts_idx").on(t.ts),
+    index("audit_log_action_ts_idx").on(t.action, t.ts),
+    index("audit_log_actor_ts_idx").on(t.actorKind, t.actorRef, t.ts),
+    index("audit_log_trace_idx").on(t.traceId),
   ],
 );
 

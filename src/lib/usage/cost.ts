@@ -67,9 +67,7 @@ export function computeCost(input: {
   }
 
   const costOutput = costFor(outputTokens, pricing.outputPerMillion);
-  const costTotal = formatDecimal(
-    parseScaled(costInput) + parseScaled(costOutput),
-  );
+  const costTotal = formatDecimal(parseScaled(costInput) + parseScaled(costOutput));
 
   return {
     currency: pricing.currency,

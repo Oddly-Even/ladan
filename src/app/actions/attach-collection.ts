@@ -12,6 +12,7 @@ import {
   type McpServerToolRow,
 } from "@/lib/mcp/mcp-servers";
 import { SEARCH_KNOWLEDGE_KIND } from "@/lib/mcp/tools/search-knowledge";
+import { withAudit } from "@/lib/audit/audited";
 
 const ToolNameSchema = z
   .string()
@@ -79,15 +80,26 @@ export async function createSearchToolAction(
   const existing = await listToolsForMcpServer(server.id);
   const toolName = deriveToolName(existing, parsed.toolName);
 
-  const row = await addToolToMcpServer({
-    mcpServerId: server.id,
-    toolKind: SEARCH_KNOWLEDGE_KIND,
-    toolName,
-    description: parsed.description ?? "",
-    config: { collectionIds: parsed.collectionIds },
-  });
-  revalidate(mcpServerSlug);
-  return row;
+  return withAudit(
+    {
+      action: "admin.mcp_server.update",
+      targetType: "mcp_server",
+      targetId: server.id,
+      toolName,
+      params: { subtype: "search_tool.create", mcpServerSlug, ...parsed, toolName },
+    },
+    async () => {
+      const row = await addToolToMcpServer({
+        mcpServerId: server.id,
+        toolKind: SEARCH_KNOWLEDGE_KIND,
+        toolName,
+        description: parsed.description ?? "",
+        config: { collectionIds: parsed.collectionIds },
+      });
+      revalidate(mcpServerSlug);
+      return row;
+    },
+  );
 }
 
 /**
@@ -105,13 +117,23 @@ export async function updateSearchToolAction(
 
   await assertCollectionsShareEmbeddingModel(parsed.collectionIds);
 
-  const patch: { config: Record<string, unknown>; description?: string } = {
-    config: { collectionIds: parsed.collectionIds },
-  };
-  if (parsed.description !== undefined) patch.description = parsed.description;
+  return withAudit(
+    {
+      action: "admin.mcp_server.update",
+      targetType: "mcp_server_tool",
+      targetId: parsed.toolId,
+      params: { subtype: "search_tool.update", mcpServerSlug, ...parsed },
+    },
+    async () => {
+      const patch: { config: Record<string, unknown>; description?: string } = {
+        config: { collectionIds: parsed.collectionIds },
+      };
+      if (parsed.description !== undefined) patch.description = parsed.description;
 
-  const updated = await updateMcpServerTool(parsed.toolId, patch);
-  if (!updated) throw new Error(`mcp_server_tool ${parsed.toolId} not found`);
-  revalidate(mcpServerSlug);
-  return updated;
+      const updated = await updateMcpServerTool(parsed.toolId, patch);
+      if (!updated) throw new Error(`mcp_server_tool ${parsed.toolId} not found`);
+      revalidate(mcpServerSlug);
+      return updated;
+    },
+  );
 }

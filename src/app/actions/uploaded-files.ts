@@ -10,6 +10,7 @@ import {
 } from "@/lib/files/uploaded-files";
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
 import { performUpload } from "@/lib/files/upload";
+import { withAudit } from "@/lib/audit/audited";
 
 export async function listFilesForCollectionAction(slug: string) {
   await requireSession();
@@ -34,9 +35,23 @@ export async function uploadFileAction(slug: string, formData: FormData) {
   if (!(file instanceof File)) {
     throw new Error("missing `file` form field");
   }
-  const result = await performUpload(slug, file);
-  revalidatePath(`/collections/${slug}`);
-  return result;
+  return withAudit(
+    {
+      action: "file.upload.accept",
+      targetType: "uploaded_file",
+      params: {
+        collectionSlug: slug,
+        fileName: file.name,
+        size: file.size,
+        mimeType: file.type,
+      },
+    },
+    async () => {
+      const result = await performUpload(slug, file);
+      revalidatePath(`/collections/${slug}`);
+      return result;
+    },
+  );
 }
 
 export async function deleteFileAction(slug: string, fileId: string) {
@@ -45,9 +60,21 @@ export async function deleteFileAction(slug: string, fileId: string) {
   if (!scoped || !scoped.inCollection) {
     throw new Error(`file ${fileId} not found in collection ${slug}`);
   }
-  const result = await deleteUploadedFile(fileId);
-  revalidatePath(`/collections/${slug}`);
-  return result;
+  return withAudit(
+    {
+      // No `admin.file.delete` in the vocabulary — bundle under collection
+      // update with a subtype tag.
+      action: "admin.collection.update",
+      targetType: "uploaded_file",
+      targetId: fileId,
+      params: { subtype: "file.delete", collectionSlug: slug, fileId },
+    },
+    async () => {
+      const result = await deleteUploadedFile(fileId);
+      revalidatePath(`/collections/${slug}`);
+      return result;
+    },
+  );
 }
 
 /**
@@ -63,7 +90,17 @@ export async function reingestFileAction(slug: string, fileId: string) {
   if (!scoped || !scoped.inCollection) {
     throw new Error(`file ${fileId} not found in collection ${slug}`);
   }
-  await enqueueFileIngest(fileId);
-  revalidatePath(`/collections/${slug}`);
-  return { enqueued: true };
+  return withAudit(
+    {
+      action: "admin.collection.update",
+      targetType: "uploaded_file",
+      targetId: fileId,
+      params: { subtype: "file.reingest", collectionSlug: slug, fileId },
+    },
+    async () => {
+      await enqueueFileIngest(fileId);
+      revalidatePath(`/collections/${slug}`);
+      return { enqueued: true };
+    },
+  );
 }

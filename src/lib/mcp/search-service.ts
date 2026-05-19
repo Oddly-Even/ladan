@@ -28,6 +28,7 @@ import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { usageMetadata } from "@/lib/usage/telemetry";
+import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { ProviderKind } from "@/lib/providers/types";
 import type { ModelPricing, UsageAttribution } from "@/lib/usage/types";
 
@@ -216,23 +217,25 @@ export async function searchKnowledge(
     // recording here — the caller is responsible.
     queryVec = await deps.embedQuery(probeCollectionId ?? "(files-only)", prefixedQuery);
   } else {
-    const embedResult = await defaultEmbedQuery(
-      meta.providerCredentialId,
-      meta.modelName,
-      prefixedQuery,
-      options.attribution,
-    );
-    queryVec = embedResult.embedding;
-    await recordLlmUsage({
-      kind: "embed",
-      provider: meta.providerKind,
-      modelKind: "embedding",
-      modelId: meta.embeddingModelId,
-      modelName: meta.modelName,
-      pricing: meta.pricing,
-      tokens: { inputTokens: embedResult.inputTokens },
-      latencyMs: embedResult.latencyMs,
-      attribution: { ...(options.attribution ?? {}), phase: "search-embed" },
+    queryVec = await withLlmSpan("search-embed", async () => {
+      const embedResult = await defaultEmbedQuery(
+        meta.providerCredentialId,
+        meta.modelName,
+        prefixedQuery,
+        options.attribution,
+      );
+      await recordLlmUsage({
+        kind: "embed",
+        provider: meta.providerKind,
+        modelKind: "embedding",
+        modelId: meta.embeddingModelId,
+        modelName: meta.modelName,
+        pricing: meta.pricing,
+        tokens: { inputTokens: embedResult.inputTokens },
+        latencyMs: embedResult.latencyMs,
+        attribution: { ...(options.attribution ?? {}), phase: "search-embed" },
+      });
+      return embedResult.embedding;
     });
   }
 

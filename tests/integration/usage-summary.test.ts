@@ -70,16 +70,12 @@ describe("collectionUsageSummary", () => {
     expect(summary.sinceDays).toBe(30);
     expect(summary.rows).toHaveLength(3);
 
-    const usdCrawl = summary.rows.find(
-      (r) => r.phase === "crawl-embed" && r.currency === "USD",
-    )!;
+    const usdCrawl = summary.rows.find((r) => r.phase === "crawl-embed" && r.currency === "USD")!;
     expect(usdCrawl.calls).toBe(1);
     expect(usdCrawl.inputTokens).toBe(1_000_000);
     expect(usdCrawl.costTotal).toBe("0.02000000");
 
-    const sekCrawl = summary.rows.find(
-      (r) => r.phase === "crawl-embed" && r.currency === "SEK",
-    )!;
+    const sekCrawl = summary.rows.find((r) => r.phase === "crawl-embed" && r.currency === "SEK")!;
     expect(sekCrawl.calls).toBe(1);
     expect(sekCrawl.costTotal).toBe("5.00000000");
 

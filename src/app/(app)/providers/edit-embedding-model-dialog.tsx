@@ -165,10 +165,7 @@ function EditEmbeddingModelForm({
         <div className="grid gap-2">
           <Label>Pricing (per 1M input tokens)</Label>
           <div className="grid grid-cols-[6rem_1fr] gap-2">
-            <Select
-              value={pricingCurrency}
-              onValueChange={(v) => v && setPricingCurrency(v)}
-            >
+            <Select value={pricingCurrency} onValueChange={(v) => v && setPricingCurrency(v)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>

@@ -302,6 +302,27 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     expect(Number(parsed.rows[2]![1])).toBe(68000);
   });
 
+  it("query_table: tolerates a trailing semicolon (LLMs habitually add one)", async () => {
+    // Without server-side stripping, the row-limiter wrapper
+    // `SELECT * FROM (<sql>) AS _user_q LIMIT 501` turns a trailing `;`
+    // into a parse error and the model retries without it — producing a
+    // duplicate tool-call card in the trace.
+    const { server } = await setupServer("workbench-tab-semi");
+    const sessionId = "session-semi";
+    const upload = await uploadCsv(server.slug, sessionId);
+
+    const { client } = await connectedClient(server.id, server.slug, sessionId);
+    const result = await client.callTool({
+      name: "query_table",
+      arguments: { file_id: upload.file_id, sql: "SELECT COUNT(*) AS n FROM t;" },
+    });
+    const ok = result as CallToolText;
+    expect(ok.isError).toBeFalsy();
+    const parsed = JSON.parse(textPayload(ok)) as { columns: string[]; rows: unknown[][] };
+    expect(parsed.columns).toEqual(["n"]);
+    expect(Number(parsed.rows[0]![0])).toBe(5);
+  });
+
   it("query_table: DuckDB errors surface verbatim so the LLM can self-correct", async () => {
     const { server } = await setupServer("workbench-tab-err");
     const sessionId = "session-err";

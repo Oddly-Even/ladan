@@ -33,6 +33,7 @@ import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/sear
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { usageMetadata } from "@/lib/usage/telemetry";
+import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { UsageAttribution } from "@/lib/usage/types";
 
 // ---------------------------------------------------------------------------
@@ -148,36 +149,38 @@ async function embedQueryNode(
     ? await deps.buildEmbedder(modelRow.providerCredentialId, modelRow.modelName)
     : await buildDefaultEmbedder(modelRow.providerCredentialId, modelRow.modelName);
 
-  const startedAt = Date.now();
-  const result = await embed({
-    model: embedder,
-    value: prefixed,
-    // AI SDK's built-in OTel emission — no-op when no SDK is registered
-    // (Phase 1); lights up once Phase 2 wires the NodeSDK.
-    experimental_telemetry: {
-      isEnabled: true,
-      functionId: "qa-embed",
-      metadata: usageMetadata(state.attribution),
-    },
-  });
-  const latencyMs = Date.now() - startedAt;
-  if (result.embedding.length !== modelRow.dim) {
-    throw new Error(`embedder returned ${result.embedding.length} dims, expected ${modelRow.dim}`);
-  }
+  return withLlmSpan("qa-embed", async () => {
+    const startedAt = Date.now();
+    const result = await embed({
+      model: embedder,
+      value: prefixed,
+      experimental_telemetry: {
+        isEnabled: true,
+        functionId: "qa-embed",
+        metadata: usageMetadata(state.attribution),
+      },
+    });
+    const latencyMs = Date.now() - startedAt;
+    if (result.embedding.length !== modelRow.dim) {
+      throw new Error(
+        `embedder returned ${result.embedding.length} dims, expected ${modelRow.dim}`,
+      );
+    }
 
-  await recordLlmUsage({
-    kind: "embed",
-    provider: modelRow.providerKind,
-    modelKind: "embedding",
-    modelId: state.embeddingModelId,
-    modelName: modelRow.modelName,
-    pricing: rowToEmbeddingPricing(modelRow),
-    tokens: { inputTokens: result.usage?.tokens ?? 0 },
-    latencyMs,
-    attribution: { ...state.attribution, phase: "qa-embed" },
-  });
+    await recordLlmUsage({
+      kind: "embed",
+      provider: modelRow.providerKind,
+      modelKind: "embedding",
+      modelId: state.embeddingModelId,
+      modelName: modelRow.modelName,
+      pricing: rowToEmbeddingPricing(modelRow),
+      tokens: { inputTokens: result.usage?.tokens ?? 0 },
+      latencyMs,
+      attribution: { ...state.attribution, phase: "qa-embed" },
+    });
 
-  return { queryVec: result.embedding };
+    return { queryVec: result.embedding };
+  });
 }
 
 async function retrieveNode(
@@ -253,37 +256,39 @@ async function synthesizeNode(
     "If the sources do not contain the answer, say so plainly — do not invent facts.";
   const prompt = `Sources:\n${sourceBlock}\n\nQuestion: ${state.question}\n\nAnswer:`;
 
-  const startedAt = Date.now();
-  const result = await generateText({
-    model: chatModel,
-    system,
-    prompt,
-    experimental_telemetry: {
-      isEnabled: true,
-      functionId: "qa-synth",
-      metadata: usageMetadata(state.attribution),
-    },
-  });
-  const latencyMs = Date.now() - startedAt;
+  return withLlmSpan("qa-synth", async () => {
+    const startedAt = Date.now();
+    const result = await generateText({
+      model: chatModel,
+      system,
+      prompt,
+      experimental_telemetry: {
+        isEnabled: true,
+        functionId: "qa-synth",
+        metadata: usageMetadata(state.attribution),
+      },
+    });
+    const latencyMs = Date.now() - startedAt;
 
-  await recordLlmUsage({
-    kind: "complete",
-    provider: resolved.providerKind,
-    modelKind: "completion",
-    modelId: resolved.completionModelId,
-    modelName: resolved.modelName,
-    pricing: resolved.pricing,
-    tokens: {
-      inputTokens: result.usage.inputTokens,
-      outputTokens: result.usage.outputTokens,
-      cachedInputTokens: result.usage.inputTokenDetails?.cacheReadTokens,
-      reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens,
-    },
-    latencyMs,
-    attribution: { ...state.attribution, phase: "qa-synth" },
-  });
+    await recordLlmUsage({
+      kind: "complete",
+      provider: resolved.providerKind,
+      modelKind: "completion",
+      modelId: resolved.completionModelId,
+      modelName: resolved.modelName,
+      pricing: resolved.pricing,
+      tokens: {
+        inputTokens: result.usage.inputTokens,
+        outputTokens: result.usage.outputTokens,
+        cachedInputTokens: result.usage.inputTokenDetails?.cacheReadTokens,
+        reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens,
+      },
+      latencyMs,
+      attribution: { ...state.attribution, phase: "qa-synth" },
+    });
 
-  return { answer: result.text, citations };
+    return { answer: result.text, citations };
+  });
 }
 
 // ---------------------------------------------------------------------------

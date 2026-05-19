@@ -28,6 +28,8 @@ import { loadProviderCredential } from "@/lib/providers/credentials";
 import { logger } from "@/lib/logger";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
+import { withLlmSpan } from "@/lib/usage/with-llm-span";
+import { recordAudit } from "@/lib/audit/recorder";
 import { getExtractor } from "./extractors";
 import { getTabularKind } from "./tabular";
 import { processTabularIngest } from "./tabular/process-tabular-ingest";
@@ -79,6 +81,22 @@ export async function processFileIngest(
   }
 
   await updateFileStatus(file.id, { status: "processing" });
+  const startedAt = Date.now();
+
+  await recordAudit({
+    action: "file.ingest.start",
+    actorKind: "worker",
+    actorRef: "file-ingest-worker",
+    sessionRef: file.mcpSessionId ?? null,
+    targetType: "uploaded_file",
+    targetId: file.id,
+    params: {
+      mimeType: file.mimeType,
+      collectionId: file.collectionId,
+      mcpServerId: file.mcpServerId,
+    },
+    result: "ok",
+  });
 
   try {
     // ---- 2. Resolve embedder ---------------------------------------------
@@ -125,34 +143,37 @@ export async function processFileIngest(
     }
 
     // ---- 6. Embed --------------------------------------------------------
-    const embedResult = await embedAll(
-      chunks.map((c) => c.text),
-      embedder,
-      model.passagePrefix,
-      "file-ingest-embed",
-      {
-        uploadedFileId: file.id,
-        collectionId: file.collectionId,
-        mcpServerId: file.mcpServerId,
-        mcpSessionId: file.mcpSessionId,
-      },
-    );
-    await recordLlmUsage({
-      kind: "embed",
-      provider: providerKind,
-      modelKind: "embedding",
-      modelId: model.id,
-      modelName: model.modelName,
-      pricing: rowToEmbeddingPricing(model),
-      tokens: { inputTokens: embedResult.inputTokens },
-      latencyMs: embedResult.latencyMs,
-      attribution: {
-        phase: "file-ingest-embed",
-        uploadedFileId: file.id,
-        collectionId: file.collectionId,
-        mcpServerId: file.mcpServerId,
-        mcpSessionId: file.mcpSessionId,
-      },
+    const embedResult = await withLlmSpan("file-ingest-embed", async () => {
+      const r = await embedAll(
+        chunks.map((c) => c.text),
+        embedder,
+        model.passagePrefix,
+        "file-ingest-embed",
+        {
+          uploadedFileId: file.id,
+          collectionId: file.collectionId,
+          mcpServerId: file.mcpServerId,
+          mcpSessionId: file.mcpSessionId,
+        },
+      );
+      await recordLlmUsage({
+        kind: "embed",
+        provider: providerKind,
+        modelKind: "embedding",
+        modelId: model.id,
+        modelName: model.modelName,
+        pricing: rowToEmbeddingPricing(model),
+        tokens: { inputTokens: r.inputTokens },
+        latencyMs: r.latencyMs,
+        attribution: {
+          phase: "file-ingest-embed",
+          uploadedFileId: file.id,
+          collectionId: file.collectionId,
+          mcpServerId: file.mcpServerId,
+          mcpSessionId: file.mcpSessionId,
+        },
+      });
+      return r;
     });
 
     // ---- 7. Persist ------------------------------------------------------
@@ -173,10 +194,37 @@ export async function processFileIngest(
     });
 
     log.info({ chunks: chunks.length, pageCount: extraction.pageCount }, "file ingest completed");
+
+    await recordAudit({
+      action: "file.ingest.finish",
+      actorKind: "worker",
+      actorRef: "file-ingest-worker",
+      sessionRef: file.mcpSessionId ?? null,
+      targetType: "uploaded_file",
+      targetId: file.id,
+      params: {
+        chunks: chunks.length,
+        pageCount: extraction.pageCount,
+      },
+      result: "ok",
+      latencyMs: Date.now() - startedAt,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await updateFileStatus(file.id, { status: "failed", error: message });
     log.error({ err }, "file ingest failed");
+    await recordAudit({
+      action: "file.ingest.finish",
+      actorKind: "worker",
+      actorRef: "file-ingest-worker",
+      sessionRef: file.mcpSessionId ?? null,
+      targetType: "uploaded_file",
+      targetId: file.id,
+      params: { mimeType: file.mimeType },
+      result: "error",
+      errorMessage: message.slice(0, 1000),
+      latencyMs: Date.now() - startedAt,
+    });
     throw err;
   }
 }

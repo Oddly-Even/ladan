@@ -31,6 +31,7 @@ import {
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { usageMetadata } from "@/lib/usage/telemetry";
+import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { CallPhase, UsageAttribution } from "@/lib/usage/types";
 
 const MAP_CONCURRENCY = 4;
@@ -113,29 +114,31 @@ async function mapSummarizeNode(
     while (cursor < chunks.length) {
       const idx = cursor++;
       const c = chunks[idx]!;
-      const startedAt = Date.now();
-      const result = await generateText({
-        model: chatModel,
-        system:
-          "You are summarizing one passage of a larger document. " +
-          "Produce a faithful 1-3 sentence summary capturing the key facts and entities. " +
-          "Do not invent details; preserve numbers verbatim.",
-        prompt: c.text,
-        experimental_telemetry: {
-          isEnabled: true,
-          functionId: "summarize-map",
-          metadata: usageMetadata(state.attribution),
-        },
+      await withLlmSpan("summarize-map", async () => {
+        const startedAt = Date.now();
+        const result = await generateText({
+          model: chatModel,
+          system:
+            "You are summarizing one passage of a larger document. " +
+            "Produce a faithful 1-3 sentence summary capturing the key facts and entities. " +
+            "Do not invent details; preserve numbers verbatim.",
+          prompt: c.text,
+          experimental_telemetry: {
+            isEnabled: true,
+            functionId: "summarize-map",
+            metadata: usageMetadata(state.attribution),
+          },
+        });
+        summaries[idx] = result.text;
+        // One usage row per chunk so operators see the fan-out shape.
+        await recordCompletionUsage(
+          resolved,
+          result,
+          Date.now() - startedAt,
+          state.attribution,
+          "summarize-map",
+        );
       });
-      summaries[idx] = result.text;
-      // One usage row per chunk so operators see the fan-out shape.
-      await recordCompletionUsage(
-        resolved,
-        result,
-        Date.now() - startedAt,
-        state.attribution,
-        "summarize-map",
-      );
     }
   }
   await Promise.all(
@@ -161,28 +164,30 @@ async function reduceSummarizeNode(
         ? "Format the final summary as section-by-section paragraphs, preserving the document's narrative order."
         : "Format the final summary as a concise executive overview, 1-3 paragraphs.";
 
-  const startedAt = Date.now();
-  const result = await generateText({
-    model: chatModel,
-    system:
-      `You are merging per-chunk summaries into one cohesive summary. ${styleSpec} ` +
-      "Cite chunk numbers like [Chunk 1] when a claim is anchored to a specific passage.",
-    prompt: `Per-chunk summaries:\n${joined}\n\nFinal summary:`,
-    experimental_telemetry: {
-      isEnabled: true,
-      functionId: "summarize-reduce",
-      metadata: usageMetadata(state.attribution),
-    },
-  });
-  await recordCompletionUsage(
-    resolved,
-    result,
-    Date.now() - startedAt,
-    state.attribution,
-    "summarize-reduce",
-  );
+  return withLlmSpan("summarize-reduce", async () => {
+    const startedAt = Date.now();
+    const result = await generateText({
+      model: chatModel,
+      system:
+        `You are merging per-chunk summaries into one cohesive summary. ${styleSpec} ` +
+        "Cite chunk numbers like [Chunk 1] when a claim is anchored to a specific passage.",
+      prompt: `Per-chunk summaries:\n${joined}\n\nFinal summary:`,
+      experimental_telemetry: {
+        isEnabled: true,
+        functionId: "summarize-reduce",
+        metadata: usageMetadata(state.attribution),
+      },
+    });
+    await recordCompletionUsage(
+      resolved,
+      result,
+      Date.now() - startedAt,
+      state.attribution,
+      "summarize-reduce",
+    );
 
-  return { summary: result.text };
+    return { summary: result.text };
+  });
 }
 
 /**

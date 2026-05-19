@@ -25,6 +25,7 @@ import { performStagedUpload, StagedUploadError } from "@/lib/files/staged-files
 import { resolveMcpServerByBearerOnly } from "@/lib/mcp/mcp-servers";
 import { mcpJsonError, mcpOptionsResponse, withMcpCors } from "@/lib/mcp/cors";
 import { logger } from "@/lib/logger";
+import { recordAudit } from "@/lib/audit/recorder";
 
 export const dynamic = "force-dynamic";
 
@@ -81,12 +82,27 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // ---- Stage ----
+  const startedAt = Date.now();
   try {
     const result = await performStagedUpload(fileField);
     log.info(
       { stage: "complete", id: result.id, sizeBytes: result.size_bytes },
       "/api/uploads accepted",
     );
+    await recordAudit({
+      action: "file.upload.accept",
+      actorKind: "system",
+      actorRef: "uploads-api",
+      targetType: "staged_file",
+      targetId: result.id,
+      params: {
+        fileName: fileField.name,
+        size: fileField.size,
+        mimeType: fileField.type,
+      },
+      result: "ok",
+      latencyMs: Date.now() - startedAt,
+    });
     return withMcpCors(
       new Response(JSON.stringify(result), {
         status: 202,
@@ -99,6 +115,20 @@ export async function POST(request: Request): Promise<Response> {
         { stage: "perform-staged-upload", status: err.status, err: err.message },
         "/api/uploads rejected by performStagedUpload",
       );
+      await recordAudit({
+        action: "file.upload.accept",
+        actorKind: "system",
+        actorRef: "uploads-api",
+        targetType: "staged_file",
+        params: {
+          fileName: fileField.name,
+          size: fileField.size,
+          mimeType: fileField.type,
+        },
+        result: "error",
+        errorMessage: err.message.slice(0, 1000),
+        latencyMs: Date.now() - startedAt,
+      });
       return mcpJsonError(err.status, { error: err.message, ...(err.extra ?? {}) });
     }
     log.error({ stage: "perform-staged-upload", err }, "/api/uploads unhandled error");

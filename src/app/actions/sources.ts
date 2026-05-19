@@ -14,6 +14,7 @@ import {
 } from "@/lib/sources/crawl-sources";
 import { enqueueRun, listRunPagesForRun, listRunsForSource } from "@/lib/sources/crawl-runs";
 import { previewCrawlSource } from "@/lib/crawler/preview";
+import { withAudit } from "@/lib/audit/audited";
 
 export async function listSourcesAction(collectionSlug: string) {
   await requireSession();
@@ -23,16 +24,35 @@ export async function listSourcesAction(collectionSlug: string) {
 export async function createSourceAction(collectionSlug: string, input: unknown) {
   await requireSession();
   const parsed = CrawlSourceCreateSchema.parse(input);
-  const row = await createCrawlSourceForCollection(collectionSlug, parsed);
-  revalidatePath(`/collections/${collectionSlug}`);
-  return row;
+  return withAudit(
+    {
+      action: "admin.crawl_source.create",
+      targetType: "crawl_source",
+      params: { collectionSlug, ...parsed },
+    },
+    async () => {
+      const row = await createCrawlSourceForCollection(collectionSlug, parsed);
+      revalidatePath(`/collections/${collectionSlug}`);
+      return row;
+    },
+  );
 }
 
 export async function deleteSourceAction(collectionSlug: string, sourceId: string) {
   await requireSession();
-  const result = await deleteCrawlSource(sourceId);
-  revalidatePath(`/collections/${collectionSlug}`);
-  return result;
+  return withAudit(
+    {
+      action: "admin.crawl_source.delete",
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { collectionSlug, sourceId },
+    },
+    async () => {
+      const result = await deleteCrawlSource(sourceId);
+      revalidatePath(`/collections/${collectionSlug}`);
+      return result;
+    },
+  );
 }
 
 /**
@@ -42,18 +62,38 @@ export async function deleteSourceAction(collectionSlug: string, sourceId: strin
  */
 export async function unlinkSourceAction(collectionSlug: string, sourceId: string) {
   await requireSession();
-  const result = await unlinkSourceFromCollection(collectionSlug, sourceId);
-  revalidatePath(`/collections/${collectionSlug}`);
-  return result;
+  return withAudit(
+    {
+      action: "admin.crawl_source.update",
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { subtype: "unlink", collectionSlug, sourceId },
+    },
+    async () => {
+      const result = await unlinkSourceFromCollection(collectionSlug, sourceId);
+      revalidatePath(`/collections/${collectionSlug}`);
+      return result;
+    },
+  );
 }
 
 export async function updateSourceAction(collectionSlug: string, sourceId: string, input: unknown) {
   await requireSession();
   const parsed = CrawlSourceUpdateSchema.parse(input);
-  const updated = await updateCrawlSource(sourceId, parsed);
-  if (!updated) throw new Error(`source ${sourceId} not found`);
-  revalidatePath(`/collections/${collectionSlug}`);
-  return updated;
+  return withAudit(
+    {
+      action: "admin.crawl_source.update",
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { collectionSlug, ...parsed },
+    },
+    async () => {
+      const updated = await updateCrawlSource(sourceId, parsed);
+      if (!updated) throw new Error(`source ${sourceId} not found`);
+      revalidatePath(`/collections/${collectionSlug}`);
+      return updated;
+    },
+  );
 }
 
 export async function previewSourceAction(input: unknown) {

@@ -68,7 +68,10 @@ export function UsageSummarySection({ summary }: { summary: UsageSummary }) {
             </TableHeader>
             <TableBody>
               {summary.rows.map((r) => (
-                <TableRow key={`${r.phase}:${r.currency ?? "none"}`} className="hover:bg-transparent">
+                <TableRow
+                  key={`${r.phase}:${r.currency ?? "none"}`}
+                  className="hover:bg-transparent"
+                >
                   <TableCell className="px-4 font-mono text-[12px]">{r.phase}</TableCell>
                   <TableCell className="text-right font-mono text-[12px]">
                     {r.calls.toLocaleString()}
@@ -84,7 +87,8 @@ export function UsageSummarySection({ summary }: { summary: UsageSummary }) {
                       <span className="text-muted-foreground">—</span>
                     ) : (
                       <>
-                        {formatCost(r.costTotal)} <span className="text-muted-foreground">{r.currency}</span>
+                        {formatCost(r.costTotal)}{" "}
+                        <span className="text-muted-foreground">{r.currency}</span>
                       </>
                     )}
                   </TableCell>

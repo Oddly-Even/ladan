@@ -191,6 +191,14 @@ const ALLOWED_USER_STATEMENT_TYPES = new Set<number>([StatementType.SELECT]);
 export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
   const rowLimit = input.rowLimit ?? 500;
   const timeoutMs = input.timeoutMs ?? 10_000;
+  // LLMs habitually terminate SQL with `;`. The single-trailing form is
+  // syntactically equivalent to the bare statement, but our row-limiter
+  // wrapper (`SELECT * FROM (<user>) AS _user_q LIMIT N`) makes the `;`
+  // a parse error inside parens, so the call would fail and the model
+  // would retry without it — producing a duplicate tool-call card in the
+  // UI trace. Strip a single trailing `;`; interior `;` still trips the
+  // multi-statement gate below.
+  const sql = input.sql.replace(/\s*;\s*$/, "");
   const instance = await DuckDBInstance.create(":memory:");
   try {
     const conn = await instance.connect();
@@ -205,7 +213,7 @@ export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
       // 2. Structural validation — single SELECT. prepare() plans but does
       //    not execute, so a malicious `read_csv_auto('/etc/passwd')` is
       //    still safe here; step 3's lockdown catches it at execution.
-      await assertSingleReadOnlyStatement(conn, input.sql);
+      await assertSingleReadOnlyStatement(conn, sql);
 
       // 3. Hardening SET barrage. Order matters — `lock_configuration` LAST.
       await conn.run(`SET enable_external_access = false`);
@@ -218,7 +226,7 @@ export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
       await conn.run(`SET lock_configuration = true`);
 
       // 4. Run the wrapped user query under a timeout race.
-      const wrapped = `SELECT * FROM (${input.sql}) AS _user_q LIMIT ${rowLimit + 1}`;
+      const wrapped = `SELECT * FROM (${sql}) AS _user_q LIMIT ${rowLimit + 1}`;
       const reader = await runWithTimeout(conn, wrapped, timeoutMs);
       const columns = reader.columnNames();
       const allRows = reader.getRowsJson() as unknown[][];

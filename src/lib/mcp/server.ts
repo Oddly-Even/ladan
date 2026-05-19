@@ -8,6 +8,7 @@
  * `search_knowledge` is not.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { instrumentToolHandlers } from "./instrument";
 import { toolsForMcpServer } from "./tool-registry";
 import type { SearchDeps } from "./search-service";
 import type { QaGraphDeps } from "@/lib/llm/graphs/qa";
@@ -43,6 +44,9 @@ export type CreateMcpServerOptions = {
 
 export async function createMcpServerInstance(opts: CreateMcpServerOptions): Promise<McpServer> {
   const server = new McpServer({ name: "eneo-knowledge", version: "0.1.0" });
+  // Patch registerTool so every tool handler runs inside a
+  // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
+  instrumentToolHandlers(server);
   const toolDeps: ToolDeps = {
     searchDeps: opts.toolDeps?.searchDeps ?? opts.searchDeps,
     qaGraphDeps: opts.toolDeps?.qaGraphDeps,

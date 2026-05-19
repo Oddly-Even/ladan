@@ -30,6 +30,13 @@
  *     stays light. We re-check bearer-vs-session-server matching on every
  *     request so an attacker can't hijack a session id from server A and
  *     replay it against server B.
+ *
+ * Audit:
+ *   - Every `tools/call` JSON-RPC request lands in `audit_log` as
+ *     `mcp.tool.call`. Arguments are redacted before storage.
+ *   - The reconstitute branch additionally writes a
+ *     `mcp.session.reconstitute` row so incident timelines show that a
+ *     supposedly-extinct session id was rehydrated.
  */
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
@@ -39,6 +46,8 @@ import { createMcpServerInstance } from "@/lib/mcp/server";
 import { mcpJsonError, mcpOptionsResponse, withMcpCors } from "@/lib/mcp/cors";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
+import { tracer } from "@/lib/otel";
+import { recordAudit } from "@/lib/audit/recorder";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 
 export const dynamic = "force-dynamic";
@@ -98,96 +107,179 @@ async function handle(
 
   const sessionHeader = request.headers.get("mcp-session-id") ?? undefined;
 
-  // Existing session in this process — hot fast path.
-  if (sessionHeader && SESSIONS.has(sessionHeader)) {
-    const entry = SESSIONS.get(sessionHeader)!;
-    if (entry.mcpServerId !== resolved.id) {
-      // The session was minted for a different server; an attacker holding
-      // bearer B + session id from server A would otherwise pivot here.
-      return mcpJsonError(404, { error: "session does not belong to this server" });
-    }
-    entry.lastActive = Date.now();
-    return withMcpCors(await entry.transport.handleRequest(request));
-  }
-
-  // No existing in-memory session.
+  // Parse body once at the top so both the audit prelude and the
+  // reconstitute / initialize branches share one decode. The Streamable
+  // HTTP transport accepts a pre-parsed body via the `parsedBody` option
+  // (when supplied, it skips re-reading the request stream).
   let parsedBody: unknown;
-  try {
-    parsedBody = await request.clone().json();
-  } catch {
-    parsedBody = undefined;
-  }
-
-  // Reconstitute path: client supplied a session id we don't know — process
-  // restart, idle eviction, or a session bound to another server replica.
-  // Handle the single request in stateless mode bound to that id, then
-  // discard. Tools see `extra.sessionId === sessionHeader` because the
-  // protocol layer reads it off `transport.sessionId`.
-  if (sessionHeader) {
-    if (!isValidClientSessionId(sessionHeader)) {
-      return mcpJsonError(400, { error: "invalid Mcp-Session-Id" });
+  if (request.method === "POST") {
+    try {
+      parsedBody = await request.clone().json();
+    } catch {
+      parsedBody = undefined;
     }
-    const ctx: ToolContext = {
-      mcpServerId: resolved.id,
-      mcpServerSlug: slug,
-      publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
-    };
-    const mcpServer = await createMcpServerInstance({ mcpServerId: resolved.id, ctx });
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      // Stateless: no `initialize` enforcement, no session lifecycle. Per
-      // the SDK, a stateless transport handles exactly one request — we
-      // create a fresh one per reconstituted request and discard.
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
-    });
-    // Pre-bind so `extra.sessionId` propagates the client's id into tool
-    // callbacks (protocol.js reads `transport.sessionId` directly).
-    transport.sessionId = sessionHeader;
-    await mcpServer.connect(transport);
-    logger.info(
-      { slug, sid: sessionHeader, mode: "stateless-reconstitute" },
-      "mcp session reconstituted (cold)",
-    );
-    return withMcpCors(
-      await transport.handleRequest(request, parsedBody !== undefined ? { parsedBody } : undefined),
-    );
   }
+  const toolCall = extractToolCall(parsedBody);
 
-  // No session header at all — must be `initialize`. Anything else is an
-  // outright protocol error.
-  if (!isInitializeRequest(parsedBody)) {
-    return mcpJsonError(400, {
-      error:
-        "no Mcp-Session-Id header and request is not `initialize`; call initialize first to obtain a session id",
-    });
-  }
+  return tracer.startActiveSpan(
+    "mcp.request",
+    {
+      attributes: {
+        "mcp.server.slug": slug,
+        "mcp.server.id": resolved.id,
+        ...(toolCall ? { "mcp.tool.name": toolCall.name } : {}),
+        ...(sessionHeader ? { "mcp.session.id": sessionHeader } : {}),
+      },
+    },
+    async (span) => {
+      const startedAt = Date.now();
+      let response: Response;
+      let isReconstitute = false;
+      try {
+        // Existing session in this process — hot fast path.
+        if (sessionHeader && SESSIONS.has(sessionHeader)) {
+          const entry = SESSIONS.get(sessionHeader)!;
+          if (entry.mcpServerId !== resolved.id) {
+            response = mcpJsonError(404, {
+              error: "session does not belong to this server",
+            });
+          } else {
+            entry.lastActive = Date.now();
+            response = withMcpCors(
+              await entry.transport.handleRequest(
+                request,
+                parsedBody !== undefined ? { parsedBody } : undefined,
+              ),
+            );
+          }
+        } else if (sessionHeader) {
+          // Reconstitute path.
+          if (!isValidClientSessionId(sessionHeader)) {
+            response = mcpJsonError(400, { error: "invalid Mcp-Session-Id" });
+          } else {
+            isReconstitute = true;
+            const ctx: ToolContext = {
+              mcpServerId: resolved.id,
+              mcpServerSlug: slug,
+              publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+            };
+            const mcpServer = await createMcpServerInstance({
+              mcpServerId: resolved.id,
+              ctx,
+            });
+            const transport = new WebStandardStreamableHTTPServerTransport({
+              // Stateless: no `initialize` enforcement, no session lifecycle. Per
+              // the SDK, a stateless transport handles exactly one request — we
+              // create a fresh one per reconstituted request and discard.
+              sessionIdGenerator: undefined,
+              enableJsonResponse: true,
+            });
+            // Pre-bind so `extra.sessionId` propagates the client's id into tool
+            // callbacks (protocol.js reads `transport.sessionId` directly).
+            transport.sessionId = sessionHeader;
+            await mcpServer.connect(transport);
+            logger.info(
+              { slug, sid: sessionHeader, mode: "stateless-reconstitute" },
+              "mcp session reconstituted (cold)",
+            );
+            response = withMcpCors(
+              await transport.handleRequest(
+                request,
+                parsedBody !== undefined ? { parsedBody } : undefined,
+              ),
+            );
+          }
+        } else if (!isInitializeRequest(parsedBody)) {
+          // No session header at all — must be `initialize`. Anything else is
+          // an outright protocol error.
+          response = mcpJsonError(400, {
+            error:
+              "no Mcp-Session-Id header and request is not `initialize`; call initialize first to obtain a session id",
+          });
+        } else {
+          // Initialize → spin a new hot session backed by SESSIONS.
+          const ctx: ToolContext = {
+            mcpServerId: resolved.id,
+            mcpServerSlug: slug,
+            publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+          };
+          const mcpServer = await createMcpServerInstance({
+            mcpServerId: resolved.id,
+            ctx,
+          });
+          const transport = new WebStandardStreamableHTTPServerTransport({
+            sessionIdGenerator: () => crypto.randomUUID(),
+            enableJsonResponse: true,
+            onsessioninitialized: (sid) => {
+              SESSIONS.set(sid, {
+                mcpServerId: resolved.id,
+                server: mcpServer,
+                transport,
+                lastActive: Date.now(),
+              });
+              logger.info({ slug, sid, total: SESSIONS.size }, "mcp session opened");
+            },
+            onsessionclosed: (sid) => {
+              SESSIONS.delete(sid);
+              logger.info({ slug, sid, total: SESSIONS.size }, "mcp session closed");
+            },
+          });
+          await mcpServer.connect(transport);
+          response = withMcpCors(await transport.handleRequest(request, { parsedBody }));
+        }
+      } finally {
+        span.end();
+      }
 
-  // Initialize → spin a new hot session backed by SESSIONS.
-  const ctx: ToolContext = {
-    mcpServerId: resolved.id,
-    mcpServerSlug: slug,
-    publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
-  };
-  const mcpServer = await createMcpServerInstance({ mcpServerId: resolved.id, ctx });
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    sessionIdGenerator: () => crypto.randomUUID(),
-    enableJsonResponse: true,
-    onsessioninitialized: (sid) => {
-      SESSIONS.set(sid, {
-        mcpServerId: resolved.id,
-        server: mcpServer,
-        transport,
-        lastActive: Date.now(),
-      });
-      logger.info({ slug, sid, total: SESSIONS.size }, "mcp session opened");
+      // Audit. Fire-and-await: recordAudit is fail-open so a DB hiccup
+      // can't break the user's call.
+      const latencyMs = Date.now() - startedAt;
+      if (isReconstitute) {
+        await recordAudit({
+          action: "mcp.session.reconstitute",
+          actorKind: "mcp-bearer",
+          actorRef: resolved.id,
+          sessionRef: sessionHeader ?? null,
+          targetType: "mcp_server",
+          targetId: resolved.id,
+          params: { slug },
+          result: response.ok ? "ok" : "error",
+          latencyMs,
+        });
+      }
+      if (toolCall) {
+        await recordAudit({
+          action: "mcp.tool.call",
+          actorKind: "mcp-bearer",
+          actorRef: resolved.id,
+          sessionRef: sessionHeader ?? null,
+          targetType: "mcp_server",
+          targetId: resolved.id,
+          toolName: toolCall.name,
+          params: { arguments: toolCall.arguments },
+          result: response.ok ? "ok" : "error",
+          latencyMs,
+        });
+      }
+      return response;
     },
-    onsessionclosed: (sid) => {
-      SESSIONS.delete(sid);
-      logger.info({ slug, sid, total: SESSIONS.size }, "mcp session closed");
-    },
-  });
-  await mcpServer.connect(transport);
-  return withMcpCors(await transport.handleRequest(request, { parsedBody }));
+  );
+}
+
+/**
+ * Inspect a parsed JSON-RPC body for a `tools/call` invocation. Returns
+ * `null` for any other method (initialize, tools/list, ping, …) or for
+ * shapes that don't match the JSON-RPC contract. Read-only — never
+ * mutates the body.
+ */
+function extractToolCall(body: unknown): { name: string; arguments: unknown } | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as { method?: unknown; params?: unknown };
+  if (b.method !== "tools/call") return null;
+  if (!b.params || typeof b.params !== "object") return null;
+  const p = b.params as { name?: unknown; arguments?: unknown };
+  if (typeof p.name !== "string") return null;
+  return { name: p.name, arguments: p.arguments };
 }
 
 /**
