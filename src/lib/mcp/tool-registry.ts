@@ -40,7 +40,7 @@ type ToolKindBuilder = (
 ) => ToolDefinition;
 
 const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
-  [SEARCH_KNOWLEDGE_KIND]: (toolName, config, description, _ctx, toolDeps) =>
+  [SEARCH_KNOWLEDGE_KIND]: (toolName, config, description, ctx, toolDeps) =>
     buildSearchKnowledgeTool({
       toolName,
       config: SearchKnowledgeConfigSchema.parse(config),
@@ -48,6 +48,7 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
       // back to the kind's hardcoded default inside `buildSearchKnowledgeTool`.
       description: description || undefined,
       searchDeps: toolDeps.searchDeps,
+      ctx,
     }),
 };
 

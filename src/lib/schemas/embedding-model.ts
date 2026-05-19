@@ -1,30 +1,68 @@
 import { z } from "@/lib/openapi/zod";
 
-export const EmbeddingModelCreateSchema = z
-  .object({
-    name: z.string().min(1).max(120),
-    providerCredentialId: z.uuid(),
-    modelName: z.string().min(1).max(120),
-    dim: z.number().int().min(1).max(4096),
-    /**
-     * Tokens per chunk (cl100k_base / tiktoken). Default 512 — a safe
-     * middle ground that fits comfortably under every modern embedding
-     * model's context window (3-small: 8191, nomic: 8192, BGE-large: 512).
-     * Operators can bump for richer retrieval; the upper guard prevents
-     * accidentally exceeding the smaller models' limits.
-     */
-    chunkSize: z.number().int().min(64).max(8000).default(512).optional(),
-    chunkOverlap: z.number().int().min(0).max(2000).default(64).optional(),
-    /**
-     * Prefixes for models that require them (e5: `passage: ` / `query: `,
-     * nomic-embed-text: `search_document: ` / `search_query: `, Snowflake
-     * Arctic queries need a long instruction, OpenAI + most BGE need
-     * nothing). Stored as raw strings.
-     */
-    passagePrefix: z.string().max(200).default("").optional(),
-    queryPrefix: z.string().max(200).default("").optional(),
-  })
-  .openapi("EmbeddingModelCreate");
+/**
+ * ISO-4217 currencies eneo's UI offers in the model-edit dropdown. The DB
+ * accepts any 3-uppercase-letter code (CHECK uses `~ '^[A-Z]{3}$'`) so
+ * operators can add to this list without a migration.
+ */
+export const PRICING_CURRENCIES = ["USD", "SEK", "EUR", "NOK", "DKK", "GBP"] as const;
+export type PricingCurrency = (typeof PRICING_CURRENCIES)[number];
+
+/**
+ * Pricing block validation: either currency + inputPricePerMillion are
+ * both supplied, or both omitted. Decimal string up to 8 fractional digits
+ * to match the DB column type numeric(18,8). Mirrors the DB CHECK on
+ * `embedding_model_price_currency_consistency`.
+ */
+const decimalPrice = z
+  .string()
+  .regex(/^\d+(\.\d{1,8})?$/, "must be a non-negative decimal with up to 8 fractional digits");
+
+const EmbeddingPricingShape = {
+  pricingCurrency: z.enum(PRICING_CURRENCIES).optional().nullable(),
+  inputPricePerMillion: decimalPrice.optional().nullable(),
+};
+
+function refineEmbeddingPricing<T extends z.ZodObject<typeof EmbeddingPricingShape>>(schema: T): T {
+  return schema.refine(
+    (data) =>
+      (data.pricingCurrency == null && data.inputPricePerMillion == null) ||
+      (data.pricingCurrency != null && data.inputPricePerMillion != null),
+    {
+      message: "currency and inputPricePerMillion must be supplied together (or both omitted)",
+      path: ["inputPricePerMillion"],
+    },
+  ) as unknown as T;
+}
+
+export const EmbeddingModelCreateSchema = refineEmbeddingPricing(
+  z
+    .object({
+      name: z.string().min(1).max(120),
+      providerCredentialId: z.uuid(),
+      modelName: z.string().min(1).max(120),
+      dim: z.number().int().min(1).max(4096),
+      /**
+       * Tokens per chunk (cl100k_base / tiktoken). Default 512 — a safe
+       * middle ground that fits comfortably under every modern embedding
+       * model's context window (3-small: 8191, nomic: 8192, BGE-large: 512).
+       * Operators can bump for richer retrieval; the upper guard prevents
+       * accidentally exceeding the smaller models' limits.
+       */
+      chunkSize: z.number().int().min(64).max(8000).default(512).optional(),
+      chunkOverlap: z.number().int().min(0).max(2000).default(64).optional(),
+      /**
+       * Prefixes for models that require them (e5: `passage: ` / `query: `,
+       * nomic-embed-text: `search_document: ` / `search_query: `, Snowflake
+       * Arctic queries need a long instruction, OpenAI + most BGE need
+       * nothing). Stored as raw strings.
+       */
+      passagePrefix: z.string().max(200).default("").optional(),
+      queryPrefix: z.string().max(200).default("").optional(),
+      ...EmbeddingPricingShape,
+    })
+    .openapi("EmbeddingModelCreate"),
+);
 
 /**
  * Patch shape for editing an existing embedding model.
@@ -38,15 +76,18 @@ export const EmbeddingModelCreateSchema = z
  * `providerCredentialId` (re-pointing would orphan existing embeddings).
  * Operators who need to change those should register a new model and migrate.
  */
-export const EmbeddingModelUpdateSchema = z
-  .object({
-    name: z.string().min(1).max(120).optional(),
-    chunkSize: z.number().int().min(64).max(8000).optional(),
-    chunkOverlap: z.number().int().min(0).max(2000).optional(),
-    passagePrefix: z.string().max(200).optional(),
-    queryPrefix: z.string().max(200).optional(),
-  })
-  .openapi("EmbeddingModelUpdate");
+export const EmbeddingModelUpdateSchema = refineEmbeddingPricing(
+  z
+    .object({
+      name: z.string().min(1).max(120).optional(),
+      chunkSize: z.number().int().min(64).max(8000).optional(),
+      chunkOverlap: z.number().int().min(0).max(2000).optional(),
+      passagePrefix: z.string().max(200).optional(),
+      queryPrefix: z.string().max(200).optional(),
+      ...EmbeddingPricingShape,
+    })
+    .openapi("EmbeddingModelUpdate"),
+);
 
 export type EmbeddingModelUpdate = z.infer<typeof EmbeddingModelUpdateSchema>;
 
@@ -61,6 +102,8 @@ export const EmbeddingModelPublicSchema = z
     chunkOverlap: z.number().int(),
     passagePrefix: z.string(),
     queryPrefix: z.string(),
+    pricingCurrency: z.string().nullable(),
+    inputPricePerMillion: z.string().nullable(),
     createdAt: z.iso.datetime(),
   })
   .openapi("EmbeddingModelPublic");

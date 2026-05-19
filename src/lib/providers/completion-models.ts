@@ -20,6 +20,10 @@ export type CreateCompletionModelInput = {
   name: string;
   providerCredentialId: string;
   modelName: string;
+  pricingCurrency?: string | null;
+  inputPricePerMillion?: string | null;
+  outputPricePerMillion?: string | null;
+  cachedInputPricePerMillion?: string | null;
 };
 
 export async function createCompletionModel(
@@ -51,12 +55,19 @@ export async function loadCompletionModel(id: string): Promise<CompletionModelRo
 
 export type UpdateCompletionModelInput = {
   name?: string;
+  pricingCurrency?: string | null;
+  inputPricePerMillion?: string | null;
+  outputPricePerMillion?: string | null;
+  cachedInputPricePerMillion?: string | null;
 };
 
 /**
- * Patch a completion model. Only `name` is editable — the (credential,
- * modelName) pair is the model's identity. Operators who need a different
- * model register a new row.
+ * Patch a completion model. Name + pricing are editable — the
+ * (credential, modelName) pair is the model's identity. Operators who
+ * need a different model register a new row.
+ *
+ * Pricing all-or-nothing rule (DB CHECK enforces; pass `null` explicitly
+ * to clear).
  */
 export async function updateCompletionModel(
   id: string,
@@ -64,6 +75,13 @@ export async function updateCompletionModel(
 ): Promise<CompletionModelRow | null> {
   const patch: Partial<typeof completionModel.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
+  if (input.pricingCurrency !== undefined) patch.pricingCurrency = input.pricingCurrency;
+  if (input.inputPricePerMillion !== undefined)
+    patch.inputPricePerMillion = input.inputPricePerMillion;
+  if (input.outputPricePerMillion !== undefined)
+    patch.outputPricePerMillion = input.outputPricePerMillion;
+  if (input.cachedInputPricePerMillion !== undefined)
+    patch.cachedInputPricePerMillion = input.cachedInputPricePerMillion;
   if (Object.keys(patch).length === 0) return loadCompletionModel(id);
 
   const [updated] = await db

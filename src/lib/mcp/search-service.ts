@@ -20,11 +20,16 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import { embed } from "ai";
 import { db } from "@/lib/db/client";
-import { collection, embeddingModel } from "@/lib/db/schema";
+import { collection, embeddingModel, providerCredential } from "@/lib/db/schema";
 import { tableNameForDim } from "@/lib/db/chunk-embedding-tables";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
+import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
+import { recordLlmUsage } from "@/lib/usage/recorder";
+import { usageMetadata } from "@/lib/usage/telemetry";
+import type { ProviderKind } from "@/lib/providers/types";
+import type { ModelPricing, UsageAttribution } from "@/lib/usage/types";
 
 export type SearchHit = {
   text: string;
@@ -66,6 +71,16 @@ export type SearchKnowledgeOptions = {
    * must match — caught as defense in depth.
    */
   embeddingModelId?: string;
+  /**
+   * Per-call cost-attribution context. Only consumed when the default
+   * embed path runs (i.e. when `deps.embedQuery` is NOT injected). The
+   * recorder writes a `usage_event` row with phase='search-embed'.
+   *
+   * Callers that already record usage upstream (the qa graph's embedQuery
+   * node) inject `deps.embedQuery` and may omit `attribution` — duplicate
+   * recording is avoided by gating on the embedQuery dependency.
+   */
+  attribution?: Omit<UsageAttribution, "phase">;
 };
 
 export async function searchKnowledge(
@@ -89,6 +104,8 @@ export async function searchKnowledge(
     providerCredentialId: string;
     dim: number;
     queryPrefix: string | null;
+    providerKind: ProviderKind;
+    pricing: ModelPricing;
   };
   let probeCollectionId: string | null = null;
 
@@ -101,9 +118,13 @@ export async function searchKnowledge(
         providerCredentialId: embeddingModel.providerCredentialId,
         dim: embeddingModel.dim,
         queryPrefix: embeddingModel.queryPrefix,
+        pricingCurrency: embeddingModel.pricingCurrency,
+        inputPricePerMillion: embeddingModel.inputPricePerMillion,
+        providerKind: providerCredential.kind,
       })
       .from(collection)
       .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
+      .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
       .where(inArray(collection.id, collectionIds));
 
     if (rows.length !== collectionIds.length) {
@@ -119,6 +140,8 @@ export async function searchKnowledge(
       providerCredentialId: firstRow.providerCredentialId,
       dim: firstRow.dim,
       queryPrefix: firstRow.queryPrefix,
+      providerKind: firstRow.providerKind,
+      pricing: rowToEmbeddingPricing(firstRow),
     };
     probeCollectionId = firstRow.collectionId;
 
@@ -144,9 +167,13 @@ export async function searchKnowledge(
         providerCredentialId: embeddingModel.providerCredentialId,
         dim: embeddingModel.dim,
         queryPrefix: embeddingModel.queryPrefix,
+        pricingCurrency: embeddingModel.pricingCurrency,
+        inputPricePerMillion: embeddingModel.inputPricePerMillion,
+        providerKind: providerCredential.kind,
       })
       .from(sql`uploaded_file`)
       .innerJoin(embeddingModel, sql`uploaded_file.embedding_model_id = ${embeddingModel.id}`)
+      .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
       .where(sql`uploaded_file.id = ANY(${sql.raw(idArrayLiteralFor(uploadedFileIds))})`);
     if (fileRows.length === 0) {
       throw new Error(`uploaded_file(s) not found: ${uploadedFileIds.join(", ")}`);
@@ -158,6 +185,8 @@ export async function searchKnowledge(
       providerCredentialId: firstFile.providerCredentialId,
       dim: firstFile.dim,
       queryPrefix: firstFile.queryPrefix,
+      providerKind: firstFile.providerKind,
+      pricing: rowToEmbeddingPricing(firstFile),
     };
     for (const r of fileRows) {
       if (r.embeddingModelId !== meta.embeddingModelId) {
@@ -181,9 +210,31 @@ export async function searchKnowledge(
   // Tests inject their own embedder via `deps.embedQuery` and bypass this
   // — fine because their deterministic embedder doesn't care about prefixes.
   const prefixedQuery = meta.queryPrefix ? `${meta.queryPrefix}${query}` : query;
-  const queryVec = deps.embedQuery
-    ? await deps.embedQuery(probeCollectionId ?? "(files-only)", prefixedQuery)
-    : await defaultEmbedQuery(meta.providerCredentialId, meta.modelName, prefixedQuery);
+  let queryVec: number[];
+  if (deps.embedQuery) {
+    // Test path / upstream-recorded path (e.g. qa graph). Skip usage
+    // recording here — the caller is responsible.
+    queryVec = await deps.embedQuery(probeCollectionId ?? "(files-only)", prefixedQuery);
+  } else {
+    const embedResult = await defaultEmbedQuery(
+      meta.providerCredentialId,
+      meta.modelName,
+      prefixedQuery,
+      options.attribution,
+    );
+    queryVec = embedResult.embedding;
+    await recordLlmUsage({
+      kind: "embed",
+      provider: meta.providerKind,
+      modelKind: "embedding",
+      modelId: meta.embeddingModelId,
+      modelName: meta.modelName,
+      pricing: meta.pricing,
+      tokens: { inputTokens: embedResult.inputTokens },
+      latencyMs: embedResult.latencyMs,
+      attribution: { ...(options.attribution ?? {}), phase: "search-embed" },
+    });
+  }
 
   if (queryVec.length !== meta.dim) {
     throw new Error(`query vector dim ${queryVec.length} != embedding model dim ${meta.dim}`);
@@ -286,12 +337,26 @@ async function defaultEmbedQuery(
   providerCredentialId: string,
   modelName: string,
   query: string,
-): Promise<number[]> {
+  attribution: Omit<UsageAttribution, "phase"> | undefined,
+): Promise<{ embedding: number[]; inputTokens: number; latencyMs: number }> {
   const cred = await loadProviderCredential(providerCredentialId);
   if (!cred) throw new Error(`provider_credential ${providerCredentialId} not found`);
   const model: EmbeddingModelV3 = embeddingModelForCredential(cred, modelName);
-  const { embedding } = await embed({ model, value: query });
-  return embedding;
+  const startedAt = Date.now();
+  const result = await embed({
+    model,
+    value: query,
+    experimental_telemetry: {
+      isEnabled: true,
+      functionId: "search-embed",
+      metadata: usageMetadata({ ...(attribution ?? {}), phase: "search-embed" }),
+    },
+  });
+  return {
+    embedding: result.embedding,
+    inputTokens: result.usage?.tokens ?? 0,
+    latencyMs: Date.now() - startedAt,
+  };
 }
 
 function idArrayLiteralFor(ids: string[]): string {

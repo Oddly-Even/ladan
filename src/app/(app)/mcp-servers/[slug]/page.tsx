@@ -5,6 +5,8 @@ import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listToolsForMcpServer, loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import { loadConfig } from "@/lib/config";
+import { mcpServerUsageSummary } from "@/lib/usage/summary";
+import { UsageSummarySection } from "@/app/(app)/_components/usage-summary-section";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -33,10 +35,11 @@ export default async function McpServerDetailPage({
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [collectionRows, models, completionModelRows] = await Promise.all([
+  const [collectionRows, models, completionModelRows, usage] = await Promise.all([
     listCollections(),
     listEmbeddingModels(),
     listCompletionModels(),
+    mcpServerUsageSummary(server.id),
   ]);
 
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
@@ -210,6 +213,10 @@ export default async function McpServerDetailPage({
           />
         </section>
       )}
+
+      <div className="mt-8">
+        <UsageSummarySection summary={usage} />
+      </div>
     </div>
   );
 }

@@ -79,7 +79,7 @@ export function McpExposurePanel({
   );
 
   return (
-    <aside className="grid gap-3 lg:sticky lg:top-7">
+    <aside className="grid gap-3 lg:sticky lg:top-7 lg:self-start">
       <div className="flex items-baseline justify-between">
         <h2 className="text-foreground text-[13px] font-medium tracking-[-0.005em]">
           MCP exposure

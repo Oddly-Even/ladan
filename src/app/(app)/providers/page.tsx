@@ -136,6 +136,8 @@ export default async function ProvidersPage() {
                                 chunkOverlap: m.chunkOverlap,
                                 passagePrefix: m.passagePrefix ?? "",
                                 queryPrefix: m.queryPrefix ?? "",
+                                pricingCurrency: m.pricingCurrency,
+                                inputPricePerMillion: m.inputPricePerMillion,
                               }}
                             />
                           ))}
@@ -167,7 +169,15 @@ export default async function ProvidersPage() {
                           {provCompletions.map((m) => (
                             <CompletionModelRow
                               key={m.id}
-                              model={{ id: m.id, name: m.name, modelName: m.modelName }}
+                              model={{
+                                id: m.id,
+                                name: m.name,
+                                modelName: m.modelName,
+                                pricingCurrency: m.pricingCurrency,
+                                inputPricePerMillion: m.inputPricePerMillion,
+                                outputPricePerMillion: m.outputPricePerMillion,
+                                cachedInputPricePerMillion: m.cachedInputPricePerMillion,
+                              }}
                             />
                           ))}
                         </TableBody>

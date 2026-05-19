@@ -25,6 +25,7 @@ import {
   crawlRunPage,
   crawlSource,
   embeddingModel,
+  providerCredential,
 } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
 import { logger } from "@/lib/logger";
@@ -34,6 +35,8 @@ import { embedAll } from "@/lib/indexer/embedding";
 import { persistPage } from "@/lib/indexer/persistence";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
+import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
+import { recordLlmUsage } from "@/lib/usage/recorder";
 
 /**
  * Optional dep injection for tests. In prod, all defaults are used.
@@ -67,10 +70,15 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   // we pick the first one. Phase 2+ may carry the embedding_model_id on
   // crawl_run itself.
   const [linkRow] = await db
-    .select({ model: embeddingModel })
+    .select({
+      model: embeddingModel,
+      collectionId: collection.id,
+      providerKind: providerCredential.kind,
+    })
     .from(collectionSource)
     .innerJoin(collection, eq(collection.id, collectionSource.collectionId))
     .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
+    .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
     .where(eq(collectionSource.crawlSourceId, sourceRow.id))
     .limit(1);
   if (!linkRow) {
@@ -82,6 +90,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   const run = runRow;
   const source = sourceRow;
   const model = linkRow.model;
+  const collectionId = linkRow.collectionId;
+  const providerKind = linkRow.providerKind;
 
   // ---- 2. Mark running ---------------------------------------------------
   await db
@@ -143,7 +153,28 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           chunkSize: model.chunkSize,
           chunkOverlap: model.chunkOverlap,
         });
-        const embeddings = await embedAll(chunks, embedder, model.passagePrefix);
+        const embedResult = await embedAll(
+          chunks,
+          embedder,
+          model.passagePrefix,
+          "crawl-embed",
+          { crawlRunId: run.id, collectionId },
+        );
+        await recordLlmUsage({
+          kind: "embed",
+          provider: providerKind,
+          modelKind: "embedding",
+          modelId: model.id,
+          modelName: model.modelName,
+          pricing: rowToEmbeddingPricing(model),
+          tokens: { inputTokens: embedResult.inputTokens },
+          latencyMs: embedResult.latencyMs,
+          attribution: {
+            phase: "crawl-embed",
+            crawlRunId: run.id,
+            collectionId,
+          },
+        });
         const result = await persistPage({
           page: {
             url: p.url,
@@ -153,7 +184,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             sourceCrawlSourceId: source.id,
           },
           chunks,
-          embeddings,
+          embeddings: embedResult.embeddings,
           embeddingModelId: model.id,
           dim: model.dim,
         });

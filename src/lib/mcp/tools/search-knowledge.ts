@@ -19,6 +19,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
+import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import {
   SEARCH_KNOWLEDGE_KIND,
@@ -61,6 +62,13 @@ export type BuildSearchKnowledgeArgs = {
   config: SearchKnowledgeConfig;
   description?: string;
   searchDeps?: SearchDeps;
+  /**
+   * MCP request context — when supplied, the tool stamps `mcp_server_id`
+   * on the `usage_event` row so per-server cost rollups work. Optional
+   * for backwards-compat with playground / runTool which doesn't have
+   * the MCP HTTP context.
+   */
+  ctx?: ToolContext;
 };
 
 export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDefinition {
@@ -71,14 +79,29 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
     description,
     inputSchema,
     register(server: McpServer) {
-      server.registerTool(args.toolName, { description, inputSchema }, async ({ query, top_k }) => {
-        const hits = await searchKnowledge(
-          { collectionIds: args.config.collectionIds, query, topK: top_k },
-          args.searchDeps,
-        );
-        const text = formatSearchKnowledgeResponse(hits);
-        return { content: [{ type: "text", text }] };
-      });
+      server.registerTool(
+        args.toolName,
+        { description, inputSchema },
+        async ({ query, top_k }, extra) => {
+          const hits = await searchKnowledge(
+            {
+              collectionIds: args.config.collectionIds,
+              query,
+              topK: top_k,
+              attribution: args.ctx
+                ? {
+                    mcpServerId: args.ctx.mcpServerId,
+                    mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
+                    toolName: args.toolName,
+                  }
+                : undefined,
+            },
+            args.searchDeps,
+          );
+          const text = formatSearchKnowledgeResponse(hits);
+          return { content: [{ type: "text", text }] };
+        },
+      );
     },
   };
 }

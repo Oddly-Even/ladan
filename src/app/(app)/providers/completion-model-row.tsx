@@ -3,28 +3,27 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { deleteCompletionModelAction } from "@/app/actions/providers";
-
-export type CompletionModelRowData = {
-  id: string;
-  name: string;
-  modelName: string;
-};
+import {
+  EditCompletionModelDialog,
+  type EditableCompletionModel,
+} from "./edit-completion-model-dialog";
 
 /**
- * One row in a provider's completion-model table. Display + delete only —
- * the (provider, wire model id) pair is the model's identity, so there's no
- * useful edit beyond renaming, which can wait until operators ask.
+ * One row in a provider's completion-model table. Whole row opens the edit
+ * dialog (display name + pricing). The trash button still deletes.
  */
-export function CompletionModelRow({ model }: { model: CompletionModelRowData }) {
+export function CompletionModelRow({ model }: { model: EditableCompletionModel }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
 
-  function onDelete() {
+  function onDelete(e: React.MouseEvent) {
+    e.stopPropagation();
     if (busy) return;
     if (
       !confirm(
@@ -47,23 +46,38 @@ export function CompletionModelRow({ model }: { model: CompletionModelRowData })
   }
 
   return (
-    <TableRow>
-      <TableCell className="px-4 font-medium tracking-[-0.005em]">{model.name}</TableCell>
-      <TableCell className="text-muted-foreground font-mono text-[12px]">
-        {model.modelName}
-      </TableCell>
-      <TableCell className="pr-4 text-right">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Delete chat model"
-          onClick={onDelete}
-          disabled={busy}
-        >
-          <Trash2 className="size-4" />
-        </Button>
-      </TableCell>
-    </TableRow>
+    <>
+      <TableRow
+        onClick={() => setOpen(true)}
+        className="group/row hover:bg-surface-2 cursor-pointer"
+      >
+        <TableCell className="px-4 font-medium tracking-[-0.005em]">
+          <span className="inline-flex items-center gap-2">
+            {model.name}
+            <Pencil
+              aria-hidden
+              strokeWidth={1.75}
+              className="text-muted-foreground size-3 opacity-0 transition-opacity duration-150 group-hover/row:opacity-100"
+            />
+          </span>
+        </TableCell>
+        <TableCell className="text-muted-foreground font-mono text-[12px]">
+          {model.modelName}
+        </TableCell>
+        <TableCell className="pr-4 text-right">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Delete chat model"
+            onClick={onDelete}
+            disabled={busy}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        </TableCell>
+      </TableRow>
+      <EditCompletionModelDialog model={model} open={open} onOpenChange={setOpen} />
+    </>
   );
 }

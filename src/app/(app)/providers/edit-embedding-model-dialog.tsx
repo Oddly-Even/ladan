@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { updateEmbeddingModelAction } from "@/app/actions/providers";
+import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 import { CUSTOM_PREFIX_ID, PREFIX_PRESETS, matchPrefixPreset } from "./embedding-prefix-presets";
 
 export type EditableEmbeddingModel = {
@@ -33,6 +34,8 @@ export type EditableEmbeddingModel = {
   chunkOverlap: number;
   passagePrefix: string;
   queryPrefix: string;
+  pricingCurrency: string | null;
+  inputPricePerMillion: string | null;
 };
 
 export function EditEmbeddingModelDialog(props: {
@@ -69,6 +72,12 @@ function EditEmbeddingModelForm({
   );
   const [passagePrefix, setPassagePrefix] = useState(model.passagePrefix);
   const [queryPrefix, setQueryPrefix] = useState(model.queryPrefix);
+  // Pricing block — empty string in the input means "no price set" and
+  // translates to null when patching. The currency dropdown defaults to
+  // USD only so an operator who fills in a price has a sensible starting
+  // currency; if they leave the price blank we send null + null.
+  const [pricingCurrency, setPricingCurrency] = useState<string>(model.pricingCurrency ?? "USD");
+  const [inputPrice, setInputPrice] = useState<string>(model.inputPricePerMillion ?? "");
   const [submitting, setSubmitting] = useState(false);
 
   function applyPrefixPreset(id: string) {
@@ -90,6 +99,13 @@ function EditEmbeddingModelForm({
       if (chunkOverlap !== model.chunkOverlap) patch.chunkOverlap = chunkOverlap;
       if (passagePrefix !== model.passagePrefix) patch.passagePrefix = passagePrefix;
       if (queryPrefix !== model.queryPrefix) patch.queryPrefix = queryPrefix;
+      // Pricing: empty input → null + null (both fields together). Filled →
+      // currency + decimal string. We only include the keys when they
+      // changed so unrelated patches stay narrow.
+      const nextPrice = inputPrice.trim() || null;
+      const nextCurrency = nextPrice ? pricingCurrency : null;
+      if (nextPrice !== model.inputPricePerMillion) patch.inputPricePerMillion = nextPrice;
+      if (nextCurrency !== model.pricingCurrency) patch.pricingCurrency = nextCurrency;
       if (Object.keys(patch).length === 0) {
         toast.info("Nothing changed");
         onOpenChange(false);
@@ -145,6 +161,38 @@ function EditEmbeddingModelForm({
               onChange={(e) => setChunkOverlap(Number.parseInt(e.target.value, 10))}
             />
           </div>
+        </div>
+        <div className="grid gap-2">
+          <Label>Pricing (per 1M input tokens)</Label>
+          <div className="grid grid-cols-[6rem_1fr] gap-2">
+            <Select
+              value={pricingCurrency}
+              onValueChange={(v) => v && setPricingCurrency(v)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PRICING_CURRENCIES.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              type="text"
+              inputMode="decimal"
+              placeholder="e.g. 0.02 (leave blank for no price)"
+              value={inputPrice}
+              onChange={(e) => setInputPrice(e.target.value)}
+            />
+          </div>
+          <p className="text-muted-foreground text-xs">
+            Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD.
+            Pick the currency your provider invoices you in — eneo does not convert between
+            currencies. Leave the price blank to record tokens without cost.
+          </p>
         </div>
         <div className="grid gap-2">
           <Label htmlFor="edit-prefixPreset">Prefix preset</Label>

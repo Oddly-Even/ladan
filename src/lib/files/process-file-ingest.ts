@@ -20,12 +20,14 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
-import { embeddingModel } from "@/lib/db/schema";
+import { embeddingModel, providerCredential } from "@/lib/db/schema";
 import { ensureChunkEmbeddingTable } from "@/lib/db/chunk-embedding-tables";
 import { embedAll } from "@/lib/indexer/embedding";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { logger } from "@/lib/logger";
+import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
+import { recordLlmUsage } from "@/lib/usage/recorder";
 import { getExtractor } from "./extractors";
 import { getTabularKind } from "./tabular";
 import { processTabularIngest } from "./tabular/process-tabular-ingest";
@@ -80,12 +82,15 @@ export async function processFileIngest(
 
   try {
     // ---- 2. Resolve embedder ---------------------------------------------
-    const [model] = await db
-      .select()
+    const [resolved] = await db
+      .select({ model: embeddingModel, providerKind: providerCredential.kind })
       .from(embeddingModel)
+      .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
       .where(eq(embeddingModel.id, file.embeddingModelId))
       .limit(1);
-    if (!model) throw new Error(`embedding_model ${file.embeddingModelId} not found`);
+    if (!resolved) throw new Error(`embedding_model ${file.embeddingModelId} not found`);
+    const model = resolved.model;
+    const providerKind = resolved.providerKind;
 
     const embedder: EmbeddingModelV3 = deps.embeddingModelFactory
       ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
@@ -120,18 +125,42 @@ export async function processFileIngest(
     }
 
     // ---- 6. Embed --------------------------------------------------------
-    const embeddings = await embedAll(
+    const embedResult = await embedAll(
       chunks.map((c) => c.text),
       embedder,
       model.passagePrefix,
+      "file-ingest-embed",
+      {
+        uploadedFileId: file.id,
+        collectionId: file.collectionId,
+        mcpServerId: file.mcpServerId,
+        mcpSessionId: file.mcpSessionId,
+      },
     );
+    await recordLlmUsage({
+      kind: "embed",
+      provider: providerKind,
+      modelKind: "embedding",
+      modelId: model.id,
+      modelName: model.modelName,
+      pricing: rowToEmbeddingPricing(model),
+      tokens: { inputTokens: embedResult.inputTokens },
+      latencyMs: embedResult.latencyMs,
+      attribution: {
+        phase: "file-ingest-embed",
+        uploadedFileId: file.id,
+        collectionId: file.collectionId,
+        mcpServerId: file.mcpServerId,
+        mcpSessionId: file.mcpSessionId,
+      },
+    });
 
     // ---- 7. Persist ------------------------------------------------------
     await ensureChunkEmbeddingTable(model.dim);
     await persistFileChunks({
       uploadedFileId: file.id,
       chunks,
-      embeddings,
+      embeddings: embedResult.embeddings,
       embeddingModelId: model.id,
       dim: model.dim,
     });

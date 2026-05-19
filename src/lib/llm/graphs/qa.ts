@@ -25,11 +25,15 @@ import { eq } from "drizzle-orm";
 import type { EmbeddingModelV3, LanguageModelV3 } from "@ai-sdk/provider";
 
 import { db } from "@/lib/db/client";
-import { embeddingModel } from "@/lib/db/schema";
+import { embeddingModel, providerCredential } from "@/lib/db/schema";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
+import { recordLlmUsage } from "@/lib/usage/recorder";
+import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
+import { usageMetadata } from "@/lib/usage/telemetry";
+import type { UsageAttribution } from "@/lib/usage/types";
 
 // ---------------------------------------------------------------------------
 // State
@@ -43,6 +47,12 @@ const QaState = Annotation.Root({
   /** completion_model.id — resolved inside the synthesize node. */
   completionModelId: Annotation<string>(),
   topK: Annotation<number>(),
+  /**
+   * Threaded through from the caller (`runQa`) for cost attribution on every
+   * LLM call this graph makes. The graph itself enforces the phase per node
+   * (qa-embed / qa-synth) — the caller supplies everything else.
+   */
+  attribution: Annotation<Omit<UsageAttribution, "phase">>(),
 
   // Produced:
   queryVec: Annotation<number[] | undefined>(),
@@ -106,8 +116,12 @@ async function embedQueryNode(
       providerCredentialId: embeddingModel.providerCredentialId,
       queryPrefix: embeddingModel.queryPrefix,
       dim: embeddingModel.dim,
+      pricingCurrency: embeddingModel.pricingCurrency,
+      inputPricePerMillion: embeddingModel.inputPricePerMillion,
+      providerKind: providerCredential.kind,
     })
     .from(embeddingModel)
+    .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
     .where(eq(embeddingModel.id, state.embeddingModelId))
     .limit(1);
   if (!modelRow) {
@@ -120,7 +134,8 @@ async function embedQueryNode(
 
   // Test path: if a searchDeps.embedQuery is supplied, reuse it for the
   // query embedding too — keeps the deterministic-embedder pipeline
-  // end-to-end identical in tests.
+  // end-to-end identical in tests. No usage recorded — this path is
+  // synthetic, no real provider call happens.
   if (deps.searchDeps?.embedQuery) {
     const vec = await deps.searchDeps.embedQuery("(qa-graph)", prefixed);
     if (vec.length !== modelRow.dim) {
@@ -132,11 +147,37 @@ async function embedQueryNode(
   const embedder = deps.buildEmbedder
     ? await deps.buildEmbedder(modelRow.providerCredentialId, modelRow.modelName)
     : await buildDefaultEmbedder(modelRow.providerCredentialId, modelRow.modelName);
-  const { embedding } = await embed({ model: embedder, value: prefixed });
-  if (embedding.length !== modelRow.dim) {
-    throw new Error(`embedder returned ${embedding.length} dims, expected ${modelRow.dim}`);
+
+  const startedAt = Date.now();
+  const result = await embed({
+    model: embedder,
+    value: prefixed,
+    // AI SDK's built-in OTel emission — no-op when no SDK is registered
+    // (Phase 1); lights up once Phase 2 wires the NodeSDK.
+    experimental_telemetry: {
+      isEnabled: true,
+      functionId: "qa-embed",
+      metadata: usageMetadata(state.attribution),
+    },
+  });
+  const latencyMs = Date.now() - startedAt;
+  if (result.embedding.length !== modelRow.dim) {
+    throw new Error(`embedder returned ${result.embedding.length} dims, expected ${modelRow.dim}`);
   }
-  return { queryVec: embedding };
+
+  await recordLlmUsage({
+    kind: "embed",
+    provider: modelRow.providerKind,
+    modelKind: "embedding",
+    modelId: state.embeddingModelId,
+    modelName: modelRow.modelName,
+    pricing: rowToEmbeddingPricing(modelRow),
+    tokens: { inputTokens: result.usage?.tokens ?? 0 },
+    latencyMs,
+    attribution: { ...state.attribution, phase: "qa-embed" },
+  });
+
+  return { queryVec: result.embedding };
 }
 
 async function retrieveNode(
@@ -212,8 +253,37 @@ async function synthesizeNode(
     "If the sources do not contain the answer, say so plainly — do not invent facts.";
   const prompt = `Sources:\n${sourceBlock}\n\nQuestion: ${state.question}\n\nAnswer:`;
 
-  const { text } = await generateText({ model: chatModel, system, prompt });
-  return { answer: text, citations };
+  const startedAt = Date.now();
+  const result = await generateText({
+    model: chatModel,
+    system,
+    prompt,
+    experimental_telemetry: {
+      isEnabled: true,
+      functionId: "qa-synth",
+      metadata: usageMetadata(state.attribution),
+    },
+  });
+  const latencyMs = Date.now() - startedAt;
+
+  await recordLlmUsage({
+    kind: "complete",
+    provider: resolved.providerKind,
+    modelKind: "completion",
+    modelId: resolved.completionModelId,
+    modelName: resolved.modelName,
+    pricing: resolved.pricing,
+    tokens: {
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
+      cachedInputTokens: result.usage.inputTokenDetails?.cacheReadTokens,
+      reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens,
+    },
+    latencyMs,
+    attribution: { ...state.attribution, phase: "qa-synth" },
+  });
+
+  return { answer: result.text, citations };
 }
 
 // ---------------------------------------------------------------------------
@@ -262,6 +332,11 @@ export type QaGraphInput = {
   /** completion_model.id — resolved inside the synthesize node. */
   completionModelId: string;
   topK: number;
+  /**
+   * Per-call cost-attribution context. Phase is set internally per node
+   * (qa-embed / qa-synth); other fields are passed through verbatim.
+   */
+  attribution: Omit<UsageAttribution, "phase">;
 };
 
 /**

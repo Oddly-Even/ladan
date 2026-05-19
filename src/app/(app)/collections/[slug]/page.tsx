@@ -8,6 +8,7 @@ import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
+import { collectionUsageSummary } from "@/lib/usage/summary";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -17,6 +18,7 @@ import { SourceCard } from "./source-card";
 import { CollectionActions } from "./collection-actions";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { UploadedFilesPanel } from "./uploaded-files-panel";
+import { UsageSummarySection } from "@/app/(app)/_components/usage-summary-section";
 
 export const dynamic = "force-dynamic";
 
@@ -32,14 +34,16 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   if (!row) notFound();
   const { collection: c, model } = row;
 
-  const [sources, files, mcpServers, templates, allCollectionRows, models] = await Promise.all([
-    listCrawlSourcesForCollection(slug),
-    listUploadedFilesForCollection(slug),
-    listMcpServersForCollection(c.id),
-    listTemplatesAction(),
-    listCollections(),
-    listEmbeddingModels(),
-  ]);
+  const [sources, files, mcpServers, templates, allCollectionRows, models, usage] =
+    await Promise.all([
+      listCrawlSourcesForCollection(slug),
+      listUploadedFilesForCollection(slug),
+      listMcpServersForCollection(c.id),
+      listTemplatesAction(),
+      listCollections(),
+      listEmbeddingModels(),
+      collectionUsageSummary(c.id),
+    ]);
 
   const modelById = new Map(models.map((m) => [m.id, m]));
   const allCollections = allCollectionRows.map((col) => {
@@ -106,6 +110,8 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           </section>
 
           <UploadedFilesPanel collectionSlug={c.slug} initialFiles={files} />
+
+          <UsageSummarySection summary={usage} />
         </div>
 
         <McpExposurePanel

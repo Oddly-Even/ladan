@@ -276,6 +276,7 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
         searchDeps: toolDeps.searchDeps,
+        ctx,
       });
     case FILE_WORKBENCH_INGEST_URL_KIND:
       return buildFileWorkbenchIngestUrlTool({

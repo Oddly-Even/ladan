@@ -14,10 +14,14 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { completionModel, providerCredential } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
-import { loadCompletionModel } from "@/lib/providers/completion-models";
 import { loadProviderCredential } from "@/lib/providers/credentials";
-import type { ProviderCredentialRow } from "@/lib/providers/types";
+import type { ProviderCredentialRow, ProviderKind } from "@/lib/providers/types";
+import { rowToCompletionPricing } from "@/lib/usage/pricing";
+import type { ModelPricing } from "@/lib/usage/types";
 
 export function chatModelForCredential(
   cred: ProviderCredentialRow,
@@ -52,12 +56,32 @@ export type ResolvedCompletionModel = {
   completionModelId: string;
   providerCredentialId: string;
   modelName: string;
+  /** Provider kind copied from the joined credential row — needed by the usage recorder. */
+  providerKind: ProviderKind;
+  /** Operator-entered pricing in the model's native currency, or null when unpriced. */
+  pricing: ModelPricing;
 };
 
 export async function resolveCompletionModel(
   completionModelId: string,
 ): Promise<ResolvedCompletionModel> {
-  const row = await loadCompletionModel(completionModelId);
+  // Join against provider_credential to surface `kind` (USD/SEK billing
+  // requires the recorder to know whether this is OpenAI/Anthropic/etc.).
+  const [row] = await db
+    .select({
+      id: completionModel.id,
+      providerCredentialId: completionModel.providerCredentialId,
+      modelName: completionModel.modelName,
+      pricingCurrency: completionModel.pricingCurrency,
+      inputPricePerMillion: completionModel.inputPricePerMillion,
+      outputPricePerMillion: completionModel.outputPricePerMillion,
+      cachedInputPricePerMillion: completionModel.cachedInputPricePerMillion,
+      providerKind: providerCredential.kind,
+    })
+    .from(completionModel)
+    .innerJoin(providerCredential, eq(providerCredential.id, completionModel.providerCredentialId))
+    .where(eq(completionModel.id, completionModelId))
+    .limit(1);
   if (!row) {
     throw new Error(`completion_model ${completionModelId} not found`);
   }
@@ -65,6 +89,8 @@ export async function resolveCompletionModel(
     completionModelId: row.id,
     providerCredentialId: row.providerCredentialId,
     modelName: row.modelName,
+    providerKind: row.providerKind,
+    pricing: rowToCompletionPricing(row),
   };
 }
 

@@ -75,6 +75,14 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
               embeddingModelId: args.config.embeddingModelId,
               completionModelId: args.config.completionModelId,
               topK: input.top_k,
+              attribution: {
+                mcpServerId: args.ctx.mcpServerId,
+                mcpSessionId: sessionId,
+                toolName: args.toolName,
+                // The qa graph consumes multiple files in one call; we
+                // omit `uploadedFileId` here rather than picking an
+                // arbitrary one. Per-file attribution lives in the trace.
+              },
             },
             args.graphDeps,
           );

@@ -23,8 +23,15 @@ import type { LanguageModelV3 } from "@ai-sdk/provider";
 
 import { db } from "@/lib/db/client";
 import { chunk } from "@/lib/db/schema";
-import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
+import {
+  chatModelForCredential,
+  resolveCompletionModel,
+  type ResolvedCompletionModel,
+} from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
+import { recordLlmUsage } from "@/lib/usage/recorder";
+import { usageMetadata } from "@/lib/usage/telemetry";
+import type { CallPhase, UsageAttribution } from "@/lib/usage/types";
 
 const MAP_CONCURRENCY = 4;
 
@@ -39,6 +46,11 @@ const SummarizeState = Annotation.Root({
   /** completion_model.id — resolved inside the map/reduce nodes. */
   completionModelId: Annotation<string>(),
   style: Annotation<SummarizeStyle>(),
+  /**
+   * Threaded through from `runSummarize` for per-call cost attribution.
+   * Phase is set internally per node (summarize-map / summarize-reduce).
+   */
+  attribution: Annotation<Omit<UsageAttribution, "phase">>(),
 
   chunks: Annotation<Array<{ chunkNo: number; text: string }> | undefined>(),
   chunkSummaries: Annotation<string[] | undefined>(),
@@ -90,7 +102,7 @@ async function mapSummarizeNode(
 ): Promise<Partial<SummarizeGraphState>> {
   if (!state.chunks) throw new Error("mapSummarizeNode: chunks missing");
 
-  const chatModel = await resolveChatModel(state, deps);
+  const { resolved, chatModel } = await resolveChatModel(state, deps);
   const summaries = new Array<string>(state.chunks.length);
   const chunks = state.chunks;
 
@@ -101,15 +113,29 @@ async function mapSummarizeNode(
     while (cursor < chunks.length) {
       const idx = cursor++;
       const c = chunks[idx]!;
-      const { text } = await generateText({
+      const startedAt = Date.now();
+      const result = await generateText({
         model: chatModel,
         system:
           "You are summarizing one passage of a larger document. " +
           "Produce a faithful 1-3 sentence summary capturing the key facts and entities. " +
           "Do not invent details; preserve numbers verbatim.",
         prompt: c.text,
+        experimental_telemetry: {
+          isEnabled: true,
+          functionId: "summarize-map",
+          metadata: usageMetadata(state.attribution),
+        },
       });
-      summaries[idx] = text;
+      summaries[idx] = result.text;
+      // One usage row per chunk so operators see the fan-out shape.
+      await recordCompletionUsage(
+        resolved,
+        result,
+        Date.now() - startedAt,
+        state.attribution,
+        "summarize-map",
+      );
     }
   }
   await Promise.all(
@@ -124,7 +150,7 @@ async function reduceSummarizeNode(
   deps: SummarizeGraphDeps,
 ): Promise<Partial<SummarizeGraphState>> {
   if (!state.chunkSummaries) throw new Error("reduceSummarizeNode: chunkSummaries missing");
-  const chatModel = await resolveChatModel(state, deps);
+  const { resolved, chatModel } = await resolveChatModel(state, deps);
 
   const joined = state.chunkSummaries.map((s, i) => `[Chunk ${i + 1}] ${s}`).join("\n\n");
 
@@ -135,15 +161,57 @@ async function reduceSummarizeNode(
         ? "Format the final summary as section-by-section paragraphs, preserving the document's narrative order."
         : "Format the final summary as a concise executive overview, 1-3 paragraphs.";
 
-  const { text } = await generateText({
+  const startedAt = Date.now();
+  const result = await generateText({
     model: chatModel,
     system:
       `You are merging per-chunk summaries into one cohesive summary. ${styleSpec} ` +
       "Cite chunk numbers like [Chunk 1] when a claim is anchored to a specific passage.",
     prompt: `Per-chunk summaries:\n${joined}\n\nFinal summary:`,
+    experimental_telemetry: {
+      isEnabled: true,
+      functionId: "summarize-reduce",
+      metadata: usageMetadata(state.attribution),
+    },
   });
+  await recordCompletionUsage(
+    resolved,
+    result,
+    Date.now() - startedAt,
+    state.attribution,
+    "summarize-reduce",
+  );
 
-  return { summary: text };
+  return { summary: result.text };
+}
+
+/**
+ * Shared usage-recording shim for the map/reduce nodes. Pulls the
+ * standard fields off `result.usage` and forwards to the recorder.
+ */
+async function recordCompletionUsage(
+  resolved: ResolvedCompletionModel,
+  result: Awaited<ReturnType<typeof generateText>>,
+  latencyMs: number,
+  attribution: Omit<UsageAttribution, "phase">,
+  phase: CallPhase,
+): Promise<void> {
+  await recordLlmUsage({
+    kind: "complete",
+    provider: resolved.providerKind,
+    modelKind: "completion",
+    modelId: resolved.completionModelId,
+    modelName: resolved.modelName,
+    pricing: resolved.pricing,
+    tokens: {
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
+      cachedInputTokens: result.usage.inputTokenDetails?.cacheReadTokens,
+      reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens,
+    },
+    latencyMs,
+    attribution: { ...attribution, phase },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -153,14 +221,15 @@ async function reduceSummarizeNode(
 async function resolveChatModel(
   state: SummarizeGraphState,
   deps: SummarizeGraphDeps,
-): Promise<LanguageModelV3> {
-  const { providerCredentialId, modelName } = await resolveCompletionModel(state.completionModelId);
+): Promise<{ resolved: ResolvedCompletionModel; chatModel: LanguageModelV3 }> {
+  const resolved = await resolveCompletionModel(state.completionModelId);
   if (deps.buildChatModel) {
-    return deps.buildChatModel(providerCredentialId, modelName);
+    const chatModel = await deps.buildChatModel(resolved.providerCredentialId, resolved.modelName);
+    return { resolved, chatModel };
   }
-  const cred = await loadProviderCredential(providerCredentialId);
-  if (!cred) throw new Error(`provider_credential ${providerCredentialId} not found`);
-  return chatModelForCredential(cred, modelName);
+  const cred = await loadProviderCredential(resolved.providerCredentialId);
+  if (!cred) throw new Error(`provider_credential ${resolved.providerCredentialId} not found`);
+  return { resolved, chatModel: chatModelForCredential(cred, resolved.modelName) };
 }
 
 // ---------------------------------------------------------------------------
@@ -184,6 +253,8 @@ export type SummarizeGraphInput = {
   /** completion_model.id — resolved inside the map/reduce nodes. */
   completionModelId: string;
   style: SummarizeStyle;
+  /** Per-call cost-attribution context. Phase is set internally per node. */
+  attribution: Omit<UsageAttribution, "phase">;
 };
 
 export async function runSummarize(

@@ -1,0 +1,137 @@
+/**
+ * Single entry point for writing a `usage_event` row.
+ *
+ * Inputs come from the AI SDK call site:
+ *   - `kind` / `provider` / `modelId` / `modelKind` / `modelName` identify
+ *     the call.
+ *   - `tokens` is the SDK's `result.usage` object, normalized.
+ *   - `attribution` is threaded down from the outermost entry point
+ *     (HTTP route or worker processor).
+ *   - `pricing` is the resolved pricing block (caller's job — they
+ *     already loaded the model row to construct the AI SDK model).
+ *
+ * Side effects:
+ *   1. Compute cost in the model's native currency (NULL if unpriced).
+ *   2. INSERT one row into `usage_event`.
+ *   3. Best-effort: if any OTel tracer is registered, stamp the
+ *      standard `gen_ai.*` + `eneo.*` attributes onto the active span.
+ *      In Phase 1 no SDK is registered → these are no-ops.
+ *
+ * Failure mode: fail-OPEN. The LLM call has already happened — billing
+ * loss is regrettable but must not turn a successful answer into an
+ * error for the user. Failures land in `logger.error` so they surface
+ * in monitoring (and become alertable the moment Phase 2 wires log
+ * shipping).
+ */
+import { trace } from "@opentelemetry/api";
+import { db } from "@/lib/db/client";
+import { usageEvent } from "@/lib/db/schema";
+import { logger } from "@/lib/logger";
+import { computeCost } from "./cost";
+import type { ModelKind, ModelPricing, ProviderKind, UsageAttribution, UsageTokens } from "./types";
+
+const log = logger.child({ component: "usage-recorder" });
+
+export type RecordLlmUsageInput = {
+  kind: "embed" | "complete";
+  provider: ProviderKind;
+  modelKind: ModelKind;
+  modelId: string | null;
+  modelName: string;
+  pricing: ModelPricing;
+  tokens: UsageTokens;
+  latencyMs: number;
+  attribution: UsageAttribution;
+  /** Set when the LLM call itself errored. Tokens may still have been billed. */
+  error?: string | null;
+};
+
+export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> {
+  try {
+    const cost = computeCost({
+      modelKind: input.modelKind,
+      tokens: input.tokens,
+      pricing: input.pricing,
+    });
+
+    const span = trace.getActiveSpan();
+    const spanCtx = span?.spanContext();
+    const traceId = spanCtx?.traceId && spanCtx.traceId !== "0".repeat(32) ? spanCtx.traceId : null;
+    const spanId = spanCtx?.spanId && spanCtx.spanId !== "0".repeat(16) ? spanCtx.spanId : null;
+
+    // Stamp standard + eneo-prefixed attributes on the active span so that
+    // when Phase 2 wires an OTel exporter, these light up automatically.
+    // No-op when `span` is the noop span (Phase 1 default).
+    if (span) {
+      span.setAttribute("gen_ai.system", input.provider);
+      span.setAttribute("gen_ai.request.model", input.modelName);
+      span.setAttribute(
+        "gen_ai.operation.name",
+        input.modelKind === "embedding" ? "embed" : "chat",
+      );
+      if (input.tokens.inputTokens != null) {
+        span.setAttribute("gen_ai.usage.input_tokens", input.tokens.inputTokens);
+      }
+      if (input.tokens.outputTokens != null) {
+        span.setAttribute("gen_ai.usage.output_tokens", input.tokens.outputTokens);
+      }
+      if (input.tokens.cachedInputTokens != null) {
+        span.setAttribute("gen_ai.usage.cached_input_tokens", input.tokens.cachedInputTokens);
+      }
+      span.setAttribute("eneo.call_phase", input.attribution.phase);
+      if (input.attribution.mcpServerId)
+        span.setAttribute("eneo.mcp_server_id", input.attribution.mcpServerId);
+      if (input.attribution.mcpSessionId)
+        span.setAttribute("eneo.mcp_session_id", input.attribution.mcpSessionId);
+      if (input.attribution.collectionId)
+        span.setAttribute("eneo.collection_id", input.attribution.collectionId);
+      if (input.attribution.uploadedFileId)
+        span.setAttribute("eneo.uploaded_file_id", input.attribution.uploadedFileId);
+      if (input.attribution.crawlRunId)
+        span.setAttribute("eneo.crawl_run_id", input.attribution.crawlRunId);
+      if (cost.currency) span.setAttribute("eneo.cost.currency", cost.currency);
+      if (cost.costInput) span.setAttribute("eneo.cost.input", cost.costInput);
+      if (cost.costOutput) span.setAttribute("eneo.cost.output", cost.costOutput);
+      if (cost.costTotal) span.setAttribute("eneo.cost.total", cost.costTotal);
+    }
+
+    await db.insert(usageEvent).values({
+      kind: input.kind,
+      provider: input.provider,
+      modelKind: input.modelKind,
+      modelId: input.modelId,
+      modelName: input.modelName,
+      inputTokens: input.tokens.inputTokens ?? 0,
+      outputTokens: input.kind === "embed" ? null : (input.tokens.outputTokens ?? null),
+      cachedInputTokens: input.tokens.cachedInputTokens ?? null,
+      reasoningTokens: input.tokens.reasoningTokens ?? null,
+      costCurrency: cost.currency,
+      costInput: cost.costInput,
+      // Always NULL for embeddings — the DB CHECK enforces this; we mirror it here.
+      costOutput: input.kind === "embed" ? null : cost.costOutput,
+      costTotal: cost.costTotal,
+      latencyMs: input.latencyMs,
+      callPhase: input.attribution.phase,
+      mcpServerId: input.attribution.mcpServerId ?? null,
+      mcpSessionId: input.attribution.mcpSessionId ?? null,
+      toolName: input.attribution.toolName ?? null,
+      collectionId: input.attribution.collectionId ?? null,
+      uploadedFileId: input.attribution.uploadedFileId ?? null,
+      crawlRunId: input.attribution.crawlRunId ?? null,
+      departmentId: input.attribution.departmentId ?? null,
+      traceId,
+      spanId,
+      error: input.error ?? null,
+    });
+  } catch (err) {
+    // Fail-open: never let billing bookkeeping fail the user's request.
+    log.error(
+      {
+        err: err instanceof Error ? err.message : String(err),
+        phase: input.attribution.phase,
+        modelName: input.modelName,
+      },
+      "failed to record usage_event",
+    );
+  }
+}

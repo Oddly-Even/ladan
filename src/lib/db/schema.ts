@@ -5,6 +5,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -55,6 +56,15 @@ export const embeddingModel = pgTable(
     modelName: text("model_name").notNull(),
     dim: integer("dim").notNull(),
     /**
+     * Operator-entered pricing. Both columns either set together or both
+     * NULL — enforced by the CHECK below. Embeddings bill on input tokens
+     * only; there is no output-token charge. NULL means the model is
+     * unpriced: usage_event rows still record token counts, but cost
+     * columns will be NULL.
+     */
+    pricingCurrency: text("pricing_currency"),
+    inputPricePerMillion: numeric("input_price_per_million", { precision: 18, scale: 8 }),
+    /**
      * Per-model chunking config. Stored in **tokens** (cl100k_base), not
      * characters — so Swedish text and English text get equivalent
      * semantic-density chunks. Operator can override per model when
@@ -76,7 +86,17 @@ export const embeddingModel = pgTable(
     queryPrefix: text("query_prefix").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("embedding_model_provider_model_uq").on(t.providerCredentialId, t.modelName)],
+  (t) => [
+    uniqueIndex("embedding_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+    check(
+      "embedding_model_pricing_currency_format",
+      sql`${t.pricingCurrency} IS NULL OR ${t.pricingCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      "embedding_model_price_currency_consistency",
+      sql`(${t.pricingCurrency} IS NULL) = (${t.inputPricePerMillion} IS NULL)`,
+    ),
+  ],
 );
 
 /**
@@ -102,10 +122,41 @@ export const completionModel = pgTable(
       .notNull(),
     /** Wire-level model id, e.g. `gpt-4o-mini`, `claude-3-5-sonnet-latest`, `meta-llama/Llama-3.1-8B-Instruct`. */
     modelName: text("model_name").notNull(),
+    /**
+     * Operator-entered pricing. `pricingCurrency` + `inputPricePerMillion` +
+     * `outputPricePerMillion` are filled together or all NULL — the CHECK
+     * below enforces that. `cachedInputPricePerMillion` is independently
+     * optional (only OpenAI-style prompt caching uses it).
+     *
+     * Native currency per model: USD for OpenAI/Anthropic, SEK for AI
+     * Sweden / Spaces / Telia, EUR for some EU-hosted compatible providers.
+     * eneo never converts between currencies.
+     */
+    pricingCurrency: text("pricing_currency"),
+    inputPricePerMillion: numeric("input_price_per_million", { precision: 18, scale: 8 }),
+    outputPricePerMillion: numeric("output_price_per_million", { precision: 18, scale: 8 }),
+    cachedInputPricePerMillion: numeric("cached_input_price_per_million", {
+      precision: 18,
+      scale: 8,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("completion_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+    check(
+      "completion_model_pricing_currency_format",
+      sql`${t.pricingCurrency} IS NULL OR ${t.pricingCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      "completion_model_price_currency_consistency",
+      sql`(${t.pricingCurrency} IS NULL
+            AND ${t.inputPricePerMillion} IS NULL
+            AND ${t.outputPricePerMillion} IS NULL
+            AND ${t.cachedInputPricePerMillion} IS NULL)
+         OR (${t.pricingCurrency} IS NOT NULL
+            AND ${t.inputPricePerMillion} IS NOT NULL
+            AND ${t.outputPricePerMillion} IS NOT NULL)`,
+    ),
   ],
 );
 
@@ -437,6 +488,105 @@ export const crawlRunPage = pgTable(
     recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.crawlRunId, t.url] })],
+);
+
+// ---------------------------------------------------------------------------
+// Token usage & cost
+// ---------------------------------------------------------------------------
+
+/**
+ * Append-only billing/usage ledger. One row per LLM provider call across
+ * every code path that talks to OpenAI / Anthropic / openai-compatible
+ * endpoints: crawl embedding, file-ingest embedding, search embedding,
+ * file-workbench qa-embed / qa-synth, summarize map+reduce.
+ *
+ * Source of truth: `result.usage` from the Vercel AI SDK on each call.
+ * Cost is computed at *insert time* against the price columns on the
+ * referenced `embedding_model` / `completion_model` row, then denormalized
+ * here — so historical rows stay correct after price changes. Currency is
+ * a label on the number, not a conversion key: every report must
+ * `GROUP BY cost_currency`. We never sum across currencies.
+ *
+ * `traceId` / `spanId` are reserved for the later observability phase
+ * (Plan A). They stay NULL until the OTel SDK is registered; the
+ * recorder reads `trace.getActiveSpan()?.spanContext()` defensively so
+ * Phase 1 simply records NULL.
+ */
+export const usageEvent = pgTable(
+  "usage_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
+    kind: text("kind", { enum: ["embed", "complete"] }).notNull(),
+    provider: text("provider", {
+      enum: ["openai", "anthropic", "openai-compatible"],
+    }).notNull(),
+    modelKind: text("model_kind", { enum: ["embedding", "completion"] }).notNull(),
+    /**
+     * Soft reference to `embedding_model.id` or `completion_model.id`
+     * depending on `modelKind`. No FK so deleting / re-registering a
+     * model row doesn't cascade into billing history.
+     */
+    modelId: uuid("model_id"),
+    /** Denormalized wire-level model id at the time of the call (immutable in this row). */
+    modelName: text("model_name").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    /** NULL for embeddings (input-billed only). */
+    outputTokens: integer("output_tokens"),
+    cachedInputTokens: integer("cached_input_tokens"),
+    reasoningTokens: integer("reasoning_tokens"),
+    /** ISO-4217. Denormalized from the model row at insert time. */
+    costCurrency: text("cost_currency"),
+    costInput: numeric("cost_input", { precision: 18, scale: 8 }),
+    costOutput: numeric("cost_output", { precision: 18, scale: 8 }),
+    costTotal: numeric("cost_total", { precision: 18, scale: 8 }),
+    latencyMs: integer("latency_ms").notNull(),
+    callPhase: text("call_phase", {
+      enum: [
+        "crawl-embed",
+        "file-ingest-embed",
+        "search-embed",
+        "qa-embed",
+        "qa-synth",
+        "summarize-map",
+        "summarize-reduce",
+      ],
+    }).notNull(),
+    mcpServerId: uuid("mcp_server_id"),
+    mcpSessionId: text("mcp_session_id"),
+    toolName: text("tool_name"),
+    collectionId: uuid("collection_id"),
+    uploadedFileId: uuid("uploaded_file_id"),
+    crawlRunId: uuid("crawl_run_id"),
+    /** Reserved for the future per-department cost-attribution feature. */
+    departmentId: uuid("department_id"),
+    /** W3C TraceContext ids. NULL until the OTel SDK is registered (Plan A). */
+    traceId: text("trace_id"),
+    spanId: text("span_id"),
+    /** Set when the LLM call itself failed (tokens may still be billed). */
+    error: text("error"),
+  },
+  (t) => [
+    index("usage_event_ts_idx").on(t.ts),
+    index("usage_event_phase_ts_idx").on(t.callPhase, t.ts),
+    index("usage_event_server_ts_idx").on(t.mcpServerId, t.ts),
+    index("usage_event_coll_ts_idx").on(t.collectionId, t.ts),
+    index("usage_event_model_ts_idx").on(t.modelId, t.ts),
+    index("usage_event_dept_ts_idx").on(t.departmentId, t.ts),
+    check(
+      "usage_event_cost_currency_format",
+      sql`${t.costCurrency} IS NULL OR ${t.costCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      "usage_event_cost_currency_consistency",
+      sql`(${t.costTotal} IS NULL AND ${t.costCurrency} IS NULL)
+       OR (${t.costTotal} IS NOT NULL AND ${t.costCurrency} IS NOT NULL)`,
+    ),
+    check(
+      "usage_event_embed_no_output_cost",
+      sql`${t.kind} = 'complete' OR (${t.outputTokens} IS NULL AND ${t.costOutput} IS NULL)`,
+    ),
+  ],
 );
 
 // ---------------------------------------------------------------------------

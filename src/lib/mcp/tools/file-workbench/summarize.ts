@@ -67,6 +67,12 @@ export function buildFileWorkbenchSummarizeTool(
               fileId: ref.uuid,
               completionModelId: args.config.completionModelId,
               style: input.style,
+              attribution: {
+                mcpServerId: args.ctx.mcpServerId,
+                mcpSessionId: sessionId,
+                toolName: args.toolName,
+                uploadedFileId: ref.uuid,
+              },
             },
             args.graphDeps,
           );

@@ -1,0 +1,78 @@
+/**
+ * Types shared across the token-usage / cost-tracking modules.
+ *
+ * `CallPhase` is the closed enum operators query by. Adding a new
+ * call site means adding a literal here AND updating the `usage_event`
+ * CHECK constraint in `src/lib/db/schema.ts` — the DB enforces it too.
+ */
+
+export type CallPhase =
+  | "crawl-embed"
+  | "file-ingest-embed"
+  | "search-embed"
+  | "qa-embed"
+  | "qa-synth"
+  | "summarize-map"
+  | "summarize-reduce";
+
+export type ProviderKind = "openai" | "anthropic" | "openai-compatible";
+
+export type ModelKind = "embedding" | "completion";
+
+/**
+ * Contextual attribution carried alongside every LLM call. Optional
+ * fields default to NULL in `usage_event`. Threaded down from the
+ * outermost entry point (HTTP route / worker processor) into the
+ * AI SDK call site.
+ */
+export type UsageAttribution = {
+  phase: CallPhase;
+  mcpServerId?: string | null;
+  mcpSessionId?: string | null;
+  toolName?: string | null;
+  collectionId?: string | null;
+  uploadedFileId?: string | null;
+  crawlRunId?: string | null;
+  departmentId?: string | null;
+};
+
+/**
+ * Pricing for one model row, in its native currency. `currency` and the
+ * required `inputPerMillion` are filled together or all NULL — enforced
+ * by the DB CHECK on each model table. `outputPerMillion` is required
+ * for completion models and absent for embeddings. `cachedInputPerMillion`
+ * is independently optional.
+ *
+ * Values are decimal strings (postgres-js returns `numeric` as string by
+ * default; we keep them as strings end-to-end to avoid float drift).
+ */
+export type ModelPricing = {
+  currency: string;
+  inputPerMillion: string;
+  outputPerMillion?: string | null;
+  cachedInputPerMillion?: string | null;
+} | null;
+
+/**
+ * Raw token counts as returned by the Vercel AI SDK `result.usage` shape.
+ * All fields are optional because providers report different subsets and
+ * the SDK normalizes missing fields to `undefined`.
+ */
+export type UsageTokens = {
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedInputTokens?: number;
+  reasoningTokens?: number;
+};
+
+/**
+ * Output of `computeCost`. Decimal strings preserve numeric(18,8)
+ * precision exactly through the boundary. `total === null` iff any
+ * required component is null — currency must also be null in that case.
+ */
+export type ComputedCost = {
+  currency: string | null;
+  costInput: string | null;
+  costOutput: string | null;
+  costTotal: string | null;
+};
