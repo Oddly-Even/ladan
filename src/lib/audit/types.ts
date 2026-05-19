@@ -26,6 +26,7 @@ export type AuditAction =
   | "admin.mcp_server.create"
   | "admin.mcp_server.update"
   | "admin.mcp_server.delete"
+  | "admin.mcp_server.rotate_bearer"
   | "admin.provider.create"
   | "admin.provider.update"
   | "admin.provider.delete"

@@ -1,0 +1,2 @@
+ALTER TABLE "collection" ADD COLUMN "externally_managed" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "mcp_server" ADD COLUMN "externally_managed" boolean DEFAULT false NOT NULL;

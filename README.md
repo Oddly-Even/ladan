@@ -181,6 +181,18 @@ Two independent auth systems — don't confuse them:
 - **Per-MCP-server bearers** gate `/mcp/{slug}`. Each MCP server has its own argon2id-hashed bearer minted at creation time. The admin secret is **not** a valid bearer for MCP endpoints.
 - **`POST /api/uploads`** (and the `GET /api/uploads/{id}` download for parity) accepts **either** the admin secret **or** any per-MCP-server bearer — the staging tier doesn't bind to a specific server, so hosts can reuse whichever bearer they already have.
 
+## Integration with eneo
+
+For POC, eneo-knowledge stays single-tenant and is shared across all eneo tenants. Eneo holds one operator admin bearer and proxies create/edit/delete calls on its users' behalf. Tenant + space isolation is enforced on the eneo side via a small ownership map; eneo-knowledge stores no eneo-side identifiers.
+
+**Endpoints eneo cares about:**
+
+- `POST /api/collections` — creates a Collection AND auto-spawns a paired `knowledge` MCP server (1:1 by slug) in one transaction. Response is `{ collection, mcpServer: { id, slug, name, mcpTokenPreview, mcpBearerToken, mcpEndpoint, templateId, createdAt } }`. The bearer plaintext is returned exactly once — eneo persists it.
+- `DELETE /api/collections/{slug}` — cascades the paired MCP server.
+- `GET /api/mcp-servers` — list every server in the deployment (metadata only, no bearer plaintext). Eneo uses this for diagnostics + reconnect.
+- `POST /api/mcp-servers` — generic template-backed provisioning. Eneo calls this with `templateId: "file-workbench"` and full `parameterValues` (embedding model id, completion model id, etc.) to mint a per-tenant file-workbench server.
+- `POST /api/mcp-servers/{id}/rotate-bearer` — recovery path when eneo loses a stored bearer. Returns a fresh plaintext; the old bearer is rejected on the next `/mcp/{slug}` call.
+
 ## Database design
 
 Postgres + pgvector. Schema lives in `src/lib/db/schema.ts` with one deliberate exception — see _Per-dimension embedding tables_ below.
@@ -227,7 +239,7 @@ A partial-index trick on a shared table (`CREATE INDEX ... USING hnsw ((embeddin
 
 - All PKs are `uuid` with `defaultRandom()` (Postgres `gen_random_uuid()`). No autoincrement integers — exposed in API URLs without leaking row counts.
 - Provider API keys + HTTP basic-auth crawl creds are stored as `bytea` AES-256-GCM ciphertext (`provider_credential.api_key_encrypted`, `crawl_source.http_auth_pass_encrypted`). The encryption key is `APP_ENCRYPTION_KEY` (.env.local). A 4-char `*_preview` column keeps the last bytes plaintext for operator UI display.
-- MCP bearer tokens are hashed with argon2id (`mcp_server.mcp_token_hash`). The plaintext is only returned once at creation; no rotation yet — delete + recreate.
+- MCP bearer tokens are hashed with argon2id (`mcp_server.mcp_token_hash`). The plaintext is only returned once at creation. Rotation is supported via `POST /api/mcp-servers/{id}/rotate-bearer` (returns a fresh plaintext bearer; old bearer is rejected on the next request to `/mcp/{slug}`).
 
 **Crawl model**
 

@@ -16,6 +16,12 @@ import {
   EmbeddingModelPublicSchema,
 } from "@/lib/schemas/embedding-model";
 import { CollectionCreateSchema, CollectionPublicSchema } from "@/lib/schemas/collection";
+import {
+  CollectionWithPairedMcpSchema,
+  McpServerCreatedSchema,
+  McpServerFromTemplateCreateSchema,
+  McpServerPublicSchema,
+} from "@/lib/schemas/mcp-server";
 import { CrawlSourceCreateSchema, CrawlSourcePublicSchema } from "@/lib/schemas/crawl-source";
 import { CrawlRunPublicSchema } from "@/lib/schemas/crawl-run";
 import {
@@ -174,7 +180,8 @@ registry.registerPath({
 registry.registerPath({
   method: "post",
   path: "/api/collections",
-  summary: "Create a Collection. MCP exposure is configured separately under /api/mcp-servers.",
+  summary:
+    "Create a Collection together with its paired `knowledge` MCP server (1:1 by slug). The MCP bearer is returned in plaintext exactly once.",
   security: adminAuth,
   request: {
     body: {
@@ -184,12 +191,13 @@ registry.registerPath({
   },
   responses: {
     201: {
-      description: "Collection created",
-      content: { "application/json": { schema: CollectionPublicSchema } },
+      description: "Collection + paired MCP server created",
+      content: { "application/json": { schema: CollectionWithPairedMcpSchema } },
     },
     400: { description: "Validation error" },
     401: { description: "Missing or invalid admin bearer" },
-    409: { description: "Slug already taken" },
+    404: { description: "Embedding model not found" },
+    409: { description: "Slug already taken (collection or paired MCP)" },
   },
 });
 
@@ -215,11 +223,72 @@ registry.registerPath({
   method: "delete",
   path: "/api/collections/{slug}",
   summary:
-    "Delete a Collection. Sources stay (they may be referenced by other Collections). To delete sources too, see DELETE /api/sources/{id}.",
+    "Delete a Collection AND cascade its paired MCP server (matched by slug). Sources stay (they may be referenced by other Collections). To delete sources too, see DELETE /api/sources/{id}.",
   security: adminAuth,
   request: { params: z.object({ slug: z.string() }) },
   responses: {
     204: { description: "Deleted" },
+    401: { description: "Missing or invalid admin bearer" },
+    404: { description: "Not found" },
+  },
+});
+
+// MCP servers
+registry.registerPath({
+  method: "get",
+  path: "/api/mcp-servers",
+  summary:
+    "List every MCP server in this deployment. Returns metadata only (preview, template, endpoint) — never the bearer plaintext.",
+  security: adminAuth,
+  responses: {
+    200: {
+      description: "MCP server list",
+      content: {
+        "application/json": {
+          schema: z.object({ items: z.array(McpServerPublicSchema) }),
+        },
+      },
+    },
+    401: { description: "Missing or invalid admin bearer" },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/mcp-servers",
+  summary:
+    "Provision a template-backed MCP server. Used primarily by eneo to mint a per-tenant `file-workbench` server; the paired `knowledge` server is auto-spawned via POST /api/collections instead. Bearer is returned in plaintext exactly once.",
+  security: adminAuth,
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: McpServerFromTemplateCreateSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "MCP server created",
+      content: { "application/json": { schema: McpServerCreatedSchema } },
+    },
+    400: { description: "Validation error or unknown template" },
+    401: { description: "Missing or invalid admin bearer" },
+    409: { description: "Slug already taken" },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/mcp-servers/{id}/rotate-bearer",
+  summary:
+    "Mint a fresh bearer for an existing MCP server. The new plaintext is returned exactly once; the old bearer is rejected immediately on /mcp/{slug}.",
+  security: adminAuth,
+  request: { params: z.object({ id: z.uuid() }) },
+  responses: {
+    200: {
+      description: "Bearer rotated",
+      content: { "application/json": { schema: McpServerCreatedSchema } },
+    },
+    400: { description: "Invalid id" },
     401: { description: "Missing or invalid admin bearer" },
     404: { description: "Not found" },
   },

@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NewCollectionDialog } from "./new-collection-dialog";
 import { CollectionCard } from "./_components/collection-card";
+import { ExternallyManagedSection } from "./_components/externally-managed-section";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,9 @@ export default async function CollectionsPage() {
     listCollectionsWithStats(),
     listEmbeddingModels(),
   ]);
+
+  const operatorOwned = collections.filter((c) => !c.externallyManaged);
+  const externallyManaged = collections.filter((c) => c.externallyManaged);
 
   return (
     <div>
@@ -41,11 +45,21 @@ export default async function CollectionsPage() {
           }
         />
       ) : (
-        <div className="grid gap-3">
-          {collections.map((c) => (
-            <CollectionCard key={c.id} collection={c} />
-          ))}
-        </div>
+        <>
+          {operatorOwned.length > 0 ? (
+            <div className="grid gap-3">
+              {operatorOwned.map((c) => (
+                <CollectionCard key={c.id} collection={c} />
+              ))}
+            </div>
+          ) : null}
+
+          <ExternallyManagedSection count={externallyManaged.length} label="collection">
+            {externallyManaged.map((c) => (
+              <CollectionCard key={c.id} collection={c} />
+            ))}
+          </ExternallyManagedSection>
+        </>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 {
   "name": "search_knowledge",
-  "description": "Semantic search over the knowledge collection. Returns the top_k passages most relevant to the query as JSON in a single text content item.",
+  "description": "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as JSON in a single text content item.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -8,7 +8,7 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 512,
-        "description": "Search query in natural language (1-512 chars)"
+        "description": "3-8 keywords describing the topic to retrieve. Avoid full sentences and repeated words."
       },
       "top_k": {
         "default": 5,

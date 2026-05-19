@@ -1,8 +1,10 @@
 /**
  * Service layer for `collection` rows. A Collection is a logical grouping of
- * CrawlSources with a pinned embedding model. It does NOT own an MCP
- * endpoint — those live on `mcp_server` rows and reference Collections via
- * `mcp_server_tool.config.collectionId`. See `src/lib/mcp/mcp-servers.ts`.
+ * CrawlSources with a pinned embedding model. Each Collection has a 1:1
+ * paired `knowledge` MCP server (minted in the same transaction as the
+ * collection insert) addressable at `/mcp/{collection.slug}`. The pairing is
+ * by slug — there is no FK from `mcp_server` to `collection`. See
+ * `src/lib/mcp/provisioning.ts` and the integrate-with-eneo plan.
  */
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -12,14 +14,24 @@ import {
   crawlRun,
   crawlSource,
   embeddingModel,
+  mcpServer,
   uploadedFile,
 } from "@/lib/db/schema";
+import { provisionKnowledgeMcpForCollection } from "@/lib/mcp/provisioning";
+import type { McpServerWithBearer } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
 
 export type CreateCollectionInput = {
   slug: string;
   name: string;
   embeddingModelId: string;
+  /**
+   * `true` when an upstream integration (typically eneo via the admin-bearer
+   * REST surface) provisioned this collection. Operator UI collapses these
+   * rows into an accordion. Edits + deletes remain allowed — it's a
+   * display hint, not an authorization gate.
+   */
+  externallyManaged?: boolean;
 };
 
 export type CollectionPublic = CollectionRow;
@@ -35,6 +47,46 @@ export async function createCollection(input: CreateCollectionInput): Promise<Co
   const [row] = await db.insert(collection).values(input).returning();
   if (!row) throw new Error("insert returned no row");
   return row;
+}
+
+export type CollectionWithPairedMcp = {
+  collection: CollectionPublic;
+  mcpServer: McpServerWithBearer;
+};
+
+/**
+ * Atomic create: collection row + paired `knowledge` MCP server. Used by
+ * `POST /api/collections`. If MCP provisioning fails (template missing,
+ * slug collision, bearer mint error), the collection insert rolls back —
+ * no half-state. The bearer is returned in plaintext exactly once;
+ * subsequent reads expose only `mcpTokenPreview`. The paired MCP inherits
+ * the collection's `externallyManaged` value.
+ */
+export async function createCollectionWithPairedMcp(
+  input: CreateCollectionInput,
+): Promise<CollectionWithPairedMcp> {
+  return db.transaction(async (tx) => {
+    const [model] = await tx
+      .select({ id: embeddingModel.id })
+      .from(embeddingModel)
+      .where(eq(embeddingModel.id, input.embeddingModelId))
+      .limit(1);
+    if (!model) throw new Error(`embedding_model ${input.embeddingModelId} not found`);
+
+    const [row] = await tx.insert(collection).values(input).returning();
+    if (!row) throw new Error("insert returned no row");
+
+    const mcp = await provisionKnowledgeMcpForCollection(
+      {
+        collectionSlug: row.slug,
+        collectionName: row.name,
+        externallyManaged: row.externallyManaged,
+      },
+      tx,
+    );
+
+    return { collection: row, mcpServer: mcp };
+  });
 }
 
 export async function listCollections(): Promise<CollectionPublic[]> {
@@ -69,6 +121,7 @@ export async function listCollectionsWithStats(): Promise<CollectionWithStats[]>
       slug: collection.slug,
       name: collection.name,
       embeddingModelId: collection.embeddingModelId,
+      externallyManaged: collection.externallyManaged,
       createdAt: collection.createdAt,
       modelName: embeddingModel.name,
       modelId: embeddingModel.modelName,
@@ -114,10 +167,23 @@ export async function updateCollection(
   return updated ?? null;
 }
 
+/**
+ * Delete the collection AND its paired MCP server (matched by slug) in one
+ * transaction. The MCP cascade is application-level — there's no FK
+ * collection→mcp_server, just the slug coincidence enforced by
+ * `createCollectionWithPairedMcp`. Idempotent when the paired MCP is
+ * absent (legacy collections, or already deleted).
+ */
 export async function deleteCollectionBySlug(slug: string): Promise<string | null> {
-  const deleted = await db
-    .delete(collection)
-    .where(eq(collection.slug, slug))
-    .returning({ id: collection.id });
-  return deleted[0]?.id ?? null;
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(collection)
+      .where(eq(collection.slug, slug))
+      .returning({ id: collection.id });
+    const id = deleted[0]?.id ?? null;
+    if (id) {
+      await tx.delete(mcpServer).where(eq(mcpServer.slug, slug));
+    }
+    return id;
+  });
 }

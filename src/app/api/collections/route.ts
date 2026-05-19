@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin-guard";
 import { CollectionCreateSchema } from "@/lib/schemas/collection";
-import { createCollection, listCollections } from "@/lib/providers/collections";
+import { createCollectionWithPairedMcp, listCollections } from "@/lib/providers/collections";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const created = await createCollection(parsed.data);
+    const created = await createCollectionWithPairedMcp({
+      ...parsed.data,
+      externallyManaged: true,
+    });
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

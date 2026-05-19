@@ -38,7 +38,7 @@ export const SearchKnowledgeConfigSchema = z.object({
 export type SearchKnowledgeConfig = z.infer<typeof SearchKnowledgeConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Semantic search over the knowledge collection. Returns the top_k passages most relevant to the query as JSON in a single text content item.";
+  "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as JSON in a single text content item.";
 
 /**
  * Pinned input schema for the `search_knowledge` tool. Exported so the
@@ -47,7 +47,13 @@ const DEFAULT_DESCRIPTION =
  * drift between "what the LLM submits" and "what the playground submits".
  */
 export const SearchKnowledgeInputSchema = z.object({
-  query: z.string().min(1).max(512).describe("Search query in natural language (1-512 chars)"),
+  query: z
+    .string()
+    .min(1)
+    .max(512)
+    .describe(
+      "3-8 keywords describing the topic to retrieve. Avoid full sentences and repeated words.",
+    ),
   top_k: z
     .number()
     .int()

@@ -19,11 +19,12 @@ import { loadConfig } from "@/lib/config";
 export type McpServerRow = typeof mcpServer.$inferSelect;
 export type McpServerToolRow = typeof mcpServerTool.$inferSelect;
 
-export type McpServerPublic = Omit<McpServerRow, "mcpTokenHash">;
+export type McpServerPublic = Omit<McpServerRow, "mcpTokenHash"> & {
+  mcpEndpoint: string;
+};
 
 export type McpServerWithBearer = McpServerPublic & {
   mcpBearerToken: string;
-  mcpEndpoint: string;
 };
 
 export type CreateMcpServerInput = {
@@ -31,14 +32,14 @@ export type CreateMcpServerInput = {
   name: string;
 };
 
-function publicShape(row: McpServerRow): McpServerPublic {
-  const { mcpTokenHash: _drop, ...rest } = row;
-  return rest;
-}
-
-function mcpEndpointFor(slug: string): string {
+export function mcpEndpointFor(slug: string): string {
   const base = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   return `${base}/mcp/${slug}`;
+}
+
+function publicShape(row: McpServerRow): McpServerPublic {
+  const { mcpTokenHash: _drop, ...rest } = row;
+  return { ...rest, mcpEndpoint: mcpEndpointFor(row.slug) };
 }
 
 export async function createMcpServer(input: CreateMcpServerInput): Promise<McpServerWithBearer> {
@@ -56,7 +57,6 @@ export async function createMcpServer(input: CreateMcpServerInput): Promise<McpS
   return {
     ...publicShape(row),
     mcpBearerToken: bearer.cleartext,
-    mcpEndpoint: mcpEndpointFor(row.slug),
   };
 }
 
@@ -91,7 +91,6 @@ export async function createMcpServerFromTemplate(
   return {
     ...publicShape(row),
     mcpBearerToken: bearer.cleartext,
-    mcpEndpoint: mcpEndpointFor(row.slug),
   };
 }
 
@@ -152,6 +151,33 @@ export async function deleteMcpServerBySlug(slug: string): Promise<string | null
     .where(eq(mcpServer.slug, slug))
     .returning({ id: mcpServer.id });
   return deleted[0]?.id ?? null;
+}
+
+/**
+ * Rotate the bearer for an existing MCP server. Mints a fresh token,
+ * overwrites `mcpTokenHash` + `mcpTokenPreview` atomically via
+ * `UPDATE ... RETURNING *`, and returns the new plaintext bearer
+ * (exactly once). Old bearer is rejected by `/mcp/{slug}` immediately —
+ * the in-memory resolution cache keys off `mcpServer.id`, so the hash
+ * change forces a re-verify on the next request.
+ *
+ * Returns null when no row matches `id`.
+ */
+export async function rotateMcpServerBearer(id: string): Promise<McpServerWithBearer | null> {
+  const bearer = await mintBearer();
+  const [row] = await db
+    .update(mcpServer)
+    .set({
+      mcpTokenHash: bearer.hash,
+      mcpTokenPreview: bearer.preview,
+    })
+    .where(eq(mcpServer.id, id))
+    .returning();
+  if (!row) return null;
+  return {
+    ...publicShape(row),
+    mcpBearerToken: bearer.cleartext,
+  };
 }
 
 /**
@@ -320,6 +346,37 @@ export async function listToolsForMcpServer(mcpServerId: string): Promise<McpSer
   return db.select().from(mcpServerTool).where(eq(mcpServerTool.mcpServerId, mcpServerId));
 }
 
+/**
+ * Display-only summary of the tool surface exposed by a server. Resolves
+ * tool names from EITHER the template's materialize output (for
+ * template-backed servers — no `mcp_server_tool` rows exist for those) OR
+ * the legacy `mcp_server_tool` rows. Use this for list-view summaries; for
+ * actual tool registration on an `McpServer` instance, use
+ * `getToolsForMcpServer` from `tool-registry.ts`.
+ */
+export async function listToolNamesForMcpServer(server: {
+  id: string;
+  templateId: string | null;
+  parameterValues: Record<string, unknown> | null;
+}): Promise<string[]> {
+  if (server.templateId) {
+    const { getMcpTemplate } = await import("./templates/registry");
+    await import("@/mcp-templates"); // side-effect: register built-ins
+    const template = getMcpTemplate(server.templateId);
+    if (!template) return [];
+    try {
+      const defs = template.materialize(server.parameterValues ?? {});
+      return defs.map((d) => d.name ?? d.kind);
+    } catch {
+      // Template params may be invalid (operator hasn't finished setup);
+      // surface 0 tools rather than crashing the list view.
+      return [];
+    }
+  }
+  const rows = await listToolsForMcpServer(server.id);
+  return rows.map((r) => r.toolName);
+}
+
 export type McpServerExposingCollection = McpServerPublic & {
   mcpEndpoint: string;
   tools: Array<{
@@ -355,6 +412,7 @@ export async function listMcpServersForCollection(
       mcpTokenPreview: mcpServer.mcpTokenPreview,
       templateId: mcpServer.templateId,
       parameterValues: mcpServer.parameterValues,
+      externallyManaged: mcpServer.externallyManaged,
       createdAt: mcpServer.createdAt,
       toolId: mcpServerTool.id,
       toolKind: mcpServerTool.toolKind,
@@ -380,6 +438,7 @@ export async function listMcpServersForCollection(
         mcpTokenPreview: r.mcpTokenPreview,
         templateId: r.templateId,
         parameterValues: r.parameterValues,
+        externallyManaged: r.externallyManaged,
         createdAt: r.createdAt,
         mcpEndpoint: mcpEndpointFor(r.slug),
         tools: [],

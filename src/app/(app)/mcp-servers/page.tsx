@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { ArrowRight, Server } from "lucide-react";
-import { listMcpServers, listToolsForMcpServer } from "@/lib/mcp/mcp-servers";
+import {
+  listMcpServers,
+  listToolNamesForMcpServer,
+  type McpServerPublic,
+} from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModels } from "@/lib/providers/completion-models";
@@ -12,6 +16,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerActions } from "./mcp-server-actions";
+import { ExternallyManagedSection } from "../_components/externally-managed-section";
 
 export const dynamic = "force-dynamic";
 
@@ -57,13 +62,15 @@ export default async function McpServersPage() {
     providerCredentialId: m.providerCredentialId,
   }));
 
-  // Tool counts + a short summary string per server. Single DB round-trip
-  // per server is acceptable — once `listMcpServers` returns counts via a
-  // grouped join we can drop this loop.
-  const toolsByServer: Record<string, Awaited<ReturnType<typeof listToolsForMcpServer>>> = {};
+  // Tool names per server. For template-backed servers this comes from the
+  // template's `materialize(parameterValues)` output (NO rows in
+  // `mcp_server_tool` — that's the legacy path); for freeform legacy
+  // servers it's a query against `mcp_server_tool`. `listToolNamesForMcpServer`
+  // handles both.
+  const toolNamesByServer: Record<string, string[]> = {};
   await Promise.all(
     servers.map(async (s) => {
-      toolsByServer[s.id] = await listToolsForMcpServer(s.id);
+      toolNamesByServer[s.id] = await listToolNamesForMcpServer(s);
     }),
   );
 
@@ -102,79 +109,112 @@ export default async function McpServersPage() {
           }
         />
       ) : (
-        <div className="grid gap-3">
-          {servers.map((s) => {
-            const tools = toolsByServer[s.id] ?? [];
-            const toolNames = tools.map((t) => t.toolName).join(", ");
-            const summary =
-              toolNames.length <= SUMMARY_MAX_CHARS
-                ? toolNames
-                : `${toolNames.slice(0, SUMMARY_MAX_CHARS - 1)}…`;
-            return (
-              <Card key={s.id} className="px-5 py-4">
-                <div className="grid gap-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <Link
-                      href={`/mcp-servers/${s.slug}`}
-                      className="group/title min-w-0 flex-1 outline-none"
-                    >
-                      <div className="text-foreground group-hover/title:text-foreground flex items-center gap-2 transition-colors">
-                        <span className="font-medium tracking-[-0.005em]">{s.name}</span>
-                        {s.templateId ? (
-                          <Badge variant="soft" className="font-mono text-[10px]">
-                            {s.templateId}
-                          </Badge>
-                        ) : null}
-                        <ArrowRight
-                          aria-hidden
-                          className="text-muted-foreground size-4 opacity-0 transition-opacity duration-150 group-hover/title:opacity-100"
-                          strokeWidth={1.75}
-                        />
-                      </div>
-                    </Link>
-                    <McpServerActions slug={s.slug} name={s.name} toolCount={tools.length} />
-                  </div>
-                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
-                    <span>{s.slug}</span>
-                    <span aria-hidden>·</span>
-                    <Badge variant="outline" className="font-mono">
-                      token …{s.mcpTokenPreview}
-                    </Badge>
-                    <span aria-hidden>·</span>
-                    <span className="truncate">
-                      {baseUrl}/mcp/{s.slug}
-                    </span>
-                  </div>
-                  <div className="text-muted-foreground flex items-center justify-between gap-2 text-[12px]">
-                    <span>
-                      {tools.length === 0 ? (
-                        <span className="italic">No tools attached</span>
-                      ) : (
-                        <>
-                          {tools.length} {tools.length === 1 ? "tool" : "tools"}
-                          {summary ? (
-                            <>
-                              {" · "}
-                              <span className="font-mono">{summary}</span>
-                            </>
-                          ) : null}
-                        </>
-                      )}
-                    </span>
-                    <Link
-                      href={`/mcp-servers/${s.slug}`}
-                      className="text-foreground hover:text-brand inline-flex items-center gap-1 transition-colors"
-                    >
-                      Manage
-                      <ArrowRight className="size-3" aria-hidden />
-                    </Link>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+        <>
+          {servers.some((s) => !s.externallyManaged) ? (
+            <div className="grid gap-3">
+              {servers
+                .filter((s) => !s.externallyManaged)
+                .map((s) => (
+                  <ServerCard
+                    key={s.id}
+                    server={s}
+                    toolNames={toolNamesByServer[s.id] ?? []}
+                    baseUrl={baseUrl}
+                  />
+                ))}
+            </div>
+          ) : null}
+
+          <ExternallyManagedSection
+            count={servers.filter((s) => s.externallyManaged).length}
+            label="MCP server"
+          >
+            {servers
+              .filter((s) => s.externallyManaged)
+              .map((s) => (
+                <ServerCard
+                  key={s.id}
+                  server={s}
+                  toolNames={toolNamesByServer[s.id] ?? []}
+                  baseUrl={baseUrl}
+                />
+              ))}
+          </ExternallyManagedSection>
+        </>
       )}
     </div>
+  );
+}
+
+function ServerCard({
+  server: s,
+  toolNames,
+  baseUrl,
+}: {
+  server: McpServerPublic;
+  toolNames: string[];
+  baseUrl: string;
+}) {
+  const joined = toolNames.join(", ");
+  const summary =
+    joined.length <= SUMMARY_MAX_CHARS ? joined : `${joined.slice(0, SUMMARY_MAX_CHARS - 1)}…`;
+  return (
+    <Card className="px-5 py-4">
+      <div className="grid gap-2">
+        <div className="flex items-start justify-between gap-2">
+          <Link href={`/mcp-servers/${s.slug}`} className="group/title min-w-0 flex-1 outline-none">
+            <div className="text-foreground group-hover/title:text-foreground flex items-center gap-2 transition-colors">
+              <span className="font-medium tracking-[-0.005em]">{s.name}</span>
+              {s.templateId ? (
+                <Badge variant="soft" className="font-mono text-[10px]">
+                  {s.templateId}
+                </Badge>
+              ) : null}
+              <ArrowRight
+                aria-hidden
+                className="text-muted-foreground size-4 opacity-0 transition-opacity duration-150 group-hover/title:opacity-100"
+                strokeWidth={1.75}
+              />
+            </div>
+          </Link>
+          <McpServerActions slug={s.slug} name={s.name} toolCount={toolNames.length} />
+        </div>
+        <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
+          <span>{s.slug}</span>
+          <span aria-hidden>·</span>
+          <Badge variant="outline" className="font-mono">
+            token …{s.mcpTokenPreview}
+          </Badge>
+          <span aria-hidden>·</span>
+          <span className="truncate">
+            {baseUrl}/mcp/{s.slug}
+          </span>
+        </div>
+        <div className="text-muted-foreground flex items-center justify-between gap-2 text-[12px]">
+          <span>
+            {toolNames.length === 0 ? (
+              <span className="italic">No tools attached</span>
+            ) : (
+              <>
+                {toolNames.length} {toolNames.length === 1 ? "tool" : "tools"}
+                {summary ? (
+                  <>
+                    {" · "}
+                    <span className="font-mono">{summary}</span>
+                  </>
+                ) : null}
+              </>
+            )}
+          </span>
+          <Link
+            href={`/mcp-servers/${s.slug}`}
+            className="text-foreground hover:text-brand inline-flex items-center gap-1 transition-colors"
+          >
+            Manage
+            <ArrowRight className="size-3" aria-hidden />
+          </Link>
+        </div>
+      </div>
+    </Card>
   );
 }

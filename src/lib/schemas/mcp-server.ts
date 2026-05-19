@@ -1,5 +1,5 @@
 import { z } from "@/lib/openapi/zod";
-import { CollectionSlugSchema } from "./collection";
+import { CollectionPublicSchema, CollectionSlugSchema } from "./collection";
 
 export const McpServerCreateSchema = z
   .object({
@@ -8,13 +8,41 @@ export const McpServerCreateSchema = z
   })
   .openapi("McpServerCreate");
 
+/**
+ * Generic creator for a template-backed MCP server. Used by
+ * `POST /api/mcp-servers`. `templateId` selects a template registered in
+ * `src/mcp-templates/`; `parameterValues` is validated against that
+ * template's declared parameter schema. The collection-paired
+ * `knowledge` server is provisioned implicitly via `POST /api/collections`
+ * — this endpoint exists primarily for `file-workbench` provisioning.
+ */
+export const McpServerFromTemplateCreateSchema = z
+  .object({
+    slug: CollectionSlugSchema,
+    name: z.string().min(1).max(200),
+    templateId: z.string().min(1).max(120),
+    parameterValues: z.record(z.string(), z.unknown()).openapi({
+      description:
+        "Operator-supplied values for the template's declared parameters. Shape is template-dependent.",
+    }),
+  })
+  .openapi("McpServerFromTemplateCreate");
+
 export const McpServerPublicSchema = z
   .object({
     id: z.uuid(),
     slug: z.string(),
     name: z.string(),
     mcpTokenPreview: z.string(),
+    templateId: z.string().nullable(),
+    externallyManaged: z.boolean().openapi({
+      description:
+        "`true` when an upstream integration (typically eneo) provisioned this server, or it was auto-spawned from a `POST /api/collections` call. Lifecycle hint, not an authorization gate.",
+    }),
     createdAt: z.iso.datetime(),
+    mcpEndpoint: z.string().url().openapi({
+      description: "Public URL of this MCP server, derived from PUBLIC_BASE_URL + slug.",
+    }),
   })
   .openapi("McpServerPublic");
 
@@ -23,8 +51,20 @@ export const McpServerCreatedSchema = McpServerPublicSchema.extend({
     description:
       "Bearer token for this MCP server. Returned exactly once at creation; only its 4-char preview is persisted.",
   }),
-  mcpEndpoint: z.string().url(),
 }).openapi("McpServerCreated");
+
+/**
+ * Response shape for `POST /api/collections` — the collection row plus the
+ * paired knowledge MCP server (bearer plaintext returned exactly once).
+ * Lives here to avoid a circular import between `collection.ts` and
+ * `mcp-server.ts`.
+ */
+export const CollectionWithPairedMcpSchema = z
+  .object({
+    collection: CollectionPublicSchema,
+    mcpServer: McpServerCreatedSchema,
+  })
+  .openapi("CollectionWithPairedMcp");
 
 export const McpServerToolAddSchema = z
   .object({

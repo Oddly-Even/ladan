@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigserial,
+  boolean,
   check,
   customType,
   index,
@@ -181,6 +182,15 @@ export const collection = pgTable("collection", {
   embeddingModelId: uuid("embedding_model_id")
     .references(() => embeddingModel.id)
     .notNull(),
+  /**
+   * Lifecycle hint, not an authorization gate. `true` means an upstream
+   * integration (eneo) provisioned this row and expects it to stay
+   * consistent with its own state; the operator UI still allows edits and
+   * deletes but collapses these rows into an accordion to keep the list
+   * scannable. `false` means the operator owns the lifecycle directly.
+   * Paired MCP servers inherit this flag from their collection.
+   */
+  externallyManaged: boolean("externally_managed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -212,6 +222,14 @@ export const mcpServer = pgTable("mcp_server", {
    * at write time. Secrets are encrypted via `encryptString` before storage.
    */
   parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
+  /**
+   * Lifecycle hint, not an authorization gate. `true` means an upstream
+   * integration (eneo) provisioned this server and expects it to stay
+   * consistent with its own state — the operator UI still allows edits +
+   * deletes but collapses these rows into an accordion. Auto-spawned
+   * paired MCPs inherit this from their collection.
+   */
+  externallyManaged: boolean("externally_managed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
