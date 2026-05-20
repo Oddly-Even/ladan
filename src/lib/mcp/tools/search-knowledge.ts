@@ -25,6 +25,7 @@ import type { ToolDefinition } from "@/lib/mcp/types";
 import {
   SEARCH_KNOWLEDGE_KIND,
   SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+  SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS,
 } from "./search-knowledge-meta";
 
 // Re-exported so existing server-side imports (`@/lib/mcp/tools/search-knowledge`)
@@ -164,12 +165,14 @@ function buildSummaryText(hits: SearchHit[], query: string): string {
   if (hits.length === 0) {
     return `Inga träffar för "${query}".`;
   }
+  // Lean TOC: title + locator only. The matched snippet text lives in the
+  // sibling `resource.text` field of each hit's resource block — duplicating
+  // it here would burn the LLM's context budget twice for zero new
+  // information. Matches the standard pattern of `file_search`-style RAG
+  // tools (filesystem MCP, Brave, etc.).
   const header = `Found ${hits.length} relevant passage${hits.length === 1 ? "" : "s"} for "${query}":`;
-  const lines = hits.map((hit, idx) => {
-    const attribution = attributionFor(hit);
-    return `${idx + 1}. ${attribution}: ${hit.text}`;
-  });
-  return [header, ...lines].join("\n\n");
+  const lines = hits.map((hit, idx) => `${idx + 1}. ${attributionFor(hit)}`);
+  return [header, ...lines].join("\n");
 }
 
 function attributionFor(hit: SearchHit): string {
@@ -206,10 +209,16 @@ function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
     resource: {
       uri: citationUriFor(hit),
       mimeType: hit.mimeType,
-      text: hit.text,
+      text: truncateSnippet(hit.text),
       _meta: meta,
     },
   };
+}
+
+function truncateSnippet(text: string): string {
+  if (text.length <= SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS) return text;
+  // Reserve one char for the ellipsis so the visible length stays at the cap.
+  return text.slice(0, SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS - 1).trimEnd() + "…";
 }
 
 function citationUriFor(hit: SearchHit): string {

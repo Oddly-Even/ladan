@@ -210,6 +210,40 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     expect(typeof first.resource._meta?.["eneoknowledge.crawledAt"]).toBe("string");
   });
 
+  it("text block is a lean TOC (no full snippet duplication) and resource.text is capped at the snippet ceiling", async () => {
+    // A page large enough that any single chunk crosses the snippet cap —
+    // forces both the no-duplication assertion (text block stays small) and
+    // the truncation assertion (resource.text gets the ellipsis).
+    const longParagraph =
+      "Stadshuset är öppet vardagar 08–17. Telefonväxeln nås 060-19 10 00. ".repeat(20);
+    const { collectionId } = await ingestFixture("mcp-trunc", `<p>${longParagraph}</p>`);
+    const mcpServerId = await makeMcpServerForCollection("mcp-trunc-server", collectionId);
+    const { client } = await connectedClient(mcpServerId);
+
+    const result = await client.callTool({
+      name: "search_knowledge",
+      arguments: { query: "Stadshuset öppettider telefonväxel", top_k: 5 },
+    });
+
+    // Text block: TOC only. The phrase "Stadshuset är öppet" appears in the
+    // chunk text — assert it does NOT leak into the summary, proving the
+    // duplication is gone.
+    const summary = textBlock(result);
+    expect(summary).not.toContain("Stadshuset är öppet");
+    expect(summary).toMatch(/Found \d+ relevant passage/);
+
+    // Resource text: capped. Allow the trailing ellipsis (length cap is
+    // inclusive of the ellipsis char).
+    const SNIPPET_CAP = 800;
+    for (const block of resourceBlocks(result)) {
+      expect(block.resource.text).toBeDefined();
+      expect(block.resource.text!.length).toBeLessThanOrEqual(SNIPPET_CAP);
+    }
+    // At least one chunk crosses the cap and gets the ellipsis suffix.
+    const truncated = resourceBlocks(result).filter((b) => b.resource.text!.endsWith("…"));
+    expect(truncated.length).toBeGreaterThanOrEqual(1);
+  });
+
   it("collection-scope: a query through MCP server bound to Collection A never returns chunks from Collection B", async () => {
     const a = await ingestFixture("scope-a", "<p>Alpha alpha alpha.</p>");
     await fixtureServer.close();
