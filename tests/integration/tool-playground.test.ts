@@ -152,12 +152,15 @@ describe("tool playground: runToolOnServer", () => {
     expect(result.hits[0]!.source_url).toContain(c.sourceDomain);
     expect(result.hits[0]!.score).toBeGreaterThan(0);
 
-    // LLM view must parse + honor the byte cap + carry the same count.
+    // LLM view: spec-conformant CallToolResult (text summary + resource blocks).
     expect(Buffer.byteLength(result.llmView, "utf8")).toBeLessThanOrEqual(
       SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
     );
-    const parsed = JSON.parse(result.llmView) as { results: unknown[] };
-    expect(parsed.results.length).toBe(result.hits.length);
+    const parsed = JSON.parse(result.llmView) as {
+      content: Array<{ type: string }>;
+    };
+    const resources = parsed.content.filter((b) => b.type === "resource");
+    expect(resources.length).toBe(result.hits.length);
   });
 
   it("template-backed server: resolves slugs via materialize and returns equivalent shape", async () => {
@@ -181,11 +184,12 @@ describe("tool playground: runToolOnServer", () => {
     expect(result.kind).toBe(SEARCH_KNOWLEDGE_KIND);
     expect(result.hits.length).toBeGreaterThanOrEqual(1);
     expect(result.hits[0]!.score).toBeGreaterThan(0);
-    const parsed = JSON.parse(result.llmView) as { results: unknown[] };
-    expect(parsed.results.length).toBe(result.hits.length);
+    const parsed = JSON.parse(result.llmView) as { content: Array<{ type: string }> };
+    const resources = parsed.content.filter((b) => b.type === "resource");
+    expect(resources.length).toBe(result.hits.length);
   });
 
-  it("empty collection: returns 0 hits + empty results array (no throw)", async () => {
+  it("empty collection: returns 0 hits + zero resource blocks (no throw)", async () => {
     const c = await setupEmptyCollection("playground-empty");
 
     const server = await createMcpServer({
@@ -207,8 +211,10 @@ describe("tool playground: runToolOnServer", () => {
     );
 
     expect(result.hits.length).toBe(0);
-    const parsed = JSON.parse(result.llmView) as { results: unknown[] };
-    expect(parsed.results).toEqual([]);
+    const parsed = JSON.parse(result.llmView) as { content: Array<{ type: string }> };
+    expect(parsed.content.filter((b) => b.type === "resource")).toEqual([]);
+    // Empty path still carries a leading text block ("Inga träffar för ...").
+    expect(parsed.content.some((b) => b.type === "text")).toBe(true);
   });
 
   it("unknown tool name on a server throws a clean error", async () => {

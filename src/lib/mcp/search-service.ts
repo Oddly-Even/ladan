@@ -34,6 +34,12 @@ import type { ModelPricing, UsageAttribution } from "@/lib/usage/types";
 
 export type SearchHit = {
   text: string;
+  /**
+   * Eneo-knowledge-internal URL used by the operator UI and the QA graph.
+   * Crawl-page hits: the page URL. File hits: `/api/collections/{slug}/files/{id}/download`.
+   * NOT the MCP citation URI — that's constructed by the tool builder (see
+   * `tools/search-knowledge.ts`) using `eneo-knowledge://` scheme.
+   */
   source_url: string;
   title: string | null;
   score: number;
@@ -41,6 +47,20 @@ export type SearchHit = {
   pageRange?: string | null;
   /** Heading path ("Intro > Background") — set for DOCX file chunks. */
   section?: string | null;
+  /** Discriminates downstream URI construction + citation rendering. */
+  sourceType: "file" | "crawl-page";
+  /** Owning entity id: `crawl_source.id` for crawl-page hits, `uploaded_file.id` for file hits. */
+  sourceId: string;
+  /** `chunk.id` — stable across re-embedding for the same content. */
+  chunkId: string;
+  /** `page.id` for crawl-page hits, null for file hits. */
+  pageId: string | null;
+  /** `text/html` for crawl-page hits, `uploaded_file.mime_type` for file hits. */
+  mimeType: string;
+  /** `page.fetched_at` for crawl-page hits as an ISO-8601 string, null for file hits. The raw `sql.execute` path returns timestamptz columns as strings. */
+  crawledAt: string | null;
+  /** `collection.slug` for file hits (used to build the citation URI), null for crawl-page hits. */
+  collectionSlug: string | null;
 };
 
 export type SearchDeps = {
@@ -275,7 +295,14 @@ export async function searchKnowledge(
         p.title                                             AS title,
         NULL::text                                          AS page_range,
         NULL::text                                          AS section,
-        (1 - (e.embedding <=> ${literal}::vector))::float8  AS score
+        (1 - (e.embedding <=> ${literal}::vector))::float8  AS score,
+        'crawl-page'::text                                  AS source_type,
+        cs.id                                               AS source_id,
+        c.id                                                AS chunk_id,
+        p.id                                                AS page_id,
+        'text/html'::text                                   AS mime_type,
+        p.fetched_at                                        AS crawled_at,
+        NULL::text                                          AS collection_slug
       FROM ${sql.raw(`"${tableName}"`)} e
       INNER JOIN chunk c             ON c.id = e.chunk_id AND c.page_id IS NOT NULL
       INNER JOIN page p              ON p.id = c.page_id
@@ -299,7 +326,14 @@ export async function searchKnowledge(
         uf.name                                             AS title,
         c.page_range                                        AS page_range,
         c.section                                           AS section,
-        (1 - (e.embedding <=> ${literal}::vector))::float8  AS score
+        (1 - (e.embedding <=> ${literal}::vector))::float8  AS score,
+        'file'::text                                        AS source_type,
+        uf.id                                               AS source_id,
+        c.id                                                AS chunk_id,
+        NULL::uuid                                          AS page_id,
+        uf.mime_type                                        AS mime_type,
+        NULL::timestamptz                                   AS crawled_at,
+        col.slug                                            AS collection_slug
       FROM ${sql.raw(`"${tableName}"`)} e
       INNER JOIN chunk c            ON c.id = e.chunk_id AND c.uploaded_file_id IS NOT NULL
       INNER JOIN uploaded_file uf   ON uf.id = c.uploaded_file_id
@@ -324,6 +358,13 @@ export async function searchKnowledge(
     page_range: string | null;
     section: string | null;
     score: number;
+    source_type: "crawl-page" | "file";
+    source_id: string;
+    chunk_id: string;
+    page_id: string | null;
+    mime_type: string;
+    crawled_at: string | null;
+    collection_slug: string | null;
   };
 
   return (hits as unknown as Row[]).map((r) => ({
@@ -333,6 +374,13 @@ export async function searchKnowledge(
     score: r.score,
     pageRange: r.page_range,
     section: r.section,
+    sourceType: r.source_type,
+    sourceId: r.source_id,
+    chunkId: r.chunk_id,
+    pageId: r.page_id,
+    mimeType: r.mime_type,
+    crawledAt: normalizeIsoTimestamp(r.crawled_at),
+    collectionSlug: r.collection_slug,
   }));
 }
 
@@ -365,4 +413,22 @@ async function defaultEmbedQuery(
 function idArrayLiteralFor(ids: string[]): string {
   if (ids.length === 0) return "ARRAY[]::uuid[]";
   return "ARRAY[" + ids.map((id) => `'${id}'`).join(",") + "]::uuid[]";
+}
+
+/**
+ * pg returns timestamptz as a parser-decoded `Date` through drizzle's typed
+ * columns, but as the raw lexical form via `db.execute(sql\`…\`)` (the path
+ * we use here for the kNN UNION). Normalize to ISO-8601 so downstream is
+ * shape-stable regardless of driver version.
+ */
+function normalizeIsoTimestamp(value: unknown): string | null {
+  if (value == null) return null;
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "string") {
+    // pg's default `timestamptz` text form (`2026-05-12 08:14:00+00`) parses
+    // cleanly through Date — convert to ISO so consumers don't have to.
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? value : d.toISOString();
+  }
+  return null;
 }

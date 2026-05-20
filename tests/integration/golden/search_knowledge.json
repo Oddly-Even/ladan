@@ -1,6 +1,6 @@
 {
   "name": "search_knowledge",
-  "description": "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as JSON in a single text content item.",
+  "description": "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as a text summary plus one `resource` content block per hit; resource URIs and `_meta.eneoknowledge.*` carry citation metadata.",
   "inputSchema": {
     "type": "object",
     "properties": {

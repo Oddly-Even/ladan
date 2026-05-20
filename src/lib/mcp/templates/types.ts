@@ -10,6 +10,7 @@
  * tool-registry builders.
  */
 import type { z } from "zod";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 // ---------------------------------------------------------------------------
 // Parameter declarations
@@ -218,12 +219,15 @@ export type McpTemplate = {
 // can be referenced once the `custom` tool kind lands)
 // ---------------------------------------------------------------------------
 
-export type McpToolResult = {
-  content: Array<
-    { type: "text"; text: string } | { type: "image"; data: string; mimeType: string }
-  >;
-  isError?: boolean;
-};
+/**
+ * MCP tool-call response. Re-exports the SDK's spec-conformant type so
+ * adding spec-defined content blocks (resource, audio, resource_link, …)
+ * requires no local subset edits. Eneo-knowledge tool builders emit
+ * `type: "resource"` blocks for citation payloads; the local subset that
+ * preceded this re-export only supported text + image and was not actually
+ * enforced at `server.registerTool` callsites.
+ */
+export type McpToolResult = CallToolResult;
 
 /**
  * Per-session context handed to tool builders at registration time. The

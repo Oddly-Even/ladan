@@ -45,18 +45,18 @@ beforeEach(async () => {
   );
 });
 
-type CallToolText = { content: Array<{ type: string; text?: string }> };
+type ResourceBlock = {
+  type: "resource";
+  resource: { uri: string; mimeType?: string; text?: string; _meta?: Record<string, unknown> };
+};
+type CallToolPayload = { content: Array<{ type: string } | ResourceBlock> };
 
-function textPayload(result: unknown): string {
-  const r = result as CallToolText;
-  if (!Array.isArray(r.content) || r.content.length !== 1) {
+function resourceBlocks(result: unknown): ResourceBlock[] {
+  const r = result as CallToolPayload;
+  if (!Array.isArray(r.content)) {
     throw new Error(`unexpected content shape: ${JSON.stringify(r.content)}`);
   }
-  const first = r.content[0]!;
-  if (first.type !== "text" || typeof first.text !== "string") {
-    throw new Error(`expected single text content, got ${first.type}`);
-  }
-  return first.text;
+  return r.content.filter((b): b is ResourceBlock => b.type === "resource");
 }
 
 async function setupCollection(slug: string, bodyHtml: string) {
@@ -137,11 +137,9 @@ describe("template-backed MCP server (knowledge template)", () => {
       name: "search_knowledge",
       arguments: { query: text, top_k: 5 },
     });
-    const payload = JSON.parse(textPayload(result)) as {
-      results: { text: string; source_url: string; score: number }[];
-    };
-    expect(payload.results.length).toBeGreaterThanOrEqual(1);
-    expect(payload.results[0]!.score).toBeGreaterThan(0);
+    const resources = resourceBlocks(result);
+    expect(resources.length).toBeGreaterThanOrEqual(1);
+    expect(resources[0]!.resource._meta?.["eneoknowledge.score"]).toBeGreaterThan(0);
   });
 
   it("fails cleanly when a referenced Collection slug doesn't exist", async () => {

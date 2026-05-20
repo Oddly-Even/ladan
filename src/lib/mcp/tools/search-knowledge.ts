@@ -18,6 +18,7 @@
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolDefinition } from "@/lib/mcp/types";
@@ -38,7 +39,7 @@ export const SearchKnowledgeConfigSchema = z.object({
 export type SearchKnowledgeConfig = z.infer<typeof SearchKnowledgeConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as JSON in a single text content item.";
+  "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as a text summary plus one `resource` content block per hit; resource URIs and `_meta.eneoknowledge.*` carry citation metadata.";
 
 /**
  * Pinned input schema for the `search_knowledge` tool. Exported so the
@@ -104,8 +105,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
             },
             args.searchDeps,
           );
-          const text = formatSearchKnowledgeResponse(hits);
-          return { content: [{ type: "text", text }] };
+          return formatSearchKnowledgeResponse(hits, query);
         },
       );
     },
@@ -113,59 +113,121 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
 }
 
 /**
- * Single source of truth for the wire-format bytes the LLM receives.
- * Used by:
+ * Single source of truth for the spec-conformant MCP wire payload the LLM
+ * receives. Used by:
  *   - `buildSearchKnowledgeTool` for the actual MCP response
  *   - the operator playground action so the "LLM view" tab shows the same
- *     bytes the LLM would actually consume.
+ *     bytes the LLM would actually consume (after `JSON.stringify`).
+ *
+ * Shape: a leading `type: "text"` summary block (clean natural language, no
+ * eneo-internal markup) followed by one `type: "resource"` block per hit
+ * with `_meta.eneoknowledge.*` citation metadata under a namespaced key.
+ * Resource URIs are the stable citation identity — `page.url` for crawl
+ * hits, `eneo-knowledge://collection/{slug}/file/{id}#chunk-{cid}` for
+ * collection-scoped file hits.
+ *
+ * Truncation: when the serialized payload exceeds the cap, the lowest-score
+ * resource is dropped (and rebuilt-from in the text summary) until the
+ * payload fits. `_meta.eneoknowledge.truncated` flips to `true` on the
+ * CallToolResult itself when any resource was dropped.
  */
-export function formatSearchKnowledgeResponse(hits: SearchHit[]): string {
-  const results = hits.map(formatHit);
-  return capJson(JSON.stringify({ results }), SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES, results);
-}
-
-type FormattedHit = {
-  text: string;
-  source_url: string;
-  title: string | null;
-  score: number;
-  /** Set only for paginated uploaded files (e.g. PDFs). LLM uses this for citations. */
-  page_range?: string;
-  /** Set only for files with heading structure (e.g. DOCX). */
-  section?: string;
-};
-
-/**
- * Strip null locator fields so crawl-hit responses stay minimal while file
- * hits carry the citation metadata. JSON.stringify omits `undefined` —
- * leaving nulls in would noise up the response with `"page_range": null`.
- */
-function formatHit(hit: {
-  text: string;
-  source_url: string;
-  title: string | null;
-  score: number;
-  pageRange?: string | null;
-  section?: string | null;
-}): FormattedHit {
-  const formatted: FormattedHit = {
-    text: hit.text,
-    source_url: hit.source_url,
-    title: hit.title,
-    score: hit.score,
-  };
-  if (hit.pageRange) formatted.page_range = hit.pageRange;
-  if (hit.section) formatted.section = hit.section;
-  return formatted;
-}
-
-function capJson(initial: string, cap: number, results: FormattedHit[]): string {
-  if (Buffer.byteLength(initial, "utf8") <= cap) return initial;
-  const working = [...results];
-  while (working.length > 0) {
-    working.pop();
-    const candidate = JSON.stringify({ results: working });
-    if (Buffer.byteLength(candidate, "utf8") <= cap) return candidate;
+export function formatSearchKnowledgeResponse(hits: SearchHit[], query: string): CallToolResult {
+  let working = hits;
+  let truncated = false;
+  // Hits arrive sorted by score desc — popping from the tail drops the
+  // lowest-relevance result first.
+  while (true) {
+    const result = buildResult(working, query, truncated);
+    if (Buffer.byteLength(JSON.stringify(result), "utf8") <= SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES) {
+      return result;
+    }
+    if (working.length === 0) return result;
+    working = working.slice(0, -1);
+    truncated = true;
   }
-  return JSON.stringify({ results: [] });
+}
+
+function buildResult(hits: SearchHit[], query: string, truncated: boolean): CallToolResult {
+  const summary = buildSummaryText(hits, query);
+  const resources = hits.map(toResourceBlock);
+  const result: CallToolResult = {
+    content: [{ type: "text", text: summary }, ...resources],
+    isError: false,
+  };
+  if (truncated) {
+    result._meta = { "eneoknowledge.truncated": true };
+  }
+  return result;
+}
+
+function buildSummaryText(hits: SearchHit[], query: string): string {
+  if (hits.length === 0) {
+    return `Inga träffar för "${query}".`;
+  }
+  const header = `Found ${hits.length} relevant passage${hits.length === 1 ? "" : "s"} for "${query}":`;
+  const lines = hits.map((hit, idx) => {
+    const attribution = attributionFor(hit);
+    return `${idx + 1}. ${attribution}: ${hit.text}`;
+  });
+  return [header, ...lines].join("\n\n");
+}
+
+function attributionFor(hit: SearchHit): string {
+  const label = hit.title?.trim().length ? `"${hit.title}"` : hostnameOf(hit.source_url);
+  const locator = locatorFor(hit);
+  return locator ? `From ${label} (${locator})` : `From ${label}`;
+}
+
+function locatorFor(hit: SearchHit): string | null {
+  if (hit.pageRange) {
+    return hit.pageRange.includes("-") ? `pages ${hit.pageRange}` : `page ${hit.pageRange}`;
+  }
+  if (hit.section) return hit.section;
+  return null;
+}
+
+function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
+  const meta: Record<string, unknown> = {
+    "eneoknowledge.title": hit.title ?? hostnameOf(hit.source_url),
+    "eneoknowledge.sourceType": hit.sourceType,
+    "eneoknowledge.sourceId": hit.sourceId,
+    "eneoknowledge.score": hit.score,
+  };
+  if (hit.sourceType === "file") {
+    meta["eneoknowledge.chunkId"] = hit.chunkId;
+    if (hit.pageRange) meta["eneoknowledge.pageRange"] = hit.pageRange;
+    if (hit.section) meta["eneoknowledge.section"] = hit.section;
+  } else {
+    if (hit.pageId) meta["eneoknowledge.pageId"] = hit.pageId;
+    if (hit.crawledAt) meta["eneoknowledge.crawledAt"] = hit.crawledAt;
+  }
+  return {
+    type: "resource",
+    resource: {
+      uri: citationUriFor(hit),
+      mimeType: hit.mimeType,
+      text: hit.text,
+      _meta: meta,
+    },
+  };
+}
+
+function citationUriFor(hit: SearchHit): string {
+  if (hit.sourceType === "crawl-page") return hit.source_url;
+  // File hits: build the eneo-knowledge:// scheme using the collection slug
+  // when available. Session-scoped files (no collection) fall back to the
+  // internal source_url; they shouldn't appear in search_knowledge results
+  // in practice but the fallback keeps the URI well-formed if they do.
+  if (hit.collectionSlug) {
+    return `eneo-knowledge://collection/${hit.collectionSlug}/file/${hit.sourceId}#chunk-${hit.chunkId}`;
+  }
+  return hit.source_url;
+}
+
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url, "http://placeholder.local").hostname;
+  } catch {
+    return url;
+  }
 }

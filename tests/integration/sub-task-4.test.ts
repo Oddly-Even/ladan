@@ -8,8 +8,9 @@
  *
  * "Done when" criteria:
  *   1. tools/list returns exactly one `search_knowledge` matching the golden.
- *   2. tools/call returns ≥1 chunk whose source_url is on the crawled domain.
- *   3. Response is JSON-in-text under 3.5 KB.
+ *   2. tools/call returns ≥1 `resource` block whose URI is on the crawled
+ *      domain and whose `_meta.eneoknowledge.score` is positive.
+ *   3. Response stays under the response cap.
  *   4. Collection-scope invariant: search through MCP server bound to
  *      Collection A never returns chunks from a source not in A's
  *      `collection_source` rows.
@@ -28,7 +29,10 @@ import { enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
-import { SEARCH_KNOWLEDGE_KIND } from "@/lib/mcp/tools/search-knowledge";
+import {
+  SEARCH_KNOWLEDGE_KIND,
+  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+} from "@/lib/mcp/tools/search-knowledge";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
@@ -48,17 +52,31 @@ beforeEach(async () => {
   );
 });
 
-type CallToolText = { content: Array<{ type: string; text?: string }> };
+type ResourceBlock = {
+  type: "resource";
+  resource: {
+    uri: string;
+    mimeType?: string;
+    text?: string;
+    _meta?: Record<string, unknown>;
+  };
+};
+type TextBlock = { type: "text"; text: string };
+type ContentBlock = TextBlock | ResourceBlock | { type: string };
+type CallToolPayload = { content: ContentBlock[]; _meta?: Record<string, unknown> };
 
-function textPayload(result: unknown): string {
-  const r = result as CallToolText;
-  if (!Array.isArray(r.content) || r.content.length !== 1) {
+function resourceBlocks(result: unknown): ResourceBlock[] {
+  const r = result as CallToolPayload;
+  if (!Array.isArray(r.content)) {
     throw new Error(`unexpected content shape: ${JSON.stringify(r.content)}`);
   }
-  const first = r.content[0]!;
-  if (first.type !== "text" || typeof first.text !== "string") {
-    throw new Error(`expected single text content, got ${first.type}`);
-  }
+  return r.content.filter((b): b is ResourceBlock => b.type === "resource");
+}
+
+function textBlock(result: unknown): string {
+  const r = result as CallToolPayload;
+  const first = r.content.find((b): b is TextBlock => b.type === "text");
+  if (!first) throw new Error(`no text content block: ${JSON.stringify(r.content)}`);
   return first.text;
 }
 
@@ -162,7 +180,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     );
   });
 
-  it("tools/call returns JSON-in-text under 3.5 KB with hits from the crawled domain", async () => {
+  it("tools/call returns text summary + resource blocks under the response cap with hits from the crawled domain", async () => {
     const text = "Stadshuset har öppet måndag till fredag 08-17. Stängt på helger.";
     const { collectionId, sourceDomain } = await ingestFixture("mcp-call", `<p>${text}</p>`);
     const mcpServerId = await makeMcpServerForCollection("mcp-call-server", collectionId);
@@ -172,14 +190,24 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       name: "search_knowledge",
       arguments: { query: text, top_k: 5 },
     });
-    const body = textPayload(result);
-    expect(Buffer.byteLength(body, "utf8")).toBeLessThanOrEqual(3584);
-    const payload = JSON.parse(body) as {
-      results: { text: string; source_url: string; title: string | null; score: number }[];
-    };
-    expect(payload.results.length).toBeGreaterThanOrEqual(1);
-    expect(payload.results[0]!.source_url).toContain(sourceDomain);
-    expect(payload.results[0]!.score).toBeGreaterThan(0);
+
+    // Spec-conformant envelope: ≥1 text block + ≥1 resource block, under cap.
+    const serialized = JSON.stringify(result);
+    expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(
+      SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+    );
+    expect(textBlock(result)).toContain("Stadshuset");
+
+    const resources = resourceBlocks(result);
+    expect(resources.length).toBeGreaterThanOrEqual(1);
+    const first = resources[0]!;
+    expect(first.resource.uri).toContain(sourceDomain);
+    expect(first.resource.mimeType).toBe("text/html");
+    expect(first.resource._meta?.["eneoknowledge.sourceType"]).toBe("crawl-page");
+    expect(first.resource._meta?.["eneoknowledge.score"]).toBeGreaterThan(0);
+    expect(typeof first.resource._meta?.["eneoknowledge.sourceId"]).toBe("string");
+    expect(typeof first.resource._meta?.["eneoknowledge.pageId"]).toBe("string");
+    expect(typeof first.resource._meta?.["eneoknowledge.crawledAt"]).toBe("string");
   });
 
   it("collection-scope: a query through MCP server bound to Collection A never returns chunks from Collection B", async () => {
@@ -224,11 +252,8 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       name: "search_knowledge",
       arguments: { query: "beta beta beta", top_k: 25 },
     });
-    const payload = JSON.parse(textPayload(result)) as {
-      results: { text: string; source_url: string }[];
-    };
-    for (const hit of payload.results) {
-      expect(hit.text.toLowerCase()).not.toContain("beta");
+    for (const block of resourceBlocks(result)) {
+      expect(block.resource.text?.toLowerCase() ?? "").not.toContain("beta");
     }
   });
 });

@@ -10,5 +10,11 @@
 
 export const SEARCH_KNOWLEDGE_KIND = "search_knowledge";
 
-/** Wire-format byte cap for the `search_knowledge` tool response. */
-export const SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES = 3_584;
+/**
+ * Wire-format byte cap for the `search_knowledge` tool response.
+ *
+ * Sized for the spec-conformant envelope (one summary text block + one
+ * `type: "resource"` block per hit with `_meta.eneoknowledge.*` citation
+ * fields). Worst-case top_k=25 with ~600-byte snippets fits inside.
+ */
+export const SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES = 24_576;

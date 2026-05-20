@@ -58,7 +58,7 @@ export async function runTool(
         { collectionIds: config.collectionIds, query: params.query, topK: params.top_k },
         searchDeps,
       );
-      const llmView = formatSearchKnowledgeResponse(hits);
+      const llmView = JSON.stringify(formatSearchKnowledgeResponse(hits, params.query));
       return { kind: SEARCH_KNOWLEDGE_KIND, hits, llmView };
     }
     default:
