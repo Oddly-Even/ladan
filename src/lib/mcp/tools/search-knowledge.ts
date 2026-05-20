@@ -178,14 +178,39 @@ function buildSummaryText(hits: SearchHit[], query: string): string {
 function attributionFor(hit: SearchHit): string {
   const label = hit.title?.trim().length ? `"${hit.title}"` : hostnameOf(hit.source_url);
   const locator = locatorFor(hit);
-  return locator ? `From ${label} (${locator})` : `From ${label}`;
+  return locator ? `From ${label} → ${locator}` : `From ${label}`;
 }
 
 function locatorFor(hit: SearchHit): string | null {
   if (hit.pageRange) {
     return hit.pageRange.includes("-") ? `pages ${hit.pageRange}` : `page ${hit.pageRange}`;
   }
+  const section = sectionFor(hit);
+  return section ?? null;
+}
+
+/**
+ * Best-available section label for a hit:
+ *   - Files: `chunk.section` is populated at ingest time (DOCX heading path).
+ *   - Crawl pages: not stored on the chunk row; we parse the first H2–H6
+ *     heading inside the chunk body. The contextual-chunking prefix
+ *     (`# {page title}\n\n`) is an H1, so the {2,6} bound skips it.
+ *
+ * Returns `null` when nothing usable is present — common for chunks that
+ * the splitter cut mid-paragraph with no heading inside the boundary.
+ */
+function sectionFor(hit: SearchHit): string | null {
   if (hit.section) return hit.section;
+  return nearestHeading(hit.text);
+}
+
+function nearestHeading(text: string): string | null {
+  // Scan line by line; markdown headings are anchored at start-of-line. The
+  // chunker's `# {title}\n\n` prefix is H1, excluded by the `{2,6}` repeat.
+  for (const line of text.split("\n")) {
+    const m = /^(#{2,6})\s+(.+?)\s*$/.exec(line);
+    if (m && m[2]) return m[2];
+  }
   return null;
 }
 
@@ -199,11 +224,16 @@ function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
   if (hit.sourceType === "file") {
     meta["eneoknowledge.chunkId"] = hit.chunkId;
     if (hit.pageRange) meta["eneoknowledge.pageRange"] = hit.pageRange;
-    if (hit.section) meta["eneoknowledge.section"] = hit.section;
   } else {
     if (hit.pageId) meta["eneoknowledge.pageId"] = hit.pageId;
     if (hit.crawledAt) meta["eneoknowledge.crawledAt"] = hit.crawledAt;
   }
+  // Section applies to both source types. Files carry it from the DB
+  // (DOCX heading path); crawl pages derive it from the first heading
+  // inside the chunk body. Lets consumers (e.g. eneo's reference pill)
+  // disambiguate multiple hits from the same source page.
+  const section = sectionFor(hit);
+  if (section) meta["eneoknowledge.section"] = section;
   return {
     type: "resource",
     resource: {

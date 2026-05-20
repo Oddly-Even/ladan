@@ -214,6 +214,43 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     expect(typeof first.resource._meta?.["eneoknowledge.crawledAt"]).toBe("string");
   });
 
+  it("surfaces a nearest-heading 'section' in resource _meta and the TOC for crawl-page chunks", async () => {
+    // Fixture page with distinct markdown sections — exercises both the
+    // markdown-aware splitter (keeps sections together) AND the heading-
+    // extraction display fallback for crawl-page hits.
+    const html =
+      "<h2>Måndag</h2><p>Bad: klockan 14.00–19.00. Gym: klockan 08.00–20.00.</p>" +
+      "<h2>Tisdag</h2><p>Bad: klockan 13.00–19.00. Gym: klockan 08.00–19.00.</p>" +
+      "<h2>Onsdag</h2><p>Bad: klockan 06.30–08.00. Gym: klockan 06.30–20.00.</p>" +
+      "<h2>Säsong 2026</h2><p>Vårterminen vecka 3–20. Höstterminen vecka 36–50.</p>" +
+      "<h2>Sportlov vecka 10</h2><p>Hopp och lek klockan 11.00–15.00.</p>";
+    const { collectionId } = await ingestFixture("mcp-sections", html);
+    const mcpServerId = await makeMcpServerForCollection("mcp-sections-server", collectionId);
+    const { client } = await connectedClient(mcpServerId);
+
+    const result = await client.callTool({
+      name: "search_knowledge",
+      arguments: { query: "öppettider måndag tisdag onsdag", top_k: 5 },
+    });
+
+    const resources = resourceBlocks(result);
+    expect(resources.length).toBeGreaterThanOrEqual(1);
+    // At least one resource should carry a section field extracted from the
+    // chunk body. With small per-section paragraphs the splitter packs
+    // multiple H2 sections into one chunk; we just assert the first heading
+    // is recovered, not exhaustively every section.
+    const sectionsSeen = resources
+      .map((b) => b.resource._meta?.["eneoknowledge.section"] as string | undefined)
+      .filter((s): s is string => typeof s === "string" && s.length > 0);
+    expect(sectionsSeen.length).toBeGreaterThanOrEqual(1);
+    expect(["Måndag", "Tisdag", "Onsdag", "Säsong 2026", "Sportlov vecka 10"]).toContain(
+      sectionsSeen[0],
+    );
+
+    // TOC line for that resource should append the section after an arrow.
+    expect(textBlock(result)).toMatch(/From "[^"]+" → /);
+  });
+
   it("text block is a lean TOC (no full snippet duplication) and resource.text is capped at the snippet ceiling", async () => {
     // A page large enough that any single chunk crosses the snippet cap —
     // forces both the no-duplication assertion (text block stays small) and
