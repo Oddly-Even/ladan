@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowUpRight, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { ArrowUpRight, MoreHorizontal, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -62,11 +62,11 @@ export function SourceCard({
     };
   }, [source.id]);
 
-  function onTrigger() {
+  function onTrigger(opts: { force?: boolean } = {}) {
     startTransition(async () => {
       try {
-        await triggerRunAction(collectionSlug, source.id);
-        toast.success("Run queued");
+        await triggerRunAction(collectionSlug, source.id, opts);
+        toast.success(opts.force ? "Forced re-crawl queued (cache bypassed)" : "Run queued");
         const next = await listRunsAction(source.id);
         setRuns(next);
         router.refresh();
@@ -132,7 +132,7 @@ export function SourceCard({
         <div className="flex items-center justify-between">
           <span className="text-muted-foreground">Recent runs</span>
           <div className="flex items-center gap-1">
-            <Button size="sm" variant="outline" onClick={onTrigger}>
+            <Button size="sm" variant="outline" onClick={() => onTrigger()}>
               Run now
             </Button>
             <DropdownMenu>
@@ -144,6 +144,10 @@ export function SourceCard({
                 }
               />
               <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => onTrigger({ force: true })}>
+                  <RefreshCw />
+                  Force re-crawl (bypass cache)
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setEditing(true)}>
                   <Pencil />
                   Edit

@@ -102,11 +102,15 @@ export async function previewSourceAction(input: unknown) {
   return previewCrawlSource(parsed);
 }
 
-export async function triggerRunAction(collectionSlug: string, sourceId: string) {
+export async function triggerRunAction(
+  collectionSlug: string,
+  sourceId: string,
+  opts: { force?: boolean } = {},
+) {
   await requireSession();
   const source = await loadCrawlSourceInCollection(collectionSlug, sourceId);
   if (!source) throw new Error(`source ${sourceId} not in collection ${collectionSlug}`);
-  const run = await enqueueRun(source.id);
+  const run = await enqueueRun(source.id, { force: opts.force });
   revalidatePath(`/collections/${collectionSlug}`);
   return run;
 }

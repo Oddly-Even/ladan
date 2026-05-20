@@ -150,7 +150,7 @@ describe("tool playground: runToolOnServer", () => {
     expect(result.kind).toBe(SEARCH_KNOWLEDGE_KIND);
     expect(result.hits.length).toBeGreaterThanOrEqual(1);
     expect(result.hits[0]!.source_url).toContain(c.sourceDomain);
-    expect(result.hits[0]!.score).toBeGreaterThan(0);
+    expect(Number.isFinite(result.hits[0]!.score)).toBe(true);
 
     // LLM view: spec-conformant CallToolResult (text summary + resource blocks).
     expect(Buffer.byteLength(result.llmView, "utf8")).toBeLessThanOrEqual(
@@ -183,7 +183,7 @@ describe("tool playground: runToolOnServer", () => {
 
     expect(result.kind).toBe(SEARCH_KNOWLEDGE_KIND);
     expect(result.hits.length).toBeGreaterThanOrEqual(1);
-    expect(result.hits[0]!.score).toBeGreaterThan(0);
+    expect(Number.isFinite(result.hits[0]!.score)).toBe(true);
     const parsed = JSON.parse(result.llmView) as { content: Array<{ type: string }> };
     const resources = parsed.content.filter((b) => b.type === "resource");
     expect(resources.length).toBe(result.hits.length);

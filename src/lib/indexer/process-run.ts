@@ -223,10 +223,21 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     for (const p of outcome.ok) {
       try {
         const contentHash = createHash("sha256").update(p.rawText).digest();
-        const chunks = await splitText(p.rawText, {
+        const rawChunks = await splitText(p.rawText, {
           chunkSize: model.chunkSize,
           chunkOverlap: model.chunkOverlap,
         });
+        // Contextual chunking: prepend the page title (or hostname fallback)
+        // to every chunk before embedding + persistence. The TokenTextSplitter
+        // cuts purely on tokens, so a chunk that starts mid-section loses any
+        // entity anchor that lives only in the page title — searches for
+        // "Alnöbadet öppettider" then rank only the chunk that happens to
+        // contain "Alnöbadet" in body text, missing weekday-listing chunks
+        // that have just "### Fredag" as their leading heading. Stamping the
+        // title into the embedding input + the stored chunk solves that for
+        // every chunk uniformly. ~5% token overhead at chunkSize=512.
+        const chunkHeader = `# ${chunkHeaderLabel(p.title, p.url)}\n\n`;
+        const chunks = rawChunks.map((c) => chunkHeader + c);
         const embedResult = await withLlmSpan("crawl-embed", async () => {
           const r = await embedAll(chunks, embedder, model.passagePrefix, "crawl-embed", {
             crawlRunId: run.id,
@@ -263,6 +274,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           embeddings: embedResult.embeddings,
           embeddingModelId: model.id,
           dim: model.dim,
+          force: deps.force,
         });
         await db
           .insert(crawlRunPage)
@@ -399,4 +411,19 @@ async function resolveHttpAuth(
   if (!source.httpAuthUser || !source.httpAuthPassEncrypted) return null;
   const password = decryptString(source.httpAuthPassEncrypted);
   return { user: source.httpAuthUser, password };
+}
+
+/**
+ * Label to prepend to every chunk so the embedding carries the page's
+ * entity context. Prefers the extracted page title; falls back to the URL
+ * hostname when extraction returned no title (listing pages, sitemaps).
+ */
+function chunkHeaderLabel(title: string | null, url: string): string {
+  const trimmed = title?.trim();
+  if (trimmed) return trimmed;
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
 }

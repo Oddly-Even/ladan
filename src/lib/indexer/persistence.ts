@@ -30,6 +30,15 @@ export type PersistInput = {
   embeddings: number[][];
   embeddingModelId: string;
   dim: number;
+  /**
+   * Skip the content-hash short-circuit and always re-chunk + re-embed,
+   * even when the existing row's hash matches. Set by manual "Tvinga
+   * om-crawl" runs (`force: true` at the run level), the typical use
+   * being to roll forward when the chunking/embedding pipeline itself
+   * changed (e.g. new title prefix, new chunk size) without page text
+   * having changed.
+   */
+  force?: boolean;
 };
 
 export type PersistResult = {
@@ -72,7 +81,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       if (!inserted) throw new Error("insert returned no row");
       pageId = inserted.id;
       contentChanged = true;
-    } else if (!existing.contentHash.equals(input.page.contentHash)) {
+    } else if (input.force || !existing.contentHash.equals(input.page.contentHash)) {
       await tx
         .update(page)
         .set({

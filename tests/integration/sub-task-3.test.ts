@@ -111,6 +111,62 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
     expect(embRows.length).toBe(chunkRows.length);
   });
 
+  it("prepends the page-title heading to every chunk for entity-anchor retrieval", async () => {
+    const { collectionSlug } = await bootstrap();
+    const { source } = await createCrawlSourceForCollection(collectionSlug, {
+      url: `${fixtureServer.url}/sundsvall-public`,
+      crawlType: "crawl",
+      depth: 0,
+    });
+    const run = await enqueueRun(source.id);
+    await processCrawlRun(run.id, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM),
+    });
+
+    const rows = await db.execute(sql`SELECT text FROM chunk ORDER BY chunk_no`);
+    const chunks = (rows as unknown as { text: string }[]).map((r) => r.text);
+    expect(chunks.length).toBeGreaterThan(0);
+
+    // Title from the fixture is "Sundsvalls kommun — öppettider". Every chunk
+    // must lead with `# {title}\n\n` so its embedding carries the entity.
+    const expectedPrefix = "# Sundsvalls kommun — öppettider\n\n";
+    for (const text of chunks) {
+      expect(text.startsWith(expectedPrefix)).toBe(true);
+    }
+  });
+
+  it("force=true re-indexes a page even when content_hash matches the existing row", async () => {
+    const { collectionSlug } = await bootstrap();
+    const { source } = await createCrawlSourceForCollection(collectionSlug, {
+      url: `${fixtureServer.url}/sundsvall-public`,
+      crawlType: "crawl",
+      depth: 0,
+    });
+
+    // Initial run — writes chunks.
+    const r1 = await enqueueRun(source.id);
+    await processCrawlRun(r1.id, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM),
+    });
+    const initial = (await db.execute(sql`SELECT id FROM chunk`)) as unknown as { id: string }[];
+    const initialIds = new Set(initial.map((r) => r.id));
+    expect(initialIds.size).toBeGreaterThan(0);
+
+    // Force re-run with the SAME page content. content_hash will match, so
+    // the default path would short-circuit. With force=true we expect the
+    // chunk rows to be replaced (new UUIDs) — proves re-indexing actually
+    // ran, which is what manual "force re-crawl" is for.
+    const r2 = await enqueueRun(source.id, { force: true });
+    await processCrawlRun(r2.id, {
+      force: true,
+      embeddingModelFactory: async () => deterministicEmbedder(DIM),
+    });
+    const after = (await db.execute(sql`SELECT id FROM chunk`)) as unknown as { id: string }[];
+    const afterIds = new Set(after.map((r) => r.id));
+    expect(afterIds.size).toBe(initialIds.size);
+    for (const id of afterIds) expect(initialIds.has(id)).toBe(false);
+  });
+
   it("skips re-chunking when content_hash is unchanged (idempotent re-crawl)", async () => {
     const { collectionSlug } = await bootstrap();
     const { source } = await createCrawlSourceForCollection(collectionSlug, {
