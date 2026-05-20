@@ -17,6 +17,9 @@ import { mintBearer } from "@/lib/auth/bearer";
 import { loadConfig } from "@/lib/config";
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import { buildParameterSchema } from "@/lib/mcp/templates/schema";
+import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
+import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
+import type { McpTemplate } from "./templates/types";
 import type { McpServerWithBearer } from "./mcp-servers";
 import "@/mcp-templates"; // side-effect: register built-in templates
 
@@ -26,6 +29,32 @@ export type Executor = Tx | DB;
 function mcpEndpointFor(slug: string): string {
   const base = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   return `${base}/mcp/${slug}`;
+}
+
+/**
+ * Fill in deployment-wide default model ids for any `embedding_model_single`
+ * or `completion_model_single` parameter the caller omitted. We don't
+ * override values the caller explicitly supplied — only fill genuinely
+ * missing keys. Throws no errors when defaults are absent; the zod
+ * validation downstream surfaces the missing-required-param case with the
+ * exact field path.
+ */
+async function fillModelDefaults(
+  template: McpTemplate,
+  raw: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = { ...raw };
+  for (const [key, decl] of Object.entries(template.parameters)) {
+    if (out[key] !== undefined) continue;
+    if (decl.type === "embedding_model_single") {
+      const def = await loadDefaultEmbeddingModel();
+      if (def) out[key] = def.id;
+    } else if (decl.type === "completion_model_single") {
+      const def = await loadDefaultCompletionModel();
+      if (def) out[key] = def.id;
+    }
+  }
+  return out;
 }
 
 export type ProvisionTemplateArgs = {
@@ -57,7 +86,13 @@ export async function provisionMcpFromTemplate(
     throw new Error(`unknown template: ${args.templateId}`);
   }
 
-  const parsed = buildParameterSchema(template).safeParse(args.parameterValues);
+  // Fall back to deployment-wide defaults for any `embedding_model_single` /
+  // `completion_model_single` parameter the caller didn't supply. Lets eneo
+  // (and curl smoke tests) provision file-workbench servers without having
+  // to hardcode model ids — operators set the defaults once at /providers.
+  const withDefaults = await fillModelDefaults(template, args.parameterValues);
+
+  const parsed = buildParameterSchema(template).safeParse(withDefaults);
   if (!parsed.success) {
     const msg = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`invalid parameterValues for template ${args.templateId}: ${msg}`);

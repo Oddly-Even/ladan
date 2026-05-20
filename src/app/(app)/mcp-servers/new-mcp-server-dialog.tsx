@@ -21,11 +21,15 @@ export function NewMcpServerDialog({
   collections,
   completionModels,
   embeddingModels,
+  defaultEmbeddingModelId,
+  defaultCompletionModelId,
 }: {
   templates: TemplateForUi[];
   collections: CollectionOption[];
   completionModels: CompletionModelOption[];
   embeddingModels: EmbeddingModelOption[];
+  defaultEmbeddingModelId?: string;
+  defaultCompletionModelId?: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -41,6 +45,8 @@ export function NewMcpServerDialog({
         collections={collections}
         completionModels={completionModels}
         embeddingModels={embeddingModels}
+        defaultEmbeddingModelId={defaultEmbeddingModelId}
+        defaultCompletionModelId={defaultCompletionModelId}
       />
     </>
   );

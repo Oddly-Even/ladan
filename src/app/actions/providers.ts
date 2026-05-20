@@ -19,12 +19,14 @@ import {
 import {
   createEmbeddingModel,
   listEmbeddingModels,
+  setEmbeddingModelDefault,
   updateEmbeddingModel,
 } from "@/lib/providers/embedding-models";
 import {
   createCompletionModel,
   deleteCompletionModel,
   listCompletionModels,
+  setCompletionModelDefault,
   updateCompletionModel,
 } from "@/lib/providers/completion-models";
 import { withAudit } from "@/lib/audit/audited";
@@ -169,6 +171,44 @@ export async function deleteCompletionModelAction(id: string) {
       revalidatePath("/providers");
       revalidatePath("/mcp-servers");
       return result;
+    },
+  );
+}
+
+export async function setEmbeddingModelDefaultAction(id: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.model.set_default",
+      targetType: "embedding_model",
+      targetId: id,
+      params: { kind: "embedding", id },
+    },
+    async () => {
+      const updated = await setEmbeddingModelDefault(id);
+      if (!updated) throw new Error(`embedding_model ${id} not found`);
+      revalidatePath("/providers");
+      revalidatePath("/");
+      return updated;
+    },
+  );
+}
+
+export async function setCompletionModelDefaultAction(id: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.model.set_default",
+      targetType: "completion_model",
+      targetId: id,
+      params: { kind: "completion", id },
+    },
+    async () => {
+      const updated = await setCompletionModelDefault(id);
+      if (!updated) throw new Error(`completion_model ${id} not found`);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return updated;
     },
   );
 }

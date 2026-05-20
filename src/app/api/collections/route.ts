@@ -31,6 +31,9 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json({ error: "slug already taken" }, { status: 409 });
     }
+    if (message.includes("no default embedding model configured")) {
+      return NextResponse.json({ error: message }, { status: 400 });
+    }
     if (message.includes("not found")) {
       return NextResponse.json({ error: message }, { status: 404 });
     }

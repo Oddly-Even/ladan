@@ -32,14 +32,22 @@ type EmbeddingModelOption = {
 
 export function NewCollectionDialog({
   availableModels,
+  defaultEmbeddingModelId,
 }: {
   availableModels: EmbeddingModelOption[];
+  /**
+   * Pre-selects this model in the dropdown. Pass the id of the row flagged
+   * `is_default = true` so operators don't have to pick every time. The
+   * server-side fallback would still kick in if this is absent, but
+   * pre-filling the UI keeps the chosen model visible before submit.
+   */
+  defaultEmbeddingModelId?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
-  const [modelId, setModelId] = useState("");
+  const [modelId, setModelId] = useState(defaultEmbeddingModelId ?? "");
   const [submitting, setSubmitting] = useState(false);
 
   function close() {
@@ -47,7 +55,7 @@ export function NewCollectionDialog({
     setTimeout(() => {
       setSlug("");
       setName("");
-      setModelId("");
+      setModelId(defaultEmbeddingModelId ?? "");
     }, 200);
   }
 

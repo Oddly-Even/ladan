@@ -15,6 +15,7 @@ import {
   EmbeddingModelCreateSchema,
   EmbeddingModelPublicSchema,
 } from "@/lib/schemas/embedding-model";
+import { CompletionModelPublicSchema } from "@/lib/schemas/completion-model";
 import { CollectionCreateSchema, CollectionPublicSchema } from "@/lib/schemas/collection";
 import {
   CollectionWithPairedMcpSchema,
@@ -173,6 +174,42 @@ registry.registerPath({
       },
     },
     401: { description: "Missing or invalid admin bearer" },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/embedding-models/{id}/set-default",
+  summary:
+    "Mark an embedding model as the deployment-wide default (used to pre-fill the operator's collection-create + template-pick dialogs). The previous default is cleared in the same transaction.",
+  security: adminAuth,
+  request: { params: z.object({ id: z.uuid() }) },
+  responses: {
+    200: {
+      description: "Default updated",
+      content: { "application/json": { schema: EmbeddingModelPublicSchema } },
+    },
+    400: { description: "Invalid id" },
+    401: { description: "Missing or invalid admin bearer" },
+    404: { description: "Not found" },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/completion-models/{id}/set-default",
+  summary:
+    "Mark a completion model as the deployment-wide default (used to pre-fill the operator's file-workbench template parameter form). The previous default is cleared in the same transaction.",
+  security: adminAuth,
+  request: { params: z.object({ id: z.uuid() }) },
+  responses: {
+    200: {
+      description: "Default updated",
+      content: { "application/json": { schema: CompletionModelPublicSchema } },
+    },
+    400: { description: "Invalid id" },
+    401: { description: "Missing or invalid admin bearer" },
+    404: { description: "Not found" },
   },
 });
 

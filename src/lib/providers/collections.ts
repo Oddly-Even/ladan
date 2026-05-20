@@ -17,14 +17,20 @@ import {
   mcpServer,
   uploadedFile,
 } from "@/lib/db/schema";
-import { provisionKnowledgeMcpForCollection } from "@/lib/mcp/provisioning";
+import { type Executor, provisionKnowledgeMcpForCollection } from "@/lib/mcp/provisioning";
 import type { McpServerWithBearer } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
 
 export type CreateCollectionInput = {
   slug: string;
   name: string;
-  embeddingModelId: string;
+  /**
+   * Optional. When omitted, the service resolves the row flagged
+   * `is_default = true` on `embedding_model`. Throws if neither is set —
+   * operators get a clear "no embedding model selected and no default
+   * configured" error instead of a silent FK failure.
+   */
+  embeddingModelId?: string;
   /**
    * `true` when an upstream integration (typically eneo via the admin-bearer
    * REST surface) provisioned this collection. Operator UI collapses these
@@ -36,15 +42,44 @@ export type CreateCollectionInput = {
 
 export type CollectionPublic = CollectionRow;
 
-export async function createCollection(input: CreateCollectionInput): Promise<CollectionPublic> {
-  const [model] = await db
+/**
+ * Resolve `embeddingModelId` from the input, falling back to the
+ * deployment-wide default when absent. Throws a clear error if neither is
+ * available. Read inside an active transaction so the default lookup sees
+ * the same snapshot as the subsequent insert.
+ */
+async function resolveEmbeddingModelId(
+  executor: Executor,
+  explicit: string | undefined,
+): Promise<string> {
+  if (explicit !== undefined) {
+    const [model] = await executor
+      .select({ id: embeddingModel.id })
+      .from(embeddingModel)
+      .where(eq(embeddingModel.id, explicit))
+      .limit(1);
+    if (!model) throw new Error(`embedding_model ${explicit} not found`);
+    return model.id;
+  }
+  const [defaultModel] = await executor
     .select({ id: embeddingModel.id })
     .from(embeddingModel)
-    .where(eq(embeddingModel.id, input.embeddingModelId))
+    .where(eq(embeddingModel.isDefault, true))
     .limit(1);
-  if (!model) throw new Error(`embedding_model ${input.embeddingModelId} not found`);
+  if (!defaultModel) {
+    throw new Error(
+      "embeddingModelId omitted and no default embedding model configured — set a default at /providers or pass embeddingModelId explicitly",
+    );
+  }
+  return defaultModel.id;
+}
 
-  const [row] = await db.insert(collection).values(input).returning();
+export async function createCollection(input: CreateCollectionInput): Promise<CollectionPublic> {
+  const embeddingModelId = await resolveEmbeddingModelId(db, input.embeddingModelId);
+  const [row] = await db
+    .insert(collection)
+    .values({ ...input, embeddingModelId })
+    .returning();
   if (!row) throw new Error("insert returned no row");
   return row;
 }
@@ -60,20 +95,19 @@ export type CollectionWithPairedMcp = {
  * slug collision, bearer mint error), the collection insert rolls back —
  * no half-state. The bearer is returned in plaintext exactly once;
  * subsequent reads expose only `mcpTokenPreview`. The paired MCP inherits
- * the collection's `externallyManaged` value.
+ * the collection's `externallyManaged` value. `embeddingModelId` is
+ * optional — defaults to the row flagged `is_default = true` when absent.
  */
 export async function createCollectionWithPairedMcp(
   input: CreateCollectionInput,
 ): Promise<CollectionWithPairedMcp> {
   return db.transaction(async (tx) => {
-    const [model] = await tx
-      .select({ id: embeddingModel.id })
-      .from(embeddingModel)
-      .where(eq(embeddingModel.id, input.embeddingModelId))
-      .limit(1);
-    if (!model) throw new Error(`embedding_model ${input.embeddingModelId} not found`);
+    const embeddingModelId = await resolveEmbeddingModelId(tx, input.embeddingModelId);
 
-    const [row] = await tx.insert(collection).values(input).returning();
+    const [row] = await tx
+      .insert(collection)
+      .values({ ...input, embeddingModelId })
+      .returning();
     if (!row) throw new Error("insert returned no row");
 
     const mcp = await provisionKnowledgeMcpForCollection(

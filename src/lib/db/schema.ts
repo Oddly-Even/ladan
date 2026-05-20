@@ -86,10 +86,21 @@ export const embeddingModel = pgTable(
      */
     passagePrefix: text("passage_prefix").notNull().default(""),
     queryPrefix: text("query_prefix").notNull().default(""),
+    /**
+     * `true` for the single model the operator wants pre-selected in
+     * collection-create / template-pick dialogs. At most one row may be
+     * true; enforced by the partial unique index below. The service-layer
+     * `setEmbeddingModelDefault` does the clear-then-set in a transaction
+     * so toggling never violates the constraint.
+     */
+    isDefault: boolean("is_default").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("embedding_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+    uniqueIndex("embedding_model_one_default")
+      .on(t.isDefault)
+      .where(sql`${t.isDefault} = true`),
     check(
       "embedding_model_pricing_currency_format",
       sql`${t.pricingCurrency} IS NULL OR ${t.pricingCurrency} ~ '^[A-Z]{3}$'`,
@@ -141,10 +152,19 @@ export const completionModel = pgTable(
       precision: 18,
       scale: 8,
     }),
+    /**
+     * `true` for the single completion model the operator wants
+     * pre-selected in file-workbench template parameters. At most one row
+     * may be true; enforced by the partial unique index below.
+     */
+    isDefault: boolean("is_default").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("completion_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+    uniqueIndex("completion_model_one_default")
+      .on(t.isDefault)
+      .where(sql`${t.isDefault} = true`),
     check(
       "completion_model_pricing_currency_format",
       sql`${t.pricingCurrency} IS NULL OR ${t.pricingCurrency} ~ '^[A-Z]{3}$'`,

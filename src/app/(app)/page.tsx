@@ -18,13 +18,19 @@ export default async function CollectionsPage() {
 
   const operatorOwned = collections.filter((c) => !c.externallyManaged);
   const externallyManaged = collections.filter((c) => c.externallyManaged);
+  const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
 
   return (
     <div>
       <PageHeader
         title="Collections"
         subtitle="Crawled web sources grouped into searchable, MCP-addressable spaces."
-        action={<NewCollectionDialog availableModels={models} />}
+        action={
+          <NewCollectionDialog
+            availableModels={models}
+            defaultEmbeddingModelId={defaultEmbeddingModelId}
+          />
+        }
       />
 
       {collections.length === 0 ? (
@@ -32,7 +38,12 @@ export default async function CollectionsPage() {
           icon={<Library className="size-5" strokeWidth={1.5} />}
           title="No collections yet"
           description="Collections group crawled sources under a single embedding model. Create one to start ingesting."
-          primaryAction={<NewCollectionDialog availableModels={models} />}
+          primaryAction={
+            <NewCollectionDialog
+              availableModels={models}
+              defaultEmbeddingModelId={defaultEmbeddingModelId}
+            />
+          }
           secondaryAction={
             models.length === 0 ? (
               <Link

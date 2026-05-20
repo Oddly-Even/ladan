@@ -11,7 +11,7 @@
  * Sampling params (temperature, top_p, max_tokens, system) live on the
  * caller, not the row — same model can drive many prompt strategies.
  */
-import { eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { completionModel, providerCredential } from "@/lib/db/schema";
 import type { CompletionModelRow } from "./types";
@@ -39,9 +39,21 @@ export async function createCompletionModel(
     throw new Error(`provider_credential ${input.providerCredentialId} not found`);
   }
 
-  const [row] = await db.insert(completionModel).values(input).returning();
-  if (!row) throw new Error("insert returned no row");
-  return row;
+  // Auto-default-when-empty — mirror of `createEmbeddingModel`. See the
+  // comment there.
+  return db.transaction(async (tx) => {
+    const [counted] = await tx
+      .select({ count: count() })
+      .from(completionModel)
+      .where(eq(completionModel.isDefault, true));
+    const isDefault = (counted?.count ?? 0) === 0;
+    const [row] = await tx
+      .insert(completionModel)
+      .values({ ...input, isDefault })
+      .returning();
+    if (!row) throw new Error("insert returned no row");
+    return row;
+  });
 }
 
 export async function listCompletionModels(): Promise<CompletionModelRow[]> {
@@ -51,6 +63,38 @@ export async function listCompletionModels(): Promise<CompletionModelRow[]> {
 export async function loadCompletionModel(id: string): Promise<CompletionModelRow | null> {
   const [row] = await db.select().from(completionModel).where(eq(completionModel.id, id)).limit(1);
   return row ?? null;
+}
+
+/**
+ * The single completion model flagged `is_default = true`, or null when
+ * no default has been set yet.
+ */
+export async function loadDefaultCompletionModel(): Promise<CompletionModelRow | null> {
+  const [row] = await db
+    .select()
+    .from(completionModel)
+    .where(eq(completionModel.isDefault, true))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * Flip the default flag onto the row matched by `id`. Transactional
+ * clear-then-set so the partial unique index never sees two defaults.
+ */
+export async function setCompletionModelDefault(id: string): Promise<CompletionModelRow | null> {
+  return db.transaction(async (tx) => {
+    await tx
+      .update(completionModel)
+      .set({ isDefault: false })
+      .where(eq(completionModel.isDefault, true));
+    const [row] = await tx
+      .update(completionModel)
+      .set({ isDefault: true })
+      .where(eq(completionModel.id, id))
+      .returning();
+    return row ?? null;
+  });
 }
 
 export type UpdateCompletionModelInput = {

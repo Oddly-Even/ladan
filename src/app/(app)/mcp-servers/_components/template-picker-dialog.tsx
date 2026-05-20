@@ -67,6 +67,8 @@ export function TemplatePickerDialog({
   collections,
   completionModels = [],
   embeddingModels = [],
+  defaultEmbeddingModelId,
+  defaultCompletionModelId,
   initialParameterValues,
   templateFilter,
   triggerLabel,
@@ -77,6 +79,10 @@ export function TemplatePickerDialog({
   collections: CollectionOption[];
   completionModels?: CompletionModelOption[];
   embeddingModels?: EmbeddingModelOption[];
+  /** Pre-fills `embedding_model_single` params for any selected template. */
+  defaultEmbeddingModelId?: string;
+  /** Pre-fills `completion_model_single` params for any selected template. */
+  defaultCompletionModelId?: string;
   initialParameterValues?: Record<string, unknown>;
   templateFilter?: (t: TemplateForUi) => boolean;
   triggerLabel?: string;
@@ -113,16 +119,35 @@ export function TemplatePickerDialog({
 
   const selectedTemplate = eligible.find((t) => t.id === templateId) ?? null;
 
+  // Derived view of parameter values that overlays deployment-wide model
+  // defaults for any `embedding_model_single` / `completion_model_single`
+  // param the operator hasn't filled in. Re-derived per render (cheap —
+  // template parameter sets are tiny), so flipping templates immediately
+  // shows the right pre-fill without an effect. Operator edits override
+  // because `paramValues` is spread last.
+  const effectiveParamValues = useMemo<Record<string, unknown>>(() => {
+    if (!selectedTemplate) return paramValues;
+    const seeded: Record<string, unknown> = {};
+    for (const [key, decl] of Object.entries(selectedTemplate.parameters)) {
+      if (decl.type === "embedding_model_single" && defaultEmbeddingModelId) {
+        seeded[key] = defaultEmbeddingModelId;
+      } else if (decl.type === "completion_model_single" && defaultCompletionModelId) {
+        seeded[key] = defaultCompletionModelId;
+      }
+    }
+    return { ...seeded, ...paramValues };
+  }, [selectedTemplate, paramValues, defaultEmbeddingModelId, defaultCompletionModelId]);
+
   function onParamChange(paramKey: string, value: unknown) {
     setParamValues((prev) => ({ ...prev, [paramKey]: value }));
   }
 
-  // Defaults aren't backfilled into state — fields show them as placeholders.
-  // Operators who want the default just leave the field empty; the parameter
-  // schema's `.optional()` (when `required: false`) means the server-side
-  // service reads `value ?? defaultValue` at runtime. Keeping defaults out of
-  // state avoids the setState-in-effect anti-pattern and keeps the submitted
-  // payload tight (only the operator's explicit choices land in JSONB).
+  // Defaults aren't backfilled into state — fields show them via the
+  // derived `effectiveParamValues` above. The submitted payload uses the
+  // derived values too, so the seeded default lands on the server even if
+  // the operator never touched the field. Other parameter defaults (e.g.
+  // `defaultValue` on number fields) still flow through the template's
+  // server-side schema.
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -133,7 +158,7 @@ export function TemplatePickerDialog({
         slug,
         name,
         templateId: selectedTemplate.id,
-        parameterValues: paramValues,
+        parameterValues: effectiveParamValues,
       });
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem(`mcp-bearer:${created.slug}`, created.mcpBearerToken);
@@ -283,7 +308,7 @@ export function TemplatePickerDialog({
                       <ParameterField
                         key={key}
                         decl={decl}
-                        value={paramValues[key]}
+                        value={effectiveParamValues[key]}
                         collections={collections}
                         completionModels={completionModels}
                         embeddingModels={embeddingModels}

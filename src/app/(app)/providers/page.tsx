@@ -138,6 +138,7 @@ export default async function ProvidersPage() {
                                 queryPrefix: m.queryPrefix ?? "",
                                 pricingCurrency: m.pricingCurrency,
                                 inputPricePerMillion: m.inputPricePerMillion,
+                                isDefault: m.isDefault,
                               }}
                             />
                           ))}
@@ -177,6 +178,7 @@ export default async function ProvidersPage() {
                                 inputPricePerMillion: m.inputPricePerMillion,
                                 outputPricePerMillion: m.outputPricePerMillion,
                                 cachedInputPricePerMillion: m.cachedInputPricePerMillion,
+                                isDefault: m.isDefault,
                               }}
                             />
                           ))}

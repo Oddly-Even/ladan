@@ -88,6 +88,10 @@ export const CompletionModelPublicSchema = z
     inputPricePerMillion: z.string().nullable(),
     outputPricePerMillion: z.string().nullable(),
     cachedInputPricePerMillion: z.string().nullable(),
+    isDefault: z.boolean().openapi({
+      description:
+        "True for the single completion model pre-selected in template-pick dialogs. At most one row per table is default at a time.",
+    }),
     createdAt: z.iso.datetime(),
   })
   .openapi("CompletionModelPublic");

@@ -62,6 +62,9 @@ export default async function McpServersPage() {
     providerCredentialId: m.providerCredentialId,
   }));
 
+  const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
+  const defaultCompletionModelId = completionModels.find((m) => m.isDefault)?.id;
+
   // Tool names per server. For template-backed servers this comes from the
   // template's `materialize(parameterValues)` output (NO rows in
   // `mcp_server_tool` — that's the legacy path); for freeform legacy
@@ -90,6 +93,8 @@ export default async function McpServersPage() {
             collections={collections}
             completionModels={completionModelOptions}
             embeddingModels={embeddingModelOptions}
+            defaultEmbeddingModelId={defaultEmbeddingModelId}
+            defaultCompletionModelId={defaultCompletionModelId}
           />
         }
       />
@@ -105,6 +110,8 @@ export default async function McpServersPage() {
               collections={collections}
               completionModels={completionModelOptions}
               embeddingModels={embeddingModelOptions}
+              defaultEmbeddingModelId={defaultEmbeddingModelId}
+              defaultCompletionModelId={defaultCompletionModelId}
             />
           }
         />

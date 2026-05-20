@@ -104,6 +104,10 @@ export const EmbeddingModelPublicSchema = z
     queryPrefix: z.string(),
     pricingCurrency: z.string().nullable(),
     inputPricePerMillion: z.string().nullable(),
+    isDefault: z.boolean().openapi({
+      description:
+        "True for the single embedding model pre-selected in collection-create and template-pick dialogs. At most one row per table is default at a time.",
+    }),
     createdAt: z.iso.datetime(),
   })
   .openapi("EmbeddingModelPublic");

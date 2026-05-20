@@ -6,7 +6,7 @@
  * sharing a dim reuse the same table (rows are filtered by
  * `embedding_model_id` at query time).
  */
-import { eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { embeddingModel, providerCredential } from "@/lib/db/schema";
 import { ensureChunkEmbeddingTable } from "@/lib/db/chunk-embedding-tables";
@@ -40,9 +40,26 @@ export async function createEmbeddingModel(
 
   await ensureChunkEmbeddingTable(input.dim);
 
-  const [row] = await db.insert(embeddingModel).values(input).returning();
-  if (!row) throw new Error("insert returned no row");
-  return row;
+  // Auto-default-when-empty: if no embedding model is currently marked as
+  // default, the new row claims that slot. Subsequent creates stay
+  // non-default until the operator explicitly toggles. Wrapped in a
+  // transaction so the "no default exists" check and the insert can't be
+  // interleaved with a concurrent create that would also try to claim
+  // default — the partial unique index is the ultimate guard, but the tx
+  // gives a clean error path.
+  return db.transaction(async (tx) => {
+    const [counted] = await tx
+      .select({ count: count() })
+      .from(embeddingModel)
+      .where(eq(embeddingModel.isDefault, true));
+    const isDefault = (counted?.count ?? 0) === 0;
+    const [row] = await tx
+      .insert(embeddingModel)
+      .values({ ...input, isDefault })
+      .returning();
+    if (!row) throw new Error("insert returned no row");
+    return row;
+  });
 }
 
 export async function listEmbeddingModels(): Promise<EmbeddingModelRow[]> {
@@ -52,6 +69,42 @@ export async function listEmbeddingModels(): Promise<EmbeddingModelRow[]> {
 export async function loadEmbeddingModel(id: string): Promise<EmbeddingModelRow | null> {
   const [row] = await db.select().from(embeddingModel).where(eq(embeddingModel.id, id)).limit(1);
   return row ?? null;
+}
+
+/**
+ * The single embedding model flagged `is_default = true`, or null when no
+ * default has been set yet. Used by the operator UI to pre-fill the
+ * embedding-model select on the new-collection dialog and the
+ * file-workbench template parameter form.
+ */
+export async function loadDefaultEmbeddingModel(): Promise<EmbeddingModelRow | null> {
+  const [row] = await db
+    .select()
+    .from(embeddingModel)
+    .where(eq(embeddingModel.isDefault, true))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * Flip the default flag onto the row matched by `id`. Clears any
+ * pre-existing default in the same transaction so the partial unique
+ * index never sees a moment with two true values. Returns the updated row
+ * or null when no row matches.
+ */
+export async function setEmbeddingModelDefault(id: string): Promise<EmbeddingModelRow | null> {
+  return db.transaction(async (tx) => {
+    await tx
+      .update(embeddingModel)
+      .set({ isDefault: false })
+      .where(eq(embeddingModel.isDefault, true));
+    const [row] = await tx
+      .update(embeddingModel)
+      .set({ isDefault: true })
+      .where(eq(embeddingModel.id, id))
+      .returning();
+    return row ?? null;
+  });
 }
 
 export type UpdateEmbeddingModelInput = {

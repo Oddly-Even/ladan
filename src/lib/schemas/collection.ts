@@ -12,7 +12,12 @@ export const CollectionCreateSchema = z
   .object({
     slug: CollectionSlugSchema,
     name: z.string().min(1).max(200),
-    embeddingModelId: z.uuid(),
+    /**
+     * Optional. When omitted, the server uses the embedding model flagged
+     * `is_default = true` (see `POST /api/embedding-models/{id}/set-default`).
+     * Returns 400 if omitted AND no default has been set on the deployment.
+     */
+    embeddingModelId: z.uuid().optional(),
   })
   .openapi("CollectionCreate");
 

@@ -33,6 +33,7 @@ export type AuditAction =
   | "admin.model.create"
   | "admin.model.update"
   | "admin.model.delete"
+  | "admin.model.set_default"
   | "admin.crawl_source.create"
   | "admin.crawl_source.update"
   | "admin.crawl_source.delete";
