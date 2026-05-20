@@ -87,11 +87,10 @@ async function ingestFixture(
     name: `Test ${collectionSlug}`,
     embeddingModelId: model.id,
   });
-  const source = await createCrawlSourceForCollection(c.slug, {
+  const { source } = await createCrawlSourceForCollection(c.slug, {
     url: `${fixtureServer.url}/page`,
     crawlType: "crawl",
     depth: 0,
-    updateIntervalMinutes: null,
   });
   const run = await enqueueRun(source.id);
   await processCrawlRun(run.id, {
@@ -207,11 +206,10 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     fixtureServer = await startFixtureServer([
       { path: "/page", title: "B page", bodyHtml: "<p>Beta beta beta.</p>" },
     ]);
-    const bSource = await createCrawlSourceForCollection(bColl.slug, {
+    const { source: bSource } = await createCrawlSourceForCollection(bColl.slug, {
       url: `${fixtureServer.url}/page`,
       crawlType: "crawl",
       depth: 0,
-      updateIntervalMinutes: null,
     });
     const bRun = await enqueueRun(bSource.id);
     await processCrawlRun(bRun.id, {

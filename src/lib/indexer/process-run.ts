@@ -15,7 +15,7 @@
  * whole run — partial coverage is more useful than zero coverage.
  */
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
 import {
@@ -25,11 +25,17 @@ import {
   crawlRunPage,
   crawlSource,
   embeddingModel,
+  page,
   providerCredential,
 } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
 import { logger } from "@/lib/logger";
-import { runCrawl, type CrawlOutcome, type CrawlRunnerInput } from "@/lib/crawler/crawl-runner";
+import {
+  runCrawl,
+  type CacheHint,
+  type CrawlOutcome,
+  type CrawlRunnerInput,
+} from "@/lib/crawler/crawl-runner";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAll } from "@/lib/indexer/embedding";
 import { persistPage } from "@/lib/indexer/persistence";
@@ -48,7 +54,47 @@ export type ProcessRunDeps = {
   embeddingModelFactory?: (credentialId: string, modelName: string) => Promise<EmbeddingModelV3>;
   /** Override the crawler. Defaults to Crawlee CheerioCrawler. */
   runCrawl?: (input: CrawlRunnerInput) => Promise<CrawlOutcome>;
+  /**
+   * Skip conditional-GET cache hints (If-None-Match / If-Modified-Since)
+   * and re-download every page. Used by manual "crawl now" with `force: true`
+   * — usually for debugging stale CDN responses.
+   */
+  force?: boolean;
 };
+
+/**
+ * Build the URL→cache-hint map for a source's existing pages. Only rows
+ * that actually have an etag or last_modified are included — the crawler
+ * checks for `undefined` (no hint → no conditional header).
+ */
+async function loadCacheHintsForSource(crawlSourceId: string): Promise<Map<string, CacheHint>> {
+  const rows = await db
+    .select({ url: page.url, etag: page.etag, lastModified: page.lastModified })
+    .from(page)
+    .where(eq(page.sourceCrawlSourceId, crawlSourceId));
+  const map = new Map<string, CacheHint>();
+  for (const r of rows) {
+    if (r.etag || r.lastModified) {
+      map.set(r.url, { etag: r.etag, lastModified: r.lastModified });
+    }
+  }
+  return map;
+}
+
+/**
+ * Bump a source's `next_refresh_at` to `NOW() + 24h + jitter(0, 30min)`.
+ * Called on every terminal `crawl_run` outcome (success OR exhausted
+ * failure) so a permanently broken source can't be re-enqueued by every
+ * sweep tick.
+ */
+async function bumpNextRefreshAt(crawlSourceId: string): Promise<void> {
+  await db
+    .update(crawlSource)
+    .set({
+      nextRefreshAt: sql`NOW() + interval '24 hours' + (random() * interval '30 minutes')`,
+    })
+    .where(eq(crawlSource.id, crawlSourceId));
+}
 
 export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}): Promise<void> {
   const log = logger.child({ runId });
@@ -126,16 +172,25 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
     // ---- 4. Crawl ---------------------------------------------------------
     const httpAuth = await resolveHttpAuth(source);
+    // Build cache hints from existing page rows so the crawler can send
+    // If-None-Match / If-Modified-Since on every URL it visits. `force: true`
+    // skips this — caller wants a full re-download (e.g. debugging stale CDN).
+    const cacheHints = deps.force ? undefined : await loadCacheHintsForSource(source.id);
     const crawler = deps.runCrawl ?? runCrawl;
     const outcome = await crawler({
       seedUrl: source.url,
       crawlType: source.crawlType,
       depth: source.depth,
       httpAuth,
+      cacheHints,
     });
 
     log.info(
-      { okCount: outcome.ok.length, failedCount: outcome.failed.length },
+      {
+        okCount: outcome.ok.length,
+        unchangedCount: outcome.unchanged.length,
+        failedCount: outcome.failed.length,
+      },
       "crawl finished, persisting",
     );
 
@@ -201,6 +256,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             rawText: p.rawText,
             contentHash,
             sourceCrawlSourceId: source.id,
+            etag: p.etag,
+            lastModified: p.lastModified,
           },
           chunks,
           embeddings: embedResult.embeddings,
@@ -238,6 +295,29 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       }
     }
 
+    // ---- 6b. 304-unchanged URLs: bump fetched_at, log a crawl_run_page row,
+    //          and skip chunk/embed entirely (the win of conditional GET).
+    for (const u of outcome.unchanged) {
+      await db.update(page).set({ fetchedAt: new Date() }).where(eq(page.url, u.url));
+      const [existingPage] = await db
+        .select({ id: page.id })
+        .from(page)
+        .where(eq(page.url, u.url))
+        .limit(1);
+      await db
+        .insert(crawlRunPage)
+        .values({
+          crawlRunId: run.id,
+          url: u.url,
+          status: "unchanged",
+          pageId: existingPage?.id ?? null,
+        })
+        .onConflictDoNothing({
+          target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+        });
+      unchangedCount += 1;
+    }
+
     // ---- 7. Finalize ----------------------------------------------------
     const cleanRun = outcome.failed.length === 0 && indexingErrorCount === 0;
     await db
@@ -249,6 +329,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         terminationReason: cleanRun ? "ok" : "partial",
       })
       .where(eq(crawlRun.id, run.id));
+    await bumpNextRefreshAt(source.id);
 
     log.info(
       {
@@ -285,6 +366,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         error: message.slice(0, 4000),
       })
       .where(eq(crawlRun.id, run.id));
+    // Bump next_refresh_at on failure too, so a permanently broken source
+    // can't be re-enqueued every sweep tick. 24h backoff is the floor.
+    await bumpNextRefreshAt(source.id);
     await recordAudit({
       action: "crawl.run.finish",
       actorKind: "worker",

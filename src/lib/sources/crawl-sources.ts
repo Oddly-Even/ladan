@@ -4,27 +4,38 @@
  * source is created from `/api/collections/:slug/sources` so the source is
  * always reachable from a Collection.
  *
- * When `updateIntervalMinutes` is set, a BullMQ repeatable job is
- * registered; when the source is deleted, the repeating job is cancelled.
- * `null` means manual-only — only the operator's `POST .../runs` produces
- * crawl_run rows.
+ * Refresh cadence is not per-source — the deployment-wide sweep
+ * (`src/lib/queue/refresh-sweep.ts`) picks any source whose
+ * `next_refresh_at` is in the past and enqueues a `run-once` job. New
+ * sources get `next_refresh_at = NOW() + jitter(0, 30min)` so the first
+ * sweep tick after insert refreshes them promptly.
  */
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, collectionSource, crawlRun, crawlSource, page } from "@/lib/db/schema";
 import { encryptString } from "@/lib/crypto/encryption";
-import { cancelRepeating, scheduleRepeating } from "@/lib/queue/queues";
 import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
 
 export type CreateCrawlSourceInput = {
   url: string;
   crawlType: "crawl" | "sitemap";
   depth: number;
-  updateIntervalMinutes: number | null;
   httpAuth?: { user: string; password: string } | null;
 };
 
 export type CrawlSourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
+
+/**
+ * Result of `createCrawlSourceForCollection`. `reused: true` means the URL +
+ * crawl config + embedding-model already matched an existing source linked
+ * to another Collection, and we just added a new `collection_source` link
+ * instead of inserting a duplicate `crawl_source` row. The new Collection
+ * inherits the existing pages/chunks/embeddings immediately.
+ */
+export type CreateCrawlSourceResult = {
+  source: CrawlSourcePublic;
+  reused: boolean;
+};
 
 function toPublic(row: CrawlSourceRow): CrawlSourcePublic {
   const { httpAuthPassEncrypted: _drop, ...rest } = row;
@@ -43,20 +54,59 @@ async function loadCollectionBySlug(slug: string) {
 export async function createCrawlSourceForCollection(
   collectionSlug: string,
   input: CreateCrawlSourceInput,
-): Promise<CrawlSourcePublic> {
+): Promise<CreateCrawlSourceResult> {
   const httpAuthUser = input.httpAuth?.user ?? null;
   const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
 
-  // Source + link insert must be atomic; otherwise a partial failure leaves
-  // an orphan crawl_source with no collection_source row, which `processCrawlRun`
-  // can't resolve (no embedding model to choose).
-  const row = await db.transaction(async (tx) => {
+  // The dedup probe + insert must happen in the same transaction so a
+  // concurrent caller can't slip a duplicate row in between the lookup
+  // and the insert. The collection_source composite PK gives us natural
+  // idempotency for the "same collection re-registers" case.
+  const { row, reused } = await db.transaction(async (tx) => {
     const [c] = await tx
-      .select({ id: collection.id })
+      .select({ id: collection.id, embeddingModelId: collection.embeddingModelId })
       .from(collection)
       .where(eq(collection.slug, collectionSlug))
       .limit(1);
     if (!c) throw new Error(`collection ${collectionSlug} not found`);
+
+    // Dedup probe: is there already a crawl_source with this URL + crawl
+    // config that's linked to ANY collection using the same embedding
+    // model? Embedding model is part of the key because chunk embeddings
+    // are model-specific — sharing a source across models would silently
+    // use the wrong embeddings (processCrawlRun picks "first linked
+    // collection's model"). httpAuthUser equality is the proxy for
+    // credential match; passwords are encrypted at rest and can't be
+    // compared directly.
+    const [existing] = await tx
+      .select({ source: crawlSource })
+      .from(crawlSource)
+      .innerJoin(collectionSource, eq(collectionSource.crawlSourceId, crawlSource.id))
+      .innerJoin(collection, eq(collection.id, collectionSource.collectionId))
+      .where(
+        and(
+          eq(crawlSource.url, input.url),
+          eq(crawlSource.crawlType, input.crawlType),
+          eq(crawlSource.depth, input.depth),
+          httpAuthUser === null
+            ? sql`${crawlSource.httpAuthUser} IS NULL`
+            : eq(crawlSource.httpAuthUser, httpAuthUser),
+          eq(collection.embeddingModelId, c.embeddingModelId),
+        ),
+      )
+      .limit(1);
+
+    if (existing) {
+      // Reuse path: leave the source row's credentials alone (caller's
+      // values are ignored — see plan rationale). Insert the
+      // collection_source link; ON CONFLICT DO NOTHING handles the
+      // same-collection-re-registers idempotent case.
+      await tx
+        .insert(collectionSource)
+        .values({ collectionId: c.id, crawlSourceId: existing.source.id })
+        .onConflictDoNothing();
+      return { row: existing.source, reused: true };
+    }
 
     const [inserted] = await tx
       .insert(crawlSource)
@@ -64,9 +114,11 @@ export async function createCrawlSourceForCollection(
         url: input.url,
         crawlType: input.crawlType,
         depth: input.depth,
-        updateIntervalMinutes: input.updateIntervalMinutes,
         httpAuthUser,
         httpAuthPassEncrypted,
+        // First sweep tick (≤15 min) picks the new source up. Jitter so
+        // bulk-imports don't all refresh at the same instant.
+        nextRefreshAt: sql`NOW() + (random() * interval '30 minutes')`,
       })
       .returning();
     if (!inserted) throw new Error("insert returned no row");
@@ -76,18 +128,10 @@ export async function createCrawlSourceForCollection(
       crawlSourceId: inserted.id,
     });
 
-    return inserted;
+    return { row: inserted, reused: false };
   });
 
-  // Scheduler write happens AFTER the DB commit — if the queue write fails,
-  // the user can recover by calling delete-then-recreate. Doing it inside
-  // the transaction would tie DB durability to Redis availability, which is
-  // worse.
-  if (input.updateIntervalMinutes != null) {
-    await scheduleRepeating(row.id, input.updateIntervalMinutes);
-  }
-
-  return toPublic(row);
+  return { source: toPublic(row), reused };
 }
 
 export async function listCrawlSourcesForCollection(
@@ -128,17 +172,13 @@ export type UpdateCrawlSourceInput = {
   url?: string;
   crawlType?: "crawl" | "sitemap";
   depth?: number;
-  /** undefined = don't touch; null = switch to manual-only; number = reschedule. */
-  updateIntervalMinutes?: number | null;
   /** undefined = don't touch; null = clear basic auth; object = replace. */
   httpAuth?: { user: string; password: string } | null;
 };
 
 /**
- * Patch-update a CrawlSource. If `updateIntervalMinutes` changes value
- * (including to/from null), the BullMQ scheduler is re-upserted or
- * cancelled accordingly so the next tick reflects the new schedule
- * without a worker restart.
+ * Patch-update a CrawlSource. Refresh cadence is deployment-wide (see the
+ * sweep job) so this never touches a scheduler.
  */
 export async function updateCrawlSource(
   id: string,
@@ -151,9 +191,6 @@ export async function updateCrawlSource(
   if (input.url !== undefined) patch.url = input.url;
   if (input.crawlType !== undefined) patch.crawlType = input.crawlType;
   if (input.depth !== undefined) patch.depth = input.depth;
-  if (input.updateIntervalMinutes !== undefined) {
-    patch.updateIntervalMinutes = input.updateIntervalMinutes;
-  }
   if (input.httpAuth !== undefined) {
     if (input.httpAuth === null) {
       patch.httpAuthUser = null;
@@ -168,15 +205,6 @@ export async function updateCrawlSource(
     Object.keys(patch).length > 0
       ? await db.update(crawlSource).set(patch).where(eq(crawlSource.id, id)).returning()
       : [existing];
-
-  // Adjust scheduler whenever the interval was explicitly provided.
-  if (input.updateIntervalMinutes !== undefined) {
-    if (input.updateIntervalMinutes === null) {
-      await cancelRepeating(id);
-    } else {
-      await scheduleRepeating(id, input.updateIntervalMinutes);
-    }
-  }
 
   return updated ? toPublic(updated) : null;
 }
@@ -219,7 +247,6 @@ export async function unlinkSourceFromCollection(
     .where(eq(collectionSource.crawlSourceId, sourceId));
 
   if (remaining.length === 0) {
-    await cancelRepeating(sourceId);
     await db.delete(crawlSource).where(eq(crawlSource.id, sourceId));
     return { kind: "unlinked-and-deleted" };
   }
@@ -234,8 +261,7 @@ export async function unlinkSourceFromCollection(
  *
  * On `deleted`, the source row goes plus everything that CASCADEs from
  * it: `crawl_run`, `page`, `chunk`, and `chunk_embedding_{dim}` rows
- * (via the FK chain). Also cancels the recurring BullMQ scheduler if
- * one was registered.
+ * (via the FK chain).
  */
 export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceResult> {
   // FK check first — better UX than letting the operator's DELETE fail
@@ -248,7 +274,6 @@ export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceRe
     return { kind: "still-linked", linkedCollectionIds: links.map((l) => l.collectionId) };
   }
 
-  await cancelRepeating(id);
   const deleted = await db
     .delete(crawlSource)
     .where(eq(crawlSource.id, id))
@@ -346,8 +371,7 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
 
 /**
  * Lookup helper for the worker's self-healing path: does this source have
- * any Collection link rows? An orphan source's scheduler should be
- * cancelled — there's no embedding model to choose anyway.
+ * any Collection link rows?
  */
 export async function crawlSourceHasCollectionLinks(id: string): Promise<boolean> {
   const [row] = await db

@@ -33,7 +33,6 @@ export function NewSourceDialog({ collectionSlug }: { collectionSlug: string }) 
   const [url, setUrl] = useState("");
   const [crawlType, setCrawlType] = useState<"crawl" | "sitemap">("crawl");
   const [depth, setDepth] = useState(1);
-  const [updateIntervalMinutes, setUpdateIntervalMinutes] = useState<number | null>(1440);
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -44,7 +43,6 @@ export function NewSourceDialog({ collectionSlug }: { collectionSlug: string }) 
       setUrl("");
       setCrawlType("crawl");
       setDepth(1);
-      setUpdateIntervalMinutes(1440);
       setPreview(null);
     }, 200);
   }
@@ -70,7 +68,6 @@ export function NewSourceDialog({ collectionSlug }: { collectionSlug: string }) 
         url,
         crawlType,
         depth,
-        updateIntervalMinutes,
       });
       toast.success("Source added");
       router.refresh();
@@ -195,28 +192,6 @@ export function NewSourceDialog({ collectionSlug }: { collectionSlug: string }) 
                   onChange={(e) => setDepth(Number.parseInt(e.target.value, 10))}
                 />
               </div>
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="interval">Auto-recrawl interval</Label>
-              <Select
-                value={updateIntervalMinutes === null ? "manual" : String(updateIntervalMinutes)}
-                onValueChange={(v) => {
-                  if (v === null) return;
-                  setUpdateIntervalMinutes(v === "manual" ? null : Number.parseInt(v, 10));
-                }}
-              >
-                <SelectTrigger id="interval">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="manual">Manual only</SelectItem>
-                  <SelectItem value="60">Every hour</SelectItem>
-                  <SelectItem value="360">Every 6 hours</SelectItem>
-                  <SelectItem value="1440">Daily</SelectItem>
-                  <SelectItem value="10080">Weekly</SelectItem>
-                </SelectContent>
-              </Select>
             </div>
 
             <DialogFooter>

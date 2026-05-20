@@ -55,11 +55,6 @@ export default async function SourceDetailPage({
           <span className="flex flex-wrap items-center gap-2">
             <Badge variant="outline">{source.crawlType}</Badge>
             <Badge variant="outline">depth {source.depth}</Badge>
-            <Badge variant="outline">
-              {source.updateIntervalMinutes === null
-                ? "manual only"
-                : `every ${source.updateIntervalMinutes} min`}
-            </Badge>
             {source.httpAuthUser ? (
               <Badge variant="outline">basic auth: {source.httpAuthUser}</Badge>
             ) : null}

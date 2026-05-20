@@ -23,7 +23,11 @@ import {
   McpServerFromTemplateCreateSchema,
   McpServerPublicSchema,
 } from "@/lib/schemas/mcp-server";
-import { CrawlSourceCreateSchema, CrawlSourcePublicSchema } from "@/lib/schemas/crawl-source";
+import {
+  CrawlSourceCreateSchema,
+  CrawlSourcePublicSchema,
+  CrawlSourceUpdateSchema,
+} from "@/lib/schemas/crawl-source";
 import { CrawlRunPublicSchema } from "@/lib/schemas/crawl-run";
 import {
   CrawlSourcePreviewInputSchema,
@@ -385,7 +389,7 @@ registry.registerPath({
   method: "post",
   path: "/api/collections/{slug}/sources",
   summary:
-    "Register a crawl source within a Collection. `updateIntervalMinutes` schedules auto-recrawl.",
+    "Register a crawl source within a Collection. Refresh cadence is deployment-wide (24h floor + conditional-GET caching); no per-source interval knob.",
   security: adminAuth,
   request: {
     params: z.object({ slug: z.string() }),
@@ -424,18 +428,96 @@ registry.registerPath({
   },
 });
 
+registry.registerPath({
+  method: "patch",
+  path: "/api/collections/{slug}/sources/{sourceId}",
+  summary:
+    "Patch-update a crawl source. Every body field is optional; absent fields are unchanged. The `slug` segment scopes the call — a 404 is returned when the source isn't linked to this Collection.",
+  security: adminAuth,
+  request: {
+    params: z.object({ slug: z.string(), sourceId: z.uuid() }),
+    body: {
+      required: true,
+      content: { "application/json": { schema: CrawlSourceUpdateSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Source updated",
+      content: { "application/json": { schema: CrawlSourcePublicSchema } },
+    },
+    400: { description: "Validation error" },
+    401: { description: "Missing or invalid admin bearer" },
+    404: { description: "Source not found in this collection" },
+  },
+});
+
+const UnlinkSourceResponseSchema = z
+  .object({
+    unlinked: z.literal(true),
+    deleted: z
+      .boolean()
+      .describe(
+        "True when the unlink dropped the source's last collection link and the source row (with all its runs/pages/embeddings) was cascade-deleted.",
+      ),
+    remainingLinkCount: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe("Number of Collections still referencing the source after the unlink."),
+  })
+  .openapi("UnlinkSourceResponse");
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/collections/{slug}/sources/{sourceId}",
+  summary:
+    "Unlink a crawl source from this Collection. If no other Collection references the source afterwards, the source row is cascade-deleted (runs, pages, embeddings, scheduler all go with it). Otherwise the source stays alive for the remaining Collections. To force-delete regardless of links, see DELETE /api/sources/{id}.",
+  security: adminAuth,
+  request: { params: z.object({ slug: z.string(), sourceId: z.uuid() }) },
+  responses: {
+    200: {
+      description: "Source unlinked (and maybe cascade-deleted)",
+      content: { "application/json": { schema: UnlinkSourceResponseSchema } },
+    },
+    401: { description: "Missing or invalid admin bearer" },
+    404: { description: "Source not linked to this collection" },
+  },
+});
+
 // Crawl runs
 registry.registerPath({
   method: "post",
   path: "/api/collections/{slug}/sources/{sourceId}/runs",
-  summary: "Trigger a one-off crawl run for a source. Returns the queued run row.",
+  summary:
+    'Trigger a one-off crawl run ("crawl now"). Body is optional; set `{force: true}` to skip the conditional-GET cache and re-download every page — useful when debugging stale CDN responses. Returns the queued run row.',
   security: adminAuth,
-  request: { params: z.object({ slug: z.string(), sourceId: z.uuid() }) },
+  request: {
+    params: z.object({ slug: z.string(), sourceId: z.uuid() }),
+    body: {
+      required: false,
+      content: {
+        "application/json": {
+          schema: z
+            .object({
+              force: z
+                .boolean()
+                .optional()
+                .describe(
+                  "When true, skip If-None-Match / If-Modified-Since headers and re-download every page.",
+                ),
+            })
+            .openapi("CrawlRunTriggerBody"),
+        },
+      },
+    },
+  },
   responses: {
     202: {
       description: "Run accepted, queued for processing",
       content: { "application/json": { schema: CrawlRunPublicSchema } },
     },
+    400: { description: "Validation error" },
     401: { description: "Missing or invalid admin bearer" },
     404: { description: "Source not found in this collection" },
   },

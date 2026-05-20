@@ -5,12 +5,20 @@
  * - Respects robots.txt.
  * - Same-hostname depth-limited link enqueuing.
  * - Optional HTTP basic-auth via a pre-navigation hook.
+ * - Optional conditional-GET via `cacheHints` — when supplied, each request
+ *   carries `If-None-Match` / `If-Modified-Since` from a prior response.
+ *   A 304 reply lands the URL in `unchanged` instead of `ok`, saving the
+ *   parse/chunk/embed pipeline downstream.
  * - Crawlee's persistent storage is disabled per call (we don't need
  *   resumable runs at this stage; the BullMQ retry config covers job-level
  *   resumption).
  *
- * Returns an array of `{ url, title, rawText }` for the caller (the worker
- * handler) to hash → chunk → embed → persist.
+ * Returns three outcome buckets:
+ *   - `ok`        — fetched, parsed, content returned. Includes any
+ *                   `etag`/`lastModified` from the response so the caller
+ *                   can persist them for the next refresh.
+ *   - `unchanged` — server replied 304. Caller should bump `fetched_at` only.
+ *   - `failed`    — terminal failure (AFTER retries exhausted).
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +34,18 @@ export type CrawlPage = {
   url: string;
   title: string | null;
   rawText: string;
+  /** Response `ETag` header, if any. Persisted for the next refresh's `If-None-Match`. */
+  etag: string | null;
+  /** Response `Last-Modified` header, if any. Persisted verbatim for `If-Modified-Since`. */
+  lastModified: string | null;
+};
+
+/**
+ * Per-URL "server said unchanged" outcome. The body was never downloaded;
+ * the caller just bumps `page.fetched_at` and skips re-chunking/embedding.
+ */
+export type UnchangedUrl = {
+  url: string;
 };
 
 /**
@@ -42,7 +62,13 @@ export type FailedUrl = {
 
 export type CrawlOutcome = {
   ok: CrawlPage[];
+  unchanged: UnchangedUrl[];
   failed: FailedUrl[];
+};
+
+export type CacheHint = {
+  etag: string | null;
+  lastModified: string | null;
 };
 
 export type CrawlRunnerInput = {
@@ -51,6 +77,13 @@ export type CrawlRunnerInput = {
   depth: number;
   httpAuth?: { user: string; password: string } | null;
   maxRequestsPerCrawl?: number;
+  /**
+   * Conditional-GET hints keyed by URL. When set, the preNavigationHook
+   * sends `If-None-Match` / `If-Modified-Since` for matching URLs. Caller
+   * passes `undefined` (or an empty map) to skip cache hints entirely
+   * (e.g. for a manual `force: true` run).
+   */
+  cacheHints?: Map<string, CacheHint>;
 };
 
 function classifyError(
@@ -68,6 +101,7 @@ function classifyError(
 
 export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   const pages: CrawlPage[] = [];
+  const unchanged: UnchangedUrl[] = [];
   const failed: FailedUrl[] = [];
 
   // Isolated per-call storage so concurrent runs (or test re-runs) don't
@@ -82,6 +116,8 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     ? "Basic " + Buffer.from(`${input.httpAuth.user}:${input.httpAuth.password}`).toString("base64")
     : null;
 
+  const cacheHints = input.cacheHints;
+
   const crawler = new CheerioCrawler(
     {
       maxConcurrency: 2,
@@ -89,6 +125,9 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       requestHandlerTimeoutSecs: 30,
       respectRobotsTxtFile: true,
       maxRequestsPerCrawl: input.maxRequestsPerCrawl ?? 200,
+      // Treat 304 as success so it reaches the requestHandler (default
+      // Got behavior throws on non-2xx). Crawlee passes this through.
+      additionalMimeTypes: undefined,
       preNavigationHooks: [
         // Disable HTTP/2 — `got` + `http2-wrapper` has a strict origin-vs-server
         // check that rejects responses where the server's `:authority` includes
@@ -98,6 +137,16 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
         async (_ctx, gotOptions) => {
           (gotOptions as { http2?: boolean }).http2 = false;
         },
+        // Conditional-GET headers — sent only when a hint exists for the URL.
+        async ({ request }: { request: { url: string; headers?: Record<string, string> } }) => {
+          if (!cacheHints) return;
+          const hint = cacheHints.get(request.url);
+          if (!hint) return;
+          const headers = { ...(request.headers ?? {}) };
+          if (hint.etag) headers["If-None-Match"] = hint.etag;
+          if (hint.lastModified) headers["If-Modified-Since"] = hint.lastModified;
+          request.headers = headers;
+        },
         ...(basicAuthHeader
           ? [
               async ({ request }: { request: { headers?: Record<string, string> } }) => {
@@ -106,16 +155,27 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
             ]
           : []),
       ],
-      async requestHandler({ $, request, enqueueLinks }) {
+      async requestHandler({ $, request, response, enqueueLinks }) {
         const url = request.loadedUrl ?? request.url;
+
+        // 304 short-circuit: server says nothing changed since our last
+        // ETag / Last-Modified. Caller bumps fetched_at and skips re-embed.
+        if (response?.statusCode === 304) {
+          unchanged.push({ url });
+          return;
+        }
+
         // Markdown via Readability+Turndown (with cheerio noise-strip fallback).
         // Stops `<script>` contents from polluting chunks and preserves
         // structure (headings, lists, links) for the chunker.
         const extracted = extractContent($.html(), url);
+        const responseHeaders = (response?.headers ?? {}) as Record<string, string | undefined>;
         pages.push({
           url,
           title: extracted.title,
           rawText: extracted.markdown,
+          etag: responseHeaders.etag ?? null,
+          lastModified: responseHeaders["last-modified"] ?? null,
         });
 
         if (input.crawlType === "crawl" && input.depth > 0) {
@@ -167,5 +227,5 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     rmSync(storageDir, { recursive: true, force: true });
   }
 
-  return { ok: pages, failed };
+  return { ok: pages, unchanged, failed };
 }

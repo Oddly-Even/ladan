@@ -2,9 +2,11 @@
 /**
  * BullMQ worker process — consumes the `crawl` queue.
  *
- * `run-once` jobs carry a pre-created `crawl_run` row id; `recurring` jobs
- * create the run row themselves (and enqueue a follow-up `run-once` so the
- * REST endpoints see exactly one run per scheduled tick).
+ * Two job kinds:
+ *  - `run-once`: process one pre-created `crawl_run` row. Enqueued by the
+ *    manual `POST .../runs` endpoint AND by the deployment-wide sweep tick.
+ *  - `sweep`: the refresh sweep. Scans for sources whose `next_refresh_at`
+ *    has passed and enqueues `run-once` jobs for each.
  */
 // MUST be the first import: the OTel SDK patches require() / module
 // resolution as it boots, so anything imported before this line escapes
@@ -12,60 +14,53 @@
 import { register as registerOtel } from "@/lib/otel/bootstrap";
 registerOtel();
 
-import { eq } from "drizzle-orm";
 import { Worker } from "bullmq";
 import { redisConnection } from "@/lib/queue/connection";
-import { CRAWL_QUEUE, cancelRepeating, type CrawlJobData } from "@/lib/queue/queues";
-import { db } from "@/lib/db/client";
-import { crawlSource } from "@/lib/db/schema";
+import { CRAWL_QUEUE, crawlQueue, type CrawlJobData } from "@/lib/queue/queues";
+import { registerRefreshSweep, runRefreshSweep } from "@/lib/queue/refresh-sweep";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { enqueueRun } from "@/lib/sources/crawl-runs";
-import { crawlSourceHasCollectionLinks } from "@/lib/sources/crawl-sources";
 import { logger } from "@/lib/logger";
+
+/**
+ * Drop any stale per-source `recurring-*` schedulers left over from the
+ * pre-sweep cadence model. One-time idempotent cleanup; safe to run every
+ * startup. Once every deployment has been upgraded past this commit, this
+ * loop is a no-op.
+ */
+async function cleanupLegacyRecurringSchedulers(): Promise<void> {
+  const schedulers = await crawlQueue().getJobSchedulers();
+  let removed = 0;
+  for (const s of schedulers) {
+    if (s.key.startsWith("recurring-")) {
+      await crawlQueue().removeJobScheduler(s.key);
+      removed += 1;
+    }
+  }
+  if (removed > 0) {
+    logger.info({ removed }, "removed legacy recurring schedulers");
+  }
+}
+
+await cleanupLegacyRecurringSchedulers();
+await registerRefreshSweep();
+logger.info({ scheduler: "refresh-sweep" }, "registered");
 
 const worker = new Worker<CrawlJobData>(
   CRAWL_QUEUE,
   async (job) => {
     const log = logger.child({ jobId: job.id, jobName: job.name });
 
-    if (job.name === "recurring") {
-      // Defensive: a recurring scheduler in Redis can outlive its
-      // CrawlSource OR its Collection links. Either makes the upcoming
-      // run pointless (no source to crawl, or no embedding model to pick).
-      // Self-cancel rather than crashing every tick.
-      const [exists] = await db
-        .select({ id: crawlSource.id })
-        .from(crawlSource)
-        .where(eq(crawlSource.id, job.data.crawlSourceId))
-        .limit(1);
-      if (!exists) {
-        log.warn(
-          { crawlSourceId: job.data.crawlSourceId },
-          "recurring tick for missing crawl_source; cancelling scheduler",
-        );
-        await cancelRepeating(job.data.crawlSourceId);
-        return;
-      }
-      const linked = await crawlSourceHasCollectionLinks(job.data.crawlSourceId);
-      if (!linked) {
-        log.warn(
-          { crawlSourceId: job.data.crawlSourceId },
-          "recurring tick for orphan crawl_source (no Collection link); cancelling scheduler",
-        );
-        await cancelRepeating(job.data.crawlSourceId);
-        return;
-      }
-
-      const run = await enqueueRun(job.data.crawlSourceId);
-      log.info({ runId: run.id }, "recurring tick produced run-once job");
+    if (job.name === "sweep") {
+      const { enqueued } = await runRefreshSweep();
+      log.info({ enqueued }, "sweep tick enqueued run-once jobs");
       return;
     }
 
     if (!job.data.runId) {
       throw new Error("run-once job missing runId");
     }
-    log.info({ runId: job.data.runId }, "processing run");
-    await processCrawlRun(job.data.runId);
+    log.info({ runId: job.data.runId, force: job.data.force ?? false }, "processing run");
+    await processCrawlRun(job.data.runId, { force: job.data.force });
   },
   {
     connection: redisConnection(),
@@ -76,8 +71,7 @@ const worker = new Worker<CrawlJobData>(
 worker.on("ready", () => logger.info({ worker: "crawl" }, "ready"));
 worker.on("failed", (job, err) => {
   // Include `cause` so drizzle's "Failed query: ..." wrapper doesn't hide the
-  // underlying postgres error (sqlState / code / detail). Bit on Phase 1 of
-  // the source-detail rollout where `42P01` was hidden behind a wrap.
+  // underlying postgres error (sqlState / code / detail).
   const cause = (err as Error & { cause?: unknown }).cause;
   logger.error(
     {

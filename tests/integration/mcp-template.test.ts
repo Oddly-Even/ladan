@@ -79,11 +79,10 @@ async function setupCollection(slug: string, bodyHtml: string) {
     name: `Test ${slug}`,
     embeddingModelId: model.id,
   });
-  const source = await createCrawlSourceForCollection(c.slug, {
+  const { source } = await createCrawlSourceForCollection(c.slug, {
     url: `${fixtureServer.url}/page`,
     crawlType: "crawl",
     depth: 0,
-    updateIntervalMinutes: null,
   });
   const run = await enqueueRun(source.id);
   await processCrawlRun(run.id, {

@@ -143,11 +143,6 @@ source
   .requiredOption("--url <url>")
   .requiredOption("--crawl-type <type>", "crawl | sitemap")
   .requiredOption("--depth <n>", "Link depth (0 = seed-only)", (v) => Number.parseInt(v, 10))
-  .option(
-    "--update-interval-minutes <n>",
-    "Auto-recrawl every N minutes (min 5, max 525600). Omit for manual-only.",
-    (v) => Number.parseInt(v, 10),
-  )
   .option("--http-auth-user <user>")
   .option("--http-auth-password <pass>")
   .action(async (opts) => {
@@ -158,11 +153,10 @@ source
       url: opts.url,
       crawlType: opts.crawlType,
       depth: opts.depth,
-      updateIntervalMinutes: opts.updateIntervalMinutes ?? null,
       httpAuth,
     });
-    const row = await createCrawlSourceForCollection(opts.collection, input);
-    console.log(JSON.stringify(row, null, 2));
+    const { source, reused } = await createCrawlSourceForCollection(opts.collection, input);
+    console.log(JSON.stringify({ ...source, reused }, null, 2));
   });
 
 source

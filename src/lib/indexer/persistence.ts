@@ -21,6 +21,10 @@ export type PersistInput = {
     rawText: string;
     contentHash: Buffer;
     sourceCrawlSourceId: string;
+    /** Last response ETag; persisted for the next refresh's `If-None-Match`. */
+    etag: string | null;
+    /** Last response Last-Modified header (raw HTTP-date string). */
+    lastModified: string | null;
   };
   chunks: string[];
   embeddings: number[][];
@@ -60,6 +64,8 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           rawText: input.page.rawText,
           contentHash: input.page.contentHash,
           fetchedAt: new Date(),
+          etag: input.page.etag,
+          lastModified: input.page.lastModified,
           sourceCrawlSourceId: input.page.sourceCrawlSourceId,
         })
         .returning({ id: page.id });
@@ -74,12 +80,24 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           rawText: input.page.rawText,
           contentHash: input.page.contentHash,
           fetchedAt: new Date(),
+          etag: input.page.etag,
+          lastModified: input.page.lastModified,
           sourceCrawlSourceId: input.page.sourceCrawlSourceId,
         })
         .where(eq(page.id, existing.id));
       pageId = existing.id;
       contentChanged = true;
     } else {
+      // Content unchanged but we still got a 200 — refresh the cache hints
+      // and fetched_at so the next refresh can short-circuit via 304.
+      await tx
+        .update(page)
+        .set({
+          fetchedAt: new Date(),
+          etag: input.page.etag,
+          lastModified: input.page.lastModified,
+        })
+        .where(eq(page.id, existing.id));
       pageId = existing.id;
       contentChanged = false;
     }

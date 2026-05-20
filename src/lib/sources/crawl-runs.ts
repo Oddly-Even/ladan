@@ -25,7 +25,10 @@ function emptyCounts(): RunPageCounts {
   };
 }
 
-export async function enqueueRun(crawlSourceId: string): Promise<CrawlRunRow> {
+export async function enqueueRun(
+  crawlSourceId: string,
+  opts: { force?: boolean } = {},
+): Promise<CrawlRunRow> {
   const [row] = await db
     .insert(crawlRun)
     .values({
@@ -36,7 +39,7 @@ export async function enqueueRun(crawlSourceId: string): Promise<CrawlRunRow> {
     .returning();
 
   if (!row) throw new Error("insert returned no row");
-  await enqueueRunOnce(crawlSourceId, row.id);
+  await enqueueRunOnce(crawlSourceId, row.id, { force: opts.force });
   return row;
 }
 

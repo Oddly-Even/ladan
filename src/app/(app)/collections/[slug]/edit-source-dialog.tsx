@@ -38,9 +38,6 @@ export function EditSourceDialog({ collectionSlug, source, open, onOpenChange }:
   const [url, setUrl] = useState(source.url);
   const [crawlType, setCrawlType] = useState<"crawl" | "sitemap">(source.crawlType);
   const [depth, setDepth] = useState(source.depth);
-  const [updateIntervalMinutes, setUpdateIntervalMinutes] = useState<number | null>(
-    source.updateIntervalMinutes,
-  );
   // Basic-auth: presence of the existing user means a password is stored. We
   // can't show or pre-fill the password (encrypted at rest); operator either
   // leaves it alone, clears it, or supplies a new value.
@@ -57,7 +54,6 @@ export function EditSourceDialog({ collectionSlug, source, open, onOpenChange }:
       setUrl(source.url);
       setCrawlType(source.crawlType);
       setDepth(source.depth);
-      setUpdateIntervalMinutes(source.updateIntervalMinutes);
       setAuthMode("keep");
       setAuthUser(source.httpAuthUser ?? "");
       setAuthPassword("");
@@ -72,9 +68,6 @@ export function EditSourceDialog({ collectionSlug, source, open, onOpenChange }:
       if (url !== source.url) patch.url = url;
       if (crawlType !== source.crawlType) patch.crawlType = crawlType;
       if (depth !== source.depth) patch.depth = depth;
-      if (updateIntervalMinutes !== source.updateIntervalMinutes) {
-        patch.updateIntervalMinutes = updateIntervalMinutes;
-      }
       if (authMode === "clear") patch.httpAuth = null;
       if (authMode === "replace") patch.httpAuth = { user: authUser, password: authPassword };
 
@@ -101,8 +94,8 @@ export function EditSourceDialog({ collectionSlug, source, open, onOpenChange }:
         <DialogHeader>
           <DialogTitle>Edit source</DialogTitle>
           <DialogDescription>
-            Changes take effect on the next crawl run. The interval change re-schedules the BullMQ
-            recurring job immediately.
+            Changes take effect on the next crawl run. Refresh cadence is deployment-wide (24h floor
+            + conditional-GET caching); use &quot;Run now&quot; to force an immediate crawl.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="grid gap-4">
@@ -144,28 +137,6 @@ export function EditSourceDialog({ collectionSlug, source, open, onOpenChange }:
                 onChange={(e) => setDepth(Number.parseInt(e.target.value, 10))}
               />
             </div>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="interval">Auto-recrawl interval</Label>
-            <Select
-              value={updateIntervalMinutes === null ? "manual" : String(updateIntervalMinutes)}
-              onValueChange={(v) => {
-                if (v === null) return;
-                setUpdateIntervalMinutes(v === "manual" ? null : Number.parseInt(v, 10));
-              }}
-            >
-              <SelectTrigger id="interval">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="manual">Manual only</SelectItem>
-                <SelectItem value="60">Every hour</SelectItem>
-                <SelectItem value="360">Every 6 hours</SelectItem>
-                <SelectItem value="1440">Daily</SelectItem>
-                <SelectItem value="10080">Weekly</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="grid gap-2">

@@ -19,8 +19,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   }
 
   try {
-    const row = await createCrawlSourceForCollection(slug, parsed.data);
-    return NextResponse.json(row, { status: 201 });
+    const { source, reused } = await createCrawlSourceForCollection(slug, parsed.data);
+    return NextResponse.json(source, { status: reused ? 200 : 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message.includes("not found")) {

@@ -4,8 +4,8 @@
  * "Done when" (from the plan):
  *   1. POST source + run → status=completed, pagesCount >= 1
  *   2. rows exist in `chunk` AND `chunk_embedding_{dim}`
- *   3. CrawlSource with `updateIntervalMinutes` set registers a repeatable
- *      BullMQ job; with `null` it does not.
+ *   3. New CrawlSource has `next_refresh_at` set in the future so the
+ *      deployment-wide sweep picks it up on the next tick.
  */
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -17,7 +17,7 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRun, loadRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { cancelRepeating, closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
+import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { startFixtureServer, type FixtureServer } from "../helpers/fixture-server";
@@ -81,11 +81,10 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
   it("crawls one URL → chunks → embeds → persists page + chunk + chunk_embedding rows", async () => {
     const { collectionSlug } = await bootstrap();
 
-    const source = await createCrawlSourceForCollection(collectionSlug, {
+    const { source } = await createCrawlSourceForCollection(collectionSlug, {
       url: `${fixtureServer.url}/sundsvall-public`,
       crawlType: "crawl",
       depth: 0,
-      updateIntervalMinutes: null,
     });
 
     const run = await enqueueRun(source.id);
@@ -114,11 +113,10 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
 
   it("skips re-chunking when content_hash is unchanged (idempotent re-crawl)", async () => {
     const { collectionSlug } = await bootstrap();
-    const source = await createCrawlSourceForCollection(collectionSlug, {
+    const { source } = await createCrawlSourceForCollection(collectionSlug, {
       url: `${fixtureServer.url}/sundsvall-public`,
       crawlType: "crawl",
       depth: 0,
-      updateIntervalMinutes: null,
     });
 
     // First run — writes chunks.
@@ -140,31 +138,18 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
     expect(secondChunkIds).toEqual(firstChunkIds);
   });
 
-  it("registers a BullMQ repeatable job when updateIntervalMinutes is set, and none when null", async () => {
+  it("sets next_refresh_at within the next 30 minutes on insert so the sweep picks it up promptly", async () => {
     const { collectionSlug } = await bootstrap();
 
-    const scheduled = await createCrawlSourceForCollection(collectionSlug, {
+    const { source } = await createCrawlSourceForCollection(collectionSlug, {
       url: `${fixtureServer.url}/sundsvall-public`,
       crawlType: "crawl",
       depth: 0,
-      updateIntervalMinutes: 60,
     });
 
-    const manualOnly = await createCrawlSourceForCollection(collectionSlug, {
-      url: `${fixtureServer.url}/sundsvall-public?other`,
-      crawlType: "crawl",
-      depth: 0,
-      updateIntervalMinutes: null,
-    });
-
-    const schedulers = await crawlQueue().getJobSchedulers();
-    const forScheduled = schedulers.filter((s) => s.key.includes(scheduled.id));
-    const forManual = schedulers.filter((s) => s.key.includes(manualOnly.id));
-    expect(forScheduled.length).toBe(1);
-    expect(forScheduled[0]?.every).toBe(60 * 60_000);
-    expect(forManual.length).toBe(0);
-
-    // Cleanup so the next test isn't surprised by lingering schedulers.
-    await cancelRepeating(scheduled.id);
+    const now = Date.now();
+    const nextRefreshMs = source.nextRefreshAt.getTime();
+    expect(nextRefreshMs).toBeGreaterThanOrEqual(now - 1_000); // allow small clock skew
+    expect(nextRefreshMs).toBeLessThanOrEqual(now + 30 * 60_000 + 1_000);
   });
 });

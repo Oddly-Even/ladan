@@ -288,16 +288,26 @@ export const mcpServerTool = pgTable(
   (t) => [uniqueIndex("mcp_server_tool_name_uq").on(t.mcpServerId, t.toolName)],
 );
 
-export const crawlSource = pgTable("crawl_source", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  url: text("url").notNull(),
-  crawlType: text("crawl_type", { enum: ["crawl", "sitemap"] }).notNull(),
-  depth: integer("depth").notNull(),
-  httpAuthUser: text("http_auth_user"),
-  httpAuthPassEncrypted: bytea("http_auth_pass_encrypted"),
-  updateIntervalMinutes: integer("update_interval_minutes"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const crawlSource = pgTable(
+  "crawl_source",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    url: text("url").notNull(),
+    crawlType: text("crawl_type", { enum: ["crawl", "sitemap"] }).notNull(),
+    depth: integer("depth").notNull(),
+    httpAuthUser: text("http_auth_user"),
+    httpAuthPassEncrypted: bytea("http_auth_pass_encrypted"),
+    /**
+     * When the daily-floor sweep should pick this source up. Updated on every
+     * terminal `crawl_run` outcome (success OR exhausted-failure) to
+     * `NOW() + 24h + random_jitter(0, 30min)`. Indexed for the sweep's
+     * `WHERE next_refresh_at <= NOW()` scan.
+     */
+    nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("crawl_source_next_refresh_at_idx").on(t.nextRefreshAt)],
+);
 
 export const collectionSource = pgTable(
   "collection_source",
@@ -340,6 +350,17 @@ export const page = pgTable("page", {
   title: text("title"),
   rawText: text("raw_text").notNull(),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+  /**
+   * Last response `ETag` header, stored verbatim. When set, the next refresh
+   * sends `If-None-Match: <etag>` so the server can reply 304 to skip the
+   * body. Nullable because not every server supports ETag.
+   */
+  etag: text("etag"),
+  /**
+   * Last response `Last-Modified` header, stored as the raw HTTP-date string
+   * (we just echo it back as `If-Modified-Since` — no need to parse).
+   */
+  lastModified: text("last_modified"),
   sourceCrawlSourceId: uuid("source_crawl_source_id")
     .references(() => crawlSource.id, { onDelete: "cascade" })
     .notNull(),
