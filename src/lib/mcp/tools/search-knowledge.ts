@@ -106,7 +106,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
             },
             args.searchDeps,
           );
-          return formatSearchKnowledgeResponse(hits, query);
+          return formatSearchKnowledgeResponse(hits);
         },
       );
     },
@@ -132,13 +132,13 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
  * payload fits. `_meta.eneoknowledge.truncated` flips to `true` on the
  * CallToolResult itself when any resource was dropped.
  */
-export function formatSearchKnowledgeResponse(hits: SearchHit[], query: string): CallToolResult {
+export function formatSearchKnowledgeResponse(hits: SearchHit[]): CallToolResult {
   let working = hits;
   let truncated = false;
   // Hits arrive sorted by score desc — popping from the tail drops the
   // lowest-relevance result first.
   while (true) {
-    const result = buildResult(working, query, truncated);
+    const result = buildResult(working, truncated);
     if (Buffer.byteLength(JSON.stringify(result), "utf8") <= SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES) {
       return result;
     }
@@ -148,8 +148,8 @@ export function formatSearchKnowledgeResponse(hits: SearchHit[], query: string):
   }
 }
 
-function buildResult(hits: SearchHit[], query: string, truncated: boolean): CallToolResult {
-  const summary = buildSummaryText(hits, query);
+function buildResult(hits: SearchHit[], truncated: boolean): CallToolResult {
+  const summary = buildSummaryText(hits);
   const resources = hits.map(toResourceBlock);
   const result: CallToolResult = {
     content: [{ type: "text", text: summary }, ...resources],
@@ -161,24 +161,22 @@ function buildResult(hits: SearchHit[], query: string, truncated: boolean): Call
   return result;
 }
 
-function buildSummaryText(hits: SearchHit[], query: string): string {
-  if (hits.length === 0) {
-    return `Inga träffar för "${query}".`;
-  }
-  // Lean TOC: title + locator only. The matched snippet text lives in the
-  // sibling `resource.text` field of each hit's resource block — duplicating
-  // it here would burn the LLM's context budget twice for zero new
-  // information. Matches the standard pattern of `file_search`-style RAG
-  // tools (filesystem MCP, Brave, etc.).
-  const header = `Found ${hits.length} relevant passage${hits.length === 1 ? "" : "s"} for "${query}":`;
-  const lines = hits.map((hit, idx) => `${idx + 1}. ${attributionFor(hit)}`);
-  return [header, ...lines].join("\n");
+function buildSummaryText(hits: SearchHit[]): string {
+  // Intentionally not parameterised by language. The text-block content is
+  // purely content-derived (titles, sections, page numbers) plus structural
+  // glue (numbers, arrows) — no English wrapper words ("Found", "From",
+  // "passages for"), so the same output reads naturally in any locale.
+  // Consumers needing localised framing add it client-side. Empty path
+  // emits a terse English sentinel so the LLM can detect the zero-hits
+  // case unambiguously; clients can swap it for their own wording.
+  if (hits.length === 0) return "No matches.";
+  return hits.map((hit, idx) => `${idx + 1}. ${attributionFor(hit)}`).join("\n");
 }
 
 function attributionFor(hit: SearchHit): string {
-  const label = hit.title?.trim().length ? `"${hit.title}"` : hostnameOf(hit.source_url);
+  const label = hit.title?.trim().length ? hit.title.trim() : hostnameOf(hit.source_url);
   const locator = locatorFor(hit);
-  return locator ? `From ${label} → ${locator}` : `From ${label}`;
+  return locator ? `${label} → ${locator}` : label;
 }
 
 function locatorFor(hit: SearchHit): string | null {

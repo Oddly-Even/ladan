@@ -196,7 +196,8 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(
       SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
     );
-    expect(textBlock(result)).toContain("Stadshuset");
+    // Bare numbered list — no English wrapper. First line starts with "1. ".
+    expect(textBlock(result)).toMatch(/^1\. /);
 
     const resources = resourceBlocks(result);
     expect(resources.length).toBeGreaterThanOrEqual(1);
@@ -247,8 +248,8 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       sectionsSeen[0],
     );
 
-    // TOC line for that resource should append the section after an arrow.
-    expect(textBlock(result)).toMatch(/From "[^"]+" → /);
+    // TOC line carries the section after an arrow, no English wrapper.
+    expect(textBlock(result)).toMatch(/^1\. .+ → /m);
   });
 
   it("text block is a lean TOC (no full snippet duplication) and resource.text is capped at the snippet ceiling", async () => {
@@ -268,10 +269,10 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
 
     // Text block: TOC only. The phrase "Stadshuset är öppet" appears in the
     // chunk text — assert it does NOT leak into the summary, proving the
-    // duplication is gone.
+    // duplication is gone. Header is just a numbered list, first line "1. ".
     const summary = textBlock(result);
     expect(summary).not.toContain("Stadshuset är öppet");
-    expect(summary).toMatch(/Found \d+ relevant passage/);
+    expect(summary).toMatch(/^1\. /);
 
     // Resource text: capped. Allow the trailing ellipsis (length cap is
     // inclusive of the ellipsis char).
