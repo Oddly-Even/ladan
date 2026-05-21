@@ -5,9 +5,9 @@
  * key — the rest of the codebase always reads the encrypted blob and only
  * decrypts at the point of use (see ai-sdk-factory).
  */
-import { eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { providerCredential } from "@/lib/db/schema";
+import { completionModel, embeddingModel, providerCredential } from "@/lib/db/schema";
 import { encryptString, preview } from "@/lib/crypto/encryption";
 import type { ProviderCredentialRow, ProviderKind } from "./types";
 
@@ -55,12 +55,52 @@ export async function listProviderCredentials(): Promise<ProviderCredentialPubli
   return rows.map(toPublic);
 }
 
-export async function deleteProviderCredential(id: string): Promise<boolean> {
+/**
+ * Counts of model rows that reference this provider credential. A credential
+ * is deletable only when both counts are zero — the FK from
+ * `embedding_model` / `completion_model` to `provider_credential` has no
+ * cascade, so a bare DELETE would 23503 from Postgres anyway; this gate
+ * surfaces a friendly error before the SQL runs.
+ */
+export type ProviderCredentialUsage = {
+  embeddingModelCount: number;
+  completionModelCount: number;
+};
+
+export async function getProviderCredentialUsage(id: string): Promise<ProviderCredentialUsage> {
+  const [embeddings, completions] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(embeddingModel)
+      .where(eq(embeddingModel.providerCredentialId, id))
+      .then((r) => r[0]?.n ?? 0),
+    db
+      .select({ n: count() })
+      .from(completionModel)
+      .where(eq(completionModel.providerCredentialId, id))
+      .then((r) => r[0]?.n ?? 0),
+  ]);
+  return { embeddingModelCount: embeddings, completionModelCount: completions };
+}
+
+export type DeleteProviderCredentialResult =
+  | { deleted: true }
+  | { deleted: false; reason: "not_found" }
+  | { deleted: false; reason: "in_use"; usage: ProviderCredentialUsage };
+
+export async function deleteProviderCredential(
+  id: string,
+): Promise<DeleteProviderCredentialResult> {
+  const usage = await getProviderCredentialUsage(id);
+  if (usage.embeddingModelCount > 0 || usage.completionModelCount > 0) {
+    return { deleted: false, reason: "in_use", usage };
+  }
   const deleted = await db
     .delete(providerCredential)
     .where(eq(providerCredential.id, id))
     .returning({ id: providerCredential.id });
-  return deleted.length > 0;
+  if (deleted.length === 0) return { deleted: false, reason: "not_found" };
+  return { deleted: true };
 }
 
 /**

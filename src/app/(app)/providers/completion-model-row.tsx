@@ -16,31 +16,38 @@ import {
   type EditableCompletionModel,
 } from "./edit-completion-model-dialog";
 
+export type CompletionModelUsageView = { toolCount: number };
+
 /**
  * One row in a provider's completion-model table. Whole row opens the edit
- * dialog (display name + pricing). The trash button still deletes. The
- * leading star toggles the deployment-wide default — filled when this row
- * is the default.
+ * dialog (display name + pricing). The trash button removes the model when
+ * no MCP tool references it; otherwise it stays disabled with a tooltip
+ * naming the consumer count. The leading star toggles the deployment-wide
+ * default — filled when this row is the default.
  */
 export function CompletionModelRow({
   model,
+  usage,
 }: {
   model: EditableCompletionModel & { isDefault: boolean };
+  usage: CompletionModelUsageView;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
 
+  const inUse = usage.toolCount > 0;
+  const deleteDisabledTitle = inUse
+    ? `In use by ${usage.toolCount} MCP tool${
+        usage.toolCount === 1 ? "" : "s"
+      } — remove or reconfigure them before deleting.`
+    : "Delete chat model";
+
   function onDelete(e: React.MouseEvent) {
     e.stopPropagation();
-    if (busy) return;
-    if (
-      !confirm(
-        `Delete chat model "${model.name}"? MCP servers referencing it will fail their qa/summarize calls.`,
-      )
-    )
-      return;
+    if (busy || inUse) return;
+    if (!confirm(`Delete chat model "${model.name}"? This cannot be undone.`)) return;
     setBusy(true);
     startTransition(async () => {
       try {
@@ -124,9 +131,10 @@ export function CompletionModelRow({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Delete chat model"
+            aria-label={deleteDisabledTitle}
+            title={deleteDisabledTitle}
             onClick={onDelete}
-            disabled={busy}
+            disabled={busy || inUse}
           >
             <Trash2 className="size-4" />
           </Button>

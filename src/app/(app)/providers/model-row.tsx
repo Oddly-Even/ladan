@@ -3,14 +3,24 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Pencil, Star } from "lucide-react";
+import { Pencil, Star, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { setEmbeddingModelDefaultAction } from "@/app/actions/providers";
+import {
+  deleteEmbeddingModelAction,
+  setEmbeddingModelDefaultAction,
+} from "@/app/actions/providers";
 import {
   EditEmbeddingModelDialog,
   type EditableEmbeddingModel,
 } from "./edit-embedding-model-dialog";
+
+export type EmbeddingModelUsageView = {
+  collectionCount: number;
+  uploadedFileCount: number;
+  toolCount: number;
+};
 
 /**
  * One row in a provider's model table. Whole row is a click target that
@@ -19,14 +29,36 @@ import {
  * shown but not editable — see EmbeddingModelUpdateSchema for the rationale.
  *
  * The leading star toggles the deployment-wide default — filled when this
- * row is the default, empty otherwise. Clicking it does NOT open the edit
- * dialog (the row's click handler is stopped at the button).
+ * row is the default, empty otherwise. The trailing trash button removes
+ * the model when nothing references it; in-use models keep the icon disabled
+ * with a tooltip naming the consumers so the operator knows what to clean
+ * up first.
  */
-export function ModelRow({ model }: { model: EditableEmbeddingModel & { isDefault: boolean } }) {
+export function ModelRow({
+  model,
+  usage,
+}: {
+  model: EditableEmbeddingModel & { isDefault: boolean };
+  usage: EmbeddingModelUsageView;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [, startTransition] = useTransition();
+
+  const inUseParts: string[] = [];
+  if (usage.collectionCount > 0)
+    inUseParts.push(`${usage.collectionCount} collection${usage.collectionCount === 1 ? "" : "s"}`);
+  if (usage.uploadedFileCount > 0)
+    inUseParts.push(
+      `${usage.uploadedFileCount} uploaded file${usage.uploadedFileCount === 1 ? "" : "s"}`,
+    );
+  if (usage.toolCount > 0)
+    inUseParts.push(`${usage.toolCount} MCP tool${usage.toolCount === 1 ? "" : "s"}`);
+  const inUse = inUseParts.length > 0;
+  const deleteDisabledTitle = inUse
+    ? `In use by ${inUseParts.join(", ")} — remove or re-embed those before deleting.`
+    : "Delete embedding model";
 
   function onToggleDefault(e: React.MouseEvent) {
     e.stopPropagation();
@@ -39,6 +71,24 @@ export function ModelRow({ model }: { model: EditableEmbeddingModel & { isDefaul
         router.refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to set default");
+      } finally {
+        setBusy(false);
+      }
+    });
+  }
+
+  function onDelete(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (busy || inUse) return;
+    if (!confirm(`Delete embedding model "${model.name}"? This cannot be undone.`)) return;
+    setBusy(true);
+    startTransition(async () => {
+      try {
+        await deleteEmbeddingModelAction(model.id);
+        toast.success("Embedding model removed");
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed to delete");
       } finally {
         setBusy(false);
       }
@@ -96,7 +146,7 @@ export function ModelRow({ model }: { model: EditableEmbeddingModel & { isDefaul
         <TableCell className="text-muted-foreground font-mono text-[12px]">
           {model.chunkSize} · {model.chunkOverlap}
         </TableCell>
-        <TableCell className="pr-4 text-right">
+        <TableCell>
           {model.passagePrefix || model.queryPrefix ? (
             <Badge variant="soft" className="font-mono">
               prefixed
@@ -104,6 +154,19 @@ export function ModelRow({ model }: { model: EditableEmbeddingModel & { isDefaul
           ) : (
             <span className="text-muted-foreground text-[11px]">none</span>
           )}
+        </TableCell>
+        <TableCell className="pr-4 text-right">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={deleteDisabledTitle}
+            title={deleteDisabledTitle}
+            onClick={onDelete}
+            disabled={busy || inUse}
+          >
+            <Trash2 className="size-4" />
+          </Button>
         </TableCell>
       </TableRow>
       <EditEmbeddingModelDialog model={model} open={open} onOpenChange={setOpen} />

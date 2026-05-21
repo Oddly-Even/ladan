@@ -11,9 +11,9 @@
  * Sampling params (temperature, top_p, max_tokens, system) live on the
  * caller, not the row — same model can drive many prompt strategies.
  */
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { completionModel, providerCredential } from "@/lib/db/schema";
+import { completionModel, mcpServerTool, providerCredential } from "@/lib/db/schema";
 import type { CompletionModelRow } from "./types";
 
 export type CreateCompletionModelInput = {
@@ -136,10 +136,55 @@ export async function updateCompletionModel(
   return updated ?? null;
 }
 
-export async function deleteCompletionModel(id: string): Promise<{ deleted: boolean }> {
+/**
+ * Counts of `mcp_server_tool` rows whose JSONB config pins this completion
+ * model (file_workbench's `qa` + `summarize` are the producers today; the
+ * accessor is generic so future tool kinds are caught automatically). A
+ * completion model is deletable when `toolCount` is zero.
+ */
+export type CompletionModelUsage = {
+  toolCount: number;
+};
+
+export async function getCompletionModelUsage(id: string): Promise<CompletionModelUsage> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(mcpServerTool)
+    .where(sql`${mcpServerTool.config}->>'completionModelId' = ${id}`);
+  return { toolCount: row?.n ?? 0 };
+}
+
+export async function listCompletionModelUsage(): Promise<Map<string, CompletionModelUsage>> {
+  const rows = await db
+    .select({
+      id: sql<string>`${mcpServerTool.config}->>'completionModelId'`.as("id"),
+      n: count(),
+    })
+    .from(mcpServerTool)
+    .where(sql`${mcpServerTool.config} ? 'completionModelId'`)
+    .groupBy(sql`${mcpServerTool.config}->>'completionModelId'`);
+
+  const usage = new Map<string, CompletionModelUsage>();
+  for (const r of rows) {
+    if (r.id) usage.set(r.id, { toolCount: r.n });
+  }
+  return usage;
+}
+
+export type DeleteCompletionModelResult =
+  | { deleted: true }
+  | { deleted: false; reason: "not_found" }
+  | { deleted: false; reason: "in_use"; usage: CompletionModelUsage };
+
+export async function deleteCompletionModel(id: string): Promise<DeleteCompletionModelResult> {
+  const usage = await getCompletionModelUsage(id);
+  if (usage.toolCount > 0) {
+    return { deleted: false, reason: "in_use", usage };
+  }
   const [row] = await db
     .delete(completionModel)
     .where(eq(completionModel.id, id))
     .returning({ id: completionModel.id });
-  return { deleted: !!row };
+  if (!row) return { deleted: false, reason: "not_found" };
+  return { deleted: true };
 }

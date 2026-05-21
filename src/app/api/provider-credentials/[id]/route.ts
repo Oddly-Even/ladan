@@ -14,6 +14,15 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     return NextResponse.json({ error: "invalid id" }, { status: 400 });
   }
 
-  const found = await deleteProviderCredential(parsed.data.id);
-  return new Response(null, { status: found ? 204 : 404 });
+  const result = await deleteProviderCredential(parsed.data.id);
+  if (result.deleted) return new Response(null, { status: 204 });
+  if (result.reason === "not_found") return new Response(null, { status: 404 });
+  return NextResponse.json(
+    {
+      error: "in_use",
+      message: "provider has models registered — delete those first",
+      usage: result.usage,
+    },
+    { status: 409 },
+  );
 }

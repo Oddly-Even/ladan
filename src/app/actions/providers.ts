@@ -18,6 +18,7 @@ import {
 } from "@/lib/providers/credentials";
 import {
   createEmbeddingModel,
+  deleteEmbeddingModel,
   listEmbeddingModels,
   setEmbeddingModelDefault,
   updateEmbeddingModel,
@@ -69,9 +70,28 @@ export async function deleteProviderCredentialAction(id: string) {
       params: { id },
     },
     async () => {
-      const found = await deleteProviderCredential(id);
+      const result = await deleteProviderCredential(id);
+      if (!result.deleted) {
+        if (result.reason === "not_found") {
+          throw new Error(`provider_credential ${id} not found`);
+        }
+        const parts: string[] = [];
+        if (result.usage.embeddingModelCount > 0)
+          parts.push(
+            `${result.usage.embeddingModelCount} embedding model${
+              result.usage.embeddingModelCount === 1 ? "" : "s"
+            }`,
+          );
+        if (result.usage.completionModelCount > 0)
+          parts.push(
+            `${result.usage.completionModelCount} chat model${
+              result.usage.completionModelCount === 1 ? "" : "s"
+            }`,
+          );
+        throw new Error(`Provider has ${parts.join(" and ")} registered — delete those first.`);
+      }
       revalidatePath("/providers");
-      return { found };
+      return result;
     },
   );
 }
@@ -168,7 +188,53 @@ export async function deleteCompletionModelAction(id: string) {
     },
     async () => {
       const result = await deleteCompletionModel(id);
+      if (!result.deleted) {
+        if (result.reason === "not_found") {
+          throw new Error(`completion_model ${id} not found`);
+        }
+        throw new Error(
+          `Chat model is in use by ${result.usage.toolCount} MCP tool${
+            result.usage.toolCount === 1 ? "" : "s"
+          } — remove or reconfigure the tool${
+            result.usage.toolCount === 1 ? "" : "s"
+          } before deleting.`,
+        );
+      }
       revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return result;
+    },
+  );
+}
+
+export async function deleteEmbeddingModelAction(id: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.model.delete",
+      targetType: "embedding_model",
+      targetId: id,
+      params: { kind: "embedding", id },
+    },
+    async () => {
+      const result = await deleteEmbeddingModel(id);
+      if (!result.deleted) {
+        if (result.reason === "not_found") {
+          throw new Error(`embedding_model ${id} not found`);
+        }
+        const parts: string[] = [];
+        const { collectionCount, uploadedFileCount, toolCount } = result.usage;
+        if (collectionCount > 0)
+          parts.push(`${collectionCount} collection${collectionCount === 1 ? "" : "s"}`);
+        if (uploadedFileCount > 0)
+          parts.push(`${uploadedFileCount} uploaded file${uploadedFileCount === 1 ? "" : "s"}`);
+        if (toolCount > 0) parts.push(`${toolCount} MCP tool${toolCount === 1 ? "" : "s"}`);
+        throw new Error(
+          `Embedding model is in use by ${parts.join(", ")} — move or re-embed those resources before deleting.`,
+        );
+      }
+      revalidatePath("/providers");
+      revalidatePath("/");
       revalidatePath("/mcp-servers");
       return result;
     },

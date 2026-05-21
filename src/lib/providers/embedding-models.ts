@@ -6,9 +6,15 @@
  * sharing a dim reuse the same table (rows are filtered by
  * `embedding_model_id` at query time).
  */
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { embeddingModel, providerCredential } from "@/lib/db/schema";
+import {
+  collection,
+  embeddingModel,
+  mcpServerTool,
+  providerCredential,
+  uploadedFile,
+} from "@/lib/db/schema";
 import { ensureChunkEmbeddingTable } from "@/lib/db/chunk-embedding-tables";
 import type { EmbeddingModelRow } from "./types";
 
@@ -150,4 +156,105 @@ export async function updateEmbeddingModel(
     .where(eq(embeddingModel.id, id))
     .returning();
   return updated ?? null;
+}
+
+/**
+ * Counts of rows that depend on this embedding model. An embedding model is
+ * deletable when every count is zero. `toolCount` covers `mcp_server_tool`
+ * rows whose JSONB config pins this model (currently only `file_workbench_qa`
+ * stores `embeddingModelId`; the JSON accessor is generic so future tool
+ * kinds that pin one are caught without changing this code).
+ */
+export type EmbeddingModelUsage = {
+  collectionCount: number;
+  uploadedFileCount: number;
+  toolCount: number;
+};
+
+export async function getEmbeddingModelUsage(id: string): Promise<EmbeddingModelUsage> {
+  const [collections, files, tools] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(collection)
+      .where(eq(collection.embeddingModelId, id))
+      .then((r) => r[0]?.n ?? 0),
+    db
+      .select({ n: count() })
+      .from(uploadedFile)
+      .where(eq(uploadedFile.embeddingModelId, id))
+      .then((r) => r[0]?.n ?? 0),
+    db
+      .select({ n: count() })
+      .from(mcpServerTool)
+      .where(sql`${mcpServerTool.config}->>'embeddingModelId' = ${id}`)
+      .then((r) => r[0]?.n ?? 0),
+  ]);
+  return { collectionCount: collections, uploadedFileCount: files, toolCount: tools };
+}
+
+/**
+ * Bulk variant for the providers page: returns a usage map for every model
+ * id in one query per dependency table. Avoids N+1 when rendering the list.
+ */
+export async function listEmbeddingModelUsage(): Promise<Map<string, EmbeddingModelUsage>> {
+  const [byCollection, byFile, byTool] = await Promise.all([
+    db
+      .select({ id: collection.embeddingModelId, n: count() })
+      .from(collection)
+      .groupBy(collection.embeddingModelId),
+    db
+      .select({ id: uploadedFile.embeddingModelId, n: count() })
+      .from(uploadedFile)
+      .groupBy(uploadedFile.embeddingModelId),
+    db
+      .select({
+        id: sql<string>`${mcpServerTool.config}->>'embeddingModelId'`.as("id"),
+        n: count(),
+      })
+      .from(mcpServerTool)
+      .where(sql`${mcpServerTool.config} ? 'embeddingModelId'`)
+      .groupBy(sql`${mcpServerTool.config}->>'embeddingModelId'`),
+  ]);
+
+  const usage = new Map<string, EmbeddingModelUsage>();
+  function bump(id: string, field: keyof EmbeddingModelUsage, n: number) {
+    const existing = usage.get(id) ?? {
+      collectionCount: 0,
+      uploadedFileCount: 0,
+      toolCount: 0,
+    };
+    existing[field] = n;
+    usage.set(id, existing);
+  }
+  for (const r of byCollection) bump(r.id, "collectionCount", r.n);
+  for (const r of byFile) bump(r.id, "uploadedFileCount", r.n);
+  for (const r of byTool) {
+    if (r.id) bump(r.id, "toolCount", r.n);
+  }
+  return usage;
+}
+
+export type DeleteEmbeddingModelResult =
+  | { deleted: true }
+  | { deleted: false; reason: "not_found" }
+  | { deleted: false; reason: "in_use"; usage: EmbeddingModelUsage };
+
+/**
+ * Delete an embedding model row when nothing depends on it. The `chunk_embedding_{dim}`
+ * table is shared across all models of the same dim, so it is intentionally
+ * left in place — orphan rows are scoped by `embedding_model_id` and a future
+ * GC sweep can drop them; in practice no orphans exist because deletion is
+ * blocked while collections or uploaded files reference the model.
+ */
+export async function deleteEmbeddingModel(id: string): Promise<DeleteEmbeddingModelResult> {
+  const usage = await getEmbeddingModelUsage(id);
+  if (usage.collectionCount > 0 || usage.uploadedFileCount > 0 || usage.toolCount > 0) {
+    return { deleted: false, reason: "in_use", usage };
+  }
+  const [row] = await db
+    .delete(embeddingModel)
+    .where(eq(embeddingModel.id, id))
+    .returning({ id: embeddingModel.id });
+  if (!row) return { deleted: false, reason: "not_found" };
+  return { deleted: true };
 }

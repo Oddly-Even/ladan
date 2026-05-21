@@ -1,7 +1,7 @@
 import { KeyRound } from "lucide-react";
 import { listProviderCredentials } from "@/lib/providers/credentials";
-import { listEmbeddingModels } from "@/lib/providers/embedding-models";
-import { listCompletionModels } from "@/lib/providers/completion-models";
+import { listEmbeddingModelUsage, listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listCompletionModelUsage, listCompletionModels } from "@/lib/providers/completion-models";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -12,15 +12,19 @@ import { NewEmbeddingModelDialog } from "./new-embedding-model-dialog";
 import { NewCompletionModelDialog } from "./new-completion-model-dialog";
 import { ModelRow } from "./model-row";
 import { CompletionModelRow } from "./completion-model-row";
+import { DeleteProviderButton } from "./delete-provider-button";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProvidersPage() {
-  const [credentials, embeddingModels, completionModels] = await Promise.all([
-    listProviderCredentials(),
-    listEmbeddingModels(),
-    listCompletionModels(),
-  ]);
+  const [credentials, embeddingModels, completionModels, embeddingUsage, completionUsage] =
+    await Promise.all([
+      listProviderCredentials(),
+      listEmbeddingModels(),
+      listCompletionModels(),
+      listEmbeddingModelUsage(),
+      listCompletionModelUsage(),
+    ]);
 
   const embeddingByCredential = new Map<string, typeof embeddingModels>();
   for (const m of embeddingModels) {
@@ -95,6 +99,12 @@ export default async function ProvidersPage() {
                       defaultCredentialId={c.id}
                       triggerSize="sm"
                     />
+                    <DeleteProviderButton
+                      id={c.id}
+                      label={c.label}
+                      embeddingModelCount={provEmbeddings.length}
+                      completionModelCount={provCompletions.length}
+                    />
                   </div>
                 </CardHeader>
                 <CardContent className="grid gap-3 px-0 py-3">
@@ -118,8 +128,11 @@ export default async function ProvidersPage() {
                             <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                               Chunk · overlap
                             </TableHead>
-                            <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                               Prefixes
+                            </TableHead>
+                            <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                              Actions
                             </TableHead>
                           </TableRow>
                         </TableHeader>
@@ -140,6 +153,13 @@ export default async function ProvidersPage() {
                                 inputPricePerMillion: m.inputPricePerMillion,
                                 isDefault: m.isDefault,
                               }}
+                              usage={
+                                embeddingUsage.get(m.id) ?? {
+                                  collectionCount: 0,
+                                  uploadedFileCount: 0,
+                                  toolCount: 0,
+                                }
+                              }
                             />
                           ))}
                         </TableBody>
@@ -180,6 +200,7 @@ export default async function ProvidersPage() {
                                 cachedInputPricePerMillion: m.cachedInputPricePerMillion,
                                 isDefault: m.isDefault,
                               }}
+                              usage={completionUsage.get(m.id) ?? { toolCount: 0 }}
                             />
                           ))}
                         </TableBody>
