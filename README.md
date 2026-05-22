@@ -264,3 +264,16 @@ A partial-index trick on a shared table (`CREATE INDEX ... USING hnsw ((embeddin
 ## Architecture
 
 See the approved plan at `.claude/plans/quirky-wondering-backus.md` for the Phase 1 substantive design (crawl + Collections + `search_knowledge`) and `.claude/plans/we-have-a-new-elegant-waterfall.md` for the file-workbench template + storage-less-host integration shape.
+
+## License
+
+This project is licensed under the Elastic License 2.0 (ELv2).
+See [LICENSE](./LICENSE) for the full text.
+
+In short, you can freely use, copy, modify, and redistribute this software, including for commercial purposes, **except** you may not:
+
+- Provide the software to third parties as a hosted or managed service that gives them access to a substantial set of its features
+- Circumvent any license-key functionality or remove/obscure features protected by license keys
+- Remove or obscure any licensing, copyright, or other notices
+
+For commercial licensing inquiries (including offering this as a hosted service), contact contact@oddlyeven.se.
