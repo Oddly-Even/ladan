@@ -48,6 +48,7 @@ async function connectedClient(mcpServerId: string) {
       mcpServerId,
       mcpServerSlug: "grounding-test",
       publicBaseUrl: "http://localhost:3001",
+      caller: null,
     },
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

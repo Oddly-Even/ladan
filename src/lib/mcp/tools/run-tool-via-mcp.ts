@@ -59,6 +59,9 @@ export async function runToolViaMcp(input: RunToolViaMcpInput): Promise<Playgrou
     mcpServerId: server.id,
     mcpServerSlug: server.slug,
     publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+    // Operator-facing playground: no real OAuth caller. Tools that read
+    // `ctx.caller` (e.g. grounding) fall back to the no-caller variant.
+    caller: null,
   };
 
   const mcpServer = await createMcpServerInstance({

@@ -114,9 +114,15 @@ export default async function McpServerDetailPage({
               </>
             ) : null}
             <span aria-hidden>·</span>
-            <Badge variant="outline" className="font-mono">
-              {tCard("tokenLabel", { token: server.mcpTokenPreview })}
-            </Badge>
+            {server.authMode === "oauth" ? (
+              <Badge variant="outline" className="font-mono">
+                oauth
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="font-mono">
+                {tCard("tokenLabel", { token: server.mcpTokenPreview ?? "" })}
+              </Badge>
+            )}
             <span aria-hidden>·</span>
             <span className="truncate">{endpoint}</span>
           </span>

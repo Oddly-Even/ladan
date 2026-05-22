@@ -8,7 +8,13 @@
  * agnostic; this union keeps callers honest.
  */
 
-export type ActorKind = "operator" | "mcp-bearer" | "worker" | "system";
+/**
+ * `mcp-bearer` — static argon2 bearer matched a server row; no caller identity.
+ * `mcp-user`   — oauth-mode JWT verified; `actorRef` is the `sub` claim, with
+ *                `params.callerEmail` / `callerName` / `scopes` carrying the
+ *                extracted identity from the token.
+ */
+export type ActorKind = "operator" | "mcp-bearer" | "mcp-user" | "worker" | "system";
 
 export type AuditAction =
   | "mcp.tool.call"

@@ -1,0 +1,77 @@
+/**
+ * Generic OAuth 2.1 resource-server types — IdP-agnostic. Ladan accepts
+ * JWTs from any compliant IdP configured via the deployment's `OAUTH_*`
+ * env vars; per-server differentiation is by scope.
+ */
+import type { JWTPayload } from "jose";
+
+export type AuthMode = "static_bearer" | "oauth";
+
+/**
+ * Standard OIDC claims extracted from a verified JWT. `email`, `name`, and
+ * `preferredUsername` are best-effort — the IdP may not include them. `sub`
+ * and `issuer` are always present (the verifier rejects tokens without
+ * them).
+ */
+export type CallerIdentity = {
+  sub: string;
+  email: string | null;
+  name: string | null;
+  preferredUsername: string | null;
+  issuer: string;
+  /** Resolved scopes from the token's `scope` claim (string or array form). */
+  scopes: string[];
+  /** Full decoded payload for downstream tools that need a less-common claim. */
+  raw: JWTPayload;
+};
+
+/** Deployment-wide OAuth configuration, loaded from env at boot. */
+export type DeploymentOAuthConfig = {
+  issuer: string;
+  /** Override of the discovered `jwks_uri`; rare but supported for non-OIDC IdPs. */
+  jwksUri: string | null;
+  /** Global audience override; when null the verifier requires a per-resource audience. */
+  audienceOverride: string | null;
+  /** Inherited by every oauth-mode server whose `required_scopes` is NULL. */
+  defaultScopes: string[];
+};
+
+export type OAuthVerificationErrorCode =
+  | "invalid_token"
+  | "invalid_audience"
+  | "invalid_issuer"
+  | "expired"
+  | "insufficient_scope"
+  | "discovery_failed"
+  | "missing_bearer";
+
+export class OAuthVerificationError extends Error {
+  readonly code: OAuthVerificationErrorCode;
+  /** Populated only when `code === "insufficient_scope"`. */
+  readonly missingScopes: string[];
+
+  constructor(
+    code: OAuthVerificationErrorCode,
+    message: string,
+    options?: { missingScopes?: string[]; cause?: unknown },
+  ) {
+    super(message, options?.cause ? { cause: options.cause } : undefined);
+    this.name = "OAuthVerificationError";
+    this.code = code;
+    this.missingScopes = options?.missingScopes ?? [];
+  }
+}
+
+/**
+ * Maps a verifier error code to the HTTP status the spec mandates:
+ *   - 401 for "the token can't be authenticated" (invalid signature, wrong
+ *     issuer/audience, expired, missing bearer).
+ *   - 403 for "authenticated but not allowed" (insufficient scope).
+ *
+ * Discovery failures are an Ladan-side problem but surface as 401 so the
+ * client retries (and the server log captures the upstream error).
+ */
+export function httpStatusForCode(code: OAuthVerificationErrorCode): 401 | 403 {
+  if (code === "insufficient_scope") return 403;
+  return 401;
+}

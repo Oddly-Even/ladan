@@ -98,6 +98,7 @@ async function connectedClient(mcpServerId: string) {
       mcpServerId,
       mcpServerSlug: "test",
       publicBaseUrl: "http://localhost:3001",
+      caller: null,
     },
     searchDeps: {
       embedQuery: async (_collectionId: string, q: string) => {

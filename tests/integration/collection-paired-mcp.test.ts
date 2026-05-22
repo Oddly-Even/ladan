@@ -62,6 +62,7 @@ async function connectedClientFor(mcpServerId: string, mcpServerSlug: string) {
       mcpServerId,
       mcpServerSlug,
       publicBaseUrl: "http://localhost:3001",
+      caller: null,
     },
     searchDeps: {
       embedQuery: async (_collectionId: string, q: string) => {
@@ -112,13 +113,17 @@ describe("POST /api/collections paired MCP provisioning", () => {
     expect(result.collection.slug).toBe("handbook");
     expect(result.mcpServer.slug).toBe("handbook");
     expect(result.mcpServer.templateId).toBe("knowledge");
-    expect(result.mcpServer.mcpBearerToken).toMatch(/^[A-Za-z0-9_-]+$/);
+    const bearer = result.mcpServer.mcpBearerToken;
+    const preview = result.mcpServer.mcpTokenPreview;
+    if (!bearer) throw new Error("expected static_bearer pairing to mint a bearer");
+    if (!preview) throw new Error("expected static_bearer pairing to expose a token preview");
+    expect(bearer).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(result.mcpServer.mcpEndpoint).toMatch(/\/mcp\/handbook$/);
-    expect(result.mcpServer.mcpTokenPreview.length).toBe(4);
-    expect(result.mcpServer.mcpTokenPreview).toBe(result.mcpServer.mcpBearerToken.slice(-4));
+    expect(preview.length).toBe(4);
+    expect(preview).toBe(bearer.slice(-4));
 
     // Bearer verifies through the MCP auth resolver.
-    const resolved = await resolveMcpServerByBearer("handbook", result.mcpServer.mcpBearerToken);
+    const resolved = await resolveMcpServerByBearer("handbook", bearer);
     expect(resolved?.id).toBe(result.mcpServer.id);
 
     // Wrong bearer is rejected.
@@ -167,7 +172,9 @@ describe("POST /api/collections paired MCP provisioning", () => {
 
     // The old bearer no longer resolves anywhere — slug is gone so the
     // lookup short-circuits to null.
-    const resolved = await resolveMcpServerByBearer("to-delete", result.mcpServer.mcpBearerToken);
+    const oldBearer = result.mcpServer.mcpBearerToken;
+    if (!oldBearer) throw new Error("expected static_bearer pairing to mint a bearer");
+    const resolved = await resolveMcpServerByBearer("to-delete", oldBearer);
     expect(resolved).toBeNull();
   });
 

@@ -1,10 +1,30 @@
 import { z } from "@/lib/openapi/zod";
 import { CollectionPublicSchema, CollectionSlugSchema } from "./collection";
 
+/**
+ * Discriminator for how `/mcp/{slug}` authenticates inbound requests:
+ *   - `static_bearer` (default): argon2-hashed bearer minted at create time,
+ *     returned once. Machine-to-machine; no caller identity flows to tools.
+ *   - `oauth`: JWT validated against the deployment's OAUTH_ISSUER. The
+ *     `requiredScopes` array gates access — `null` inherits the
+ *     deployment-wide `OAUTH_DEFAULT_SCOPES`, `[]` is an explicit "no scope
+ *     check" override, and a non-empty array fully replaces the default.
+ */
+export const McpServerAuthSchema = z
+  .discriminatedUnion("mode", [
+    z.object({ mode: z.literal("static_bearer") }),
+    z.object({
+      mode: z.literal("oauth"),
+      requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
+    }),
+  ])
+  .openapi("McpServerAuth");
+
 export const McpServerCreateSchema = z
   .object({
     slug: CollectionSlugSchema,
     name: z.string().min(1).max(200),
+    auth: McpServerAuthSchema.optional(),
   })
   .openapi("McpServerCreate");
 
@@ -25,6 +45,7 @@ export const McpServerFromTemplateCreateSchema = z
       description:
         "Operator-supplied values for the template's declared parameters. Shape is template-dependent.",
     }),
+    auth: McpServerAuthSchema.optional(),
   })
   .openapi("McpServerFromTemplateCreate");
 
@@ -33,7 +54,18 @@ export const McpServerPublicSchema = z
     id: z.uuid(),
     slug: z.string(),
     name: z.string(),
-    mcpTokenPreview: z.string(),
+    authMode: z.enum(["static_bearer", "oauth"]).openapi({
+      description:
+        "How `/mcp/{slug}` authenticates callers. `static_bearer` carries `mcpTokenPreview`; `oauth` carries `requiredScopes` (null = inherit deployment defaults).",
+    }),
+    mcpTokenPreview: z.string().nullable().openapi({
+      description:
+        "First 4 characters of the argon2-hashed bearer, for operator-visible identification. `null` for oauth-mode servers.",
+    }),
+    requiredScopes: z.array(z.string()).nullable().openapi({
+      description:
+        "Per-server OAuth scope requirements. `null` inherits OAUTH_DEFAULT_SCOPES; `[]` explicitly disables scope checking; non-empty array replaces the default. Always `null` for static_bearer servers.",
+    }),
     templateId: z.string().nullable(),
     externallyManaged: z.boolean().openapi({
       description:
@@ -47,9 +79,9 @@ export const McpServerPublicSchema = z
   .openapi("McpServerPublic");
 
 export const McpServerCreatedSchema = McpServerPublicSchema.extend({
-  mcpBearerToken: z.string().openapi({
+  mcpBearerToken: z.string().nullable().openapi({
     description:
-      "Bearer token for this MCP server. Returned exactly once at creation; only its 4-char preview is persisted.",
+      "Bearer token for this MCP server (static_bearer mode only — returned exactly once). `null` for oauth-mode servers, which carry no static bearer.",
   }),
 }).openapi("McpServerCreated");
 
@@ -114,6 +146,14 @@ export const McpServerToolPublicSchema = z
 export const McpServerUpdateSchema = z
   .object({
     name: z.string().min(1).max(200).optional(),
+    /**
+     * Edit per-server OAuth scope requirements (only meaningful when the
+     * row is already authMode='oauth'). Pass `null` to inherit the
+     * deployment defaults; an empty array to disable scope checking; a
+     * non-empty array to replace the default. Omitting this field leaves
+     * the existing value untouched.
+     */
+    requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
   })
   .openapi("McpServerUpdate");
 

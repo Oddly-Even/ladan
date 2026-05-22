@@ -19,6 +19,38 @@ const ConfigSchema = z.object({
   ADMIN_SECRET: z.string().min(16, "ADMIN_SECRET should be at least 16 chars"),
   PUBLIC_BASE_URL: z.url().default("http://localhost:3001"),
 
+  // ---- OAuth 2.1 resource server (MCP authorization) ----
+  // Identity provider that issues JWTs Ladan will accept on oauth-mode MCP
+  // servers. When unset, oauth-mode servers cannot be used — the boot
+  // validator (src/lib/auth/oauth/boot.ts) refuses startup if any oauth
+  // rows exist while this is missing. Static-bearer servers remain
+  // unaffected when this is unset.
+  OAUTH_ISSUER: z.url().optional(),
+  // Optional JWKS override for IdPs that don't expose RFC 8414 / OIDC
+  // discovery. Normally the verifier discovers jwks_uri from
+  // `${OAUTH_ISSUER}/.well-known/openid-configuration`.
+  OAUTH_JWKS_URI: z.url().optional(),
+  // Optional global audience override. When unset, the expected `aud` for
+  // an oauth-mode server is derived per-resource:
+  //   `${PUBLIC_BASE_URL}/mcp/${slug}`
+  // matching RFC 8707 / MCP spec.
+  OAUTH_AUDIENCE: z.string().min(1).optional(),
+  // Space-delimited (RFC 6749) default scopes that every oauth-mode server
+  // inherits unless its `required_scopes` column overrides. Empty string =
+  // no default. Per-server `required_scopes` semantics:
+  //   NULL → inherit this default
+  //   [] → explicit "no scope check" override
+  //   [...] → replace the default (not additive)
+  OAUTH_DEFAULT_SCOPES: z
+    .string()
+    .default("")
+    .transform((s) =>
+      s
+        .split(/\s+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0),
+    ),
+
   // ---- S3-compatible object storage for uploaded files ----
   // Endpoint of the S3-compatible service. Examples:
   //   AWS:        https://s3.us-east-1.amazonaws.com
@@ -70,4 +102,9 @@ export function loadConfig(): Config {
   if (cached) return cached;
   cached = ConfigSchema.parse(process.env);
   return cached;
+}
+
+/** Test seam — drop the memoized config so a follow-up `loadConfig()` re-reads env. */
+export function _resetConfigCache(): void {
+  cached = null;
 }

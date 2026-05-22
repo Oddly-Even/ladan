@@ -77,11 +77,13 @@ describe("provisionMcpFromTemplate (generic POST /api/mcp-servers)", () => {
 
     expect(created.slug).toBe("fw-tenant-x");
     expect(created.templateId).toBe("file-workbench");
-    expect(created.mcpBearerToken.length).toBeGreaterThan(20);
+    const bearer = created.mcpBearerToken;
+    if (!bearer) throw new Error("expected static_bearer template server to mint a bearer");
+    expect(bearer.length).toBeGreaterThan(20);
     expect(created.mcpEndpoint).toMatch(/\/mcp\/fw-tenant-x$/);
 
     // Bearer verifies.
-    const resolved = await resolveMcpServerByBearer("fw-tenant-x", created.mcpBearerToken);
+    const resolved = await resolveMcpServerByBearer("fw-tenant-x", bearer);
     expect(resolved?.id).toBe(created.id);
   });
 
@@ -128,7 +130,7 @@ describe("listMcpServers (GET /api/mcp-servers)", () => {
     const item = items[0]!;
     expect(item).not.toHaveProperty("mcpTokenHash");
     expect(item.mcpEndpoint).toMatch(/\/mcp\/list-test$/);
-    expect(item.mcpTokenPreview.length).toBe(4);
+    expect(item.mcpTokenPreview?.length).toBe(4);
   });
 });
 
@@ -145,15 +147,18 @@ describe("rotateMcpServerBearer", () => {
       },
     });
     const oldBearer = created.mcpBearerToken;
+    if (!oldBearer) throw new Error("expected static_bearer template server to mint a bearer");
 
     const rotated = await rotateMcpServerBearer(created.id);
     expect(rotated).not.toBeNull();
-    expect(rotated!.mcpBearerToken).not.toBe(oldBearer);
+    const newBearer = rotated!.mcpBearerToken;
+    if (!newBearer) throw new Error("expected rotate to mint a fresh bearer");
+    expect(newBearer).not.toBe(oldBearer);
 
     const okOld = await resolveMcpServerByBearer("rotate-test", oldBearer);
     expect(okOld).toBeNull();
 
-    const okNew = await resolveMcpServerByBearer("rotate-test", rotated!.mcpBearerToken);
+    const okNew = await resolveMcpServerByBearer("rotate-test", newBearer);
     expect(okNew?.id).toBe(created.id);
   });
 

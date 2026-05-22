@@ -217,12 +217,46 @@ mcp
   .command("create")
   .requiredOption("--slug <slug>")
   .requiredOption("--name <name>")
+  .option(
+    "--auth <mode>",
+    "Auth mode: 'static_bearer' (default) mints + returns a bearer; 'oauth' accepts JWTs from the deployment's configured IdP.",
+    "static_bearer",
+  )
+  .option(
+    "--scopes <list>",
+    "(oauth only) space-delimited required scopes. Omit to inherit OAUTH_DEFAULT_SCOPES; pass an empty string for an explicit 'no scope check' override.",
+  )
   .action(async (opts) => {
-    const created = await createMcpServer({ slug: opts.slug, name: opts.name });
+    if (opts.auth !== "static_bearer" && opts.auth !== "oauth") {
+      throw new Error(`--auth must be 'static_bearer' or 'oauth', got '${opts.auth}'`);
+    }
+    let auth: { mode: "static_bearer" } | { mode: "oauth"; requiredScopes: string[] | null };
+    if (opts.auth === "static_bearer") {
+      auth = { mode: "static_bearer" };
+      if (opts.scopes !== undefined) {
+        throw new Error("--scopes only makes sense with --auth oauth");
+      }
+    } else {
+      const scopes =
+        opts.scopes === undefined
+          ? null
+          : (opts.scopes as string)
+              .split(/\s+/)
+              .map((s) => s.trim())
+              .filter((s) => s.length > 0);
+      auth = { mode: "oauth", requiredScopes: scopes };
+    }
+    const created = await createMcpServer({ slug: opts.slug, name: opts.name, auth });
     console.log(JSON.stringify(created, null, 2));
-    console.error(
-      "\n⚠️  mcpBearerToken is shown ONLY ONCE — copy it now and store with the same hygiene you'd give a long-lived API key.\n",
-    );
+    if (auth.mode === "static_bearer") {
+      console.error(
+        "\n⚠️  mcpBearerToken is shown ONLY ONCE — copy it now and store with the same hygiene you'd give a long-lived API key.\n",
+      );
+    } else {
+      console.error(
+        "\n✓ oauth-mode server created — callers authenticate via JWTs from OAUTH_ISSUER. No static bearer was minted.\n",
+      );
+    }
   });
 
 mcp.command("list").action(async () => {

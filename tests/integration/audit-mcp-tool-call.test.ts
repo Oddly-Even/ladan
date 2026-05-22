@@ -63,7 +63,10 @@ async function setupServer(slug: string) {
       max_files_per_session: 20,
     },
   });
-  return { server };
+  if (!server.mcpBearerToken) {
+    throw new Error("expected static_bearer test server to mint a bearer");
+  }
+  return { server: server as typeof server & { mcpBearerToken: string } };
 }
 
 function jsonRpcRequest(slug: string, bearer: string, sessionId: string, body: unknown): Request {

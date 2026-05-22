@@ -25,11 +25,15 @@ export function withMcpCors(response: Response): Response {
   return response;
 }
 
-export function mcpJsonError(status: number, body: { error: string }): Response {
+export function mcpJsonError(
+  status: number,
+  body: { error: string },
+  extraHeaders?: Record<string, string>,
+): Response {
   return withMcpCors(
     new Response(JSON.stringify(body), {
       status,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...extraHeaders },
     }),
   );
 }

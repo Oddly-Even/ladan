@@ -107,6 +107,7 @@ async function connectedClient(
       mcpServerId,
       mcpServerSlug: slug,
       publicBaseUrl: "http://localhost:3001",
+      caller: null,
     },
     toolDeps,
   });

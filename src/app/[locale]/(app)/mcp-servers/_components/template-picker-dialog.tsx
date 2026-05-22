@@ -104,6 +104,13 @@ export function TemplatePickerDialog({
   const [paramValues, setParamValues] = useState<Record<string, unknown>>(
     initialParameterValues ?? {},
   );
+  // Per-server auth: `static_bearer` (default) or `oauth`. When oauth,
+  // `inheritScopes=true` saves required_scopes=NULL (deployment-default
+  // inheritance); `inheritScopes=false` saves the explicit `scopesOverride`
+  // array (empty array = "no scope check").
+  const [authMode, setAuthMode] = useState<"static_bearer" | "oauth">("static_bearer");
+  const [inheritScopes, setInheritScopes] = useState(true);
+  const [scopesOverride, setScopesOverride] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -116,6 +123,9 @@ export function TemplatePickerDialog({
         setSlug("");
         setName("");
         setParamValues(initialParameterValues ?? {});
+        setAuthMode("static_bearer");
+        setInheritScopes(true);
+        setScopesOverride([]);
         setSubmitting(false);
       }, 200);
     }
@@ -158,13 +168,21 @@ export function TemplatePickerDialog({
     if (!selectedTemplate) return;
     setSubmitting(true);
     try {
+      const auth =
+        authMode === "static_bearer"
+          ? ({ mode: "static_bearer" } as const)
+          : ({
+              mode: "oauth",
+              requiredScopes: inheritScopes ? null : scopesOverride,
+            } as const);
       const created = await createServerFromTemplateAction({
         slug,
         name,
         templateId: selectedTemplate.id,
         parameterValues: effectiveParamValues,
+        auth,
       });
-      if (typeof window !== "undefined") {
+      if (typeof window !== "undefined" && created.mcpBearerToken) {
         window.sessionStorage.setItem(`mcp-bearer:${created.slug}`, created.mcpBearerToken);
       }
       onOpenChange(false);
@@ -305,6 +323,15 @@ export function TemplatePickerDialog({
                   />
                 </div>
 
+                <AuthSection
+                  mode={authMode}
+                  inherit={inheritScopes}
+                  scopes={scopesOverride}
+                  onModeChange={setAuthMode}
+                  onInheritChange={setInheritScopes}
+                  onScopesChange={setScopesOverride}
+                />
+
                 {selectedTemplate
                   ? Object.entries(selectedTemplate.parameters).map(([key, decl]) => (
                       <ParameterField
@@ -333,6 +360,84 @@ export function TemplatePickerDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Auth section — auth_mode dropdown + tri-state scope override
+// ---------------------------------------------------------------------------
+
+function AuthSection({
+  mode,
+  inherit,
+  scopes,
+  onModeChange,
+  onInheritChange,
+  onScopesChange,
+}: {
+  mode: "static_bearer" | "oauth";
+  inherit: boolean;
+  scopes: string[];
+  onModeChange: (m: "static_bearer" | "oauth") => void;
+  onInheritChange: (v: boolean) => void;
+  onScopesChange: (s: string[]) => void;
+}) {
+  const t = useTranslations("McpServers.authMode");
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="t-auth-mode">{t("label")}</Label>
+      <select
+        id="t-auth-mode"
+        value={mode}
+        onChange={(e) => onModeChange(e.target.value as "static_bearer" | "oauth")}
+        className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+      >
+        <option value="static_bearer">{t("staticBearer")}</option>
+        <option value="oauth">{t("oauth")}</option>
+      </select>
+      <p className="text-muted-foreground text-[11px]">
+        {mode === "static_bearer" ? t("staticBearerHelp") : t("oauthHelp")}
+      </p>
+
+      {mode === "oauth" ? (
+        <div className="border-border bg-surface-2/40 mt-1 grid gap-3 rounded-md border p-3">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={inherit}
+              onChange={(e) => onInheritChange(e.target.checked)}
+            />
+            <div className="grid gap-0.5">
+              <span className="font-medium">{t("inheritDefaults")}</span>
+              <span className="text-muted-foreground text-[11px]">{t("inheritDefaultsHelp")}</span>
+            </div>
+          </label>
+
+          {!inherit ? (
+            <div className="grid gap-1.5">
+              <Label htmlFor="t-scopes-override">{t("overrideLabel")}</Label>
+              <Input
+                id="t-scopes-override"
+                placeholder="mcp:knowledge.search mcp:admin"
+                value={scopes.join(" ")}
+                onChange={(e) =>
+                  onScopesChange(
+                    e.target.value
+                      .split(/\s+/)
+                      .map((s) => s.trim())
+                      .filter((s) => s.length > 0),
+                  )
+                }
+              />
+              <p className="text-muted-foreground text-[11px]">
+                {scopes.length === 0 ? t("overrideEmptyHelp") : t("overrideHelp")}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

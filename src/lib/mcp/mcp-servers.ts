@@ -15,6 +15,14 @@ import { db } from "@/lib/db/client";
 import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
 import { loadConfig } from "@/lib/config";
+import { verifyJwt } from "@/lib/auth/oauth/verify";
+import { resolveEffectiveScopes } from "@/lib/auth/oauth/resolve-scopes";
+import {
+  OAuthVerificationError,
+  type CallerIdentity,
+  type DeploymentOAuthConfig,
+  type OAuthVerificationErrorCode,
+} from "@/lib/auth/oauth/types";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
 export type McpServerToolRow = typeof mcpServerTool.$inferSelect;
@@ -24,12 +32,18 @@ export type McpServerPublic = Omit<McpServerRow, "mcpTokenHash"> & {
 };
 
 export type McpServerWithBearer = McpServerPublic & {
-  mcpBearerToken: string;
+  /** `null` for oauth-mode servers (no static bearer is minted). */
+  mcpBearerToken: string | null;
 };
+
+export type McpServerAuthInput =
+  | { mode: "static_bearer" }
+  | { mode: "oauth"; requiredScopes?: string[] | null };
 
 export type CreateMcpServerInput = {
   slug: string;
   name: string;
+  auth?: McpServerAuthInput;
 };
 
 export function mcpEndpointFor(slug: string): string {
@@ -42,21 +56,61 @@ function publicShape(row: McpServerRow): McpServerPublic {
   return { ...rest, mcpEndpoint: mcpEndpointFor(row.slug) };
 }
 
+/**
+ * Build the row's auth-related columns from the discriminated input. For
+ * static_bearer we mint a fresh bearer + return the cleartext exactly once.
+ * For oauth we leave token columns null and persist `requiredScopes`
+ * verbatim (callers pass `null` to inherit deployment defaults, `[]` for
+ * explicit "no scope check", and a non-empty array to override).
+ */
+type AuthColumns = {
+  authMode: "static_bearer" | "oauth";
+  mcpTokenHash: string | null;
+  mcpTokenPreview: string | null;
+  requiredScopes: string[] | null;
+};
+
+async function buildAuthColumns(
+  auth: McpServerAuthInput | undefined,
+): Promise<{ columns: AuthColumns; cleartext: string | null }> {
+  const mode = auth?.mode ?? "static_bearer";
+  if (mode === "static_bearer") {
+    const bearer = await mintBearer();
+    return {
+      columns: {
+        authMode: "static_bearer",
+        mcpTokenHash: bearer.hash,
+        mcpTokenPreview: bearer.preview,
+        requiredScopes: null,
+      },
+      cleartext: bearer.cleartext,
+    };
+  }
+  return {
+    columns: {
+      authMode: "oauth",
+      mcpTokenHash: null,
+      mcpTokenPreview: null,
+      requiredScopes: auth && auth.mode === "oauth" ? (auth.requiredScopes ?? null) : null,
+    },
+    cleartext: null,
+  };
+}
+
 export async function createMcpServer(input: CreateMcpServerInput): Promise<McpServerWithBearer> {
-  const bearer = await mintBearer();
+  const { columns, cleartext } = await buildAuthColumns(input.auth);
   const [row] = await db
     .insert(mcpServer)
     .values({
       slug: input.slug,
       name: input.name,
-      mcpTokenHash: bearer.hash,
-      mcpTokenPreview: bearer.preview,
+      ...columns,
     })
     .returning();
   if (!row) throw new Error("insert returned no row");
   return {
     ...publicShape(row),
-    mcpBearerToken: bearer.cleartext,
+    mcpBearerToken: cleartext,
   };
 }
 
@@ -65,24 +119,24 @@ export type CreateMcpServerFromTemplateInput = {
   name: string;
   templateId: string;
   parameterValues: Record<string, unknown>;
+  auth?: McpServerAuthInput;
 };
 
 /**
  * Create a template-backed MCP server. Parameter validation happens at the
  * action layer (which knows the template); this service just persists the
- * row and mints the bearer.
+ * row and mints the bearer (or leaves it null for oauth-mode).
  */
 export async function createMcpServerFromTemplate(
   input: CreateMcpServerFromTemplateInput,
 ): Promise<McpServerWithBearer> {
-  const bearer = await mintBearer();
+  const { columns, cleartext } = await buildAuthColumns(input.auth);
   const [row] = await db
     .insert(mcpServer)
     .values({
       slug: input.slug,
       name: input.name,
-      mcpTokenHash: bearer.hash,
-      mcpTokenPreview: bearer.preview,
+      ...columns,
       templateId: input.templateId,
       parameterValues: input.parameterValues,
     })
@@ -90,7 +144,7 @@ export async function createMcpServerFromTemplate(
   if (!row) throw new Error("insert returned no row");
   return {
     ...publicShape(row),
-    mcpBearerToken: bearer.cleartext,
+    mcpBearerToken: cleartext,
   };
 }
 
@@ -126,6 +180,14 @@ export async function loadMcpServerBySlug(slug: string): Promise<McpServerPublic
 
 export type UpdateMcpServerInput = {
   name?: string;
+  /**
+   * Patch the per-server OAuth scope requirements. Only meaningful when
+   * the row's auth_mode is already 'oauth' — silently no-ops on
+   * static_bearer rows so the action layer doesn't need to dispatch on
+   * mode. Pass `null` to inherit OAUTH_DEFAULT_SCOPES; `[]` to disable
+   * scope checking; a non-empty array to replace the default.
+   */
+  requiredScopes?: string[] | null;
 };
 
 export async function updateMcpServer(
@@ -134,6 +196,19 @@ export async function updateMcpServer(
 ): Promise<McpServerPublic | null> {
   const patch: Partial<typeof mcpServer.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
+  if (input.requiredScopes !== undefined) {
+    // Only honour scope edits on oauth-mode rows. Skip silently otherwise
+    // (the check constraint doesn't gate scope writes on static_bearer
+    // rows, but persisting scopes on a non-oauth row would be misleading).
+    const existing = await db
+      .select({ authMode: mcpServer.authMode })
+      .from(mcpServer)
+      .where(eq(mcpServer.slug, slug))
+      .limit(1);
+    if (existing[0]?.authMode === "oauth") {
+      patch.requiredScopes = input.requiredScopes;
+    }
+  }
   if (Object.keys(patch).length === 0) {
     return loadMcpServerBySlug(slug);
   }
@@ -154,16 +229,27 @@ export async function deleteMcpServerBySlug(slug: string): Promise<string | null
 }
 
 /**
- * Rotate the bearer for an existing MCP server. Mints a fresh token,
- * overwrites `mcpTokenHash` + `mcpTokenPreview` atomically via
- * `UPDATE ... RETURNING *`, and returns the new plaintext bearer
+ * Rotate the bearer for an existing static_bearer MCP server. Mints a
+ * fresh token, overwrites `mcpTokenHash` + `mcpTokenPreview` atomically
+ * via `UPDATE ... RETURNING *`, and returns the new plaintext bearer
  * (exactly once). Old bearer is rejected by `/mcp/{slug}` immediately —
  * the in-memory resolution cache keys off `mcpServer.id`, so the hash
  * change forces a re-verify on the next request.
  *
- * Returns null when no row matches `id`.
+ * Returns null when no row matches `id`. Throws when the row is
+ * `oauth`-mode (no static token to rotate — operators change OAuth
+ * config via env or by editing `required_scopes`).
  */
 export async function rotateMcpServerBearer(id: string): Promise<McpServerWithBearer | null> {
+  const existing = await db
+    .select({ authMode: mcpServer.authMode })
+    .from(mcpServer)
+    .where(eq(mcpServer.id, id))
+    .limit(1);
+  if (existing.length === 0) return null;
+  if (existing[0]!.authMode === "oauth") {
+    throw new Error("cannot rotate bearer on an oauth-mode MCP server (no static token to rotate)");
+  }
   const bearer = await mintBearer();
   const [row] = await db
     .update(mcpServer)
@@ -181,22 +267,221 @@ export async function rotateMcpServerBearer(id: string): Promise<McpServerWithBe
 }
 
 /**
- * Bearer-auth resolution used by `src/proxy.ts`. Returns the server's id on
- * success or null on any failure (missing slug, bad token). Pure function —
- * unit-testable.
+ * Bearer-auth resolution used by file-workbench REST endpoints (NOT the
+ * main `/mcp/{slug}` route — that uses `resolveMcpServerForRequest`).
+ * Returns the server's id on success or null on any failure. Only matches
+ * static_bearer rows; oauth-mode rows always return null since there is
+ * no static token to compare against.
  */
 export async function resolveMcpServerByBearer(
   slug: string,
   candidate: string,
 ): Promise<{ id: string } | null> {
   const [row] = await db
-    .select({ id: mcpServer.id, mcpTokenHash: mcpServer.mcpTokenHash })
+    .select({
+      id: mcpServer.id,
+      authMode: mcpServer.authMode,
+      mcpTokenHash: mcpServer.mcpTokenHash,
+    })
     .from(mcpServer)
     .where(eq(mcpServer.slug, slug))
     .limit(1);
   if (!row) return null;
+  if (row.authMode !== "static_bearer" || row.mcpTokenHash == null) return null;
   const ok = await verifyBearer(row.mcpTokenHash, candidate);
   return ok ? { id: row.id } : null;
+}
+
+/**
+ * Per-request auth resolution for the `/mcp/{slug}` route handler.
+ * Dispatches by the row's `auth_mode`:
+ *   - `static_bearer`: argon2-verifies the bearer; on success returns
+ *     `{ id, identity: null }`.
+ *   - `oauth`: validates the JWT against the deployment's OAUTH_ISSUER
+ *     (audience derived per-resource from PUBLIC_BASE_URL + slug, or the
+ *     OAUTH_AUDIENCE override), then enforces the row's effective
+ *     required scopes (NULL inherits OAUTH_DEFAULT_SCOPES).
+ *
+ * Returns a typed failure (`{ ok: false, code, message, missingScopes? }`)
+ * for every error path so the route can map to the right HTTP status +
+ * `WWW-Authenticate` header per RFC 6750 / MCP authorization spec.
+ */
+export type ResolveMcpServerSuccess = {
+  ok: true;
+  id: string;
+  slug: string;
+  authMode: "static_bearer" | "oauth";
+  identity: CallerIdentity | null;
+  /** Audience that the JWT was validated against (oauth only). */
+  audience: string | null;
+  /** Effective scopes the JWT had to carry (oauth only). */
+  effectiveScopes: string[];
+};
+
+export type ResolveMcpServerFailure = {
+  ok: false;
+  code: OAuthVerificationErrorCode;
+  message: string;
+  missingScopes?: string[];
+  /** Audience to include in `WWW-Authenticate.resource` (best-effort). */
+  audience: string | null;
+  /** Slug if the row was found, for PRM URL construction. */
+  slug: string | null;
+};
+
+export type ResolveMcpServerResult = ResolveMcpServerSuccess | ResolveMcpServerFailure;
+
+const BEARER_PREFIX = "Bearer ";
+
+export async function resolveMcpServerForRequest(
+  slug: string,
+  request: Request,
+): Promise<ResolveMcpServerResult> {
+  const [row] = await db
+    .select({
+      id: mcpServer.id,
+      slug: mcpServer.slug,
+      authMode: mcpServer.authMode,
+      mcpTokenHash: mcpServer.mcpTokenHash,
+      requiredScopes: mcpServer.requiredScopes,
+    })
+    .from(mcpServer)
+    .where(eq(mcpServer.slug, slug))
+    .limit(1);
+  if (!row) {
+    return {
+      ok: false,
+      code: "invalid_token",
+      message: "unknown mcp server",
+      audience: null,
+      slug: null,
+    };
+  }
+
+  const header = request.headers.get("authorization") ?? "";
+  if (!header.startsWith(BEARER_PREFIX)) {
+    return {
+      ok: false,
+      code: "missing_bearer",
+      message: "missing Authorization: Bearer header",
+      audience: row.authMode === "oauth" ? audienceFor(row.slug) : null,
+      slug: row.slug,
+    };
+  }
+  const token = header.slice(BEARER_PREFIX.length).trim();
+
+  if (row.authMode === "static_bearer") {
+    if (!row.mcpTokenHash) {
+      // Defensive — the CHECK constraint ensures this can't happen.
+      return {
+        ok: false,
+        code: "invalid_token",
+        message: "static_bearer row missing token hash",
+        audience: null,
+        slug: row.slug,
+      };
+    }
+    const ok = await verifyBearer(row.mcpTokenHash, token);
+    if (!ok) {
+      return {
+        ok: false,
+        code: "invalid_token",
+        message: "bearer mismatch",
+        audience: null,
+        slug: row.slug,
+      };
+    }
+    return {
+      ok: true,
+      id: row.id,
+      slug: row.slug,
+      authMode: "static_bearer",
+      identity: null,
+      audience: null,
+      effectiveScopes: [],
+    };
+  }
+
+  // oauth mode
+  const config = loadConfig();
+  if (!config.OAUTH_ISSUER) {
+    return {
+      ok: false,
+      code: "discovery_failed",
+      message: "OAUTH_ISSUER is not configured on this deployment",
+      audience: audienceFor(row.slug),
+      slug: row.slug,
+    };
+  }
+  const deploymentOauth: DeploymentOAuthConfig = {
+    issuer: config.OAUTH_ISSUER,
+    jwksUri: config.OAUTH_JWKS_URI ?? null,
+    audienceOverride: config.OAUTH_AUDIENCE ?? null,
+    defaultScopes: config.OAUTH_DEFAULT_SCOPES,
+  };
+  const audience = deploymentOauth.audienceOverride ?? audienceFor(row.slug);
+  const effectiveRequiredScopes = resolveEffectiveScopes(
+    row.requiredScopes,
+    deploymentOauth.defaultScopes,
+  );
+
+  try {
+    const identity = await verifyJwt({
+      token,
+      audience,
+      effectiveRequiredScopes,
+      config: deploymentOauth,
+    });
+    return {
+      ok: true,
+      id: row.id,
+      slug: row.slug,
+      authMode: "oauth",
+      identity,
+      audience,
+      effectiveScopes: effectiveRequiredScopes,
+    };
+  } catch (err) {
+    if (err instanceof OAuthVerificationError) {
+      return {
+        ok: false,
+        code: err.code,
+        message: err.message,
+        missingScopes: err.missingScopes.length > 0 ? err.missingScopes : undefined,
+        audience,
+        slug: row.slug,
+      };
+    }
+    throw err;
+  }
+}
+
+function audienceFor(slug: string): string {
+  return mcpEndpointFor(slug);
+}
+
+/**
+ * List every oauth-mode server's slug + effective scopes. Used by the PRM
+ * endpoints; isolated here so the resolution rule stays in one place.
+ */
+export async function listOAuthMcpServers(): Promise<
+  Array<{ slug: string; effectiveScopes: string[]; audience: string }>
+> {
+  const config = loadConfig();
+  const defaultScopes = config.OAUTH_DEFAULT_SCOPES;
+  const audienceOverride = config.OAUTH_AUDIENCE ?? null;
+  const rows = await db
+    .select({
+      slug: mcpServer.slug,
+      requiredScopes: mcpServer.requiredScopes,
+    })
+    .from(mcpServer)
+    .where(eq(mcpServer.authMode, "oauth"));
+  return rows.map((r) => ({
+    slug: r.slug,
+    effectiveScopes: resolveEffectiveScopes(r.requiredScopes, defaultScopes),
+    audience: audienceOverride ?? audienceFor(r.slug),
+  }));
 }
 
 /**
@@ -217,11 +502,13 @@ export async function resolveMcpServerByBearerOnly(
     .select({
       id: mcpServer.id,
       slug: mcpServer.slug,
+      authMode: mcpServer.authMode,
       mcpTokenHash: mcpServer.mcpTokenHash,
     })
-    .from(mcpServer);
+    .from(mcpServer)
+    .where(eq(mcpServer.authMode, "static_bearer"));
   for (const row of rows) {
-    if (await verifyBearer(row.mcpTokenHash, candidate)) {
+    if (row.mcpTokenHash && (await verifyBearer(row.mcpTokenHash, candidate))) {
       return { id: row.id, slug: row.slug };
     }
   }
@@ -409,7 +696,9 @@ export async function listMcpServersForCollection(
       id: mcpServer.id,
       slug: mcpServer.slug,
       name: mcpServer.name,
+      authMode: mcpServer.authMode,
       mcpTokenPreview: mcpServer.mcpTokenPreview,
+      requiredScopes: mcpServer.requiredScopes,
       templateId: mcpServer.templateId,
       parameterValues: mcpServer.parameterValues,
       externallyManaged: mcpServer.externallyManaged,
@@ -435,7 +724,9 @@ export async function listMcpServersForCollection(
         id: r.id,
         slug: r.slug,
         name: r.name,
+        authMode: r.authMode,
         mcpTokenPreview: r.mcpTokenPreview,
+        requiredScopes: r.requiredScopes,
         templateId: r.templateId,
         parameterValues: r.parameterValues,
         externallyManaged: r.externallyManaged,

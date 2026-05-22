@@ -111,6 +111,18 @@
     "newDialog": {
       "openButton": "+ Ny MCP-server"
     },
+    "authMode": {
+      "label": "Autentisering",
+      "staticBearer": "Statisk bearer-token",
+      "oauth": "OAuth 2.1 (JWT per användare)",
+      "staticBearerHelp": "En bearer-token skapas vid skapandet och visas en gång. Maskin-till-maskin; ingen användaridentitet når verktygen.",
+      "oauthHelp": "Inkommande anrop måste presentera en JWT signerad av distributionens IdP (OAUTH_ISSUER). Den anropandes namn och e-post når verktyg som grounding.",
+      "inheritDefaults": "Använd standardomfattningar",
+      "inheritDefaultsHelp": "Ärver OAUTH_DEFAULT_SCOPES — ändra centralt en gång och alla ärvande servrar plockar upp det.",
+      "overrideLabel": "Krävda omfattningar (åsidosätt)",
+      "overrideHelp": "Ersätter standardvärdet. JWT:n måste bära varje omfattning som anges här, separerade med blanksteg.",
+      "overrideEmptyHelp": "Tom åsidosättning — varje autentiserad användare får åtkomst (ingen kontroll av omfattning)."
+    },
     "templatePicker": {
       "step1Title": "Ny MCP-server",
       "stepIndicator": "Steg {current} / {total}",

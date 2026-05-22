@@ -39,6 +39,7 @@
         "drizzle-orm": "^0.45.2",
         "exceljs": "^4.4.0",
         "ioredis": "^5.10.1",
+        "jose": "^6.2.3",
         "js-tiktoken": "^1.0.21",
         "jsdom": "^29.1.1",
         "lucide-react": "^1.14.0",

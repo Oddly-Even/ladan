@@ -41,18 +41,19 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { resolveMcpServerByBearer } from "@/lib/mcp/mcp-servers";
+import { resolveMcpServerForRequest, type ResolveMcpServerFailure } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { mcpJsonError, mcpOptionsResponse, withMcpCors } from "@/lib/mcp/cors";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import { tracer } from "@/lib/otel";
 import { recordAudit } from "@/lib/audit/recorder";
+import { httpStatusForCode } from "@/lib/auth/oauth/types";
+import type { CallerIdentity } from "@/lib/auth/oauth/types";
+import type { ActorKind } from "@/lib/audit/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 
 export const dynamic = "force-dynamic";
-
-const BEARER_PREFIX = "Bearer ";
 
 type SessionEntry = {
   mcpServerId: string;
@@ -95,14 +96,9 @@ async function handle(
   const { slug } = await params;
   maybeSweepStaleSessions();
 
-  const header = request.headers.get("authorization") ?? "";
-  if (!header.startsWith(BEARER_PREFIX)) {
-    return mcpJsonError(401, { error: "missing bearer" });
-  }
-  const token = header.slice(BEARER_PREFIX.length).trim();
-  const resolved = await resolveMcpServerByBearer(slug, token);
-  if (!resolved) {
-    return mcpJsonError(401, { error: "invalid bearer" });
+  const resolved = await resolveMcpServerForRequest(slug, request);
+  if (!resolved.ok) {
+    return wwwAuthenticateError(resolved);
   }
 
   const sessionHeader = request.headers.get("mcp-session-id") ?? undefined;
@@ -121,14 +117,21 @@ async function handle(
   }
   const toolCall = extractToolCall(parsedBody);
 
+  // OAuth-mode servers bypass hot-session caching: every call rebuilds
+  // the McpServer via the stateless reconstitute path so each tool call
+  // sees its own `ctx.caller`. Static-bearer servers keep hot sessions.
+  const useHotSession = resolved.authMode === "static_bearer";
+
   return tracer.startActiveSpan(
     "mcp.request",
     {
       attributes: {
         "mcp.server.slug": slug,
         "mcp.server.id": resolved.id,
+        "mcp.auth.mode": resolved.authMode,
         ...(toolCall ? { "mcp.tool.name": toolCall.name } : {}),
         ...(sessionHeader ? { "mcp.session.id": sessionHeader } : {}),
+        ...(resolved.identity ? { "mcp.caller.sub": resolved.identity.sub } : {}),
       },
     },
     async (span) => {
@@ -136,8 +139,8 @@ async function handle(
       let response: Response;
       let isReconstitute = false;
       try {
-        // Existing session in this process — hot fast path.
-        if (sessionHeader && SESSIONS.has(sessionHeader)) {
+        // Existing session in this process — hot fast path (static_bearer only).
+        if (useHotSession && sessionHeader && SESSIONS.has(sessionHeader)) {
           const entry = SESSIONS.get(sessionHeader)!;
           if (entry.mcpServerId !== resolved.id) {
             response = mcpJsonError(404, {
@@ -152,16 +155,25 @@ async function handle(
               ),
             );
           }
-        } else if (sessionHeader) {
-          // Reconstitute path.
-          if (!isValidClientSessionId(sessionHeader)) {
+        } else if (sessionHeader || !useHotSession) {
+          // Reconstitute path. Always taken for OAuth servers (so the
+          // caller identity from this request flows into ctx.caller);
+          // also taken for static-bearer servers when the session id is
+          // unknown to this process (after eviction or restart).
+          if (sessionHeader && !isValidClientSessionId(sessionHeader)) {
             response = mcpJsonError(400, { error: "invalid Mcp-Session-Id" });
+          } else if (!sessionHeader && useHotSession && !isInitializeRequest(parsedBody)) {
+            response = mcpJsonError(400, {
+              error:
+                "no Mcp-Session-Id header and request is not `initialize`; call initialize first to obtain a session id",
+            });
           } else {
-            isReconstitute = true;
+            isReconstitute = sessionHeader !== undefined;
             const ctx: ToolContext = {
               mcpServerId: resolved.id,
               mcpServerSlug: slug,
               publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+              caller: resolved.identity,
             };
             const mcpServer = await createMcpServerInstance({
               mcpServerId: resolved.id,
@@ -170,18 +182,22 @@ async function handle(
             const transport = new WebStandardStreamableHTTPServerTransport({
               // Stateless: no `initialize` enforcement, no session lifecycle. Per
               // the SDK, a stateless transport handles exactly one request — we
-              // create a fresh one per reconstituted request and discard.
+              // create a fresh one per call and discard.
               sessionIdGenerator: undefined,
               enableJsonResponse: true,
             });
-            // Pre-bind so `extra.sessionId` propagates the client's id into tool
-            // callbacks (protocol.js reads `transport.sessionId` directly).
-            transport.sessionId = sessionHeader;
+            if (sessionHeader) {
+              // Pre-bind so `extra.sessionId` propagates the client's id into
+              // tool callbacks (protocol.js reads `transport.sessionId` directly).
+              transport.sessionId = sessionHeader;
+            }
             await mcpServer.connect(transport);
-            logger.info(
-              { slug, sid: sessionHeader, mode: "stateless-reconstitute" },
-              "mcp session reconstituted (cold)",
-            );
+            if (isReconstitute) {
+              logger.info(
+                { slug, sid: sessionHeader, mode: "stateless-reconstitute" },
+                "mcp session reconstituted (cold)",
+              );
+            }
             response = withMcpCors(
               await transport.handleRequest(
                 request,
@@ -190,18 +206,18 @@ async function handle(
             );
           }
         } else if (!isInitializeRequest(parsedBody)) {
-          // No session header at all — must be `initialize`. Anything else is
-          // an outright protocol error.
+          // Static-bearer + no session header + not initialize → protocol error.
           response = mcpJsonError(400, {
             error:
               "no Mcp-Session-Id header and request is not `initialize`; call initialize first to obtain a session id",
           });
         } else {
-          // Initialize → spin a new hot session backed by SESSIONS.
+          // Static-bearer initialize → spin a new hot session backed by SESSIONS.
           const ctx: ToolContext = {
             mcpServerId: resolved.id,
             mcpServerSlug: slug,
             publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+            caller: null,
           };
           const mcpServer = await createMcpServerInstance({
             mcpServerId: resolved.id,
@@ -234,15 +250,16 @@ async function handle(
       // Audit. Fire-and-await: recordAudit is fail-open so a DB hiccup
       // can't break the user's call.
       const latencyMs = Date.now() - startedAt;
+      const actor = describeActor(resolved.id, resolved.identity);
       if (isReconstitute) {
         await recordAudit({
           action: "mcp.session.reconstitute",
-          actorKind: "mcp-bearer",
-          actorRef: resolved.id,
+          actorKind: actor.kind,
+          actorRef: actor.ref,
           sessionRef: sessionHeader ?? null,
           targetType: "mcp_server",
           targetId: resolved.id,
-          params: { slug },
+          params: { slug, ...actor.callerParams },
           result: response.ok ? "ok" : "error",
           latencyMs,
         });
@@ -250,13 +267,13 @@ async function handle(
       if (toolCall) {
         await recordAudit({
           action: "mcp.tool.call",
-          actorKind: "mcp-bearer",
-          actorRef: resolved.id,
+          actorKind: actor.kind,
+          actorRef: actor.ref,
           sessionRef: sessionHeader ?? null,
           targetType: "mcp_server",
           targetId: resolved.id,
           toolName: toolCall.name,
-          params: { arguments: toolCall.arguments },
+          params: { arguments: toolCall.arguments, ...actor.callerParams },
           result: response.ok ? "ok" : "error",
           latencyMs,
         });
@@ -264,6 +281,73 @@ async function handle(
       return response;
     },
   );
+}
+
+/**
+ * Translate a failed auth resolution into the spec-mandated HTTP response.
+ * Maps the verifier's error codes to 401 / 403 + a `WWW-Authenticate:
+ * Bearer ...` header carrying `error`, `error_description`, `scope` (for
+ * insufficient_scope), `resource`, and `resource_metadata` per RFC 6750
+ * + the MCP authorization spec.
+ */
+function wwwAuthenticateError(failure: ResolveMcpServerFailure): Response {
+  const status = httpStatusForCode(failure.code);
+  const parts: string[] = ["Bearer"];
+  const pieces: string[] = [];
+  if (failure.audience) pieces.push(`resource="${escapeAuthParam(failure.audience)}"`);
+  if (failure.code !== "missing_bearer") {
+    pieces.push(`error="${failure.code}"`);
+    pieces.push(`error_description="${escapeAuthParam(failure.message)}"`);
+  }
+  if (failure.missingScopes && failure.missingScopes.length > 0) {
+    pieces.push(`scope="${escapeAuthParam(failure.missingScopes.join(" "))}"`);
+  }
+  if (failure.slug) {
+    const base = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
+    pieces.push(
+      `resource_metadata="${base}/.well-known/oauth-protected-resource/mcp/${failure.slug}"`,
+    );
+  }
+  if (pieces.length > 0) parts.push(pieces.join(", "));
+  return mcpJsonError(
+    status,
+    { error: failure.code, ...(failure.message ? { error_description: failure.message } : {}) },
+    { "WWW-Authenticate": parts.join(" ") },
+  );
+}
+
+function escapeAuthParam(s: string): string {
+  // `WWW-Authenticate` param values are quoted-strings; the rare backslash /
+  // quote needs escaping. Newlines aren't legal at all — collapse them.
+  return s
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"');
+}
+
+type ActorDescriptor = {
+  kind: ActorKind;
+  ref: string;
+  callerParams: Record<string, unknown>;
+};
+
+function describeActor(mcpServerId: string, identity: CallerIdentity | null): ActorDescriptor {
+  if (!identity) {
+    return { kind: "mcp-bearer", ref: mcpServerId, callerParams: {} };
+  }
+  return {
+    kind: "mcp-user",
+    ref: identity.sub,
+    callerParams: {
+      callerSub: identity.sub,
+      callerEmail: identity.email,
+      callerName: identity.name,
+      callerPreferredUsername: identity.preferredUsername,
+      idpIssuer: identity.issuer,
+      mcpServerId,
+      scopes: identity.scopes,
+    },
+  };
 }
 
 /**

@@ -38,7 +38,11 @@ export async function createMcpServerAction(input: unknown) {
   return withAudit(
     { action: "admin.mcp_server.create", targetType: "mcp_server", params: parsed },
     async () => {
-      const created = await createMcpServer(parsed);
+      const created = await createMcpServer({
+        slug: parsed.slug,
+        name: parsed.name,
+        auth: parsed.auth,
+      });
       revalidatePath("/mcp-servers");
       return created;
     },

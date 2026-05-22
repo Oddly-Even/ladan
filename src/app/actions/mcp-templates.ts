@@ -11,6 +11,7 @@ import {
   loadMcpServerBySlug,
   updateMcpServerParameters,
 } from "@/lib/mcp/mcp-servers";
+import { McpServerAuthSchema } from "@/lib/schemas/mcp-server";
 // Side-effect: register templates so listMcpTemplates returns them.
 import "@/mcp-templates";
 
@@ -40,6 +41,7 @@ const CreateInputSchema = z.object({
   name: z.string().min(1).max(200),
   templateId: z.string().min(1),
   parameterValues: z.record(z.string(), z.unknown()),
+  auth: McpServerAuthSchema.optional(),
 });
 
 export async function createServerFromTemplateAction(input: unknown) {
@@ -58,6 +60,7 @@ export async function createServerFromTemplateAction(input: unknown) {
     name: parsed.name,
     templateId: parsed.templateId,
     parameterValues: validatedParams,
+    auth: parsed.auth,
   });
   revalidatePath("/mcp-servers");
   revalidatePath(`/mcp-servers/${created.slug}`);

@@ -228,30 +228,62 @@ export const collection = pgTable("collection", {
  *    `mcp_server_tool` rows that the operator manages directly from the UI.
  *    Kept for backwards-compat with servers created before templates landed.
  */
-export const mcpServer = pgTable("mcp_server", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  mcpTokenHash: text("mcp_token_hash").notNull(),
-  mcpTokenPreview: text("mcp_token_preview").notNull(),
-  /** Template id (e.g. "knowledge") — null for legacy/freeform servers. */
-  templateId: text("template_id"),
-  /**
-   * Operator-supplied values for the template's declared parameters. Shape
-   * is template-dependent; validated against the template's parameter schema
-   * at write time. Secrets are encrypted via `encryptString` before storage.
-   */
-  parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
-  /**
-   * Lifecycle hint, not an authorization gate. `true` means an upstream
-   * integration (eneo) provisioned this server and expects it to stay
-   * consistent with its own state — the operator UI still allows edits +
-   * deletes but collapses these rows into an accordion. Auto-spawned
-   * paired MCPs inherit this from their collection.
-   */
-  externallyManaged: boolean("externally_managed").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const mcpServer = pgTable(
+  "mcp_server",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    /**
+     * Authentication mode for the `/mcp/{slug}` endpoint:
+     *   - `static_bearer` — argon2-hashed bearer (mcpTokenHash). Machine-
+     *     to-machine; no caller identity.
+     *   - `oauth` — OAuth 2.1 JWT validated against the deployment's
+     *     OAUTH_ISSUER. Caller identity (email/name/sub) is extracted from
+     *     the token and flows into ToolContext.caller. `requiredScopes`
+     *     gates access; NULL inherits OAUTH_DEFAULT_SCOPES.
+     */
+    authMode: text("auth_mode", { enum: ["static_bearer", "oauth"] })
+      .notNull()
+      .default("static_bearer"),
+    /** Set ⇔ authMode='static_bearer'. Argon2id-hashed bearer for inbound auth. */
+    mcpTokenHash: text("mcp_token_hash"),
+    mcpTokenPreview: text("mcp_token_preview"),
+    /**
+     * OAuth scope strings the token's `scope` claim must contain to access
+     * this server. Tri-state:
+     *   NULL   → inherit OAUTH_DEFAULT_SCOPES
+     *   []     → explicit "no scope check" (any authenticated caller)
+     *   [...]  → replace the default (NOT additive)
+     * Only meaningful when authMode='oauth'.
+     */
+    requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
+    /** Template id (e.g. "knowledge") — null for legacy/freeform servers. */
+    templateId: text("template_id"),
+    /**
+     * Operator-supplied values for the template's declared parameters. Shape
+     * is template-dependent; validated against the template's parameter schema
+     * at write time. Secrets are encrypted via `encryptString` before storage.
+     */
+    parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
+    /**
+     * Lifecycle hint, not an authorization gate. `true` means an upstream
+     * integration (eneo) provisioned this server and expects it to stay
+     * consistent with its own state — the operator UI still allows edits +
+     * deletes but collapses these rows into an accordion. Auto-spawned
+     * paired MCPs inherit this from their collection.
+     */
+    externallyManaged: boolean("externally_managed").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "mcp_server_auth_config_check",
+      sql`(${t.authMode} = 'static_bearer' AND ${t.mcpTokenHash} IS NOT NULL AND ${t.mcpTokenPreview} IS NOT NULL)
+       OR (${t.authMode} = 'oauth' AND ${t.mcpTokenHash} IS NULL AND ${t.mcpTokenPreview} IS NULL)`,
+    ),
+  ],
+);
 
 /**
  * One tool exposed by an MCP server. `toolKind` is the implementation
@@ -674,7 +706,7 @@ export const auditLog = pgTable(
     ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
     action: text("action").notNull(),
     actorKind: text("actor_kind", {
-      enum: ["operator", "mcp-bearer", "worker", "system"],
+      enum: ["operator", "mcp-bearer", "mcp-user", "worker", "system"],
     }).notNull(),
     actorRef: text("actor_ref"),
     sessionRef: text("session_ref"),

@@ -110,18 +110,20 @@ describe("sub-task 2: bootstrap pipeline", () => {
       name: "Sundsvall public MCP",
     });
 
-    expect(server.mcpBearerToken).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-    expect(server.mcpTokenPreview).toBe(server.mcpBearerToken.slice(-4));
+    const bearer = server.mcpBearerToken;
+    if (!bearer) throw new Error("expected default-static_bearer create to mint a bearer");
+    expect(bearer).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    expect(server.mcpTokenPreview).toBe(bearer.slice(-4));
     expect(server.mcpEndpoint).toBe("http://localhost:3001/mcp/sundsvall-public-mcp");
 
-    const right = await resolveMcpServerByBearer(server.slug, server.mcpBearerToken);
+    const right = await resolveMcpServerByBearer(server.slug, bearer);
     expect(right).not.toBeNull();
     expect(right!.id).toBe(server.id);
 
     const wrong = await resolveMcpServerByBearer(server.slug, "not-the-real-token");
     expect(wrong).toBeNull();
 
-    const unknownSlug = await resolveMcpServerByBearer("does-not-exist", server.mcpBearerToken);
+    const unknownSlug = await resolveMcpServerByBearer("does-not-exist", bearer);
     expect(unknownSlug).toBeNull();
   });
 

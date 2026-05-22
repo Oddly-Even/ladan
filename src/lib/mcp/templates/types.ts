@@ -256,11 +256,20 @@ export type McpToolResult = CallToolResult;
  * to tool callbacks through `RequestHandlerExtra.sessionId` per call —
  * tools read it from there. Build-time ctx carries only the
  * non-per-call fields.
+ *
+ * `caller` is the authenticated end-user when the inbound request is on
+ * an oauth-mode MCP server; `null` for static_bearer servers (no caller
+ * identity available). For oauth-mode servers the route handler routes
+ * every request through the stateless reconstitute path so each call
+ * sees its own `caller` — hot-session caching is bypassed there.
  */
+import type { CallerIdentity } from "@/lib/auth/oauth/types";
+
 export type ToolContext = {
   mcpServerId: string;
   mcpServerSlug: string;
   publicBaseUrl: string;
+  caller: CallerIdentity | null;
 };
 
 // Helper export for templates that need Zod types inline

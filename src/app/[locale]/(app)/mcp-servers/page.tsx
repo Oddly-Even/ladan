@@ -190,9 +190,15 @@ function ServerCard({
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
           <span>{s.slug}</span>
           <span aria-hidden>·</span>
-          <Badge variant="outline" className="font-mono">
-            {t("tokenLabel", { token: s.mcpTokenPreview })}
-          </Badge>
+          {s.authMode === "oauth" ? (
+            <Badge variant="outline" className="font-mono">
+              oauth
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="font-mono">
+              {t("tokenLabel", { token: s.mcpTokenPreview ?? "" })}
+            </Badge>
+          )}
           <span aria-hidden>·</span>
           <span className="truncate">
             {baseUrl}/mcp/{s.slug}
