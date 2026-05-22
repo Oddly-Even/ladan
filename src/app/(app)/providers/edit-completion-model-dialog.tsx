@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import { updateCompletionModelAction } from "@/app/actions/providers";
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
+import { formatPriceForInput } from "./format-price";
 
 export type EditableCompletionModel = {
   id: string;
@@ -60,10 +61,14 @@ function EditCompletionModelForm({
   const router = useRouter();
   const [name, setName] = useState(model.name);
   const [pricingCurrency, setPricingCurrency] = useState<string>(model.pricingCurrency ?? "USD");
-  const [inputPrice, setInputPrice] = useState<string>(model.inputPricePerMillion ?? "");
-  const [outputPrice, setOutputPrice] = useState<string>(model.outputPricePerMillion ?? "");
+  const [inputPrice, setInputPrice] = useState<string>(
+    formatPriceForInput(model.inputPricePerMillion),
+  );
+  const [outputPrice, setOutputPrice] = useState<string>(
+    formatPriceForInput(model.outputPricePerMillion),
+  );
   const [cachedInputPrice, setCachedInputPrice] = useState<string>(
-    model.cachedInputPricePerMillion ?? "",
+    formatPriceForInput(model.cachedInputPricePerMillion),
   );
   const [submitting, setSubmitting] = useState(false);
 
@@ -78,17 +83,22 @@ function EditCompletionModelForm({
       // refine matches). If both are blank → clear all three to null. If
       // either is partially filled, let the server return a validation
       // error so the operator sees the explicit constraint message.
+      // Normalize the stored values before comparing so a no-op open + save
+      // doesn't churn the row (DB stores numeric(18,8) with padded zeros).
       const nextInput = inputPrice.trim() || null;
       const nextOutput = outputPrice.trim() || null;
       const nextCached = cachedInputPrice.trim() || null;
       const anySet = nextInput || nextOutput || nextCached;
       const nextCurrency = anySet ? pricingCurrency : null;
 
+      const trimmedInput = formatPriceForInput(model.inputPricePerMillion) || null;
+      const trimmedOutput = formatPriceForInput(model.outputPricePerMillion) || null;
+      const trimmedCached = formatPriceForInput(model.cachedInputPricePerMillion) || null;
+
       if (nextCurrency !== model.pricingCurrency) patch.pricingCurrency = nextCurrency;
-      if (nextInput !== model.inputPricePerMillion) patch.inputPricePerMillion = nextInput;
-      if (nextOutput !== model.outputPricePerMillion) patch.outputPricePerMillion = nextOutput;
-      if (nextCached !== model.cachedInputPricePerMillion)
-        patch.cachedInputPricePerMillion = nextCached;
+      if (nextInput !== trimmedInput) patch.inputPricePerMillion = nextInput;
+      if (nextOutput !== trimmedOutput) patch.outputPricePerMillion = nextOutput;
+      if (nextCached !== trimmedCached) patch.cachedInputPricePerMillion = nextCached;
 
       if (Object.keys(patch).length === 0) {
         toast.info("Nothing changed");

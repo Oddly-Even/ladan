@@ -25,6 +25,7 @@ import {
 import { updateEmbeddingModelAction } from "@/app/actions/providers";
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 import { CUSTOM_PREFIX_ID, PREFIX_PRESETS, matchPrefixPreset } from "./embedding-prefix-presets";
+import { formatPriceForInput } from "./format-price";
 
 export type EditableEmbeddingModel = {
   id: string;
@@ -78,7 +79,9 @@ function EditEmbeddingModelForm({
   // USD only so an operator who fills in a price has a sensible starting
   // currency; if they leave the price blank we send null + null.
   const [pricingCurrency, setPricingCurrency] = useState<string>(model.pricingCurrency ?? "USD");
-  const [inputPrice, setInputPrice] = useState<string>(model.inputPricePerMillion ?? "");
+  const [inputPrice, setInputPrice] = useState<string>(
+    formatPriceForInput(model.inputPricePerMillion),
+  );
   const [submitting, setSubmitting] = useState(false);
 
   function applyPrefixPreset(id: string) {
@@ -102,10 +105,13 @@ function EditEmbeddingModelForm({
       if (queryPrefix !== model.queryPrefix) patch.queryPrefix = queryPrefix;
       // Pricing: empty input → null + null (both fields together). Filled →
       // currency + decimal string. We only include the keys when they
-      // changed so unrelated patches stay narrow.
+      // changed so unrelated patches stay narrow. The stored value is
+      // padded to 8 fractional digits; normalize before comparing so a
+      // no-op open + save doesn't generate a spurious patch.
       const nextPrice = inputPrice.trim() || null;
       const nextCurrency = nextPrice ? pricingCurrency : null;
-      if (nextPrice !== model.inputPricePerMillion) patch.inputPricePerMillion = nextPrice;
+      const trimmedStored = formatPriceForInput(model.inputPricePerMillion) || null;
+      if (nextPrice !== trimmedStored) patch.inputPricePerMillion = nextPrice;
       if (nextCurrency !== model.pricingCurrency) patch.pricingCurrency = nextCurrency;
       if (Object.keys(patch).length === 0) {
         toast.info("Nothing changed");

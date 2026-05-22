@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { createEmbeddingModelAction } from "@/app/actions/providers";
+import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 import { CUSTOM_PREFIX_ID, PREFIX_PRESETS } from "./embedding-prefix-presets";
 
 /**
@@ -45,6 +46,8 @@ export function NewEmbeddingModelForm({
   const [prefixPreset, setPrefixPreset] = useState("none");
   const [passagePrefix, setPassagePrefix] = useState("");
   const [queryPrefix, setQueryPrefix] = useState("");
+  const [pricingCurrency, setPricingCurrency] = useState<string>("USD");
+  const [inputPrice, setInputPrice] = useState<string>("");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -83,6 +86,9 @@ export function NewEmbeddingModelForm({
     e.preventDefault();
     setSubmitting(true);
     try {
+      // Pricing is all-or-nothing on create just like on edit: empty
+      // input price → null + null; filled → both currency + price.
+      const trimmedPrice = inputPrice.trim() || null;
       await createEmbeddingModelAction({
         name,
         providerCredentialId,
@@ -92,6 +98,8 @@ export function NewEmbeddingModelForm({
         chunkOverlap,
         passagePrefix,
         queryPrefix,
+        pricingCurrency: trimmedPrice ? pricingCurrency : null,
+        inputPricePerMillion: trimmedPrice,
       });
       toast.success("Embedding model registered");
       router.refresh();
@@ -168,6 +176,35 @@ export function NewEmbeddingModelForm({
           value={dim}
           onChange={(e) => setDim(Number.parseInt(e.target.value, 10))}
         />
+      </div>
+
+      <div className="grid gap-2">
+        <Label>Pricing (per 1M input tokens)</Label>
+        <div className="grid grid-cols-[6rem_1fr] gap-2">
+          <Select value={pricingCurrency} onValueChange={(v) => v && setPricingCurrency(v)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PRICING_CURRENCIES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
+            type="text"
+            inputMode="decimal"
+            placeholder="e.g. 0.02 (leave blank for no price)"
+            value={inputPrice}
+            onChange={(e) => setInputPrice(e.target.value)}
+          />
+        </div>
+        <p className="text-muted-foreground text-xs">
+          Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Pick
+          the currency your provider invoices you in — ladan does not convert between currencies.
+        </p>
       </div>
 
       <button

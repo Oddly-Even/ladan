@@ -6,7 +6,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { createCompletionModelAction } from "@/app/actions/providers";
+import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 
 /**
  * Form body for registering a new chat/completion model.
@@ -29,6 +37,10 @@ export function NewCompletionModelForm({
   const [name, setName] = useState("");
   const [providerCredentialId, setProviderCredentialId] = useState(defaultCredentialId ?? "");
   const [modelName, setModelName] = useState("");
+  const [pricingCurrency, setPricingCurrency] = useState<string>("USD");
+  const [inputPrice, setInputPrice] = useState<string>("");
+  const [outputPrice, setOutputPrice] = useState<string>("");
+  const [cachedInputPrice, setCachedInputPrice] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
 
   const lockedCredential = defaultCredentialId
@@ -39,7 +51,23 @@ export function NewCompletionModelForm({
     e.preventDefault();
     setSubmitting(true);
     try {
-      await createCompletionModelAction({ name, providerCredentialId, modelName });
+      // Pricing block matches the edit dialog: input + output are
+      // all-or-nothing, cached-input is independently optional. The
+      // server-side Zod refine enforces the same shape so a partially
+      // filled state returns a validation error the user can see.
+      const nextInput = inputPrice.trim() || null;
+      const nextOutput = outputPrice.trim() || null;
+      const nextCached = cachedInputPrice.trim() || null;
+      const anySet = nextInput || nextOutput || nextCached;
+      await createCompletionModelAction({
+        name,
+        providerCredentialId,
+        modelName,
+        pricingCurrency: anySet ? pricingCurrency : null,
+        inputPricePerMillion: nextInput,
+        outputPricePerMillion: nextOutput,
+        cachedInputPricePerMillion: nextCached,
+      });
       toast.success("Chat model registered");
       router.refresh();
       onSuccess();
@@ -108,6 +136,51 @@ export function NewCompletionModelForm({
           <code className="font-mono">gpt-4o-mini</code>,{" "}
           <code className="font-mono">claude-3-5-sonnet-latest</code>, or any openai-compatible
           model id.
+        </p>
+      </div>
+
+      <div className="grid gap-2">
+        <Label>Pricing (per 1M tokens)</Label>
+        <div className="grid grid-cols-[6rem_1fr_1fr] gap-2">
+          <Select value={pricingCurrency} onValueChange={(v) => v && setPricingCurrency(v)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PRICING_CURRENCIES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
+            type="text"
+            inputMode="decimal"
+            placeholder="Input price"
+            aria-label="Input price per 1M tokens"
+            value={inputPrice}
+            onChange={(e) => setInputPrice(e.target.value)}
+          />
+          <Input
+            type="text"
+            inputMode="decimal"
+            placeholder="Output price"
+            aria-label="Output price per 1M tokens"
+            value={outputPrice}
+            onChange={(e) => setOutputPrice(e.target.value)}
+          />
+        </div>
+        <Input
+          type="text"
+          inputMode="decimal"
+          placeholder="Cached-input price (optional, OpenAI prompt caching)"
+          aria-label="Cached-input price per 1M tokens"
+          value={cachedInputPrice}
+          onChange={(e) => setCachedInputPrice(e.target.value)}
+        />
+        <p className="text-muted-foreground text-[11px]">
+          Input + output are filled together (or both left blank); cached-input is optional.
         </p>
       </div>
 
