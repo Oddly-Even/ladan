@@ -10,6 +10,8 @@
 import { registerMcpTemplate } from "@/lib/mcp/templates";
 import knowledge from "./knowledge";
 import fileWorkbench from "./file-workbench";
+import grounding from "./grounding";
 
 registerMcpTemplate(knowledge);
 registerMcpTemplate(fileWorkbench);
+registerMcpTemplate(grounding);

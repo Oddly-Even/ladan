@@ -57,6 +57,12 @@ import {
   FILE_WORKBENCH_QUERY_TABLE_KIND,
   buildQueryTableTool,
 } from "@/lib/mcp/tools/file-workbench/query-table";
+import {
+  GROUNDING_KIND,
+  GroundingConfigSchema,
+  buildGroundingTool,
+  type GroundingConfig,
+} from "@/lib/mcp/tools/grounding";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { getMcpTemplate } from "./registry";
@@ -181,6 +187,12 @@ export type MaterializedToolConfig =
       kind: typeof FILE_WORKBENCH_QUERY_TABLE_KIND;
       name: string;
       description: string | undefined;
+    }
+  | {
+      kind: typeof GROUNDING_KIND;
+      name: string;
+      config: GroundingConfig;
+      description: string | undefined;
     };
 
 /**
@@ -253,6 +265,19 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_QUERY_TABLE_KIND,
         name: toolDef.name ?? "query_table",
+        description: toolDef.description,
+      };
+    }
+    case "grounding": {
+      return {
+        kind: GROUNDING_KIND,
+        name: toolDef.name ?? "get_chat_grounding",
+        config: GroundingConfigSchema.parse({
+          organizationName: toolDef.organizationName,
+          language: toolDef.language,
+          timezone: toolDef.timezone,
+          extraContext: toolDef.extraContext,
+        }),
         description: toolDef.description,
       };
     }
@@ -331,6 +356,13 @@ function toToolDefinition(
     case FILE_WORKBENCH_QUERY_TABLE_KIND:
       return buildQueryTableTool({
         toolName: mat.name,
+        description: mat.description,
+        ctx,
+      });
+    case GROUNDING_KIND:
+      return buildGroundingTool({
+        toolName: mat.name,
+        config: mat.config,
         description: mat.description,
         ctx,
       });

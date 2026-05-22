@@ -187,6 +187,23 @@ export type FileWorkbenchQueryTableToolDef = {
   description?: string;
 };
 
+/**
+ * grounding: returns today's date plus operator-configured org context
+ * (organizationName, language, timezone, optional extraContext). One tool,
+ * no arguments, no I/O — pure function of clock + config. The four config
+ * fields are populated by `materialize(params)` from the template's
+ * parameter values; the tool itself is a single text block on the wire.
+ */
+export type GroundingToolDef = {
+  kind: "grounding";
+  name?: string;
+  description?: string;
+  organizationName: string;
+  language: string;
+  timezone: string;
+  extraContext?: string;
+};
+
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | FileWorkbenchIngestUrlToolDef
@@ -195,7 +212,8 @@ export type TemplateToolDef =
   | FileWorkbenchListFilesToolDef
   | FileWorkbenchDeleteFileToolDef
   | FileWorkbenchInspectTableToolDef
-  | FileWorkbenchQueryTableToolDef;
+  | FileWorkbenchQueryTableToolDef
+  | GroundingToolDef;
 
 // ---------------------------------------------------------------------------
 // Template definition
