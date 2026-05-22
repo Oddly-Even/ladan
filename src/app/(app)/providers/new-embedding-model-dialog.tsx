@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -90,7 +91,11 @@ export function NewEmbeddingModelDialog({
   function suggestPrefixes(name: string) {
     if (prefixPreset !== "none") return;
     const lower = name.toLowerCase();
-    if (lower.includes("e5")) applyPrefixPreset("e5");
+    // Order matters: match the most specific substrings first so an
+    // -instruct variant doesn't get matched by the plain "e5" rule below.
+    if (lower.includes("qwen3-embedding")) applyPrefixPreset("qwen3-instruct");
+    else if (lower.includes("instruct") && lower.includes("e5")) applyPrefixPreset("e5-instruct");
+    else if (lower.includes("e5")) applyPrefixPreset("e5");
     else if (lower.includes("nomic-embed-text")) applyPrefixPreset("nomic");
     else if (lower.includes("arctic-embed")) applyPrefixPreset("arctic");
   }
@@ -273,8 +278,9 @@ export function NewEmbeddingModelDialog({
                   <>
                     <div className="grid gap-2">
                       <Label htmlFor="passagePrefix">Passage prefix</Label>
-                      <Input
+                      <Textarea
                         id="passagePrefix"
+                        rows={2}
                         placeholder="e.g. passage: "
                         value={passagePrefix}
                         onChange={(e) => setPassagePrefix(e.target.value)}
@@ -282,12 +288,16 @@ export function NewEmbeddingModelDialog({
                     </div>
                     <div className="grid gap-2">
                       <Label htmlFor="queryPrefix">Query prefix</Label>
-                      <Input
+                      <Textarea
                         id="queryPrefix"
+                        rows={2}
                         placeholder="e.g. query: "
                         value={queryPrefix}
                         onChange={(e) => setQueryPrefix(e.target.value)}
                       />
+                      <p className="text-muted-foreground text-xs">
+                        Use a real line break for instruct-style templates.
+                      </p>
                     </div>
                   </>
                 ) : null}

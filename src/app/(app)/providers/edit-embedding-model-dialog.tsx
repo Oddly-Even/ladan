@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -221,8 +222,9 @@ function EditEmbeddingModelForm({
           <>
             <div className="grid gap-2">
               <Label htmlFor="edit-passagePrefix">Passage prefix</Label>
-              <Input
+              <Textarea
                 id="edit-passagePrefix"
+                rows={2}
                 placeholder="e.g. passage: "
                 value={passagePrefix}
                 onChange={(e) => setPassagePrefix(e.target.value)}
@@ -230,12 +232,16 @@ function EditEmbeddingModelForm({
             </div>
             <div className="grid gap-2">
               <Label htmlFor="edit-queryPrefix">Query prefix</Label>
-              <Input
+              <Textarea
                 id="edit-queryPrefix"
+                rows={2}
                 placeholder="e.g. query: "
                 value={queryPrefix}
                 onChange={(e) => setQueryPrefix(e.target.value)}
               />
+              <p className="text-muted-foreground text-xs">
+                Use a real line break for instruct-style templates.
+              </p>
             </div>
           </>
         ) : null}

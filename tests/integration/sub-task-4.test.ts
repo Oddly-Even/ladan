@@ -17,6 +17,7 @@
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
@@ -286,6 +287,105 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     // At least one chunk crosses the cap and gets the ellipsis suffix.
     const truncated = resourceBlocks(result).filter((b) => b.resource.text!.endsWith("…"));
     expect(truncated.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("instruct preset prefixes the query but leaves passages bare", async () => {
+    // The e5-instruct / Qwen3-Embedding convention: passages embed as bare
+    // text, but the query gets wrapped with a multi-line "Instruct: …\nQuery: "
+    // template. We assert both sides by spying on the embedder during ingest
+    // and the query path's embedQuery hook.
+    const INSTRUCT_QUERY_PREFIX = "Instruct: Given a question, retrieve relevant passages\nQuery: ";
+
+    const passageInputs: string[] = [];
+    function spyEmbedder(): EmbeddingModelV3 {
+      const base = deterministicEmbedder(DIM, "instruct-spy");
+      return {
+        specificationVersion: "v3",
+        provider: "instruct-spy",
+        modelId: "deterministic-instruct-spy",
+        maxEmbeddingsPerCall: 128,
+        supportsParallelCalls: true,
+        async doEmbed(opts) {
+          for (const v of opts.values) passageInputs.push(v);
+          return base.doEmbed(opts);
+        },
+      };
+    }
+
+    fixtureServer = await startFixtureServer([
+      {
+        path: "/page",
+        title: "Sundsvall öppettider",
+        bodyHtml: "<p>Stadshuset öppet 08-17.</p>",
+      },
+    ]);
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "instruct-cred",
+      apiKey: "sk-test-instruct-XXXX",
+    });
+    const model = await createEmbeddingModel({
+      name: "e5-instruct",
+      providerCredentialId: cred.id,
+      modelName: "multilingual-e5-large-instruct",
+      dim: DIM,
+      passagePrefix: "",
+      queryPrefix: INSTRUCT_QUERY_PREFIX,
+    });
+    const c = await createCollection({
+      slug: "mcp-instruct",
+      name: "Instruct test",
+      embeddingModelId: model.id,
+    });
+    const { source } = await createCrawlSourceForCollection(c.slug, {
+      url: `${fixtureServer.url}/page`,
+      crawlType: "crawl",
+      depth: 0,
+    });
+    const run = await enqueueRun(source.id);
+    await processCrawlRun(run.id, {
+      embeddingModelFactory: async () => spyEmbedder(),
+    });
+
+    // Passage side: bare text. No instruct template, no e5 "passage: " prefix.
+    // The chunker prepends "# {title}\n\n" so every input starts with that
+    // header — the assertion is that none of the family prefixes appear.
+    expect(passageInputs.length).toBeGreaterThanOrEqual(1);
+    for (const v of passageInputs) {
+      expect(v.startsWith("Instruct:")).toBe(false);
+      expect(v.startsWith("passage:")).toBe(false);
+      expect(v.startsWith("query:")).toBe(false);
+    }
+
+    // Query side: the search service applies queryPrefix before delegating
+    // to embedQuery. The dep receives the *prefixed* string verbatim.
+    const mcpServerId = await makeMcpServerForCollection("mcp-instruct-server", c.id);
+    let observedQuery: string | null = null;
+    const mcpServer = await createMcpServerInstance({
+      mcpServerId,
+      ctx: { mcpServerId, mcpServerSlug: "test", publicBaseUrl: "http://localhost:3001" },
+      searchDeps: {
+        embedQuery: async (_collectionId: string, q: string) => {
+          observedQuery = q;
+          const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
+          const first = out.embeddings[0];
+          if (!first) throw new Error("no embedding");
+          return first;
+        },
+      },
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await mcpServer.connect(serverTransport);
+    const client = new Client({ name: "test-client", version: "1.0.0" });
+    await client.connect(clientTransport);
+
+    const userQuery = "Stadshuset öppettider";
+    await client.callTool({
+      name: "search_knowledge",
+      arguments: { query: userQuery, top_k: 3 },
+    });
+
+    expect(observedQuery).toBe(`${INSTRUCT_QUERY_PREFIX}${userQuery}`);
   });
 
   it("collection-scope: a query through MCP server bound to Collection A never returns chunks from Collection B", async () => {

@@ -48,6 +48,21 @@ export const PREFIX_PRESETS: PrefixPreset[] = [
     passagePrefix: "",
     queryPrefix: "Represent this sentence for searching relevant passages: ",
   },
+  {
+    id: "e5-instruct",
+    label: "E5-instruct (multilingual)",
+    description:
+      "intfloat/multilingual-e5-large-instruct and siblings. Passages bare; query carries an instruction.",
+    passagePrefix: "",
+    queryPrefix: "Instruct: Given a question, retrieve relevant passages\nQuery: ",
+  },
+  {
+    id: "qwen3-instruct",
+    label: "Qwen3-Embedding (instruct)",
+    description: "Qwen/Qwen3-Embedding-* family. Same instruct convention as e5-instruct.",
+    passagePrefix: "",
+    queryPrefix: "Instruct: Given a question, retrieve relevant passages\nQuery: ",
+  },
 ];
 
 export const CUSTOM_PREFIX_ID = "custom";
