@@ -78,21 +78,21 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       if (input.tokens.cachedInputTokens != null) {
         span.setAttribute("gen_ai.usage.cached_input_tokens", input.tokens.cachedInputTokens);
       }
-      span.setAttribute("eneo.call_phase", input.attribution.phase);
+      span.setAttribute("ladan.call_phase", input.attribution.phase);
       if (input.attribution.mcpServerId)
-        span.setAttribute("eneo.mcp_server_id", input.attribution.mcpServerId);
+        span.setAttribute("ladan.mcp_server_id", input.attribution.mcpServerId);
       if (input.attribution.mcpSessionId)
-        span.setAttribute("eneo.mcp_session_id", input.attribution.mcpSessionId);
+        span.setAttribute("ladan.mcp_session_id", input.attribution.mcpSessionId);
       if (input.attribution.collectionId)
-        span.setAttribute("eneo.collection_id", input.attribution.collectionId);
+        span.setAttribute("ladan.collection_id", input.attribution.collectionId);
       if (input.attribution.uploadedFileId)
-        span.setAttribute("eneo.uploaded_file_id", input.attribution.uploadedFileId);
+        span.setAttribute("ladan.uploaded_file_id", input.attribution.uploadedFileId);
       if (input.attribution.crawlRunId)
-        span.setAttribute("eneo.crawl_run_id", input.attribution.crawlRunId);
-      if (cost.currency) span.setAttribute("eneo.cost.currency", cost.currency);
-      if (cost.costInput) span.setAttribute("eneo.cost.input", cost.costInput);
-      if (cost.costOutput) span.setAttribute("eneo.cost.output", cost.costOutput);
-      if (cost.costTotal) span.setAttribute("eneo.cost.total", cost.costTotal);
+        span.setAttribute("ladan.crawl_run_id", input.attribution.crawlRunId);
+      if (cost.currency) span.setAttribute("ladan.cost.currency", cost.currency);
+      if (cost.costInput) span.setAttribute("ladan.cost.input", cost.costInput);
+      if (cost.costOutput) span.setAttribute("ladan.cost.output", cost.costOutput);
+      if (cost.costTotal) span.setAttribute("ladan.cost.total", cost.costTotal);
     }
 
     await db.insert(usageEvent).values({

@@ -9,7 +9,7 @@
  * "Done when" criteria:
  *   1. tools/list returns exactly one `search_knowledge` matching the golden.
  *   2. tools/call returns ≥1 `resource` block whose URI is on the crawled
- *      domain and whose `_meta.eneoknowledge.score` is positive.
+ *      domain and whose `_meta.ladan.score` is positive.
  *   3. Response stays under the response cap.
  *   4. Collection-scope invariant: search through MCP server bound to
  *      Collection A never returns chunks from a source not in A's
@@ -204,15 +204,15 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     const first = resources[0]!;
     expect(first.resource.uri).toContain(sourceDomain);
     expect(first.resource.mimeType).toBe("text/html");
-    expect(first.resource._meta?.["eneoknowledge.sourceType"]).toBe("crawl-page");
+    expect(first.resource._meta?.["ladan.sourceType"]).toBe("crawl-page");
     // Score is a valid cosine similarity. Tighter bound (>0) would couple
     // the test to deterministic-embedder hash behaviour — the chunker
     // prepends a `# {title}\n\n` header so chunk and query no longer hash
     // to identical vectors. Real embedders preserve the semantic match.
-    expect(Number.isFinite(first.resource._meta?.["eneoknowledge.score"] as number)).toBe(true);
-    expect(typeof first.resource._meta?.["eneoknowledge.sourceId"]).toBe("string");
-    expect(typeof first.resource._meta?.["eneoknowledge.pageId"]).toBe("string");
-    expect(typeof first.resource._meta?.["eneoknowledge.crawledAt"]).toBe("string");
+    expect(Number.isFinite(first.resource._meta?.["ladan.score"] as number)).toBe(true);
+    expect(typeof first.resource._meta?.["ladan.sourceId"]).toBe("string");
+    expect(typeof first.resource._meta?.["ladan.pageId"]).toBe("string");
+    expect(typeof first.resource._meta?.["ladan.crawledAt"]).toBe("string");
   });
 
   it("surfaces a nearest-heading 'section' in resource _meta and the TOC for crawl-page chunks", async () => {
@@ -240,7 +240,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     // section field joins them with " / " so the locator reflects the full
     // span of headings the chunk covers, not just the first one.
     const sectionsSeen = resources
-      .map((b) => b.resource._meta?.["eneoknowledge.section"] as string | undefined)
+      .map((b) => b.resource._meta?.["ladan.section"] as string | undefined)
       .filter((s): s is string => typeof s === "string" && s.length > 0);
     expect(sectionsSeen.length).toBeGreaterThanOrEqual(1);
     const joined = sectionsSeen[0]!;

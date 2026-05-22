@@ -113,7 +113,7 @@ const SEED_PROBE_TIMEOUT_MS = 8_000;
 
 async function probeSeed(url: string, auth: BasicAuth | null): Promise<SeedProbe> {
   const headers: Record<string, string> = {
-    "User-Agent": "eneo-knowledge-preview/0.1",
+    "User-Agent": "ladan-preview/0.1",
   };
   if (auth) {
     headers.Authorization =

@@ -1,4 +1,4 @@
-# eneo-knowledge — kort sammanfattning för produktägare
+# Ladan — kort sammanfattning för produktägare
 
 ## Vad det är
 
@@ -41,12 +41,12 @@ Nya tjänsten: assistenten har `search_knowledge`, `get_document`, `list_sources
 ## Vad vi ger upp
 
 - **En tjänst till att drifta** — extra Postgres, Redis och S3/MinIO. Hanterbart, men inte gratis.
-- **Två stackar att underhålla** — eneo är Python, eneo-knowledge är TypeScript. Teamet behöver komfort i båda.
+- **Två stackar att underhålla** — eneo är Python, Ladan är TypeScript. Teamet behöver komfort i båda.
 - **Befintliga integrationer (Confluence, SharePoint) följer inte med dag ett** — finns kunder som använder dem måste motsvarigheten byggas i nya tjänsten innan migrering.
-- **Två autentiseringssystem** — ett admin-secret för eneo-knowledge, separata bearers per MCP-server. Dokumenterat och hanterbart, men inte en sak.
+- **Två autentiseringssystem** — ett admin-secret för Ladan, separata bearers per MCP-server. Dokumenterat och hanterbart, men inte en sak.
 
 ## Rekommendation
 
 Migrera. Tre av de fyra skälen ovan blir _värre_ ju mer kunskap kommunen lägger in i eneo idag — och två av dem (crawler-driftbörda, sekventiell sökning) genererar redan incidenter. Det fjärde (verktygsanrop istället för prompt-injektion) är dessutom riktningen hela ekosystemet rör sig åt; ju längre vi väntar desto mer av eneos chattlogik kommer behöva skrivas om för att hänga med.
 
-POC kan köras med _en_ delad eneo-knowledge-instans bakom flera eneo-tenants — eneo håller en admin-bearer och isolerar på sin sida via `knowledge_sources`. Det betyder att vi kan börja migrera kommuner en i taget utan att tvinga var och en att drifta egen tjänst direkt.
+POC kan köras med _en_ delad Ladan-instans bakom flera eneo-tenants — eneo håller en admin-bearer och isolerar på sin sida via `knowledge_sources`. Det betyder att vi kan börja migrera kommuner en i taget utan att tvinga var och en att drifta egen tjänst direkt.

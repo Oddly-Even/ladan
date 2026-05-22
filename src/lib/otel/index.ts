@@ -7,7 +7,7 @@
  */
 import { trace, type Span, SpanStatusCode } from "@opentelemetry/api";
 
-export const tracer = trace.getTracer("eneo-knowledge");
+export const tracer = trace.getTracer("ladan");
 
 export function recordSpanError(span: Span, err: unknown): void {
   const error = err instanceof Error ? err : new Error(String(err));

@@ -41,7 +41,7 @@ export const CollectionPublicSchema = z
  * collection id, but operators who paste `/mcp/{slug}` into eneo's config
  * shouldn't have their links broken by an in-place rename), and
  * `embeddingModelId` swaps are deferred to Phase 2 (the embedding migration
- * job — `[[project-eneo-knowledge-stack]]` memory has the design).
+ * job — `[[project-ladan-stack]]` memory has the design).
  */
 export const CollectionUpdateSchema = z
   .object({

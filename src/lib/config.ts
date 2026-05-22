@@ -56,7 +56,7 @@ const ConfigSchema = z.object({
   // Comma-separated `key=value` pairs for backends needing auth headers
   // (e.g. Honeycomb's `x-honeycomb-team`, Grafana Cloud Basic auth).
   OTEL_EXPORTER_OTLP_HEADERS: z.string().optional(),
-  OTEL_SERVICE_NAME: z.string().default("eneo-knowledge"),
+  OTEL_SERVICE_NAME: z.string().default("ladan"),
   OTEL_DEPLOYMENT_ENVIRONMENT: z.string().default("production"),
   // Set to "true" to surface the OTel SDK's internal diagnostic logs at DEBUG.
   OTEL_DEBUG: z.coerce.boolean().default(false),

@@ -1,4 +1,4 @@
-name: eneo-knowledge
+name: ladan
 
 services:
   postgres:
@@ -7,13 +7,13 @@ services:
     environment:
       POSTGRES_USER: eneo
       POSTGRES_PASSWORD: eneo
-      POSTGRES_DB: eneo_knowledge
+      POSTGRES_DB: ladan
     ports:
       - "5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U eneo -d eneo_knowledge"]
+      test: ["CMD-SHELL", "pg_isready -U eneo -d ladan"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -63,7 +63,7 @@ services:
     entrypoint: >
       /bin/sh -c "
       mc alias set local http://minio:9000 eneo eneo-dev-only;
-      mc mb --ignore-existing local/eneo-knowledge;
+      mc mb --ignore-existing local/ladan;
       "
     restart: "no"
 

@@ -50,7 +50,7 @@ import {
 } from "@duckdb/node-api";
 import { s3GetBuffer } from "@/lib/files/storage";
 
-const TMP_DIR = join(tmpdir(), "eneo-knowledge-duckdb");
+const TMP_DIR = join(tmpdir(), "ladan-duckdb");
 
 /**
  * Process-global instance for the ingest lane. Never executes LLM-supplied

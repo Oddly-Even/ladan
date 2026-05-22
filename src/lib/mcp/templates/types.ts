@@ -240,7 +240,7 @@ export type McpTemplate = {
 /**
  * MCP tool-call response. Re-exports the SDK's spec-conformant type so
  * adding spec-defined content blocks (resource, audio, resource_link, …)
- * requires no local subset edits. Eneo-knowledge tool builders emit
+ * requires no local subset edits. Ladan tool builders emit
  * `type: "resource"` blocks for citation payloads; the local subset that
  * preceded this re-export only supported text + image and was not actually
  * enforced at `server.registerTool` callsites.

@@ -1,6 +1,6 @@
 # Observability & audit log
 
-eneo-knowledge ships two complementary layers for visibility:
+Ladan ships two complementary layers for visibility:
 
 1. **OpenTelemetry** — live traces, metrics, and structured logs. Operator-facing. Vendor-neutral OTLP/HTTP so any backend works.
 2. **`audit_log` table** — hash-chained, append-only, compliance-grade record of every mutating action. Auditor-facing.
@@ -18,7 +18,7 @@ The repo's `docker-compose.yml` already provisions Jaeger all-in-one. Bring up t
 ```bash
 docker compose up -d                          # starts postgres, redis, minio, jaeger
 echo 'OTEL_ENABLED=true' >> .env.local        # flip the switch
-docker exec eneo-knowledge-dev bun run dev    # start the app
+docker exec ladan-dev bun run dev             # start the app
 ```
 
 - Jaeger UI: <http://localhost:16686>
@@ -35,7 +35,7 @@ When `OTEL_ENABLED=true`:
 - **Postgres** via the underlying `pg` driver (HTTP-level only — Drizzle queries appear as Postgres operations).
 - **Redis / BullMQ** via `@opentelemetry/instrumentation-ioredis` — every Redis call. BullMQ producer→worker trace continuity is not auto-instrumented (the community package is unmaintained); workers still get their own service traces.
 - **Pino logs** via `@opentelemetry/instrumentation-pino` — every `logger.info(...)` line carries the active `trace_id` / `span_id` and is mirrored to the OTel LoggerProvider.
-- **AI SDK calls** — `experimental_telemetry` is enabled at every `generateText` / `embed` / `embedMany` call site. Each call has a wrapping `llm.embed` / `llm.complete` span emitted by `withLlmSpan(...)`, with the AI SDK's `ai.embed` / `ai.generateText` as children. The recorder stamps `gen_ai.usage.*` + `eneo.cost.*` attributes on the `llm.*` span.
+- **AI SDK calls** — `experimental_telemetry` is enabled at every `generateText` / `embed` / `embedMany` call site. Each call has a wrapping `llm.embed` / `llm.complete` span emitted by `withLlmSpan(...)`, with the AI SDK's `ai.embed` / `ai.generateText` as children. The recorder stamps `gen_ai.usage.*` + `ladan.cost.*` attributes on the `llm.*` span.
 - **MCP tool calls** — every `tools/call` is wrapped in an `mcp.request` span; each handler is wrapped in an `mcp.tool.handler` span by the registry's `instrumentToolHandlers(...)` patch.
 
 ### Pointing at a different backend
@@ -58,7 +58,7 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the backend's OTLP/HTTP receiver. Examples:
 | `OTEL_ENABLED`                | `false`                 | Master switch. SDK is only registered when this is `true`. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP collector base URL.                              |
 | `OTEL_EXPORTER_OTLP_HEADERS`  | unset                   | Comma-separated `k=v` pairs for backends needing auth.     |
-| `OTEL_SERVICE_NAME`           | `eneo-knowledge`        | Resource attribute.                                        |
+| `OTEL_SERVICE_NAME`           | `ladan`                 | Resource attribute.                                        |
 | `OTEL_DEPLOYMENT_ENVIRONMENT` | `production`            | E.g. `prod-malmo`, `staging`.                              |
 | `OTEL_DEBUG`                  | `false`                 | Surface the SDK's internal diagnostic logs at DEBUG.       |
 

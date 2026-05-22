@@ -8,8 +8,8 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "eneo-knowledge",
-  description: "Centralized crawler + knowledge service for eneo",
+  title: "Ladan",
+  description: "Centralized crawler + knowledge service for eneo and beyond",
 };
 
 export default function RootLayout({

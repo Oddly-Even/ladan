@@ -43,7 +43,7 @@ export type CreateMcpServerOptions = {
 };
 
 export async function createMcpServerInstance(opts: CreateMcpServerOptions): Promise<McpServer> {
-  const server = new McpServer({ name: "eneo-knowledge", version: "0.1.0" });
+  const server = new McpServer({ name: "ladan", version: "0.1.0" });
   // Patch registerTool so every tool handler runs inside a
   // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
   instrumentToolHandlers(server);

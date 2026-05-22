@@ -1,4 +1,4 @@
-name: eneo-knowledge
+name: ladan
 
 # Reuse the postgres + redis services declared at the repo root so we don't
 # duplicate their config. Requires Compose v2.20+.
@@ -10,7 +10,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: eneo-knowledge-dev
+    container_name: ladan-dev
     volumes:
       - ..:/workspace:cached
       # Keep node_modules and .next on the VM's native FS, not bind-mounted
@@ -32,13 +32,13 @@ services:
       # Topology-coupled to the compose network — these live with the compose
       # file, not the env. Secrets (APP_ENCRYPTION_KEY, ADMIN_SECRET) come
       # from .env.local (gitignored), which Bun and Next.js auto-load.
-      DATABASE_URL: postgres://eneo:eneo@postgres:5432/eneo_knowledge
+      DATABASE_URL: postgres://eneo:eneo@postgres:5432/ladan
       REDIS_URL: redis://redis:6379
       # S3-compatible object storage (MinIO in dev). Production deployments
       # point at AWS/R2/B2 — same env names, different endpoint.
       S3_ENDPOINT: http://minio:9000
       S3_REGION: us-east-1
-      S3_BUCKET: eneo-knowledge
+      S3_BUCKET: ladan
       S3_ACCESS_KEY_ID: eneo
       S3_SECRET_ACCESS_KEY: eneo-dev-only
       S3_FORCE_PATH_STYLE: "true"

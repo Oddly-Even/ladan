@@ -9,7 +9,7 @@ export function buildOpenApiSpec() {
   return generator.generateDocument({
     openapi: "3.0.3",
     info: {
-      title: "eneo-knowledge operator API",
+      title: "Ladan operator API",
       version: "0.1.0",
       description:
         "Operator endpoints for managing provider credentials, embedding models, and Collections. The MCP surface at `/mcp/{slug}` uses per-collection bearers and is documented separately.",

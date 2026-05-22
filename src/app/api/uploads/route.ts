@@ -11,7 +11,7 @@
  * Hosts (e.g. eneo) POST here, persist the returned `url` against the user's
  * chat attachment, then inject that URL into the LLM context. From the LLM's
  * perspective there's a single ingestion contract — `ingest_urls(url)` —
- * regardless of whether the bytes were already in eneo-knowledge's storage
+ * regardless of whether the bytes were already in Ladan's storage
  * (this path) or in the host's own storage (external URL).
  *
  * Auth: ANY known bearer. We accept `ADMIN_SECRET` (operator/curl path)

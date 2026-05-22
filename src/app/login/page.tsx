@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import { LoginForm } from "./login-form";
 
-export const metadata: Metadata = { title: "Sign in · eneo-knowledge" };
+export const metadata: Metadata = { title: "Sign in · Ladan" };
 
 export default async function LoginPage({
   searchParams,

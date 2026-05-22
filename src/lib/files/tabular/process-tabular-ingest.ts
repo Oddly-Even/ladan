@@ -158,7 +158,7 @@ async function ingestXlsx(file: UploadedRow): Promise<TabularMetadata> {
   return { kind: "xlsx", sheets: out };
 }
 
-const TABULAR_INGEST_TMP_DIR = join(tmpdir(), "eneo-knowledge-tabular-ingest");
+const TABULAR_INGEST_TMP_DIR = join(tmpdir(), "ladan-tabular-ingest");
 
 /** Pull bytes from S3 to a temp file under `os.tmpdir()` so DuckDB can read them. */
 async function stageS3ToTmp(storageKey: string): Promise<string> {

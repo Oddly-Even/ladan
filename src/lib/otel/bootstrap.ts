@@ -48,7 +48,7 @@ export function register(): void {
 
   const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "http://localhost:4318";
   const headers = parseHeaders(process.env.OTEL_EXPORTER_OTLP_HEADERS);
-  const serviceName = process.env.OTEL_SERVICE_NAME ?? "eneo-knowledge";
+  const serviceName = process.env.OTEL_SERVICE_NAME ?? "ladan";
   const environment = process.env.OTEL_DEPLOYMENT_ENVIRONMENT ?? "production";
 
   if (process.env.OTEL_DEBUG === "true") {

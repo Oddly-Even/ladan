@@ -1,12 +1,12 @@
-# eneo-knowledge vs. eneo's built-in knowledge
+# Ladan vs. eneo's built-in knowledge
 
-A writeup of why moving knowledge ingestion + retrieval out of eneo's core and into the dedicated **eneo-knowledge** service is a net win. Pros first, cons at the bottom.
+A writeup of why moving knowledge ingestion + retrieval out of eneo's core and into the dedicated **Ladan** service is a net win. Pros first, cons at the bottom.
 
 ## What we're comparing
 
 **eneo's built-in knowledge** (today): `intric.collections` + `intric.websites` + `intric.info_blobs` + `intric.crawler` + `intric.integration`. Crawls and uploads land in `info_blob` rows, chunked into `info_blob_chunks` (single `pgvector` column with no declared dim, no HNSW index), surfaced to assistants through the in-process chat pipeline. Multi-tenant: every row is tenant- and space-scoped.
 
-**eneo-knowledge**: a separate Next.js + Bun service. Crawls (Crawlee), file uploads (S3 + LangGraph extractors), chunking, embedding, and retrieval all live there. Eneo talks to it over a thin HTTP/MCP surface (`intric.eneo_knowledge` is a ~5-endpoint client).
+**Ladan**: a separate Next.js + Bun service. Crawls (Crawlee), file uploads (S3 + LangGraph extractors), chunking, embedding, and retrieval all live there. Eneo talks to it over a thin HTTP/MCP surface (`intric.ladan` is a ~5-endpoint client).
 
 ---
 
@@ -26,14 +26,14 @@ This is the most acute pain point in eneo today, and it isn't fixable inside ene
 - **arq lifecycle hook conflicts with the job state machine.** Comment in arq.py: `"on_job_start removed - conflicts with mark_job_started() CAS check"`. The codebase needed a Compare-and-Swap in SQL to atomically claim a job, and arq's own hooks raced with it.
 - **Total worker code in eneo:** worker.py (478) + crawl_feeder.py (439) + task_manager.py (170) + crawl_tasks.py (1723) = **2810 LOC**, not counting the per-tenant semaphore code, the integration-specific subworkers, or the arq shim.
 
-eneo-knowledge replaces all of the above with:
+Ladan replaces all of the above with:
 
 - **BullMQ.** Crawls don't run as one giant job; the BullMQ job _kicks off_ the crawl, but the actual work is fanned out inside a Crawlee `CheerioCrawler` whose autoscaling pool handles per-URL concurrency natively. The worker process can run multiple crawls at once (`concurrency: 2` in `src/workers/crawl.ts`); large crawls do not hog the slot in the way an arq job does.
 - **Crawlee replaces Scrapy.** It's pure Node + async, no Twisted reactor, no `crochet` bridge. Per-URL retry, sitemap handling, robots.txt, request queue persistence all built in.
 - **Two BullMQ workers on two queues** (`crawl`, `file-ingest`) on two separate processes. A 6-hour crawl does not block a 50 KB PDF from being available for Q&A 30 seconds later. Horizontal scaling is `bun run worker:crawl:start` on another box, no leader election, no feeder.
 - **No `long_running_function`-equivalent needed.** Drizzle uses `postgres.js` connections per-statement; the worker doesn't hold a connection across the crawl. No `SessionProxy`, no ContextVar, no `MissingGreenlet` failure mode because there's no lazy-loaded ORM relationship in the first place.
 - **Self-healing inline.** The recurring-tick check in `src/workers/crawl.ts` validates "source exists" + "source has Collection links" each tick; either false cancels the scheduler. Twelve lines, not 439.
-- **Total worker code in eneo-knowledge:** `crawl.ts` (98) + `file-ingest.ts` (97) = **195 LOC**. ~14× less code, and most of the operational footguns in eneo (stale thresholds, heartbeat tuning, feeder leader election, env var typos, reactor bridging) simply don't exist as concepts.
+- **Total worker code in Ladan:** `crawl.ts` (98) + `file-ingest.ts` (97) = **195 LOC**. ~14× less code, and most of the operational footguns in eneo (stale thresholds, heartbeat tuning, feeder leader election, env var typos, reactor bridging) simply don't exist as concepts.
 
 For municipalities running scheduled overnight crawls, this is the difference between "a crawl finished, but the worker is now zombie, restart the pod" and "the crawl finished, the next one started, you didn't have to look".
 
@@ -43,11 +43,11 @@ Eneo's `info_blob_chunks` uses `pgvector.sqlalchemy.Vector()` with **no dimensio
 
 That's tolerable in eneo because queries pre-filter hard (tenant, then info_blob parent, then embedding_model_id on the parent row), and by the time the sort runs you're scanning a few thousand chunks per tenant per knowledge source. It falls over the moment a single collection has 100k+ chunks — exactly the shape of a whole-municipality web crawl.
 
-eneo-knowledge inverts this: one physical `chunk_embedding_{dim}` table per embedding dimension, lazily created on first registration of a model with that dim, each with its own HNSW index. The `dim` cap is `[1, 4096]`; multiple models can share a table and are disambiguated by `embedding_model_id` on the chunk row. End result: **sub-100ms kNN over collections with hundreds of thousands of chunks**, no operator pre-declaration, and the brittleness (mixed types in one Drizzle schema) is contained to two files (`src/lib/db/chunk-embedding-tables.ts` + `src/lib/mcp/search-service.ts`).
+Ladan inverts this: one physical `chunk_embedding_{dim}` table per embedding dimension, lazily created on first registration of a model with that dim, each with its own HNSW index. The `dim` cap is `[1, 4096]`; multiple models can share a table and are disambiguated by `embedding_model_id` on the chunk row. End result: **sub-100ms kNN over collections with hundreds of thousands of chunks**, no operator pre-declaration, and the brittleness (mixed types in one Drizzle schema) is contained to two files (`src/lib/db/chunk-embedding-tables.ts` + `src/lib/mcp/search-service.ts`).
 
 ### 3. Dedup-aware, m:n crawl model — the unit of work changes
 
-Eneo's `website` is 1:1 with the content it produces — re-crawling rewrites blob rows; one crawl powers one logical knowledge source. In eneo-knowledge:
+Eneo's `website` is 1:1 with the content it produces — re-crawling rewrites blob rows; one crawl powers one logical knowledge source. In Ladan:
 
 - `page.url` is globally unique; `page.contentHash` (bytea) drives dedup. A re-crawl that finds the same hash is recorded as `unchanged` and **skips chunk + embedding rewrite entirely**. Embedding spend on unchanged pages goes to zero, and most importantly, the per-page work the worker has to do collapses to a HEAD+hash compare on the steady-state runs.
 - `crawl_source` ⟶ `collection` is **m:n** via `collection_source`. One full-site crawl of `kommun.se` can back many section-scoped Collections (`/skola/*`, `/aldreomsorg/*`, …) via search-time path-scope filtering. Eneo would need one crawl per scope, paying for re-fetch + re-embed every time — and on a worker model where one crawl = one long-running job slot, that multiplies the slot-hog problem from pro #1.
@@ -65,7 +65,7 @@ This is the part that changes how grounded answers actually behave — not just 
 - **Context window pressure.** Stuffed chunks compete with conversation history for the window. Long conversations evict chunks; short conversations carry chunks they didn't need.
 - **System-prompt bloat degrades attention.** Research and field experience both: LLMs follow instructions worse when the system prompt is large and noisy. Stuffing irrelevant retrieved chunks into every turn makes the assistant subtly worse on turns that _don't_ need them.
 
-**How eneo-knowledge does it:** the MCP server is a **tool** the LLM calls when it decides it needs to. The minimum surface is `search_knowledge`, but the template model exposes more: `get_document` (fetch a full page by id, not just its chunks), `list_sources` (introspect what's in the Collection), and for `file-workbench` an entire `ingest_urls` / `qa` / `summarize` / `list_files` / `delete_file` toolset. The LLM:
+**How Ladan does it:** the MCP server is a **tool** the LLM calls when it decides it needs to. The minimum surface is `search_knowledge`, but the template model exposes more: `get_document` (fetch a full page by id, not just its chunks), `list_sources` (introspect what's in the Collection), and for `file-workbench` an entire `ingest_urls` / `qa` / `summarize` / `list_files` / `delete_file` toolset. The LLM:
 
 - **Decides per-turn whether to retrieve at all.** Greetings, follow-ups, and clarifying questions don't pay the retrieval tax. Substantive questions do. The token cost shifts from "every turn" to "turns that need it".
 - **Can issue multiple, refined queries.** First call: `search_knowledge("vårdnadsbidrag 2026")`. Reads the result. Notices the policy was superseded. Second call: `search_knowledge("föräldrapenning 2026 nya regler")`. Reads. Calls `get_document` on the most-cited page for the full text. Then answers. Eneo's stuffed-prompt model can't do any of this — the retrieval is locked in before the LLM sees the question.
@@ -78,12 +78,12 @@ For the operator this also means **a Collection isn't bound to "the assistant it
 
 The retrieval surface is **MCP** from the ground up, not "internal Python service calls with an MCP shim". Two practical consequences:
 
-- **Eneo doesn't ship knowledge-specific chat logic anymore.** The paired `knowledge` MCP server that ships with every Collection just shows up in eneo's MCP catalog like any other server. `intric.eneo_knowledge.README` is explicit: "it does not introduce a 'knowledge backend kind' discriminator … downstream code paths (assistant editor, MCP proxy, chat) do not branch on its origin." That's hundreds of lines of branching pruned from the chat path.
+- **Eneo doesn't ship knowledge-specific chat logic anymore.** The paired `knowledge` MCP server that ships with every Collection just shows up in eneo's MCP catalog like any other server. `intric.ladan.README` is explicit: "it does not introduce a 'knowledge backend kind' discriminator … downstream code paths (assistant editor, MCP proxy, chat) do not branch on its origin." That's hundreds of lines of branching pruned from the chat path.
 - **The same Collection is usable from Claude Desktop, Cursor, Workspace, or any other MCP host** with no eneo involvement. For municipalities that want to ground other tools (not just eneo's chat) against their crawled corpus, the bearer + endpoint is all they need.
 
 ### 5. Template-based MCP extensibility with a real code escape hatch
 
-Eneo's MCP catalog is "operator pastes a URL + bearer". eneo-knowledge has a richer model: **code-defined templates** under `src/mcp-templates/` declare typed parameters (Collections, secrets, scalars) + a `materialize(params)` that returns `ToolDefinition[]`. Operators instantiate via UI by filling the parameter form; a new instance is a DB row + form submit, no rebuild. Custom JS handlers live inside templates (`kind: "custom"`) with access to host primitives (`searchKnowledge`, `getDocument`, `httpFetch`, `env`, `log`) — so the extensibility surface has a real code path, not just a declarative one.
+Eneo's MCP catalog is "operator pastes a URL + bearer". Ladan has a richer model: **code-defined templates** under `src/mcp-templates/` declare typed parameters (Collections, secrets, scalars) + a `materialize(params)` that returns `ToolDefinition[]`. Operators instantiate via UI by filling the parameter form; a new instance is a DB row + form submit, no rebuild. Custom JS handlers live inside templates (`kind: "custom"`) with access to host primitives (`searchKnowledge`, `getDocument`, `httpFetch`, `env`, `log`) — so the extensibility surface has a real code path, not just a declarative one.
 
 Two templates ship today: `knowledge` (Collection-pinned `search_knowledge`) and `file-workbench` (ad-hoc Q&A + summarization via LangGraph). Adding municipality-specific shapes (e.g. a "rules + bylaws" template that joins crawled regulation pages with a curated answer cache) is one TS file.
 
@@ -99,7 +99,7 @@ Eneo deliberately is and stays Python for its core (assistants, prompting, dashb
 
 ### 7. Single-tenant per deployment matches the direction eneo is moving anyway
 
-Eneo is moving away from multi-tenancy — each org runs its own instance. eneo-knowledge mirrors that today: no `tenant_id` columns, no `/tenants/...` routes, privacy boundary collapses to "Collection scope" (pinned by `tests/integration/collection-scope.test.ts`). For the POC phase, **one** shared eneo-knowledge can sit behind multiple eneo tenants (eneo enforces tenant + space isolation on its side via `knowledge_sources`), which lets municipalities pool a single crawl infrastructure if they want; in the long-run-single-tenant world, every org gets its own and isolation is the deployment boundary. Either way the same code runs.
+Eneo is moving away from multi-tenancy — each org runs its own instance. Ladan mirrors that today: no `tenant_id` columns, no `/tenants/...` routes, privacy boundary collapses to "Collection scope" (pinned by `tests/integration/collection-scope.test.ts`). For the POC phase, **one** shared Ladan can sit behind multiple eneo tenants (eneo enforces tenant + space isolation on its side via `knowledge_sources`), which lets municipalities pool a single crawl infrastructure if they want; in the long-run-single-tenant world, every org gets its own and isolation is the deployment boundary. Either way the same code runs.
 
 ### 8. Operator UX is materially better
 
@@ -113,15 +113,15 @@ Things the standalone service has that eneo's knowledge UI does not:
 
 ### 9. Cost attribution is a near-term feature, not a refactor
 
-eneo-knowledge has a Phase 1 in flight for `usage_event` + price columns on `embedding_model` / `completion_model` (operator-entered prices, native currency per row). Because it's a single service with a single LLM call surface, per-department / per-municipality cost attribution lands as a column + a fact table. In eneo's monolith, the same feature has to thread through assistants, info_blobs, integrations, and the chat pipeline.
+Ladan has a Phase 1 in flight for `usage_event` + price columns on `embedding_model` / `completion_model` (operator-entered prices, native currency per row). Because it's a single service with a single LLM call surface, per-department / per-municipality cost attribution lands as a column + a fact table. In eneo's monolith, the same feature has to thread through assistants, info_blobs, integrations, and the chat pipeline.
 
 ### 10. Smaller blast radius for changes
 
 Knowledge ingestion is a high-iteration area (new extractors, new chunkers, new crawl strategies, new embedding-model providers). Keeping it in a separate service means:
 
 - Iterating on the crawler doesn't require redeploying eneo.
-- Schema migrations only touch `eneo_knowledge`'s DB, not the shared eneo DB that runs the chat path.
-- Eneo's `intric.eneo_knowledge` integration is ~5 endpoints + a feature flag. If we want to swap eneo-knowledge out (or run an alternative side-by-side), the surface area to mock or replace is tiny.
+- Schema migrations only touch `ladan`'s DB, not the shared eneo DB that runs the chat path.
+- Eneo's `intric.ladan` integration is ~5 endpoints + a feature flag. If we want to swap Ladan out (or run an alternative side-by-side), the surface area to mock or replace is tiny.
 
 ---
 
@@ -129,15 +129,15 @@ Knowledge ingestion is a high-iteration area (new extractors, new chunkers, new 
 
 ### 1. Two services, two deploys, two databases
 
-Municipalities now run Postgres + Redis **twice** (once for eneo, once for eneo-knowledge), plus MinIO/S3 for file storage on the eneo-knowledge side. Devops complexity goes up. The mitigation is that both services are already Docker-Composable; for small deployments they can share a host.
+Municipalities now run Postgres + Redis **twice** (once for eneo, once for Ladan), plus MinIO/S3 for file storage on the Ladan side. Devops complexity goes up. The mitigation is that both services are already Docker-Composable; for small deployments they can share a host.
 
 ### 2. Cross-service consistency is now eventual
 
-When a tenant is deleted in eneo, the corresponding Collection + MCP server in eneo-knowledge has to be cleaned up via a cascade in `KnowledgeSourceService`. There's no foreign-key safety net across the boundary; if the delete call fails halfway, eneo and eneo-knowledge can disagree about which Collections exist. The current shape (`DELETE /api/collections/{slug}` cascades the paired MCP server in one transaction) keeps the _eneo-knowledge_ side atomic, but the cross-service step is best-effort.
+When a tenant is deleted in eneo, the corresponding Collection + MCP server in Ladan has to be cleaned up via a cascade in `KnowledgeSourceService`. There's no foreign-key safety net across the boundary; if the delete call fails halfway, eneo and Ladan can disagree about which Collections exist. The current shape (`DELETE /api/collections/{slug}` cascades the paired MCP server in one transaction) keeps the _Ladan_ side atomic, but the cross-service step is best-effort.
 
 ### 3. Two stacks to keep skilled-up
 
-The team is Python-heavy. eneo-knowledge is Bun + Next.js + Drizzle + BullMQ + Crawlee + the TS MCP SDK. That's a real learning curve for anyone who has only touched the Python side, and the dev container is Node-only (no `python` / `uv` in the image).
+The team is Python-heavy. Ladan is Bun + Next.js + Drizzle + BullMQ + Crawlee + the TS MCP SDK. That's a real learning curve for anyone who has only touched the Python side, and the dev container is Node-only (no `python` / `uv` in the image).
 
 ### 4. Authentication is split
 
@@ -145,11 +145,11 @@ Two independent auth systems: `ADMIN_SECRET` for the operator surface, per-MCP-s
 
 ### 5. Feature parity at the moment of cutover
 
-Eneo's existing `info_blob` + `website` + `integration` model has years of edge-case bug fixes baked in (link rewriting, anchor handling, specific integrations like Confluence/SharePoint). eneo-knowledge re-implements the algorithms but not the integrations — anyone migrating off eneo's built-in knowledge loses Confluence/SharePoint ingest until those land here as templates or `FileExtractor` registrations. Not blocking for the POC; explicit work item for any tenant that uses them.
+Eneo's existing `info_blob` + `website` + `integration` model has years of edge-case bug fixes baked in (link rewriting, anchor handling, specific integrations like Confluence/SharePoint). Ladan re-implements the algorithms but not the integrations — anyone migrating off eneo's built-in knowledge loses Confluence/SharePoint ingest until those land here as templates or `FileExtractor` registrations. Not blocking for the POC; explicit work item for any tenant that uses them.
 
 ### 6. Observability is split
 
-Phase 1 ships cost tracking; Phase 2 (OTel SDK + hash-chained audit log) is deferred and decoupled. Until Phase 2 lands, traces from eneo's chat path and traces from eneo-knowledge's MCP path don't share a parent span. Debugging "why did this grounded answer pick this chunk" requires correlating by timestamps + request IDs across two log streams.
+Phase 1 ships cost tracking; Phase 2 (OTel SDK + hash-chained audit log) is deferred and decoupled. Until Phase 2 lands, traces from eneo's chat path and traces from Ladan's MCP path don't share a parent span. Debugging "why did this grounded answer pick this chunk" requires correlating by timestamps + request IDs across two log streams.
 
 ---
 

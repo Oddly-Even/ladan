@@ -5,7 +5,7 @@
  * `ai.generateText` spans that end *before* `await` returns. By the time
  * the caller invokes `recordLlmUsage`, those spans are gone and
  * `trace.getActiveSpan()` resolves to the next span up — typically the
- * HTTP route — causing per-call `eneo.*` / `gen_ai.*` attributes to land
+ * HTTP route — causing per-call `ladan.*` / `gen_ai.*` attributes to land
  * on the wrong span and to overwrite each other across calls within one
  * request.
  *
@@ -25,7 +25,7 @@ export async function withLlmSpan<T>(phase: CallPhase, fn: () => Promise<T>): Pr
   const spanName = phase.endsWith("-embed") ? "llm.embed" : "llm.complete";
   return tracer.startActiveSpan(
     spanName,
-    { attributes: { "eneo.call_phase": phase } },
+    { attributes: { "ladan.call_phase": phase } },
     async (span) => {
       try {
         return await fn();

@@ -35,10 +35,10 @@ import type { ModelPricing, UsageAttribution } from "@/lib/usage/types";
 export type SearchHit = {
   text: string;
   /**
-   * Eneo-knowledge-internal URL used by the operator UI and the QA graph.
+   * Ladan-internal URL used by the operator UI and the QA graph.
    * Crawl-page hits: the page URL. File hits: `/api/collections/{slug}/files/{id}/download`.
    * NOT the MCP citation URI — that's constructed by the tool builder (see
-   * `tools/search-knowledge.ts`) using `eneo-knowledge://` scheme.
+   * `tools/search-knowledge.ts`) using `ladan://` scheme.
    */
   source_url: string;
   title: string | null;

@@ -1,5 +1,5 @@
 {
-  "name": "eneo-knowledge",
+  "name": "ladan",
   "dockerComposeFile": "docker-compose.yml",
   "service": "dev",
   "workspaceFolder": "/workspace",

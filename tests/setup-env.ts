@@ -4,12 +4,12 @@
  * `src/lib/config.ts`, `src/lib/db/client.ts`, etc. can resolve cleanly.
  *
  * `DATABASE_URL` is overridden by `global-setup.ts` to point at the
- * freshly-created `eneo_knowledge_test` database.
+ * freshly-created `ladan_test` database.
  */
 // Force-override DATABASE_URL so tests can never accidentally hit the dev DB,
 // even when compose-env sets it to the dev value.
 process.env.DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? "postgres://eneo:eneo@postgres:5432/eneo_knowledge_test";
+  process.env.TEST_DATABASE_URL ?? "postgres://eneo:eneo@postgres:5432/ladan_test";
 
 // Same trick for Redis: route tests to DB index 1 (Redis supports 16 logical
 // DBs per instance). The dev worker uses index 0 — without this, a running
@@ -27,7 +27,7 @@ process.env.PUBLIC_BASE_URL ??= "http://localhost:3001";
 // that touch files use it directly and can isolate via a per-test prefix.
 process.env.S3_ENDPOINT ??= "http://minio:9000";
 process.env.S3_REGION ??= "us-east-1";
-process.env.S3_BUCKET ??= "eneo-knowledge";
+process.env.S3_BUCKET ??= "ladan";
 process.env.S3_ACCESS_KEY_ID ??= "eneo";
 process.env.S3_SECRET_ACCESS_KEY ??= "eneo-dev-only";
 process.env.S3_FORCE_PATH_STYLE ??= "true";

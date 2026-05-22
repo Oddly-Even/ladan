@@ -1,6 +1,6 @@
-# eneo-knowledge
+# Ladan
 
-Centralized, dedup-aware crawler + knowledge service that exposes content to [eneo](https://github.com/eneo-ai/eneo) via per-server MCP endpoints. Two MCP server templates ship today:
+Centralized, dedup-aware crawler + knowledge service that exposes content over MCP. Built by [Oddly Even](mailto:contact@oddlyeven.se); the first consumer is [eneo](https://github.com/eneo-ai/eneo), but Ladan stands on its own and can back any host that speaks MCP. Two MCP server templates ship today:
 
 - **`knowledge`** — operator pins Collections; one or more `search_knowledge` tools surface the retrievable corpus. Collections combine crawled web pages **and** operator-uploaded files (PDF/DOCX/Markdown/TXT) into a single ranked search.
 - **`file-workbench`** — ad-hoc file Q&A and summarization. The LLM ingests files via `ingest_urls` (MCP-canonical, batches up to 20 URLs per call). Hosts that lack their own file storage (eneo) stage bytes through `POST /api/uploads` first and inject the staging URL into the LLM context; `ingest_urls` short-circuits to consume them server-internally. Files index against an embedding model, then `qa` / `summarize` / `list_files` / `delete_file` operate on `file_id`s.
@@ -30,7 +30,7 @@ ADMIN_SECRET=$(openssl rand -hex 32)
 # bundled MinIO service; override these in production to target AWS/R2/B2.
 S3_ENDPOINT=http://minio:9000
 S3_REGION=us-east-1
-S3_BUCKET=eneo-knowledge
+S3_BUCKET=ladan
 S3_ACCESS_KEY_ID=eneo
 S3_SECRET_ACCESS_KEY=eneo-dev-only
 EOF
@@ -49,7 +49,7 @@ code .
 
 First boot builds the image and starts `postgres` (pgvector/pg16) + `redis` (7-alpine) + `minio` (S3-compatible object storage) + `dev` (Bun on Debian). MinIO consoles at `http://localhost:9001` with `eneo` / `eneo-dev-only`.
 
-Prefer the CLI? `docker compose -f .devcontainer/docker-compose.yml up -d --build` then `docker exec -it eneo-knowledge-dev zsh`.
+Prefer the CLI? `docker compose -f .devcontainer/docker-compose.yml up -d --build` then `docker exec -it ladan-dev zsh`.
 
 ### 3. Install deps + migrate
 
@@ -105,30 +105,30 @@ Tests are serial by design (`pool: forks` + `singleFork: true`) — they share t
 The global rule of thumb: commands run inside the container. From the host, use `docker exec`:
 
 ```bash
-docker exec eneo-knowledge-dev bun run test
-docker exec eneo-knowledge-dev bun run typecheck
+docker exec ladan-dev bun run test
+docker exec ladan-dev bun run typecheck
 ```
 
 ## Environment reference
 
-| Variable                                                 | Required | Default                                             | Purpose                                                                                                                                                                                                |
-| -------------------------------------------------------- | -------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                                           | yes      | `postgres://eneo:eneo@postgres:5432/eneo_knowledge` | Postgres (with pgvector). Pre-set in the devcontainer.                                                                                                                                                 |
-| `REDIS_URL`                                              | yes      | `redis://redis:6379`                                | BullMQ broker. Pre-set in the devcontainer.                                                                                                                                                            |
-| `APP_ENCRYPTION_KEY`                                     | yes      | —                                                   | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                                                                                                                            |
-| `ADMIN_SECRET`                                           | yes      | —                                                   | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                                                                                                                          |
-| `PUBLIC_BASE_URL`                                        | no       | `http://localhost:3001`                             | Used when returning MCP endpoint URLs to operators.                                                                                                                                                    |
-| `S3_ENDPOINT`                                            | yes      | `http://minio:9000` (devcontainer)                  | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts.                                                                                                          |
-| `S3_REGION`                                              | yes      | `us-east-1`                                         | Region string. R2 accepts `auto`; AWS requires a real region.                                                                                                                                          |
-| `S3_BUCKET`                                              | yes      | `eneo-knowledge` (devcontainer)                     | Bucket holding uploaded file bytes. Created automatically in dev by the `minio-init` job.                                                                                                              |
-| `S3_ACCESS_KEY_ID`                                       | yes      | `eneo` (devcontainer)                               | S3 access key ID.                                                                                                                                                                                      |
-| `S3_SECRET_ACCESS_KEY`                                   | yes      | `eneo-dev-only` (devcontainer)                      | S3 secret access key.                                                                                                                                                                                  |
-| `S3_FORCE_PATH_STYLE`                                    | no       | `true`                                              | MinIO + most non-AWS hosters need this `true`. AWS works either way.                                                                                                                                   |
-| `MAX_UPLOAD_BYTES`                                       | no       | `52428800` (50 MB)                                  | Per-upload byte cap enforced by the upload endpoint.                                                                                                                                                   |
-| `STAGED_FILE_TTL_HOURS`                                  | no       | `24`                                                | TTL for rows in the staging tier (`POST /api/uploads`). Bytes are normally consumed by `ingest_urls` (one-shot delete). Anything not consumed within the TTL gets purged by the recurring cleanup job. |
-| `URL_INGEST_ALLOWLIST`                                   | no       | —                                                   | Optional comma-separated hostname allowlist for `ingest_urls` fetches. Unset = any public host allowed (after SSRF guard).                                                                             |
-| `URL_INGEST_ALLOW_HTTP` / `URL_INGEST_ALLOW_PRIVATE_IPS` | no       | —                                                   | Dev escape hatches for the `ingest_urls` SSRF guard. Leave unset in production.                                                                                                                        |
-| `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`              | no       | —                                                   | Set both to enable LangSmith tracing for the file-workbench `qa` + `summarize` graphs.                                                                                                                 |
+| Variable                                                 | Required | Default                                    | Purpose                                                                                                                                                                                                |
+| -------------------------------------------------------- | -------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                                           | yes      | `postgres://eneo:eneo@postgres:5432/ladan` | Postgres (with pgvector). Pre-set in the devcontainer.                                                                                                                                                 |
+| `REDIS_URL`                                              | yes      | `redis://redis:6379`                       | BullMQ broker. Pre-set in the devcontainer.                                                                                                                                                            |
+| `APP_ENCRYPTION_KEY`                                     | yes      | —                                          | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                                                                                                                            |
+| `ADMIN_SECRET`                                           | yes      | —                                          | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                                                                                                                          |
+| `PUBLIC_BASE_URL`                                        | no       | `http://localhost:3001`                    | Used when returning MCP endpoint URLs to operators.                                                                                                                                                    |
+| `S3_ENDPOINT`                                            | yes      | `http://minio:9000` (devcontainer)         | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts.                                                                                                          |
+| `S3_REGION`                                              | yes      | `us-east-1`                                | Region string. R2 accepts `auto`; AWS requires a real region.                                                                                                                                          |
+| `S3_BUCKET`                                              | yes      | `ladan` (devcontainer)                     | Bucket holding uploaded file bytes. Created automatically in dev by the `minio-init` job.                                                                                                              |
+| `S3_ACCESS_KEY_ID`                                       | yes      | `eneo` (devcontainer)                      | S3 access key ID.                                                                                                                                                                                      |
+| `S3_SECRET_ACCESS_KEY`                                   | yes      | `eneo-dev-only` (devcontainer)             | S3 secret access key.                                                                                                                                                                                  |
+| `S3_FORCE_PATH_STYLE`                                    | no       | `true`                                     | MinIO + most non-AWS hosters need this `true`. AWS works either way.                                                                                                                                   |
+| `MAX_UPLOAD_BYTES`                                       | no       | `52428800` (50 MB)                         | Per-upload byte cap enforced by the upload endpoint.                                                                                                                                                   |
+| `STAGED_FILE_TTL_HOURS`                                  | no       | `24`                                       | TTL for rows in the staging tier (`POST /api/uploads`). Bytes are normally consumed by `ingest_urls` (one-shot delete). Anything not consumed within the TTL gets purged by the recurring cleanup job. |
+| `URL_INGEST_ALLOWLIST`                                   | no       | —                                          | Optional comma-separated hostname allowlist for `ingest_urls` fetches. Unset = any public host allowed (after SSRF guard).                                                                             |
+| `URL_INGEST_ALLOW_HTTP` / `URL_INGEST_ALLOW_PRIVATE_IPS` | no       | —                                          | Dev escape hatches for the `ingest_urls` SSRF guard. Leave unset in production.                                                                                                                        |
+| `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`              | no       | —                                          | Set both to enable LangSmith tracing for the file-workbench `qa` + `summarize` graphs.                                                                                                                 |
 
 ## File uploads
 
@@ -183,7 +183,7 @@ Two independent auth systems — don't confuse them:
 
 ## Integration with eneo
 
-For POC, eneo-knowledge stays single-tenant and is shared across all eneo tenants. Eneo holds one operator admin bearer and proxies create/edit/delete calls on its users' behalf. Tenant + space isolation is enforced on the eneo side via a small ownership map; eneo-knowledge stores no eneo-side identifiers.
+For POC, Ladan stays single-tenant and is shared across all eneo tenants. Eneo holds one operator admin bearer and proxies create/edit/delete calls on its users' behalf. Tenant + space isolation is enforced on the eneo side via a small ownership map; Ladan stores no eneo-side identifiers.
 
 **Endpoints eneo cares about:**
 
@@ -223,7 +223,7 @@ That works in eneo's access pattern because queries filter aggressively _before_
 
 By the time the cosine sort happens, you're scanning a few thousand chunks. Brute-force is fine.
 
-**eneo-knowledge has the opposite access pattern:**
+**Ladan has the opposite access pattern:**
 
 - Single-tenant per deployment → no `tenant_id` pre-filter to shrink the candidate set
 - Whole-municipality web crawls → one Collection can hold 100k+ chunks

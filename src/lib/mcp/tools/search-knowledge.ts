@@ -40,7 +40,7 @@ export const SearchKnowledgeConfigSchema = z.object({
 export type SearchKnowledgeConfig = z.infer<typeof SearchKnowledgeConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as a text summary plus one `resource` content block per hit; resource URIs and `_meta.eneoknowledge.*` carry citation metadata.";
+  "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.";
 
 /**
  * Pinned input schema for the `search_knowledge` tool. Exported so the
@@ -121,15 +121,15 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
  *     bytes the LLM would actually consume (after `JSON.stringify`).
  *
  * Shape: a leading `type: "text"` summary block (clean natural language, no
- * eneo-internal markup) followed by one `type: "resource"` block per hit
- * with `_meta.eneoknowledge.*` citation metadata under a namespaced key.
+ * internal markup) followed by one `type: "resource"` block per hit
+ * with `_meta.ladan.*` citation metadata under a namespaced key.
  * Resource URIs are the stable citation identity — `page.url` for crawl
- * hits, `eneo-knowledge://collection/{slug}/file/{id}#chunk-{cid}` for
+ * hits, `ladan://collection/{slug}/file/{id}#chunk-{cid}` for
  * collection-scoped file hits.
  *
  * Truncation: when the serialized payload exceeds the cap, the lowest-score
  * resource is dropped (and rebuilt-from in the text summary) until the
- * payload fits. `_meta.eneoknowledge.truncated` flips to `true` on the
+ * payload fits. `_meta.ladan.truncated` flips to `true` on the
  * CallToolResult itself when any resource was dropped.
  */
 export function formatSearchKnowledgeResponse(hits: SearchHit[]): CallToolResult {
@@ -156,7 +156,7 @@ function buildResult(hits: SearchHit[], truncated: boolean): CallToolResult {
     isError: false,
   };
   if (truncated) {
-    result._meta = { "eneoknowledge.truncated": true };
+    result._meta = { "ladan.truncated": true };
   }
   return result;
 }
@@ -220,17 +220,17 @@ function collectHeadings(text: string): string[] {
 
 function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
   const meta: Record<string, unknown> = {
-    "eneoknowledge.title": hit.title ?? hostnameOf(hit.source_url),
-    "eneoknowledge.sourceType": hit.sourceType,
-    "eneoknowledge.sourceId": hit.sourceId,
-    "eneoknowledge.score": hit.score,
+    "ladan.title": hit.title ?? hostnameOf(hit.source_url),
+    "ladan.sourceType": hit.sourceType,
+    "ladan.sourceId": hit.sourceId,
+    "ladan.score": hit.score,
   };
   if (hit.sourceType === "file") {
-    meta["eneoknowledge.chunkId"] = hit.chunkId;
-    if (hit.pageRange) meta["eneoknowledge.pageRange"] = hit.pageRange;
+    meta["ladan.chunkId"] = hit.chunkId;
+    if (hit.pageRange) meta["ladan.pageRange"] = hit.pageRange;
   } else {
-    if (hit.pageId) meta["eneoknowledge.pageId"] = hit.pageId;
-    if (hit.crawledAt) meta["eneoknowledge.crawledAt"] = hit.crawledAt;
+    if (hit.pageId) meta["ladan.pageId"] = hit.pageId;
+    if (hit.crawledAt) meta["ladan.crawledAt"] = hit.crawledAt;
   }
   // Section applies to both source types. Files carry the heading path from
   // the DB (DOCX) as a single string; crawl pages derive ALL H2–H6 headings
@@ -238,7 +238,7 @@ function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
   // as a single label (eneo's reference pill); the chunk often spans
   // several sibling sections, so a one-heading value would understate.
   const headings = headingsFor(hit);
-  if (headings.length > 0) meta["eneoknowledge.section"] = headings.join(" / ");
+  if (headings.length > 0) meta["ladan.section"] = headings.join(" / ");
   return {
     type: "resource",
     resource: {
@@ -258,12 +258,12 @@ function truncateSnippet(text: string): string {
 
 function citationUriFor(hit: SearchHit): string {
   if (hit.sourceType === "crawl-page") return hit.source_url;
-  // File hits: build the eneo-knowledge:// scheme using the collection slug
+  // File hits: build the ladan:// scheme using the collection slug
   // when available. Session-scoped files (no collection) fall back to the
   // internal source_url; they shouldn't appear in search_knowledge results
   // in practice but the fallback keeps the URI well-formed if they do.
   if (hit.collectionSlug) {
-    return `eneo-knowledge://collection/${hit.collectionSlug}/file/${hit.sourceId}#chunk-${hit.chunkId}`;
+    return `ladan://collection/${hit.collectionSlug}/file/${hit.sourceId}#chunk-${hit.chunkId}`;
   }
   return hit.source_url;
 }

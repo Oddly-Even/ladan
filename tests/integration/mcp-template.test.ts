@@ -143,7 +143,7 @@ describe("template-backed MCP server (knowledge template)", () => {
     // the test to deterministic-embedder hash behaviour — the chunker now
     // prepends a `# {title}\n\n` header so chunk and query no longer hash
     // to identical vectors. Real embedders preserve the semantic match.
-    const score = resources[0]!.resource._meta?.["eneoknowledge.score"];
+    const score = resources[0]!.resource._meta?.["ladan.score"];
     expect(typeof score).toBe("number");
     expect(Number.isFinite(score as number)).toBe(true);
   });

@@ -2,7 +2,7 @@
 /**
  * Operator CLI — same service functions as the REST routes, no HTTP. Run
  * via `bun run cli <subcommand>` or, inside the dev container,
- * `docker exec eneo-knowledge-dev bun run cli ...`.
+ * `docker exec ladan-dev bun run cli ...`.
  *
  * The CLI is the canonical way to seed a fresh deployment because the
  * Collection bearer token is **only ever shown at creation time** —
@@ -35,7 +35,7 @@ import { CrawlSourceCreateSchema } from "@/lib/schemas/crawl-source";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 
 const program = new Command();
-program.name("eneo-knowledge").description("Operator CLI").version("0.0.0");
+program.name("ladan").description("Operator CLI").version("0.0.0");
 
 const cred = program.command("credential").description("Provider credentials");
 

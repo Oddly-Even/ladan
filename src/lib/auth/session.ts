@@ -12,7 +12,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { decryptString, encryptString } from "@/lib/crypto/encryption";
 
-export const SESSION_COOKIE = "eneo_knowledge_session";
+export const SESSION_COOKIE = "ladan_session";
 const DEFAULT_MAX_AGE_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
 export type SessionData = {

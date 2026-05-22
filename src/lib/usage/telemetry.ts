@@ -22,15 +22,15 @@ export function usageMetadata(
   const set = (key: string, value: string | null | undefined): void => {
     if (value != null && value !== "") out[key] = value;
   };
-  set("eneo.mcp_server_id", attribution.mcpServerId);
-  set("eneo.mcp_session_id", attribution.mcpSessionId);
-  set("eneo.tool_name", attribution.toolName);
-  set("eneo.collection_id", attribution.collectionId);
-  set("eneo.uploaded_file_id", attribution.uploadedFileId);
-  set("eneo.crawl_run_id", attribution.crawlRunId);
-  set("eneo.department_id", attribution.departmentId);
+  set("ladan.mcp_server_id", attribution.mcpServerId);
+  set("ladan.mcp_session_id", attribution.mcpSessionId);
+  set("ladan.tool_name", attribution.toolName);
+  set("ladan.collection_id", attribution.collectionId);
+  set("ladan.uploaded_file_id", attribution.uploadedFileId);
+  set("ladan.crawl_run_id", attribution.crawlRunId);
+  set("ladan.department_id", attribution.departmentId);
   if ("phase" in attribution && attribution.phase) {
-    out["eneo.call_phase"] = attribution.phase;
+    out["ladan.call_phase"] = attribution.phase;
   }
   return out;
 }
