@@ -1,4 +1,5 @@
 import { Toaster } from "@/components/ui/sonner";
+import { LadanLogo } from "@/components/ladan-logo";
 import { requireSession } from "@/lib/auth/session";
 import { NavLink } from "./_components/nav-link";
 import { SidebarFooter } from "./_components/sidebar-footer";
@@ -14,9 +15,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <>
       <div className="bg-background text-foreground grid h-svh grid-cols-[220px_1fr] overflow-hidden">
         <aside className="border-border-strong bg-surface-sunken text-sidebar-foreground flex h-full flex-col border-r">
-          <div className="border-border-strong flex h-14 items-center border-b px-4">
-            <span className="text-foreground font-mono text-[13px] tracking-tight">eneo</span>
-            <span className="text-muted-foreground text-[13px]">&nbsp;knowledge</span>
+          <div className="border-border-strong flex h-14 items-center gap-2 border-b px-4">
+            <LadanLogo size={18} className="text-foreground" />
+            <span className="text-foreground font-mono text-[13px] tracking-tight">Ladan</span>
           </div>
           <nav className="flex flex-col gap-0.5 px-4 pt-3 text-sm">
             <NavLink href="/">Collections</NavLink>
