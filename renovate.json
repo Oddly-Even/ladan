@@ -18,7 +18,7 @@
     },
     {
       "groupName": "Test toolchain",
-      "matchPackagePatterns": ["^vitest", "^@testcontainers/", "^testcontainers$", "^fast-check$"]
+      "matchPackagePatterns": ["^vitest", "^fast-check$"]
     },
     {
       "groupName": "TypeScript & types",

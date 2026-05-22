@@ -8,8 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { NewCredentialDialog } from "./new-credential-dialog";
-import { NewEmbeddingModelDialog } from "./new-embedding-model-dialog";
-import { NewCompletionModelDialog } from "./new-completion-model-dialog";
+import { NewModelDialog } from "./new-model-dialog";
 import { ModelRow } from "./model-row";
 import { CompletionModelRow } from "./completion-model-row";
 import { DeleteProviderButton } from "./delete-provider-button";
@@ -53,7 +52,7 @@ export default async function ProvidersPage() {
         <EmptyState
           icon={<KeyRound className="size-5" strokeWidth={1.5} />}
           title="No provider credentials yet"
-          description="Add one for OpenAI, Anthropic, or any OpenAI-compatible endpoint (vLLM, Ollama, …). Models are registered under a credential."
+          description="Add an OpenAI-compatible endpoint (vLLM, Ollama, OpenAI itself, …). Models are registered under a credential."
           primaryAction={<NewCredentialDialog />}
         />
       ) : (
@@ -89,12 +88,7 @@ export default async function ProvidersPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <NewEmbeddingModelDialog
-                      credentials={credentialOptions}
-                      defaultCredentialId={c.id}
-                      triggerSize="sm"
-                    />
-                    <NewCompletionModelDialog
+                    <NewModelDialog
                       credentials={credentialOptions}
                       defaultCredentialId={c.id}
                       triggerSize="sm"

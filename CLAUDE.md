@@ -32,7 +32,7 @@ All-TypeScript single Next.js App Router app — deliberate deviation from the P
 - `@modelcontextprotocol/sdk` with `WebStandardStreamableHTTPServerTransport`
 - Vercel AI SDK (`ai` + `@ai-sdk/openai` + `@ai-sdk/anthropic`)
 - `@langchain/textsplitters` `RecursiveCharacterTextSplitter`
-- shadcn/ui + Tailwind + **bun** (package manager and runner) + Vitest + testcontainers
+- shadcn/ui + Tailwind + **bun** (package manager and runner) + Vitest
 
 Package manager is **bun**, not pnpm or npm. Use `bun add`, `bun install`, `bun run`, `bunx`.
 

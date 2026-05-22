@@ -14,21 +14,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { createProviderCredentialAction } from "@/app/actions/providers";
-
-type Kind = "openai" | "anthropic" | "openai-compatible";
 
 export function NewCredentialDialog() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<Kind>("openai");
   const [label, setLabel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -37,7 +27,6 @@ export function NewCredentialDialog() {
   function close() {
     setOpen(false);
     setTimeout(() => {
-      setKind("openai");
       setLabel("");
       setBaseUrl("");
       setApiKey("");
@@ -49,9 +38,9 @@ export function NewCredentialDialog() {
     setSubmitting(true);
     try {
       await createProviderCredentialAction({
-        kind,
+        kind: "openai-compatible",
         label,
-        baseUrl: kind === "openai-compatible" ? baseUrl : null,
+        baseUrl,
         apiKey,
       });
       toast.success("Credential added");
@@ -78,43 +67,29 @@ export function NewCredentialDialog() {
           </DialogHeader>
           <form onSubmit={onSubmit} className="grid gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="kind">Provider kind</Label>
-              <Select value={kind} onValueChange={(v) => v && setKind(v as Kind)}>
-                <SelectTrigger id="kind">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="openai">OpenAI</SelectItem>
-                  <SelectItem value="anthropic">Anthropic</SelectItem>
-                  <SelectItem value="openai-compatible">
-                    OpenAI-compatible (vLLM, Ollama, …)
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
               <Label htmlFor="label">Label</Label>
               <Input
                 id="label"
                 required
-                placeholder="Production OpenAI"
+                placeholder="Production vLLM"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
               />
             </div>
-            {kind === "openai-compatible" ? (
-              <div className="grid gap-2">
-                <Label htmlFor="baseUrl">Base URL</Label>
-                <Input
-                  id="baseUrl"
-                  type="url"
-                  required
-                  placeholder="https://vllm.example/v1"
-                  value={baseUrl}
-                  onChange={(e) => setBaseUrl(e.target.value)}
-                />
-              </div>
-            ) : null}
+            <div className="grid gap-2">
+              <Label htmlFor="baseUrl">Base URL</Label>
+              <Input
+                id="baseUrl"
+                type="url"
+                required
+                placeholder="https://vllm.example/v1"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+              />
+              <p className="text-muted-foreground text-xs">
+                Any OpenAI-compatible endpoint (vLLM, Ollama, OpenAI itself, …).
+              </p>
+            </div>
             <div className="grid gap-2">
               <Label htmlFor="apiKey">API key</Label>
               <Input
@@ -130,7 +105,7 @@ export function NewCredentialDialog() {
               <Button type="button" variant="ghost" onClick={close}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={submitting || !label || !apiKey}>
+              <Button type="submit" disabled={submitting || !label || !apiKey || !baseUrl}>
                 {submitting ? "Adding…" : "Add"}
               </Button>
             </DialogFooter>

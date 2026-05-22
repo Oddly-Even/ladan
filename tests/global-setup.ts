@@ -3,9 +3,6 @@
  *
  * Provisions a clean `ladan_test` database in the dev container's
  * Postgres, runs migrations against it, and tears it down afterwards.
- * Cheaper than spinning a fresh testcontainer per run (which adds ~5-10s
- * for image pull/start even when cached) — the dev-container Postgres is
- * already up.
  */
 import { execSync } from "node:child_process";
 import postgres from "postgres";
