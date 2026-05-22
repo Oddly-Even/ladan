@@ -183,33 +183,39 @@ function locatorFor(hit: SearchHit): string | null {
   if (hit.pageRange) {
     return hit.pageRange.includes("-") ? `pages ${hit.pageRange}` : `page ${hit.pageRange}`;
   }
-  const section = sectionFor(hit);
-  return section ?? null;
+  const headings = headingsFor(hit);
+  return headings.length === 0 ? null : headings.join(" / ");
 }
 
 /**
- * Best-available section label for a hit:
- *   - Files: `chunk.section` is populated at ingest time (DOCX heading path).
- *   - Crawl pages: not stored on the chunk row; we parse the first H2–H6
- *     heading inside the chunk body. The contextual-chunking prefix
- *     (`# {page title}\n\n`) is an H1, so the {2,6} bound skips it.
- *
- * Returns `null` when nothing usable is present — common for chunks that
- * the splitter cut mid-paragraph with no heading inside the boundary.
+ * Every H2–H6 heading inside the chunk (or the file's stored heading path
+ * for file hits). The markdown splitter often packs several sibling
+ * sections into one chunk — e.g. `### Måndag` through `### Söndag` for a
+ * weekday-hours table — so a single-heading locator hides what the chunk
+ * actually covers and steers the LLM away from facts it really does
+ * contain. Joining all headings keeps the TOC line scannable while telling
+ * the LLM the chunk spans those subjects. Cap at 6 to keep the summary
+ * tight.
  */
-function sectionFor(hit: SearchHit): string | null {
-  if (hit.section) return hit.section;
-  return nearestHeading(hit.text);
+const HEADINGS_PER_HIT_CAP = 6;
+
+function headingsFor(hit: SearchHit): string[] {
+  if (hit.section) return [hit.section];
+  return collectHeadings(hit.text);
 }
 
-function nearestHeading(text: string): string | null {
+function collectHeadings(text: string): string[] {
   // Scan line by line; markdown headings are anchored at start-of-line. The
   // chunker's `# {title}\n\n` prefix is H1, excluded by the `{2,6}` repeat.
+  const out: string[] = [];
   for (const line of text.split("\n")) {
     const m = /^(#{2,6})\s+(.+?)\s*$/.exec(line);
-    if (m && m[2]) return m[2];
+    if (m && m[2]) {
+      out.push(m[2]);
+      if (out.length >= HEADINGS_PER_HIT_CAP) break;
+    }
   }
-  return null;
+  return out;
 }
 
 function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
@@ -226,12 +232,13 @@ function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
     if (hit.pageId) meta["eneoknowledge.pageId"] = hit.pageId;
     if (hit.crawledAt) meta["eneoknowledge.crawledAt"] = hit.crawledAt;
   }
-  // Section applies to both source types. Files carry it from the DB
-  // (DOCX heading path); crawl pages derive it from the first heading
-  // inside the chunk body. Lets consumers (e.g. eneo's reference pill)
-  // disambiguate multiple hits from the same source page.
-  const section = sectionFor(hit);
-  if (section) meta["eneoknowledge.section"] = section;
+  // Section applies to both source types. Files carry the heading path from
+  // the DB (DOCX) as a single string; crawl pages derive ALL H2–H6 headings
+  // inside the chunk body. Joined with " / " for consumers that render it
+  // as a single label (eneo's reference pill); the chunk often spans
+  // several sibling sections, so a one-heading value would understate.
+  const headings = headingsFor(hit);
+  if (headings.length > 0) meta["eneoknowledge.section"] = headings.join(" / ");
   return {
     type: "resource",
     resource: {

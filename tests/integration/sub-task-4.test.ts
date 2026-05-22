@@ -236,20 +236,22 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
 
     const resources = resourceBlocks(result);
     expect(resources.length).toBeGreaterThanOrEqual(1);
-    // At least one resource should carry a section field extracted from the
-    // chunk body. With small per-section paragraphs the splitter packs
-    // multiple H2 sections into one chunk; we just assert the first heading
-    // is recovered, not exhaustively every section.
+    // The splitter packs all five sibling H2 sections into one chunk; the
+    // section field joins them with " / " so the locator reflects the full
+    // span of headings the chunk covers, not just the first one.
     const sectionsSeen = resources
       .map((b) => b.resource._meta?.["eneoknowledge.section"] as string | undefined)
       .filter((s): s is string => typeof s === "string" && s.length > 0);
     expect(sectionsSeen.length).toBeGreaterThanOrEqual(1);
-    expect(["Måndag", "Tisdag", "Onsdag", "Säsong 2026", "Sportlov vecka 10"]).toContain(
-      sectionsSeen[0],
-    );
+    const joined = sectionsSeen[0]!;
+    const parts = joined.split(" / ");
+    expect(parts.length).toBeGreaterThanOrEqual(2);
+    for (const p of parts) {
+      expect(["Måndag", "Tisdag", "Onsdag", "Säsong 2026", "Sportlov vecka 10"]).toContain(p);
+    }
 
-    // TOC line carries the section after an arrow, no English wrapper.
-    expect(textBlock(result)).toMatch(/^1\. .+ → /m);
+    // TOC line carries the joined heading list after an arrow.
+    expect(textBlock(result)).toMatch(/^1\. .+ → .+ \/ /m);
   });
 
   it("text block is a lean TOC (no full snippet duplication) and resource.text is capped at the snippet ceiling", async () => {
@@ -257,7 +259,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     // forces both the no-duplication assertion (text block stays small) and
     // the truncation assertion (resource.text gets the ellipsis).
     const longParagraph =
-      "Stadshuset är öppet vardagar 08–17. Telefonväxeln nås 060-19 10 00. ".repeat(20);
+      "Stadshuset är öppet vardagar 08–17. Telefonväxeln nås 060-19 10 00. ".repeat(40);
     const { collectionId } = await ingestFixture("mcp-trunc", `<p>${longParagraph}</p>`);
     const mcpServerId = await makeMcpServerForCollection("mcp-trunc-server", collectionId);
     const { client } = await connectedClient(mcpServerId);
@@ -276,7 +278,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
 
     // Resource text: capped. Allow the trailing ellipsis (length cap is
     // inclusive of the ellipsis char).
-    const SNIPPET_CAP = 800;
+    const SNIPPET_CAP = 1500;
     for (const block of resourceBlocks(result)) {
       expect(block.resource.text).toBeDefined();
       expect(block.resource.text!.length).toBeLessThanOrEqual(SNIPPET_CAP);

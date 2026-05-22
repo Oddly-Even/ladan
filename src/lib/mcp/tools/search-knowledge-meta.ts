@@ -23,10 +23,13 @@ export const SEARCH_KNOWLEDGE_KIND = "search_knowledge";
 export const SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES = 10_240;
 
 /**
- * Per-resource snippet ceiling. Cap matches OpenAI `file_search`'s typical
- * chunk size and most MCP retrieval servers in the wild — long enough to
- * carry the matched paragraph in a preview UI, short enough that top_k=5
- * fits comfortably under the response cap. The chunker upstream may emit
- * larger chunks for embedding quality; this trims the wire view only.
+ * Per-resource snippet ceiling. The chunker emits chunks up to ~1500 chars
+ * (chunkSize=512 tokens × ~3 chars/token for Swedish text); the previous
+ * 800-char cap silently chopped the back half — e.g. a weekday-hours chunk
+ * with `### Måndag … ### Torsdag` lost the Thursday rows past the cut.
+ * Carrying the full chunk preserves all entity-anchored facts the
+ * embedding picked up. Top_k=5 × 1500 ≈ 7.5 KB, still under the 10 KB
+ * response cap; multi-byte Swedish chars push bytes higher but the
+ * outer truncation loop drops the lowest-score resource if it overflows.
  */
-export const SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS = 800;
+export const SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS = 1500;
