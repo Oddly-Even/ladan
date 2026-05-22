@@ -1,0 +1,715 @@
+{
+  "Common": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "close": "Close",
+    "create": "Create",
+    "edit": "Edit",
+    "loading": "Loading…",
+    "saving": "Saving…"
+  },
+  "Auth": {
+    "metaTitle": "Sign in · Ladan",
+    "title": "Sign in",
+    "description": "Enter the admin secret to manage credentials, collections, and sources.",
+    "secretLabel": "Admin secret",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "roadmapNote": "OIDC sign-in is on the roadmap. For now this matches the <code>ADMIN_SECRET</code> env var.",
+    "errors": {
+      "invalidSecret": "Invalid admin secret.",
+      "missingSecret": "Admin secret is required.",
+      "signInFailed": "Sign-in failed ({status})",
+      "network": "Network error"
+    }
+  },
+  "Sidebar": {
+    "nav": {
+      "collections": "Collections",
+      "mcpServers": "MCP servers",
+      "providers": "Providers & models",
+      "apiDocs": "API docs"
+    },
+    "footer": {
+      "quickNav": "Quick nav",
+      "signOut": "Sign out"
+    }
+  },
+  "Theme": {
+    "ariaLabel": "Theme",
+    "light": "Light",
+    "system": "System",
+    "dark": "Dark"
+  },
+  "Language": {
+    "ariaLabel": "Language",
+    "sv": "Swedish",
+    "en": "English"
+  },
+  "CommandPalette": {
+    "title": "Quick nav",
+    "description": "Jump to a section.",
+    "placeholder": "Jump to…",
+    "noMatches": "No matches",
+    "hints": {
+      "navigate": "navigate",
+      "select": "select",
+      "close": "close"
+    }
+  },
+  "McpServers": {
+    "list": {
+      "header": {
+        "title": "MCP servers",
+        "subtitle": "Each server is an independent endpoint with its own bearer token. Click into a server to attach Collections and manage its tools."
+      },
+      "empty": {
+        "title": "No MCP servers yet",
+        "description": "Create one to start exposing tools to AI agents over MCP."
+      },
+      "unknownModel": "(unknown)",
+      "externallyManaged": {
+        "header": "{count, plural, one {# externally-managed MCP server} other {# externally-managed MCP servers}}",
+        "ariaLabel": "Show {count, plural, one {# externally-managed MCP server} other {# externally-managed MCP servers}}"
+      }
+    },
+    "card": {
+      "tokenLabel": "token …{token}",
+      "noTools": "No tools attached",
+      "toolCount": "{count, plural, one {# tool} other {# tools}}",
+      "manage": "Manage"
+    },
+    "actions": {
+      "ariaLabel": "MCP server actions",
+      "toastUpdated": "MCP server updated",
+      "toastUpdateFailed": "Failed to update",
+      "toastAlreadyGone": "MCP server was already gone.",
+      "toastDeleted": "MCP server deleted.",
+      "toastDeleteFailed": "Failed to delete",
+      "edit": {
+        "title": "Edit MCP server",
+        "description": "The slug (<code>{slug}</code>) is immutable — eneo's MCP-server config and any external MCP clients point at the URL <code>/mcp/{slug}</code>, so renaming would break running integrations. To rotate the bearer token, delete and recreate the MCP server (tools cascade-delete; you'll need to re-attach them).",
+        "nameLabel": "Name"
+      },
+      "delete": {
+        "title": "Delete this MCP server?",
+        "body": "The MCP server <code>{slug}</code> will be removed, along with its <strong>{toolCount}</strong> attached tool(s) (FK cascade). The bearer token stops working immediately — any external client still pointed at this URL will see 401s on its next call.",
+        "note": "Collections referenced by the deleted tools are <em>not</em> touched.",
+        "deleting": "Deleting…"
+      }
+    },
+    "detail": {
+      "backLabel": "MCP servers",
+      "templateLabel": "template: {templateId}",
+      "toolSurfaceTitle": "Tool surface",
+      "toolSurfaceHint": "Materialized by the <code>{templateId}</code> template. Edit Configuration above to change.",
+      "noTools": "No tools — check configuration is valid.",
+      "templateMissing": "Template <code>{templateId}</code> is not registered. The server cannot serve tools until the template is restored.",
+      "toolsHeading": "Tools ({count})"
+    },
+    "newDialog": {
+      "openButton": "+ New MCP server"
+    },
+    "templatePicker": {
+      "step1Title": "New MCP server",
+      "stepIndicator": "Step {current} / {total}",
+      "step1Description": "Templates are pre-built server types that define which tools the MCP exposes (semantic search, document retrieval, custom integrations). Pick one — the next step asks for its parameters.",
+      "availableTemplates": "Available templates ({count})",
+      "noTemplates": "No templates match this context.",
+      "next": "Next",
+      "backToStep1AriaLabel": "Back to template selection",
+      "configureTitle": "Configure {templateName}",
+      "templateBadge": "template: {templateId}",
+      "slugLabel": "Slug",
+      "slugPlaceholder": "sundsvall-public",
+      "slugHelp": "Part of the MCP URL ({pattern}); immutable after create.",
+      "nameLabel": "Name",
+      "namePlaceholder": "Sundsvall public MCP",
+      "back": "Back",
+      "creating": "Creating…",
+      "create": "Create",
+      "toastCreateFailed": "Failed to create MCP server",
+      "params": {
+        "noEmbeddingModels": "No embedding models registered yet — add one under Providers first.",
+        "noCompletionModels": "No chat models registered yet — add one under Providers first.",
+        "selectEmbeddingModel": "Select an embedding model…",
+        "selectCompletionModel": "Select a chat model…",
+        "unsupportedType": "Unsupported parameter type: {type}",
+        "pinnedTo": "Pinned to:",
+        "noCollections": "No Collections exist yet.",
+        "incompatibleCollectionTitle": "Different embedding model — create a separate server",
+        "selectedCount": "{count} selected",
+        "selectedCountMin": "{count} selected (min {minItems})"
+      }
+    },
+    "toolsPanel": {
+      "confirmRemove": "Remove this tool? The MCP server will stop exposing it.",
+      "toastRemoveFailed": "Failed to remove tool",
+      "empty": "No tools yet. Add one above to expose Collections over MCP.",
+      "noCustomDescription": "(no custom description — kind default in use)",
+      "rowActionsAriaLabel": "Tool actions",
+      "remove": "Remove",
+      "searchesLabel": "Searches",
+      "noCollectionsInScope": "No Collections in scope."
+    },
+    "bearerBanner": {
+      "title": "Server created — copy the bearer now",
+      "subtitle": "This is the only time the cleartext token is shown. Lost it? Delete the server and re-create.",
+      "copied": "Copied",
+      "copy": "Copy",
+      "saved": "I've saved it",
+      "dismissAriaLabel": "Dismiss",
+      "endpoint": "Endpoint:",
+      "toastCopied": "Bearer copied",
+      "toastCopyFailed": "Copy failed"
+    },
+    "playground": {
+      "sessionBar": {
+        "label": "Playground · Mcp-Session-Id",
+        "generating": "Generating…",
+        "copyAriaLabel": "Copy session id",
+        "copy": "Copy",
+        "regenerateAriaLabel": "Regenerate session id",
+        "regenerate": "Regenerate",
+        "toastCopied": "Session id copied"
+      },
+      "files": {
+        "title": "Files in this session",
+        "hint": "Stages bytes, then runs `ingest_urls` — same path eneo + an LLM take.",
+        "fileLabel": "File",
+        "uploading": "Uploading…",
+        "upload": "Upload",
+        "uploadFootnote": "The file is staged and ingested into the current playground session in one round-trip.",
+        "empty": "No files yet. Upload one above.",
+        "deleteAriaLabel": "Delete file",
+        "copyFileIdAriaLabel": "Copy file_id",
+        "noSession": "No playground session — open the server detail page first",
+        "pickFileFirst": "Pick a file first",
+        "ingestFailed": "Ingest failed: {error}",
+        "uploadedAndIngested": "Uploaded + ingested — {name}",
+        "uploadFailed": "Upload failed",
+        "confirmDelete": "Delete this file? Cannot be undone.",
+        "fileDeleted": "File deleted",
+        "deleteFailed": "Delete failed",
+        "listFailed": "Failed to list files",
+        "copied": "{label} copied",
+        "bytesLabel": "{bytes} bytes",
+        "expires": "expires {date}",
+        "noExpiry": "no expiry"
+      },
+      "dialog": {
+        "title": "Test · {toolName}",
+        "descriptionFallback": "Manually invoke this tool through the in-memory MCP transport. Same code path as production — just different transport.",
+        "sessionIdLabel": "Mcp-Session-Id",
+        "generating": "Generating…",
+        "sharedSessionHint": "Shared with every Test on this server. Regenerate or copy it from the bar above.",
+        "syntheticSessionHint": "Synthetic per-dialog session — open the server's detail page to share one session across all Test dialogs.",
+        "noArgs": "This tool takes no arguments. Click Run.",
+        "running": "Running…",
+        "run": "Run",
+        "emptyNoArgs": "Click Run.",
+        "emptyWithArgs": "Fill the inputs and press Run.",
+        "isErrorTrue": "isError: true",
+        "isErrorFalse": "isError: false",
+        "bytesLabel": "{bytes} bytes",
+        "pickFileOrUrl": "Pick at least one file or paste at least one URL."
+      },
+      "testButton": "Test"
+    },
+    "searchTool": {
+      "addButton": "+ Add tool",
+      "titleEdit": "Edit tool",
+      "titleAdd": "Add search tool",
+      "description": "Pick the Collections this tool searches across. All Collections in one tool must share an embedding model — incompatible options are disabled below.",
+      "collectionsLabel": "Collections",
+      "pinnedTo": "Pinned to:",
+      "noCollectionsHint": "No Collections exist yet. Create one first under <slash></slash> (Collections).",
+      "incompatibleTitle": "Different embedding model — create a separate tool to search this Collection",
+      "selectedCount": "{count} selected",
+      "toolNameLabel": "Tool name",
+      "optional": "(optional)",
+      "toolNamePlaceholder": "search_knowledge (auto)",
+      "toolNameHelp": "Leave empty to auto-derive. Names are unique per server — duplicates auto-suffix with <code>_2</code>, <code>_3</code>, …",
+      "renameNote": "Wire-format name is immutable (MCP clients cache by name). To rename, remove and re-add.",
+      "descriptionLabel": "Description for the LLM",
+      "descriptionPlaceholder": "e.g. Search the publicly indexed sundsvall.se content for events, opening hours, and visitor information.",
+      "creating": "Creating…",
+      "createButton": "Create tool",
+      "toastUpdated": "Tool updated",
+      "toastCreated": "Tool created",
+      "toastSelectAtLeastOne": "Select at least one Collection",
+      "toastSaveFailed": "Failed to save tool"
+    },
+    "templateConfig": {
+      "title": "Configuration",
+      "notSet": "(not set)",
+      "none": "(none)",
+      "unknownId": "unknown id: {id}",
+      "dialogTitle": "Edit configuration",
+      "dialogDescription": "Update the parameter values for this template-backed server. The tool surface re-derives on the next request.",
+      "selectPlaceholder": "Select…",
+      "noEmbeddingModels": "No embedding models registered yet — add one under Providers.",
+      "noCompletionModels": "No chat models registered yet — add one under Providers.",
+      "unsupportedType": "Unsupported parameter type:",
+      "toastUpdated": "Configuration updated",
+      "toastUpdateFailed": "Failed to update configuration"
+    }
+  },
+  "SearchHits": {
+    "noMatches": "No matches.",
+    "page": "page {range}"
+  },
+  "RunStatus": {
+    "ok": "ok",
+    "partial": "partial",
+    "failed": "failed",
+    "running": "running",
+    "queued": "queued"
+  },
+  "Usage": {
+    "header": "Usage (last {days} days)",
+    "calls": "{count, plural, one {# call} other {# calls}}",
+    "emptyTitle": "No LLM calls yet",
+    "emptyDescription": "Token usage and cost will show here once this entity drives a crawl, search, or tool call.",
+    "columns": {
+      "phase": "Phase",
+      "calls": "Calls",
+      "inputTokens": "Input tokens",
+      "outputTokens": "Output tokens",
+      "cost": "Cost"
+    }
+  },
+  "Collections": {
+    "header": {
+      "title": "Collections",
+      "subtitle": "Crawled web sources grouped into searchable, MCP-addressable spaces."
+    },
+    "empty": {
+      "title": "No collections yet",
+      "description": "Collections group crawled sources under a single embedding model. Create one to start ingesting.",
+      "setUpEmbeddingModel": "Set up an embedding model"
+    },
+    "externallyManaged": {
+      "header": "{count, plural, one {# externally-managed collection} other {# externally-managed collections}}",
+      "ariaLabel": "Show {count, plural, one {# externally-managed collection} other {# externally-managed collections}}"
+    },
+    "newDialog": {
+      "openButton": "+ New collection",
+      "title": "New collection",
+      "description": "The slug is the Collection's stable identifier. MCP exposure happens separately under <strong>MCP servers</strong>.",
+      "slugLabel": "Slug",
+      "nameLabel": "Name",
+      "modelLabel": "Embedding model",
+      "modelPlaceholder": "Choose a model",
+      "dim": "dim {dim}",
+      "create": "Create",
+      "creating": "Creating…",
+      "toastSuccess": "Collection created. To expose it via MCP, attach a search_knowledge tool to an MCP server.",
+      "toastErrorFallback": "Failed to create collection"
+    },
+    "card": {
+      "sources": "{count, plural, one {# source} other {# sources}}",
+      "files": "{count, plural, one {# file} other {# files}}",
+      "lastCrawl": "Last crawl {when}",
+      "neverCrawled": "Never crawled",
+      "created": "Created {when}"
+    },
+    "detail": {
+      "backLabel": "Collections",
+      "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
+      "dim": "{dim}d",
+      "crawlSourcesHeading": "Crawl sources ({count})",
+      "noSourcesTitle": "No sources yet",
+      "noSourcesDescription": "Add a URL above to start crawling. Each source can be scheduled for periodic re-crawls.",
+      "uploadedFilesHeading": "Uploaded files ({count})"
+    },
+    "actions": {
+      "ariaLabel": "Collection actions",
+      "edit": "Edit",
+      "delete": "Delete",
+      "toastAlreadyGone": "Collection was already gone.",
+      "toastDeleted": "Collection deleted.",
+      "toastDeleteFailed": "Failed to delete collection",
+      "deleteDialog": {
+        "title": "Delete this collection?",
+        "body": "The Collection <code>{slug}</code> will be removed. Sources linked to it are not deleted — they stay alive for any other Collection that references them.",
+        "warning": "Any MCP-server tools whose <code>config.collectionId</code> points here will start returning empty results on their next call. Update those tools (or remove them) to keep the MCP endpoint useful.",
+        "deleting": "Deleting…"
+      }
+    },
+    "editDialog": {
+      "title": "Edit collection",
+      "description": "The slug (<code>{slug}</code>) is immutable — it's referenced by MCP-server tool configs and may be cited in eneo's MCP-server URL. Embedding model is similarly pinned; a future Phase will add an in-platform re-embed migration.",
+      "nameLabel": "Name",
+      "toastNothingChanged": "Nothing changed",
+      "toastUpdated": "Collection updated",
+      "toastUpdateFailed": "Failed to update collection"
+    },
+    "sources": {
+      "new": {
+        "openButton": "+ Add source",
+        "title": "Add crawl source",
+        "description": "Link-following is scoped to the seed URL's path prefix. To crawl a whole site, seed with the root.",
+        "urlLabel": "Seed URL",
+        "urlPlaceholder": "https://sundsvall.se/upplev",
+        "previewButton": "Preview",
+        "previewing": "Probing…",
+        "previewFailed": "Preview failed",
+        "crawlTypeLabel": "Crawl type",
+        "crawlTypeFollowLinks": "Follow links (depth-limited)",
+        "crawlTypeSitemap": "Sitemap-driven",
+        "depthLabel": "Link depth",
+        "submit": "Add source",
+        "submitting": "Adding…",
+        "toastSuccess": "Source added",
+        "toastErrorFallback": "Failed to add source",
+        "preview": {
+          "seedLabel": "Seed",
+          "seedStatus": "HTTP {status}",
+          "seedUnreachable": "unreachable",
+          "robotsLabel": "robots.txt",
+          "robotsAllows": "allows seed",
+          "robotsDisallows": "disallows seed",
+          "robotsNotFound": "not found",
+          "sitemapLabel": "Sitemap",
+          "sitemapFound": "{inScope} URL(s) in scope (of {total} total)",
+          "sitemapNotFound": "not found",
+          "sampleLabel": "Sample crawl",
+          "sampleResult": "{discovered} URL(s) discovered in {fetched} fetch(es)",
+          "sampleCapHit": " (cap hit — actual count likely higher)",
+          "warningsLabel": "Warnings"
+        }
+      },
+      "edit": {
+        "title": "Edit source",
+        "description": "Changes take effect on the next crawl run. Refresh cadence is deployment-wide (24h floor + conditional-GET caching); use \"Run now\" to force an immediate crawl.",
+        "urlLabel": "Seed URL",
+        "crawlTypeLabel": "Crawl type",
+        "crawlTypeFollowLinks": "Follow links",
+        "crawlTypeSitemap": "Sitemap-driven",
+        "depthLabel": "Link depth",
+        "authLabel": "HTTP basic auth",
+        "authKeepCurrent": "Keep current (user: {user})",
+        "authNoCredentials": "No credentials (current)",
+        "authClear": "Clear credentials",
+        "authReplace": "Replace credentials",
+        "authAdd": "Add credentials",
+        "authUserPlaceholder": "username",
+        "authPasswordPlaceholder": "password",
+        "submit": "Save changes",
+        "submitting": "Saving…",
+        "toastNothingChanged": "Nothing changed",
+        "toastUpdated": "Source updated",
+        "toastUpdateFailed": "Failed to update source"
+      },
+      "card": {
+        "depthBadge": "depth {depth}",
+        "basicAuthBadge": "basic auth: {user}",
+        "recentRunsLabel": "Recent runs",
+        "runNow": "Run now",
+        "actionsAriaLabel": "Source actions",
+        "forceRecrawl": "Force re-crawl (bypass cache)",
+        "edit": "Edit",
+        "remove": "Remove",
+        "loadingRuns": "Loading…",
+        "noRuns": "No runs yet.",
+        "pages": "{count} page(s)",
+        "toastRunQueued": "Run queued",
+        "toastForceQueued": "Forced re-crawl queued (cache bypassed)",
+        "toastRunFailed": "Failed to queue run",
+        "toastUnlinked": "Removed from this collection. Source is still used by {count} other collection(s).",
+        "toastUnlinkedAndDeleted": "Source removed (was only used here; pages + runs cascaded out).",
+        "toastNotLinked": "Source was already unlinked.",
+        "toastRemoveFailed": "Failed to remove source",
+        "removeDialog": {
+          "title": "Remove source from this collection?",
+          "body": "The source link to <code>{slug}</code> will be deleted. If this source is not referenced by any other Collection, it will be fully removed along with its pages, chunks, and embeddings.",
+          "removing": "Removing…",
+          "remove": "Remove"
+        }
+      }
+    },
+    "files": {
+      "panel": {
+        "emptyTitle": "No files yet",
+        "emptyDescription": "Upload a PDF, DOCX, Markdown, or plain text file. It gets chunked, embedded, and surfaces through search_knowledge alongside crawled pages."
+      },
+      "item": {
+        "actionsAriaLabel": "File actions",
+        "previewTitle": "Preview extracted markdown",
+        "previewUnavailable": "Preview available once status is ready",
+        "pages": "{count} pages",
+        "download": "Download",
+        "reingest": "Re-ingest",
+        "delete": "Delete",
+        "toastRemoved": "Removed {name}",
+        "toastDeleteFailed": "Delete failed",
+        "toastReQueued": "Re-queued {name}",
+        "toastReingestFailed": "Re-ingest failed",
+        "deleteDialog": {
+          "title": "Delete this file?",
+          "body": "<code>{name}</code> will be removed from the Collection. Its chunks and embeddings cascade out, and the stored file is deleted from object storage. This cannot be undone.",
+          "deleting": "Deleting…"
+        },
+        "status": {
+          "ready": "ready",
+          "failed": "failed",
+          "processing": "processing",
+          "queued": "queued"
+        },
+        "relative": {
+          "justNow": "just now",
+          "minutesAgo": "{minutes}m ago",
+          "hoursAgo": "{hours}h ago",
+          "daysAgo": "{days}d ago"
+        }
+      },
+      "upload": {
+        "openButton": "+ Upload file",
+        "title": "Upload file",
+        "description": "PDF, DOCX, Markdown, or plain text. The file is chunked + embedded against the Collection's pinned embedding model and becomes searchable through <code>search_knowledge</code> alongside crawled pages.",
+        "dropPrompt": "Drop a file here or click to choose",
+        "acceptedTypes": "PDF · DOCX · MD · TXT",
+        "unsupportedType": "Unsupported file type: {mime}. Supported: PDF, DOCX, MD, TXT.",
+        "unsupportedTypeUnknown": "unknown",
+        "submit": "Upload",
+        "submitting": "Uploading…",
+        "toastSuccess": "Uploaded {name}. Processing in background…",
+        "toastErrorFallback": "Upload failed"
+      },
+      "preview": {
+        "pages": "{count} pages",
+        "noMarkdown": "No extracted markdown for this file.",
+        "failedTitle": "failed",
+        "failedDescription": "No extracted markdown available. Try re-ingesting from the file's menu.",
+        "notReadyDescription": "Markdown will appear here once extraction finishes.",
+        "loadFailed": "Failed to load preview"
+      },
+      "bytes": {
+        "b": "{n} B",
+        "kb": "{n} KB",
+        "mb": "{n} MB"
+      }
+    },
+    "mcpExposure": {
+      "title": "MCP exposure",
+      "serverCount": "{count, plural, one {# server} other {# servers}}",
+      "emptyTitle": "Not exposed yet",
+      "emptyDescription": "Create an MCP server pinned to this Collection. Pick a template that suits the workload — Knowledge search is the standard one.",
+      "exposeButton": "+ Expose as MCP",
+      "exposeAnotherButton": "+ Expose under another server",
+      "manageLink": "Manage",
+      "toastCopied": "Endpoint copied",
+      "toastCopyFailed": "Copy failed"
+    }
+  },
+  "Providers": {
+    "page": {
+      "title": "Providers, embedding & chat models",
+      "subtitle": "API keys are encrypted at rest with AES-256-GCM. Each provider can host any number of embedding models (used by Collections) and chat models (used by file-workbench's qa & summarize).",
+      "emptyTitle": "No provider credentials yet",
+      "emptyDescription": "Add an OpenAI-compatible endpoint (vLLM, Ollama, OpenAI itself, …). Models are registered under a credential.",
+      "keyPreview": "key …{preview}",
+      "baseUrl": "base {url}",
+      "embeddingSectionTitle": "Embedding models",
+      "embeddingSectionEmpty": "No embedding models registered under this provider yet.",
+      "chatSectionTitle": "Chat models",
+      "chatSectionEmpty": "No chat models registered under this provider yet.",
+      "columns": {
+        "displayName": "Display name",
+        "wireModelId": "Wire model id",
+        "dim": "Dim",
+        "chunkOverlap": "Chunk · overlap",
+        "prefixes": "Prefixes",
+        "actions": "Actions"
+      }
+    },
+    "credential": {
+      "newButton": "+ Add credential",
+      "newTitle": "Add provider credential",
+      "newDescription": "The API key is encrypted at rest immediately. Only the last 4 chars are kept as a preview.",
+      "labelLabel": "Label",
+      "labelPlaceholder": "Production vLLM",
+      "baseUrlLabel": "Base URL",
+      "baseUrlPlaceholder": "https://vllm.example/v1",
+      "baseUrlHelp": "Any OpenAI-compatible endpoint (vLLM, Ollama, OpenAI itself, …).",
+      "apiKeyLabel": "API key",
+      "adding": "Adding…",
+      "addButton": "Add",
+      "toastAdded": "Credential added",
+      "toastAddFailed": "Failed to add credential",
+      "deleteInUse": "Has {parts} registered — delete those first.",
+      "deleteTooltip": "Delete provider credential",
+      "deleteConfirm": "Delete provider \"{label}\"? This cannot be undone.",
+      "embeddingModelCount": "{count, plural, one {# embedding model} other {# embedding models}}",
+      "chatModelCount": "{count, plural, one {# chat model} other {# chat models}}",
+      "toastDeleted": "Provider removed",
+      "toastDeleteFailed": "Failed to delete"
+    },
+    "model": {
+      "addButton": "+ Add model",
+      "addTitle": "Add model",
+      "addDescription": "Register an embedding model (used by Collections + file ingestion) or a chat model (used by file-workbench's qa & summarize) under this provider.",
+      "tabEmbedding": "Embedding",
+      "tabChat": "Chat"
+    },
+    "embedding": {
+      "credentialLabel": "Credential",
+      "credentialPlaceholder": "Choose a credential",
+      "displayNameLabel": "Display name",
+      "displayNamePlaceholder": "OpenAI text-embedding-3-small",
+      "wireModelLabel": "Wire-level model id",
+      "wireModelPlaceholder": "text-embedding-3-small",
+      "dimLabel": "Vector dimension",
+      "pricingLabel": "Pricing (per 1M input tokens)",
+      "pricingPlaceholder": "e.g. 0.02 (leave blank for no price)",
+      "pricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Pick the currency your provider invoices you in — ladan does not convert between currencies.",
+      "showAdvanced": "+ Show advanced (chunking + prefixes)",
+      "hideAdvanced": "− Hide advanced (chunking + prefixes)",
+      "chunkSizeLabel": "Chunk size (tokens)",
+      "chunkOverlapLabel": "Overlap (tokens)",
+      "chunkHelp": "Tokens (cl100k_base). 512/64 is a safe default. Bump for richer retrieval on models with ≥2k token context; reduce only if the model has a strict 512 cap.",
+      "prefixPresetLabel": "Prefix preset",
+      "prefixPresetPlaceholder": "None",
+      "prefixCustom": "Custom",
+      "prefixCustomHelp": "Free-text prefixes for niche models. Leave either blank to skip that side.",
+      "passagePrefixLabel": "Passage prefix",
+      "passagePrefixPlaceholder": "e.g. passage: ",
+      "queryPrefixLabel": "Query prefix",
+      "queryPrefixPlaceholder": "e.g. query: ",
+      "queryPrefixHelp": "Use a real line break for instruct-style templates.",
+      "adding": "Adding…",
+      "addButton": "Add",
+      "toastRegistered": "Embedding model registered",
+      "toastRegisterFailed": "Failed to register model",
+      "editTitle": "Edit embedding model",
+      "editDescription": "The wire-level model id (<code>{modelName}</code>), the dimension ({dim}), and the credential link are immutable — changing them would orphan existing embeddings. To change them, register a new model and re-crawl. Edits here only affect future ingestion + queries.",
+      "editPricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Pick the currency your provider invoices you in — eneo does not convert between currencies. Leave the price blank to record tokens without cost.",
+      "editFootnote": "Existing chunks + embeddings keep the chunk-size / overlap they were created with until the source is re-crawled. Prefix changes apply on the next query and next ingest.",
+      "toastNothingChanged": "Nothing changed",
+      "toastUpdated": "Model updated",
+      "toastUpdateFailed": "Failed to update model",
+      "row": {
+        "defaultBadge": "Default",
+        "defaultActive": "Default for new collections",
+        "setDefault": "Set as default for new collections",
+        "ariaIsDefault": "{name} is the default embedding model",
+        "ariaSetDefault": "Set {name} as the default embedding model",
+        "toastSetDefault": "Default embedding model: {name}",
+        "toastSetDefaultFailed": "Failed to set default",
+        "deleteTooltip": "Delete embedding model",
+        "deleteInUse": "In use by {parts} — remove or re-embed those before deleting.",
+        "deleteConfirm": "Delete embedding model \"{name}\"? This cannot be undone.",
+        "toastDeleted": "Embedding model removed",
+        "toastDeleteFailed": "Failed to delete",
+        "collectionCount": "{count, plural, one {# collection} other {# collections}}",
+        "uploadedFileCount": "{count, plural, one {# uploaded file} other {# uploaded files}}",
+        "toolCount": "{count, plural, one {# MCP tool} other {# MCP tools}}",
+        "prefixedBadge": "prefixed",
+        "noPrefixes": "none"
+      }
+    },
+    "completion": {
+      "credentialLabel": "Credential",
+      "credentialPlaceholder": "Select…",
+      "displayNameLabel": "Display name",
+      "displayNamePlaceholder": "GPT-4o mini (default)",
+      "displayNameHelp": "Operator-facing label. Shown in the template parameter dropdown.",
+      "wireModelLabel": "Wire model id",
+      "wireModelPlaceholder": "gpt-4o-mini",
+      "wireModelHelp": "The exact model name the provider expects, e.g. <code>gpt-4o-mini</code>, <code>claude-3-5-sonnet-latest</code>, or any openai-compatible model id.",
+      "pricingLabel": "Pricing (per 1M tokens)",
+      "inputPricePlaceholder": "Input price",
+      "inputPriceAria": "Input price per 1M tokens",
+      "outputPricePlaceholder": "Output price",
+      "outputPriceAria": "Output price per 1M tokens",
+      "cachedInputPlaceholder": "Cached-input price (optional, OpenAI prompt caching)",
+      "cachedInputAria": "Cached-input price per 1M tokens",
+      "pricingHelp": "Input + output are filled together (or both left blank); cached-input is optional.",
+      "registering": "Registering…",
+      "registerButton": "Register",
+      "toastRegistered": "Chat model registered",
+      "toastRegisterFailed": "Failed to register model",
+      "editTitle": "Edit chat model",
+      "editDescription": "Wire-level model id (<code>{modelName}</code>) and the credential link are immutable. Edit display name and pricing here; register a new model to point at a different wire id.",
+      "editPricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Input + output prices are filled together (or both left blank); cached-input is optional and only applies if your provider supports prompt caching. eneo does not convert between currencies.",
+      "toastNothingChanged": "Nothing changed",
+      "toastUpdated": "Chat model updated",
+      "toastUpdateFailed": "Failed to update model",
+      "row": {
+        "defaultBadge": "Default",
+        "defaultActive": "Default for file-workbench MCP servers",
+        "setDefault": "Set as default for file-workbench MCP servers",
+        "ariaIsDefault": "{name} is the default chat model",
+        "ariaSetDefault": "Set {name} as the default chat model",
+        "toastSetDefault": "Default chat model: {name}",
+        "toastSetDefaultFailed": "Failed to set default",
+        "deleteTooltip": "Delete chat model",
+        "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
+        "deleteConfirm": "Delete chat model \"{name}\"? This cannot be undone.",
+        "toastDeleted": "Chat model removed",
+        "toastDeleteFailed": "Failed to delete"
+      }
+    }
+  },
+  "Sources": {
+    "detail": {
+      "depthBadge": "depth {depth}",
+      "basicAuthBadge": "basic auth: {user}",
+      "inCollections": "· in {count, plural, one {# Collection} other {# Collections}}",
+      "runHistoryTitle": "Run history",
+      "indexedPagesTitle": "Indexed pages ({count})"
+    },
+    "stats": {
+      "pagesIndexed": "Pages indexed",
+      "acrossAllRuns": "across all runs to date",
+      "lastRun": "Last run",
+      "queued": "queued",
+      "noRunsYet": "no runs yet",
+      "runsTotal": "Runs total",
+      "runsFailed": "{count, plural, one {# failed} other {# failed}}",
+      "allHealthy": "all healthy",
+      "statusOk": "ok",
+      "statusCompleted": "completed",
+      "statusRunning": "running",
+      "statusQueued": "queued",
+      "statusFailed": "failed"
+    },
+    "indexedPages": {
+      "empty": "No pages indexed yet. Trigger a run to start ingesting.",
+      "columnTitle": "Title",
+      "columnUrl": "URL",
+      "columnFetched": "Fetched",
+      "noTitle": "(no title)",
+      "showingRange": "Showing {start}-{end} of {total}"
+    },
+    "runHistory": {
+      "empty": "No runs yet. Trigger one from the Collection page or wait for the next scheduled tick.",
+      "counts": {
+        "indexed": "indexed",
+        "unchanged": "unchanged",
+        "http_error": "http_error",
+        "timeout": "timeout",
+        "fetch_error": "fetch_error",
+        "indexing_error": "index_error",
+        "noData": "no per-URL data"
+      }
+    },
+    "runDetail": {
+      "loadFailed": "Failed to load run detail",
+      "emptyNoEvents": "No per-URL events recorded. This run pre-dates per-URL tracking, or no URLs were attempted.",
+      "shownOfTotal": "{visible} of {total} shown",
+      "showUnchanged": "Show unchanged ({count})",
+      "hideUnchanged": "Hide unchanged ({count})",
+      "status": {
+        "indexed": "indexed",
+        "unchanged": "unchanged",
+        "indexError": "index error",
+        "httpError": "http error",
+        "fetchError": "fetch error",
+        "timeout": "timeout"
+      }
+    }
+  }
+}

@@ -1,0 +1,83 @@
+import { getTranslations } from "next-intl/server";
+import { Library } from "lucide-react";
+import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Link } from "@/i18n/navigation";
+import { NewCollectionDialog } from "./new-collection-dialog";
+import { CollectionCard } from "./_components/collection-card";
+import { ExternallyManagedSection } from "./_components/externally-managed-section";
+
+export const dynamic = "force-dynamic";
+
+export default async function CollectionsPage() {
+  const [collections, models, t] = await Promise.all([
+    listCollectionsWithStats(),
+    listEmbeddingModels(),
+    getTranslations("Collections"),
+  ]);
+
+  const operatorOwned = collections.filter((c) => !c.externallyManaged);
+  const externallyManaged = collections.filter((c) => c.externallyManaged);
+  const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
+
+  return (
+    <div>
+      <PageHeader
+        title={t("header.title")}
+        subtitle={t("header.subtitle")}
+        action={
+          <NewCollectionDialog
+            availableModels={models}
+            defaultEmbeddingModelId={defaultEmbeddingModelId}
+          />
+        }
+      />
+
+      {collections.length === 0 ? (
+        <EmptyState
+          icon={<Library className="size-5" strokeWidth={1.5} />}
+          title={t("empty.title")}
+          description={t("empty.description")}
+          primaryAction={
+            <NewCollectionDialog
+              availableModels={models}
+              defaultEmbeddingModelId={defaultEmbeddingModelId}
+            />
+          }
+          secondaryAction={
+            models.length === 0 ? (
+              <Link
+                href="/providers"
+                className="text-muted-foreground text-[13px] underline-offset-4 hover:underline"
+              >
+                {t("empty.setUpEmbeddingModel")} →
+              </Link>
+            ) : null
+          }
+        />
+      ) : (
+        <>
+          {operatorOwned.length > 0 ? (
+            <div className="grid gap-3">
+              {operatorOwned.map((c) => (
+                <CollectionCard key={c.id} collection={c} />
+              ))}
+            </div>
+          ) : null}
+
+          <ExternallyManagedSection
+            count={externallyManaged.length}
+            header={t("externallyManaged.header", { count: externallyManaged.length })}
+            ariaLabel={t("externallyManaged.ariaLabel", { count: externallyManaged.length })}
+          >
+            {externallyManaged.map((c) => (
+              <CollectionCard key={c.id} collection={c} />
+            ))}
+          </ExternallyManagedSection>
+        </>
+      )}
+    </div>
+  );
+}

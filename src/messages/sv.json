@@ -1,0 +1,715 @@
+{
+  "Common": {
+    "cancel": "Avbryt",
+    "save": "Spara",
+    "delete": "Ta bort",
+    "close": "Stäng",
+    "create": "Skapa",
+    "edit": "Redigera",
+    "loading": "Laddar…",
+    "saving": "Sparar…"
+  },
+  "Auth": {
+    "metaTitle": "Logga in · Ladan",
+    "title": "Logga in",
+    "description": "Ange administratörsnyckeln för att hantera referenser, samlingar och källor.",
+    "secretLabel": "Administratörsnyckel",
+    "submit": "Logga in",
+    "submitting": "Loggar in…",
+    "roadmapNote": "OIDC-inloggning är på väg. Just nu matchas inmatningen mot miljövariabeln <code>ADMIN_SECRET</code>.",
+    "errors": {
+      "invalidSecret": "Ogiltig administratörsnyckel.",
+      "missingSecret": "Administratörsnyckel saknas.",
+      "signInFailed": "Inloggning misslyckades ({status})",
+      "network": "Nätverksfel"
+    }
+  },
+  "Sidebar": {
+    "nav": {
+      "collections": "Samlingar",
+      "mcpServers": "MCP-servrar",
+      "providers": "Leverantörer & modeller",
+      "apiDocs": "API-dokumentation"
+    },
+    "footer": {
+      "quickNav": "Snabbnavigering",
+      "signOut": "Logga ut"
+    }
+  },
+  "Theme": {
+    "ariaLabel": "Tema",
+    "light": "Ljust",
+    "system": "System",
+    "dark": "Mörkt"
+  },
+  "Language": {
+    "ariaLabel": "Språk",
+    "sv": "Svenska",
+    "en": "Engelska"
+  },
+  "CommandPalette": {
+    "title": "Snabbnavigering",
+    "description": "Hoppa till en sektion.",
+    "placeholder": "Hoppa till…",
+    "noMatches": "Inga träffar",
+    "hints": {
+      "navigate": "navigera",
+      "select": "välj",
+      "close": "stäng"
+    }
+  },
+  "McpServers": {
+    "list": {
+      "header": {
+        "title": "MCP-servrar",
+        "subtitle": "Varje server är en fristående endpoint med egen bearer-token. Klicka in på en server för att koppla samlingar och hantera dess verktyg."
+      },
+      "empty": {
+        "title": "Inga MCP-servrar än",
+        "description": "Skapa en för att börja exponera verktyg till AI-agenter via MCP."
+      },
+      "unknownModel": "(okänd)",
+      "externallyManaged": {
+        "header": "{count, plural, one {# externt hanterad MCP-server} other {# externt hanterade MCP-servrar}}",
+        "ariaLabel": "Visa {count, plural, one {# externt hanterad MCP-server} other {# externt hanterade MCP-servrar}}"
+      }
+    },
+    "card": {
+      "tokenLabel": "token …{token}",
+      "noTools": "Inga verktyg kopplade",
+      "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
+      "manage": "Hantera"
+    },
+    "actions": {
+      "ariaLabel": "MCP-serveråtgärder",
+      "toastUpdated": "MCP-server uppdaterad",
+      "toastUpdateFailed": "Kunde inte uppdatera",
+      "toastAlreadyGone": "MCP-servern var redan borttagen.",
+      "toastDeleted": "MCP-server borttagen.",
+      "toastDeleteFailed": "Kunde inte ta bort",
+      "edit": {
+        "title": "Redigera MCP-server",
+        "description": "Slug (<code>{slug}</code>) är oföränderlig — eneos MCP-serverkonfiguration och eventuella externa MCP-klienter pekar på URL:en <code>/mcp/{slug}</code>, så en namnändring skulle bryta pågående integrationer. För att rotera bearer-token, ta bort och skapa MCP-servern på nytt (verktyg tas bort i kaskad; du behöver koppla dem på nytt).",
+        "nameLabel": "Namn"
+      },
+      "delete": {
+        "title": "Ta bort denna MCP-server?",
+        "body": "MCP-servern <code>{slug}</code> kommer att tas bort, tillsammans med dess <strong>{toolCount}</strong> kopplade verktyg (FK-kaskad). Bearer-token slutar fungera omedelbart — alla externa klienter som fortfarande pekar på URL:en kommer att få 401 vid nästa anrop.",
+        "note": "Samlingar som refereras av de borttagna verktygen påverkas <em>inte</em>.",
+        "deleting": "Tar bort…"
+      }
+    },
+    "detail": {
+      "backLabel": "MCP-servrar",
+      "templateLabel": "mall: {templateId}",
+      "toolSurfaceTitle": "Verktygsyta",
+      "toolSurfaceHint": "Materialiseras av mallen <code>{templateId}</code>. Redigera konfigurationen ovan för att ändra.",
+      "noTools": "Inga verktyg — kontrollera att konfigurationen är giltig.",
+      "templateMissing": "Mallen <code>{templateId}</code> är inte registrerad. Servern kan inte leverera verktyg förrän mallen återställts.",
+      "toolsHeading": "Verktyg ({count})"
+    },
+    "newDialog": {
+      "openButton": "+ Ny MCP-server"
+    },
+    "templatePicker": {
+      "step1Title": "Ny MCP-server",
+      "stepIndicator": "Steg {current} / {total}",
+      "step1Description": "Mallar är förbyggda servertyper som definierar vilka verktyg MCP exponerar (semantisk sökning, dokumenthämtning, anpassade integrationer). Välj en — nästa steg frågar efter dess parametrar.",
+      "availableTemplates": "Tillgängliga mallar ({count})",
+      "noTemplates": "Inga mallar matchar denna kontext.",
+      "next": "Nästa",
+      "backToStep1AriaLabel": "Tillbaka till mallval",
+      "configureTitle": "Konfigurera {templateName}",
+      "templateBadge": "mall: {templateId}",
+      "slugLabel": "Slug",
+      "slugPlaceholder": "sundsvall-public",
+      "slugHelp": "Del av MCP-URL:en ({pattern}); oföränderlig efter skapande.",
+      "nameLabel": "Namn",
+      "namePlaceholder": "Sundsvall public MCP",
+      "back": "Tillbaka",
+      "creating": "Skapar…",
+      "create": "Skapa",
+      "toastCreateFailed": "Kunde inte skapa MCP-server",
+      "params": {
+        "noEmbeddingModels": "Inga embedding-modeller registrerade än — lägg till en under Leverantörer först.",
+        "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer först.",
+        "selectEmbeddingModel": "Välj en embedding-modell…",
+        "selectCompletionModel": "Välj en chattmodell…",
+        "unsupportedType": "Parametertyp stöds inte: {type}",
+        "pinnedTo": "Fastlåst till:",
+        "noCollections": "Inga samlingar finns än.",
+        "incompatibleCollectionTitle": "Annan embedding-modell — skapa en separat server",
+        "selectedCount": "{count} valda",
+        "selectedCountMin": "{count} valda (minst {minItems})"
+      }
+    },
+    "toolsPanel": {
+      "confirmRemove": "Ta bort detta verktyg? MCP-servern slutar exponera det.",
+      "toastRemoveFailed": "Kunde inte ta bort verktyg",
+      "empty": "Inga verktyg än. Lägg till ett ovan för att exponera samlingar via MCP.",
+      "noCustomDescription": "(ingen anpassad beskrivning — standardbeskrivning för typen används)",
+      "rowActionsAriaLabel": "Verktygsåtgärder",
+      "remove": "Ta bort",
+      "searchesLabel": "Söker i",
+      "noCollectionsInScope": "Inga samlingar i omfång."
+    },
+    "bearerBanner": {
+      "title": "Server skapad — kopiera bearer-token nu",
+      "subtitle": "Detta är enda gången klartextstoken visas. Förlorat det? Ta bort servern och skapa den på nytt.",
+      "copied": "Kopierad",
+      "copy": "Kopiera",
+      "saved": "Jag har sparat det",
+      "dismissAriaLabel": "Stäng",
+      "endpoint": "Endpoint:",
+      "toastCopied": "Bearer-token kopierad",
+      "toastCopyFailed": "Kopiering misslyckades"
+    },
+    "playground": {
+      "sessionBar": {
+        "label": "Playground · Mcp-Session-Id",
+        "generating": "Genererar…",
+        "copyAriaLabel": "Kopiera sessions-id",
+        "copy": "Kopiera",
+        "regenerateAriaLabel": "Generera nytt sessions-id",
+        "regenerate": "Generera nytt",
+        "toastCopied": "Sessions-id kopierad"
+      },
+      "files": {
+        "title": "Filer i denna session",
+        "hint": "Stagar bytes och kör sedan `ingest_urls` — samma väg som eneo + en LLM tar.",
+        "fileLabel": "Fil",
+        "uploading": "Laddar upp…",
+        "upload": "Ladda upp",
+        "uploadFootnote": "Filen stagas och indexeras till den aktuella playground-sessionen i en rundtur.",
+        "empty": "Inga filer än. Ladda upp en ovan.",
+        "deleteAriaLabel": "Ta bort fil",
+        "copyFileIdAriaLabel": "Kopiera file_id",
+        "noSession": "Ingen playground-session — öppna serverns detaljsida först",
+        "pickFileFirst": "Välj en fil först",
+        "ingestFailed": "Indexering misslyckades: {error}",
+        "uploadedAndIngested": "Uppladdad + indexerad — {name}",
+        "uploadFailed": "Uppladdning misslyckades",
+        "confirmDelete": "Ta bort denna fil? Kan inte ångras.",
+        "fileDeleted": "Fil borttagen",
+        "deleteFailed": "Borttagning misslyckades",
+        "listFailed": "Kunde inte lista filer",
+        "copied": "{label} kopierad",
+        "bytesLabel": "{bytes} byte",
+        "expires": "går ut {date}",
+        "noExpiry": "ingen utgång"
+      },
+      "dialog": {
+        "title": "Testa · {toolName}",
+        "descriptionFallback": "Anropa detta verktyg manuellt via in-memory MCP-transporten. Samma kodväg som i produktion — bara annan transport.",
+        "sessionIdLabel": "Mcp-Session-Id",
+        "generating": "Genererar…",
+        "sharedSessionHint": "Delas med varje Test på denna server. Generera om eller kopiera från baren ovan.",
+        "syntheticSessionHint": "Syntetisk session per dialog — öppna serverns detaljsida för att dela en session över alla Test-dialoger.",
+        "noArgs": "Detta verktyg tar inga argument. Klicka Kör.",
+        "running": "Kör…",
+        "run": "Kör",
+        "emptyNoArgs": "Klicka Kör.",
+        "emptyWithArgs": "Fyll i inmatningar och klicka Kör.",
+        "isErrorTrue": "isError: true",
+        "isErrorFalse": "isError: false",
+        "bytesLabel": "{bytes} byte",
+        "pickFileOrUrl": "Välj minst en fil eller klistra in minst en URL."
+      },
+      "testButton": "Testa"
+    },
+    "searchTool": {
+      "addButton": "+ Lägg till verktyg",
+      "titleEdit": "Redigera verktyg",
+      "titleAdd": "Lägg till sökverktyg",
+      "description": "Välj de samlingar verktyget ska söka över. Alla samlingar i ett verktyg måste dela embedding-modell — inkompatibla alternativ är inaktiverade nedan.",
+      "collectionsLabel": "Samlingar",
+      "pinnedTo": "Fastlåst till:",
+      "noCollectionsHint": "Inga samlingar finns än. Skapa en först under <slash></slash> (Samlingar).",
+      "incompatibleTitle": "Annan embedding-modell — skapa ett separat verktyg för att söka denna samling",
+      "selectedCount": "{count} valda",
+      "toolNameLabel": "Verktygsnamn",
+      "optional": "(valfri)",
+      "toolNamePlaceholder": "search_knowledge (auto)",
+      "toolNameHelp": "Lämna tomt för att autogenerera. Namn är unika per server — dubbletter får automatiskt suffixet <code>_2</code>, <code>_3</code>, …",
+      "renameNote": "Wire-format-namnet är oföränderligt (MCP-klienter cachar per namn). För att byta namn, ta bort och lägg till på nytt.",
+      "descriptionLabel": "Beskrivning för LLM",
+      "descriptionPlaceholder": "t.ex. Sök i det publikt indexerade innehållet på sundsvall.se efter evenemang, öppettider och besöksinformation.",
+      "creating": "Skapar…",
+      "createButton": "Skapa verktyg",
+      "toastUpdated": "Verktyg uppdaterat",
+      "toastCreated": "Verktyg skapat",
+      "toastSelectAtLeastOne": "Välj minst en samling",
+      "toastSaveFailed": "Kunde inte spara verktyg"
+    },
+    "templateConfig": {
+      "title": "Konfiguration",
+      "notSet": "(ej satt)",
+      "none": "(ingen)",
+      "unknownId": "okänt id: {id}",
+      "dialogTitle": "Redigera konfiguration",
+      "dialogDescription": "Uppdatera parametervärdena för denna mallbaserade server. Verktygsytan härleds på nytt vid nästa anrop.",
+      "selectPlaceholder": "Välj…",
+      "noEmbeddingModels": "Inga embedding-modeller registrerade än — lägg till en under Leverantörer.",
+      "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer.",
+      "unsupportedType": "Parametertyp stöds inte:",
+      "toastUpdated": "Konfiguration uppdaterad",
+      "toastUpdateFailed": "Kunde inte uppdatera konfiguration"
+    }
+  },
+  "Collections": {
+    "header": {
+      "title": "Samlingar",
+      "subtitle": "Indexerade webbkällor grupperade i sökbara, MCP-adresserbara utrymmen."
+    },
+    "empty": {
+      "title": "Inga samlingar än",
+      "description": "Samlingar grupperar indexerade källor under en gemensam embedding-modell. Skapa en för att börja indexera.",
+      "setUpEmbeddingModel": "Konfigurera en embedding-modell"
+    },
+    "externallyManaged": {
+      "header": "{count, plural, one {# externt hanterad samling} other {# externt hanterade samlingar}}",
+      "ariaLabel": "Visa {count, plural, one {# externt hanterad samling} other {# externt hanterade samlingar}}"
+    },
+    "newDialog": {
+      "openButton": "+ Ny samling",
+      "title": "Ny samling",
+      "description": "Slug är samlingens stabila identifierare. MCP-exponering hanteras separat under <strong>MCP-servrar</strong>.",
+      "slugLabel": "Slug",
+      "nameLabel": "Namn",
+      "modelLabel": "Embedding-modell",
+      "modelPlaceholder": "Välj en modell",
+      "dim": "{dim}d",
+      "create": "Skapa",
+      "creating": "Skapar…",
+      "toastSuccess": "Samling skapad. För att exponera den via MCP, koppla ett search_knowledge-verktyg till en MCP-server.",
+      "toastErrorFallback": "Kunde inte skapa samling"
+    },
+    "card": {
+      "sources": "{count, plural, one {# källa} other {# källor}}",
+      "files": "{count, plural, one {# fil} other {# filer}}",
+      "lastCrawl": "Senast indexerad {when}",
+      "neverCrawled": "Aldrig indexerad",
+      "created": "Skapad {when}"
+    },
+    "detail": {
+      "backLabel": "Samlingar",
+      "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
+      "dim": "{dim}d",
+      "crawlSourcesHeading": "Indexkällor ({count})",
+      "noSourcesTitle": "Inga källor än",
+      "noSourcesDescription": "Lägg till en URL ovan för att börja indexera. Varje källa kan schemaläggas för återkommande indexering.",
+      "uploadedFilesHeading": "Uppladdade filer ({count})"
+    },
+    "actions": {
+      "ariaLabel": "Samlingsåtgärder",
+      "edit": "Redigera",
+      "delete": "Ta bort",
+      "toastAlreadyGone": "Samlingen var redan borttagen.",
+      "toastDeleted": "Samling borttagen.",
+      "toastDeleteFailed": "Kunde inte ta bort samling",
+      "deleteDialog": {
+        "title": "Ta bort denna samling?",
+        "body": "Samlingen <code>{slug}</code> kommer att tas bort. Källor som är kopplade till den raderas inte — de finns kvar för andra samlingar som refererar till dem.",
+        "warning": "MCP-serververktyg vars <code>config.collectionId</code> pekar hit kommer att börja returnera tomma resultat vid nästa anrop. Uppdatera dessa verktyg (eller ta bort dem) för att hålla MCP-endpointen användbar.",
+        "deleting": "Tar bort…"
+      }
+    },
+    "editDialog": {
+      "title": "Redigera samling",
+      "description": "Slug (<code>{slug}</code>) är oföränderlig — den refereras av MCP-serververktygens konfigurationer och kan ingå i eneos MCP-server-URL. Embedding-modellen är också fastlåst; en framtida fas kommer att lägga till en re-embedding-migration i plattformen.",
+      "nameLabel": "Namn",
+      "toastNothingChanged": "Inget ändrades",
+      "toastUpdated": "Samling uppdaterad",
+      "toastUpdateFailed": "Kunde inte uppdatera samling"
+    },
+    "sources": {
+      "new": {
+        "openButton": "+ Lägg till källa",
+        "title": "Lägg till indexkälla",
+        "description": "Länkföljning begränsas till seed-URL:ens sökvägsprefix. För att indexera en hel webbplats, använd rotadressen som seed.",
+        "urlLabel": "Seed-URL",
+        "urlPlaceholder": "https://sundsvall.se/upplev",
+        "previewButton": "Förhandsgranska",
+        "previewing": "Undersöker…",
+        "previewFailed": "Förhandsgranskning misslyckades",
+        "crawlTypeLabel": "Indexeringstyp",
+        "crawlTypeFollowLinks": "Följ länkar (djupbegränsad)",
+        "crawlTypeSitemap": "Sitemap-driven",
+        "depthLabel": "Länkdjup",
+        "submit": "Lägg till källa",
+        "submitting": "Lägger till…",
+        "toastSuccess": "Källa tillagd",
+        "toastErrorFallback": "Kunde inte lägga till källa",
+        "preview": {
+          "seedLabel": "Seed",
+          "seedStatus": "HTTP {status}",
+          "seedUnreachable": "onåbar",
+          "robotsLabel": "robots.txt",
+          "robotsAllows": "tillåter seed",
+          "robotsDisallows": "blockerar seed",
+          "robotsNotFound": "hittades inte",
+          "sitemapLabel": "Sitemap",
+          "sitemapFound": "{inScope} URL(er) inom omfång (av {total} totalt)",
+          "sitemapNotFound": "hittades inte",
+          "sampleLabel": "Provindexering",
+          "sampleResult": "{discovered} URL(er) upptäckta i {fetched} hämtning(ar)",
+          "sampleCapHit": " (gräns nådd — faktiskt antal sannolikt högre)",
+          "warningsLabel": "Varningar"
+        }
+      },
+      "edit": {
+        "title": "Redigera källa",
+        "description": "Ändringar träder i kraft vid nästa indexering. Uppdateringsintervall är driftövergripande (24h golv + conditional-GET-cache); använd \"Kör nu\" för att tvinga en omedelbar indexering.",
+        "urlLabel": "Seed-URL",
+        "crawlTypeLabel": "Indexeringstyp",
+        "crawlTypeFollowLinks": "Följ länkar",
+        "crawlTypeSitemap": "Sitemap-driven",
+        "depthLabel": "Länkdjup",
+        "authLabel": "HTTP basic auth",
+        "authKeepCurrent": "Behåll nuvarande (användare: {user})",
+        "authNoCredentials": "Inga inloggningsuppgifter (nuvarande)",
+        "authClear": "Rensa inloggningsuppgifter",
+        "authReplace": "Ersätt inloggningsuppgifter",
+        "authAdd": "Lägg till inloggningsuppgifter",
+        "authUserPlaceholder": "användarnamn",
+        "authPasswordPlaceholder": "lösenord",
+        "submit": "Spara ändringar",
+        "submitting": "Sparar…",
+        "toastNothingChanged": "Inget ändrades",
+        "toastUpdated": "Källa uppdaterad",
+        "toastUpdateFailed": "Kunde inte uppdatera källa"
+      },
+      "card": {
+        "depthBadge": "djup {depth}",
+        "basicAuthBadge": "basic auth: {user}",
+        "recentRunsLabel": "Senaste körningar",
+        "runNow": "Kör nu",
+        "actionsAriaLabel": "Källåtgärder",
+        "forceRecrawl": "Tvinga ny indexering (kringgå cache)",
+        "edit": "Redigera",
+        "remove": "Ta bort",
+        "loadingRuns": "Laddar…",
+        "noRuns": "Inga körningar än.",
+        "pages": "{count} sida/sidor",
+        "toastRunQueued": "Körning köad",
+        "toastForceQueued": "Tvingad ny indexering köad (cache kringgången)",
+        "toastRunFailed": "Kunde inte köa körning",
+        "toastUnlinked": "Borttagen från denna samling. Källan används fortfarande av {count} annan/andra samling(ar).",
+        "toastUnlinkedAndDeleted": "Källa borttagen (användes endast här; sidor + körningar togs bort i kaskad).",
+        "toastNotLinked": "Källan var redan frikopplad.",
+        "toastRemoveFailed": "Kunde inte ta bort källa",
+        "removeDialog": {
+          "title": "Ta bort källa från denna samling?",
+          "body": "Kopplingen mellan källan och <code>{slug}</code> kommer att tas bort. Om källan inte refereras av någon annan samling tas den bort helt tillsammans med sina sidor, chunks och embeddings.",
+          "removing": "Tar bort…",
+          "remove": "Ta bort"
+        }
+      }
+    },
+    "files": {
+      "panel": {
+        "emptyTitle": "Inga filer än",
+        "emptyDescription": "Ladda upp en PDF-, DOCX-, Markdown- eller textfil. Den chunkas, embeddas och kan sökas via search_knowledge tillsammans med indexerade sidor."
+      },
+      "item": {
+        "actionsAriaLabel": "Filåtgärder",
+        "previewTitle": "Förhandsgranska extraherad markdown",
+        "previewUnavailable": "Förhandsgranskning tillgänglig när statusen är klar",
+        "pages": "{count} sidor",
+        "download": "Ladda ner",
+        "reingest": "Indexera om",
+        "delete": "Ta bort",
+        "toastRemoved": "Tog bort {name}",
+        "toastDeleteFailed": "Borttagning misslyckades",
+        "toastReQueued": "Köade om {name}",
+        "toastReingestFailed": "Omindexering misslyckades",
+        "deleteDialog": {
+          "title": "Ta bort denna fil?",
+          "body": "<code>{name}</code> kommer att tas bort från samlingen. Dess chunks och embeddings tas bort i kaskad, och den lagrade filen raderas från objektlagringen. Detta kan inte ångras.",
+          "deleting": "Tar bort…"
+        },
+        "status": {
+          "ready": "klar",
+          "failed": "misslyckad",
+          "processing": "bearbetar",
+          "queued": "köad"
+        },
+        "relative": {
+          "justNow": "nyss",
+          "minutesAgo": "{minutes} min sedan",
+          "hoursAgo": "{hours} tim sedan",
+          "daysAgo": "{days} dag(ar) sedan"
+        }
+      },
+      "upload": {
+        "openButton": "+ Ladda upp fil",
+        "title": "Ladda upp fil",
+        "description": "PDF, DOCX, Markdown eller vanlig text. Filen chunkas + embeddas mot samlingens fastlåsta embedding-modell och blir sökbar via <code>search_knowledge</code> tillsammans med indexerade sidor.",
+        "dropPrompt": "Släpp en fil här eller klicka för att välja",
+        "acceptedTypes": "PDF · DOCX · MD · TXT",
+        "unsupportedType": "Filtypen stöds inte: {mime}. Stöds: PDF, DOCX, MD, TXT.",
+        "unsupportedTypeUnknown": "okänd",
+        "submit": "Ladda upp",
+        "submitting": "Laddar upp…",
+        "toastSuccess": "Laddade upp {name}. Bearbetar i bakgrunden…",
+        "toastErrorFallback": "Uppladdning misslyckades"
+      },
+      "preview": {
+        "pages": "{count} sidor",
+        "noMarkdown": "Ingen extraherad markdown för denna fil.",
+        "failedTitle": "misslyckad",
+        "failedDescription": "Ingen extraherad markdown tillgänglig. Försök indexera om från filens meny.",
+        "notReadyDescription": "Markdown visas här när extraktionen är klar.",
+        "loadFailed": "Kunde inte ladda förhandsgranskning"
+      },
+      "bytes": {
+        "b": "{n} B",
+        "kb": "{n} KB",
+        "mb": "{n} MB"
+      }
+    },
+    "mcpExposure": {
+      "title": "MCP-exponering",
+      "serverCount": "{count, plural, one {# server} other {# servrar}}",
+      "emptyTitle": "Inte exponerad än",
+      "emptyDescription": "Skapa en MCP-server kopplad till denna samling. Välj en mall som passar arbetslasten — Knowledge search är standardvalet.",
+      "exposeButton": "+ Exponera som MCP",
+      "exposeAnotherButton": "+ Exponera under en annan server",
+      "manageLink": "Hantera",
+      "toastCopied": "Endpoint kopierad",
+      "toastCopyFailed": "Kopiering misslyckades"
+    }
+  },
+  "Providers": {
+    "page": {
+      "title": "Leverantörer, embedding- & chattmodeller",
+      "subtitle": "API-nycklar krypteras i vila med AES-256-GCM. Varje leverantör kan ha ett valfritt antal embedding-modeller (används av samlingar) och chattmodeller (används av file-workbench's qa & summarize).",
+      "emptyTitle": "Inga leverantörsuppgifter än",
+      "emptyDescription": "Lägg till en OpenAI-kompatibel endpoint (vLLM, Ollama, OpenAI själv, …). Modeller registreras under en uppgift.",
+      "keyPreview": "nyckel …{preview}",
+      "baseUrl": "bas {url}",
+      "embeddingSectionTitle": "Embedding-modeller",
+      "embeddingSectionEmpty": "Inga embedding-modeller registrerade under denna leverantör än.",
+      "chatSectionTitle": "Chattmodeller",
+      "chatSectionEmpty": "Inga chattmodeller registrerade under denna leverantör än.",
+      "columns": {
+        "displayName": "Visningsnamn",
+        "wireModelId": "Wire-modell-id",
+        "dim": "Dim",
+        "chunkOverlap": "Chunk · överlapp",
+        "prefixes": "Prefix",
+        "actions": "Åtgärder"
+      }
+    },
+    "credential": {
+      "newButton": "+ Lägg till uppgift",
+      "newTitle": "Lägg till leverantörsuppgift",
+      "newDescription": "API-nyckeln krypteras direkt i vila. Endast de fyra sista tecknen sparas som förhandsvisning.",
+      "labelLabel": "Etikett",
+      "labelPlaceholder": "Production vLLM",
+      "baseUrlLabel": "Bas-URL",
+      "baseUrlPlaceholder": "https://vllm.example/v1",
+      "baseUrlHelp": "Valfri OpenAI-kompatibel endpoint (vLLM, Ollama, OpenAI själv, …).",
+      "apiKeyLabel": "API-nyckel",
+      "adding": "Lägger till…",
+      "addButton": "Lägg till",
+      "toastAdded": "Uppgift tillagd",
+      "toastAddFailed": "Kunde inte lägga till uppgift",
+      "deleteInUse": "Har {parts} registrerade — ta bort dessa först.",
+      "deleteTooltip": "Ta bort leverantörsuppgift",
+      "deleteConfirm": "Ta bort leverantören \"{label}\"? Detta kan inte ångras.",
+      "embeddingModelCount": "{count, plural, one {# embedding-modell} other {# embedding-modeller}}",
+      "chatModelCount": "{count, plural, one {# chattmodell} other {# chattmodeller}}",
+      "toastDeleted": "Leverantör borttagen",
+      "toastDeleteFailed": "Kunde inte ta bort"
+    },
+    "model": {
+      "addButton": "+ Lägg till modell",
+      "addTitle": "Lägg till modell",
+      "addDescription": "Registrera en embedding-modell (används av samlingar + filimport) eller en chattmodell (används av file-workbench's qa & summarize) under denna leverantör.",
+      "tabEmbedding": "Embedding",
+      "tabChat": "Chatt"
+    },
+    "embedding": {
+      "credentialLabel": "Uppgift",
+      "credentialPlaceholder": "Välj en uppgift",
+      "displayNameLabel": "Visningsnamn",
+      "displayNamePlaceholder": "OpenAI text-embedding-3-small",
+      "wireModelLabel": "Wire-nivå modell-id",
+      "wireModelPlaceholder": "text-embedding-3-small",
+      "dimLabel": "Vektordimension",
+      "pricingLabel": "Prissättning (per 1M input-tokens)",
+      "pricingPlaceholder": "t.ex. 0.02 (lämna tomt för inget pris)",
+      "pricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Välj den valuta din leverantör fakturerar dig i — ladan konverterar inte mellan valutor.",
+      "showAdvanced": "+ Visa avancerat (chunkning + prefix)",
+      "hideAdvanced": "− Dölj avancerat (chunkning + prefix)",
+      "chunkSizeLabel": "Chunk-storlek (tokens)",
+      "chunkOverlapLabel": "Överlapp (tokens)",
+      "chunkHelp": "Tokens (cl100k_base). 512/64 är en säker standard. Höj för rikare hämtning på modeller med ≥2k token-kontext; sänk endast om modellen har strikt 512-tak.",
+      "prefixPresetLabel": "Prefix-förinställning",
+      "prefixPresetPlaceholder": "Inget",
+      "prefixCustom": "Anpassad",
+      "prefixCustomHelp": "Fritextprefix för nischmodeller. Lämna någondera tom för att hoppa över den sidan.",
+      "passagePrefixLabel": "Passage-prefix",
+      "passagePrefixPlaceholder": "t.ex. passage: ",
+      "queryPrefixLabel": "Query-prefix",
+      "queryPrefixPlaceholder": "t.ex. query: ",
+      "queryPrefixHelp": "Använd ett riktigt radbryte för instruct-mallar.",
+      "adding": "Lägger till…",
+      "addButton": "Lägg till",
+      "toastRegistered": "Embedding-modell registrerad",
+      "toastRegisterFailed": "Kunde inte registrera modell",
+      "editTitle": "Redigera embedding-modell",
+      "editDescription": "Wire-nivå modell-id (<code>{modelName}</code>), dimensionen ({dim}) och kopplingen till uppgiften är oföränderliga — att ändra dem skulle göra befintliga embeddings föräldralösa. Registrera en ny modell och indexera om för att ändra dem. Redigeringar här påverkar endast framtida indexering + sökningar.",
+      "editPricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Välj den valuta din leverantör fakturerar dig i — eneo konverterar inte mellan valutor. Lämna priset tomt för att räkna tokens utan kostnad.",
+      "editFootnote": "Befintliga chunks + embeddings behåller den chunk-storlek / överlapp de skapades med tills källan indexeras om. Prefixändringar tillämpas vid nästa fråga och nästa indexering.",
+      "toastNothingChanged": "Inget ändrades",
+      "toastUpdated": "Modell uppdaterad",
+      "toastUpdateFailed": "Kunde inte uppdatera modell",
+      "row": {
+        "defaultBadge": "Standard",
+        "defaultActive": "Standard för nya samlingar",
+        "setDefault": "Sätt som standard för nya samlingar",
+        "ariaIsDefault": "{name} är standardmodell för embeddings",
+        "ariaSetDefault": "Sätt {name} som standardmodell för embeddings",
+        "toastSetDefault": "Standard embedding-modell: {name}",
+        "toastSetDefaultFailed": "Kunde inte sätta standard",
+        "deleteTooltip": "Ta bort embedding-modell",
+        "deleteInUse": "Används av {parts} — ta bort eller indexera om dessa innan borttagning.",
+        "deleteConfirm": "Ta bort embedding-modellen \"{name}\"? Detta kan inte ångras.",
+        "toastDeleted": "Embedding-modell borttagen",
+        "toastDeleteFailed": "Kunde inte ta bort",
+        "collectionCount": "{count, plural, one {# samling} other {# samlingar}}",
+        "uploadedFileCount": "{count, plural, one {# uppladdad fil} other {# uppladdade filer}}",
+        "toolCount": "{count, plural, one {# MCP-verktyg} other {# MCP-verktyg}}",
+        "prefixedBadge": "prefixad",
+        "noPrefixes": "inga"
+      }
+    },
+    "completion": {
+      "credentialLabel": "Uppgift",
+      "credentialPlaceholder": "Välj…",
+      "displayNameLabel": "Visningsnamn",
+      "displayNamePlaceholder": "GPT-4o mini (standard)",
+      "displayNameHelp": "Operatörsvänlig etikett. Visas i mallens parameterlista.",
+      "wireModelLabel": "Wire-modell-id",
+      "wireModelPlaceholder": "gpt-4o-mini",
+      "wireModelHelp": "Exakt modellnamn som leverantören förväntar sig, t.ex. <code>gpt-4o-mini</code>, <code>claude-3-5-sonnet-latest</code>, eller annat openai-kompatibelt modell-id.",
+      "pricingLabel": "Prissättning (per 1M tokens)",
+      "inputPricePlaceholder": "Input-pris",
+      "inputPriceAria": "Input-pris per 1M tokens",
+      "outputPricePlaceholder": "Output-pris",
+      "outputPriceAria": "Output-pris per 1M tokens",
+      "cachedInputPlaceholder": "Pris för cachad input (valfritt, OpenAI prompt-cache)",
+      "cachedInputAria": "Pris för cachad input per 1M tokens",
+      "pricingHelp": "Input + output fylls i tillsammans (eller båda lämnas tomma); cachad input är valfritt.",
+      "registering": "Registrerar…",
+      "registerButton": "Registrera",
+      "toastRegistered": "Chattmodell registrerad",
+      "toastRegisterFailed": "Kunde inte registrera modell",
+      "editTitle": "Redigera chattmodell",
+      "editDescription": "Wire-nivå modell-id (<code>{modelName}</code>) och kopplingen till uppgiften är oföränderliga. Redigera visningsnamn och prissättning här; registrera en ny modell för att peka på ett annat wire-id.",
+      "editPricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Input + output-priser fylls i tillsammans (eller båda lämnas tomma); cachad input är valfritt och gäller endast om din leverantör stödjer prompt-cache. eneo konverterar inte mellan valutor.",
+      "toastNothingChanged": "Inget ändrades",
+      "toastUpdated": "Chattmodell uppdaterad",
+      "toastUpdateFailed": "Kunde inte uppdatera modell",
+      "row": {
+        "defaultBadge": "Standard",
+        "defaultActive": "Standard för file-workbench MCP-servrar",
+        "setDefault": "Sätt som standard för file-workbench MCP-servrar",
+        "ariaIsDefault": "{name} är standard chattmodell",
+        "ariaSetDefault": "Sätt {name} som standard chattmodell",
+        "toastSetDefault": "Standard chattmodell: {name}",
+        "toastSetDefaultFailed": "Kunde inte sätta standard",
+        "deleteTooltip": "Ta bort chattmodell",
+        "deleteInUse": "Används av {count, plural, one {# MCP-verktyg} other {# MCP-verktyg}} — ta bort eller konfigurera om dem innan borttagning.",
+        "deleteConfirm": "Ta bort chattmodellen \"{name}\"? Detta kan inte ångras.",
+        "toastDeleted": "Chattmodell borttagen",
+        "toastDeleteFailed": "Kunde inte ta bort"
+      }
+    }
+  },
+  "Sources": {
+    "detail": {
+      "depthBadge": "djup {depth}",
+      "basicAuthBadge": "basic auth: {user}",
+      "inCollections": "· i {count, plural, one {# samling} other {# samlingar}}",
+      "runHistoryTitle": "Körningshistorik",
+      "indexedPagesTitle": "Indexerade sidor ({count})"
+    },
+    "stats": {
+      "pagesIndexed": "Indexerade sidor",
+      "acrossAllRuns": "totalt över alla körningar",
+      "lastRun": "Senaste körning",
+      "queued": "köad",
+      "noRunsYet": "inga körningar än",
+      "runsTotal": "Körningar totalt",
+      "runsFailed": "{count, plural, one {# misslyckad} other {# misslyckade}}",
+      "allHealthy": "alla lyckade",
+      "statusOk": "ok",
+      "statusCompleted": "slutförd",
+      "statusRunning": "pågår",
+      "statusQueued": "köad",
+      "statusFailed": "misslyckad"
+    },
+    "indexedPages": {
+      "empty": "Inga sidor indexerade än. Starta en körning för att börja indexera.",
+      "columnTitle": "Titel",
+      "columnUrl": "URL",
+      "columnFetched": "Hämtad",
+      "noTitle": "(ingen titel)",
+      "showingRange": "Visar {start}–{end} av {total}"
+    },
+    "runHistory": {
+      "empty": "Inga körningar än. Starta en från samlingssidan eller vänta på nästa schemalagda körning.",
+      "counts": {
+        "indexed": "indexerade",
+        "unchanged": "oförändrade",
+        "http_error": "http_fel",
+        "timeout": "timeout",
+        "fetch_error": "hämtningsfel",
+        "indexing_error": "indexeringsfel",
+        "noData": "ingen URL-data"
+      }
+    },
+    "runDetail": {
+      "loadFailed": "Kunde inte ladda körningsdetaljer",
+      "emptyNoEvents": "Inga URL-händelser registrerade. Den här körningen är äldre än URL-spårningen, eller så försöktes inga URL:er.",
+      "shownOfTotal": "{visible} av {total} visas",
+      "showUnchanged": "Visa oförändrade ({count})",
+      "hideUnchanged": "Dölj oförändrade ({count})",
+      "status": {
+        "indexed": "indexerad",
+        "unchanged": "oförändrad",
+        "indexError": "indexeringsfel",
+        "httpError": "http-fel",
+        "fetchError": "hämtningsfel",
+        "timeout": "timeout"
+      }
+    }
+  },
+  "SearchHits": {
+    "noMatches": "Inga träffar.",
+    "page": "sida {range}"
+  },
+  "RunStatus": {
+    "ok": "ok",
+    "partial": "delvis",
+    "failed": "misslyckad",
+    "running": "pågår",
+    "queued": "köad"
+  },
+  "Usage": {
+    "header": "Användning (senaste {days} dagar)",
+    "calls": "{count, plural, one {# anrop} other {# anrop}}",
+    "emptyTitle": "Inga LLM-anrop än",
+    "emptyDescription": "Tokenanvändning och kostnad visas här när denna entitet driver en indexering, sökning eller verktygsanrop.",
+    "columns": {
+      "phase": "Fas",
+      "calls": "Anrop",
+      "inputTokens": "Indata-tokens",
+      "outputTokens": "Utdata-tokens",
+      "cost": "Kostnad"
+    }
+  }
+}

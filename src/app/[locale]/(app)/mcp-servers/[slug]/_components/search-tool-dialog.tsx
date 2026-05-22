@@ -1,0 +1,330 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
+import { Check } from "lucide-react";
+import { useTranslations } from "next-intl";
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import { createSearchToolAction, updateSearchToolAction } from "@/app/actions/attach-collection";
+
+export type CollectionPickerRow = {
+  id: string;
+  slug: string;
+  name: string;
+  embeddingModelId: string;
+  modelName: string;
+  dim: number;
+};
+
+export type SearchToolDialogMode =
+  | { kind: "create" }
+  | {
+      kind: "edit";
+      toolId: string;
+      currentToolName: string;
+      currentCollectionIds: string[];
+      currentDescription: string;
+    };
+
+/**
+ * Dialog for creating or editing a `search_knowledge` tool. The Collection
+ * list is a checkable list; once the operator picks one, incompatible
+ * collections (different embedding model) gray out — a hint that the
+ * single-kNN-query invariant is real and not optional.
+ *
+ * In create mode the tool name is auto-derived server-side; advanced
+ * operators can override via the optional "wire name" field.
+ *
+ * In edit mode the tool name is shown read-only — MCP clients cache tool
+ * descriptors by name, so renaming has to be a remove-and-re-add.
+ */
+export function SearchToolDialog(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  mode: SearchToolDialogMode;
+  serverSlug: string;
+  collections: CollectionPickerRow[];
+}) {
+  const { open, onOpenChange, mode } = props;
+  // Mount the form only while open + key on mode so reopening / switching tool
+  // gives a fresh state slate (no Effect-driven reset needed).
+  const formKey = mode.kind === "edit" ? `edit-${mode.toolId}` : "create";
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        {open ? <SearchToolDialogForm key={formKey} {...props} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SearchToolDialogForm({
+  onOpenChange,
+  mode,
+  serverSlug,
+  collections,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  mode: SearchToolDialogMode;
+  serverSlug: string;
+  collections: CollectionPickerRow[];
+}) {
+  const t = useTranslations("McpServers.searchTool");
+  const tCommon = useTranslations("Common");
+  const router = useRouter();
+  const isEdit = mode.kind === "edit";
+
+  const [selected, setSelected] = useState<Set<string>>(() =>
+    mode.kind === "edit" ? new Set(mode.currentCollectionIds) : new Set(),
+  );
+  const [toolName, setToolName] = useState("");
+  const [description, setDescription] = useState(
+    mode.kind === "edit" ? mode.currentDescription : "",
+  );
+  const [submitting, setSubmitting] = useState(false);
+
+  // Derive the "pinned" embedding model from the current selection. Once
+  // the operator picks one Collection, only Collections with the matching
+  // embedding_model_id can be added — the rest are visually disabled.
+  const pinnedModelId = useMemo<string | null>(() => {
+    if (selected.size === 0) return null;
+    const first = collections.find((c) => selected.has(c.id));
+    return first?.embeddingModelId ?? null;
+  }, [selected, collections]);
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const collectionIds = [...selected];
+      if (collectionIds.length === 0) {
+        toast.error(t("toastSelectAtLeastOne"));
+        setSubmitting(false);
+        return;
+      }
+      if (mode.kind === "edit") {
+        await updateSearchToolAction(serverSlug, {
+          toolId: mode.toolId,
+          collectionIds,
+          description,
+        });
+        toast.success(t("toastUpdated"));
+      } else {
+        await createSearchToolAction(serverSlug, {
+          collectionIds,
+          toolName: toolName.trim() || undefined,
+          description,
+        });
+        toast.success(t("toastCreated"));
+      }
+      router.refresh();
+      onOpenChange(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("toastSaveFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {isEdit ? (
+            <>
+              {t("titleEdit")}{" "}
+              <code className="font-mono text-sm">
+                {mode.kind === "edit" ? mode.currentToolName : ""}
+              </code>
+            </>
+          ) : (
+            t("titleAdd")
+          )}
+        </DialogTitle>
+        <DialogDescription>{t("description")}</DialogDescription>
+      </DialogHeader>
+      <form onSubmit={onSubmit} className="grid gap-4">
+        <div className="grid gap-2">
+          <div className="flex items-baseline justify-between">
+            <Label>{t("collectionsLabel")}</Label>
+            {pinnedModelId ? (
+              <span className="text-muted-foreground text-[11px]">
+                {t("pinnedTo")}{" "}
+                <span className="font-mono">
+                  {collections.find((c) => c.id === pinnedModelId)?.modelName ?? ""}
+                </span>
+              </span>
+            ) : null}
+          </div>
+          <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
+            {collections.length === 0 ? (
+              <div className="text-muted-foreground py-6 text-center text-xs">
+                {t.rich("noCollectionsHint", {
+                  slash: () => <span className="font-mono">/</span>,
+                })}
+              </div>
+            ) : (
+              collections.map((c) => {
+                const isChecked = selected.has(c.id);
+                const incompatible =
+                  pinnedModelId !== null && c.embeddingModelId !== pinnedModelId && !isChecked;
+                return (
+                  <label
+                    key={c.id}
+                    className={cn(
+                      "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                      incompatible
+                        ? "cursor-not-allowed opacity-50"
+                        : "hover:bg-surface-2 cursor-pointer",
+                    )}
+                    title={incompatible ? t("incompatibleTitle") : undefined}
+                  >
+                    <CheckboxPrimitive.Root
+                      checked={isChecked}
+                      disabled={incompatible}
+                      onCheckedChange={() => toggle(c.id)}
+                      className={cn(
+                        "border-border bg-background mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
+                        "data-checked:border-brand data-checked:bg-brand",
+                        "focus-visible:ring-brand-ring focus-visible:ring-[3px] focus-visible:outline-none",
+                        incompatible && "pointer-events-none",
+                      )}
+                    >
+                      <CheckboxPrimitive.Indicator className="text-brand-foreground">
+                        <Check className="size-3" strokeWidth={3} />
+                      </CheckboxPrimitive.Indicator>
+                    </CheckboxPrimitive.Root>
+                    <div className="grid min-w-0 gap-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-medium">{c.name}</span>
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          {c.dim}d
+                        </Badge>
+                      </div>
+                      <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
+                        <span>{c.slug}</span>
+                        <span aria-hidden>·</span>
+                        <span>{c.modelName}</span>
+                      </div>
+                    </div>
+                  </label>
+                );
+              })
+            )}
+          </div>
+          <p className="text-muted-foreground text-[11px]">
+            {t("selectedCount", { count: selected.size })}
+          </p>
+        </div>
+
+        {!isEdit ? (
+          <div className="grid gap-2">
+            <Label htmlFor="toolName">
+              {t("toolNameLabel")} <span className="text-muted-foreground">{t("optional")}</span>
+            </Label>
+            <Input
+              id="toolName"
+              pattern="^[a-z0-9_]+$"
+              placeholder={t("toolNamePlaceholder")}
+              value={toolName}
+              onChange={(e) => setToolName(e.target.value)}
+            />
+            <p className="text-muted-foreground text-[11px]">
+              {t.rich("toolNameHelp", {
+                code: (chunks) => <code className="font-mono">{chunks}</code>,
+              })}
+            </p>
+          </div>
+        ) : (
+          <p className="text-muted-foreground text-[11px]">{t("renameNote")}</p>
+        )}
+
+        <div className="grid gap-2">
+          <Label htmlFor="description">
+            {t("descriptionLabel")} <span className="text-muted-foreground">{t("optional")}</span>
+          </Label>
+          <Textarea
+            id="description"
+            rows={3}
+            placeholder={t("descriptionPlaceholder")}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            {tCommon("cancel")}
+          </Button>
+          <Button type="submit" disabled={submitting || selected.size === 0}>
+            {submitting
+              ? isEdit
+                ? tCommon("saving")
+                : t("creating")
+              : isEdit
+                ? tCommon("save")
+                : t("createButton")}
+          </Button>
+        </DialogFooter>
+      </form>
+    </>
+  );
+}
+
+/**
+ * Standalone trigger + dialog combo for the "+ Add tool" affordance on the
+ * MCP server detail page. Edit is opened directly from the tools panel,
+ * which manages its own open-state per row.
+ */
+export function AddSearchToolButton({
+  serverSlug,
+  collections,
+  label,
+}: {
+  serverSlug: string;
+  collections: CollectionPickerRow[];
+  label?: string;
+}) {
+  const t = useTranslations("McpServers.searchTool");
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)} disabled={collections.length === 0}>
+        {label ?? t("addButton")}
+      </Button>
+      <SearchToolDialog
+        open={open}
+        onOpenChange={setOpen}
+        mode={{ kind: "create" }}
+        serverSlug={serverSlug}
+        collections={collections}
+      />
+    </>
+  );
+}

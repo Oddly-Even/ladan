@@ -1,9 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import createMiddleware from "next-intl/middleware";
 import { SESSION_COOKIE, decodeSession } from "@/lib/auth/session";
+import { routing } from "@/i18n/routing";
 
 /**
  * Lightweight edge gate. Deliberately keeps its import graph minimal:
  *   - `@/lib/auth/session` is in-memory AES decrypt + Zod — no DB, no I/O.
+ *   - `@/i18n/routing` is config-only (no React, no I/O, edge-safe).
  *
  * Notably, **MCP bearer verification has moved** to
  * `src/app/mcp/[slug]/route.ts`. Putting `resolveMcpServerByBearer` here
@@ -11,11 +14,14 @@ import { SESSION_COOKIE, decodeSession } from "@/lib/auth/session";
  * which made every edit anywhere downstream invalidate proxy.ts and broke
  * HMR with `adapterFn is not a function` errors after a few hot reloads.
  *
- * Three responsibilities now:
+ * Four responsibilities now:
  *   1. `/mcp/:slug` — pass through. The route handler authenticates.
  *   2. Operator API — require either an admin-bearer header OR a valid
  *      session cookie. Cheap presence checks; no DB lookups.
- *   3. Operator UI — redirect to `/login` if no valid session cookie.
+ *   3. `/api-docs` — public Scalar UI; pass through (no locale).
+ *   4. Operator UI — run the next-intl middleware first (so unprefixed
+ *      URLs redirect to `/sv/...`), then redirect to the locale-prefixed
+ *      `/{locale}/login` if no valid session cookie.
  *
  * `proxy` is exported as `const` (not `function`) because Next.js 16's HMR
  * binds const exports more reliably across recompiles in the proxy file
@@ -33,14 +39,28 @@ const PUBLIC_API_PREFIXES = [
   "/api/openapi.json",
 ];
 
-function isPublicPath(pathname: string): boolean {
-  if (PUBLIC_UI_PATHS.includes(pathname)) return true;
-  if (pathname === "/api-docs") return true;
+/**
+ * Matches a leading locale segment so the auth gate can compare against the
+ * locale-stripped path. Built once at module load from the routing config.
+ *   "/sv/login" → "/login"
+ *   "/en"       → "/"
+ *   "/foo"      → "/foo"  (no prefix, untouched)
+ */
+const LOCALE_PREFIX_RE = new RegExp(`^/(?:${routing.locales.join("|")})(?=/|$)`);
+
+function stripLocalePrefix(pathname: string): string {
+  const stripped = pathname.replace(LOCALE_PREFIX_RE, "");
+  return stripped === "" ? "/" : stripped;
+}
+
+function isPublicApiPath(pathname: string): boolean {
   for (const prefix of PUBLIC_API_PREFIXES) {
     if (pathname === prefix || pathname.startsWith(prefix + "/")) return true;
   }
   return false;
 }
+
+const intlMiddleware = createMiddleware(routing);
 
 export const proxy = async (request: NextRequest) => {
   const { pathname } = request.nextUrl;
@@ -50,8 +70,9 @@ export const proxy = async (request: NextRequest) => {
     return NextResponse.next();
   }
 
-  // Operator API — bearer (CLI/curl) OR session cookie (UI).
-  if (pathname.startsWith("/api/") && !isPublicPath(pathname)) {
+  // Operator API — bearer (CLI/curl) OR session cookie (UI). No locale.
+  if (pathname.startsWith("/api/")) {
+    if (isPublicApiPath(pathname)) return NextResponse.next();
     const bearer = request.headers.get("authorization") ?? "";
     const cookie = request.cookies.get(SESSION_COOKIE)?.value;
     const hasBearer = bearer.startsWith(BEARER_PREFIX);
@@ -62,17 +83,34 @@ export const proxy = async (request: NextRequest) => {
     return NextResponse.next();
   }
 
-  // Operator UI pages.
-  if (isPublicPath(pathname)) return NextResponse.next();
+  // Scalar API docs — public, no locale.
+  if (pathname === "/api-docs") return NextResponse.next();
+
+  // Everything else is UI: run next-intl first so `/` and `/foo` get
+  // rewritten / redirected to `/{locale}/...`.
+  const intlResponse = intlMiddleware(request);
+
+  // next-intl returned a redirect (e.g. `/` → `/sv`, or unsupported locale →
+  // notFound shape) — honor it before we even think about auth.
+  if (intlResponse.status >= 300 && intlResponse.status < 400) {
+    return intlResponse;
+  }
+
+  // Auth-gate the locale-stripped pathname so `/sv/login` and `/en/login`
+  // both register as the public `/login`.
+  const stripped = stripLocalePrefix(pathname);
+  if (PUBLIC_UI_PATHS.includes(stripped)) return intlResponse;
 
   const sessionCookie = request.cookies.get(SESSION_COOKIE)?.value;
   if (!sessionCookie || !decodeSession(sessionCookie)) {
+    const match = LOCALE_PREFIX_RE.exec(pathname);
+    const locale = match ? pathname.slice(1, match[0].length) : routing.defaultLocale;
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
+    url.pathname = `/${locale}/login`;
     url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
   }
-  return NextResponse.next();
+  return intlResponse;
 };
 
 export const config = {
