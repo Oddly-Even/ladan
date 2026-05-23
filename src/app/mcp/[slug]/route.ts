@@ -10,8 +10,8 @@
  *     entry and reuse the live transport. Tools read `extra.sessionId`
  *     per-call (file-workbench uses this for cross-session file isolation).
  *   - **Reconstitute path** (this matters when the client persists the
- *     session id past our process lifetime — eneo binds the id to its
- *     chat-session row, so it can survive a knowledge-server restart, or
+ *     session id past our process lifetime — a chat host can bind the id
+ *     to its chat-session row, so it survives a knowledge-server restart, or
  *     the 1-hour idle eviction sweep). When a request arrives with an
  *     `Mcp-Session-Id` we don't recognize, we spin a fresh transport in
  *     stateless mode (`sessionIdGenerator: undefined`), pre-bind

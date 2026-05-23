@@ -113,7 +113,7 @@
       "toastDeleteFailed": "Failed to delete",
       "edit": {
         "title": "Edit MCP server",
-        "description": "The slug (<code>{slug}</code>) is immutable — eneo's MCP-server config and any external MCP clients point at the URL <code>/mcp/{slug}</code>, so renaming would break running integrations. To rotate the bearer token, delete and recreate the MCP server (tools cascade-delete; you'll need to re-attach them).",
+        "description": "The slug (<code>{slug}</code>) is immutable — external MCP clients point at the URL <code>/mcp/{slug}</code>, so renaming would break running integrations. To rotate the bearer token, delete and recreate the MCP server (tools cascade-delete; you'll need to re-attach them).",
         "nameLabel": "Name"
       },
       "delete": {
@@ -130,7 +130,9 @@
       "toolSurfaceHint": "Materialized by the <code>{templateId}</code> template. Edit Configuration above to change.",
       "noTools": "No tools — check configuration is valid.",
       "templateMissing": "Template <code>{templateId}</code> is not registered. The server cannot serve tools until the template is restored.",
-      "toolsHeading": "Tools ({count})"
+      "toolsHeading": "Tools ({count})",
+      "playgroundTitle": "Playground",
+      "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh."
     },
     "newDialog": {
       "openButton": "+ New MCP server"
@@ -213,7 +215,7 @@
       },
       "files": {
         "title": "Files in this session",
-        "hint": "Stages bytes, then runs `ingest_urls` — same path eneo + an LLM take.",
+        "hint": "Stages bytes, then runs `ingest_urls` — same path a chat host + an LLM take.",
         "fileLabel": "File",
         "uploading": "Uploading…",
         "upload": "Upload",
@@ -291,6 +293,15 @@
       "unsupportedType": "Unsupported parameter type:",
       "toastUpdated": "Configuration updated",
       "toastUpdateFailed": "Failed to update configuration"
+    },
+    "keysWithAccess": {
+      "title": "Keys with access",
+      "subtitle": "API keys that can authorize requests to this server — global keys plus any restricted keys scoped to this slug.",
+      "emptyTitle": "No keys grant access yet",
+      "emptyDescription": "Mint a key on the API keys page; pick this server in its scope (or use a global key).",
+      "manageLink": "Manage at API keys →",
+      "globalBadge": "global",
+      "restrictedBadge": "restricted"
     }
   },
   "SearchHits": {
@@ -377,7 +388,7 @@
     },
     "editDialog": {
       "title": "Edit collection",
-      "description": "The slug (<code>{slug}</code>) is immutable — it's referenced by MCP-server tool configs and may be cited in eneo's MCP-server URL. Embedding model is similarly pinned; a future Phase will add an in-platform re-embed migration.",
+      "description": "The slug (<code>{slug}</code>) is immutable — it's referenced by MCP-server tool configs and may be cited in external MCP-client config URLs. Embedding model is similarly pinned; a future Phase will add an in-platform re-embed migration.",
       "nameLabel": "Name",
       "toastNothingChanged": "Nothing changed",
       "toastUpdated": "Collection updated",
@@ -539,15 +550,6 @@
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
-    },
-    "keysWithAccess": {
-      "title": "Keys with access",
-      "subtitle": "API keys that can authorize requests to this server — global keys plus any restricted keys scoped to this slug.",
-      "emptyTitle": "No keys grant access yet",
-      "emptyDescription": "Mint a key on the API keys page; pick this server in its scope (or use a global key).",
-      "manageLink": "Manage at API keys →",
-      "globalBadge": "global",
-      "restrictedBadge": "restricted"
     }
   },
   "Users": {
@@ -646,7 +648,7 @@
       "title": "New API key",
       "description": "Pick a name and choose which MCP servers this key may access.",
       "nameLabel": "Name",
-      "namePlaceholder": "Eneo production",
+      "namePlaceholder": "Chat backend production",
       "scopeLabel": "Scope",
       "scopeAll": "All MCP servers",
       "scopeAllHelp": "Accepted by every api_key-mode server in this deployment.",
@@ -788,7 +790,7 @@
       "toastRegisterFailed": "Failed to register model",
       "editTitle": "Edit embedding model",
       "editDescription": "The wire-level model id (<code>{modelName}</code>), the dimension ({dim}), and the credential link are immutable — changing them would orphan existing embeddings. To change them, register a new model and re-crawl. Edits here only affect future ingestion + queries.",
-      "editPricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Pick the currency your provider invoices you in — eneo does not convert between currencies. Leave the price blank to record tokens without cost.",
+      "editPricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Pick the currency your provider invoices you in — Ladan does not convert between currencies. Leave the price blank to record tokens without cost.",
       "editFootnote": "Existing chunks + embeddings keep the chunk-size / overlap they were created with until the source is re-crawled. Prefix changes apply on the next query and next ingest.",
       "toastNothingChanged": "Nothing changed",
       "toastUpdated": "Model updated",
@@ -836,7 +838,7 @@
       "toastRegisterFailed": "Failed to register model",
       "editTitle": "Edit chat model",
       "editDescription": "Wire-level model id (<code>{modelName}</code>) and the credential link are immutable. Edit display name and pricing here; register a new model to point at a different wire id.",
-      "editPricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Input + output prices are filled together (or both left blank); cached-input is optional and only applies if your provider supports prompt caching. eneo does not convert between currencies.",
+      "editPricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Input + output prices are filled together (or both left blank); cached-input is optional and only applies if your provider supports prompt caching. Ladan does not convert between currencies.",
       "toastNothingChanged": "Nothing changed",
       "toastUpdated": "Chat model updated",
       "toastUpdateFailed": "Failed to update model",

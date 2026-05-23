@@ -3,13 +3,12 @@
  * route uses this to mint a paired `knowledge` server in the same
  * transaction as the collection insert; the generic
  * `POST /api/mcp-servers` route uses the same code path for any template
- * (notably `file-workbench` for eneo's per-tenant file servers).
+ * (notably `file-workbench` for per-tenant file servers).
  *
  * Why a helper instead of inline: the template lookup + parameter Zod
  * validation + bearer mint + insert sequence is identical for every
  * template and is the natural choke point for future cross-cutting
- * concerns (audit, rate-limit, tenant tagging). See
- * `.claude/plans/integration-with-eneo.md` Phases A + C.
+ * concerns (audit, rate-limit, tenant tagging).
  */
 import { type DB, db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
@@ -87,9 +86,10 @@ export async function provisionMcpFromTemplate(
   }
 
   // Fall back to deployment-wide defaults for any `embedding_model_single` /
-  // `completion_model_single` parameter the caller didn't supply. Lets eneo
-  // (and curl smoke tests) provision file-workbench servers without having
-  // to hardcode model ids — operators set the defaults once at /providers.
+  // `completion_model_single` parameter the caller didn't supply. Lets
+  // upstream integrations (and curl smoke tests) provision file-workbench
+  // servers without having to hardcode model ids — operators set the
+  // defaults once at /providers.
   const withDefaults = await fillModelDefaults(template, args.parameterValues);
 
   const parsed = buildParameterSchema(template).safeParse(withDefaults);
@@ -115,8 +115,9 @@ export async function provisionMcpFromTemplate(
 
 /**
  * Paired knowledge MCP for a freshly-created collection. The MCP slug
- * equals the collection slug (intentional — eneo addresses both by the
- * same name). Inherits the collection's `externallyManaged` flag.
+ * equals the collection slug (intentional — upstream integrations
+ * address both by the same name). Inherits the collection's
+ * `externallyManaged` flag.
  */
 export async function provisionKnowledgeMcpForCollection(
   args: { collectionSlug: string; collectionName: string; externallyManaged?: boolean },

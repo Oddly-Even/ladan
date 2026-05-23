@@ -1,7 +1,7 @@
 /**
  * Grounding template — one `get_chat_grounding` tool that returns today's
  * date plus operator-configured organization context. Companion to the
- * recommendation that eneo's chat backend also injects today's date in its
+ * recommendation that a chat backend also injects today's date in its
  * system prompt (the MCP tool is belt-and-braces for clients that don't).
  *
  * Parameters are operator-managed via the existing parameter-form UI:

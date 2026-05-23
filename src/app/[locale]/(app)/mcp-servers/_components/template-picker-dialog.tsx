@@ -192,7 +192,7 @@ export function TemplatePickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-md">
+      <DialogContent className="flex max-h-[85vh] flex-col overflow-x-hidden sm:max-w-md">
         {step === 1 ? (
           <>
             <DialogHeader>
@@ -293,8 +293,8 @@ export function TemplatePickerDialog({
                 <span className="ml-2">{selectedTemplate?.description}</span>
               </DialogDescription>
             </DialogHeader>
-            <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
-              <div className="-mr-2 grid min-h-0 flex-1 gap-4 overflow-y-auto pr-2">
+            <form onSubmit={onSubmit} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+              <div className="-mr-2 grid min-h-0 min-w-0 flex-1 gap-4 overflow-x-hidden overflow-y-auto pr-2">
                 <div className="grid gap-2">
                   <Label htmlFor="t-slug">{t("slugLabel")}</Label>
                   <Input
@@ -387,7 +387,7 @@ function AuthSection({
         id="t-auth-mode"
         value={mode}
         onChange={(e) => onModeChange(e.target.value as "api_key" | "oauth")}
-        className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+        className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
       >
         <option value="api_key">{t("apiKey")}</option>
         <option value="oauth">{t("oauth")}</option>
@@ -545,7 +545,7 @@ function EmbeddingModelSingleField({
           required={decl.required ?? false}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+          className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
         >
           <option value="">{t("selectEmbeddingModel")}</option>
           {options.map((o) => (
@@ -588,7 +588,7 @@ function CompletionModelSingleField({
           required={decl.required ?? false}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+          className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
         >
           <option value="">{t("selectCompletionModel")}</option>
           {options.map((o) => (

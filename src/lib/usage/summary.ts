@@ -1,6 +1,6 @@
 /**
  * Read-side aggregates over `usage_event`. Always groups by `cost_currency`
- * so SEK and USD rows stay distinct — eneo never sums across currencies.
+ * so SEK and USD rows stay distinct — Ladan never sums across currencies.
  *
  * Used by the operator detail pages (`/collections/[slug]`,
  * `/mcp-servers/[slug]`) to surface a small "Usage (last 30 days)"

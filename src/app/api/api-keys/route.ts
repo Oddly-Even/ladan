@@ -1,7 +1,7 @@
 /**
  * `/api/api-keys` — admin REST surface for managing api_key rows. Mirrors
  * the operator-facing server actions in `src/app/actions/api-keys.ts` so
- * scripts (eneo provisioning, CI) can manage keys without going through
+ * scripts (integration provisioning, CI) can manage keys without going through
  * the UI.
  *
  *  - `GET`  lists every key with its scope; no cleartext.

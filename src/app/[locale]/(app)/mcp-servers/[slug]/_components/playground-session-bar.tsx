@@ -30,8 +30,8 @@ export function PlaygroundSessionBar() {
   }
 
   return (
-    <div className="border-border bg-card ring-foreground/10 flex items-center gap-3 rounded-xl border-0 px-4 py-3 ring-1">
-      <div className="grid min-w-0 flex-1 gap-0.5">
+    <div className="border-border bg-card ring-foreground/10 grid gap-2 rounded-xl border-0 px-4 py-3 ring-1">
+      <div className="grid gap-0.5">
         <span className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
           {t("label")}
         </span>
@@ -39,27 +39,31 @@ export function PlaygroundSessionBar() {
           {sessionId || <span className="text-muted-foreground italic">{t("generating")}</span>}
         </code>
       </div>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        onClick={copy}
-        disabled={!sessionId}
-        aria-label={t("copyAriaLabel")}
-      >
-        <Copy className="size-3.5" />
-        {t("copy")}
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        onClick={regenerate}
-        aria-label={t("regenerateAriaLabel")}
-      >
-        <RefreshCw className="size-3.5" />
-        {t("regenerate")}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={copy}
+          disabled={!sessionId}
+          aria-label={t("copyAriaLabel")}
+          className="flex-1"
+        >
+          <Copy className="size-3.5" />
+          {t("copy")}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={regenerate}
+          aria-label={t("regenerateAriaLabel")}
+          className="flex-1"
+        >
+          <RefreshCw className="size-3.5" />
+          {t("regenerate")}
+        </Button>
+      </div>
     </div>
   );
 }

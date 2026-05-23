@@ -6,7 +6,7 @@
  * returns 404, even if the source exists in another Collection. Prevents
  * cross-collection ID guessing.
  *
- * Auth: admin bearer. Matches every other operator/eneo-management route
+ * Auth: operator session. Matches every other admin-management route
  * under /api/collections/**.
  */
 import { NextResponse } from "next/server";

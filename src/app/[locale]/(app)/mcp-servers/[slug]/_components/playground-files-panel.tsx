@@ -2,7 +2,7 @@
 
 /**
  * "Files in this session" — playground affordance that mirrors the prod
- * wire shape. One click does what eneo + an LLM do in two:
+ * wire shape. One click does what a chat host + an LLM do in two:
  *
  *   1. Pick a file. Hit Upload.
  *   2. Server-side: bytes get staged via `performStagedUpload` (same path
@@ -129,31 +129,27 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
 
   return (
     <div className="border-border bg-card ring-foreground/10 grid gap-3 rounded-xl px-4 py-3 ring-1">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[14px] font-medium tracking-[-0.005em]">{t("title")}</h3>
-        <span className="text-muted-foreground text-[11px]">{t("hint")}</span>
-      </div>
+      <h3 className="text-[14px] font-medium tracking-[-0.005em]">{t("title")}</h3>
 
       <form onSubmit={onUpload} className="grid gap-2">
-        <div className="flex items-end gap-2">
-          <div className="grid flex-1 gap-1.5">
-            <Label htmlFor="playground-upload-file" className="text-[11px]">
-              {t("fileLabel")}
-            </Label>
-            <Input
-              id="playground-upload-file"
-              name="file"
-              type="file"
-              ref={fileInputRef}
-              disabled={uploading}
-            />
-          </div>
-          <Button type="submit" size="sm" disabled={uploading || !sessionId}>
-            <Upload className="size-3.5" />
-            {uploading ? t("uploading") : t("upload")}
-          </Button>
+        <div className="grid gap-1.5">
+          <Label htmlFor="playground-upload-file" className="text-[11px]">
+            {t("fileLabel")}
+          </Label>
+          <Input
+            id="playground-upload-file"
+            name="file"
+            type="file"
+            ref={fileInputRef}
+            disabled={uploading}
+            className="min-w-0"
+          />
         </div>
-        <p className="text-muted-foreground text-[11px]">{t("uploadFootnote")}</p>
+        <Button type="submit" size="sm" disabled={uploading || !sessionId} className="w-full">
+          <Upload className="size-3.5" />
+          {uploading ? t("uploading") : t("upload")}
+        </Button>
+        <p className="text-muted-foreground text-[11px] leading-snug">{t("uploadFootnote")}</p>
       </form>
 
       <div className="border-border-subtle border-t pt-3">

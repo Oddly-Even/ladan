@@ -45,7 +45,7 @@ export function decryptString(blob: Buffer): string {
 /**
  * Last 4 characters of the cleartext. Stored alongside the ciphertext so
  * operators can identify which key a row holds without revealing it.
- * Same shape as eneo's `credential_preview` pattern.
+ * Same shape as the common `credential_preview` pattern.
  */
 export function preview(plaintext: string): string {
   return plaintext.slice(-4);

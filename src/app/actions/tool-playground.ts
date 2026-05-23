@@ -64,7 +64,7 @@ export async function uploadToStagingAction(formData: FormData): Promise<StagedU
 /**
  * Convenience for the "Files in this session" panel: stage the file AND
  * run `ingest_urls` against the resulting URL in one server round-trip.
- * Mirrors what a chat host (eneo) + LLM combination does in prod, just
+ * Mirrors what a chat host + LLM combination does in prod, just
  * pre-empted server-side so the operator gets a one-click upload UX.
  */
 export async function uploadAndIngestForPlaygroundAction(

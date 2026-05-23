@@ -8,13 +8,13 @@
  * and copies them into a real MCP-scoped `uploaded_file` (one-shot consume:
  * the staged row + S3 object are deleted as part of ingest).
  *
- * Hosts (e.g. eneo) POST here, persist the returned `url` against the user's
+ * Chat hosts POST here, persist the returned `url` against the user's
  * chat attachment, then inject that URL into the LLM context. From the LLM's
  * perspective there's a single ingestion contract — `ingest_urls(url)` —
  * regardless of whether the bytes were already in Ladan's storage
  * (this path) or in the host's own storage (external URL).
  *
- * Auth: an api_key bearer. Hosts like eneo already hold one to call
+ * Auth: an api_key bearer. Chat hosts already hold one to call
  * `/mcp/{slug}` and reuse it here. Staging doesn't bind to any specific
  * MCP server, so any non-revoked api_key — global or restricted — is
  * sufficient.

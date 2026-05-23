@@ -81,7 +81,7 @@ export const proxy = async (request: NextRequest) => {
   // next.config.mjs sends `/.well-known/oauth-protected-resource(/...)`
   // to the handler under `/api/oauth-protected-resource/...`. Bypassing
   // here keeps the i18n middleware from prefixing the URL with `/sv` and
-  // breaking discovery for non-browser callers (eneo's MCP broker).
+  // breaking discovery for non-browser callers (external MCP brokers).
   if (pathname.startsWith("/.well-known/")) {
     return NextResponse.next();
   }

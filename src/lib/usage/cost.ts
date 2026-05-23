@@ -12,7 +12,7 @@ import type { ComputedCost, ModelKind, ModelPricing, UsageTokens } from "./types
  *     model row has no cached-input rate, cached tokens are billed
  *     at the regular input rate (the provider charged us the full
  *     amount; absence of operator-entered cached pricing just means
- *     the operator hasn't subdivided the rate in eneo).
+ *     the operator hasn't subdivided the rate in Ladan).
  *
  * Pricing == null OR any required price column NULL → the entire
  * cost block is NULL (currency too) so the DB CHECK is satisfied.

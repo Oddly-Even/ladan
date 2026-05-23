@@ -133,98 +133,130 @@ export default async function McpServerDetailPage({
         }
       />
 
-      {server.authMode === "api_key" ? <KeysWithAccessPanel keys={keysWithAccess} /> : null}
+      {server.authMode === "api_key" ? (
+        <div className="mt-8">
+          <KeysWithAccessPanel keys={keysWithAccess} />
+        </div>
+      ) : null}
 
-      {isTemplateBacked ? (
-        template ? (
-          <PlaygroundSessionProvider>
-            <div className="grid gap-8">
-              {previewTools.some((t) => isSessionScopedToolKind(t.kind)) ? (
-                <>
-                  <PlaygroundSessionBar />
-                  <PlaygroundFilesPanel serverSlug={server.slug} />
-                </>
-              ) : null}
-              <TemplateConfigPanel
-                serverSlug={server.slug}
-                template={{
-                  id: template.id,
-                  name: template.name,
-                  description: template.description,
-                  parameters: template.parameters,
-                }}
-                parameterValues={server.parameterValues ?? {}}
-                collections={collections}
-                embeddingModels={embeddingModelOptions}
-                completionModels={completionModelOptions}
-              />
-              <section className="grid gap-3">
-                <h2 className="text-base font-medium tracking-[-0.01em]">
-                  {t("toolSurfaceTitle")}
-                </h2>
-                <p className="text-muted-foreground text-[11px]">
-                  {t.rich("toolSurfaceHint", {
-                    templateId: template.id,
-                    code: (chunks) => <code className="font-mono">{chunks}</code>,
-                  })}
-                </p>
-                {previewTools.length === 0 ? (
-                  <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
-                ) : (
-                  <ul className="grid gap-2">
-                    {previewTools.map((tool) => (
-                      <li
-                        key={tool.name}
-                        className="border-border bg-surface-1 flex items-center justify-between gap-3 rounded-md border px-3 py-2"
-                      >
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <span className="truncate font-mono text-[12px]">{tool.name}</span>
-                          <span className="text-muted-foreground truncate font-mono text-[10px]">
-                            {tool.kind}
-                          </span>
-                        </div>
-                        <TestToolButton
-                          serverSlug={server.slug}
-                          toolName={tool.name}
-                          toolKind={tool.kind}
-                          description={tool.description}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </div>
-          </PlaygroundSessionProvider>
+      <PlaygroundSessionProvider>
+        {isTemplateBacked ? (
+          template ? (
+            (() => {
+              const hasPlayground = previewTools.some((p) => isSessionScopedToolKind(p.kind));
+
+              const toolSurface = (
+                <section className="grid min-w-0 gap-3">
+                  <h2 className="text-base font-medium tracking-[-0.01em]">
+                    {t("toolSurfaceTitle")}
+                  </h2>
+                  <p className="text-muted-foreground text-[11px]">
+                    {t.rich("toolSurfaceHint", {
+                      templateId: template.id,
+                      code: (chunks) => <code className="font-mono">{chunks}</code>,
+                    })}
+                  </p>
+                  {previewTools.length === 0 ? (
+                    <span className="text-muted-foreground text-[12px] italic">
+                      {t("noTools")}
+                    </span>
+                  ) : (
+                    <ul className="grid gap-2">
+                      {previewTools.map((tool) => (
+                        <li
+                          key={tool.name}
+                          className="border-border bg-surface-1 flex items-center justify-between gap-3 rounded-md border px-3 py-2"
+                        >
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <span className="truncate font-mono text-[12px]">{tool.name}</span>
+                            <span className="text-muted-foreground truncate font-mono text-[10px]">
+                              {tool.kind}
+                            </span>
+                          </div>
+                          <TestToolButton
+                            serverSlug={server.slug}
+                            toolName={tool.name}
+                            toolKind={tool.kind}
+                            description={tool.description}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+
+              const playground = hasPlayground ? (
+                <section className="grid gap-3">
+                  <h2 className="text-base font-medium tracking-[-0.01em]">
+                    {t("playgroundTitle")}
+                  </h2>
+                  <p className="text-muted-foreground text-[11px] leading-snug">
+                    {t("playgroundSubtitle")}
+                  </p>
+                  <div className="grid gap-3">
+                    <PlaygroundSessionBar />
+                    <PlaygroundFilesPanel serverSlug={server.slug} />
+                  </div>
+                </section>
+              ) : null;
+
+              return (
+                <div className="mt-8 grid gap-8">
+                  <TemplateConfigPanel
+                    serverSlug={server.slug}
+                    template={{
+                      id: template.id,
+                      name: template.name,
+                      description: template.description,
+                      parameters: template.parameters,
+                    }}
+                    parameterValues={server.parameterValues ?? {}}
+                    collections={collections}
+                    embeddingModels={embeddingModelOptions}
+                    completionModels={completionModelOptions}
+                  />
+                  {hasPlayground ? (
+                    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+                      {toolSurface}
+                      {playground}
+                    </div>
+                  ) : (
+                    toolSurface
+                  )}
+                </div>
+              );
+            })()
+          ) : (
+            <Card className="text-destructive mt-8 px-4 py-8 text-center text-[12px]">
+              {t.rich("templateMissing", {
+                templateId: server.templateId ?? "",
+                code: (chunks) => <code className="font-mono">{chunks}</code>,
+              })}
+            </Card>
+          )
         ) : (
-          <Card className="text-destructive px-4 py-8 text-center text-[12px]">
-            {t.rich("templateMissing", {
-              templateId: server.templateId ?? "",
-              code: (chunks) => <code className="font-mono">{chunks}</code>,
-            })}
-          </Card>
-        )
-      ) : (
-        <section className="grid gap-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-medium tracking-[-0.01em]">
-              {t("toolsHeading", { count: legacyTools.length })}
-            </h2>
-            <AddSearchToolButton serverSlug={server.slug} collections={collections} />
-          </div>
-          <McpServerToolsPanel
-            serverSlug={server.slug}
-            tools={legacyTools.map((t) => ({
-              id: t.id,
-              toolKind: t.toolKind,
-              toolName: t.toolName,
-              description: t.description,
-              config: t.config,
-            }))}
-            collections={collections}
-          />
-        </section>
-      )}
+          <section className="mt-8 grid gap-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-medium tracking-[-0.01em]">
+                {t("toolsHeading", { count: legacyTools.length })}
+              </h2>
+              <AddSearchToolButton serverSlug={server.slug} collections={collections} />
+            </div>
+            <McpServerToolsPanel
+              serverSlug={server.slug}
+              tools={legacyTools.map((leg) => ({
+                id: leg.id,
+                toolKind: leg.toolKind,
+                toolName: leg.toolName,
+                description: leg.description,
+                config: leg.config,
+              }))}
+              collections={collections}
+            />
+          </section>
+        )}
+      </PlaygroundSessionProvider>
 
       <div className="mt-8">
         <UsageSummarySection summary={usage} />

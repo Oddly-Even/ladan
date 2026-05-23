@@ -1,5 +1,5 @@
 /**
- * MCP-server REST surface used by eneo (and any other admin caller):
+ * MCP-server REST surface for admin callers (upstream integrations or CLI):
  *  - `GET` lists every MCP server in this deployment (no bearer plaintext)
  *  - `POST` provisions a new template-backed server (notably
  *    `file-workbench`; the paired `knowledge` server is auto-spawned via

@@ -113,7 +113,7 @@
       "toastDeleteFailed": "Kunde inte ta bort",
       "edit": {
         "title": "Redigera MCP-server",
-        "description": "Slug (<code>{slug}</code>) är oföränderlig — eneos MCP-serverkonfiguration och eventuella externa MCP-klienter pekar på URL:en <code>/mcp/{slug}</code>, så en namnändring skulle bryta pågående integrationer. För att rotera bearer-token, ta bort och skapa MCP-servern på nytt (verktyg tas bort i kaskad; du behöver koppla dem på nytt).",
+        "description": "Slug (<code>{slug}</code>) är oföränderlig — externa MCP-klienter pekar på URL:en <code>/mcp/{slug}</code>, så en namnändring skulle bryta pågående integrationer. För att rotera bearer-token, ta bort och skapa MCP-servern på nytt (verktyg tas bort i kaskad; du behöver koppla dem på nytt).",
         "nameLabel": "Namn"
       },
       "delete": {
@@ -130,7 +130,9 @@
       "toolSurfaceHint": "Materialiseras av mallen <code>{templateId}</code>. Redigera konfigurationen ovan för att ändra.",
       "noTools": "Inga verktyg — kontrollera att konfigurationen är giltig.",
       "templateMissing": "Mallen <code>{templateId}</code> är inte registrerad. Servern kan inte leverera verktyg förrän mallen återställts.",
-      "toolsHeading": "Verktyg ({count})"
+      "toolsHeading": "Verktyg ({count})",
+      "playgroundTitle": "Sandlåda",
+      "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om."
     },
     "newDialog": {
       "openButton": "+ Ny MCP-server"
@@ -213,7 +215,7 @@
       },
       "files": {
         "title": "Filer i denna session",
-        "hint": "Stagar bytes och kör sedan `ingest_urls` — samma väg som eneo + en LLM tar.",
+        "hint": "Lagrar bytes tillfälligt och kör sedan `ingest_urls` — samma flöde som en chattbackend + en LLM använder.",
         "fileLabel": "Fil",
         "uploading": "Laddar upp…",
         "upload": "Ladda upp",
@@ -291,6 +293,15 @@
       "unsupportedType": "Parametertyp stöds inte:",
       "toastUpdated": "Konfiguration uppdaterad",
       "toastUpdateFailed": "Kunde inte uppdatera konfiguration"
+    },
+    "keysWithAccess": {
+      "title": "Nycklar med åtkomst",
+      "subtitle": "API-nycklar som får anropa den här servern — globala nycklar plus eventuella begränsade nycklar som listar den här sluggen.",
+      "emptyTitle": "Inga nycklar ger åtkomst än",
+      "emptyDescription": "Skapa en nyckel under API-nycklar; välj den här servern i nyckelns behörighet (eller använd en global nyckel).",
+      "manageLink": "Hantera under API-nycklar →",
+      "globalBadge": "global",
+      "restrictedBadge": "begränsad"
     }
   },
   "Collections": {
@@ -353,7 +364,7 @@
     },
     "editDialog": {
       "title": "Redigera samling",
-      "description": "Slug (<code>{slug}</code>) är oföränderlig — den refereras av MCP-serververktygens konfigurationer och kan ingå i eneos MCP-server-URL. Embedding-modellen är också fastlåst; en framtida fas kommer att lägga till en re-embedding-migration i plattformen.",
+      "description": "Slug (<code>{slug}</code>) är oföränderlig — den refereras av MCP-serververktygens konfigurationer och kan ingå i externa MCP-klienters konfigurations-URL. Embedding-modellen är också fastlåst; en framtida fas kommer att lägga till en re-embedding-migration i plattformen.",
       "nameLabel": "Namn",
       "toastNothingChanged": "Inget ändrades",
       "toastUpdated": "Samling uppdaterad",
@@ -515,15 +526,6 @@
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
-    },
-    "keysWithAccess": {
-      "title": "Nycklar med åtkomst",
-      "subtitle": "API-nycklar som får anropa den här servern — globala nycklar plus eventuella begränsade nycklar som listar den här sluggen.",
-      "emptyTitle": "Inga nycklar ger åtkomst än",
-      "emptyDescription": "Skapa en nyckel under API-nycklar; välj den här servern i nyckelns behörighet (eller använd en global nyckel).",
-      "manageLink": "Hantera under API-nycklar →",
-      "globalBadge": "global",
-      "restrictedBadge": "begränsad"
     }
   },
   "Users": {
@@ -601,7 +603,7 @@
     "page": {
       "metaTitle": "API-nycklar · Ladan",
       "title": "API-nycklar",
-      "subtitle": "Bearer-uppgifter som integrationer använder för att anropa MCP-server-slutpunkter. En nyckel kan gälla alla api_key-servrar eller begränsas till specifika MCP-servrar. Tokens visas exakt en gång vid skapandet — förvara dem lika noga som vilken produktionshemlighet som helst.",
+      "subtitle": "Bearer-uppgifter som integrationer använder för att anropa MCP-servrar. En nyckel kan gälla alla MCP-servrar i api_key-läge eller begränsas till specifika servrar. Tokens visas exakt en gång vid skapandet — förvara dem lika noga som vilken produktionshemlighet som helst.",
       "newButton": "+ Ny API-nyckel"
     },
     "empty": {
@@ -622,13 +624,13 @@
       "title": "Ny API-nyckel",
       "description": "Välj ett namn och vilka MCP-servrar nyckeln får anropa.",
       "nameLabel": "Namn",
-      "namePlaceholder": "Eneo produktion",
+      "namePlaceholder": "Chattbackend produktion",
       "scopeLabel": "Behörighet",
       "scopeAll": "Alla MCP-servrar",
-      "scopeAllHelp": "Accepteras av samtliga api_key-servrar i den här installationen.",
+      "scopeAllHelp": "Accepteras av samtliga MCP-servrar i api_key-läge i den här installationen.",
       "scopeRestricted": "Specifika MCP-servrar",
       "scopeRestrictedHelp": "Välj en eller flera servrar nedan.",
-      "noServersAvailable": "Det finns inga api_key-servrar ännu. Skapa en först.",
+      "noServersAvailable": "Det finns inga MCP-servrar i api_key-läge ännu. Skapa en först.",
       "create": "Skapa nyckel",
       "creating": "Skapar…"
     },
@@ -764,7 +766,7 @@
       "toastRegisterFailed": "Kunde inte registrera modell",
       "editTitle": "Redigera embedding-modell",
       "editDescription": "Wire-nivå modell-id (<code>{modelName}</code>), dimensionen ({dim}) och kopplingen till uppgiften är oföränderliga — att ändra dem skulle göra befintliga embeddings föräldralösa. Registrera en ny modell och indexera om för att ändra dem. Redigeringar här påverkar endast framtida indexering + sökningar.",
-      "editPricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Välj den valuta din leverantör fakturerar dig i — eneo konverterar inte mellan valutor. Lämna priset tomt för att räkna tokens utan kostnad.",
+      "editPricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Välj den valuta din leverantör fakturerar dig i — Ladan konverterar inte mellan valutor. Lämna priset tomt för att räkna tokens utan kostnad.",
       "editFootnote": "Befintliga chunks + embeddings behåller den chunk-storlek / överlapp de skapades med tills källan indexeras om. Prefixändringar tillämpas vid nästa fråga och nästa indexering.",
       "toastNothingChanged": "Inget ändrades",
       "toastUpdated": "Modell uppdaterad",
@@ -812,7 +814,7 @@
       "toastRegisterFailed": "Kunde inte registrera modell",
       "editTitle": "Redigera chattmodell",
       "editDescription": "Wire-nivå modell-id (<code>{modelName}</code>) och kopplingen till uppgiften är oföränderliga. Redigera visningsnamn och prissättning här; registrera en ny modell för att peka på ett annat wire-id.",
-      "editPricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Input + output-priser fylls i tillsammans (eller båda lämnas tomma); cachad input är valfritt och gäller endast om din leverantör stödjer prompt-cache. eneo konverterar inte mellan valutor.",
+      "editPricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Input + output-priser fylls i tillsammans (eller båda lämnas tomma); cachad input är valfritt och gäller endast om din leverantör stödjer prompt-cache. Ladan konverterar inte mellan valutor.",
       "toastNothingChanged": "Inget ändrades",
       "toastUpdated": "Chattmodell uppdaterad",
       "toastUpdateFailed": "Kunde inte uppdatera modell",

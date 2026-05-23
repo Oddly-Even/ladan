@@ -11,18 +11,18 @@ export async function KeysWithAccessPanel({ keys }: { keys: ApiKeyPublic[] }) {
   const tList = await getTranslations("ApiKeys.list");
 
   return (
-    <section className="mt-5 grid gap-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="grid gap-1">
+    <section className="grid gap-3">
+      <div className="grid gap-1">
+        <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-base font-medium tracking-[-0.01em]">{t("title")}</h2>
-          <p className="text-muted-foreground text-[12px]">{t("subtitle")}</p>
+          <Link
+            href="/api-keys"
+            className="text-foreground hover:text-brand shrink-0 text-[11px] transition-colors"
+          >
+            {t("manageLink")}
+          </Link>
         </div>
-        <Link
-          href="/api-keys"
-          className="text-foreground hover:text-brand inline-flex items-center gap-1 text-[12px] transition-colors"
-        >
-          {t("manageLink")}
-        </Link>
+        <p className="text-muted-foreground text-[11px] leading-snug">{t("subtitle")}</p>
       </div>
 
       {keys.length === 0 ? (

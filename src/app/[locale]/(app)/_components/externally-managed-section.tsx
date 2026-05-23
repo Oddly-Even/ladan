@@ -2,7 +2,7 @@
  * Collapsed accordion for rows tagged `externallyManaged = true`. The list
  * pages on Collections and MCP servers split rendering into "operator-owned"
  * (top-level) and "externally managed" (this section), which keeps the
- * top-level scannable as eneo or other integrations provision per-tenant
+ * top-level scannable as upstream integrations provision per-tenant
  * resources.
  *
  * Default collapsed. Native `<details>` for zero-dep + a11y; keyboard
