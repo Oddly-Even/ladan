@@ -1,12 +1,16 @@
 /**
- * `withAudit(...)` wraps an action body so success and failure both
- * land in the audit log automatically. The wrapped function still
- * throws on failure — the wrapper only adds bookkeeping.
+ * `withAudit(...)` wraps an action body so success and failure both land
+ * in the audit log automatically. The wrapped function still throws on
+ * failure — the wrapper only adds bookkeeping.
  *
- * Designed for the operator-UI server actions and for any other call
- * site whose audit semantics fit the "wrap a function call and record
- * its outcome" shape.
+ * For operator-UI calls (server actions, REST routes behind the session
+ * gate) the wrapper auto-fills `actorRef = session.userId` and
+ * `params.sessionIssuer = session.issuer`, so individual callers don't
+ * have to plumb the current user through every invocation. Callers that
+ * already know the actor (e.g. background workers) can pass `actorKind`
+ * + `actorRef` explicitly and the wrapper skips the session lookup.
  */
+import { getSession } from "@/lib/auth/session";
 import { recordAudit } from "./recorder";
 import type { ActorKind, AuditAction } from "./types";
 
@@ -21,19 +25,54 @@ export type WithAuditAttrs = {
   params?: unknown;
 };
 
+async function resolveActor(
+  attrs: WithAuditAttrs,
+): Promise<{ kind: ActorKind; ref: string | null; extra: Record<string, unknown> }> {
+  if (attrs.actorKind && attrs.actorKind !== "operator") {
+    return { kind: attrs.actorKind, ref: attrs.actorRef ?? null, extra: {} };
+  }
+  // Operator path — auto-fill from the cookie session when present. Outside
+  // a request context (e.g. CLI seeding) `getSession` returns null and we
+  // fall back to whatever the caller passed.
+  try {
+    const session = await getSession();
+    if (session) {
+      return {
+        kind: "operator",
+        ref: session.userId,
+        extra: { sessionIssuer: session.issuer },
+      };
+    }
+  } catch {
+    // getSession requires a request context; fall through.
+  }
+  return { kind: attrs.actorKind ?? "operator", ref: attrs.actorRef ?? null, extra: {} };
+}
+
+function mergeParams(params: unknown, extra: Record<string, unknown>): unknown {
+  if (Object.keys(extra).length === 0) return params;
+  if (params == null) return { ...extra };
+  if (typeof params === "object" && !Array.isArray(params)) {
+    return { ...(params as Record<string, unknown>), ...extra };
+  }
+  return { value: params, ...extra };
+}
+
 export async function withAudit<T>(attrs: WithAuditAttrs, fn: () => Promise<T>): Promise<T> {
   const startedAt = Date.now();
+  const actor = await resolveActor(attrs);
+  const mergedParams = mergeParams(attrs.params, actor.extra);
   try {
     const result = await fn();
     await recordAudit({
       action: attrs.action,
-      actorKind: attrs.actorKind ?? "operator",
-      actorRef: attrs.actorRef ?? null,
+      actorKind: actor.kind,
+      actorRef: actor.ref,
       sessionRef: attrs.sessionRef ?? null,
       targetType: attrs.targetType ?? null,
       targetId: attrs.targetId ?? null,
       toolName: attrs.toolName ?? null,
-      params: attrs.params,
+      params: mergedParams,
       result: "ok",
       latencyMs: Date.now() - startedAt,
     });
@@ -42,13 +81,13 @@ export async function withAudit<T>(attrs: WithAuditAttrs, fn: () => Promise<T>):
     const message = err instanceof Error ? err.message : String(err);
     await recordAudit({
       action: attrs.action,
-      actorKind: attrs.actorKind ?? "operator",
-      actorRef: attrs.actorRef ?? null,
+      actorKind: actor.kind,
+      actorRef: actor.ref,
       sessionRef: attrs.sessionRef ?? null,
       targetType: attrs.targetType ?? null,
       targetId: attrs.targetId ?? null,
       toolName: attrs.toolName ?? null,
-      params: attrs.params,
+      params: mergedParams,
       result: "error",
       errorMessage: message.slice(0, 1000),
       latencyMs: Date.now() - startedAt,

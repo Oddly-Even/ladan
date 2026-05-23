@@ -1,12 +1,16 @@
 /**
- * Bearer-token issuance + verification for `Collection.mcpTokenHash`.
+ * Argon2id primitives for both api_key bearers AND operator passwords:
  *
  * - `mintBearer()` returns a 32-byte URL-safe random token (the only time
  *   cleartext exists) plus an argon2id hash + 4-char preview for persistence.
- * - `verifyBearer(hash, candidate)` is constant-time via argon2 internals.
+ * - `verifyBearer(hash, candidate)` is constant-time via argon2 internals
+ *   and is used to verify both api_key cleartext AND operator passwords.
+ * - `hashPassword` / `verifyPassword` are thin aliases — same algorithm,
+ *   same cost parameters — so we don't grow two crypto surfaces.
  *
- * Tokens are returned to the operator exactly once at collection-creation
- * time. Lost token = re-issue (we cannot recover from the hash).
+ * Tokens / passwords are returned to the operator exactly once at creation.
+ * Lost token = rotate; lost password = reset via `setUserPassword`. We
+ * cannot recover plaintext from the hash.
  */
 import { randomBytes } from "node:crypto";
 import { hash, verify } from "@node-rs/argon2";
@@ -36,5 +40,13 @@ export async function mintBearer(): Promise<MintedBearer> {
 }
 
 export function verifyBearer(storedHash: string, candidate: string): Promise<boolean> {
+  return verify(storedHash, candidate);
+}
+
+export function hashPassword(plaintext: string): Promise<string> {
+  return hash(plaintext, ARGON2_OPTS);
+}
+
+export function verifyPassword(storedHash: string, candidate: string): Promise<boolean> {
   return verify(storedHash, candidate);
 }

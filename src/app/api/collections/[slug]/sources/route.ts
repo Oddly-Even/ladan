@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth/admin-guard";
+import { requireSessionApi } from "@/lib/auth/session";
 import { CrawlSourceCreateSchema } from "@/lib/schemas/crawl-source";
 import {
   createCrawlSourceForCollection,
@@ -9,7 +9,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const denied = requireAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const { slug } = await params;
@@ -31,7 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const denied = requireAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const { slug } = await params;

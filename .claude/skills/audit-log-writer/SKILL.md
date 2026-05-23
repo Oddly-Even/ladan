@@ -28,13 +28,13 @@ import { withAudit } from "@/lib/audit/audited";
 return withAudit(
   {
     action: "admin.collection.create", // must exist in AuditAction union
-    targetType: "collection",           // resource name, optional but recommended
-    targetId: id,                       // row id, omit if not yet known (create)
-    params: parsed,                     // pass everything; redactor handles secrets
+    targetType: "collection", // resource name, optional but recommended
+    targetId: id, // row id, omit if not yet known (create)
+    params: parsed, // pass everything; redactor handles secrets
   },
   async () => {
     const created = await createCollection(parsed);
-    revalidatePath("/collections");      // server-action only
+    revalidatePath("/collections"); // server-action only
     return created;
   },
 );
@@ -47,6 +47,7 @@ For non-wrappable shapes (e.g. the MCP transport hook), call `recordAudit(...)` 
 `action` MUST be one of the union values in `src/lib/audit/types.ts`. Adding a new action = edit that union + use it at the call site. **No DB migration** — the column is plain text; the TS union is the schema.
 
 Naming: `domain.subject.verb`.
+
 - `admin.*` — operator-initiated config changes (`admin.api_key.create`, `admin.collection.delete`, `admin.model.set_default`).
 - `mcp.*` — MCP transport layer (`mcp.tool.call`, `mcp.session.reconstitute`).
 - `file.*` / `crawl.*` — ingest pipelines (`file.upload.accept`, `crawl.run.start`).
@@ -55,13 +56,13 @@ If your new action doesn't fit, propose a new domain prefix in the same PR.
 
 ## actorKind defaults
 
-| actorKind | When |
-|---|---|
-| `"operator"` (default) | UI / REST session calls |
-| `"api-key"` | MCP tool call resolved via api_key bearer; `actorRef` = `api_key.id` |
-| `"mcp-user"` | MCP tool call resolved via OAuth JWT; `actorRef` = JWT `sub` |
-| `"worker"` | BullMQ jobs |
-| `"system"` | Bootstrap / startup tasks |
+| actorKind              | When                                                                 |
+| ---------------------- | -------------------------------------------------------------------- |
+| `"operator"` (default) | UI / REST session calls                                              |
+| `"api-key"`            | MCP tool call resolved via api_key bearer; `actorRef` = `api_key.id` |
+| `"mcp-user"`           | MCP tool call resolved via OAuth JWT; `actorRef` = JWT `sub`         |
+| `"worker"`             | BullMQ jobs                                                          |
+| `"system"`             | Bootstrap / startup tasks                                            |
 
 For MCP actor records, put `callerEmail`, `callerName`, and `scopes` in `params` so incident response can pivot off identity without rejoining the JWT.
 
@@ -76,10 +77,7 @@ The redactor handles tokens, cleartext secrets, file bytes, etc. If you add a ne
 Integration tests should assert that the audit row landed:
 
 ```ts
-const rows = await db
-  .select()
-  .from(auditLog)
-  .where(eq(auditLog.action, "admin.api_key.create"));
+const rows = await db.select().from(auditLog).where(eq(auditLog.action, "admin.api_key.create"));
 expect(rows).toHaveLength(1);
 expect(rows[0].targetId).toBe(created.id);
 expect(rows[0].result).toBe("ok");

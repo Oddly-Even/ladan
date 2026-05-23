@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth/admin-guard";
+import { requireSessionApi } from "@/lib/auth/session";
 import { ProviderCredentialCreateSchema } from "@/lib/schemas/provider-credential";
 import { createProviderCredential, listProviderCredentials } from "@/lib/providers/credentials";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const denied = requireAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const parsed = ProviderCredentialCreateSchema.safeParse(await request.json());
@@ -18,8 +18,8 @@ export async function POST(request: Request) {
   return NextResponse.json(row, { status: 201 });
 }
 
-export async function GET(request: Request) {
-  const denied = requireAdmin(request);
+export async function GET(_request: Request) {
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const items = await listProviderCredentials();

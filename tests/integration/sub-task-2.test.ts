@@ -18,7 +18,8 @@ import { db } from "@/lib/db/client";
 import { createProviderCredential, loadProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createMcpServer, resolveMcpServerByBearer } from "@/lib/mcp/mcp-servers";
+import { createMcpServer } from "@/lib/mcp/mcp-servers";
+import { apiKeyHasAccessToMcp, createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
 import { decryptString } from "@/lib/crypto/encryption";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 
@@ -110,21 +111,21 @@ describe("sub-task 2: bootstrap pipeline", () => {
       name: "Sundsvall public MCP",
     });
 
-    const bearer = server.mcpBearerToken;
-    if (!bearer) throw new Error("expected default-static_bearer create to mint a bearer");
-    expect(bearer).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-    expect(server.mcpTokenPreview).toBe(bearer.slice(-4));
+    expect(server.authMode).toBe("api_key");
     expect(server.mcpEndpoint).toBe("http://localhost:3001/mcp/sundsvall-public-mcp");
 
-    const right = await resolveMcpServerByBearer(server.slug, bearer);
-    expect(right).not.toBeNull();
-    expect(right!.id).toBe(server.id);
+    const key = await createApiKey({
+      name: "sundsvall-public access",
+      scopeKind: "restricted",
+      mcpServerIds: [server.id],
+    });
+    expect(key.cleartext).toMatch(/^[A-Za-z0-9_-]{40,}$/);
 
-    const wrong = await resolveMcpServerByBearer(server.slug, "not-the-real-token");
-    expect(wrong).toBeNull();
+    const right = await resolveApiKey(key.cleartext);
+    expect(right?.apiKeyId).toBe(key.id);
+    expect(await apiKeyHasAccessToMcp(key.id, server.id)).toBe(true);
 
-    const unknownSlug = await resolveMcpServerByBearer("does-not-exist", bearer);
-    expect(unknownSlug).toBeNull();
+    expect(await resolveApiKey("not-the-real-token")).toBeNull();
   });
 
   it("round-trips a credential through ai-sdk-factory into a real EmbeddingModelV3", async () => {

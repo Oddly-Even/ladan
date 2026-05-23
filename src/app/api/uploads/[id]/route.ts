@@ -5,14 +5,13 @@
  * (LLM-driven `ingest_urls`) reads bytes from S3 server-internally via
  * `performMcpUploadFromStaging` — it doesn't go through this HTTP endpoint.
  *
- * Auth: ANY known bearer (admin OR per-MCP-server). Same shape as
- * `POST /api/uploads` — staging is generic across MCP scopes.
+ * Auth: an api_key bearer. Same shape as `POST /api/uploads` — staging
+ * is generic across MCP scopes.
  */
 import { Readable } from "node:stream";
-import { matchesAdminBearer } from "@/lib/auth/admin-guard";
 import { loadStagedFile } from "@/lib/files/staged-files";
 import { s3Storage } from "@/lib/files/storage";
-import { resolveMcpServerByBearerOnly } from "@/lib/mcp/mcp-servers";
+import { resolveApiKey } from "@/lib/auth/api-keys";
 import { mcpJsonError, mcpOptionsResponse, withMcpCors } from "@/lib/mcp/cors";
 import { logger } from "@/lib/logger";
 
@@ -25,8 +24,7 @@ type Params = Promise<{ id: string }>;
 async function authorizeBearer(authHeader: string): Promise<boolean> {
   if (!authHeader.startsWith("Bearer ")) return false;
   const token = authHeader.slice(BEARER_PREFIX_LEN).trim();
-  if (matchesAdminBearer(token)) return true;
-  return (await resolveMcpServerByBearerOnly(token)) !== null;
+  return (await resolveApiKey(token)) !== null;
 }
 
 export function OPTIONS(): Response {
@@ -41,7 +39,7 @@ export async function GET(request: Request, ctx: { params: Params }): Promise<Re
   }
   if (!(await authorizeBearer(authHeader))) {
     return mcpJsonError(401, {
-      error: "invalid bearer (admin or per-MCP-server bearer required)",
+      error: "invalid bearer (api_key required)",
     });
   }
 

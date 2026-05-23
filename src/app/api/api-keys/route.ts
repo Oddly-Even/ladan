@@ -1,0 +1,70 @@
+/**
+ * `/api/api-keys` — admin REST surface for managing api_key rows. Mirrors
+ * the operator-facing server actions in `src/app/actions/api-keys.ts` so
+ * scripts (eneo provisioning, CI) can manage keys without going through
+ * the UI.
+ *
+ *  - `GET`  lists every key with its scope; no cleartext.
+ *  - `POST` mints a new key; the response carries `cleartext` exactly once.
+ */
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireSessionApi } from "@/lib/auth/session";
+import { createApiKey, listApiKeys } from "@/lib/auth/api-keys";
+import { withAudit } from "@/lib/audit/audited";
+
+export const dynamic = "force-dynamic";
+
+const CreateInputSchema = z.discriminatedUnion("scopeKind", [
+  z.object({
+    name: z.string().min(1).max(120),
+    scopeKind: z.literal("all"),
+  }),
+  z.object({
+    name: z.string().min(1).max(120),
+    scopeKind: z.literal("restricted"),
+    mcpServerIds: z.array(z.string().uuid()).min(1),
+  }),
+]);
+
+export async function GET(_request: Request) {
+  const { denied } = await requireSessionApi();
+  if (denied) return denied;
+  const items = await listApiKeys();
+  return NextResponse.json({ items });
+}
+
+export async function POST(request: Request) {
+  const { denied } = await requireSessionApi();
+  if (denied) return denied;
+
+  const parsed = CreateInputSchema.safeParse(await request.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
+  }
+
+  const created = await withAudit(
+    {
+      action: "admin.api_key.create",
+      targetType: "api_key",
+      params: {
+        name: parsed.data.name,
+        scopeKind: parsed.data.scopeKind,
+        ...(parsed.data.scopeKind === "restricted"
+          ? { mcpServerIds: parsed.data.mcpServerIds }
+          : {}),
+      },
+    },
+    async () =>
+      createApiKey(
+        parsed.data.scopeKind === "restricted"
+          ? {
+              name: parsed.data.name,
+              scopeKind: "restricted",
+              mcpServerIds: parsed.data.mcpServerIds,
+            }
+          : { name: parsed.data.name, scopeKind: "all" },
+      ),
+  );
+  return NextResponse.json(created, { status: 201 });
+}

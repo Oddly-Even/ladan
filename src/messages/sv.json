@@ -12,22 +12,46 @@
   "Auth": {
     "metaTitle": "Logga in · Ladan",
     "title": "Logga in",
-    "description": "Ange administratörsnyckeln för att hantera referenser, samlingar och källor.",
-    "secretLabel": "Administratörsnyckel",
-    "submit": "Logga in",
-    "submitting": "Loggar in…",
-    "roadmapNote": "OIDC-inloggning är på väg. Just nu matchas inmatningen mot miljövariabeln <code>ADMIN_SECRET</code>.",
+    "description": "Logga in med ditt operatörskonto för att hantera referenser, samlingar och MCP-servrar.",
+    "usernameLabel": "Användarnamn",
+    "passwordLabel": "Lösenord",
+    "signIn": "Logga in",
+    "signingIn": "Loggar in…",
+    "idpSignIn": "Logga in via IdP",
+    "idpDescription": "Autentisera mot distributionens konfigurerade IdP. Kontot måste bära behörigheten {scope}.",
+    "bootstrapNote": "Första uppsättningen? Standarduppgifterna är <code>admin</code> / <code>admin</code>. Du ombeds byta dem vid första inloggningen.",
+    "changeCredentials": {
+      "metaTitle": "Byt inloggningsuppgifter · Ladan",
+      "title": "Byt inloggningsuppgifter",
+      "description": "Du är inloggad med standarduppgifterna. Välj ett nytt användarnamn och lösenord innan du fortsätter.",
+      "newUsernameLabel": "Nytt användarnamn",
+      "newPasswordLabel": "Nytt lösenord",
+      "confirmPasswordLabel": "Bekräfta lösenord",
+      "submit": "Spara och fortsätt",
+      "saving": "Sparar…",
+      "passwordRule": "Minst 12 tecken."
+    },
     "errors": {
-      "invalidSecret": "Ogiltig administratörsnyckel.",
-      "missingSecret": "Administratörsnyckel saknas.",
+      "invalidCredentials": "Användarnamn eller lösenord är felaktigt.",
+      "missingFields": "Användarnamn och lösenord krävs.",
       "signInFailed": "Inloggning misslyckades ({status})",
-      "network": "Nätverksfel"
+      "network": "Nätverksfel",
+      "idpNotConfigured": "IdP-inloggning är inte konfigurerad i den här installationen.",
+      "idpCallbackFailed": "IdP-inloggning misslyckades.",
+      "scopeMissing": "Ditt IdP-konto saknar behörigheten {scope}.",
+      "passwordTooShort": "Lösenordet måste vara minst 12 tecken.",
+      "passwordMismatch": "Lösenorden matchar inte.",
+      "usernameTaken": "Användarnamnet är upptaget.",
+      "changeRequired": "Du måste byta dina inloggningsuppgifter innan du fortsätter.",
+      "stillDefaultUsername": "Välj ett användarnamn som inte är standardvalet."
     }
   },
   "Sidebar": {
     "nav": {
       "collections": "Samlingar",
       "mcpServers": "MCP-servrar",
+      "apiKeys": "API-nycklar",
+      "users": "Användare",
       "providers": "Leverantörer & modeller",
       "apiDocs": "API-dokumentation"
     },
@@ -113,9 +137,9 @@
     },
     "authMode": {
       "label": "Autentisering",
-      "staticBearer": "Statisk bearer-token",
+      "apiKey": "API-nyckel (hanteras under /api-keys)",
       "oauth": "OAuth 2.1 (JWT per användare)",
-      "staticBearerHelp": "En bearer-token skapas vid skapandet och visas en gång. Maskin-till-maskin; ingen användaridentitet når verktygen.",
+      "apiKeyHelp": "Anroparen presenterar en api_key som bearer. Hantera nycklar och deras behörighet under API-nycklar. Maskin-till-maskin; ingen användaridentitet når verktygen.",
       "oauthHelp": "Inkommande anrop måste presentera en JWT signerad av distributionens IdP (OAUTH_ISSUER). Den anropandes namn och e-post når verktyg som grounding.",
       "immutableHelp": "Autentiseringsläget sätts vid skapandet och kan inte ändras. Ta bort och återskapa servern för att byta läge.",
       "inheritDefaults": "Använd standardomfattningar",
@@ -491,6 +515,172 @@
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
+    },
+    "keysWithAccess": {
+      "title": "Nycklar med åtkomst",
+      "subtitle": "API-nycklar som får anropa den här servern — globala nycklar plus eventuella begränsade nycklar som listar den här sluggen.",
+      "emptyTitle": "Inga nycklar ger åtkomst än",
+      "emptyDescription": "Skapa en nyckel under API-nycklar; välj den här servern i nyckelns behörighet (eller använd en global nyckel).",
+      "manageLink": "Hantera under API-nycklar →",
+      "globalBadge": "global",
+      "restrictedBadge": "begränsad"
+    }
+  },
+  "Users": {
+    "page": {
+      "metaTitle": "Användare · Ladan",
+      "title": "Operatörsanvändare",
+      "subtitle": "Konton som kan logga in i den här Ladan-installationen. Lokala användare loggar in med användarnamn och lösenord; IdP-provisionerade användare skapas automatiskt vid första OIDC-inloggning.",
+      "newButton": "+ Ny användare"
+    },
+    "empty": {
+      "title": "Inga användare ännu",
+      "subtitle": "Det här borde inte hända — bootstrap-seeden skapar en. Kolla deploy-loggarna."
+    },
+    "list": {
+      "sourceLocal": "Lokal",
+      "sourceIdp": "IdP",
+      "disabled": "Inaktiverad",
+      "mustChange": "Måste byta inloggningsuppgifter",
+      "lastLoginNever": "Aldrig inloggad",
+      "lastLogin": "Senast inloggad {date}",
+      "manage": "Hantera"
+    },
+    "newDialog": {
+      "title": "Ny lokal användare",
+      "description": "Konto med användarnamn och lösenord. Den nya användaren kan logga in direkt.",
+      "usernameLabel": "Användarnamn",
+      "displayNameLabel": "Visningsnamn",
+      "emailLabel": "E-post (valfritt)",
+      "passwordLabel": "Startlösenord",
+      "create": "Skapa användare",
+      "creating": "Skapar…"
+    },
+    "detail": {
+      "backLabel": "← Användare",
+      "renameSectionTitle": "Profil",
+      "renameSubtitle": "Användarnamn, visningsnamn och e-post.",
+      "saveProfile": "Spara",
+      "savingProfile": "Sparar…",
+      "resetPasswordSectionTitle": "Återställ lösenord",
+      "resetPasswordSubtitle": "Endast lokala användare. Användaren tvingas välja ett nytt lösenord vid nästa inloggning.",
+      "newPasswordLabel": "Nytt lösenord",
+      "resetPasswordButton": "Återställ lösenord",
+      "resettingPassword": "Återställer…",
+      "disableSectionTitle": "Inaktivera",
+      "disableSubtitle": "Inaktiverade användare kan inte logga in. Audit-historiken finns kvar.",
+      "disableButton": "Inaktivera användare",
+      "enableButton": "Aktivera användare",
+      "disableConfirm": "Inaktivera den här användaren? Hen kan inte logga in förrän kontot aktiveras igen.",
+      "deleteSectionTitle": "Ta bort",
+      "deleteSubtitle": "Ta bort användaren permanent. Audit-rader som pekar på hen finns kvar; själva raden försvinner.",
+      "deleteButton": "Ta bort användare",
+      "deleting": "Tar bort…",
+      "deleteConfirm": "Ta bort den här användaren? Det går inte att ångra."
+    },
+    "errors": {
+      "usernameRequired": "Användarnamn krävs.",
+      "passwordRequired": "Lösenord krävs.",
+      "passwordTooShort": "Lösenordet måste vara minst 12 tecken.",
+      "usernameTaken": "Användarnamnet är upptaget.",
+      "notFound": "Användaren hittades inte.",
+      "deleteSelfForbidden": "Du kan inte ta bort kontot du är inloggad med.",
+      "disableSelfForbidden": "Du kan inte inaktivera kontot du är inloggad med.",
+      "idpRowReadOnly": "IdP-provisionerade användare kan inte byta lösenord här."
+    },
+    "toast": {
+      "created": "Användare skapad",
+      "saved": "Profil sparad",
+      "passwordReset": "Lösenord återställt",
+      "disabled": "Användare inaktiverad",
+      "enabled": "Användare aktiverad",
+      "deleted": "Användare borttagen"
+    }
+  },
+  "ApiKeys": {
+    "page": {
+      "metaTitle": "API-nycklar · Ladan",
+      "title": "API-nycklar",
+      "subtitle": "Bearer-uppgifter som integrationer använder för att anropa MCP-server-slutpunkter. En nyckel kan gälla alla api_key-servrar eller begränsas till specifika MCP-servrar. Tokens visas exakt en gång vid skapandet — förvara dem lika noga som vilken produktionshemlighet som helst.",
+      "newButton": "+ Ny API-nyckel"
+    },
+    "empty": {
+      "title": "Inga API-nycklar ännu",
+      "subtitle": "Skapa en för att låta en integration anropa dina MCP-servrar."
+    },
+    "list": {
+      "scopeAll": "Alla MCP-servrar",
+      "scopeRestrictedCount": "{count, plural, one {# MCP-server} other {# MCP-servrar}}",
+      "preview": "token …{token}",
+      "created": "Skapad {date}",
+      "lastUsedNever": "Aldrig använd",
+      "lastUsed": "Senast använd {date}",
+      "revoked": "Spärrad",
+      "manage": "Hantera"
+    },
+    "newDialog": {
+      "title": "Ny API-nyckel",
+      "description": "Välj ett namn och vilka MCP-servrar nyckeln får anropa.",
+      "nameLabel": "Namn",
+      "namePlaceholder": "Eneo produktion",
+      "scopeLabel": "Behörighet",
+      "scopeAll": "Alla MCP-servrar",
+      "scopeAllHelp": "Accepteras av samtliga api_key-servrar i den här installationen.",
+      "scopeRestricted": "Specifika MCP-servrar",
+      "scopeRestrictedHelp": "Välj en eller flera servrar nedan.",
+      "noServersAvailable": "Det finns inga api_key-servrar ännu. Skapa en först.",
+      "create": "Skapa nyckel",
+      "creating": "Skapar…"
+    },
+    "reveal": {
+      "title": "Kopiera token nu",
+      "description": "Vi lagrar aldrig klartexten — när du stänger den här rutan är det bara rotation som återställer åtkomst.",
+      "copyButton": "Kopiera",
+      "copied": "Kopierad",
+      "dismiss": "Jag har sparat den"
+    },
+    "detail": {
+      "backLabel": "← API-nycklar",
+      "scopeSectionTitle": "Behörighet",
+      "scopeSectionSubtitle": "Välj vilka MCP-servrar nyckeln får anropa.",
+      "renameSectionTitle": "Namn",
+      "renameSubtitle": "Vad nyckeln heter i gränssnittet.",
+      "saveScopeButton": "Spara behörighet",
+      "savingScope": "Sparar…",
+      "rotateSectionTitle": "Rotera token",
+      "rotateSubtitle": "Skapa en ny klartext-token. Den tidigare slutar fungera direkt.",
+      "rotateButton": "Rotera",
+      "rotating": "Roterar…",
+      "rotateConfirm": "Rotera den här nyckeln? Den tidigare token slutar fungera direkt.",
+      "revokeSectionTitle": "Spärra",
+      "revokeSubtitle": "Markera nyckeln som spärrad. Pågående anrop misslyckas; raden ligger kvar för audit-historik.",
+      "revokeButton": "Spärra nyckel",
+      "revoking": "Spärrar…",
+      "revokeConfirm": "Spärra den här nyckeln? Integrationer som använder den slutar fungera.",
+      "revokedAlready": "Den här nyckeln är spärrad.",
+      "deleteSectionTitle": "Ta bort",
+      "deleteSubtitle": "Ta bort nyckeln helt. Audit-rader som pekar på den finns kvar; själva raden försvinner.",
+      "deleteButton": "Ta bort nyckel",
+      "deleting": "Tar bort…",
+      "deleteConfirm": "Ta bort den här nyckeln? Det går inte att ångra."
+    },
+    "errors": {
+      "nameRequired": "Namn krävs.",
+      "scopeRequired": "Välj minst en MCP-server för en begränsad nyckel.",
+      "notFound": "API-nyckel hittades inte.",
+      "alreadyRevoked": "Nyckeln är redan spärrad.",
+      "createFailed": "Kunde inte skapa API-nyckeln.",
+      "rotateFailed": "Kunde inte rotera API-nyckeln.",
+      "revokeFailed": "Kunde inte spärra API-nyckeln.",
+      "updateFailed": "Kunde inte uppdatera API-nyckeln."
+    },
+    "toast": {
+      "created": "API-nyckel skapad",
+      "rotated": "API-nyckel roterad",
+      "revoked": "API-nyckel spärrad",
+      "deleted": "API-nyckel borttagen",
+      "scopeSaved": "Behörighet sparad",
+      "renamed": "Namn sparat"
     }
   },
   "Providers": {

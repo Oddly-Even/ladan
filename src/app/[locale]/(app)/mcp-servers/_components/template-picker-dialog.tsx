@@ -58,9 +58,9 @@ export type EmbeddingModelOption = {
  * and `+ Expose as MCP` on a Collection page (filter to templates with at
  * least one collection_* parameter, pre-fill the Collection).
  *
- * On submit, calls `createServerFromTemplateAction`, stores the cleartext
- * bearer in sessionStorage under the server slug, and navigates to the
- * server detail page where `BearerRevealBanner` surfaces it once.
+ * On submit, calls `createServerFromTemplateAction` and navigates to the
+ * server detail page. For `api_key`-mode servers the operator then grants
+ * an api_key from the detail page's "Keys with access" section.
  */
 export function TemplatePickerDialog({
   open,
@@ -104,11 +104,11 @@ export function TemplatePickerDialog({
   const [paramValues, setParamValues] = useState<Record<string, unknown>>(
     initialParameterValues ?? {},
   );
-  // Per-server auth: `static_bearer` (default) or `oauth`. When oauth,
+  // Per-server auth: `api_key` (default) or `oauth`. When oauth,
   // `inheritScopes=true` saves required_scopes=NULL (deployment-default
   // inheritance); `inheritScopes=false` saves the explicit `scopesOverride`
   // array (empty array = "no scope check").
-  const [authMode, setAuthMode] = useState<"static_bearer" | "oauth">("static_bearer");
+  const [authMode, setAuthMode] = useState<"api_key" | "oauth">("api_key");
   const [inheritScopes, setInheritScopes] = useState(true);
   const [scopesOverride, setScopesOverride] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -123,7 +123,7 @@ export function TemplatePickerDialog({
         setSlug("");
         setName("");
         setParamValues(initialParameterValues ?? {});
-        setAuthMode("static_bearer");
+        setAuthMode("api_key");
         setInheritScopes(true);
         setScopesOverride([]);
         setSubmitting(false);
@@ -169,8 +169,8 @@ export function TemplatePickerDialog({
     setSubmitting(true);
     try {
       const auth =
-        authMode === "static_bearer"
-          ? ({ mode: "static_bearer" } as const)
+        authMode === "api_key"
+          ? ({ mode: "api_key" } as const)
           : ({
               mode: "oauth",
               requiredScopes: inheritScopes ? null : scopesOverride,
@@ -182,9 +182,6 @@ export function TemplatePickerDialog({
         parameterValues: effectiveParamValues,
         auth,
       });
-      if (typeof window !== "undefined" && created.mcpBearerToken) {
-        window.sessionStorage.setItem(`mcp-bearer:${created.slug}`, created.mcpBearerToken);
-      }
       onOpenChange(false);
       router.push(`/mcp-servers/${created.slug}`);
     } catch (err) {
@@ -375,10 +372,10 @@ function AuthSection({
   onInheritChange,
   onScopesChange,
 }: {
-  mode: "static_bearer" | "oauth";
+  mode: "api_key" | "oauth";
   inherit: boolean;
   scopes: string[];
-  onModeChange: (m: "static_bearer" | "oauth") => void;
+  onModeChange: (m: "api_key" | "oauth") => void;
   onInheritChange: (v: boolean) => void;
   onScopesChange: (s: string[]) => void;
 }) {
@@ -389,14 +386,14 @@ function AuthSection({
       <select
         id="t-auth-mode"
         value={mode}
-        onChange={(e) => onModeChange(e.target.value as "static_bearer" | "oauth")}
+        onChange={(e) => onModeChange(e.target.value as "api_key" | "oauth")}
         className="border-border bg-background h-9 rounded-md border px-3 text-sm"
       >
-        <option value="static_bearer">{t("staticBearer")}</option>
+        <option value="api_key">{t("apiKey")}</option>
         <option value="oauth">{t("oauth")}</option>
       </select>
       <p className="text-muted-foreground text-[11px]">
-        {mode === "static_bearer" ? t("staticBearerHelp") : t("oauthHelp")}
+        {mode === "api_key" ? t("apiKeyHelp") : t("oauthHelp")}
       </p>
 
       {mode === "oauth" ? (

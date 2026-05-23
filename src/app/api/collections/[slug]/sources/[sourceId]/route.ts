@@ -11,7 +11,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth/admin-guard";
+import { requireSessionApi } from "@/lib/auth/session";
 import { withAudit } from "@/lib/audit/audited";
 import { CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
 import {
@@ -28,7 +28,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ slug: string; sourceId: string }> },
 ) {
-  const denied = requireAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const paramsParsed = ParamsSchema.safeParse(await params);
@@ -73,7 +73,7 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ slug: string; sourceId: string }> },
 ) {
-  const denied = requireAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const paramsParsed = ParamsSchema.safeParse(await params);

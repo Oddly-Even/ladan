@@ -9,22 +9,41 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-/** Maps the API's English `error` codes (see /api/auth/login) to message keys. */
 function translateApiError(
   code: string | undefined,
   status: number,
   t: ReturnType<typeof useTranslations>,
 ): string {
-  if (code === "invalid secret") return t("errors.invalidSecret");
-  if (code === "missing secret") return t("errors.missingSecret");
+  if (code === "invalid_credentials") return t("errors.invalidCredentials");
+  if (code === "missing_fields") return t("errors.missingFields");
   return t("errors.signInFailed", { status });
 }
 
-export function LoginForm({ next }: { next?: string }) {
+function translateRedirectError(
+  code: string | undefined,
+  t: ReturnType<typeof useTranslations>,
+): string | null {
+  if (!code) return null;
+  if (code === "idp_not_configured") return t("errors.idpNotConfigured");
+  if (code === "idp_callback_failed") return t("errors.idpCallbackFailed");
+  if (code === "scope_missing") return t("errors.scopeMissing", { scope: "ladan:admin" });
+  return null;
+}
+
+export function LoginForm({
+  next,
+  initialError,
+  idpEnabled,
+}: {
+  next?: string;
+  initialError?: string;
+  idpEnabled: boolean;
+}) {
   const router = useRouter();
   const t = useTranslations("Auth");
-  const [secret, setSecret] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(translateRedirectError(initialError, t));
   const [submitting, setSubmitting] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
@@ -35,7 +54,7 @@ export function LoginForm({ next }: { next?: string }) {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ secret }),
+        body: JSON.stringify({ username, password }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -43,7 +62,12 @@ export function LoginForm({ next }: { next?: string }) {
         setSubmitting(false);
         return;
       }
-      router.replace(next && next.startsWith("/") ? next : "/");
+      const body = (await res.json().catch(() => ({}))) as { mustChangeCredentials?: boolean };
+      if (body.mustChangeCredentials) {
+        router.replace("/login/change-credentials");
+      } else {
+        router.replace(next && next.startsWith("/") ? next : "/");
+      }
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("errors.network"));
@@ -60,14 +84,25 @@ export function LoginForm({ next }: { next?: string }) {
       <CardContent>
         <form onSubmit={onSubmit} className="grid gap-4">
           <div className="grid gap-2">
-            <Label htmlFor="secret">{t("secretLabel")}</Label>
+            <Label htmlFor="username">{t("usernameLabel")}</Label>
             <Input
-              id="secret"
+              id="username"
+              type="text"
+              autoComplete="username"
+              required
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="password">{t("passwordLabel")}</Label>
+            <Input
+              id="password"
               type="password"
               autoComplete="current-password"
               required
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
             />
           </div>
           {error ? (
@@ -75,11 +110,28 @@ export function LoginForm({ next }: { next?: string }) {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
-          <Button type="submit" disabled={submitting || secret.length === 0}>
-            {submitting ? t("submitting") : t("submit")}
+          <Button type="submit" disabled={submitting || !username || !password}>
+            {submitting ? t("signingIn") : t("signIn")}
           </Button>
+          {idpEnabled ? (
+            <>
+              <div className="border-border-subtle border-t" />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  window.location.href = "/api/auth/oidc/start";
+                }}
+              >
+                {t("idpSignIn")}
+              </Button>
+              <p className="text-muted-foreground text-xs">
+                {t("idpDescription", { scope: "ladan:admin" })}
+              </p>
+            </>
+          ) : null}
           <p className="text-muted-foreground text-xs">
-            {t.rich("roadmapNote", { code: (chunks) => <code>{chunks}</code> })}
+            {t.rich("bootstrapNote", { code: (chunks) => <code>{chunks}</code> })}
           </p>
         </form>
       </CardContent>

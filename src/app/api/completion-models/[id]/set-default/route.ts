@@ -5,7 +5,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth/admin-guard";
+import { requireSessionApi } from "@/lib/auth/session";
 import { withAudit } from "@/lib/audit/audited";
 import { setCompletionModelDefault } from "@/lib/providers/completion-models";
 
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const IdSchema = z.uuid();
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = requireAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const { id } = await params;

@@ -1,0 +1,85 @@
+import { notFound } from "next/navigation";
+import { getFormatter, getTranslations } from "next-intl/server";
+import type { Metadata } from "next";
+
+import { PageHeader } from "@/components/ui/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { loadUserById } from "@/lib/auth/users";
+import { getSession } from "@/lib/auth/session";
+import { UserDetailEditor } from "./_components/user-detail-editor";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const user = await loadUserById(id);
+  const t = await getTranslations("Users.page");
+  return { title: user ? `${user.displayName} · ${t("title")}` : t("title") };
+}
+
+export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const user = await loadUserById(id);
+  if (!user) notFound();
+  const session = await getSession();
+  const isSelf = session?.userId === user.id;
+  const tDetail = await getTranslations("Users.detail");
+  const tList = await getTranslations("Users.list");
+  const fmt = await getFormatter();
+
+  return (
+    <div>
+      <PageHeader
+        backHref="/users"
+        backLabel={tDetail("backLabel")}
+        title={user.displayName}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
+            <span>{user.username}</span>
+            {user.email ? (
+              <>
+                <span aria-hidden>·</span>
+                <span>{user.email}</span>
+              </>
+            ) : null}
+            <span aria-hidden>·</span>
+            <Badge variant="soft" className="font-mono text-[11px]">
+              {user.source === "local" ? tList("sourceLocal") : tList("sourceIdp")}
+            </Badge>
+            {user.disabledAt ? (
+              <>
+                <span aria-hidden>·</span>
+                <Badge variant="outline" className="font-mono text-[11px]">
+                  {tList("disabled")}
+                </Badge>
+              </>
+            ) : null}
+            <span aria-hidden>·</span>
+            <span>
+              {user.lastLoginAt
+                ? tList("lastLogin", { date: fmt.relativeTime(user.lastLoginAt) })
+                : tList("lastLoginNever")}
+            </span>
+          </span>
+        }
+      />
+
+      <Card className="mt-5 px-5 py-4">
+        <UserDetailEditor
+          userId={user.id}
+          username={user.username}
+          displayName={user.displayName}
+          email={user.email}
+          source={user.source}
+          disabled={user.disabledAt !== null}
+          isSelf={isSelf}
+        />
+      </Card>
+    </div>
+  );
+}

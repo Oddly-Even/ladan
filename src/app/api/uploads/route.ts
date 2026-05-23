@@ -14,15 +14,13 @@
  * regardless of whether the bytes were already in Ladan's storage
  * (this path) or in the host's own storage (external URL).
  *
- * Auth: ANY known bearer. We accept `ADMIN_SECRET` (operator/curl path)
- * OR any per-MCP-server bearer (the more common case — hosts like eneo
- * already hold a server bearer to call `/mcp/{slug}`, so reusing it here
- * spares them a second secret). Staging doesn't bind to any server, so
- * which MCP-server bearer was presented is irrelevant beyond auth.
+ * Auth: an api_key bearer. Hosts like eneo already hold one to call
+ * `/mcp/{slug}` and reuse it here. Staging doesn't bind to any specific
+ * MCP server, so any non-revoked api_key — global or restricted — is
+ * sufficient.
  */
-import { matchesAdminBearer } from "@/lib/auth/admin-guard";
 import { performStagedUpload, StagedUploadError } from "@/lib/files/staged-files";
-import { resolveMcpServerByBearerOnly } from "@/lib/mcp/mcp-servers";
+import { resolveApiKey } from "@/lib/auth/api-keys";
 import { mcpJsonError, mcpOptionsResponse, withMcpCors } from "@/lib/mcp/cors";
 import { logger } from "@/lib/logger";
 import { recordAudit } from "@/lib/audit/recorder";
@@ -31,12 +29,10 @@ export const dynamic = "force-dynamic";
 
 const BEARER_PREFIX_LEN = "Bearer ".length;
 
-/** Accept admin bearer OR any per-MCP-server bearer. */
 async function authorizeBearer(authHeader: string): Promise<boolean> {
   if (!authHeader.startsWith("Bearer ")) return false;
   const token = authHeader.slice(BEARER_PREFIX_LEN).trim();
-  if (matchesAdminBearer(token)) return true;
-  return (await resolveMcpServerByBearerOnly(token)) !== null;
+  return (await resolveApiKey(token)) !== null;
 }
 
 export function OPTIONS(): Response {
@@ -59,7 +55,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!(await authorizeBearer(authHeader))) {
     log.warn({ stage: "auth", reason: "invalid-bearer" }, "/api/uploads rejected: bad bearer");
     return mcpJsonError(401, {
-      error: "invalid bearer (admin or per-MCP-server bearer required)",
+      error: "invalid bearer (api_key required)",
     });
   }
 

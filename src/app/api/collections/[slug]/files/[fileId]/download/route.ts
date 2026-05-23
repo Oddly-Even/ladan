@@ -11,7 +11,7 @@
  * v2 optimization — operators benefit when the bucket is fronted by a CDN.
  */
 import { NextResponse } from "next/server";
-import { requireSessionOrAdmin } from "@/lib/auth/admin-guard";
+import { requireSessionApi } from "@/lib/auth/session";
 import { s3Storage } from "@/lib/files/storage";
 import { loadUploadedFileScopedTo } from "@/lib/files/uploaded-files";
 import { logger } from "@/lib/logger";
@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 type Params = Promise<{ slug: string; fileId: string }>;
 
 export async function GET(request: Request, ctx: { params: Params }) {
-  const denied = await requireSessionOrAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
   const { slug, fileId } = await ctx.params;
 

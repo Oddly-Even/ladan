@@ -10,8 +10,26 @@
  * at `src/lib/indexer/process-run.ts:71` — sharing across models would
  * silently use the wrong vectors.
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
+
+vi.mock("@/lib/auth/session", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/session")>();
+  return {
+    ...actual,
+    requireSessionApi: async () => ({
+      session: {
+        userId: "00000000-0000-0000-0000-000000000001",
+        issuer: "local" as const,
+        mustChangeCredentials: false,
+        issuedAt: 0,
+        expiresAt: Number.MAX_SAFE_INTEGER,
+      },
+      denied: null,
+    }),
+    getSession: async () => null,
+  };
+});
 
 import { db } from "@/lib/db/client";
 import { collectionSource, crawlSource } from "@/lib/db/schema";
@@ -23,7 +41,6 @@ import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
 const DIM = 1536;
-const ADMIN_BEARER = `Bearer ${process.env.ADMIN_SECRET!}`;
 
 afterAll(async () => {
   await closeQueueConnections();
@@ -181,7 +198,7 @@ describe("POST /api/collections/[slug]/sources — status code reflects dedup", 
     const r1 = await createSourceRoute(
       new Request(`http://localhost:3001/api/collections/${a}/sources`, {
         method: "POST",
-        headers: { authorization: ADMIN_BEARER, "content-type": "application/json" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       }),
       { params: Promise.resolve({ slug: a }) },
@@ -193,7 +210,7 @@ describe("POST /api/collections/[slug]/sources — status code reflects dedup", 
     const r2 = await createSourceRoute(
       new Request(`http://localhost:3001/api/collections/${b}/sources`, {
         method: "POST",
-        headers: { authorization: ADMIN_BEARER, "content-type": "application/json" },
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       }),
       { params: Promise.resolve({ slug: b }) },

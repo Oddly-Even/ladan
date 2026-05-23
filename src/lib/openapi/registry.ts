@@ -19,7 +19,6 @@ import { CompletionModelPublicSchema } from "@/lib/schemas/completion-model";
 import { CollectionCreateSchema, CollectionPublicSchema } from "@/lib/schemas/collection";
 import {
   CollectionWithPairedMcpSchema,
-  McpServerCreatedSchema,
   McpServerFromTemplateCreateSchema,
   McpServerPublicSchema,
 } from "@/lib/schemas/mcp-server";
@@ -36,16 +35,19 @@ import {
 
 export const registry = new OpenAPIRegistry();
 
-// Reusable bearer security scheme.
-const bearerAuth = registry.registerComponent("securitySchemes", "AdminBearer", {
-  type: "http",
-  scheme: "bearer",
-  bearerFormat: "ADMIN_SECRET",
-  description: "Set `Authorization: Bearer <ADMIN_SECRET>` on every operator route.",
+// Operator routes are gated by the session cookie set by
+// POST /api/auth/login (or /api/auth/oidc/callback). Scripts authenticate
+// by calling /api/auth/login first, then carrying the returned cookie on
+// follow-up requests.
+const sessionCookie = registry.registerComponent("securitySchemes", "OperatorSession", {
+  type: "apiKey",
+  in: "cookie",
+  name: "ladan_session",
+  description:
+    "Encrypted session cookie set by POST /api/auth/login or the OIDC callback. Required on every operator route.",
 });
 
-// Make every operator route require the AdminBearer security scheme.
-const adminAuth = [{ [bearerAuth.name]: [] }];
+const adminAuth = [{ [sessionCookie.name]: [] }];
 
 // Per-MCP-server bearer (different scheme — token minted at server-create time).
 const mcpBearerAuth = registry.registerComponent("securitySchemes", "McpServerBearer", {
@@ -105,7 +107,7 @@ registry.registerPath({
       content: { "application/json": { schema: ProviderCredentialPublicSchema } },
     },
     400: { description: "Validation error" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
   },
 });
 
@@ -123,7 +125,7 @@ registry.registerPath({
         },
       },
     },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
   },
 });
 
@@ -135,7 +137,7 @@ registry.registerPath({
   request: { params: z.object({ id: z.uuid() }) },
   responses: {
     204: { description: "Deleted" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Not found" },
   },
 });
@@ -159,7 +161,7 @@ registry.registerPath({
       content: { "application/json": { schema: EmbeddingModelPublicSchema } },
     },
     400: { description: "Validation error" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
   },
 });
 
@@ -177,7 +179,7 @@ registry.registerPath({
         },
       },
     },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
   },
 });
 
@@ -194,7 +196,7 @@ registry.registerPath({
       content: { "application/json": { schema: EmbeddingModelPublicSchema } },
     },
     400: { description: "Invalid id" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Not found" },
   },
 });
@@ -212,7 +214,7 @@ registry.registerPath({
       content: { "application/json": { schema: CompletionModelPublicSchema } },
     },
     400: { description: "Invalid id" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Not found" },
   },
 });
@@ -236,7 +238,7 @@ registry.registerPath({
       content: { "application/json": { schema: CollectionWithPairedMcpSchema } },
     },
     400: { description: "Validation error" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Embedding model not found" },
     409: { description: "Slug already taken (collection or paired MCP)" },
   },
@@ -256,7 +258,7 @@ registry.registerPath({
         },
       },
     },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
   },
 });
 
@@ -269,7 +271,7 @@ registry.registerPath({
   request: { params: z.object({ slug: z.string() }) },
   responses: {
     204: { description: "Deleted" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Not found" },
   },
 });
@@ -290,7 +292,7 @@ registry.registerPath({
         },
       },
     },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
   },
 });
 
@@ -309,10 +311,10 @@ registry.registerPath({
   responses: {
     201: {
       description: "MCP server created",
-      content: { "application/json": { schema: McpServerCreatedSchema } },
+      content: { "application/json": { schema: McpServerPublicSchema } },
     },
     400: { description: "Validation error or unknown template" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     409: { description: "Slug already taken" },
   },
 });
@@ -327,10 +329,10 @@ registry.registerPath({
   responses: {
     200: {
       description: "Bearer rotated",
-      content: { "application/json": { schema: McpServerCreatedSchema } },
+      content: { "application/json": { schema: McpServerPublicSchema } },
     },
     400: { description: "Invalid id" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Not found" },
   },
 });
@@ -344,7 +346,7 @@ registry.registerPath({
   request: { params: z.object({ id: z.uuid() }) },
   responses: {
     204: { description: "Deleted" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Not found" },
     409: {
       description: "Source still linked to one or more Collections; unlink first",
@@ -380,7 +382,7 @@ registry.registerPath({
       content: { "application/json": { schema: CrawlSourcePreviewSchema } },
     },
     400: { description: "Validation error" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
   },
 });
 
@@ -404,7 +406,7 @@ registry.registerPath({
       content: { "application/json": { schema: CrawlSourcePublicSchema } },
     },
     400: { description: "Validation error" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Collection not found" },
   },
 });
@@ -424,7 +426,7 @@ registry.registerPath({
         },
       },
     },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
   },
 });
 
@@ -447,7 +449,7 @@ registry.registerPath({
       content: { "application/json": { schema: CrawlSourcePublicSchema } },
     },
     400: { description: "Validation error" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Source not found in this collection" },
   },
 });
@@ -480,7 +482,7 @@ registry.registerPath({
       description: "Source unlinked (and maybe cascade-deleted)",
       content: { "application/json": { schema: UnlinkSourceResponseSchema } },
     },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Source not linked to this collection" },
   },
 });
@@ -518,7 +520,7 @@ registry.registerPath({
       content: { "application/json": { schema: CrawlRunPublicSchema } },
     },
     400: { description: "Validation error" },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Source not found in this collection" },
   },
 });
@@ -538,7 +540,7 @@ registry.registerPath({
         },
       },
     },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Source not found in this collection" },
   },
 });
@@ -556,7 +558,7 @@ registry.registerPath({
       description: "Run row",
       content: { "application/json": { schema: CrawlRunPublicSchema } },
     },
-    401: { description: "Missing or invalid admin bearer" },
+    401: { description: "Missing or invalid operator session" },
     404: { description: "Run not found" },
   },
 });
@@ -591,10 +593,10 @@ registry.registerPath({
   summary:
     "Upload bytes to the generic staging tier. The response's `url` is what hosts persist (e.g. against a chat attachment) and later inject into the LLM's context. The LLM passes it to the MCP `ingest_urls` tool, which recognizes the self-URL, reads the bytes server-side, copies them into the calling MCP session, and one-shot-deletes the staging row.",
   description:
-    "Auth: any known bearer. `ADMIN_SECRET` (operator / curl path) OR any per-MCP-server bearer (the common case — hosts like eneo already hold a server bearer to call `/mcp/{slug}`, so reusing it here spares them a second secret). Staging doesn't bind to any server, so which MCP-server bearer was presented is irrelevant beyond authentication.\n\n" +
+    "Auth: any non-revoked api_key bearer. Hosts like eneo already hold an api_key to call `/mcp/{slug}` and reuse it here. Staging doesn't bind to any specific MCP server, so any global or restricted key works.\n\n" +
     "Body: `multipart/form-data` with a `file` field. Accepted MIME types: `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `text/markdown`, `text/plain`.\n\n" +
     "Lifecycle: staged rows live until either `ingest_urls` consumes them (immediate delete) or the TTL (`STAGED_FILE_TTL_HOURS`, default 24) elapses (cleanup job purges).",
-  security: [{ [bearerAuth.name]: [] }, { [mcpBearerAuth.name]: [] }],
+  security: [{ [mcpBearerAuth.name]: [] }],
   request: {
     body: {
       required: true,
@@ -613,7 +615,7 @@ registry.registerPath({
       content: { "application/json": { schema: StagedUploadResponseSchema } },
     },
     400: { description: "Validation error (missing file, empty file, malformed multipart)." },
-    401: { description: "Missing or invalid admin bearer." },
+    401: { description: "Missing or invalid operator session." },
     413: { description: "File too large (over `MAX_UPLOAD_BYTES`)." },
     415: { description: "Unsupported MIME type." },
     502: { description: "Storage write failed." },
@@ -626,8 +628,8 @@ registry.registerPath({
   summary:
     "Download the bytes of a staged file. Mostly for parity / ops debug — the production consume path (LLM-driven `ingest_urls`) reads from S3 server-internally, not through this HTTP endpoint.",
   description:
-    "Auth: any known bearer (admin or per-MCP-server). Returns the original bytes with `Content-Type`, `Content-Length`, and `Content-Disposition: attachment; filename*=UTF-8''{encoded-name}`.",
-  security: [{ [bearerAuth.name]: [] }, { [mcpBearerAuth.name]: [] }],
+    "Auth: any non-revoked api_key bearer. Returns the original bytes with `Content-Type`, `Content-Length`, and `Content-Disposition: attachment; filename*=UTF-8''{encoded-name}`.",
+  security: [{ [mcpBearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.uuid() }),
   },
@@ -640,7 +642,7 @@ registry.registerPath({
         },
       },
     },
-    401: { description: "Missing or invalid admin bearer." },
+    401: { description: "Missing or invalid operator session." },
     404: { description: "Staged file not found (consumed, expired, or never existed)." },
     502: { description: "Storage read failed." },
   },

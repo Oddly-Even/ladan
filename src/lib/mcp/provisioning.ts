@@ -13,14 +13,13 @@
  */
 import { type DB, db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
-import { mintBearer } from "@/lib/auth/bearer";
 import { loadConfig } from "@/lib/config";
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import { buildParameterSchema } from "@/lib/mcp/templates/schema";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
 import type { McpTemplate } from "./templates/types";
-import type { McpServerWithBearer } from "./mcp-servers";
+import type { McpServerPublic } from "./mcp-servers";
 import "@/mcp-templates"; // side-effect: register built-in templates
 
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -70,9 +69,10 @@ export type ProvisionTemplateArgs = {
 };
 
 /**
- * Validate `parameterValues` against the template's parameter schema, mint
- * a fresh bearer, and insert the `mcp_server` row. Returns the public row
- * plus the one-shot bearer + endpoint URL.
+ * Validate `parameterValues` against the template's parameter schema and
+ * insert the `mcp_server` row. Returns the public row. The new row is
+ * created in `api_key` auth mode with no inline secret — operators grant
+ * access by minting an `api_key` and scoping it to this server.
  *
  * Throws on unknown template (`unknown template`), invalid parameters
  * (zod issue list), or unique-slug collision (postgres 23505 bubbles up).
@@ -80,7 +80,7 @@ export type ProvisionTemplateArgs = {
 export async function provisionMcpFromTemplate(
   args: ProvisionTemplateArgs,
   executor: Executor = db,
-): Promise<McpServerWithBearer> {
+): Promise<McpServerPublic> {
   const template = getMcpTemplate(args.templateId);
   if (!template) {
     throw new Error(`unknown template: ${args.templateId}`);
@@ -98,14 +98,11 @@ export async function provisionMcpFromTemplate(
     throw new Error(`invalid parameterValues for template ${args.templateId}: ${msg}`);
   }
 
-  const bearer = await mintBearer();
   const [row] = await executor
     .insert(mcpServer)
     .values({
       slug: args.slug,
       name: args.name,
-      mcpTokenHash: bearer.hash,
-      mcpTokenPreview: bearer.preview,
       templateId: args.templateId,
       parameterValues: parsed.data,
       externallyManaged: args.externallyManaged ?? false,
@@ -113,12 +110,7 @@ export async function provisionMcpFromTemplate(
     .returning();
   if (!row) throw new Error("insert returned no row");
 
-  const { mcpTokenHash: _drop, ...publicRow } = row;
-  return {
-    ...publicRow,
-    mcpBearerToken: bearer.cleartext,
-    mcpEndpoint: mcpEndpointFor(row.slug),
-  };
+  return { ...row, mcpEndpoint: mcpEndpointFor(row.slug) };
 }
 
 /**
@@ -129,7 +121,7 @@ export async function provisionMcpFromTemplate(
 export async function provisionKnowledgeMcpForCollection(
   args: { collectionSlug: string; collectionName: string; externallyManaged?: boolean },
   executor: Executor = db,
-): Promise<McpServerWithBearer> {
+): Promise<McpServerPublic> {
   return provisionMcpFromTemplate(
     {
       slug: args.collectionSlug,

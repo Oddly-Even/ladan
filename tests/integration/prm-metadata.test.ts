@@ -70,7 +70,7 @@ describe("PRM consolidated endpoint", () => {
   it("publishes the deployment's issuer + the union of every oauth server's effective scopes", async () => {
     await createOAuth("a", null); // inherit default
     await createOAuth("b", ["mcp:admin"]); // explicit override
-    await createStatic("c"); // excluded — static_bearer
+    await createStatic("c"); // excluded — api_key
 
     const res = await prmConsolidated();
     expect(res.status).toBe(200);
@@ -120,7 +120,7 @@ describe("PRM per-resource endpoint", () => {
     expect(body.scopes_supported.sort()).toEqual(["mcp:admin", "mcp:readonly"]);
   });
 
-  it("returns 404 for static_bearer servers", async () => {
+  it("returns 404 for api_key servers", async () => {
     const server = await createStatic("static-only");
     const res = await prmPerSlug(new Request("http://x"), {
       params: Promise.resolve({ slug: server.slug }),

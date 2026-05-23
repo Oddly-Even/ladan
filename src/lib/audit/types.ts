@@ -9,12 +9,14 @@
  */
 
 /**
- * `mcp-bearer` — static argon2 bearer matched a server row; no caller identity.
- * `mcp-user`   — oauth-mode JWT verified; `actorRef` is the `sub` claim, with
- *                `params.callerEmail` / `callerName` / `scopes` carrying the
- *                extracted identity from the token.
+ * `api-key` — caller presented an `api_key` row's cleartext token and the
+ *             key is in scope for the resolved MCP server. `actorRef` is
+ *             `api_key.id`; `params.mcpServerId` carries the server.
+ * `mcp-user` — oauth-mode JWT verified; `actorRef` is the `sub` claim, with
+ *              `params.callerEmail` / `callerName` / `scopes` carrying the
+ *              extracted identity from the token.
  */
-export type ActorKind = "operator" | "mcp-bearer" | "mcp-user" | "worker" | "system";
+export type ActorKind = "operator" | "api-key" | "mcp-user" | "worker" | "system";
 
 export type AuditAction =
   | "mcp.tool.call"
@@ -32,7 +34,18 @@ export type AuditAction =
   | "admin.mcp_server.create"
   | "admin.mcp_server.update"
   | "admin.mcp_server.delete"
-  | "admin.mcp_server.rotate_bearer"
+  | "admin.api_key.create"
+  | "admin.api_key.update"
+  | "admin.api_key.delete"
+  | "admin.api_key.rotate"
+  | "admin.api_key.revoke"
+  | "admin.api_key.set_scope"
+  | "admin.user.create"
+  | "admin.user.update"
+  | "admin.user.reset_password"
+  | "admin.user.disable"
+  | "admin.user.enable"
+  | "admin.user.delete"
   | "admin.provider.create"
   | "admin.provider.update"
   | "admin.provider.delete"

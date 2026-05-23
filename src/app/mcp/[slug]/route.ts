@@ -119,8 +119,9 @@ async function handle(
 
   // OAuth-mode servers bypass hot-session caching: every call rebuilds
   // the McpServer via the stateless reconstitute path so each tool call
-  // sees its own `ctx.caller`. Static-bearer servers keep hot sessions.
-  const useHotSession = resolved.authMode === "static_bearer";
+  // sees its own `ctx.caller`. api_key servers keep hot sessions (no
+  // per-request caller identity).
+  const useHotSession = resolved.authMode === "api_key";
 
   return tracer.startActiveSpan(
     "mcp.request",
@@ -139,7 +140,7 @@ async function handle(
       let response: Response;
       let isReconstitute = false;
       try {
-        // Existing session in this process — hot fast path (static_bearer only).
+        // Existing session in this process — hot fast path (api_key only).
         if (useHotSession && sessionHeader && SESSIONS.has(sessionHeader)) {
           const entry = SESSIONS.get(sessionHeader)!;
           if (entry.mcpServerId !== resolved.id) {
@@ -250,7 +251,7 @@ async function handle(
       // Audit. Fire-and-await: recordAudit is fail-open so a DB hiccup
       // can't break the user's call.
       const latencyMs = Date.now() - startedAt;
-      const actor = describeActor(resolved.id, resolved.identity);
+      const actor = describeActor(resolved.id, resolved.identity, resolved.apiKeyId);
       if (isReconstitute) {
         await recordAudit({
           action: "mcp.session.reconstitute",
@@ -331,23 +332,31 @@ type ActorDescriptor = {
   callerParams: Record<string, unknown>;
 };
 
-function describeActor(mcpServerId: string, identity: CallerIdentity | null): ActorDescriptor {
-  if (!identity) {
-    return { kind: "mcp-bearer", ref: mcpServerId, callerParams: {} };
+function describeActor(
+  mcpServerId: string,
+  identity: CallerIdentity | null,
+  apiKeyId: string | null,
+): ActorDescriptor {
+  if (identity) {
+    return {
+      kind: "mcp-user",
+      ref: identity.sub,
+      callerParams: {
+        callerSub: identity.sub,
+        callerEmail: identity.email,
+        callerName: identity.name,
+        callerPreferredUsername: identity.preferredUsername,
+        idpIssuer: identity.issuer,
+        mcpServerId,
+        scopes: identity.scopes,
+      },
+    };
   }
-  return {
-    kind: "mcp-user",
-    ref: identity.sub,
-    callerParams: {
-      callerSub: identity.sub,
-      callerEmail: identity.email,
-      callerName: identity.name,
-      callerPreferredUsername: identity.preferredUsername,
-      idpIssuer: identity.issuer,
-      mcpServerId,
-      scopes: identity.scopes,
-    },
-  };
+  if (apiKeyId) {
+    return { kind: "api-key", ref: apiKeyId, callerParams: { mcpServerId } };
+  }
+  // Defensive — resolveMcpServerForRequest always sets one of identity / apiKeyId.
+  return { kind: "api-key", ref: mcpServerId, callerParams: { mcpServerId } };
 }
 
 /**

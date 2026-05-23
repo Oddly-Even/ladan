@@ -63,16 +63,7 @@ async function makeCredential() {
 }
 
 async function insertMcpServer(slug: string) {
-  const [row] = await db
-    .insert(mcpServer)
-    .values({
-      slug,
-      name: slug,
-      // tests don't exercise auth — placeholder hash/preview.
-      mcpTokenHash: "test-hash",
-      mcpTokenPreview: "abcd",
-    })
-    .returning();
+  const [row] = await db.insert(mcpServer).values({ slug, name: slug }).returning();
   if (!row) throw new Error("mcp_server insert returned no row");
   return row;
 }

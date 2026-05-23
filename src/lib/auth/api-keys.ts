@@ -1,0 +1,330 @@
+/**
+ * Service layer for `api_key` + `api_key_mcp_server`. An API key is a
+ * first-class bearer credential operators mint from `/api-keys`. Each key
+ * is either **global** (`scopeKind='all'` — accepted by any `api_key`-mode
+ * MCP server) or **restricted** (`scopeKind='restricted'` — accepted only
+ * by the MCP servers listed in `api_key_mcp_server`).
+ *
+ * Lookup is two-stage: `tokenLookupPrefix` (first 12 chars of cleartext)
+ * is an indexed equality probe, then the surviving row's argon2 hash is
+ * verified. Rows migrated from the legacy per-MCP scheme store an empty
+ * prefix (we can't recover plaintext from argon2); resolution falls back
+ * to scanning only the empty-prefix bucket when the indexed probe misses.
+ *
+ * `lastUsedAt` is touched fire-and-forget on every successful resolve,
+ * debounced to ≥60s via a `WHERE last_used_at IS NULL OR last_used_at < now() - interval '1 minute'`
+ * predicate so we don't write per-request on hot keys.
+ */
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { apiKey, apiKeyMcpServer } from "@/lib/db/schema";
+import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
+
+export type ApiKeyRow = typeof apiKey.$inferSelect;
+
+export type ApiKeyPublic = Omit<ApiKeyRow, "tokenHash" | "tokenLookupPrefix">;
+
+export type ApiKeyWithScope = ApiKeyPublic & {
+  scopeKind: "all" | "restricted";
+  mcpServerIds: string[];
+};
+
+export type ApiKeyWithCleartext = ApiKeyPublic & {
+  cleartext: string;
+};
+
+const TOKEN_LOOKUP_PREFIX_LEN = 12;
+const LAST_USED_DEBOUNCE = sql`interval '1 minute'`;
+
+function publicShape(row: ApiKeyRow): ApiKeyPublic {
+  const { tokenHash: _h, tokenLookupPrefix: _p, ...rest } = row;
+  return rest;
+}
+
+function prefixOf(cleartext: string): string {
+  return cleartext.slice(0, TOKEN_LOOKUP_PREFIX_LEN);
+}
+
+export type CreateApiKeyInput = {
+  name: string;
+  scopeKind: "all" | "restricted";
+  /** Required when `scopeKind === 'restricted'`; ignored when `'all'`. */
+  mcpServerIds?: string[];
+};
+
+/**
+ * Mint a fresh key + cleartext, persist hash/preview/prefix, and link the
+ * requested mcp_server scope rows. Cleartext is returned exactly once;
+ * callers must show it to the operator immediately and rely on rotation
+ * for any future need.
+ */
+export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWithCleartext> {
+  const ids = input.scopeKind === "restricted" ? (input.mcpServerIds ?? []) : [];
+  if (input.scopeKind === "restricted" && ids.length === 0) {
+    throw new Error("restricted api keys require at least one mcpServerId");
+  }
+
+  const bearer = await mintBearer();
+
+  const row = await db.transaction(async (tx) => {
+    const [inserted] = await tx
+      .insert(apiKey)
+      .values({
+        name: input.name,
+        tokenHash: bearer.hash,
+        tokenPreview: bearer.preview,
+        tokenLookupPrefix: prefixOf(bearer.cleartext),
+        scopeKind: input.scopeKind,
+      })
+      .returning();
+    if (!inserted) throw new Error("api_key insert returned no row");
+    if (ids.length > 0) {
+      await tx.insert(apiKeyMcpServer).values(
+        ids.map((mcpServerId) => ({
+          apiKeyId: inserted.id,
+          mcpServerId,
+        })),
+      );
+    }
+    return inserted;
+  });
+
+  return { ...publicShape(row), cleartext: bearer.cleartext };
+}
+
+export async function listApiKeys(): Promise<ApiKeyWithScope[]> {
+  const rows = await db.select().from(apiKey).orderBy(apiKey.createdAt);
+  if (rows.length === 0) return [];
+  const joins = await db
+    .select()
+    .from(apiKeyMcpServer)
+    .where(
+      inArray(
+        apiKeyMcpServer.apiKeyId,
+        rows.map((r) => r.id),
+      ),
+    );
+  const byKey = new Map<string, string[]>();
+  for (const j of joins) {
+    const arr = byKey.get(j.apiKeyId) ?? [];
+    arr.push(j.mcpServerId);
+    byKey.set(j.apiKeyId, arr);
+  }
+  return rows.map((r) => ({
+    ...publicShape(r),
+    scopeKind: r.scopeKind,
+    mcpServerIds: byKey.get(r.id) ?? [],
+  }));
+}
+
+export async function loadApiKeyById(id: string): Promise<ApiKeyPublic | null> {
+  const [row] = await db.select().from(apiKey).where(eq(apiKey.id, id)).limit(1);
+  return row ? publicShape(row) : null;
+}
+
+export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope | null> {
+  const [row] = await db.select().from(apiKey).where(eq(apiKey.id, id)).limit(1);
+  if (!row) return null;
+  const joins = await db
+    .select({ mcpServerId: apiKeyMcpServer.mcpServerId })
+    .from(apiKeyMcpServer)
+    .where(eq(apiKeyMcpServer.apiKeyId, id));
+  return {
+    ...publicShape(row),
+    scopeKind: row.scopeKind,
+    mcpServerIds: joins.map((j) => j.mcpServerId),
+  };
+}
+
+export type UpdateApiKeyInput = {
+  name?: string;
+};
+
+export async function updateApiKey(
+  id: string,
+  input: UpdateApiKeyInput,
+): Promise<ApiKeyPublic | null> {
+  const patch: Partial<typeof apiKey.$inferInsert> = {};
+  if (input.name !== undefined) patch.name = input.name;
+  if (Object.keys(patch).length === 0) return loadApiKeyById(id);
+  const [row] = await db.update(apiKey).set(patch).where(eq(apiKey.id, id)).returning();
+  return row ? publicShape(row) : null;
+}
+
+/**
+ * Replace the scope rows for a key atomically. Going from `restricted` to
+ * `all` drops every join row; going the other way requires at least one
+ * mcpServerId.
+ */
+export async function setApiKeyScope(
+  id: string,
+  scope: { scopeKind: "all" | "restricted"; mcpServerIds: string[] },
+): Promise<ApiKeyWithScope | null> {
+  if (scope.scopeKind === "restricted" && scope.mcpServerIds.length === 0) {
+    throw new Error("restricted scope requires at least one mcpServerId");
+  }
+  return db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(apiKey)
+      .set({ scopeKind: scope.scopeKind })
+      .where(eq(apiKey.id, id))
+      .returning();
+    if (!updated) return null;
+    await tx.delete(apiKeyMcpServer).where(eq(apiKeyMcpServer.apiKeyId, id));
+    if (scope.scopeKind === "restricted" && scope.mcpServerIds.length > 0) {
+      await tx.insert(apiKeyMcpServer).values(
+        scope.mcpServerIds.map((mcpServerId) => ({
+          apiKeyId: id,
+          mcpServerId,
+        })),
+      );
+    }
+    return {
+      ...publicShape(updated),
+      scopeKind: updated.scopeKind,
+      mcpServerIds: scope.scopeKind === "restricted" ? scope.mcpServerIds : [],
+    };
+  });
+}
+
+/**
+ * Mint a fresh secret for an existing key, overwriting hash/preview/prefix
+ * atomically. The previous cleartext stops verifying on the next request.
+ * Scope rows are preserved.
+ */
+export async function rotateApiKey(id: string): Promise<ApiKeyWithCleartext | null> {
+  const bearer = await mintBearer();
+  const [row] = await db
+    .update(apiKey)
+    .set({
+      tokenHash: bearer.hash,
+      tokenPreview: bearer.preview,
+      tokenLookupPrefix: prefixOf(bearer.cleartext),
+      revokedAt: null,
+    })
+    .where(eq(apiKey.id, id))
+    .returning();
+  if (!row) return null;
+  return { ...publicShape(row), cleartext: bearer.cleartext };
+}
+
+export async function revokeApiKey(id: string): Promise<ApiKeyPublic | null> {
+  const [row] = await db
+    .update(apiKey)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(apiKey.id, id), isNull(apiKey.revokedAt)))
+    .returning();
+  return row ? publicShape(row) : null;
+}
+
+export async function deleteApiKey(id: string): Promise<boolean> {
+  const deleted = await db.delete(apiKey).where(eq(apiKey.id, id)).returning({ id: apiKey.id });
+  return deleted.length > 0;
+}
+
+/**
+ * Resolve an inbound bearer string to an api_key id. Two-stage lookup:
+ *   1. Indexed equality on `token_lookup_prefix = first 12 chars`.
+ *   2. Argon2-verify each candidate's stored hash against the full candidate.
+ * Falls back to scanning rows with `token_lookup_prefix = ''` for migrated
+ * legacy keys whose plaintext we never recorded.
+ *
+ * Returns `null` when no row matches, the matching row is revoked, or the
+ * argon2 verify fails on every candidate.
+ *
+ * Side-effect on success: fire-and-forget update of `last_used_at`,
+ * debounced server-side to ≥1/min via a `WHERE` predicate on the column.
+ * Failures are swallowed — `last_used_at` is a usability hint, never a
+ * correctness invariant.
+ */
+export async function resolveApiKey(candidate: string): Promise<{ apiKeyId: string } | null> {
+  if (candidate.length < TOKEN_LOOKUP_PREFIX_LEN) return null;
+  const prefix = prefixOf(candidate);
+
+  const rows = await db
+    .select({
+      id: apiKey.id,
+      tokenHash: apiKey.tokenHash,
+      tokenLookupPrefix: apiKey.tokenLookupPrefix,
+      revokedAt: apiKey.revokedAt,
+    })
+    .from(apiKey)
+    .where(or(eq(apiKey.tokenLookupPrefix, prefix), eq(apiKey.tokenLookupPrefix, "")));
+
+  for (const row of rows) {
+    if (row.revokedAt) continue;
+    if (await verifyBearer(row.tokenHash, candidate)) {
+      void touchLastUsed(row.id);
+      return { apiKeyId: row.id };
+    }
+  }
+  return null;
+}
+
+async function touchLastUsed(id: string): Promise<void> {
+  try {
+    await db
+      .update(apiKey)
+      .set({ lastUsedAt: new Date() })
+      .where(
+        and(
+          eq(apiKey.id, id),
+          or(isNull(apiKey.lastUsedAt), lt(apiKey.lastUsedAt, sql`now() - ${LAST_USED_DEBOUNCE}`)),
+        ),
+      );
+  } catch {
+    // best-effort
+  }
+}
+
+/**
+ * True if the given api_key may access the given mcp_server: either the
+ * key is global (`scope_kind='all'`) or there's an explicit join row.
+ * Resolves a revoked-key check is the caller's responsibility — `resolveApiKey`
+ * already filters revoked rows out.
+ */
+export async function apiKeyHasAccessToMcp(
+  apiKeyId: string,
+  mcpServerId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ scopeKind: apiKey.scopeKind })
+    .from(apiKey)
+    .where(eq(apiKey.id, apiKeyId))
+    .limit(1);
+  if (!row) return false;
+  if (row.scopeKind === "all") return true;
+  const [join] = await db
+    .select({ apiKeyId: apiKeyMcpServer.apiKeyId })
+    .from(apiKeyMcpServer)
+    .where(
+      and(eq(apiKeyMcpServer.apiKeyId, apiKeyId), eq(apiKeyMcpServer.mcpServerId, mcpServerId)),
+    )
+    .limit(1);
+  return !!join;
+}
+
+/**
+ * List the api_keys that may authorize requests to the given mcp_server:
+ * every `scope_kind='all'` key plus every key with an explicit join row.
+ * Used by the MCP detail page's "Keys with access" panel.
+ */
+export async function listApiKeysForMcpServer(mcpServerId: string): Promise<ApiKeyPublic[]> {
+  const rows = await db
+    .selectDistinct({
+      id: apiKey.id,
+      name: apiKey.name,
+      tokenHash: apiKey.tokenHash,
+      tokenPreview: apiKey.tokenPreview,
+      tokenLookupPrefix: apiKey.tokenLookupPrefix,
+      scopeKind: apiKey.scopeKind,
+      createdAt: apiKey.createdAt,
+      lastUsedAt: apiKey.lastUsedAt,
+      revokedAt: apiKey.revokedAt,
+    })
+    .from(apiKey)
+    .leftJoin(apiKeyMcpServer, eq(apiKey.id, apiKeyMcpServer.apiKeyId))
+    .where(or(eq(apiKey.scopeKind, "all"), eq(apiKeyMcpServer.mcpServerId, mcpServerId)))
+    .orderBy(apiKey.createdAt);
+  return rows.map(publicShape);
+}

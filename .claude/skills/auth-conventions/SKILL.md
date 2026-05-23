@@ -7,11 +7,11 @@ description: Use when editing anything under src/lib/auth/**, src/app/api/**, sr
 
 Ladan has **three distinct caller surfaces**. Each has one canonical gate helper. Do not invent new ones.
 
-| Surface | Gate helper | On failure |
-|---|---|---|
-| Operator UI (`src/app/[locale]/(app)/**`) | `requireSession()` from `@/lib/auth/session` | `redirect("/login")` |
-| REST (`src/app/api/**`) | `requireSessionApi()` from `@/lib/auth/session` | returns `{ session, denied }`; if `denied` is non-null, return it as the response |
-| MCP (`src/app/mcp/[slug]/route.ts`) | `resolveMcpServerForRequest(slug, request)` from `@/lib/mcp/mcp-servers` | returns a typed failure; route handler maps it to `WWW-Authenticate` per OAuth 2.1 |
+| Surface                                   | Gate helper                                                              | On failure                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Operator UI (`src/app/[locale]/(app)/**`) | `requireSession()` from `@/lib/auth/session`                             | `redirect("/login")`                                                               |
+| REST (`src/app/api/**`)                   | `requireSessionApi()` from `@/lib/auth/session`                          | returns `{ session, denied }`; if `denied` is non-null, return it as the response  |
+| MCP (`src/app/mcp/[slug]/route.ts`)       | `resolveMcpServerForRequest(slug, request)` from `@/lib/mcp/mcp-servers` | returns a typed failure; route handler maps it to `WWW-Authenticate` per OAuth 2.1 |
 
 `requireSessionApi` also returns 403 `must_change_credentials` when the operator hasn't completed `/login/change-credentials` — do not bypass.
 

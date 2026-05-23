@@ -22,7 +22,7 @@ describe("recordAudit — happy path", () => {
   it("inserts one row with redacted params and a non-zero row_hash", async () => {
     await recordAudit({
       action: "mcp.tool.call",
-      actorKind: "mcp-bearer",
+      actorKind: "api-key",
       actorRef: "server-123",
       sessionRef: "session-abc",
       toolName: "search_knowledge",
@@ -49,7 +49,7 @@ describe("recordAudit — happy path", () => {
     for (let i = 0; i < 5; i++) {
       await recordAudit({
         action: "mcp.tool.call",
-        actorKind: "mcp-bearer",
+        actorKind: "api-key",
         actorRef: `server-${i}`,
         toolName: "search_knowledge",
         params: { i },
@@ -69,7 +69,7 @@ describe("verifyChain", () => {
     for (let i = 0; i < 10; i++) {
       await recordAudit({
         action: "mcp.tool.call",
-        actorKind: "mcp-bearer",
+        actorKind: "api-key",
         toolName: "search_knowledge",
         params: { idx: i, q: `query-${i}` },
         result: "ok",
@@ -82,14 +82,14 @@ describe("verifyChain", () => {
   it("detects tampering when params are modified after the fact", async () => {
     await recordAudit({
       action: "mcp.tool.call",
-      actorKind: "mcp-bearer",
+      actorKind: "api-key",
       toolName: "search_knowledge",
       params: { q: "original" },
       result: "ok",
     });
     await recordAudit({
       action: "mcp.tool.call",
-      actorKind: "mcp-bearer",
+      actorKind: "api-key",
       toolName: "search_knowledge",
       params: { q: "next" },
       result: "ok",
@@ -104,7 +104,7 @@ describe("verifyChain", () => {
   it("detects a hand-inserted row that bypassed the recorder", async () => {
     await recordAudit({
       action: "mcp.tool.call",
-      actorKind: "mcp-bearer",
+      actorKind: "api-key",
       toolName: "search_knowledge",
       params: { q: "a" },
       result: "ok",
@@ -114,7 +114,7 @@ describe("verifyChain", () => {
       INSERT INTO audit_log
         (action, actor_kind, params, result, prev_hash, row_hash)
       VALUES
-        ('mcp.tool.call', 'mcp-bearer', '{"q":"smuggled"}'::jsonb, 'ok',
+        ('mcp.tool.call', 'api-key', '{"q":"smuggled"}'::jsonb, 'ok',
          '\\x0000000000000000000000000000000000000000000000000000000000000000'::bytea,
          '\\x1111111111111111111111111111111111111111111111111111111111111111'::bytea)
     `);
@@ -130,7 +130,7 @@ describe("recordAudit — fail-open", () => {
     // structuredClone (used by redactor) rejects cycles; recorder swallows.
     await recordAudit({
       action: "mcp.tool.call",
-      actorKind: "mcp-bearer",
+      actorKind: "api-key",
       toolName: "search_knowledge",
       params: circular,
       result: "ok",

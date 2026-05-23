@@ -19,6 +19,7 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { mintApiKeyForServer } from "../helpers/api-key";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled file-workbench template.
 import "@/mcp-templates";
@@ -63,10 +64,8 @@ async function setupServer(slug: string) {
       max_files_per_session: 20,
     },
   });
-  if (!server.mcpBearerToken) {
-    throw new Error("expected static_bearer test server to mint a bearer");
-  }
-  return { server: server as typeof server & { mcpBearerToken: string } };
+  const mcpBearerToken = await mintApiKeyForServer(server.id, `audit-test ${slug}`);
+  return { server: { ...server, mcpBearerToken } };
 }
 
 function jsonRpcRequest(slug: string, bearer: string, sessionId: string, body: unknown): Request {
@@ -101,8 +100,10 @@ describe("audit_log — mcp.tool.call", () => {
       .where(sql`action = 'mcp.tool.call'`);
     expect(rows).toHaveLength(1);
     const r = rows[0]!;
-    expect(r.actorKind).toBe("mcp-bearer");
-    expect(r.actorRef).toBe(server.id);
+    expect(r.actorKind).toBe("api-key");
+    // actorRef is the resolved api_key.id; we don't know it here, just that it's a uuid.
+    expect(typeof r.actorRef).toBe("string");
+    expect(r.actorRef).not.toBe(server.id);
     expect(r.sessionRef).toBe(sessionId);
     expect(r.targetType).toBe("mcp_server");
     expect(r.toolName).toBe("list_files");

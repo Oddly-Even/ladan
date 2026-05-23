@@ -25,6 +25,7 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { mintApiKeyForServer } from "../helpers/api-key";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
@@ -71,7 +72,7 @@ async function setupServer(slug: string) {
     providerCredentialId: cred.id,
     modelName: "gpt-4o-mini",
   });
-  const server = await createMcpServerFromTemplate({
+  const baseServer = await createMcpServerFromTemplate({
     slug,
     name: `Workbench ${slug}`,
     templateId: "file-workbench",
@@ -82,6 +83,8 @@ async function setupServer(slug: string) {
       max_files_per_session: 20,
     },
   });
+  const mcpBearerToken = await mintApiKeyForServer(baseServer.id, `fw-tabular ${slug}`);
+  const server = { ...baseServer, mcpBearerToken };
   return { server, model, cred, chatModelRow };
 }
 

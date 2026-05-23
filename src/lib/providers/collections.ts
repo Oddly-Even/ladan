@@ -18,7 +18,7 @@ import {
   uploadedFile,
 } from "@/lib/db/schema";
 import { type Executor, provisionKnowledgeMcpForCollection } from "@/lib/mcp/provisioning";
-import type { McpServerWithBearer } from "@/lib/mcp/mcp-servers";
+import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
 
 export type CreateCollectionInput = {
@@ -86,17 +86,17 @@ export async function createCollection(input: CreateCollectionInput): Promise<Co
 
 export type CollectionWithPairedMcp = {
   collection: CollectionPublic;
-  mcpServer: McpServerWithBearer;
+  mcpServer: McpServerPublic;
 };
 
 /**
  * Atomic create: collection row + paired `knowledge` MCP server. Used by
- * `POST /api/collections`. If MCP provisioning fails (template missing,
- * slug collision, bearer mint error), the collection insert rolls back —
- * no half-state. The bearer is returned in plaintext exactly once;
- * subsequent reads expose only `mcpTokenPreview`. The paired MCP inherits
- * the collection's `externallyManaged` value. `embeddingModelId` is
- * optional — defaults to the row flagged `is_default = true` when absent.
+ * `POST /api/collections`. If MCP provisioning fails (template missing or
+ * slug collision), the collection insert rolls back — no half-state. The
+ * paired MCP inherits the collection's `externallyManaged` value. It's
+ * created in `api_key` auth mode with no inline secret; operators grant
+ * access from `/api-keys`. `embeddingModelId` is optional — defaults to
+ * the row flagged `is_default = true` when absent.
  */
 export async function createCollectionWithPairedMcp(
   input: CreateCollectionInput,

@@ -14,7 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { McpServerToolsPanel } from "../mcp-server-tools-panel";
 import { McpServerActions } from "../mcp-server-actions";
-import { BearerRevealBanner } from "./_components/bearer-reveal-banner";
+import { listApiKeysForMcpServer } from "@/lib/auth/api-keys";
+import { KeysWithAccessPanel } from "./_components/keys-with-access-panel";
 import { AddSearchToolButton } from "./_components/search-tool-dialog";
 import { TemplateConfigPanel } from "./_components/template-config-panel";
 import { PlaygroundSessionBar } from "./_components/playground-session-bar";
@@ -35,16 +36,16 @@ export default async function McpServerDetailPage({
   const { slug } = await params;
   const t = await getTranslations("McpServers.detail");
   const tList = await getTranslations("McpServers.list");
-  const tCard = await getTranslations("McpServers.card");
 
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [collectionRows, models, completionModelRows, usage] = await Promise.all([
+  const [collectionRows, models, completionModelRows, usage, keysWithAccess] = await Promise.all([
     listCollections(),
     listEmbeddingModels(),
     listCompletionModels(),
     mcpServerUsageSummary(server.id),
+    server.authMode === "api_key" ? listApiKeysForMcpServer(server.id) : Promise.resolve([]),
   ]);
 
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
@@ -114,15 +115,9 @@ export default async function McpServerDetailPage({
               </>
             ) : null}
             <span aria-hidden>·</span>
-            {server.authMode === "oauth" ? (
-              <Badge variant="outline" className="font-mono">
-                oauth
-              </Badge>
-            ) : (
-              <Badge variant="outline" className="font-mono">
-                {tCard("tokenLabel", { token: server.mcpTokenPreview ?? "" })}
-              </Badge>
-            )}
+            <Badge variant="outline" className="font-mono">
+              {server.authMode === "oauth" ? "oauth" : "api-key"}
+            </Badge>
             <span aria-hidden>·</span>
             <span className="truncate">{endpoint}</span>
           </span>
@@ -138,7 +133,7 @@ export default async function McpServerDetailPage({
         }
       />
 
-      <BearerRevealBanner slug={server.slug} endpoint={endpoint} />
+      {server.authMode === "api_key" ? <KeysWithAccessPanel keys={keysWithAccess} /> : null}
 
       {isTemplateBacked ? (
         template ? (

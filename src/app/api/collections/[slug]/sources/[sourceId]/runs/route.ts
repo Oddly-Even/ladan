@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth/admin-guard";
+import { requireSessionApi } from "@/lib/auth/session";
 import { loadCrawlSourceInCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRun, listRunsForSource } from "@/lib/sources/crawl-runs";
 
@@ -19,7 +19,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ slug: string; sourceId: string }> },
 ) {
-  const denied = requireAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const parsed = ParamsSchema.safeParse(await params);
@@ -59,7 +59,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string; sourceId: string }> },
 ) {
-  const denied = requireAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const parsed = ParamsSchema.safeParse(await params);

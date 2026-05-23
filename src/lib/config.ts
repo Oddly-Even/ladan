@@ -16,8 +16,16 @@ const ConfigSchema = z.object({
       },
       { message: "APP_ENCRYPTION_KEY must decode to exactly 32 bytes" },
     ),
-  ADMIN_SECRET: z.string().min(16, "ADMIN_SECRET should be at least 16 chars"),
   PUBLIC_BASE_URL: z.url().default("http://localhost:3001"),
+
+  // ---- Operator bootstrap (one-shot first-login credentials) ----
+  // Optional overrides for the `admin`/`admin` seed user that
+  // `ensureBootstrapUser` creates on a fresh deployment. The seeded user
+  // is flagged `must_change_credentials=true`; first login redirects to
+  // /login/change-credentials. Useful if the operator wants a less-
+  // guessable starting point but still doesn't want to write code.
+  LADAN_BOOTSTRAP_USERNAME: z.string().min(1).optional(),
+  LADAN_BOOTSTRAP_PASSWORD: z.string().min(1).optional(),
 
   // ---- OAuth 2.1 resource server (MCP authorization) ----
   // Identity provider that issues JWTs Ladan will accept on oauth-mode MCP
@@ -59,6 +67,21 @@ const ConfigSchema = z.object({
         .map((t) => t.trim())
         .filter((t) => t.length > 0),
     ),
+
+  // ---- Operator-login OIDC client (optional) ----
+  // When set, the /login page shows a "Sign in with IdP" button alongside
+  // the local username/password form. The callback at
+  // /api/auth/oidc/callback exchanges the auth code for tokens, verifies
+  // the id_token, requires the `ladan:admin` scope, and upserts a
+  // `source='idp'` user. Operators without an IdP just leave these unset
+  // and rely on local user accounts.
+  OAUTH_CLIENT_ID: z.string().min(1).optional(),
+  OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+  // Scopes requested in the authorize URL — must include `openid` for an
+  // id_token, and `ladan:admin` so the resulting token grants the
+  // operator privilege. Override if the IdP names the admin scope
+  // differently or requires extras.
+  OAUTH_OPERATOR_SCOPES: z.string().default("openid email profile ladan:admin"),
 
   // ---- S3-compatible object storage for uploaded files ----
   // Endpoint of the S3-compatible service. Examples:

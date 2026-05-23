@@ -3,8 +3,9 @@ import { CollectionPublicSchema, CollectionSlugSchema } from "./collection";
 
 /**
  * Discriminator for how `/mcp/{slug}` authenticates inbound requests:
- *   - `static_bearer` (default): argon2-hashed bearer minted at create time,
- *     returned once. Machine-to-machine; no caller identity flows to tools.
+ *   - `api_key` (default): caller presents an `api_key` row's cleartext
+ *     token as a bearer. Keys are managed at `/api-keys`; each key has its
+ *     own scope (global or restricted to specific MCP servers).
  *   - `oauth`: JWT validated against the deployment's OAUTH_ISSUER. The
  *     `requiredScopes` array gates access — `null` inherits the
  *     deployment-wide `OAUTH_DEFAULT_SCOPES`, `[]` is an explicit "no scope
@@ -12,7 +13,7 @@ import { CollectionPublicSchema, CollectionSlugSchema } from "./collection";
  */
 export const McpServerAuthSchema = z
   .discriminatedUnion("mode", [
-    z.object({ mode: z.literal("static_bearer") }),
+    z.object({ mode: z.literal("api_key") }),
     z.object({
       mode: z.literal("oauth"),
       requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
@@ -54,17 +55,13 @@ export const McpServerPublicSchema = z
     id: z.uuid(),
     slug: z.string(),
     name: z.string(),
-    authMode: z.enum(["static_bearer", "oauth"]).openapi({
+    authMode: z.enum(["api_key", "oauth"]).openapi({
       description:
-        "How `/mcp/{slug}` authenticates callers. `static_bearer` carries `mcpTokenPreview`; `oauth` carries `requiredScopes` (null = inherit deployment defaults).",
-    }),
-    mcpTokenPreview: z.string().nullable().openapi({
-      description:
-        "First 4 characters of the argon2-hashed bearer, for operator-visible identification. `null` for oauth-mode servers.",
+        "How `/mcp/{slug}` authenticates callers. `api_key` accepts `api_key` rows; `oauth` validates JWTs and honours `requiredScopes` (null = inherit deployment defaults).",
     }),
     requiredScopes: z.array(z.string()).nullable().openapi({
       description:
-        "Per-server OAuth scope requirements. `null` inherits OAUTH_DEFAULT_SCOPES; `[]` explicitly disables scope checking; non-empty array replaces the default. Always `null` for static_bearer servers.",
+        "Per-server OAuth scope requirements. `null` inherits OAUTH_DEFAULT_SCOPES; `[]` explicitly disables scope checking; non-empty array replaces the default. Always `null` for api_key servers.",
     }),
     templateId: z.string().nullable(),
     externallyManaged: z.boolean().openapi({
@@ -78,23 +75,17 @@ export const McpServerPublicSchema = z
   })
   .openapi("McpServerPublic");
 
-export const McpServerCreatedSchema = McpServerPublicSchema.extend({
-  mcpBearerToken: z.string().nullable().openapi({
-    description:
-      "Bearer token for this MCP server (static_bearer mode only — returned exactly once). `null` for oauth-mode servers, which carry no static bearer.",
-  }),
-}).openapi("McpServerCreated");
-
 /**
  * Response shape for `POST /api/collections` — the collection row plus the
- * paired knowledge MCP server (bearer plaintext returned exactly once).
+ * paired knowledge MCP server. No inline bearer; operators grant access by
+ * minting an `api_key` from `/api-keys` and scoping it to this server.
  * Lives here to avoid a circular import between `collection.ts` and
  * `mcp-server.ts`.
  */
 export const CollectionWithPairedMcpSchema = z
   .object({
     collection: CollectionPublicSchema,
-    mcpServer: McpServerCreatedSchema,
+    mcpServer: McpServerPublicSchema,
   })
   .openapi("CollectionWithPairedMcp");
 

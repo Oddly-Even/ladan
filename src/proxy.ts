@@ -16,28 +16,34 @@ import { routing } from "@/i18n/routing";
  *
  * Four responsibilities now:
  *   1. `/mcp/:slug` — pass through. The route handler authenticates.
- *   2. Operator API — require either an admin-bearer header OR a valid
- *      session cookie. Cheap presence checks; no DB lookups.
+ *   2. Operator API — require a valid session cookie. Cheap presence
+ *      check; no DB lookups. Sessions with `mustChangeCredentials=true`
+ *      may only call `/api/auth/change-credentials` and the public auth
+ *      endpoints; everything else gets a 403.
  *   3. `/api-docs` — public Scalar UI; pass through (no locale).
  *   4. Operator UI — run the next-intl middleware first (so unprefixed
  *      URLs redirect to `/sv/...`), then redirect to the locale-prefixed
- *      `/{locale}/login` if no valid session cookie.
+ *      `/{locale}/login` if no valid session cookie. Sessions with
+ *      `mustChangeCredentials=true` are funneled to
+ *      `/{locale}/login/change-credentials`.
  *
  * `proxy` is exported as `const` (not `function`) because Next.js 16's HMR
  * binds const exports more reliably across recompiles in the proxy file
  * specifically; function-declaration exports sometimes resolved to the
  * Module namespace object during a transient HMR state.
  */
-const BEARER_PREFIX = "Bearer ";
-
-const PUBLIC_UI_PATHS = ["/login"];
+const PUBLIC_UI_PATHS = ["/login", "/login/change-credentials"];
+const CHANGE_CREDENTIALS_UI_PATH = "/login/change-credentials";
 const PUBLIC_API_PREFIXES = [
   "/api/auth/login",
   "/api/auth/logout",
+  "/api/auth/oidc/start",
+  "/api/auth/oidc/callback",
   "/api/healthz",
   "/api/readyz",
   "/api/openapi.json",
 ];
+const CHANGE_CREDENTIALS_API_PATHS = ["/api/auth/change-credentials"];
 
 /**
  * Matches a leading locale segment so the auth gate can compare against the
@@ -80,15 +86,22 @@ export const proxy = async (request: NextRequest) => {
     return NextResponse.next();
   }
 
-  // Operator API — bearer (CLI/curl) OR session cookie (UI). No locale.
+  // Operator API — session cookie only. No locale prefix.
   if (pathname.startsWith("/api/")) {
     if (isPublicApiPath(pathname)) return NextResponse.next();
-    const bearer = request.headers.get("authorization") ?? "";
     const cookie = request.cookies.get(SESSION_COOKIE)?.value;
-    const hasBearer = bearer.startsWith(BEARER_PREFIX);
-    const hasValidSession = cookie ? decodeSession(cookie) !== null : false;
-    if (!hasBearer && !hasValidSession) {
+    const session = cookie ? decodeSession(cookie) : null;
+    if (!session) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+    if (session.mustChangeCredentials && !CHANGE_CREDENTIALS_API_PATHS.includes(pathname)) {
+      return NextResponse.json(
+        {
+          error: "must_change_credentials",
+          message: "complete /login/change-credentials before using this endpoint",
+        },
+        { status: 403 },
+      );
     }
     return NextResponse.next();
   }
@@ -112,12 +125,21 @@ export const proxy = async (request: NextRequest) => {
   if (PUBLIC_UI_PATHS.includes(stripped)) return intlResponse;
 
   const sessionCookie = request.cookies.get(SESSION_COOKIE)?.value;
-  if (!sessionCookie || !decodeSession(sessionCookie)) {
+  const session = sessionCookie ? decodeSession(sessionCookie) : null;
+  if (!session) {
     const match = LOCALE_PREFIX_RE.exec(pathname);
     const locale = match ? pathname.slice(1, match[0].length) : routing.defaultLocale;
     const url = request.nextUrl.clone();
     url.pathname = `/${locale}/login`;
     url.searchParams.set("next", pathname);
+    return NextResponse.redirect(url);
+  }
+  if (session.mustChangeCredentials && stripped !== CHANGE_CREDENTIALS_UI_PATH) {
+    const match = LOCALE_PREFIX_RE.exec(pathname);
+    const locale = match ? pathname.slice(1, match[0].length) : routing.defaultLocale;
+    const url = request.nextUrl.clone();
+    url.pathname = `/${locale}${CHANGE_CREDENTIALS_UI_PATH}`;
+    url.search = "";
     return NextResponse.redirect(url);
   }
   return intlResponse;

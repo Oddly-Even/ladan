@@ -16,7 +16,6 @@ import {
   listMcpServers,
   listToolsForMcpServer,
   loadMcpServerBySlug,
-  rotateMcpServerBearer,
   updateMcpServer,
   updateMcpServerTool,
 } from "@/lib/mcp/mcp-servers";
@@ -81,24 +80,6 @@ export async function deleteMcpServerAction(slug: string) {
       const id = await deleteMcpServerBySlug(slug);
       revalidatePath("/mcp-servers");
       return { found: id !== null };
-    },
-  );
-}
-
-export async function rotateMcpServerBearerAction(id: string) {
-  await requireSession();
-  return withAudit(
-    {
-      action: "admin.mcp_server.rotate_bearer",
-      targetType: "mcp_server",
-      targetId: id,
-      params: { id },
-    },
-    async () => {
-      const rotated = await rotateMcpServerBearer(id);
-      if (!rotated) throw new Error(`mcp_server ${id} not found`);
-      revalidatePath("/mcp-servers");
-      return rotated;
     },
   );
 }

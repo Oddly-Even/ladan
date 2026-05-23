@@ -12,22 +12,46 @@
   "Auth": {
     "metaTitle": "Sign in · Ladan",
     "title": "Sign in",
-    "description": "Enter the admin secret to manage credentials, collections, and sources.",
-    "secretLabel": "Admin secret",
-    "submit": "Sign in",
-    "submitting": "Signing in…",
-    "roadmapNote": "OIDC sign-in is on the roadmap. For now this matches the <code>ADMIN_SECRET</code> env var.",
+    "description": "Sign in with your operator account to manage credentials, collections, and MCP servers.",
+    "usernameLabel": "Username",
+    "passwordLabel": "Password",
+    "signIn": "Sign in",
+    "signingIn": "Signing in…",
+    "idpSignIn": "Sign in with identity provider",
+    "idpDescription": "Authenticate against the deployment's configured IdP. Your account must carry the {scope} scope.",
+    "bootstrapNote": "First-time setup? The default credentials are <code>admin</code> / <code>admin</code>. You'll be prompted to change them on first sign-in.",
+    "changeCredentials": {
+      "metaTitle": "Change credentials · Ladan",
+      "title": "Change your credentials",
+      "description": "You're signed in with the default credentials. Pick a new username and password before continuing.",
+      "newUsernameLabel": "New username",
+      "newPasswordLabel": "New password",
+      "confirmPasswordLabel": "Confirm new password",
+      "submit": "Save and continue",
+      "saving": "Saving…",
+      "passwordRule": "At least 12 characters."
+    },
     "errors": {
-      "invalidSecret": "Invalid admin secret.",
-      "missingSecret": "Admin secret is required.",
+      "invalidCredentials": "Username or password is incorrect.",
+      "missingFields": "Username and password are required.",
       "signInFailed": "Sign-in failed ({status})",
-      "network": "Network error"
+      "network": "Network error",
+      "idpNotConfigured": "Identity provider sign-in is not configured on this deployment.",
+      "idpCallbackFailed": "Identity provider sign-in failed.",
+      "scopeMissing": "Your IdP account is missing the {scope} scope.",
+      "passwordTooShort": "Password must be at least 12 characters.",
+      "passwordMismatch": "Passwords don't match.",
+      "usernameTaken": "Username is already taken.",
+      "changeRequired": "You must change your credentials before continuing.",
+      "stillDefaultUsername": "Pick a username that isn't the default."
     }
   },
   "Sidebar": {
     "nav": {
       "collections": "Collections",
       "mcpServers": "MCP servers",
+      "apiKeys": "API keys",
+      "users": "Users",
       "providers": "Providers & models",
       "apiDocs": "API docs"
     },
@@ -113,9 +137,9 @@
     },
     "authMode": {
       "label": "Authentication",
-      "staticBearer": "Static bearer token",
+      "apiKey": "API key (managed at /api-keys)",
       "oauth": "OAuth 2.1 (per-user JWT)",
-      "staticBearerHelp": "A bearer token is minted at creation and returned once. Machine-to-machine; no end-user identity flows to tools.",
+      "apiKeyHelp": "Callers present an api_key as a bearer. Manage keys + their scope on the API keys page. Machine-to-machine; no end-user identity flows to tools.",
       "oauthHelp": "Inbound calls must present a JWT signed by the deployment's configured IdP (OAUTH_ISSUER). The caller's name and email reach tools like grounding.",
       "immutableHelp": "Auth mode is set at creation and cannot be changed. To switch modes, delete and recreate the server.",
       "inheritDefaults": "Use deployment-default scopes",
@@ -515,6 +539,172 @@
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
+    },
+    "keysWithAccess": {
+      "title": "Keys with access",
+      "subtitle": "API keys that can authorize requests to this server — global keys plus any restricted keys scoped to this slug.",
+      "emptyTitle": "No keys grant access yet",
+      "emptyDescription": "Mint a key on the API keys page; pick this server in its scope (or use a global key).",
+      "manageLink": "Manage at API keys →",
+      "globalBadge": "global",
+      "restrictedBadge": "restricted"
+    }
+  },
+  "Users": {
+    "page": {
+      "metaTitle": "Users · Ladan",
+      "title": "Operator users",
+      "subtitle": "Accounts that can sign in to this Ladan deployment. Local users authenticate with a username and password; IdP-provisioned users are created automatically on first OIDC sign-in.",
+      "newButton": "+ New user"
+    },
+    "empty": {
+      "title": "No users yet",
+      "subtitle": "This shouldn't happen — the bootstrap seed creates one. Check the deployment logs."
+    },
+    "list": {
+      "sourceLocal": "Local",
+      "sourceIdp": "IdP",
+      "disabled": "Disabled",
+      "mustChange": "Must change credentials",
+      "lastLoginNever": "Never signed in",
+      "lastLogin": "Last sign-in {date}",
+      "manage": "Manage"
+    },
+    "newDialog": {
+      "title": "New local user",
+      "description": "Username/password account. The new user can sign in immediately.",
+      "usernameLabel": "Username",
+      "displayNameLabel": "Display name",
+      "emailLabel": "Email (optional)",
+      "passwordLabel": "Initial password",
+      "create": "Create user",
+      "creating": "Creating…"
+    },
+    "detail": {
+      "backLabel": "← Users",
+      "renameSectionTitle": "Profile",
+      "renameSubtitle": "Username, display name, and email.",
+      "saveProfile": "Save",
+      "savingProfile": "Saving…",
+      "resetPasswordSectionTitle": "Reset password",
+      "resetPasswordSubtitle": "Local users only. The user is forced to choose a new password on next sign-in.",
+      "newPasswordLabel": "New password",
+      "resetPasswordButton": "Reset password",
+      "resettingPassword": "Resetting…",
+      "disableSectionTitle": "Disable",
+      "disableSubtitle": "Disabled users cannot sign in. Audit history remains.",
+      "disableButton": "Disable user",
+      "enableButton": "Enable user",
+      "disableConfirm": "Disable this user? They won't be able to sign in until re-enabled.",
+      "deleteSectionTitle": "Delete",
+      "deleteSubtitle": "Permanently delete this user. Audit history pointing at them stays; the row is gone.",
+      "deleteButton": "Delete user",
+      "deleting": "Deleting…",
+      "deleteConfirm": "Delete this user? This is permanent."
+    },
+    "errors": {
+      "usernameRequired": "Username is required.",
+      "passwordRequired": "Password is required.",
+      "passwordTooShort": "Password must be at least 12 characters.",
+      "usernameTaken": "Username is already taken.",
+      "notFound": "User not found.",
+      "deleteSelfForbidden": "You can't delete the account you're signed in as.",
+      "disableSelfForbidden": "You can't disable the account you're signed in as.",
+      "idpRowReadOnly": "IdP-provisioned users can't change password here."
+    },
+    "toast": {
+      "created": "User created",
+      "saved": "Profile saved",
+      "passwordReset": "Password reset",
+      "disabled": "User disabled",
+      "enabled": "User enabled",
+      "deleted": "User deleted"
+    }
+  },
+  "ApiKeys": {
+    "page": {
+      "metaTitle": "API keys · Ladan",
+      "title": "API keys",
+      "subtitle": "Bearer credentials used by integrations to call MCP server endpoints. A key can be global (any api_key-mode server) or restricted to specific MCP servers. Tokens are shown exactly once at creation — store them with the same hygiene you'd give a production secret.",
+      "newButton": "+ New API key"
+    },
+    "empty": {
+      "title": "No API keys yet",
+      "subtitle": "Create one to let an integration call your MCP servers."
+    },
+    "list": {
+      "scopeAll": "All MCP servers",
+      "scopeRestrictedCount": "{count, plural, one {# MCP server} other {# MCP servers}}",
+      "preview": "token …{token}",
+      "created": "Created {date}",
+      "lastUsedNever": "Never used",
+      "lastUsed": "Last used {date}",
+      "revoked": "Revoked",
+      "manage": "Manage"
+    },
+    "newDialog": {
+      "title": "New API key",
+      "description": "Pick a name and choose which MCP servers this key may access.",
+      "nameLabel": "Name",
+      "namePlaceholder": "Eneo production",
+      "scopeLabel": "Scope",
+      "scopeAll": "All MCP servers",
+      "scopeAllHelp": "Accepted by every api_key-mode server in this deployment.",
+      "scopeRestricted": "Specific MCP servers",
+      "scopeRestrictedHelp": "Pick one or more servers below.",
+      "noServersAvailable": "No api_key-mode MCP servers exist yet. Create one first.",
+      "create": "Create key",
+      "creating": "Creating…"
+    },
+    "reveal": {
+      "title": "Copy this token now",
+      "description": "We never store the cleartext — once you dismiss this banner, the only way to recover access is to rotate the key.",
+      "copyButton": "Copy",
+      "copied": "Copied",
+      "dismiss": "I've stored it safely"
+    },
+    "detail": {
+      "backLabel": "← API keys",
+      "scopeSectionTitle": "Scope",
+      "scopeSectionSubtitle": "Decide which MCP servers this key may access.",
+      "renameSectionTitle": "Name",
+      "renameSubtitle": "What this key is called in the UI.",
+      "saveScopeButton": "Save scope",
+      "savingScope": "Saving…",
+      "rotateSectionTitle": "Rotate token",
+      "rotateSubtitle": "Mint a fresh cleartext token. The previous token stops working immediately.",
+      "rotateButton": "Rotate",
+      "rotating": "Rotating…",
+      "rotateConfirm": "Rotate this key? The previous token will stop working immediately.",
+      "revokeSectionTitle": "Revoke",
+      "revokeSubtitle": "Mark this key as revoked. Existing requests fail; the row is kept for audit history.",
+      "revokeButton": "Revoke key",
+      "revoking": "Revoking…",
+      "revokeConfirm": "Revoke this key? Integrations using it will stop working.",
+      "revokedAlready": "This key has been revoked.",
+      "deleteSectionTitle": "Delete",
+      "deleteSubtitle": "Remove this key entirely. Audit rows pointing at it stay; the row no longer exists.",
+      "deleteButton": "Delete key",
+      "deleting": "Deleting…",
+      "deleteConfirm": "Delete this key? This is permanent."
+    },
+    "errors": {
+      "nameRequired": "Name is required.",
+      "scopeRequired": "Pick at least one MCP server for a restricted key.",
+      "notFound": "API key not found.",
+      "alreadyRevoked": "This key has already been revoked.",
+      "createFailed": "Failed to create API key.",
+      "rotateFailed": "Failed to rotate API key.",
+      "revokeFailed": "Failed to revoke API key.",
+      "updateFailed": "Failed to update API key."
+    },
+    "toast": {
+      "created": "API key created",
+      "rotated": "API key rotated",
+      "revoked": "API key revoked",
+      "deleted": "API key deleted",
+      "scopeSaved": "Scope saved",
+      "renamed": "Name saved"
     }
   },
   "Providers": {

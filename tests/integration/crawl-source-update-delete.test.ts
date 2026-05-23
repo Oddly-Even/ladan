@@ -1,11 +1,31 @@
 /**
  * Integration tests for the PATCH + DELETE handlers at
  * `/api/collections/[slug]/sources/[sourceId]`. Exercises the route directly
- * (not via service-layer calls) so the auth gate, scope guard, and audit
- * wrapping are all on the path.
+ * (not via service-layer calls) so the scope guard and audit wrapping are
+ * on the path. The session auth gate is mocked — the per-route session
+ * cookie behavior is covered by the proxy/middleware tests; here we just
+ * need to land inside the handler with a known operator identity.
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
+
+vi.mock("@/lib/auth/session", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/session")>();
+  return {
+    ...actual,
+    requireSessionApi: async () => ({
+      session: {
+        userId: "00000000-0000-0000-0000-000000000001",
+        issuer: "local" as const,
+        mustChangeCredentials: false,
+        issuedAt: 0,
+        expiresAt: Number.MAX_SAFE_INTEGER,
+      },
+      denied: null,
+    }),
+    getSession: async () => null,
+  };
+});
 
 import { db } from "@/lib/db/client";
 import { collection, collectionSource, crawlSource } from "@/lib/db/schema";
@@ -20,7 +40,6 @@ import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
 const DIM = 1536;
-const ADMIN_BEARER = `Bearer ${process.env.ADMIN_SECRET!}`;
 
 afterAll(async () => {
   await closeQueueConnections();
@@ -57,13 +76,10 @@ async function bootstrapCollection(slug: string): Promise<{ slug: string }> {
   return { slug: c.slug };
 }
 
-function patchRequest(slug: string, sourceId: string, body: unknown, withAuth = true): Request {
+function patchRequest(slug: string, sourceId: string, body: unknown): Request {
   return new Request(`http://localhost:3001/api/collections/${slug}/sources/${sourceId}`, {
     method: "PATCH",
-    headers: {
-      ...(withAuth ? { authorization: ADMIN_BEARER } : {}),
-      "content-type": "application/json",
-    },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 }
@@ -71,7 +87,6 @@ function patchRequest(slug: string, sourceId: string, body: unknown, withAuth = 
 function deleteRequest(slug: string, sourceId: string): Request {
   return new Request(`http://localhost:3001/api/collections/${slug}/sources/${sourceId}`, {
     method: "DELETE",
-    headers: { authorization: ADMIN_BEARER },
   });
 }
 

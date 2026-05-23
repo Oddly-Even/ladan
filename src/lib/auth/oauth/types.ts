@@ -5,7 +5,7 @@
  */
 import type { JWTPayload } from "jose";
 
-export type AuthMode = "static_bearer" | "oauth";
+export type AuthMode = "api_key" | "oauth";
 
 /**
  * Standard OIDC claims extracted from a verified JWT. `email`, `name`, and

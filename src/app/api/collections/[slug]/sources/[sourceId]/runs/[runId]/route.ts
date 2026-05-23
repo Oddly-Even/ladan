@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth/admin-guard";
+import { requireSessionApi } from "@/lib/auth/session";
 import { loadRun } from "@/lib/sources/crawl-runs";
 
 const ParamsSchema = z.object({
@@ -15,7 +15,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string; sourceId: string; runId: string }> },
 ) {
-  const denied = requireAdmin(request);
+  const { denied } = await requireSessionApi();
   if (denied) return denied;
 
   const parsed = ParamsSchema.safeParse(await params);

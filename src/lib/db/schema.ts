@@ -215,8 +215,8 @@ export const collection = pgTable("collection", {
 });
 
 /**
- * MCP server: a separately-addressable endpoint with its own bearer token
- * and tool list. Slug is part of the URL: `/mcp/{slug}`.
+ * MCP server: a separately-addressable endpoint with its own tool list and
+ * auth model. Slug is part of the URL: `/mcp/{slug}`.
  *
  * Two flavors of server coexist:
  *  - **Template-backed** (recommended): `templateId` references a code-defined
@@ -228,61 +228,103 @@ export const collection = pgTable("collection", {
  *    `mcp_server_tool` rows that the operator manages directly from the UI.
  *    Kept for backwards-compat with servers created before templates landed.
  */
-export const mcpServer = pgTable(
-  "mcp_server",
+export const mcpServer = pgTable("mcp_server", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  /**
+   * Authentication mode for the `/mcp/{slug}` endpoint:
+   *   - `api_key` — caller presents an `api_key` row's cleartext token as a
+   *     bearer. The key's scope (global or restricted to specific MCP servers)
+   *     determines whether this server accepts it. Machine-to-machine; no
+   *     caller identity beyond the key id.
+   *   - `oauth` — OAuth 2.1 JWT validated against the deployment's
+   *     OAUTH_ISSUER. Caller identity (email/name/sub) is extracted from the
+   *     token and flows into ToolContext.caller. `requiredScopes` gates
+   *     access; NULL inherits OAUTH_DEFAULT_SCOPES.
+   */
+  authMode: text("auth_mode", { enum: ["api_key", "oauth"] })
+    .notNull()
+    .default("api_key"),
+  /**
+   * OAuth scope strings the token's `scope` claim must contain to access
+   * this server. Tri-state:
+   *   NULL   → inherit OAUTH_DEFAULT_SCOPES
+   *   []     → explicit "no scope check" (any authenticated caller)
+   *   [...]  → replace the default (NOT additive)
+   * Only meaningful when authMode='oauth'.
+   */
+  requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
+  /** Template id (e.g. "knowledge") — null for legacy/freeform servers. */
+  templateId: text("template_id"),
+  /**
+   * Operator-supplied values for the template's declared parameters. Shape
+   * is template-dependent; validated against the template's parameter schema
+   * at write time. Secrets are encrypted via `encryptString` before storage.
+   */
+  parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
+  /**
+   * Lifecycle hint, not an authorization gate. `true` means an upstream
+   * integration (eneo) provisioned this server and expects it to stay
+   * consistent with its own state — the operator UI still allows edits +
+   * deletes but collapses these rows into an accordion. Auto-spawned
+   * paired MCPs inherit this from their collection.
+   */
+  externallyManaged: boolean("externally_managed").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * API key: a first-class bearer credential operators mint and manage from the
+ * `/api-keys` page. Replaces the per-MCP `mcp_token_hash` model. A key is
+ * either **global** (`scopeKind='all'` — accepted by any `api_key`-mode MCP
+ * server) or **restricted** (`scopeKind='restricted'` — accepted only by MCP
+ * servers listed in `api_key_mcp_server`).
+ *
+ * Lookup is two-stage: `tokenLookupPrefix` (first 12 chars of cleartext) is
+ * an indexed equality probe; the surviving candidate row is then argon2-
+ * verified against `tokenHash`. Migrated rows from the old per-MCP scheme
+ * store `tokenLookupPrefix=''` (the cleartext is unrecoverable from an
+ * argon2 hash); resolution scans only the empty-prefix bucket as a fallback.
+ *
+ * Revocation is soft (`revokedAt`) so audit history stays tied to a key
+ * even after it stops working. Rotation overwrites `tokenHash` /
+ * `tokenPreview` / `tokenLookupPrefix` atomically; the old cleartext stops
+ * verifying on the next request.
+ */
+export const apiKey = pgTable(
+  "api_key",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    slug: text("slug").notNull().unique(),
     name: text("name").notNull(),
-    /**
-     * Authentication mode for the `/mcp/{slug}` endpoint:
-     *   - `static_bearer` — argon2-hashed bearer (mcpTokenHash). Machine-
-     *     to-machine; no caller identity.
-     *   - `oauth` — OAuth 2.1 JWT validated against the deployment's
-     *     OAUTH_ISSUER. Caller identity (email/name/sub) is extracted from
-     *     the token and flows into ToolContext.caller. `requiredScopes`
-     *     gates access; NULL inherits OAUTH_DEFAULT_SCOPES.
-     */
-    authMode: text("auth_mode", { enum: ["static_bearer", "oauth"] })
-      .notNull()
-      .default("static_bearer"),
-    /** Set ⇔ authMode='static_bearer'. Argon2id-hashed bearer for inbound auth. */
-    mcpTokenHash: text("mcp_token_hash"),
-    mcpTokenPreview: text("mcp_token_preview"),
-    /**
-     * OAuth scope strings the token's `scope` claim must contain to access
-     * this server. Tri-state:
-     *   NULL   → inherit OAUTH_DEFAULT_SCOPES
-     *   []     → explicit "no scope check" (any authenticated caller)
-     *   [...]  → replace the default (NOT additive)
-     * Only meaningful when authMode='oauth'.
-     */
-    requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
-    /** Template id (e.g. "knowledge") — null for legacy/freeform servers. */
-    templateId: text("template_id"),
-    /**
-     * Operator-supplied values for the template's declared parameters. Shape
-     * is template-dependent; validated against the template's parameter schema
-     * at write time. Secrets are encrypted via `encryptString` before storage.
-     */
-    parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
-    /**
-     * Lifecycle hint, not an authorization gate. `true` means an upstream
-     * integration (eneo) provisioned this server and expects it to stay
-     * consistent with its own state — the operator UI still allows edits +
-     * deletes but collapses these rows into an accordion. Auto-spawned
-     * paired MCPs inherit this from their collection.
-     */
-    externallyManaged: boolean("externally_managed").notNull().default(false),
+    tokenHash: text("token_hash").notNull(),
+    tokenPreview: text("token_preview").notNull(),
+    tokenLookupPrefix: text("token_lookup_prefix").notNull(),
+    scopeKind: text("scope_kind", { enum: ["all", "restricted"] }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
-  (t) => [
-    check(
-      "mcp_server_auth_config_check",
-      sql`(${t.authMode} = 'static_bearer' AND ${t.mcpTokenHash} IS NOT NULL AND ${t.mcpTokenPreview} IS NOT NULL)
-       OR (${t.authMode} = 'oauth' AND ${t.mcpTokenHash} IS NULL AND ${t.mcpTokenPreview} IS NULL)`,
-    ),
-  ],
+  (t) => [index("api_key_lookup_prefix_idx").on(t.tokenLookupPrefix)],
+);
+
+/**
+ * Restricted-scope join: which MCP servers a given `api_key` row may
+ * authorize. Only consulted when `apiKey.scopeKind = 'restricted'`. A key
+ * with `scopeKind='all'` has no rows here and is accepted by every
+ * `api_key`-mode MCP server.
+ */
+export const apiKeyMcpServer = pgTable(
+  "api_key_mcp_server",
+  {
+    apiKeyId: uuid("api_key_id")
+      .references(() => apiKey.id, { onDelete: "cascade" })
+      .notNull(),
+    mcpServerId: uuid("mcp_server_id")
+      .references(() => mcpServer.id, { onDelete: "cascade" })
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.apiKeyId, t.mcpServerId] })],
 );
 
 /**
@@ -706,7 +748,7 @@ export const auditLog = pgTable(
     ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
     action: text("action").notNull(),
     actorKind: text("actor_kind", {
-      enum: ["operator", "mcp-bearer", "mcp-user", "worker", "system"],
+      enum: ["operator", "api-key", "mcp-user", "worker", "system"],
     }).notNull(),
     actorRef: text("actor_ref"),
     sessionRef: text("session_ref"),
@@ -731,6 +773,55 @@ export const auditLog = pgTable(
     index("audit_log_action_ts_idx").on(t.action, t.ts),
     index("audit_log_actor_ts_idx").on(t.actorKind, t.actorRef, t.ts),
     index("audit_log_trace_idx").on(t.traceId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Operator users
+// ---------------------------------------------------------------------------
+//
+// Replaces the legacy single-shared-ADMIN_SECRET model. Two flavors of user
+// coexist:
+//   - `source='local'` — argon2id-hashed `passwordHash`. The deployment
+//     ships seeded with one such row (`admin` / `admin`,
+//     mustChangeCredentials=true) so a fresh install is usable without
+//     touching env vars.
+//   - `source='idp'` — provisioned on first OIDC login. We key off
+//     `(idpIssuer, idpSubject)` so a user's IdP migration doesn't accidentally
+//     create a duplicate. Only IdP tokens carrying the `ladan:admin` scope
+//     reach the upsert (enforced in `src/lib/auth/users.ts`).
+//
+// `mustChangeCredentials` is set on the bootstrap row and on
+// `setUserPassword(..., { force: true })`; the proxy middleware refuses to
+// route the session anywhere except `/login/change-credentials` until the
+// flag is cleared.
+
+export const user = pgTable(
+  "user",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    username: text("username").notNull().unique(),
+    displayName: text("display_name").notNull(),
+    email: text("email"),
+    /** argon2id; null for IdP-only users. */
+    passwordHash: text("password_hash"),
+    mustChangeCredentials: boolean("must_change_credentials").notNull().default(false),
+    /** IdP `sub`; null for local-only users. */
+    idpSubject: text("idp_subject"),
+    /** IdP issuer URL at provisioning time. */
+    idpIssuer: text("idp_issuer"),
+    source: text("source", { enum: ["local", "idp"] }).notNull(),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("user_idp_subject_uq").on(t.idpIssuer, t.idpSubject),
+    check(
+      "user_credential_check",
+      sql`(${t.source} = 'local' AND ${t.passwordHash} IS NOT NULL)
+       OR (${t.source} = 'idp' AND ${t.idpSubject} IS NOT NULL AND ${t.idpIssuer} IS NOT NULL)`,
+    ),
   ],
 );
 

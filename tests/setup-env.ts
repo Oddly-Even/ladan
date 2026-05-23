@@ -19,7 +19,6 @@ process.env.REDIS_URL = process.env.TEST_REDIS_URL ?? "redis://redis:6379/1";
 
 // 32 bytes of 0x01 — fine for tests, never use in prod.
 process.env.APP_ENCRYPTION_KEY ??= Buffer.alloc(32, 1).toString("base64");
-process.env.ADMIN_SECRET ??= "test-admin-secret-not-real-but-long-enough";
 process.env.PUBLIC_BASE_URL ??= "http://localhost:3001";
 
 // Scrub OAuth env so a developer's local Keycloak config in `.env.local`

@@ -219,20 +219,20 @@ mcp
   .requiredOption("--name <name>")
   .option(
     "--auth <mode>",
-    "Auth mode: 'static_bearer' (default) mints + returns a bearer; 'oauth' accepts JWTs from the deployment's configured IdP.",
-    "static_bearer",
+    "Auth mode: 'api_key' (default) accepts api_key rows minted from /api-keys; 'oauth' accepts JWTs from the deployment's configured IdP.",
+    "api_key",
   )
   .option(
     "--scopes <list>",
     "(oauth only) space-delimited required scopes. Omit to inherit OAUTH_DEFAULT_SCOPES; pass an empty string for an explicit 'no scope check' override.",
   )
   .action(async (opts) => {
-    if (opts.auth !== "static_bearer" && opts.auth !== "oauth") {
-      throw new Error(`--auth must be 'static_bearer' or 'oauth', got '${opts.auth}'`);
+    if (opts.auth !== "api_key" && opts.auth !== "oauth") {
+      throw new Error(`--auth must be 'api_key' or 'oauth', got '${opts.auth}'`);
     }
-    let auth: { mode: "static_bearer" } | { mode: "oauth"; requiredScopes: string[] | null };
-    if (opts.auth === "static_bearer") {
-      auth = { mode: "static_bearer" };
+    let auth: { mode: "api_key" } | { mode: "oauth"; requiredScopes: string[] | null };
+    if (opts.auth === "api_key") {
+      auth = { mode: "api_key" };
       if (opts.scopes !== undefined) {
         throw new Error("--scopes only makes sense with --auth oauth");
       }
@@ -248,13 +248,13 @@ mcp
     }
     const created = await createMcpServer({ slug: opts.slug, name: opts.name, auth });
     console.log(JSON.stringify(created, null, 2));
-    if (auth.mode === "static_bearer") {
+    if (auth.mode === "api_key") {
       console.error(
-        "\n⚠️  mcpBearerToken is shown ONLY ONCE — copy it now and store with the same hygiene you'd give a long-lived API key.\n",
+        "\n✓ api_key-mode server created — grant access from /api-keys by minting a key scoped to this server (or a global key).\n",
       );
     } else {
       console.error(
-        "\n✓ oauth-mode server created — callers authenticate via JWTs from OAUTH_ISSUER. No static bearer was minted.\n",
+        "\n✓ oauth-mode server created — callers authenticate via JWTs from OAUTH_ISSUER.\n",
       );
     }
   });

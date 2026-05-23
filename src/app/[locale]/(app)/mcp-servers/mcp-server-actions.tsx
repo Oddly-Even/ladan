@@ -31,7 +31,7 @@ type Props = {
   name: string;
   toolCount: number;
   /** Read-only — surfaced so the edit dialog can show mode + (for oauth) gate the scopes editor. */
-  authMode: "static_bearer" | "oauth";
+  authMode: "api_key" | "oauth";
   /**
    * Current per-server scopes. `null` means "inherits OAUTH_DEFAULT_SCOPES"; `[]` means
    * "no scope check" override; non-empty array is the explicit replacement list.
@@ -163,7 +163,7 @@ export function McpServerActions({ slug, name, toolCount, authMode, requiredScop
               <div className="flex items-center justify-between">
                 <Label>{tAuth("label")}</Label>
                 <Badge variant="outline" className="font-mono text-[10px]">
-                  {authMode === "oauth" ? tAuth("oauth") : tAuth("staticBearer")}
+                  {authMode === "oauth" ? tAuth("oauth") : tAuth("apiKey")}
                 </Badge>
               </div>
               <p className="text-muted-foreground text-[11px]">{tAuth("immutableHelp")}</p>

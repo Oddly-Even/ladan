@@ -19,6 +19,7 @@ docker exec ladan-dev bash -lc "cd /workspace && bun run db:studio"  # browse, n
 ```
 
 Workflow:
+
 1. Edit `src/lib/db/schema.ts`.
 2. `bun run db:generate` — drizzle-kit writes a new `NNNN_*.sql` plus updates `drizzle/migrations/meta/_journal.json` and `meta/NNNN_snapshot.json`.
 3. Review the generated SQL. If drizzle picked a weird column order or split what should be one statement, edit the schema (not the SQL).
@@ -38,20 +39,25 @@ Ladan is **not in production yet** and is **single-tenant per deployment**. The 
 ## Patterns to follow
 
 UUID primary keys:
+
 ```ts
 id: uuid("id").primaryKey().defaultRandom(),
 ```
 
 Timezone-aware timestamps (UTC server-side):
+
 ```ts
 createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 ```
 
 Indexes / uniques / checks go in the **second-arg array** (drizzle 0.45 idiom):
+
 ```ts
 export const apiKey = pgTable(
   "api_key",
-  { /* columns */ },
+  {
+    /* columns */
+  },
   (t) => [
     uniqueIndex("api_key_token_lookup_prefix_idx").on(t.tokenLookupPrefix),
     check("api_key_scope_check", sql`...`),

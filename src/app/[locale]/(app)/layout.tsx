@@ -24,6 +24,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <nav className="flex flex-col gap-0.5 px-4 pt-3 text-sm">
             <NavLink href="/">{t("nav.collections")}</NavLink>
             <NavLink href="/mcp-servers">{t("nav.mcpServers")}</NavLink>
+            <NavLink href="/api-keys">{t("nav.apiKeys")}</NavLink>
+            <NavLink href="/users">{t("nav.users")}</NavLink>
             <NavLink href="/providers">{t("nav.providers")}</NavLink>
             <NavLink href="/api-docs" external>
               {t("nav.apiDocs")}

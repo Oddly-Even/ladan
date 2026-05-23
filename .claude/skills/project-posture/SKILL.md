@@ -27,12 +27,12 @@ These two invariants are the same principle: stand on open standards, not on Ene
 - **Branding-shaped data namespaces.** The existing `eneo.*` OTel attribute namespace stamped in `src/lib/usage/recorder.ts` is a known leak — new attribute keys should use `ladan.*` (or, better, a generic key under `gen_ai.*` / `mcp.*` if a standard already exists). Do not add more `eneo.*` keys.
 - **Hardcoded Eneo URLs, slugs, or domain assumptions.** All external endpoints come from env (`PUBLIC_BASE_URL`, `OAUTH_*`, IdP discovery). If you find yourself typing `eneo` into a config default, stop.
 - **Eneo-specific code paths.** No `if (config.client === "eneo")`, no feature-flag named after a customer. Generalize the behavior or make it configurable.
-- **Operator UI strings that confuse Ladan with Eneo.** Several existing strings in `src/messages/*.json` say things like "eneo does not convert between currencies" when the actual subject is *Ladan*. When touching those strings, fix the subject (or at least don't extend the confusion).
+- **Operator UI strings that confuse Ladan with Eneo.** Several existing strings in `src/messages/*.json` say things like "eneo does not convert between currencies" when the actual subject is _Ladan_. When touching those strings, fix the subject (or at least don't extend the confusion).
 - **Schemas / DB columns named for Eneo concepts.** `chat_session`, `tenant_id` — anything that assumes a specific consumer's domain model. Ladan owns collections, sources, MCP servers, api_keys; Eneo owns chats and users.
 
 ### The integration plan (`.claude/plans/integration-with-eneo.md`) is scaffolding, not contract
 
-It explains *how* Eneo will adopt Ladan. It does not authorize Eneo-shaped code inside Ladan. If a plan phase asks for something only Eneo would use, push back and generalize.
+It explains _how_ Eneo will adopt Ladan. It does not authorize Eneo-shaped code inside Ladan. If a plan phase asks for something only Eneo would use, push back and generalize.
 
 ---
 

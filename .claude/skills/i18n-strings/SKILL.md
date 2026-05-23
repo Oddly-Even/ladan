@@ -12,6 +12,7 @@ The operator UI ships in **Swedish (default) + English** via `next-intl`. Hardco
 Every new key lands in **both** `src/messages/sv.json` AND `src/messages/en.json` in the same change, under the same namespace path. Mismatched catalogs cause runtime fallbacks that the user notices.
 
 Namespace conventions match the directory tree:
+
 - `Collections.*`, `McpServers.*`, `Sources.*` — feature pages
 - `Sidebar.nav.*` — chrome
 - `Auth.*` / `Auth.errors.*` — login surface
@@ -21,6 +22,7 @@ Namespace conventions match the directory tree:
 ## Reading translations
 
 Server component:
+
 ```tsx
 import { getTranslations } from "next-intl/server";
 const t = await getTranslations("Collections");
@@ -28,6 +30,7 @@ return <h1>{t("header.title")}</h1>;
 ```
 
 Client component:
+
 ```tsx
 "use client";
 import { useTranslations } from "next-intl";
@@ -36,10 +39,12 @@ return <input placeholder={t("placeholder")} />;
 ```
 
 Dates/numbers/relative time:
+
 ```tsx
 const f = useFormatter();
 f.dateTime(row.createdAt, { dateStyle: "medium" });
 ```
+
 Never `toLocaleDateString` directly — locale propagation breaks.
 
 Page metadata: export an **async `generateMetadata`** (NOT a static `metadata` object) and call `getTranslations` inside. The locale prop is on the page params.
@@ -67,6 +72,7 @@ Missing either one will lock the page or leak it.
 ## In-scope vs out-of-scope
 
 **In scope (translate):**
+
 - `src/app/[locale]/(app)/**` — operator pages, dialogs, cards, empty states, table headers
 - `src/app/[locale]/login/**`
 - `src/components/**` text props (`PageHeader.title`, `EmptyState.description`, button labels)
@@ -74,6 +80,7 @@ Missing either one will lock the page or leak it.
 - `generateMetadata` titles + descriptions
 
 **Out of scope (English only — do not translate):**
+
 - `src/app/mcp/**`, `src/app/api/**`, `src/app/api-docs/**` — machine-readable routes have no `[locale]` prefix
 - `src/lib/mcp/**` tool descriptions
 - `.describe()` calls on Zod input schemas
@@ -94,6 +101,7 @@ Missing either one will lock the page or leak it.
 Server-action `throw new Error(...)` strings in `src/app/actions/*.ts` are **mostly untranslated**. Most are internal-flavored ("X not found", FK violations) but several are operator-facing and surface in Sonner toasts.
 
 When you touch one of these files: localize the user-facing throws via:
+
 ```ts
 const t = await getTranslations("Errors");
 throw new Error(t("providerHasModels", { count: n }));

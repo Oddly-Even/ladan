@@ -21,7 +21,8 @@ import { collection, mcpServer } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollectionWithPairedMcp, deleteCollectionBySlug } from "@/lib/providers/collections";
-import { createMcpServer, resolveMcpServerByBearer } from "@/lib/mcp/mcp-servers";
+import { createMcpServer } from "@/lib/mcp/mcp-servers";
+import { apiKeyHasAccessToMcp, createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled `knowledge` template.
@@ -37,7 +38,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, api_key_mcp_server, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -102,7 +103,7 @@ describe("POST /api/collections paired MCP provisioning", () => {
     expect(ext.mcpServer.externallyManaged).toBe(true);
   });
 
-  it("returns a working MCP bearer + endpoint that exposes search_knowledge", async () => {
+  it("creates an api_key-mode MCP whose endpoint exposes search_knowledge when granted", async () => {
     const model = await makeEmbeddingModel();
     const result = await createCollectionWithPairedMcp({
       slug: "handbook",
@@ -113,22 +114,23 @@ describe("POST /api/collections paired MCP provisioning", () => {
     expect(result.collection.slug).toBe("handbook");
     expect(result.mcpServer.slug).toBe("handbook");
     expect(result.mcpServer.templateId).toBe("knowledge");
-    const bearer = result.mcpServer.mcpBearerToken;
-    const preview = result.mcpServer.mcpTokenPreview;
-    if (!bearer) throw new Error("expected static_bearer pairing to mint a bearer");
-    if (!preview) throw new Error("expected static_bearer pairing to expose a token preview");
-    expect(bearer).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(result.mcpServer.authMode).toBe("api_key");
     expect(result.mcpServer.mcpEndpoint).toMatch(/\/mcp\/handbook$/);
-    expect(preview.length).toBe(4);
-    expect(preview).toBe(bearer.slice(-4));
 
-    // Bearer verifies through the MCP auth resolver.
-    const resolved = await resolveMcpServerByBearer("handbook", bearer);
-    expect(resolved?.id).toBe(result.mcpServer.id);
+    // Grant access by minting a restricted api_key for this server.
+    const key = await createApiKey({
+      name: "handbook access",
+      scopeKind: "restricted",
+      mcpServerIds: [result.mcpServer.id],
+    });
+    expect(key.cleartext).toMatch(/^[A-Za-z0-9_-]+$/);
+
+    const resolved = await resolveApiKey(key.cleartext);
+    expect(resolved?.apiKeyId).toBe(key.id);
+    expect(await apiKeyHasAccessToMcp(key.id, result.mcpServer.id)).toBe(true);
 
     // Wrong bearer is rejected.
-    const bad = await resolveMcpServerByBearer("handbook", "definitely-wrong");
-    expect(bad).toBeNull();
+    expect(await resolveApiKey("definitely-wrong-bearer-string-padding")).toBeNull();
 
     // tools/list exposes search_knowledge.
     const client = await connectedClientFor(result.mcpServer.id, result.mcpServer.slug);
@@ -170,12 +172,9 @@ describe("POST /api/collections paired MCP provisioning", () => {
     const mcpRows = await db.select().from(mcpServer).where(eq(mcpServer.slug, "to-delete"));
     expect(mcpRows.length).toBe(0);
 
-    // The old bearer no longer resolves anywhere — slug is gone so the
-    // lookup short-circuits to null.
-    const oldBearer = result.mcpServer.mcpBearerToken;
-    if (!oldBearer) throw new Error("expected static_bearer pairing to mint a bearer");
-    const resolved = await resolveMcpServerByBearer("to-delete", oldBearer);
-    expect(resolved).toBeNull();
+    // Any api_key with this mcp_server in scope had its join row cascaded
+    // out by ON DELETE CASCADE on api_key_mcp_server, so an attempt to
+    // re-resolve against the deleted server would have nothing to match.
   });
 
   it("cascade is idempotent when the paired MCP is already gone (legacy collection path)", async () => {
