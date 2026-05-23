@@ -83,10 +83,23 @@
     "description": "Hoppa till en sektion.",
     "placeholder": "Hoppa till…",
     "noMatches": "Inga träffar",
+    "reference": "Referens",
     "hints": {
       "navigate": "navigera",
       "select": "välj",
       "close": "stäng"
+    }
+  },
+  "Topbar": {
+    "openPalette": "Öppna kommandomeny",
+    "searchPlaceholder": "Sök…",
+    "sections": {
+      "collections": "Samlingar",
+      "mcpServers": "MCP-servrar",
+      "users": "Användare",
+      "apiKeys": "API-nycklar",
+      "providers": "Leverantörer & modeller",
+      "sources": "Källor"
     }
   },
   "McpServers": {
@@ -870,7 +883,12 @@
       "columnUrl": "URL",
       "columnFetched": "Hämtad",
       "noTitle": "(ingen titel)",
-      "showingRange": "Visar {start}–{end} av {total}"
+      "showingRange": "Visar {start}–{end} av {total}",
+      "paginationLabel": "Sidnavigering för indexerade sidor",
+      "previous": "Föregående",
+      "next": "Nästa",
+      "previousPage": "Gå till föregående sida",
+      "nextPage": "Gå till nästa sida"
     },
     "runHistory": {
       "empty": "Inga körningar än. Starta en från samlingssidan eller vänta på nästa schemalagda körning.",

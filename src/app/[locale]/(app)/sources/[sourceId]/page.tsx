@@ -101,6 +101,8 @@ export default async function SourceDetailPage({
           total={stats.totalPagesIndexed}
           page={pageNum}
           pageSize={PAGES_PER_PAGE}
+          paginationHrefBase={`/sources/${sourceId}`}
+          paginationExtraParams={{ from }}
         />
       </section>
     </div>

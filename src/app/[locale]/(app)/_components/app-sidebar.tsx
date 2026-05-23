@@ -3,12 +3,25 @@
 import { useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { ChevronsUpDown, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import {
+  BookText,
+  ChevronsUpDown,
+  Cpu,
+  KeyRound,
+  Library,
+  LogOut,
+  Monitor,
+  Moon,
+  Server,
+  Sun,
+  Users,
+} from "lucide-react";
 
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type AppLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 import { LadanLogo } from "@/components/ladan-logo";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Sidebar,
   SidebarContent,
@@ -37,21 +50,24 @@ import {
 type NavEntry = {
   href: string;
   labelKey: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   external?: boolean;
 };
 
 const WORKSPACE: NavEntry[] = [
-  { href: "/", labelKey: "nav.collections" },
-  { href: "/mcp-servers", labelKey: "nav.mcpServers" },
+  { href: "/", labelKey: "nav.collections", icon: Library },
+  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server },
 ];
 
 const ADMIN: NavEntry[] = [
-  { href: "/users", labelKey: "nav.users" },
-  { href: "/api-keys", labelKey: "nav.apiKeys" },
-  { href: "/providers", labelKey: "nav.providers" },
+  { href: "/users", labelKey: "nav.users", icon: Users },
+  { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound },
+  { href: "/providers", labelKey: "nav.providers", icon: Cpu },
 ];
 
-const REFERENCE: NavEntry[] = [{ href: "/api-docs", labelKey: "nav.apiDocs", external: true }];
+const REFERENCE: NavEntry[] = [
+  { href: "/api-docs", labelKey: "nav.apiDocs", icon: BookText, external: true },
+];
 
 function isHrefActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -76,10 +92,13 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
 
   function renderItem(entry: NavEntry) {
     const active = isHrefActive(pathname, entry.href);
+    const label = t(entry.labelKey);
+    const Icon = entry.icon;
     return (
       <SidebarMenuItem key={entry.href}>
         <SidebarMenuButton
           isActive={active}
+          tooltip={label}
           render={
             entry.external ? (
               <a href={entry.href} aria-current={active ? "page" : undefined} />
@@ -88,7 +107,8 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
             )
           }
         >
-          <span>{t(entry.labelKey)}</span>
+          <Icon strokeWidth={1.75} />
+          <span>{label}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
     );
@@ -163,12 +183,11 @@ function UserMenu({ user }: { user: AppSidebarUser }) {
           />
         }
       >
-        <div
-          aria-hidden
-          className="bg-brand-muted text-foreground flex size-7 shrink-0 items-center justify-center rounded-md text-[11px] font-medium tracking-tight"
-        >
-          {initials}
-        </div>
+        <Avatar size="sm" className="rounded-md">
+          <AvatarFallback className="bg-brand-muted text-foreground rounded-md text-[11px] font-medium tracking-tight">
+            {initials}
+          </AvatarFallback>
+        </Avatar>
         <div className="grid flex-1 text-left text-[12px] leading-tight">
           <span className="text-foreground truncate font-medium">{user.displayName}</span>
           <span className="text-muted-foreground truncate text-[11px]">

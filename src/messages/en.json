@@ -83,10 +83,23 @@
     "description": "Jump to a section.",
     "placeholder": "Jump to…",
     "noMatches": "No matches",
+    "reference": "Reference",
     "hints": {
       "navigate": "navigate",
       "select": "select",
       "close": "close"
+    }
+  },
+  "Topbar": {
+    "openPalette": "Open command menu",
+    "searchPlaceholder": "Search…",
+    "sections": {
+      "collections": "Collections",
+      "mcpServers": "MCP servers",
+      "users": "Users",
+      "apiKeys": "API keys",
+      "providers": "Providers & models",
+      "sources": "Sources"
     }
   },
   "McpServers": {
@@ -894,7 +907,12 @@
       "columnUrl": "URL",
       "columnFetched": "Fetched",
       "noTitle": "(no title)",
-      "showingRange": "Showing {start}-{end} of {total}"
+      "showingRange": "Showing {start}-{end} of {total}",
+      "paginationLabel": "Indexed pages pagination",
+      "previous": "Previous",
+      "next": "Next",
+      "previousPage": "Go to previous page",
+      "nextPage": "Go to next page"
     },
     "runHistory": {
       "empty": "No runs yet. Trigger one from the Collection page or wait for the next scheduled tick.",

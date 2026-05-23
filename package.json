@@ -54,6 +54,7 @@
     "bullmq": "^5.76.8",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
     "commander": "^14.0.3",
     "crawlee": "^3.16.0",
     "drizzle-orm": "^0.45.2",

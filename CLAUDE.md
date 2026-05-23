@@ -64,6 +64,7 @@ If a script is broken upstream (e.g. `next lint` removed in Next 16), report it 
 - **Single-tenant per deployment.** Each org runs its own Ladan instance — no multi-tenant code paths.
 - **Latest stable dependencies.** Install at the current stable release; do not pin to outdated majors. Never write the literal string `"latest"` as a version range — resolve to actual versions at install time and let Renovate float them.
 - **Parent company is Oddly Even AB.** npm scope `@oddlyeven/*`, copyright "Oddly Even AB", contact `contact@oddlyeven.se`.
+- **Prefer existing primitives over custom solutions.** Before building UI from scratch, check `src/components/ui/**` and the shadcn registry — install the primitive (`bunx shadcn@latest add <name>`) instead of hand-rolling a clone. Same rule for icons (lucide-react), date/number formatting (next-intl `useFormatter`), and forms (`react-hook-form` + `zod` via the existing `form.tsx`). A custom build is justified only when no primitive fits the requirement; when you do go custom, leave a one-line comment explaining the _why_ so reviewers don't strip it as duplication.
 
 ## Internationalization (i18n)
 
