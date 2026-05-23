@@ -49,5 +49,6 @@ next-env.d.ts
 .data
 .cache
 
-# Claude
-.claude/
+# Claude — ignore local state/settings/plans but keep skills checked in
+.claude/*
+!.claude/skills/

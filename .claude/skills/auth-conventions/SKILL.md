@@ -1,0 +1,61 @@
+---
+name: auth-conventions
+description: Use when editing anything under src/lib/auth/**, src/app/api/**, src/app/actions/**, or src/app/mcp/**, or when adding/changing authentication, API keys, OAuth, session cookies, or bearer tokens. Covers the three caller surfaces (operator UI, REST, MCP) and the helper each must use.
+---
+
+# Auth conventions
+
+Ladan has **three distinct caller surfaces**. Each has one canonical gate helper. Do not invent new ones.
+
+| Surface | Gate helper | On failure |
+|---|---|---|
+| Operator UI (`src/app/[locale]/(app)/**`) | `requireSession()` from `@/lib/auth/session` | `redirect("/login")` |
+| REST (`src/app/api/**`) | `requireSessionApi()` from `@/lib/auth/session` | returns `{ session, denied }`; if `denied` is non-null, return it as the response |
+| MCP (`src/app/mcp/[slug]/route.ts`) | `resolveMcpServerForRequest(slug, request)` from `@/lib/mcp/mcp-servers` | returns a typed failure; route handler maps it to `WWW-Authenticate` per OAuth 2.1 |
+
+`requireSessionApi` also returns 403 `must_change_credentials` when the operator hasn't completed `/login/change-credentials` — do not bypass.
+
+## API keys (`src/lib/auth/api-keys.ts`)
+
+- Cleartext is returned **exactly once** at creation (`mintBearer()`); after that only the argon2 hash + 4-char preview persist.
+- Lookup is two-stage: indexed equality on `tokenLookupPrefix` (first 12 chars of cleartext), then argon2 verify of the surviving rows. Empty-prefix rows are the legacy-migration fallback bucket.
+- Two scope modes:
+  - `scopeKind: "all"` — accepted by any `api_key`-mode MCP server.
+  - `scopeKind: "restricted"` — only servers listed in `api_key_mcp_server`. Must have ≥1 join row.
+- Use `setApiKeyScope()` to change scope — it replaces join rows atomically. Never INSERT into `api_key_mcp_server` directly.
+- Revocation: set `revokedAt`. `resolveApiKey` filters revoked rows out.
+- `lastUsedAt` is touched fire-and-forget on resolve, debounced ≥1/min in the WHERE clause. Failures are swallowed — it's a hint, not an invariant.
+
+## OAuth (`src/lib/auth/oauth/**`)
+
+- **Issuer-agnostic, OAuth 2.1.** Verifier (`verify.ts`) is a pure function: caller resolves effective scopes via `resolveEffectiveScopes()` and passes them in.
+- Per-server `required_scopes` is **tri-state** (see `resolve-scopes.ts`):
+  - `NULL` → inherit `OAUTH_DEFAULT_SCOPES`
+  - `[]` → explicit "no scope check"
+  - `[...]` → **replaces** the default (NOT additive)
+- Errors are typed `OAuthVerificationError`; map via `httpStatusForCode()` (401 vs 403) plus a `WWW-Authenticate` header. `insufficient_scope` is the only 403.
+- Allowed JWT algorithms: `RS256, ES256, PS256, EdDSA`. JWKS fetched via `getJwks` with the cached discovery in `discovery.ts`.
+- OAuth tokens have **no in-band revocation** in Ladan — relies on JWT `exp`. Do not add a denylist without designing eviction.
+- `audience` is per-resource: `${PUBLIC_BASE_URL}/mcp/${slug}` (unless deployment sets `audienceOverride`).
+- OAuth-mode MCP requests **bypass the hot-session cache** in `src/app/mcp/[slug]/route.ts` so each tool call sees its own `ctx.caller`. Do not "optimize" that away.
+
+## Session cookie (`src/lib/auth/session.ts`)
+
+- Cookie name: `ladan_session`. Body is AES-256-GCM-encrypted JSON via `src/lib/crypto/encryption.ts` (same key that wraps provider API keys — no separate crypto surface).
+- Issuer is `"local"` (username/password) or `"oidc"` (IdP-provisioned via `src/lib/auth/oidc.ts`).
+- Default max age 7 days. Re-encode on issuer login; do not extend in place.
+- Never read the raw cookie — go through `getSession()` / `decodeSession()`.
+
+## Bearer crypto (`src/lib/auth/bearer.ts`)
+
+- Single source for argon2id. Cost params (`memoryCost: 1<<14`, `timeCost: 2`) are tuned for per-tool-call latency — do **not** fork or re-tune in a feature branch.
+- `mintBearer()` produces a 32-byte base64url token + hash + 4-char preview.
+- `hashPassword`/`verifyPassword` are aliases of `hash`/`verify` over the same cost params. We deliberately do not grow a second password scheme.
+
+## Don't / Do
+
+- ❌ `Bearer ADMIN_SECRET` shortcuts — the legacy admin-guard was deleted. Scripts log in via `POST /api/auth/login` and carry the session cookie.
+- ❌ Hand-rolled bearer verification — always go through `resolveApiKey()` or `verifyJwt()`.
+- ❌ Adding a route to `src/app/api/**` without a `requireSessionApi()` call at the top. Even GET-only listings are session-gated.
+- ✅ When adding a new MCP server with custom scopes, use `resolveEffectiveScopes(server.requiredScopes, deploymentConfig.defaultScopes)` to compute the gate — both the verifier and the PRM endpoints must agree, or clients will hit `insufficient_scope` after a successful PRM lookup.
+- ✅ When you need caller identity in an MCP tool, read `ctx.caller` from the `ToolContext`. It's `null` for api_key servers (no per-request identity) and the verified `CallerIdentity` for OAuth servers.
