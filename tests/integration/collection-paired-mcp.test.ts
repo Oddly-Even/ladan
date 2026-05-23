@@ -94,8 +94,8 @@ describe("POST /api/collections paired MCP provisioning", () => {
     expect(opOwned.mcpServer.externallyManaged).toBe(false);
 
     const ext = await createCollectionWithPairedMcp({
-      slug: "eneo-provisioned",
-      name: "Eneo provisioned",
+      slug: "externally-provisioned",
+      name: "Externally provisioned",
       embeddingModelId: model.id,
       externallyManaged: true,
     });

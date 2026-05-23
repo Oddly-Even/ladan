@@ -804,7 +804,7 @@ describe("file-workbench Phase 1", () => {
 
   // ---------------------------------------------------------------------
   // Staging tier (`/api/uploads` + `staged_file`) — uniform LLM trace for
-  // both eneo (host-without-storage) and Claude-Workspace-style hosts.
+  // both host-without-storage and Claude-Workspace-style hosts.
   // ---------------------------------------------------------------------
 
   it("performStagedUpload: lands bytes in staged_file + S3, returns a staging URL", async () => {

@@ -6,7 +6,7 @@ export default defineConfig({
   dialect: "postgresql",
   casing: "snake_case",
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? "postgres://eneo:eneo@postgres:5432/ladan",
+    url: process.env.DATABASE_URL ?? "postgres://ladan:ladan@postgres:5432/ladan",
   },
   strict: true,
   verbose: true,

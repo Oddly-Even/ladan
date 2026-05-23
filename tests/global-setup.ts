@@ -7,8 +7,8 @@
 import { execSync } from "node:child_process";
 import postgres from "postgres";
 
-const ADMIN_DB = process.env.ADMIN_DATABASE_URL ?? "postgres://eneo:eneo@postgres:5432/ladan";
-const TEST_DB = process.env.TEST_DATABASE_URL ?? "postgres://eneo:eneo@postgres:5432/ladan_test";
+const ADMIN_DB = process.env.ADMIN_DATABASE_URL ?? "postgres://ladan:ladan@postgres:5432/ladan";
+const TEST_DB = process.env.TEST_DATABASE_URL ?? "postgres://ladan:ladan@postgres:5432/ladan_test";
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
   const admin = postgres(ADMIN_DB, { max: 1 });

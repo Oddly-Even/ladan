@@ -14,7 +14,7 @@
  *   1. Compute cost in the model's native currency (NULL if unpriced).
  *   2. INSERT one row into `usage_event`.
  *   3. Best-effort: if any OTel tracer is registered, stamp the
- *      standard `gen_ai.*` + `eneo.*` attributes onto the active span.
+ *      standard `gen_ai.*` + `ladan.*` attributes onto the active span.
  *      In Phase 1 no SDK is registered → these are no-ops.
  *
  * Failure mode: fail-OPEN. The LLM call has already happened — billing
@@ -59,7 +59,7 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
     const traceId = spanCtx?.traceId && spanCtx.traceId !== "0".repeat(32) ? spanCtx.traceId : null;
     const spanId = spanCtx?.spanId && spanCtx.spanId !== "0".repeat(16) ? spanCtx.spanId : null;
 
-    // Stamp standard + eneo-prefixed attributes on the active span so that
+    // Stamp standard + ladan-prefixed attributes on the active span so that
     // when Phase 2 wires an OTel exporter, these light up automatically.
     // No-op when `span` is the noop span (Phase 1 default).
     if (span) {

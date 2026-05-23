@@ -4,7 +4,7 @@
  * paired `knowledge` MCP server (minted in the same transaction as the
  * collection insert) addressable at `/mcp/{collection.slug}`. The pairing is
  * by slug — there is no FK from `mcp_server` to `collection`. See
- * `src/lib/mcp/provisioning.ts` and the integrate-with-eneo plan.
+ * `src/lib/mcp/provisioning.ts`.
  */
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -32,10 +32,10 @@ export type CreateCollectionInput = {
    */
   embeddingModelId?: string;
   /**
-   * `true` when an upstream integration (typically eneo via the admin-bearer
-   * REST surface) provisioned this collection. Operator UI collapses these
-   * rows into an accordion. Edits + deletes remain allowed — it's a
-   * display hint, not an authorization gate.
+   * `true` when an upstream integration (via the admin-bearer REST surface)
+   * provisioned this collection. Operator UI collapses these rows into an
+   * accordion. Edits + deletes remain allowed — it's a display hint, not
+   * an authorization gate.
    */
   externallyManaged?: boolean;
 };

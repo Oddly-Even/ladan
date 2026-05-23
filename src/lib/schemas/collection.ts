@@ -29,7 +29,7 @@ export const CollectionPublicSchema = z
     embeddingModelId: z.uuid(),
     externallyManaged: z.boolean().openapi({
       description:
-        "`true` when an upstream integration (typically eneo) provisioned this collection. Lifecycle hint, not an authorization gate — the operator UI still allows edits + deletes but collapses these rows into an accordion.",
+        "`true` when an upstream integration provisioned this collection. Lifecycle hint, not an authorization gate — the operator UI still allows edits + deletes but collapses these rows into an accordion.",
     }),
     createdAt: z.iso.datetime(),
   })
@@ -37,11 +37,11 @@ export const CollectionPublicSchema = z
 
 /**
  * Patch shape for editing an existing Collection. Only `name` is editable —
- * `slug` is intentionally immutable (eneo + MCP tools store the URL or the
- * collection id, but operators who paste `/mcp/{slug}` into eneo's config
- * shouldn't have their links broken by an in-place rename), and
- * `embeddingModelId` swaps are deferred to Phase 2 (the embedding migration
- * job — `[[project-ladan-stack]]` memory has the design).
+ * `slug` is intentionally immutable (upstream hosts + MCP tools store the
+ * URL or the collection id, and operators who paste `/mcp/{slug}` into a
+ * host config shouldn't have their links broken by an in-place rename),
+ * and `embeddingModelId` swaps are deferred to Phase 2 (the embedding
+ * migration job — `[[project-ladan-stack]]` memory has the design).
  */
 export const CollectionUpdateSchema = z
   .object({

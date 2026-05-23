@@ -300,7 +300,7 @@ registry.registerPath({
   method: "post",
   path: "/api/mcp-servers",
   summary:
-    "Provision a template-backed MCP server. Used primarily by eneo to mint a per-tenant `file-workbench` server; the paired `knowledge` server is auto-spawned via POST /api/collections instead. Bearer is returned in plaintext exactly once.",
+    "Provision a template-backed MCP server. Used by upstream hosts to mint a per-tenant `file-workbench` server; the paired `knowledge` server is auto-spawned via POST /api/collections instead. Bearer is returned in plaintext exactly once.",
   security: adminAuth,
   request: {
     body: {
@@ -565,9 +565,9 @@ registry.registerPath({
 
 // ---------------------------------------------------------------------------
 // Staging tier — generic byte storage for hosts that don't have their own
-// file backend (e.g. eneo). Admin-bearer only. The LLM's MCP `ingest_urls`
-// tool consumes staged URLs server-internally; the staging tier itself has
-// no MCP scope.
+// file backend. Admin-bearer only. The LLM's MCP `ingest_urls` tool
+// consumes staged URLs server-internally; the staging tier itself has no
+// MCP scope.
 // ---------------------------------------------------------------------------
 
 const StagedUploadResponseSchema = z
@@ -593,7 +593,7 @@ registry.registerPath({
   summary:
     "Upload bytes to the generic staging tier. The response's `url` is what hosts persist (e.g. against a chat attachment) and later inject into the LLM's context. The LLM passes it to the MCP `ingest_urls` tool, which recognizes the self-URL, reads the bytes server-side, copies them into the calling MCP session, and one-shot-deletes the staging row.",
   description:
-    "Auth: any non-revoked api_key bearer. Hosts like eneo already hold an api_key to call `/mcp/{slug}` and reuse it here. Staging doesn't bind to any specific MCP server, so any global or restricted key works.\n\n" +
+    "Auth: any non-revoked api_key bearer. Hosts already hold an api_key to call `/mcp/{slug}` and reuse it here. Staging doesn't bind to any specific MCP server, so any global or restricted key works.\n\n" +
     "Body: `multipart/form-data` with a `file` field. Accepted MIME types: `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `text/markdown`, `text/plain`.\n\n" +
     "Lifecycle: staged rows live until either `ingest_urls` consumes them (immediate delete) or the TTL (`STAGED_FILE_TTL_HOURS`, default 24) elapses (cleanup job purges).",
   security: [{ [mcpBearerAuth.name]: [] }],

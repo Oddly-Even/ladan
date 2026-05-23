@@ -66,7 +66,7 @@ export const McpServerPublicSchema = z
     templateId: z.string().nullable(),
     externallyManaged: z.boolean().openapi({
       description:
-        "`true` when an upstream integration (typically eneo) provisioned this server, or it was auto-spawned from a `POST /api/collections` call. Lifecycle hint, not an authorization gate.",
+        "`true` when an upstream integration provisioned this server, or it was auto-spawned from a `POST /api/collections` call. Lifecycle hint, not an authorization gate.",
     }),
     createdAt: z.iso.datetime(),
     mcpEndpoint: z.string().url().openapi({
@@ -129,10 +129,10 @@ export const McpServerToolPublicSchema = z
 
 /**
  * Patch shape for editing an existing MCP server. `slug` is intentionally
- * immutable — it's the URL identifier eneo's MCP-server config points at,
- * and renaming it would break every running integration. Bearer rotation
- * is a separate operation (not implemented yet); operators currently
- * "rotate" by deleting and recreating the server.
+ * immutable — it's the URL identifier an upstream host's MCP-server config
+ * points at, and renaming it would break every running integration. Bearer
+ * rotation is a separate operation (not implemented yet); operators
+ * currently "rotate" by deleting and recreating the server.
  */
 export const McpServerUpdateSchema = z
   .object({

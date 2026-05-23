@@ -112,11 +112,11 @@ export type SearchKnowledgeToolDef = {
 };
 
 /**
- * file-workbench: fetch a file from a (signed) URL and index it. The host
- * (eneo's chat backend) uploads the user-attached file to its own storage,
- * mints a signed URL, and tells the LLM the URL. The LLM calls this tool
- * with the URL; our server downloads, validates, persists, and queues
- * ingest. Bytes never traverse MCP wire — only the URL string does.
+ * file-workbench: fetch a file from a (signed) URL and index it. The host's
+ * chat backend uploads the user-attached file to its own storage, mints a
+ * signed URL, and tells the LLM the URL. The LLM calls this tool with the
+ * URL; our server downloads, validates, persists, and queues ingest. Bytes
+ * never traverse MCP wire — only the URL string does.
  */
 export type FileWorkbenchIngestUrlToolDef = {
   kind: "file_workbench_ingest_url";

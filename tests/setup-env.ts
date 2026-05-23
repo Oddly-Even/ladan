@@ -9,7 +9,7 @@
 // Force-override DATABASE_URL so tests can never accidentally hit the dev DB,
 // even when compose-env sets it to the dev value.
 process.env.DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? "postgres://eneo:eneo@postgres:5432/ladan_test";
+  process.env.TEST_DATABASE_URL ?? "postgres://ladan:ladan@postgres:5432/ladan_test";
 
 // Same trick for Redis: route tests to DB index 1 (Redis supports 16 logical
 // DBs per instance). The dev worker uses index 0 — without this, a running
@@ -36,8 +36,8 @@ delete process.env.OAUTH_DEFAULT_SCOPES;
 process.env.S3_ENDPOINT ??= "http://minio:9000";
 process.env.S3_REGION ??= "us-east-1";
 process.env.S3_BUCKET ??= "ladan";
-process.env.S3_ACCESS_KEY_ID ??= "eneo";
-process.env.S3_SECRET_ACCESS_KEY ??= "eneo-dev-only";
+process.env.S3_ACCESS_KEY_ID ??= "ladan";
+process.env.S3_SECRET_ACCESS_KEY ??= "ladan-dev-only";
 process.env.S3_FORCE_PATH_STYLE ??= "true";
 
 // URL ingest in tests targets the local fixture HTTP server (loopback).

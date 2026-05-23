@@ -1,7 +1,7 @@
 /**
  * Locale routing for the operator UI.
  *
- * Two locales ship: Swedish (default, eneo's primary audience) and English.
+ * Two locales ship: Swedish (default) and English.
  * URLs always carry a locale prefix (`/sv/...`, `/en/...`) — see
  * `localePrefix: 'always'`. The root `/` is rewritten by the next-intl
  * middleware to the user's preferred locale (cookie > Accept-Language >

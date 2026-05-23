@@ -15,8 +15,8 @@ export const SEARCH_KNOWLEDGE_KIND = "search_knowledge";
  *
  * Matches the de facto norm for RAG-style MCP retrieval tools: a focused
  * payload that competes politely with the rest of the LLM's context
- * budget. Most chat platforms (eneo included) cap tool output around
- * 10K chars; bumping this higher just to fit fatter payloads is treating
+ * budget. Most chat platforms cap tool output around 10K chars; bumping
+ * this higher just to fit fatter payloads is treating
  * the symptom — the right answer is small chunks + truncated snippets,
  * which is what `formatSearchKnowledgeResponse` now produces.
  */

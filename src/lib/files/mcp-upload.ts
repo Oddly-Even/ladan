@@ -8,7 +8,7 @@
  *   - The bearer token gates the route (verified in route.ts before this
  *     function runs).
  *   - The `Mcp-Session-Id` header is a client-supplied opaque scoping label
- *     — REQUIRED on every request to this endpoint. The eneo chat backend
+ *     — REQUIRED on every request to this endpoint. The host's chat backend
  *     injects it derived from the chat session's public token. See memory:
  *     project-mcp-session-header.
  *   - Cross-server / cross-session reads of uploaded files happen via tool

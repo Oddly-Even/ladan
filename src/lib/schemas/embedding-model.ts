@@ -1,9 +1,9 @@
 import { z } from "@/lib/openapi/zod";
 
 /**
- * ISO-4217 currencies eneo's UI offers in the model-edit dropdown. The DB
- * accepts any 3-uppercase-letter code (CHECK uses `~ '^[A-Z]{3}$'`) so
- * operators can add to this list without a migration.
+ * ISO-4217 currencies offered in the model-edit dropdown. The DB accepts
+ * any 3-uppercase-letter code (CHECK uses `~ '^[A-Z]{3}$'`) so operators
+ * can add to this list without a migration.
  */
 export const PRICING_CURRENCIES = ["USD", "SEK", "EUR", "NOK", "DKK", "GBP"] as const;
 export type PricingCurrency = (typeof PRICING_CURRENCIES)[number];

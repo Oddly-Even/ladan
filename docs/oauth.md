@@ -9,9 +9,8 @@ through the OAuth side end-to-end.
 
 Implementation is generic per the MCP authorization spec (RFC 9728
 Protected Resource Metadata + standard OAuth 2.1 JWT verification). Any
-compliant IdP works; the worked example at the bottom uses Keycloak
-because that's what eneo uses, but Entra/Auth0/Okta/etc. set up the
-same way.
+compliant IdP works; the worked example at the bottom uses Keycloak,
+but Entra/Auth0/Okta/etc. set up the same way.
 
 ---
 
@@ -34,8 +33,8 @@ server running `auth_mode='oauth'`:
 The protected-resource metadata is published at
 `/.well-known/oauth-protected-resource` (consolidated) and
 `/.well-known/oauth-protected-resource/mcp/<slug>` (per-resource), so
-brokers like eneo's `MCPTokenBroker` can discover the IdP and audience
-they need to exchange tokens against.
+upstream token brokers can discover the IdP and audience they need to
+exchange tokens against.
 
 ## 2. When to use it
 
@@ -43,7 +42,7 @@ Use `auth_mode='oauth'` when the host wants tool calls to know which
 human is asking — for caller-aware audit, per-user personalization, or
 future per-caller authorization. Use `static_bearer` when the caller is a
 backend service and no end-user identity is involved (cron job,
-provisioning script, eneo's own admin path).
+provisioning script, an upstream host's own admin path).
 
 Two servers using the same template can run different auth modes.
 
@@ -168,9 +167,9 @@ broker's perspective:
 
 **Per-slug derived (default).** Each MCP server expects
 `aud = ${PUBLIC_BASE_URL}/mcp/${slug}`. RFC 8707 / MCP-spec aligned.
-A broker that performs token exchange (e.g. eneo) can request one
-audience per downstream resource, giving you per-server token scoping.
-The IdP needs an Audience mapper per MCP server.
+A broker that performs token exchange can request one audience per
+downstream resource, giving you per-server token scoping. The IdP needs
+an Audience mapper per MCP server.
 
 **Global override (`OAUTH_AUDIENCE`).** Every server accepts the same
 audience. Simpler when the IdP can only declare one audience per client
@@ -189,7 +188,7 @@ After provisioning an oauth-mode server, run through these in order:
 # 1. PRM consolidated doc — every oauth server's effective config
 curl -s http://localhost:3001/.well-known/oauth-protected-resource | jq
 
-# 2. Per-resource PRM doc — what eneo's broker actually hits
+# 2. Per-resource PRM doc — what a token broker actually hits
 curl -s http://localhost:3001/.well-known/oauth-protected-resource/mcp/<slug> | jq
 
 # 3. A `tools/call` with a real JWT
@@ -213,10 +212,10 @@ What to see in `docker logs ladan-dev`:
 | `oauth: insufficient scope` (warn) | Token verified but missing scope(s). Logs `required`, `presented`, `missing`.                                                                     |
 | `oauth: auth rejected` (warn)      | Resolver's view of the failure with slug + audience + code.                                                                                       |
 
-## 8. eneo integration notes
+## 8. Upstream token-broker integration
 
-Eneo's `MCPTokenBroker` (in `backend/src/intric/mcp_servers/...`) handles
-the token exchange. The relevant interaction with Ladan:
+A typical upstream host that exchanges tokens before forwarding them to
+Ladan does the following:
 
 1. Broker fetches Ladan's PRM doc at
    `/.well-known/oauth-protected-resource/mcp/<slug>`.
@@ -231,9 +230,9 @@ the token exchange. The relevant interaction with Ladan:
 4. Broker forwards the exchanged JWT as `Authorization: Bearer` on the
    downstream MCP call.
 
-If you see eneo log "MCP server PRM lists authorization_servers=(X) but
-server is configured for issuer Y" — the canonical issuer mismatch
-described in step 2.
+If the broker logs "MCP server PRM lists authorization_servers=(X) but
+server is configured for issuer Y" — that's the canonical issuer
+mismatch described in step 2.
 
 ## 9. Appendix — Keycloak walkthrough
 
@@ -333,7 +332,7 @@ tolerate aliases. Pick one canonical issuer string and use it in:
 
 - Ladan's `OAUTH_ISSUER` env
 - The IdP's `hostname` config (so the issued tokens carry it)
-- Eneo's broker config (same-IdP gate)
+- Any upstream token broker's config (same-IdP gate)
 
 ### 403 — `error="insufficient_scope"`
 

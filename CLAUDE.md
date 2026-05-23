@@ -15,15 +15,13 @@ Sister containers:
 - `ladan-minio-1`
 - `ladan-jaeger-1`
 
-The `eneo_devcontainer-*` containers belong to a separate repo — ignore them.
-
 ### Devcontainer lifecycle
 
 Do NOT run `docker compose up` / `docker compose restart`. When `docker-compose.yml` or `.devcontainer/docker-compose.yml` need changes, edit the files and hand off the restart — the user restarts manually so the IDE reattaches cleanly.
 
 ## Stack
 
-All-TypeScript single Next.js App Router app — deliberate deviation from the Python `eneo` repo. Do not suggest Python sidecars; if a feature seems to need Python, raise it explicitly.
+All-TypeScript single Next.js App Router app. Do not suggest Python sidecars; if a feature seems to need Python, raise it explicitly.
 
 - Next.js App Router hosts UI + REST API + MCP route handlers
 - BullMQ worker as sibling Node process (`src/workers/`)
@@ -60,7 +58,7 @@ If a script is broken upstream (e.g. `next lint` removed in Next 16), report it 
 
 ## Project posture
 
-- **Not in production yet.** Hard-remove dead columns / fields / API shapes in the same PR as the new shape. No soft-deprecation, no `accepted-but-ignored` wrappers, no back-compat shims. The Eneo client is updated in lockstep.
+- **Not in production yet.** Hard-remove dead columns / fields / API shapes in the same PR as the new shape. No soft-deprecation, no `accepted-but-ignored` wrappers, no back-compat shims. Downstream clients are updated in lockstep.
 - **Single-tenant per deployment.** Each org runs its own Ladan instance — no multi-tenant code paths.
 - **Latest stable dependencies.** Install at the current stable release; do not pin to outdated majors. Never write the literal string `"latest"` as a version range — resolve to actual versions at install time and let Renovate float them.
 - **Parent company is Oddly Even AB.** npm scope `@oddlyeven/*`, copyright "Oddly Even AB", contact `contact@oddlyeven.se`.
@@ -115,7 +113,7 @@ The operator UI ships in **Swedish (default) and English** via [`next-intl`](htt
 
 ### Translation register
 
-- Swedish in Ladan targets municipal/eneo operators — formal but plain. Use _du_, not _ni_. Prefer existing eneo terminology where it exists.
+- Swedish in Ladan targets municipal operators — formal but plain. Use _du_, not _ni_.
 - Do not Google-translate verbatim; rephrase if the literal translation would be unidiomatic.
 - When you add a string you can't translate confidently, ship the English in both files and add a `TODO(i18n)` comment on the call site so it surfaces in review.
 

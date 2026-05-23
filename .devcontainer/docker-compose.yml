@@ -32,15 +32,15 @@ services:
       # Topology-coupled to the compose network — these live with the compose
       # file, not the env. Secrets (APP_ENCRYPTION_KEY, ADMIN_SECRET) come
       # from .env.local (gitignored), which Bun and Next.js auto-load.
-      DATABASE_URL: postgres://eneo:eneo@postgres:5432/ladan
+      DATABASE_URL: postgres://ladan:ladan@postgres:5432/ladan
       REDIS_URL: redis://redis:6379
       # S3-compatible object storage (MinIO in dev). Production deployments
       # point at AWS/R2/B2 — same env names, different endpoint.
       S3_ENDPOINT: http://minio:9000
       S3_REGION: us-east-1
       S3_BUCKET: ladan
-      S3_ACCESS_KEY_ID: eneo
-      S3_SECRET_ACCESS_KEY: eneo-dev-only
+      S3_ACCESS_KEY_ID: ladan
+      S3_SECRET_ACCESS_KEY: ladan-dev-only
       S3_FORCE_PATH_STYLE: "true"
       # OTel exporter target — points at the Jaeger all-in-one service on
       # this compose network. `OTEL_ENABLED` defaults to false so tests

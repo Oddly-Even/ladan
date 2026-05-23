@@ -471,23 +471,24 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
   });
 
   it("route: reconstitutes a session id the server has never seen (simulates restart)", async () => {
-    // The real-world scenario: eneo persists the Mcp-Session-Id on its
-    // chat-session row. After a knowledge-server restart, the in-memory
-    // SESSIONS map is empty, but eneo replays the old id on the next tool
-    // call. The reconstitute path must handle the request in stateless mode
-    // bound to that id, not 400.
+    // The real-world scenario: an upstream host persists the Mcp-Session-Id
+    // on its chat-session row. After a knowledge-server restart, the
+    // in-memory SESSIONS map is empty, but the host replays the old id on
+    // the next tool call. The reconstitute path must handle the request in
+    // stateless mode bound to that id, not 400.
     //
     // We drive the actual route handler (`POST /mcp/[slug]/route.ts`) with
     // a constructed Request — without going through `initialize` first.
     const { server } = await setupServer("workbench-tab-restart");
-    const sessionId = "persisted-session-id-from-eneo-chat";
+    const sessionId = "persisted-session-id-from-host-chat";
 
     // 1. Upload + ingest under that exact session id, using the same
-    //    service helpers eneo uses (this binds the file to the session).
+    //    service helpers a host would use (this binds the file to the
+    //    session).
     const upload = await uploadCsv(server.slug, sessionId);
 
     // 2. Build a tools/call request directly against the route — no
-    //    initialize, no SESSIONS entry. This is what eneo's first
+    //    initialize, no SESSIONS entry. This is what the host's first
     //    post-restart tool call looks like to the route.
     const jsonRpc = {
       jsonrpc: "2.0",
@@ -639,7 +640,7 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
       name: "query_table",
       arguments: {
         file_id: upload.file_id,
-        sql: "COPY (SELECT * FROM t) TO '/tmp/eneo-leak.csv'",
+        sql: "COPY (SELECT * FROM t) TO '/tmp/ladan-leak.csv'",
       },
     });
     const errored = result as CallToolText;

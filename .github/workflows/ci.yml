@@ -16,13 +16,13 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: eneo
-          POSTGRES_PASSWORD: eneo
+          POSTGRES_USER: ladan
+          POSTGRES_PASSWORD: ladan
           POSTGRES_DB: ladan
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U eneo -d ladan"
+          --health-cmd "pg_isready -U ladan -d ladan"
           --health-interval 3s
           --health-timeout 3s
           --health-retries 20
@@ -36,13 +36,13 @@ jobs:
           --health-timeout 3s
           --health-retries 20
     env:
-      DATABASE_URL: postgres://eneo:eneo@localhost:5432/ladan
+      DATABASE_URL: postgres://ladan:ladan@localhost:5432/ladan
       REDIS_URL: redis://localhost:6379
       # tests/global-setup.ts + tests/setup-env.ts default to the dev-container
       # hostnames (`postgres` / `redis` / `minio`). In CI everything is on
       # localhost, so override here.
-      ADMIN_DATABASE_URL: postgres://eneo:eneo@localhost:5432/ladan
-      TEST_DATABASE_URL: postgres://eneo:eneo@localhost:5432/ladan_test
+      ADMIN_DATABASE_URL: postgres://ladan:ladan@localhost:5432/ladan
+      TEST_DATABASE_URL: postgres://ladan:ladan@localhost:5432/ladan_test
       TEST_REDIS_URL: redis://localhost:6379/1
       S3_ENDPOINT: http://localhost:9000
       # Dev-only secrets for CI — generated per-run, never deployed.
@@ -66,14 +66,14 @@ jobs:
       # AWS CLI (S3 API, no second image pull).
       - name: Start MinIO
         env:
-          AWS_ACCESS_KEY_ID: eneo
-          AWS_SECRET_ACCESS_KEY: eneo-dev-only
+          AWS_ACCESS_KEY_ID: ladan
+          AWS_SECRET_ACCESS_KEY: ladan-dev-only
           AWS_DEFAULT_REGION: us-east-1
         run: |
           docker run -d --name minio \
             -p 9000:9000 \
-            -e MINIO_ROOT_USER=eneo \
-            -e MINIO_ROOT_PASSWORD=eneo-dev-only \
+            -e MINIO_ROOT_USER=ladan \
+            -e MINIO_ROOT_PASSWORD=ladan-dev-only \
             minio/minio:latest server /data
           for i in {1..30}; do
             curl -fsS http://localhost:9000/minio/health/live && break

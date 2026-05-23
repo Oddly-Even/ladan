@@ -5,7 +5,7 @@
  * set of Collections it searches across. So one MCP server can expose:
  *   - `search_knowledge`         → Collections A + B (same embedding model)
  *   - `search_knowledge_other`   → Collection C
- * …with eneo listing them as two distinct tools the LLM can pick from.
+ * …with the host listing them as two distinct tools the LLM can pick from.
  *
  * Invariant: all `collectionIds` in one tool must share the same
  * `embedding_model_id`. Validated at write time (see `addToolToMcpServer`)
@@ -235,7 +235,7 @@ function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
   // Section applies to both source types. Files carry the heading path from
   // the DB (DOCX) as a single string; crawl pages derive ALL H2–H6 headings
   // inside the chunk body. Joined with " / " for consumers that render it
-  // as a single label (eneo's reference pill); the chunk often spans
+  // as a single label (e.g. a citation pill); the chunk often spans
   // several sibling sections, so a one-heading value would understate.
   const headings = headingsFor(hit);
   if (headings.length > 0) meta["ladan.section"] = headings.join(" / ");

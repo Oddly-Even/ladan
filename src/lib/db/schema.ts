@@ -143,7 +143,7 @@ export const completionModel = pgTable(
      *
      * Native currency per model: USD for OpenAI/Anthropic, SEK for AI
      * Sweden / Spaces / Telia, EUR for some EU-hosted compatible providers.
-     * eneo never converts between currencies.
+     * Ladan never converts between currencies.
      */
     pricingCurrency: text("pricing_currency"),
     inputPricePerMillion: numeric("input_price_per_million", { precision: 18, scale: 8 }),
@@ -204,11 +204,11 @@ export const collection = pgTable("collection", {
     .notNull(),
   /**
    * Lifecycle hint, not an authorization gate. `true` means an upstream
-   * integration (eneo) provisioned this row and expects it to stay
-   * consistent with its own state; the operator UI still allows edits and
-   * deletes but collapses these rows into an accordion to keep the list
-   * scannable. `false` means the operator owns the lifecycle directly.
-   * Paired MCP servers inherit this flag from their collection.
+   * integration provisioned this row and expects it to stay consistent
+   * with its own state; the operator UI still allows edits and deletes
+   * but collapses these rows into an accordion to keep the list scannable.
+   * `false` means the operator owns the lifecycle directly. Paired MCP
+   * servers inherit this flag from their collection.
    */
   externallyManaged: boolean("externally_managed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -265,10 +265,10 @@ export const mcpServer = pgTable("mcp_server", {
   parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
   /**
    * Lifecycle hint, not an authorization gate. `true` means an upstream
-   * integration (eneo) provisioned this server and expects it to stay
-   * consistent with its own state — the operator UI still allows edits +
-   * deletes but collapses these rows into an accordion. Auto-spawned
-   * paired MCPs inherit this from their collection.
+   * integration provisioned this server and expects it to stay consistent
+   * with its own state — the operator UI still allows edits + deletes
+   * but collapses these rows into an accordion. Auto-spawned paired MCPs
+   * inherit this from their collection.
    */
   externallyManaged: boolean("externally_managed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -457,9 +457,9 @@ export const page = pgTable("page", {
  *   - **MCP host-scoped, permanent**: `mcpServerId` set; `mcpSessionId` +
  *     `expiresAt` + `collectionId` NULL. Created via the same REST endpoint
  *     WITHOUT a session header — the file outlives any single chat session
- *     (storage-less hosts like eneo persist the file URL and reference it
- *     across many chats). Visible to qa/summarize from any session under
- *     the same `mcpServerId`.
+ *     (storage-less hosts persist the file URL and reference it across
+ *     many chats). Visible to qa/summarize from any session under the
+ *     same `mcpServerId`.
  */
 export const uploadedFile = pgTable(
   "uploaded_file",
@@ -529,7 +529,7 @@ export const uploadedFile = pgTable(
 
 /**
  * Generic byte-storage staging tier. Decoupled from any MCP server scope:
- * a host (e.g. eneo) POSTs bytes to `/api/uploads` and gets a URL handle;
+ * a host POSTs bytes to `/api/uploads` and gets a URL handle;
  * the LLM later calls `ingest_urls(url)` which recognizes the self-URL,
  * reads the bytes from S3, persists them into a real MCP-scoped
  * `uploaded_file` row, indexes them, and one-shot-deletes the staging row.

@@ -1,9 +1,9 @@
 # Ladan
 
-Centralized, dedup-aware crawler + knowledge service that exposes content over MCP. Built by [Oddly Even](mailto:contact@oddlyeven.se); the first consumer is [eneo](https://github.com/eneo-ai/eneo), but Ladan stands on its own and can back any host that speaks MCP. Two MCP server templates ship today:
+Centralized, dedup-aware crawler + knowledge service that exposes content over MCP. Built by [Oddly Even](mailto:contact@oddlyeven.se). Ladan can back any host that speaks MCP. Two MCP server templates ship today:
 
 - **`knowledge`** — operator pins Collections; one or more `search_knowledge` tools surface the retrievable corpus. Collections combine crawled web pages **and** operator-uploaded files (PDF/DOCX/Markdown/TXT) into a single ranked search.
-- **`file-workbench`** — ad-hoc file Q&A and summarization. The LLM ingests files via `ingest_urls` (MCP-canonical, batches up to 20 URLs per call). Hosts that lack their own file storage (eneo) stage bytes through `POST /api/uploads` first and inject the staging URL into the LLM context; `ingest_urls` short-circuits to consume them server-internally. Files index against an embedding model, then `qa` / `summarize` / `list_files` / `delete_file` operate on `file_id`s.
+- **`file-workbench`** — ad-hoc file Q&A and summarization. The LLM ingests files via `ingest_urls` (MCP-canonical, batches up to 20 URLs per call). Hosts that lack their own file storage stage bytes through `POST /api/uploads` first and inject the staging URL into the LLM context; `ingest_urls` short-circuits to consume them server-internally. Files index against an embedding model, then `qa` / `summarize` / `list_files` / `delete_file` operate on `file_id`s.
 
 Single-tenant per deployment. All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelcontextprotocol/sdk` (MCP server) + LangGraph (file-workbench `qa` + `summarize` graphs) + Drizzle ORM + pgvector + Vercel AI SDK + S3-compatible object storage (MinIO in dev).
 
@@ -31,8 +31,8 @@ ADMIN_SECRET=$(openssl rand -hex 32)
 S3_ENDPOINT=http://minio:9000
 S3_REGION=us-east-1
 S3_BUCKET=ladan
-S3_ACCESS_KEY_ID=eneo
-S3_SECRET_ACCESS_KEY=eneo-dev-only
+S3_ACCESS_KEY_ID=ladan
+S3_SECRET_ACCESS_KEY=ladan-dev-only
 EOF
 ```
 
@@ -47,7 +47,7 @@ code .
 # F1 → "Dev Containers: Reopen in Container"
 ```
 
-First boot builds the image and starts `postgres` (pgvector/pg16) + `redis` (7-alpine) + `minio` (S3-compatible object storage) + `dev` (Bun on Debian). MinIO consoles at `http://localhost:9001` with `eneo` / `eneo-dev-only`.
+First boot builds the image and starts `postgres` (pgvector/pg16) + `redis` (7-alpine) + `minio` (S3-compatible object storage) + `dev` (Bun on Debian). MinIO consoles at `http://localhost:9001` with `ladan` / `ladan-dev-only`.
 
 Prefer the CLI? `docker compose -f .devcontainer/docker-compose.yml up -d --build` then `docker exec -it ladan-dev zsh`.
 
@@ -111,28 +111,28 @@ docker exec ladan-dev bun run typecheck
 
 ## Environment reference
 
-| Variable                                                 | Required | Default                                    | Purpose                                                                                                                                                                                                                             |
-| -------------------------------------------------------- | -------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                           | yes      | `postgres://eneo:eneo@postgres:5432/ladan` | Postgres (with pgvector). Pre-set in the devcontainer.                                                                                                                                                                              |
-| `REDIS_URL`                                              | yes      | `redis://redis:6379`                       | BullMQ broker. Pre-set in the devcontainer.                                                                                                                                                                                         |
-| `APP_ENCRYPTION_KEY`                                     | yes      | —                                          | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                                                                                                                                                         |
-| `ADMIN_SECRET`                                           | yes      | —                                          | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                                                                                                                                                       |
-| `PUBLIC_BASE_URL`                                        | no       | `http://localhost:3001`                    | Used when returning MCP endpoint URLs to operators.                                                                                                                                                                                 |
-| `S3_ENDPOINT`                                            | yes      | `http://minio:9000` (devcontainer)         | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts.                                                                                                                                       |
-| `S3_REGION`                                              | yes      | `us-east-1`                                | Region string. R2 accepts `auto`; AWS requires a real region.                                                                                                                                                                       |
-| `S3_BUCKET`                                              | yes      | `ladan` (devcontainer)                     | Bucket holding uploaded file bytes. Created automatically in dev by the `minio-init` job.                                                                                                                                           |
-| `S3_ACCESS_KEY_ID`                                       | yes      | `eneo` (devcontainer)                      | S3 access key ID.                                                                                                                                                                                                                   |
-| `S3_SECRET_ACCESS_KEY`                                   | yes      | `eneo-dev-only` (devcontainer)             | S3 secret access key.                                                                                                                                                                                                               |
-| `S3_FORCE_PATH_STYLE`                                    | no       | `true`                                     | MinIO + most non-AWS hosters need this `true`. AWS works either way.                                                                                                                                                                |
-| `MAX_UPLOAD_BYTES`                                       | no       | `52428800` (50 MB)                         | Per-upload byte cap enforced by the upload endpoint.                                                                                                                                                                                |
-| `STAGED_FILE_TTL_HOURS`                                  | no       | `24`                                       | TTL for rows in the staging tier (`POST /api/uploads`). Bytes are normally consumed by `ingest_urls` (one-shot delete). Anything not consumed within the TTL gets purged by the recurring cleanup job.                              |
-| `URL_INGEST_ALLOWLIST`                                   | no       | —                                          | Optional comma-separated hostname allowlist for `ingest_urls` fetches. Unset = any public host allowed (after SSRF guard).                                                                                                          |
-| `URL_INGEST_ALLOW_HTTP` / `URL_INGEST_ALLOW_PRIVATE_IPS` | no       | —                                          | Dev escape hatches for the `ingest_urls` SSRF guard. Leave unset in production.                                                                                                                                                     |
-| `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`              | no       | —                                          | Set both to enable LangSmith tracing for the file-workbench `qa` + `summarize` graphs.                                                                                                                                              |
-| `OAUTH_ISSUER`                                           | no\*     | —                                          | Identity-provider URL — exact-match expected in the JWT `iss` claim. Required only when at least one MCP server has `auth_mode='oauth'`; the boot validator refuses startup on that mismatch. See [docs/oauth.md](./docs/oauth.md). |
-| `OAUTH_JWKS_URI`                                         | no       | derived from `OAUTH_ISSUER`                | Backchannel URL the verifier fetches signing keys from. Set when the canonical issuer URL isn't reachable from inside the server's network (containerized dev — see [docs/oauth.md](./docs/oauth.md) for the dual-port pattern).    |
-| `OAUTH_AUDIENCE`                                         | no       | per-slug from `PUBLIC_BASE_URL`            | Global override for the expected `aud` claim. Without it, each MCP server expects `${PUBLIC_BASE_URL}/mcp/${slug}` (RFC 8707). Set to a single string when the IdP can only declare one audience per client.                        |
-| `OAUTH_DEFAULT_SCOPES`                                   | no       | empty                                      | Space-delimited deployment-wide default scopes inherited by every `oauth` server whose `required_scopes` is `NULL`. Per-server values override (replace, not additive).                                                             |
+| Variable                                                 | Required | Default                                      | Purpose                                                                                                                                                                                                                             |
+| -------------------------------------------------------- | -------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                           | yes      | `postgres://ladan:ladan@postgres:5432/ladan` | Postgres (with pgvector). Pre-set in the devcontainer.                                                                                                                                                                              |
+| `REDIS_URL`                                              | yes      | `redis://redis:6379`                         | BullMQ broker. Pre-set in the devcontainer.                                                                                                                                                                                         |
+| `APP_ENCRYPTION_KEY`                                     | yes      | —                                            | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                                                                                                                                                         |
+| `ADMIN_SECRET`                                           | yes      | —                                            | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                                                                                                                                                       |
+| `PUBLIC_BASE_URL`                                        | no       | `http://localhost:3001`                      | Used when returning MCP endpoint URLs to operators.                                                                                                                                                                                 |
+| `S3_ENDPOINT`                                            | yes      | `http://minio:9000` (devcontainer)           | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts.                                                                                                                                       |
+| `S3_REGION`                                              | yes      | `us-east-1`                                  | Region string. R2 accepts `auto`; AWS requires a real region.                                                                                                                                                                       |
+| `S3_BUCKET`                                              | yes      | `ladan` (devcontainer)                       | Bucket holding uploaded file bytes. Created automatically in dev by the `minio-init` job.                                                                                                                                           |
+| `S3_ACCESS_KEY_ID`                                       | yes      | `ladan` (devcontainer)                       | S3 access key ID.                                                                                                                                                                                                                   |
+| `S3_SECRET_ACCESS_KEY`                                   | yes      | `ladan-dev-only` (devcontainer)              | S3 secret access key.                                                                                                                                                                                                               |
+| `S3_FORCE_PATH_STYLE`                                    | no       | `true`                                       | MinIO + most non-AWS hosters need this `true`. AWS works either way.                                                                                                                                                                |
+| `MAX_UPLOAD_BYTES`                                       | no       | `52428800` (50 MB)                           | Per-upload byte cap enforced by the upload endpoint.                                                                                                                                                                                |
+| `STAGED_FILE_TTL_HOURS`                                  | no       | `24`                                         | TTL for rows in the staging tier (`POST /api/uploads`). Bytes are normally consumed by `ingest_urls` (one-shot delete). Anything not consumed within the TTL gets purged by the recurring cleanup job.                              |
+| `URL_INGEST_ALLOWLIST`                                   | no       | —                                            | Optional comma-separated hostname allowlist for `ingest_urls` fetches. Unset = any public host allowed (after SSRF guard).                                                                                                          |
+| `URL_INGEST_ALLOW_HTTP` / `URL_INGEST_ALLOW_PRIVATE_IPS` | no       | —                                            | Dev escape hatches for the `ingest_urls` SSRF guard. Leave unset in production.                                                                                                                                                     |
+| `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`              | no       | —                                            | Set both to enable LangSmith tracing for the file-workbench `qa` + `summarize` graphs.                                                                                                                                              |
+| `OAUTH_ISSUER`                                           | no\*     | —                                            | Identity-provider URL — exact-match expected in the JWT `iss` claim. Required only when at least one MCP server has `auth_mode='oauth'`; the boot validator refuses startup on that mismatch. See [docs/oauth.md](./docs/oauth.md). |
+| `OAUTH_JWKS_URI`                                         | no       | derived from `OAUTH_ISSUER`                  | Backchannel URL the verifier fetches signing keys from. Set when the canonical issuer URL isn't reachable from inside the server's network (containerized dev — see [docs/oauth.md](./docs/oauth.md) for the dual-port pattern).    |
+| `OAUTH_AUDIENCE`                                         | no       | per-slug from `PUBLIC_BASE_URL`              | Global override for the expected `aud` claim. Without it, each MCP server expects `${PUBLIC_BASE_URL}/mcp/${slug}` (RFC 8707). Set to a single string when the IdP can only declare one audience per client.                        |
+| `OAUTH_DEFAULT_SCOPES`                                   | no       | empty                                        | Space-delimited deployment-wide default scopes inherited by every `oauth` server whose `required_scopes` is `NULL`. Per-server values override (replace, not additive).                                                             |
 
 ## File uploads
 
@@ -169,7 +169,7 @@ Ad-hoc file Q&A and summarization for chat-style hosts. Each `file-workbench` MC
 
 1. **External URL → `ingest_urls`** — the LLM is handed a URL (host's own bucket, signed S3 URL, public HTTPS, etc.) and calls `ingest_urls({ urls: [...] })`. The server fans out (parallel fetch, default 4 concurrent), SSRF-guards each, validates MIME + size, persists, indexes, and waits until every file reaches `status='ready'` (per-file 30 s timeout) before returning a `files: [...]` array — one entry per input URL, with `file_id` on success or `error` on failure (one bad URL doesn't fail the batch). Up to 20 URLs per call. This is the path Claude Workspace / Cursor / any "normal" host takes.
 
-2. **Staging tier → `ingest_urls`** (for hosts without their own file storage, e.g. eneo) — host POSTs bytes to `POST /api/uploads` with `Authorization: Bearer <bearer>` (admin secret OR any per-MCP-server bearer). The response gives back `{ id, url, expires_at, ... }`. The host persists the `url` (against a chat attachment, etc.) and later injects it into the LLM's context. The LLM then calls `ingest_urls({ urls: [<staging URL>] })` exactly as in shape (1); the server recognizes its own staging URL, reads the bytes server-internally, copies them into the calling MCP session, and **one-shot-deletes** the staging row. Staged rows that never get consumed are purged after `STAGED_FILE_TTL_HOURS` (default 24 h) by a recurring cleanup job.
+2. **Staging tier → `ingest_urls`** (for hosts without their own file storage) — host POSTs bytes to `POST /api/uploads` with `Authorization: Bearer <bearer>` (admin secret OR any per-MCP-server bearer). The response gives back `{ id, url, expires_at, ... }`. The host persists the `url` (against a chat attachment, etc.) and later injects it into the LLM's context. The LLM then calls `ingest_urls({ urls: [<staging URL>] })` exactly as in shape (1); the server recognizes its own staging URL, reads the bytes server-internally, copies them into the calling MCP session, and **one-shot-deletes** the staging row. Staged rows that never get consumed are purged after `STAGED_FILE_TTL_HOURS` (default 24 h) by a recurring cleanup job.
 
    Either auth shape works on `/api/uploads`: the admin secret (operator / curl path) or the per-MCP-server bearer the host already holds to call `/mcp/{slug}`. Staging is intentionally outside any MCP scope, so which server's bearer was presented is irrelevant beyond authentication.
 
@@ -185,17 +185,17 @@ Two independent auth systems — don't confuse them:
 - **Per-MCP-server bearers** gate `/mcp/{slug}`. Each MCP server has its own argon2id-hashed bearer minted at creation time. The admin secret is **not** a valid bearer for MCP endpoints.
 - **`POST /api/uploads`** (and the `GET /api/uploads/{id}` download for parity) accepts **either** the admin secret **or** any per-MCP-server bearer — the staging tier doesn't bind to a specific server, so hosts can reuse whichever bearer they already have.
 
-## Integration with eneo
+## Integrating with an upstream host
 
-For POC, Ladan stays single-tenant and is shared across all eneo tenants. Eneo holds one operator admin bearer and proxies create/edit/delete calls on its users' behalf. Tenant + space isolation is enforced on the eneo side via a small ownership map; Ladan stores no eneo-side identifiers.
+Ladan is single-tenant per deployment. A multi-tenant upstream host can still share one Ladan instance across its tenants: the host holds one operator admin bearer and proxies create/edit/delete calls on its users' behalf, enforcing tenant + space isolation on its own side via a small ownership map. Ladan stores no upstream-side identifiers.
 
-**Endpoints eneo cares about:**
+**Endpoints an upstream host typically calls:**
 
-- `POST /api/collections` — creates a Collection AND auto-spawns a paired `knowledge` MCP server (1:1 by slug) in one transaction. Response is `{ collection, mcpServer: { id, slug, name, mcpTokenPreview, mcpBearerToken, mcpEndpoint, templateId, createdAt } }`. The bearer plaintext is returned exactly once — eneo persists it.
+- `POST /api/collections` — creates a Collection AND auto-spawns a paired `knowledge` MCP server (1:1 by slug) in one transaction. Response is `{ collection, mcpServer: { id, slug, name, mcpTokenPreview, mcpBearerToken, mcpEndpoint, templateId, createdAt } }`. The bearer plaintext is returned exactly once — the host persists it.
 - `DELETE /api/collections/{slug}` — cascades the paired MCP server.
-- `GET /api/mcp-servers` — list every server in the deployment (metadata only, no bearer plaintext). Eneo uses this for diagnostics + reconnect.
-- `POST /api/mcp-servers` — generic template-backed provisioning. Eneo calls this with `templateId: "file-workbench"` and full `parameterValues` (embedding model id, completion model id, etc.) to mint a per-tenant file-workbench server.
-- `POST /api/mcp-servers/{id}/rotate-bearer` — recovery path when eneo loses a stored bearer. Returns a fresh plaintext; the old bearer is rejected on the next `/mcp/{slug}` call.
+- `GET /api/mcp-servers` — list every server in the deployment (metadata only, no bearer plaintext). Used for diagnostics + reconnect.
+- `POST /api/mcp-servers` — generic template-backed provisioning. Call with `templateId: "file-workbench"` and full `parameterValues` (embedding model id, completion model id, etc.) to mint a per-tenant file-workbench server.
+- `POST /api/mcp-servers/{id}/rotate-bearer` — recovery path when the host loses a stored bearer. Returns a fresh plaintext; the old bearer is rejected on the next `/mcp/{slug}` call.
 
 ## Database design
 
@@ -213,19 +213,13 @@ The solution: one physical table per dimension, created **lazily on first regist
 - The table is `NOT` declared in the Drizzle schema. Reads/writes use `sql` template literals against the dynamic name (`src/lib/mcp/search-service.ts`, `src/lib/indexer/persistence.ts`). Drizzle's type system loses on the embedding tables, but they're touched in exactly two places — the trade-off is contained.
 - `chunk_embedding_${dim}` rows cascade-delete via the FK to `chunk(id)`, which cascades from `page` and `crawl_source`. Deleting a source cleans up its whole chain.
 
-### Why per-dim tables instead of one table (the eneo approach)
+### Why per-dim tables instead of a single un-sized vector column
 
-[eneo](https://github.com/eneo-ai/eneo) keeps all embeddings in a single `info_blob_chunks` table, declared as `Vector()` with **no dimension** — `pgvector.sqlalchemy.Vector()` emits `vector` (no `(N)`) in DDL, which pgvector accepts and lets every row store a vector of its own length. One table, no DDL choreography, easy to register a new model.
+The alternative would be a single `chunk_embedding` table with a `vector` column declared with **no dimension** — `pgvector` accepts that and lets every row store a vector of its own length. One table, no DDL choreography, easy to register a new model.
 
-The catch: a `vector` column with no declared dim **cannot back an HNSW or IVFFlat index**. Both index types need a known dimension at create-time. Eneo therefore has no vector index on the embedding column — kNN runs as a sequential scan + sort by `<=>` on every query.
+The catch: a `vector` column with no declared dim **cannot back an HNSW or IVFFlat index**. Both index types need a known dimension at create-time. With no vector index, kNN runs as a sequential scan + sort by `<=>` on every query.
 
-That works in eneo's access pattern because queries filter aggressively _before_ the kNN:
-
-- Always by `tenant_id` (cascade FK + enforced in every query)
-- Then by parent (`info_blob_id` → `collection` / `website` / `integration_knowledge`)
-- `embedding_model_id` lives on the parent `info_blobs` row, not on the chunk — so dim mismatches are prevented at the parent-level filter, and a brute-force scan only ever runs over one tenant's one knowledge source
-
-By the time the cosine sort happens, you're scanning a few thousand chunks. Brute-force is fine.
+That access pattern only works when queries filter aggressively _before_ the kNN — typically by tenant, then by a parent row that pins the embedding model — so the brute-force sort only ever scans a few thousand chunks per tenant per knowledge source.
 
 **Ladan has the opposite access pattern:**
 
