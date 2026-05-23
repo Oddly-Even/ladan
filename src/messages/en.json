@@ -47,16 +47,23 @@
     }
   },
   "Sidebar": {
+    "groups": {
+      "workspace": "Workspace",
+      "administration": "Administration"
+    },
     "nav": {
       "collections": "Collections",
       "mcpServers": "MCP servers",
-      "apiKeys": "API keys",
       "users": "Users",
+      "apiKeys": "API keys",
       "providers": "Providers & models",
       "apiDocs": "API docs"
     },
     "footer": {
       "quickNav": "Quick nav",
+      "signOut": "Sign out"
+    },
+    "userMenu": {
       "signOut": "Sign out"
     }
   },

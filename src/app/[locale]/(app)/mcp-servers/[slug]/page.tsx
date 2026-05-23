@@ -157,9 +157,7 @@ export default async function McpServerDetailPage({
                     })}
                   </p>
                   {previewTools.length === 0 ? (
-                    <span className="text-muted-foreground text-[12px] italic">
-                      {t("noTools")}
-                    </span>
+                    <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
                   ) : (
                     <ul className="grid gap-2">
                       {previewTools.map((tool) => (

@@ -47,16 +47,23 @@
     }
   },
   "Sidebar": {
+    "groups": {
+      "workspace": "Arbetsyta",
+      "administration": "Administration"
+    },
     "nav": {
       "collections": "Samlingar",
       "mcpServers": "MCP-servrar",
-      "apiKeys": "API-nycklar",
       "users": "Användare",
+      "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
       "apiDocs": "API-dokumentation"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
+      "signOut": "Logga ut"
+    },
+    "userMenu": {
       "signOut": "Logga ut"
     }
   },

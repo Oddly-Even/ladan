@@ -1,0 +1,277 @@
+"use client";
+
+import { useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useTheme } from "next-themes";
+import { ChevronsUpDown, LogOut, Monitor, Moon, Sun } from "lucide-react";
+
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
+import { routing, type AppLocale } from "@/i18n/routing";
+import { cn } from "@/lib/utils";
+import { LadanLogo } from "@/components/ladan-logo";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+type NavEntry = {
+  href: string;
+  labelKey: string;
+  external?: boolean;
+};
+
+const WORKSPACE: NavEntry[] = [
+  { href: "/", labelKey: "nav.collections" },
+  { href: "/mcp-servers", labelKey: "nav.mcpServers" },
+];
+
+const ADMIN: NavEntry[] = [
+  { href: "/users", labelKey: "nav.users" },
+  { href: "/api-keys", labelKey: "nav.apiKeys" },
+  { href: "/providers", labelKey: "nav.providers" },
+];
+
+const REFERENCE: NavEntry[] = [{ href: "/api-docs", labelKey: "nav.apiDocs", external: true }];
+
+function isHrefActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 0 || parts[0] === "") return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return ((parts[0]?.[0] ?? "") + (parts[parts.length - 1]?.[0] ?? "")).toUpperCase();
+}
+
+export type AppSidebarUser = {
+  displayName: string;
+  username: string;
+  email: string | null;
+};
+
+export function AppSidebar({ user }: { user: AppSidebarUser }) {
+  const t = useTranslations("Sidebar");
+  const pathname = usePathname();
+
+  function renderItem(entry: NavEntry) {
+    const active = isHrefActive(pathname, entry.href);
+    return (
+      <SidebarMenuItem key={entry.href}>
+        <SidebarMenuButton
+          isActive={active}
+          render={
+            entry.external ? (
+              <a href={entry.href} aria-current={active ? "page" : undefined} />
+            ) : (
+              <Link href={entry.href} aria-current={active ? "page" : undefined} />
+            )
+          }
+        >
+          <span>{t(entry.labelKey)}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  }
+
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader>
+        <div className="flex h-10 items-center gap-2 px-2">
+          <LadanLogo size={18} className="text-foreground shrink-0" />
+          <span className="text-foreground font-mono text-[13px] tracking-tight group-data-[collapsible=icon]:hidden">
+            Ladan
+          </span>
+        </div>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>{t("groups.workspace")}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>{WORKSPACE.map(renderItem)}</SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>{t("groups.administration")}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>{ADMIN.map(renderItem)}</SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup className="mt-auto">
+          <SidebarGroupContent>
+            <SidebarMenu>{REFERENCE.map(renderItem)}</SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <UserMenu user={user} />
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}
+
+function UserMenu({ user }: { user: AppSidebarUser }) {
+  const t = useTranslations("Sidebar.userMenu");
+  const tFooter = useTranslations("Sidebar.footer");
+  const router = useRouter();
+
+  const initials = initialsOf(user.displayName || user.username);
+
+  async function onSignOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/login");
+    router.refresh();
+  }
+
+  function openPalette() {
+    const mac =
+      typeof navigator !== "undefined" && /Mac|iPhone|iPod|iPad/i.test(navigator.platform);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: mac, ctrlKey: !mac }));
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <SidebarMenuButton
+            size="lg"
+            className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+          />
+        }
+      >
+        <div
+          aria-hidden
+          className="bg-brand-muted text-foreground flex size-7 shrink-0 items-center justify-center rounded-md text-[11px] font-medium tracking-tight"
+        >
+          {initials}
+        </div>
+        <div className="grid flex-1 text-left text-[12px] leading-tight">
+          <span className="text-foreground truncate font-medium">{user.displayName}</span>
+          <span className="text-muted-foreground truncate text-[11px]">
+            {user.email ?? user.username}
+          </span>
+        </div>
+        <ChevronsUpDown className="text-muted-foreground ml-auto size-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="right"
+        align="end"
+        sideOffset={8}
+        className="w-60 min-w-(--radix-dropdown-menu-trigger-width)"
+      >
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="px-2 py-1.5">
+            <div className="grid leading-tight">
+              <span className="text-foreground truncate text-[12px] font-medium">
+                {user.displayName}
+              </span>
+              <span className="text-muted-foreground truncate text-[11px] font-normal">
+                @{user.username}
+              </span>
+            </div>
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={openPalette}>
+          {tFooter("quickNav")}
+          <DropdownMenuShortcut>⌘K</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <ThemeRadioGroup />
+        <DropdownMenuSeparator />
+        <LanguageRadioGroup />
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onClick={onSignOut}>
+          <LogOut />
+          {t("signOut")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ThemeRadioGroup() {
+  const t = useTranslations("Theme");
+  const { theme, setTheme } = useTheme();
+  const active = theme ?? "system";
+  return (
+    <>
+      <div className="text-muted-foreground/80 px-2 py-1 text-[10px] font-medium tracking-wider uppercase">
+        {t("ariaLabel")}
+      </div>
+      <DropdownMenuRadioGroup value={active} onValueChange={setTheme}>
+        <DropdownMenuRadioItem value="light">
+          <Sun className={cn("size-3.5", active === "light" ? "" : "text-muted-foreground")} />
+          {t("light")}
+        </DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="system">
+          <Monitor className={cn("size-3.5", active === "system" ? "" : "text-muted-foreground")} />
+          {t("system")}
+        </DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="dark">
+          <Moon className={cn("size-3.5", active === "dark" ? "" : "text-muted-foreground")} />
+          {t("dark")}
+        </DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
+    </>
+  );
+}
+
+function LanguageRadioGroup() {
+  const t = useTranslations("Language");
+  const active = useLocale() as AppLocale;
+  const router = useRouter();
+  const pathname = usePathname();
+  const [isPending, startTransition] = useTransition();
+
+  function switchTo(value: string) {
+    const locale = value as AppLocale;
+    if (locale === active) return;
+    startTransition(() => {
+      router.replace(pathname, { locale });
+    });
+  }
+
+  return (
+    <>
+      <div className="text-muted-foreground/80 px-2 py-1 text-[10px] font-medium tracking-wider uppercase">
+        {t("ariaLabel")}
+      </div>
+      <DropdownMenuRadioGroup value={active} onValueChange={switchTo}>
+        {routing.locales.map((locale) => (
+          <DropdownMenuRadioItem
+            key={locale}
+            value={locale}
+            disabled={isPending && locale !== active}
+          >
+            {t(locale)}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
+  );
+}
