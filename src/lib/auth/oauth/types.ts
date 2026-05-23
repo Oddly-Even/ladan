@@ -28,7 +28,12 @@ export type CallerIdentity = {
 /** Deployment-wide OAuth configuration, loaded from env at boot. */
 export type DeploymentOAuthConfig = {
   issuer: string;
-  /** Override of the discovered `jwks_uri`; rare but supported for non-OIDC IdPs. */
+  /**
+   * Override of the discovered `jwks_uri`. Load-bearing in containerized
+   * dev when the IdP's canonical issuer URL isn't reachable from the
+   * server's network (frontchannel vs backchannel hostnames). Also
+   * supports air-gapped + non-OIDC IdPs. See docs/oauth.md.
+   */
   jwksUri: string | null;
   /** Global audience override; when null the verifier requires a per-resource audience. */
   audienceOverride: string | null;

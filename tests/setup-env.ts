@@ -22,6 +22,15 @@ process.env.APP_ENCRYPTION_KEY ??= Buffer.alloc(32, 1).toString("base64");
 process.env.ADMIN_SECRET ??= "test-admin-secret-not-real-but-long-enough";
 process.env.PUBLIC_BASE_URL ??= "http://localhost:3001";
 
+// Scrub OAuth env so a developer's local Keycloak config in `.env.local`
+// can't leak into the test suite. Each OAuth integration test sets the
+// env vars it needs (typically pointed at the in-process mock IdP) inside
+// its own `beforeEach`.
+delete process.env.OAUTH_ISSUER;
+delete process.env.OAUTH_JWKS_URI;
+delete process.env.OAUTH_AUDIENCE;
+delete process.env.OAUTH_DEFAULT_SCOPES;
+
 // S3 / object storage — tests don't need a real bucket unless they exercise
 // the upload pipeline. Default to the dev MinIO instance; integration tests
 // that touch files use it directly and can isolate via a per-test prefix.

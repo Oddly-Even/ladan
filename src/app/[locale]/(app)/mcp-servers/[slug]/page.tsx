@@ -132,6 +132,8 @@ export default async function McpServerDetailPage({
             slug={server.slug}
             name={server.name}
             toolCount={isTemplateBacked ? previewTools.length : legacyTools.length}
+            authMode={server.authMode}
+            requiredScopes={server.requiredScopes}
           />
         }
       />

@@ -73,6 +73,25 @@ const nextConfig = {
     // Allow long-running streaming responses for the MCP route.
     // Defaults are usually fine; pinned here for clarity.
   },
+
+  // Public `/.well-known/*` URLs that need to be reachable at the literal
+  // path the spec/clients expect, even though Next.js skips dot-prefixed
+  // directories during App-Router file discovery. We host the handlers
+  // under `/api/*` and rewrite the well-known URL onto them. The rewrite
+  // is server-side only — the client URL the MCP spec advertises stays
+  // `/.well-known/oauth-protected-resource`.
+  async rewrites() {
+    return [
+      {
+        source: "/.well-known/oauth-protected-resource",
+        destination: "/api/oauth-protected-resource",
+      },
+      {
+        source: "/.well-known/oauth-protected-resource/mcp/:slug",
+        destination: "/api/oauth-protected-resource/mcp/:slug",
+      },
+    ];
+  },
 };
 
 export default withNextIntl(nextConfig);

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import {
   Dialog,
@@ -25,26 +26,66 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { deleteMcpServerAction, updateMcpServerAction } from "@/app/actions/mcp-servers";
 
-type Props = { slug: string; name: string; toolCount: number };
+type Props = {
+  slug: string;
+  name: string;
+  toolCount: number;
+  /** Read-only — surfaced so the edit dialog can show mode + (for oauth) gate the scopes editor. */
+  authMode: "static_bearer" | "oauth";
+  /**
+   * Current per-server scopes. `null` means "inherits OAUTH_DEFAULT_SCOPES"; `[]` means
+   * "no scope check" override; non-empty array is the explicit replacement list.
+   */
+  requiredScopes: string[] | null;
+};
 
-export function McpServerActions({ slug, name, toolCount }: Props) {
+export function McpServerActions({ slug, name, toolCount, authMode, requiredScopes }: Props) {
   const router = useRouter();
   const t = useTranslations("McpServers.actions");
+  const tAuth = useTranslations("McpServers.authMode");
   const tCommon = useTranslations("Common");
   const [editing, setEditing] = useState(false);
   const [newName, setNewName] = useState(name);
+  // Tri-state mirror of `requiredScopes`. `inheritScopes=true` round-trips to NULL on save
+  // (deployment defaults); false sends the explicit `scopesOverride` array (possibly empty).
+  const initialInherit = requiredScopes === null;
+  const [inheritScopes, setInheritScopes] = useState(initialInherit);
+  const [scopesOverride, setScopesOverride] = useState<string[]>(requiredScopes ?? []);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  function resetForm() {
+    setNewName(name);
+    setInheritScopes(initialInherit);
+    setScopesOverride(requiredScopes ?? []);
+  }
+
+  function scopesUnchanged(): boolean {
+    if (inheritScopes !== initialInherit) return false;
+    if (inheritScopes) return true; // both NULL
+    // both override — compare arrays order-insensitively
+    const a = [...scopesOverride].sort();
+    const b = [...(requiredScopes ?? [])].sort();
+    if (a.length !== b.length) return false;
+    return a.every((v, i) => v === b[i]);
+  }
+
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
-    if (newName === name) {
+    const nameChanged = newName !== name;
+    const scopesChanged = authMode === "oauth" && !scopesUnchanged();
+    if (!nameChanged && !scopesChanged) {
       setEditing(false);
       return;
     }
     setSubmitting(true);
     try {
-      await updateMcpServerAction(slug, { name: newName });
+      const patch: { name?: string; requiredScopes?: string[] | null } = {};
+      if (nameChanged) patch.name = newName;
+      if (scopesChanged) {
+        patch.requiredScopes = inheritScopes ? null : scopesOverride;
+      }
+      await updateMcpServerAction(slug, patch);
       toast.success(t("toastUpdated"));
       router.refresh();
       setEditing(false);
@@ -117,13 +158,67 @@ export function McpServerActions({ slug, name, toolCount }: Props) {
                 onChange={(e) => setNewName(e.target.value)}
               />
             </div>
+
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between">
+                <Label>{tAuth("label")}</Label>
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  {authMode === "oauth" ? tAuth("oauth") : tAuth("staticBearer")}
+                </Badge>
+              </div>
+              <p className="text-muted-foreground text-[11px]">{tAuth("immutableHelp")}</p>
+            </div>
+
+            {authMode === "oauth" ? (
+              <div className="border-border bg-surface-2/40 grid gap-3 rounded-md border p-3">
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={inheritScopes}
+                    onChange={(e) => setInheritScopes(e.target.checked)}
+                  />
+                  <div className="grid gap-0.5">
+                    <span className="font-medium">{tAuth("inheritDefaults")}</span>
+                    <span className="text-muted-foreground text-[11px]">
+                      {tAuth("inheritDefaultsHelp")}
+                    </span>
+                  </div>
+                </label>
+
+                {!inheritScopes ? (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="edit-scopes-override">{tAuth("overrideLabel")}</Label>
+                    <Input
+                      id="edit-scopes-override"
+                      placeholder="mcp:knowledge.search mcp:admin"
+                      value={scopesOverride.join(" ")}
+                      onChange={(e) =>
+                        setScopesOverride(
+                          e.target.value
+                            .split(/\s+/)
+                            .map((s) => s.trim())
+                            .filter((s) => s.length > 0),
+                        )
+                      }
+                    />
+                    <p className="text-muted-foreground text-[11px]">
+                      {scopesOverride.length === 0
+                        ? tAuth("overrideEmptyHelp")
+                        : tAuth("overrideHelp")}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             <DialogFooter>
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => {
                   setEditing(false);
-                  setNewName(name);
+                  resetForm();
                 }}
               >
                 {tCommon("cancel")}

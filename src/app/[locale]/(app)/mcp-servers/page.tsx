@@ -185,7 +185,13 @@ function ServerCard({
               />
             </div>
           </Link>
-          <McpServerActions slug={s.slug} name={s.name} toolCount={toolNames.length} />
+          <McpServerActions
+            slug={s.slug}
+            name={s.name}
+            toolCount={toolNames.length}
+            authMode={s.authMode}
+            requiredScopes={s.requiredScopes}
+          />
         </div>
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
           <span>{s.slug}</span>

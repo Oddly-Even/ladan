@@ -8,7 +8,8 @@
  * the effective required scopes (see `./resolve-scopes.ts`) and passing
  * them in. This keeps inheritance logic out of the cryptographic path.
  */
-import { errors as joseErrors, jwtVerify, type JWTPayload } from "jose";
+import { decodeProtectedHeader, errors as joseErrors, jwtVerify, type JWTPayload } from "jose";
+import { logger } from "@/lib/logger";
 import { getJwks } from "./discovery";
 import { OAuthVerificationError, type CallerIdentity, type DeploymentOAuthConfig } from "./types";
 
@@ -28,6 +29,22 @@ export type VerifyJwtInput = {
 export async function verifyJwt(input: VerifyJwtInput): Promise<CallerIdentity> {
   const { token, audience, effectiveRequiredScopes, config } = input;
 
+  // Decode the protected header (signature NOT verified yet) for diagnostic
+  // logging — `alg` + `kid` are the two values an operator needs when
+  // tracking down "why doesn't this token validate". The full payload stays
+  // unverified at this point, so we don't trust it for anything user-facing.
+  const header = safeDecodeHeader(token);
+  logger.debug(
+    {
+      issuer: config.issuer,
+      audience,
+      effectiveRequiredScopes,
+      tokenAlg: header?.alg ?? null,
+      tokenKid: header?.kid ?? null,
+    },
+    "oauth: jwt verify start",
+  );
+
   const jwks = await getJwks(config.issuer, config.jwksUri);
 
   let payload: JWTPayload;
@@ -39,13 +56,37 @@ export async function verifyJwt(input: VerifyJwtInput): Promise<CallerIdentity> 
     });
     payload = verified.payload;
   } catch (err) {
-    throw mapJoseError(err);
+    const mapped = mapJoseError(err);
+    logger.warn(
+      {
+        issuer: config.issuer,
+        audience,
+        code: mapped.code,
+        tokenAlg: header?.alg ?? null,
+        tokenKid: header?.kid ?? null,
+        joseClass: err instanceof Error ? err.constructor.name : typeof err,
+        joseMessage: err instanceof Error ? err.message : String(err),
+      },
+      "oauth: jwt verify failed",
+    );
+    throw mapped;
   }
 
   const scopes = extractScopes(payload);
   if (effectiveRequiredScopes.length > 0) {
     const missing = effectiveRequiredScopes.filter((s) => !scopes.includes(s));
     if (missing.length > 0) {
+      logger.warn(
+        {
+          issuer: config.issuer,
+          audience,
+          sub: typeof payload.sub === "string" ? payload.sub : null,
+          required: effectiveRequiredScopes,
+          presented: scopes,
+          missing,
+        },
+        "oauth: insufficient scope",
+      );
       throw new OAuthVerificationError(
         "insufficient_scope",
         `token missing required scope(s): ${missing.join(", ")}`,
@@ -61,7 +102,7 @@ export async function verifyJwt(input: VerifyJwtInput): Promise<CallerIdentity> 
     throw new OAuthVerificationError("invalid_token", "token missing `iss` claim");
   }
 
-  return {
+  const identity: CallerIdentity = {
     sub: payload.sub,
     email: stringClaim(payload, "email"),
     name: stringClaim(payload, "name"),
@@ -70,6 +111,47 @@ export async function verifyJwt(input: VerifyJwtInput): Promise<CallerIdentity> 
     scopes,
     raw: payload,
   };
+
+  logger.info(
+    {
+      issuer: identity.issuer,
+      audience,
+      sub: identity.sub,
+      // Mask the email — log the local-part length + domain so operators can
+      // spot "wrong tenant" issues without dumping PII into the logs.
+      email: maskEmail(identity.email),
+      hasName: identity.name !== null,
+      hasPreferredUsername: identity.preferredUsername !== null,
+      scopes,
+      // `exp` and `iat` aid debugging clock-skew / replay scenarios.
+      exp: typeof payload.exp === "number" ? payload.exp : null,
+      iat: typeof payload.iat === "number" ? payload.iat : null,
+    },
+    "oauth: jwt verified",
+  );
+
+  return identity;
+}
+
+function safeDecodeHeader(token: string): { alg?: string; kid?: string } | null {
+  try {
+    const h = decodeProtectedHeader(token);
+    return {
+      alg: typeof h.alg === "string" ? h.alg : undefined,
+      kid: typeof h.kid === "string" ? h.kid : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function maskEmail(email: string | null): string | null {
+  if (!email) return null;
+  const at = email.lastIndexOf("@");
+  if (at <= 0) return "***";
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  return `${local.length}@${domain}`;
 }
 
 /**

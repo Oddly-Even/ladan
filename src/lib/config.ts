@@ -26,9 +26,18 @@ const ConfigSchema = z.object({
   // rows exist while this is missing. Static-bearer servers remain
   // unaffected when this is unset.
   OAUTH_ISSUER: z.url().optional(),
-  // Optional JWKS override for IdPs that don't expose RFC 8414 / OIDC
-  // discovery. Normally the verifier discovers jwks_uri from
-  // `${OAUTH_ISSUER}/.well-known/openid-configuration`.
+  // Override for the JWKS URL. Common case in containerized dev: the IdP
+  // has two hostnames — a canonical one in the JWT's `iss` claim (e.g.
+  // `http://keycloak.orb.local:8090`) and a backchannel hostname reachable
+  // from inside the server's container network (e.g. port 8080 on the
+  // same host). Without an override, discovery would walk from
+  // `${OAUTH_ISSUER}/.well-known/openid-configuration` against the
+  // canonical URL, which the server can't reach. Set this to the
+  // backchannel JWKS URL while leaving `OAUTH_ISSUER` on the canonical
+  // one — `iss` validation still matches byte-for-byte, but key fetching
+  // hits the reachable network. Also covers air-gapped deployments and
+  // non-OIDC OAuth servers that don't expose discovery at all. See
+  // docs/oauth.md for the full pattern.
   OAUTH_JWKS_URI: z.url().optional(),
   // Optional global audience override. When unset, the expected `aud` for
   // an oauth-mode server is derived per-resource:

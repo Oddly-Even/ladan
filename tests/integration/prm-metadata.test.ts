@@ -15,8 +15,11 @@ import { db } from "@/lib/db/client";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { _resetConfigCache } from "@/lib/config";
-import { GET as prmConsolidated } from "@/app/.well-known/oauth-protected-resource/route";
-import { GET as prmPerSlug } from "@/app/.well-known/oauth-protected-resource/mcp/[slug]/route";
+// PRM is hosted under `/api/oauth-protected-resource` and reached by clients
+// via a next.config.mjs rewrite from `/.well-known/oauth-protected-resource`.
+// See `src/proxy.ts` for the matching `/.well-known/` bypass branch.
+import { GET as prmConsolidated } from "@/app/api/oauth-protected-resource/route";
+import { GET as prmPerSlug } from "@/app/api/oauth-protected-resource/mcp/[slug]/route";
 import "@/mcp-templates";
 
 const BASE_URL = "http://localhost:3001";

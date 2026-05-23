@@ -117,6 +117,7 @@
       "oauth": "OAuth 2.1 (JWT per användare)",
       "staticBearerHelp": "En bearer-token skapas vid skapandet och visas en gång. Maskin-till-maskin; ingen användaridentitet når verktygen.",
       "oauthHelp": "Inkommande anrop måste presentera en JWT signerad av distributionens IdP (OAUTH_ISSUER). Den anropandes namn och e-post når verktyg som grounding.",
+      "immutableHelp": "Autentiseringsläget sätts vid skapandet och kan inte ändras. Ta bort och återskapa servern för att byta läge.",
       "inheritDefaults": "Använd standardomfattningar",
       "inheritDefaultsHelp": "Ärver OAUTH_DEFAULT_SCOPES — ändra centralt en gång och alla ärvande servrar plockar upp det.",
       "overrideLabel": "Krävda omfattningar (åsidosätt)",

@@ -7,9 +7,14 @@
  * (one HTTP fetch + JSON parse per issuer per TTL), plus the JWKS object
  * itself so we don't reconstruct it on every request.
  *
- * `OAUTH_JWKS_URI` overrides discovery for IdPs that don't expose
- * `/.well-known/openid-configuration` — useful for air-gapped deployments
- * and non-OIDC OAuth servers.
+ * `OAUTH_JWKS_URI` short-circuits discovery and is the load-bearing
+ * escape hatch when the canonical issuer URL (the one in the JWT's `iss`
+ * claim) isn't reachable from inside the server's network. The typical
+ * trigger is containerized dev where the IdP has separate frontchannel +
+ * backchannel hostnames — set `OAUTH_JWKS_URI` to the backchannel JWKS
+ * URL while keeping `OAUTH_ISSUER` on the canonical one. Also covers
+ * air-gapped deployments and non-OIDC OAuth servers that don't expose
+ * `/.well-known/openid-configuration` at all. See docs/oauth.md.
  */
 import { createRemoteJWKSet, type JWTVerifyGetKey } from "jose";
 import { logger } from "@/lib/logger";
@@ -35,9 +40,19 @@ export async function getJwks(
 ): Promise<JWTVerifyGetKey> {
   const now = Date.now();
   const cached = cache.get(issuer);
-  if (cached && cached.expiresAt > now) return cached.jwks;
+  if (cached && cached.expiresAt > now) {
+    logger.debug(
+      { issuer, jwksUri: cached.jwksUri, cacheRemainingMs: cached.expiresAt - now },
+      "oauth: jwks cache hit",
+    );
+    return cached.jwks;
+  }
 
   const jwksUri = jwksUriOverride ?? (await discoverJwksUri(issuer));
+  logger.info(
+    { issuer, jwksUri, source: jwksUriOverride ? "OAUTH_JWKS_URI override" : "OIDC discovery" },
+    "oauth: jwks resolved",
+  );
   const jwks = createRemoteJWKSet(new URL(jwksUri), {
     cooldownDuration: 30_000,
     cacheMaxAge: 10 * 60 * 1000,
@@ -52,6 +67,7 @@ async function discoverJwksUri(issuer: string): Promise<string> {
   // also expose `${issuer}/.well-known/oauth-authorization-server`; we
   // try OIDC first since most IdPs ship it.
   const url = `${trimTrailingSlash(issuer)}/.well-known/openid-configuration`;
+  logger.debug({ issuer, url }, "oauth: fetching OIDC discovery doc");
   let res: Response;
   try {
     res = await fetch(url, {

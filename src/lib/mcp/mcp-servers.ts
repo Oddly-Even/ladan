@@ -15,6 +15,7 @@ import { db } from "@/lib/db/client";
 import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
 import { loadConfig } from "@/lib/config";
+import { logger } from "@/lib/logger";
 import { verifyJwt } from "@/lib/auth/oauth/verify";
 import { resolveEffectiveScopes } from "@/lib/auth/oauth/resolve-scopes";
 import {
@@ -405,6 +406,10 @@ export async function resolveMcpServerForRequest(
   // oauth mode
   const config = loadConfig();
   if (!config.OAUTH_ISSUER) {
+    logger.warn(
+      { slug: row.slug },
+      "oauth: server is auth_mode='oauth' but OAUTH_ISSUER is unset — refusing call",
+    );
     return {
       ok: false,
       code: "discovery_failed",
@@ -424,6 +429,17 @@ export async function resolveMcpServerForRequest(
     row.requiredScopes,
     deploymentOauth.defaultScopes,
   );
+  logger.debug(
+    {
+      slug: row.slug,
+      issuer: deploymentOauth.issuer,
+      audience,
+      audienceSource: deploymentOauth.audienceOverride ? "OAUTH_AUDIENCE" : "per-slug",
+      effectiveRequiredScopes,
+      scopeSource: row.requiredScopes === null ? "deployment-default" : "row-override",
+    },
+    "oauth: verifying inbound jwt",
+  );
 
   try {
     const identity = await verifyJwt({
@@ -432,6 +448,14 @@ export async function resolveMcpServerForRequest(
       effectiveRequiredScopes,
       config: deploymentOauth,
     });
+    logger.info(
+      {
+        slug: row.slug,
+        sub: identity.sub,
+        scopes: identity.scopes,
+      },
+      "oauth: auth resolved",
+    );
     return {
       ok: true,
       id: row.id,
@@ -443,6 +467,13 @@ export async function resolveMcpServerForRequest(
     };
   } catch (err) {
     if (err instanceof OAuthVerificationError) {
+      // The detailed log already fired in verify.ts; this one ties the
+      // failure to the slug + audience the resolver decided on, which
+      // verify.ts doesn't know about.
+      logger.warn(
+        { slug: row.slug, audience, code: err.code, missingScopes: err.missingScopes },
+        "oauth: auth rejected",
+      );
       return {
         ok: false,
         code: err.code,

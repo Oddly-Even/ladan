@@ -70,6 +70,16 @@ export const proxy = async (request: NextRequest) => {
     return NextResponse.next();
   }
 
+  // RFC 9728 protected-resource metadata + any future `.well-known/` docs
+  // (machine-readable, public). Pass through verbatim — the rewrite in
+  // next.config.mjs sends `/.well-known/oauth-protected-resource(/...)`
+  // to the handler under `/api/oauth-protected-resource/...`. Bypassing
+  // here keeps the i18n middleware from prefixing the URL with `/sv` and
+  // breaking discovery for non-browser callers (eneo's MCP broker).
+  if (pathname.startsWith("/.well-known/")) {
+    return NextResponse.next();
+  }
+
   // Operator API — bearer (CLI/curl) OR session cookie (UI). No locale.
   if (pathname.startsWith("/api/")) {
     if (isPublicApiPath(pathname)) return NextResponse.next();
