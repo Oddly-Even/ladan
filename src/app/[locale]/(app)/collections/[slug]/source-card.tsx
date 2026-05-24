@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowUpRight, MoreHorizontal, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowUpRight, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
@@ -29,7 +29,6 @@ import {
 import { listRunsAction, triggerRunAction, unlinkSourceAction } from "@/app/actions/sources";
 import type { CrawlRunRow, CrawlSourceRow } from "@/lib/providers/types";
 import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
-import { EditSourceDialog } from "./edit-source-dialog";
 
 type SourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
 
@@ -45,7 +44,6 @@ export function SourceCard({
   const format = useFormatter();
   const router = useRouter();
   const [runs, setRuns] = useState<CrawlRunRow[] | null>(null);
-  const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [, startTransition] = useTransition();
@@ -152,10 +150,6 @@ export function SourceCard({
                   <RefreshCw />
                   {t("forceRecrawl")}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setEditing(true)}>
-                  <Pencil />
-                  {t("edit")}
-                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
                   <Trash2 />
@@ -190,13 +184,6 @@ export function SourceCard({
           </ul>
         )}
       </CardContent>
-
-      <EditSourceDialog
-        collectionSlug={collectionSlug}
-        source={source}
-        open={editing}
-        onOpenChange={setEditing}
-      />
 
       <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
         <DialogContent className="sm:max-w-sm">

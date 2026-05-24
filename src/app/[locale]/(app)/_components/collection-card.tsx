@@ -1,7 +1,8 @@
 import { getFormatter, getTranslations, getNow } from "next-intl/server";
-import { ArrowRight } from "lucide-react";
+import { AlertTriangle, ArrowRight } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { CollectionWithStats } from "@/lib/providers/collections";
 
@@ -18,7 +19,13 @@ import type { CollectionWithStats } from "@/lib/providers/collections";
  * re-render on revalidation. ICU plurals + relative-time live in the
  * `Collections.card.*` namespace.
  */
-export async function CollectionCard({ collection }: { collection: CollectionWithStats }) {
+export async function CollectionCard({
+  collection,
+  needAttention = 0,
+}: {
+  collection: CollectionWithStats;
+  needAttention?: number;
+}) {
   const {
     name,
     slug,
@@ -43,7 +50,15 @@ export async function CollectionCard({ collection }: { collection: CollectionWit
     <Link href={`/collections/${slug}`} className="block">
       <Card interactive className="px-5 py-4">
         <div className="flex items-center justify-between gap-3">
-          <div className="text-foreground font-medium tracking-[-0.005em]">{name}</div>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-foreground truncate font-medium tracking-[-0.005em]">{name}</span>
+            {needAttention > 0 ? (
+              <Badge variant="warning" className="gap-1">
+                <AlertTriangle className="size-3" strokeWidth={1.75} />
+                <span>{t("attention", { count: needAttention })}</span>
+              </Badge>
+            ) : null}
+          </div>
           <ArrowRight
             aria-hidden
             className="text-muted-foreground size-4 opacity-0 transition-opacity duration-150 group-hover/card:opacity-100"

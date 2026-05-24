@@ -53,7 +53,9 @@
     },
     "nav": {
       "collections": "Samlingar",
+      "sources": "Källor",
       "mcpServers": "MCP-servrar",
+      "health": "Indexeringshälsa",
       "users": "Användare",
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
@@ -357,7 +359,8 @@
       "files": "{count, plural, one {# fil} other {# filer}}",
       "lastCrawl": "Senast indexerad {when}",
       "neverCrawled": "Aldrig indexerad",
-      "created": "Skapad {when}"
+      "created": "Skapad {when}",
+      "attention": "{count, plural, one {# källa behöver uppmärksamhet} other {# källor behöver uppmärksamhet}}"
     },
     "detail": {
       "backLabel": "Samlingar",
@@ -404,9 +407,22 @@
         "crawlTypeFollowLinks": "Följ länkar (djupbegränsad)",
         "crawlTypeSitemap": "Sitemap-driven",
         "depthLabel": "Länkdjup",
+        "collectionLabel": "Samling",
+        "collectionPlaceholder": "Välj en samling",
+        "collectionNoneLabel": "Ingen samling",
+        "noCollectionSelected": "Välj en samling först",
+        "orphanHelp": "Källan skapas men indexeras inte. Koppla den till en samling senare för att starta indexeringen.",
+        "runNowLabel": "Indexera omedelbart efter tillägg",
+        "suggestionsHeading": "Befintliga källor",
+        "suggestionsHelp": "Väljer du en befintlig källa kopplas samlingen till den i stället för att skapa en dubblett.",
+        "suggestionDepthBadge": "djup {depth}",
+        "suggestionLinkedHere": "redan i den här samlingen",
         "submit": "Lägg till källa",
         "submitting": "Lägger till…",
         "toastSuccess": "Källa tillagd",
+        "toastSuccessWithRun": "Källa tillagd — indexering köad",
+        "toastSuccessOrphan": "Källa skapad (okopplad) — koppla den till en samling för att starta indexeringen",
+        "toastRunFailed": "Källan tillagd, men indexeringen kunde inte köas",
         "toastErrorFallback": "Kunde inte lägga till källa",
         "preview": {
           "seedLabel": "Seed",
@@ -425,28 +441,6 @@
           "warningsLabel": "Varningar"
         }
       },
-      "edit": {
-        "title": "Redigera källa",
-        "description": "Ändringar träder i kraft vid nästa indexering. Uppdateringsintervall är driftövergripande (24h golv + conditional-GET-cache); använd \"Kör nu\" för att tvinga en omedelbar indexering.",
-        "urlLabel": "Seed-URL",
-        "crawlTypeLabel": "Indexeringstyp",
-        "crawlTypeFollowLinks": "Följ länkar",
-        "crawlTypeSitemap": "Sitemap-driven",
-        "depthLabel": "Länkdjup",
-        "authLabel": "HTTP basic auth",
-        "authKeepCurrent": "Behåll nuvarande (användare: {user})",
-        "authNoCredentials": "Inga inloggningsuppgifter (nuvarande)",
-        "authClear": "Rensa inloggningsuppgifter",
-        "authReplace": "Ersätt inloggningsuppgifter",
-        "authAdd": "Lägg till inloggningsuppgifter",
-        "authUserPlaceholder": "användarnamn",
-        "authPasswordPlaceholder": "lösenord",
-        "submit": "Spara ändringar",
-        "submitting": "Sparar…",
-        "toastNothingChanged": "Inget ändrades",
-        "toastUpdated": "Källa uppdaterad",
-        "toastUpdateFailed": "Kunde inte uppdatera källa"
-      },
       "card": {
         "depthBadge": "djup {depth}",
         "basicAuthBadge": "basic auth: {user}",
@@ -454,7 +448,6 @@
         "runNow": "Kör nu",
         "actionsAriaLabel": "Källåtgärder",
         "forceRecrawl": "Tvinga ny indexering (kringgå cache)",
-        "edit": "Redigera",
         "remove": "Ta bort",
         "loadingRuns": "Laddar…",
         "noRuns": "Inga körningar än.",
@@ -855,12 +848,55 @@
     }
   },
   "Sources": {
+    "index": {
+      "title": "Källor",
+      "subtitle": "Alla indexkällor i deployen. Varje källa delas mellan de samlingar den är kopplad till.",
+      "emptyTitle": "Inga källor än",
+      "emptyDescription": "Lägg till en URL i en samling så dyker den upp här.",
+      "ok": "ok",
+      "runInFlight": "körning pågår",
+      "neverRun": "aldrig körd",
+      "noCollections": "okopplad",
+      "columns": {
+        "url": "URL",
+        "cadence": "Intervall",
+        "health": "Hälsa",
+        "lastRun": "Senaste körning",
+        "cost30d": "Kostnad (30d)",
+        "collections": "Samlingar"
+      }
+    },
     "detail": {
-      "depthBadge": "djup {depth}",
-      "basicAuthBadge": "basic auth: {user}",
-      "inCollections": "· i {count, plural, one {# samling} other {# samlingar}}",
+      "notLinked": "ej kopplad till någon samling",
+      "inCollections": "i {count, plural, one {# samling} other {# samlingar}}",
+      "embeddedWith": "Embeddad med",
+      "embeddedWithNone": "inga embeddings än",
       "runHistoryTitle": "Körningshistorik",
-      "indexedPagesTitle": "Indexerade sidor ({count})"
+      "indexedPagesTitle": "Indexerade sidor ({count})",
+      "settings": {
+        "title": "Inställningar",
+        "urlLabel": "Seed-URL",
+        "crawlTypeLabel": "Indexeringstyp",
+        "crawlTypeFollowLinks": "Följ länkar",
+        "crawlTypeSitemap": "Sitemap-driven",
+        "depthLabel": "Länkdjup",
+        "cadenceLabel": "Uppdateringsintervall (minuter)",
+        "cadenceHelp": "Hur ofta sveptjänsten kör om den här källan. Lägre värde ger färskare data men högre embedding-kostnad. Fem minuter är minimum; ett dygn är typiskt.",
+        "cadenceOutOfRange": "Måste vara mellan {min} och {max} minuter",
+        "authLabel": "HTTP basic auth",
+        "authKeepCurrent": "Behåll nuvarande (användare: {user})",
+        "authNoCredentials": "Inga inloggningsuppgifter",
+        "authClear": "Rensa inloggningsuppgifter",
+        "authReplace": "Ersätt inloggningsuppgifter",
+        "authAdd": "Lägg till inloggningsuppgifter",
+        "authUserPlaceholder": "användarnamn",
+        "authPasswordPlaceholder": "lösenord",
+        "save": "Spara",
+        "saving": "Sparar…",
+        "saved": "Inställningar sparade",
+        "saveFailed": "Kunde inte spara inställningar",
+        "noCollection": "Den här källan är inte kopplad till en samling"
+      }
     },
     "stats": {
       "pagesIndexed": "Indexerade sidor",
@@ -871,6 +907,12 @@
       "runsTotal": "Körningar totalt",
       "runsFailed": "{count, plural, one {# misslyckad} other {# misslyckade}}",
       "allHealthy": "alla lyckade",
+      "collections": "Samlingar",
+      "collectionsShared": "kopplad här",
+      "collectionsNone": "okopplad",
+      "embedCost": "Embedding-kostnad (30d)",
+      "embedCostLast": "senaste körning: {amount}",
+      "embedCostNone": "inga embeddings debiterade senaste 30 dagarna",
       "statusOk": "ok",
       "statusCompleted": "slutförd",
       "statusRunning": "pågår",
@@ -940,6 +982,61 @@
       "inputTokens": "Indata-tokens",
       "outputTokens": "Utdata-tokens",
       "cost": "Kostnad"
+    }
+  },
+  "Health": {
+    "page": {
+      "title": "Indexeringshälsa",
+      "subtitle": "Prestanda och färskhet för alla indexeringar i deployen ({window})."
+    },
+    "windows": {
+      "24h": "senaste 24 timmarna",
+      "7d": "senaste 7 dagarna"
+    },
+    "units": {
+      "minutes": "min"
+    },
+    "kpi": {
+      "pagesPerHour": "Indexerade sidor / timme",
+      "pagesPerHourHint": "Genomströmning av nya eller ändrade sidor.",
+      "runSuccessRate": "Lyckade körningar",
+      "runSuccessRateHint": "{ok} ok · {partial} delvis · {failed} misslyckade",
+      "cacheHitRatio": "304-träffkvot",
+      "cacheHitRatioHint": "Sidor som hoppats över via conditional GET. Högre är billigare.",
+      "runDuration": "Körningstid (medel · p95)",
+      "runDurationHint": "För körningar som slutfördes utan fel.",
+      "meanLag": "Snittlig källfördröjning",
+      "meanLagHint": "Tid sedan varje källas senast lyckade körning.",
+      "embedCost": "Embedding-kostnad",
+      "embedCostHint": "Summa av crawl-embed-användning i dominerande valuta."
+    },
+    "liveRuns": {
+      "title": "Pågående körningar",
+      "refreshHint": "Uppdateras var 5:e sekund",
+      "empty": "Inga körningar pågår.",
+      "columns": {
+        "status": "Status",
+        "source": "Källa",
+        "queuedAt": "Köad",
+        "elapsed": "Förfluten tid"
+      }
+    },
+    "topFailures": {
+      "title": "Källor med flest fel",
+      "subtitle": "Sorterat efter felkvot · {window}",
+      "empty": "Inga källor med fel i den här perioden.",
+      "runCount": "{failed} av {total} körningar misslyckades",
+      "columns": {
+        "source": "Källa",
+        "runs": "Körningar",
+        "failureRate": "Felkvot"
+      }
+    },
+    "badges": {
+      "partial": "delvis",
+      "overdue": "försenad",
+      "stuck": "fastlåst",
+      "neverRun": "aldrig körd"
     }
   }
 }

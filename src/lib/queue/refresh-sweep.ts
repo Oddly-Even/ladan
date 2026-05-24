@@ -1,14 +1,16 @@
 /**
  * Deployment-wide refresh sweep.
  *
- * One BullMQ repeatable job (`refresh-sweep`, every 15 min) ticks the
+ * One BullMQ repeatable job (`refresh-sweep`, every 1 min) ticks the
  * sweep handler. The handler scans for `crawl_source` rows whose
  * `next_refresh_at` has passed and enqueues a `run-once` job per match.
  *
  * Cadence shape: every source's `next_refresh_at` is set to
- * `NOW() + 24h + jitter(0, 30min)` after each crawl completes (terminal
- * outcome, success or failure). Newly inserted sources get
- * `NOW() + jitter(0, 30min)` so the first sweep picks them up promptly.
+ * `NOW() + refresh_interval_minutes + jitter(0, 30min)` after each
+ * crawl completes (terminal outcome, success or failure). Newly inserted
+ * sources get `NOW() + jitter(0, 30min)` so the first sweep picks them
+ * up promptly. The per-source gate prevents thrashing — a 1-min tick is
+ * cheap because most sources are not yet due.
  *
  * No per-tick LIMIT — BullMQ worker `concurrency` is the actual
  * backpressure mechanism. If 5000 sources are overdue, the queue
@@ -22,7 +24,7 @@ import { logger } from "@/lib/logger";
 import { crawlQueue } from "./queues";
 
 const SWEEP_SCHEDULER_ID = "refresh-sweep";
-const SWEEP_INTERVAL_MS = 15 * 60_000;
+const SWEEP_INTERVAL_MS = 60_000;
 
 /**
  * Register (or upsert) the repeatable scheduler. Idempotent — safe to call

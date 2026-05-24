@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { Library } from "lucide-react";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { collectionHealthSummaries } from "@/lib/health/aggregates";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
@@ -21,6 +22,7 @@ export default async function CollectionsPage() {
   const operatorOwned = collections.filter((c) => !c.externallyManaged);
   const externallyManaged = collections.filter((c) => c.externallyManaged);
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
+  const healthByCollection = await collectionHealthSummaries(collections.map((c) => c.id));
 
   return (
     <div>
@@ -62,7 +64,11 @@ export default async function CollectionsPage() {
           {operatorOwned.length > 0 ? (
             <div className="grid gap-3">
               {operatorOwned.map((c) => (
-                <CollectionCard key={c.id} collection={c} />
+                <CollectionCard
+                  key={c.id}
+                  collection={c}
+                  needAttention={healthByCollection.get(c.id)?.needAttention ?? 0}
+                />
               ))}
             </div>
           ) : null}

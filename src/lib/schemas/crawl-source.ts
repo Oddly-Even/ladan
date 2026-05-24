@@ -14,11 +14,30 @@ export const HttpAuthSchema = z
     description: "HTTP Basic Auth credentials. Stored encrypted at rest (AES-256-GCM).",
   });
 
+/**
+ * Refresh cadence bounds. Mirrors the service-layer clamp so invalid input
+ * is rejected at the API edge with a useful error rather than silently
+ * clamped on write.
+ */
+const REFRESH_INTERVAL_MIN = 5;
+const REFRESH_INTERVAL_MAX = 60 * 24 * 30;
+
+const RefreshIntervalSchema = z
+  .number()
+  .int()
+  .min(REFRESH_INTERVAL_MIN)
+  .max(REFRESH_INTERVAL_MAX)
+  .openapi("RefreshIntervalMinutes", {
+    description:
+      "How often the sweep re-runs this source, in minutes. Five minutes to thirty days; defaults to 1440 (one day) on insert.",
+  });
+
 export const CrawlSourceCreateSchema = z
   .object({
     url: z.string().url(),
     crawlType: CrawlTypeSchema,
     depth: z.number().int().min(0).max(10),
+    refreshIntervalMinutes: RefreshIntervalSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
   })
   .openapi("CrawlSourceCreate");
@@ -29,6 +48,7 @@ export const CrawlSourcePublicSchema = z
     url: z.string().url(),
     crawlType: CrawlTypeSchema,
     depth: z.number().int(),
+    refreshIntervalMinutes: z.number().int(),
     httpAuthUser: z.string().nullable(),
     createdAt: z.iso.datetime(),
   })
@@ -44,6 +64,7 @@ export const CrawlSourceUpdateSchema = z
     url: z.string().url().optional(),
     crawlType: CrawlTypeSchema.optional(),
     depth: z.number().int().min(0).max(10).optional(),
+    refreshIntervalMinutes: RefreshIntervalSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
   })
   .openapi("CrawlSourceUpdate");

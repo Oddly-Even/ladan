@@ -82,16 +82,20 @@ async function loadCacheHintsForSource(crawlSourceId: string): Promise<Map<strin
 }
 
 /**
- * Bump a source's `next_refresh_at` to `NOW() + 24h + jitter(0, 30min)`.
+ * Bump a source's `next_refresh_at` to
+ * `NOW() + refresh_interval_minutes + jitter(0, 30min)`.
  * Called on every terminal `crawl_run` outcome (success OR exhausted
  * failure) so a permanently broken source can't be re-enqueued by every
  * sweep tick.
  */
-async function bumpNextRefreshAt(crawlSourceId: string): Promise<void> {
+async function bumpNextRefreshAt(
+  crawlSourceId: string,
+  refreshIntervalMinutes: number,
+): Promise<void> {
   await db
     .update(crawlSource)
     .set({
-      nextRefreshAt: sql`NOW() + interval '24 hours' + (random() * interval '30 minutes')`,
+      nextRefreshAt: sql`NOW() + (${refreshIntervalMinutes} * interval '1 minute') + (random() * interval '30 minutes')`,
     })
     .where(eq(crawlSource.id, crawlSourceId));
 }
@@ -341,7 +345,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         terminationReason: cleanRun ? "ok" : "partial",
       })
       .where(eq(crawlRun.id, run.id));
-    await bumpNextRefreshAt(source.id);
+    await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
 
     log.info(
       {
@@ -380,7 +384,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       .where(eq(crawlRun.id, run.id));
     // Bump next_refresh_at on failure too, so a permanently broken source
     // can't be re-enqueued every sweep tick. 24h backoff is the floor.
-    await bumpNextRefreshAt(source.id);
+    await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
     await recordAudit({
       action: "crawl.run.finish",
       actorKind: "worker",

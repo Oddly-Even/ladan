@@ -372,10 +372,16 @@ export const crawlSource = pgTable(
     httpAuthUser: text("http_auth_user"),
     httpAuthPassEncrypted: bytea("http_auth_pass_encrypted"),
     /**
-     * When the daily-floor sweep should pick this source up. Updated on every
-     * terminal `crawl_run` outcome (success OR exhausted-failure) to
-     * `NOW() + 24h + random_jitter(0, 30min)`. Indexed for the sweep's
-     * `WHERE next_refresh_at <= NOW()` scan.
+     * Per-source refresh cadence, in minutes. The sweep schedules the next run
+     * `refreshIntervalMinutes` after each terminal outcome (with jitter).
+     * Clamped at the service layer to [5, 43200] — five minutes to thirty days.
+     */
+    refreshIntervalMinutes: integer("refresh_interval_minutes").notNull().default(1440),
+    /**
+     * When the sweep should pick this source up next. Updated on every terminal
+     * `crawl_run` outcome (success OR exhausted-failure) to
+     * `NOW() + interval '1 minute' * refresh_interval_minutes + random_jitter(0, 30min)`.
+     * Indexed for the sweep's `WHERE next_refresh_at <= NOW()` scan.
      */
     nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

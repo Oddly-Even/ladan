@@ -5,11 +5,17 @@ import { cn } from "@/lib/utils";
 import type { SourceStats } from "@/lib/sources/crawl-sources";
 
 /**
- * Three stat tiles at the top of the Source detail page. Bare numbers with
+ * Stat tiles at the top of the Source detail page. Bare numbers with
  * one line of context underneath — designed to read at a glance, not as a
  * dashboard.
  */
-export async function SourceStatsTiles({ stats }: { stats: SourceStats }) {
+export async function SourceStatsTiles({
+  stats,
+  collectionsCount,
+}: {
+  stats: SourceStats;
+  collectionsCount: number;
+}) {
   const [t, format, now] = await Promise.all([
     getTranslations("Sources.stats"),
     getFormatter(),
@@ -26,8 +32,30 @@ export async function SourceStatsTiles({ stats }: { stats: SourceStats }) {
     <span className="text-muted-foreground text-[11px]">{t("noRunsYet")}</span>
   );
 
+  const costValue = stats.embedCostCurrency
+    ? format.number(stats.embedCost30d, {
+        style: "currency",
+        currency: stats.embedCostCurrency,
+        maximumFractionDigits: 2,
+      })
+    : "—";
+  const costSubtitle =
+    stats.embedCostCurrency && stats.embedCostLastRun !== null ? (
+      <span className="text-muted-foreground text-[11px]">
+        {t("embedCostLast", {
+          amount: format.number(stats.embedCostLastRun, {
+            style: "currency",
+            currency: stats.embedCostCurrency,
+            maximumFractionDigits: 2,
+          }),
+        })}
+      </span>
+    ) : (
+      <span className="text-muted-foreground text-[11px]">{t("embedCostNone")}</span>
+    );
+
   return (
-    <div className="mb-6 grid gap-3 sm:grid-cols-3">
+    <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <Tile label={t("pagesIndexed")} value={format.number(stats.totalPagesIndexed)}>
         <span className="text-muted-foreground text-[11px]">{t("acrossAllRuns")}</span>
       </Tile>
@@ -44,6 +72,18 @@ export async function SourceStatsTiles({ stats }: { stats: SourceStats }) {
             {stats.runsTotal === 0 ? "—" : t("allHealthy")}
           </span>
         )}
+      </Tile>
+      <Tile label={t("collections")} value={format.number(collectionsCount)}>
+        {collectionsCount === 0 ? (
+          <Badge variant="warning" className="text-[10px]">
+            {t("collectionsNone")}
+          </Badge>
+        ) : (
+          <span className="text-muted-foreground text-[11px]">{t("collectionsShared")}</span>
+        )}
+      </Tile>
+      <Tile label={t("embedCost")} value={costValue}>
+        {costSubtitle}
       </Tile>
     </div>
   );

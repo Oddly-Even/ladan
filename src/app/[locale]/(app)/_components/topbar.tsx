@@ -31,8 +31,12 @@ const SECTION_HREF: Record<string, string> = {
   users: "/users",
   "api-keys": "/api-keys",
   providers: "/providers",
-  sources: "/",
+  sources: "/sources",
 };
+
+// UUID-shaped segments are noise in breadcrumbs — the page header already
+// names the entity. Slugs read fine; UUIDs don't.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SECTION_NAV_KEY: Record<string, string> = {
   collections: "collections",
@@ -67,9 +71,17 @@ function buildCrumbs(pathname: string): Crumb[] {
     crumbs.push({ navKey: null, raw: top });
   }
 
-  // Deepest segment renders as the current page (no link).
+  // Deepest segment renders as the current page (no link). Skip UUIDs —
+  // they only clutter the trail; the page header carries the entity name.
   for (let i = 1; i < segments.length; i += 1) {
-    crumbs.push({ navKey: null, raw: segments[i]! });
+    const seg = segments[i]!;
+    if (UUID_RE.test(seg)) continue;
+    crumbs.push({ navKey: null, raw: seg });
+  }
+  // If skipping UUID segments left only the top section, drop its href so
+  // it reads as "current page" instead of an active link to itself.
+  if (crumbs.length === 1 && crumbs[0]?.href) {
+    crumbs[0] = { ...crumbs[0], href: undefined };
   }
   return crumbs;
 }

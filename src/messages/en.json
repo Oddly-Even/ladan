@@ -53,7 +53,9 @@
     },
     "nav": {
       "collections": "Collections",
+      "sources": "Sources",
       "mcpServers": "MCP servers",
+      "health": "Crawl health",
       "users": "Users",
       "apiKeys": "API keys",
       "providers": "Providers & models",
@@ -381,7 +383,8 @@
       "files": "{count, plural, one {# file} other {# files}}",
       "lastCrawl": "Last crawl {when}",
       "neverCrawled": "Never crawled",
-      "created": "Created {when}"
+      "created": "Created {when}",
+      "attention": "{count, plural, one {# source needs attention} other {# sources need attention}}"
     },
     "detail": {
       "backLabel": "Collections",
@@ -428,9 +431,22 @@
         "crawlTypeFollowLinks": "Follow links (depth-limited)",
         "crawlTypeSitemap": "Sitemap-driven",
         "depthLabel": "Link depth",
+        "collectionLabel": "Collection",
+        "collectionPlaceholder": "Select a collection",
+        "collectionNoneLabel": "No collection",
+        "noCollectionSelected": "Pick a collection first",
+        "orphanHelp": "Source will be created but not crawled. Link it to a collection later to start indexing.",
+        "runNowLabel": "Index immediately after adding",
+        "suggestionsHeading": "Existing sources",
+        "suggestionsHelp": "Picking one links this collection to the existing crawl instead of creating a duplicate.",
+        "suggestionDepthBadge": "depth {depth}",
+        "suggestionLinkedHere": "already in this collection",
         "submit": "Add source",
         "submitting": "Adding…",
         "toastSuccess": "Source added",
+        "toastSuccessWithRun": "Source added — indexing queued",
+        "toastSuccessOrphan": "Source created (unlinked) — link it to a collection to start indexing",
+        "toastRunFailed": "Source added, but could not queue indexing",
         "toastErrorFallback": "Failed to add source",
         "preview": {
           "seedLabel": "Seed",
@@ -449,28 +465,6 @@
           "warningsLabel": "Warnings"
         }
       },
-      "edit": {
-        "title": "Edit source",
-        "description": "Changes take effect on the next crawl run. Refresh cadence is deployment-wide (24h floor + conditional-GET caching); use \"Run now\" to force an immediate crawl.",
-        "urlLabel": "Seed URL",
-        "crawlTypeLabel": "Crawl type",
-        "crawlTypeFollowLinks": "Follow links",
-        "crawlTypeSitemap": "Sitemap-driven",
-        "depthLabel": "Link depth",
-        "authLabel": "HTTP basic auth",
-        "authKeepCurrent": "Keep current (user: {user})",
-        "authNoCredentials": "No credentials (current)",
-        "authClear": "Clear credentials",
-        "authReplace": "Replace credentials",
-        "authAdd": "Add credentials",
-        "authUserPlaceholder": "username",
-        "authPasswordPlaceholder": "password",
-        "submit": "Save changes",
-        "submitting": "Saving…",
-        "toastNothingChanged": "Nothing changed",
-        "toastUpdated": "Source updated",
-        "toastUpdateFailed": "Failed to update source"
-      },
       "card": {
         "depthBadge": "depth {depth}",
         "basicAuthBadge": "basic auth: {user}",
@@ -478,7 +472,6 @@
         "runNow": "Run now",
         "actionsAriaLabel": "Source actions",
         "forceRecrawl": "Force re-crawl (bypass cache)",
-        "edit": "Edit",
         "remove": "Remove",
         "loadingRuns": "Loading…",
         "noRuns": "No runs yet.",
@@ -879,12 +872,55 @@
     }
   },
   "Sources": {
+    "index": {
+      "title": "Sources",
+      "subtitle": "Every crawl source registered in the deployment. Each is shared across the collections it's linked to.",
+      "emptyTitle": "No sources yet",
+      "emptyDescription": "Add a URL to a collection and it'll appear here.",
+      "ok": "ok",
+      "runInFlight": "run in flight",
+      "neverRun": "never run",
+      "noCollections": "unlinked",
+      "columns": {
+        "url": "URL",
+        "cadence": "Cadence",
+        "health": "Health",
+        "lastRun": "Last run",
+        "cost30d": "Cost (30d)",
+        "collections": "Collections"
+      }
+    },
     "detail": {
-      "depthBadge": "depth {depth}",
-      "basicAuthBadge": "basic auth: {user}",
-      "inCollections": "· in {count, plural, one {# Collection} other {# Collections}}",
+      "notLinked": "not linked to any collection",
+      "inCollections": "in {count, plural, one {# collection} other {# collections}}",
+      "embeddedWith": "Embedded with",
+      "embeddedWithNone": "no embeddings yet",
       "runHistoryTitle": "Run history",
-      "indexedPagesTitle": "Indexed pages ({count})"
+      "indexedPagesTitle": "Indexed pages ({count})",
+      "settings": {
+        "title": "Settings",
+        "urlLabel": "Seed URL",
+        "crawlTypeLabel": "Crawl type",
+        "crawlTypeFollowLinks": "Follow links",
+        "crawlTypeSitemap": "Sitemap-driven",
+        "depthLabel": "Link depth",
+        "cadenceLabel": "Refresh cadence (minutes)",
+        "cadenceHelp": "How often the sweep re-runs this source. Lower means fresher data but more embedding spend. Five minutes is the floor; one day is typical.",
+        "cadenceOutOfRange": "Must be between {min} and {max} minutes",
+        "authLabel": "HTTP basic auth",
+        "authKeepCurrent": "Keep current (user: {user})",
+        "authNoCredentials": "No credentials",
+        "authClear": "Clear credentials",
+        "authReplace": "Replace credentials",
+        "authAdd": "Add credentials",
+        "authUserPlaceholder": "username",
+        "authPasswordPlaceholder": "password",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Settings saved",
+        "saveFailed": "Could not save settings",
+        "noCollection": "This source is not linked to a collection"
+      }
     },
     "stats": {
       "pagesIndexed": "Pages indexed",
@@ -895,6 +931,12 @@
       "runsTotal": "Runs total",
       "runsFailed": "{count, plural, one {# failed} other {# failed}}",
       "allHealthy": "all healthy",
+      "collections": "Collections",
+      "collectionsShared": "linked here",
+      "collectionsNone": "unlinked",
+      "embedCost": "Embedding cost (30d)",
+      "embedCostLast": "last run: {amount}",
+      "embedCostNone": "no embeddings billed in the past 30 days",
       "statusOk": "ok",
       "statusCompleted": "completed",
       "statusRunning": "running",
@@ -940,6 +982,61 @@
         "fetchError": "fetch error",
         "timeout": "timeout"
       }
+    }
+  },
+  "Health": {
+    "page": {
+      "title": "Crawl health",
+      "subtitle": "Performance and freshness of every crawl across the deployment ({window})."
+    },
+    "windows": {
+      "24h": "last 24 hours",
+      "7d": "last 7 days"
+    },
+    "units": {
+      "minutes": "min"
+    },
+    "kpi": {
+      "pagesPerHour": "Pages indexed / hour",
+      "pagesPerHourHint": "Throughput of new or changed pages.",
+      "runSuccessRate": "Run success rate",
+      "runSuccessRateHint": "{ok} ok · {partial} partial · {failed} failed",
+      "cacheHitRatio": "304 cache-hit ratio",
+      "cacheHitRatioHint": "Pages skipped via conditional GET. Higher is cheaper.",
+      "runDuration": "Run duration (mean · p95)",
+      "runDurationHint": "Across runs that finished cleanly.",
+      "meanLag": "Mean source lag",
+      "meanLagHint": "Time since each source's last successful run.",
+      "embedCost": "Embedding cost",
+      "embedCostHint": "Sum of crawl-embed usage in the dominant currency."
+    },
+    "liveRuns": {
+      "title": "Live runs",
+      "refreshHint": "Refreshes every 5 s",
+      "empty": "No runs in flight.",
+      "columns": {
+        "status": "Status",
+        "source": "Source",
+        "queuedAt": "Queued",
+        "elapsed": "Elapsed"
+      }
+    },
+    "topFailures": {
+      "title": "Top failing sources",
+      "subtitle": "Most-failed by rate · {window}",
+      "empty": "No failing sources in this window.",
+      "runCount": "{failed} of {total} runs failed",
+      "columns": {
+        "source": "Source",
+        "runs": "Runs",
+        "failureRate": "Failure rate"
+      }
+    },
+    "badges": {
+      "partial": "partial",
+      "overdue": "overdue",
+      "stuck": "stuck",
+      "neverRun": "never run"
     }
   }
 }

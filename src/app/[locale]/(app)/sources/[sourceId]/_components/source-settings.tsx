@@ -1,0 +1,228 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { updateSourceAction } from "@/app/actions/sources";
+
+const MIN_CADENCE = 5;
+const MAX_CADENCE = 60 * 24 * 30;
+
+type Props = {
+  sourceId: string;
+  /**
+   * Slug of the collection used for audit-log + revalidate scope when saving.
+   * Null when this source has zero collection links — in that case the form
+   * is read-only because every save mutation routes through a collection.
+   */
+  collectionSlug: string | null;
+  initial: {
+    url: string;
+    crawlType: "crawl" | "sitemap";
+    depth: number;
+    refreshIntervalMinutes: number;
+    httpAuthUser: string | null;
+  };
+};
+
+/**
+ * The full edit surface for a CrawlSource — replaces the old modal dialog.
+ * One card on the Source detail page with url, crawl type, depth, refresh
+ * cadence, and HTTP basic-auth. A single Save button submits a diff to
+ * `updateSourceAction`, which audits the change and revalidates the
+ * collection page.
+ */
+export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
+  const t = useTranslations("Sources.detail.settings");
+  const router = useRouter();
+  const [url, setUrl] = useState(initial.url);
+  const [crawlType, setCrawlType] = useState<"crawl" | "sitemap">(initial.crawlType);
+  const [depth, setDepth] = useState(initial.depth);
+  const [cadence, setCadence] = useState(initial.refreshIntervalMinutes);
+  const initialHasAuth = !!initial.httpAuthUser;
+  const [authMode, setAuthMode] = useState<"keep" | "clear" | "replace">("keep");
+  const [authUser, setAuthUser] = useState(initial.httpAuthUser ?? "");
+  const [authPassword, setAuthPassword] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const dirty =
+    url !== initial.url ||
+    crawlType !== initial.crawlType ||
+    depth !== initial.depth ||
+    cadence !== initial.refreshIntervalMinutes ||
+    authMode !== "keep";
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!collectionSlug) {
+      toast.error(t("noCollection"));
+      return;
+    }
+    if (!dirty) return;
+    if (cadence < MIN_CADENCE || cadence > MAX_CADENCE) {
+      toast.error(t("cadenceOutOfRange", { min: MIN_CADENCE, max: MAX_CADENCE }));
+      return;
+    }
+    const patch: Record<string, unknown> = {};
+    if (url !== initial.url) patch.url = url;
+    if (crawlType !== initial.crawlType) patch.crawlType = crawlType;
+    if (depth !== initial.depth) patch.depth = depth;
+    if (cadence !== initial.refreshIntervalMinutes) patch.refreshIntervalMinutes = cadence;
+    if (authMode === "clear") patch.httpAuth = null;
+    if (authMode === "replace") patch.httpAuth = { user: authUser, password: authPassword };
+
+    startTransition(async () => {
+      try {
+        await updateSourceAction(collectionSlug, sourceId, patch);
+        toast.success(t("saved"));
+        setAuthMode("keep");
+        setAuthPassword("");
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("saveFailed"));
+      }
+    });
+  }
+
+  return (
+    <Card className="mb-6">
+      <form onSubmit={onSubmit} className="grid gap-4 px-4 py-4">
+        <h2 className="text-base font-medium tracking-[-0.01em]">{t("title")}</h2>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor="src-url">{t("urlLabel")}</Label>
+          <Input
+            id="src-url"
+            type="url"
+            required
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            disabled={pending || !collectionSlug}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="src-crawlType">{t("crawlTypeLabel")}</Label>
+            <Select
+              value={crawlType}
+              onValueChange={(v) => v && setCrawlType(v as "crawl" | "sitemap")}
+              disabled={pending || !collectionSlug}
+            >
+              <SelectTrigger id="src-crawlType">
+                <SelectValue>
+                  {(value: unknown) =>
+                    value === "sitemap" ? t("crawlTypeSitemap") : t("crawlTypeFollowLinks")
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
+                <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="src-depth">{t("depthLabel")}</Label>
+            <Input
+              id="src-depth"
+              type="number"
+              min={0}
+              max={10}
+              value={depth}
+              onChange={(e) => setDepth(Number.parseInt(e.target.value, 10) || 0)}
+              disabled={pending || !collectionSlug}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor="src-cadence">{t("cadenceLabel")}</Label>
+          <Input
+            id="src-cadence"
+            type="number"
+            min={MIN_CADENCE}
+            max={MAX_CADENCE}
+            step={1}
+            value={cadence}
+            onChange={(e) => setCadence(Number.parseInt(e.target.value, 10) || 0)}
+            className="w-32"
+            disabled={pending || !collectionSlug}
+          />
+          <p className="text-muted-foreground max-w-md text-[11px]">{t("cadenceHelp")}</p>
+        </div>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor="src-authMode">{t("authLabel")}</Label>
+          <Select
+            value={authMode}
+            onValueChange={(v) => v && setAuthMode(v as "keep" | "clear" | "replace")}
+            disabled={pending || !collectionSlug}
+          >
+            <SelectTrigger id="src-authMode">
+              <SelectValue>
+                {(value: unknown) => {
+                  if (value === "clear") return t("authClear");
+                  if (value === "replace") return initialHasAuth ? t("authReplace") : t("authAdd");
+                  return initialHasAuth
+                    ? t("authKeepCurrent", { user: initial.httpAuthUser ?? "" })
+                    : t("authNoCredentials");
+                }}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="keep">
+                {initialHasAuth
+                  ? t("authKeepCurrent", { user: initial.httpAuthUser ?? "" })
+                  : t("authNoCredentials")}
+              </SelectItem>
+              {initialHasAuth ? <SelectItem value="clear">{t("authClear")}</SelectItem> : null}
+              <SelectItem value="replace">
+                {initialHasAuth ? t("authReplace") : t("authAdd")}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          {authMode === "replace" ? (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Input
+                type="text"
+                placeholder={t("authUserPlaceholder")}
+                required
+                value={authUser}
+                onChange={(e) => setAuthUser(e.target.value)}
+                disabled={pending}
+              />
+              <Input
+                type="password"
+                placeholder={t("authPasswordPlaceholder")}
+                required
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                disabled={pending}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex justify-end">
+          <Button type="submit" size="sm" disabled={pending || !dirty || !collectionSlug}>
+            {pending ? t("saving") : t("save")}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}

@@ -6,6 +6,7 @@ import { CrawlSourceCreateSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 import {
   createCrawlSourceForCollection,
+  createOrphanCrawlSource,
   deleteCrawlSource,
   listCrawlSourcesForCollection,
   loadCrawlSourceInCollection,
@@ -33,6 +34,28 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
     async () => {
       const { source } = await createCrawlSourceForCollection(collectionSlug, parsed);
       revalidatePath(`/collections/${collectionSlug}`);
+      return source;
+    },
+  );
+}
+
+/**
+ * Create a CrawlSource without a collection link — inert until linked.
+ * Used from the "Add source" dialog on `/sources` when the operator picks
+ * "Ingen samling" / "No collection" to set up a crawl for future use.
+ */
+export async function createOrphanSourceAction(input: unknown) {
+  await requireSession();
+  const parsed = CrawlSourceCreateSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.crawl_source.create",
+      targetType: "crawl_source",
+      params: { subtype: "orphan", ...parsed },
+    },
+    async () => {
+      const { source } = await createOrphanCrawlSource(parsed);
+      revalidatePath("/sources");
       return source;
     },
   );

@@ -116,7 +116,20 @@ export function NewCollectionDialog({
               <Label htmlFor="model">{t("modelLabel")}</Label>
               <Select value={modelId} onValueChange={(v) => v && setModelId(v)} required>
                 <SelectTrigger id="model">
-                  <SelectValue placeholder={t("modelPlaceholder")} />
+                  <SelectValue placeholder={t("modelPlaceholder")}>
+                    {(value: unknown) => {
+                      const selected = availableModels.find((m) => m.id === value);
+                      if (!selected) return t("modelPlaceholder");
+                      return (
+                        <>
+                          {selected.name}{" "}
+                          <span className="text-muted-foreground">
+                            · {selected.modelName} · {t("dim", { dim: selected.dim })}
+                          </span>
+                        </>
+                      );
+                    }}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {availableModels.map((m) => (

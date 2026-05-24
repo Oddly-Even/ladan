@@ -7,6 +7,8 @@ import {
   BookText,
   ChevronsUpDown,
   Cpu,
+  Globe,
+  HeartPulse,
   KeyRound,
   Library,
   LogOut,
@@ -56,7 +58,9 @@ type NavEntry = {
 
 const WORKSPACE: NavEntry[] = [
   { href: "/", labelKey: "nav.collections", icon: Library },
+  { href: "/sources", labelKey: "nav.sources", icon: Globe },
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server },
+  { href: "/health", labelKey: "nav.health", icon: HeartPulse },
 ];
 
 const ADMIN: NavEntry[] = [
