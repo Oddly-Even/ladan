@@ -19,7 +19,7 @@ import { db } from "@/lib/db/client";
 import { crawlRun } from "@/lib/db/schema";
 import { computeSourceHealth } from "@/lib/health/source-health";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
-import { listCollections } from "@/lib/providers/collections";
+import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-source-dialog";
 import { SourceRowActions } from "./source-row-actions";
 
@@ -41,14 +41,14 @@ function formatCadence(minutes: number): string {
 export default async function SourcesIndexPage() {
   const [sources, collections, t, format, now] = await Promise.all([
     listAllCrawlSources(),
-    listCollections(),
+    listCollectionsWithStats(),
     getTranslations("Sources.index"),
     getFormatter(),
     getNow(),
   ]);
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
-    .map((c) => ({ slug: c.slug, name: c.name }));
+    .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
 
   const sourceIds = sources.map((s) => s.id);
   const [lastTerminal, inflight] = sourceIds.length

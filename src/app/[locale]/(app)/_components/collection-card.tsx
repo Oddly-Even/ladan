@@ -10,8 +10,8 @@ import type { CollectionWithStats } from "@/lib/providers/collections";
  * Wide single-column collection row used on the Collections home page.
  *
  *  ┌────────────────────────────────────────────────────────────────┐
- *  │  Sundsvall public web                                        → │   name + arrow-on-hover
- *  │  sundsvall-public · text-embedding-3-small · 1536d             │   identity (mono)
+ *  │  My website                                        → │   name + arrow-on-hover
+ *  │  my-website · text-embedding-3-small · 1536d             │   identity (mono)
  *  │  ●  12 sources    Last crawl 2h ago    Created 14 May          │   status + metadata
  *  └────────────────────────────────────────────────────────────────┘
  *

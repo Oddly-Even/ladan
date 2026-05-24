@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Library } from "lucide-react";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries } from "@/lib/health/aggregates";
 import { PageHeader } from "@/components/ui/page-header";
@@ -13,15 +14,22 @@ import { ExternallyManagedSection } from "./_components/externally-managed-secti
 export const dynamic = "force-dynamic";
 
 export default async function CollectionsPage() {
-  const [collections, models, t] = await Promise.all([
+  const [collections, models, credentials, t] = await Promise.all([
     listCollectionsWithStats(),
     listEmbeddingModels(),
+    listProviderCredentials(),
     getTranslations("Collections"),
   ]);
 
+  const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
   const operatorOwned = collections.filter((c) => !c.externallyManaged);
   const externallyManaged = collections.filter((c) => c.externallyManaged);
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
+  const modelsWithProvider = models.map((m) => ({
+    id: m.id,
+    name: m.name,
+    providerLabel: credentialLabels.get(m.providerCredentialId) ?? "Unknown",
+  }));
   const healthByCollection = await collectionHealthSummaries(collections.map((c) => c.id));
 
   return (
@@ -31,7 +39,7 @@ export default async function CollectionsPage() {
         subtitle={t("header.subtitle")}
         action={
           <NewCollectionDialog
-            availableModels={models}
+            availableModels={modelsWithProvider}
             defaultEmbeddingModelId={defaultEmbeddingModelId}
           />
         }
@@ -44,7 +52,7 @@ export default async function CollectionsPage() {
           description={t("empty.description")}
           primaryAction={
             <NewCollectionDialog
-              availableModels={models}
+              availableModels={modelsWithProvider}
               defaultEmbeddingModelId={defaultEmbeddingModelId}
             />
           }

@@ -34,6 +34,7 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
     async () => {
       const { source } = await createCrawlSourceForCollection(collectionSlug, parsed);
       revalidatePath(`/collections/${collectionSlug}`);
+      revalidatePath("/sources");
       return source;
     },
   );

@@ -5,7 +5,7 @@
  * system prompt (the MCP tool is belt-and-braces for clients that don't).
  *
  * Parameters are operator-managed via the existing parameter-form UI:
- *   - organization_name (required) — e.g. "Sundsvalls kommun"
+ *   - organization_name (required) — e.g. "Acme Corp"
  *   - language          — BCP-47 locale, drives weekday/month names
  *   - timezone          — IANA tz, drives the day boundary
  *   - extra_context     — free-form markdown appended verbatim
@@ -25,7 +25,7 @@ export default defineMcpTemplate({
     organization_name: {
       type: "string",
       label: "Organization name",
-      description: "Shown to the LLM as the deployment's organization. E.g. 'Sundsvalls kommun'.",
+      description: "Shown to the LLM as the deployment's organization. E.g. 'Acme Corp'.",
       required: true,
     },
     language: {

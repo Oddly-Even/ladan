@@ -39,7 +39,7 @@ import { Link } from "@/i18n/navigation";
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
 
-export type AvailableCollection = { slug: string; name: string };
+export type AvailableCollection = { slug: string; name: string; embeddingModelName?: string };
 
 const NO_COLLECTION_VALUE = "__none__";
 
@@ -51,9 +51,12 @@ type ScopeState =
 export function NewSourceDialog({
   collectionSlug,
   availableCollections,
+  embeddingModelName,
 }: {
   collectionSlug?: string;
   availableCollections?: AvailableCollection[];
+  /** Model name when collectionSlug is fixed (from collection detail page). */
+  embeddingModelName?: string;
 }) {
   const t = useTranslations("Collections.sources.new");
   const tScope = useTranslations("Collections.sources.new.scope");
@@ -79,6 +82,11 @@ export function NewSourceDialog({
     collectionSlug ?? (pickedCollectionSlug && !isOrphanMode ? pickedCollectionSlug : null);
   const collectionDecided = collectionSlug !== undefined || pickedCollectionSlug !== "";
 
+  const activeModelName =
+    embeddingModelName ??
+    availableCollections?.find((c) => c.slug === effectiveSlug)?.embeddingModelName ??
+    null;
+
   const fullUrl = urlInput ? `https://${urlInput}` : "";
 
   // Derive whether an exact-match source was found (same model)
@@ -102,7 +110,7 @@ export function NewSourceDialog({
     }, 200);
   }
 
-  // Valid as soon as the domain has at least one dot (e.g. "sundsvall.se").
+  // Valid as soon as the domain has at least one dot (e.g. "example.com").
   const urlIsValid = urlInput.includes(".");
 
   // Debounced scope-check. Fires quickly (150ms) for snappy feedback.
@@ -243,6 +251,13 @@ export function NewSourceDialog({
                     <SelectItem value={NO_COLLECTION_VALUE}>{t("collectionNoneLabel")}</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+            ) : null}
+            {activeModelName ? (
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="font-mono text-[11px]">
+                  {activeModelName}
+                </Badge>
               </div>
             ) : null}
             <div className="grid gap-2">

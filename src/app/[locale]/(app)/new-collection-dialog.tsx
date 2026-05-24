@@ -18,7 +18,9 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -27,9 +29,20 @@ import { createCollectionAction } from "@/app/actions/collections";
 type EmbeddingModelOption = {
   id: string;
   name: string;
-  modelName: string;
-  dim: number;
+  providerLabel: string;
 };
+
+function groupByProvider(
+  models: EmbeddingModelOption[],
+): [string, EmbeddingModelOption[]][] {
+  const map = new Map<string, EmbeddingModelOption[]>();
+  for (const m of models) {
+    const list = map.get(m.providerLabel) ?? [];
+    list.push(m);
+    map.set(m.providerLabel, list);
+  }
+  return Array.from(map.entries());
+}
 
 export function NewCollectionDialog({
   availableModels,
@@ -97,7 +110,7 @@ export function NewCollectionDialog({
                 id="slug"
                 required
                 pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
-                placeholder="sundsvall-public"
+                placeholder="my-website"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
               />
@@ -107,7 +120,7 @@ export function NewCollectionDialog({
               <Input
                 id="name"
                 required
-                placeholder="Sundsvall public web"
+                placeholder="My website"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -115,30 +128,24 @@ export function NewCollectionDialog({
             <div className="grid gap-2">
               <Label htmlFor="model">{t("modelLabel")}</Label>
               <Select value={modelId} onValueChange={(v) => v && setModelId(v)} required>
-                <SelectTrigger id="model">
+                <SelectTrigger id="model" className="w-full min-w-0 overflow-hidden">
                   <SelectValue placeholder={t("modelPlaceholder")}>
                     {(value: unknown) => {
                       const selected = availableModels.find((m) => m.id === value);
-                      if (!selected) return t("modelPlaceholder");
-                      return (
-                        <>
-                          {selected.name}{" "}
-                          <span className="text-muted-foreground">
-                            · {selected.modelName} · {t("dim", { dim: selected.dim })}
-                          </span>
-                        </>
-                      );
+                      return selected?.name ?? t("modelPlaceholder");
                     }}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {availableModels.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name}{" "}
-                      <span className="text-muted-foreground">
-                        · {m.modelName} · {t("dim", { dim: m.dim })}
-                      </span>
-                    </SelectItem>
+                  {groupByProvider(availableModels).map(([provider, models]) => (
+                    <SelectGroup key={provider}>
+                      <SelectLabel>{provider}</SelectLabel>
+                      {models.map((m) => (
+                        <SelectItem key={m.id} value={m.id}>
+                          {m.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
                   ))}
                 </SelectContent>
               </Select>

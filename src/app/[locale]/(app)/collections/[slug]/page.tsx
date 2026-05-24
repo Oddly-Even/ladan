@@ -87,7 +87,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               <h2 className="text-base font-medium tracking-[-0.01em]">
                 {t("crawlSourcesHeading", { count: sources.length })}
               </h2>
-              <NewSourceDialog collectionSlug={c.slug} />
+              <NewSourceDialog collectionSlug={c.slug} embeddingModelName={model.name} />
             </div>
             {sources.length === 0 ? (
               <Card>

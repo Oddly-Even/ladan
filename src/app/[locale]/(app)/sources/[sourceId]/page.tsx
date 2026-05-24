@@ -106,7 +106,9 @@ export default async function SourceDetailPage({
             embeddingModels.map((m) => (
               <Badge key={m.id} variant="outline" className="font-mono">
                 {m.name}
-                <span className="text-muted-foreground">· {m.modelName} · {m.dim}d</span>
+                <span className="text-muted-foreground">
+                  · {m.modelName} · {m.dim}d
+                </span>
               </Badge>
             ))
           )}

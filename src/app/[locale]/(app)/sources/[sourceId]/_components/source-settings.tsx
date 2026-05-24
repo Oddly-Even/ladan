@@ -48,7 +48,6 @@ type Props = {
 export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   const t = useTranslations("Sources.detail.settings");
   const router = useRouter();
-  const [url, setUrl] = useState(initial.url);
   const [crawlType, setCrawlType] = useState<"crawl" | "sitemap">(initial.crawlType);
   const [depth, setDepth] = useState(initial.depth);
   const [cadence, setCadence] = useState(initial.refreshIntervalMinutes);
@@ -59,7 +58,6 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   const [pending, startTransition] = useTransition();
 
   const dirty =
-    url !== initial.url ||
     crawlType !== initial.crawlType ||
     depth !== initial.depth ||
     cadence !== initial.refreshIntervalMinutes ||
@@ -77,7 +75,6 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
       return;
     }
     const patch: Record<string, unknown> = {};
-    if (url !== initial.url) patch.url = url;
     if (crawlType !== initial.crawlType) patch.crawlType = crawlType;
     if (depth !== initial.depth) patch.depth = depth;
     if (cadence !== initial.refreshIntervalMinutes) patch.refreshIntervalMinutes = cadence;
@@ -104,14 +101,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
 
         <div className="grid gap-1.5">
           <Label htmlFor="src-url">{t("urlLabel")}</Label>
-          <Input
-            id="src-url"
-            type="url"
-            required
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            disabled={pending || !collectionSlug}
-          />
+          <Input id="src-url" type="url" value={initial.url} disabled />
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

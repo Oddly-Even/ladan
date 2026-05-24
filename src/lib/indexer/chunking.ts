@@ -34,7 +34,7 @@ import { MarkdownTextSplitter } from "@langchain/textsplitters";
 
 /**
  * Empirical cl100k chars-per-token ratio for Swedish-dominant content
- * (sundsvall.se, st.nu, intranet pages). English averages ~4; Swedish
+ * (Swedish municipal sites, intranet pages). English averages ~4; Swedish
  * tokenizes more aggressively → ~3. Used to convert the historical
  * token-denominated `chunk_size` column into the char budget the
  * markdown splitter expects.
