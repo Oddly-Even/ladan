@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { ExternalLink, Info, Loader2, TriangleAlert } from "lucide-react";
 
 import {
   Dialog,
@@ -13,13 +14,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Globe } from "lucide-react";
-
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import {
   Select,
@@ -36,130 +34,124 @@ import {
   previewSourceAction,
   triggerRunAction,
 } from "@/app/actions/sources";
+import type { ScopeCheckResponse } from "@/lib/schemas/scope-check";
+import { Link } from "@/i18n/navigation";
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
-
-type SourceSuggestion = {
-  id: string;
-  url: string;
-  crawlType: "crawl" | "sitemap";
-  depth: number;
-  hasBasicAuth: boolean;
-  linkedHere: boolean;
-};
 
 export type AvailableCollection = { slug: string; name: string };
 
 const NO_COLLECTION_VALUE = "__none__";
 
+type ScopeState =
+  | { kind: "idle" }
+  | { kind: "loading"; previous?: ScopeCheckResponse }
+  | { kind: "ready"; result: ScopeCheckResponse };
+
 export function NewSourceDialog({
   collectionSlug,
   availableCollections,
 }: {
-  /** Fixed collection. Omit to render the dialog standalone (e.g. from /sources). */
   collectionSlug?: string;
-  /**
-   * Required when `collectionSlug` is omitted — the operator picks one
-   * inside the dialog. Ignored when `collectionSlug` is provided.
-   */
   availableCollections?: AvailableCollection[];
 }) {
   const t = useTranslations("Collections.sources.new");
+  const tScope = useTranslations("Collections.sources.new.scope");
   const tPreview = useTranslations("Collections.sources.new.preview");
   const tCommon = useTranslations("Common");
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [url, setUrl] = useState("");
+  // Stores just the domain+path portion; `https://` is a fixed visual prefix.
+  const [urlInput, setUrlInput] = useState("");
   const [crawlType, setCrawlType] = useState<"crawl" | "sitemap">("crawl");
   const [depth, setDepth] = useState(1);
   const [runNow, setRunNow] = useState(true);
-  const [pickedCollectionSlug, setPickedCollectionSlug] = useState<string>("");
+  const [pickedCollectionSlug, setPickedCollectionSlug] = useState<string>(
+    collectionSlug ? "" : NO_COLLECTION_VALUE,
+  );
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [suggestions, setSuggestions] = useState<SourceSuggestion[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  // Tracks whether the operator picked an existing suggestion — when true the
-  // form's crawlType/depth came from the picked source, and the submit will
-  // hit the dedup path on the server side.
-  const pickedSuggestionUrl = useRef<string | null>(null);
+  const [scopeState, setScopeState] = useState<ScopeState>({ kind: "idle" });
 
   const isOrphanMode = !collectionSlug && pickedCollectionSlug === NO_COLLECTION_VALUE;
-  // The slug we'll create against. Null in orphan mode, and also null
-  // until the operator has picked something from the dropdown when
-  // running in standalone (/sources) mode.
   const effectiveSlug =
-    collectionSlug ??
-    (pickedCollectionSlug && !isOrphanMode ? pickedCollectionSlug : null);
-  // True iff the operator has decided what to do collection-wise: either a
-  // specific collection or explicitly "none".
+    collectionSlug ?? (pickedCollectionSlug && !isOrphanMode ? pickedCollectionSlug : null);
   const collectionDecided = collectionSlug !== undefined || pickedCollectionSlug !== "";
-  // The trigger button is disabled until the operator has at least one
-  // collection to choose from in the standalone case (orphan-only is also
-  // allowed even with zero collections — that's its main use case).
+
+  const fullUrl = urlInput ? `https://${urlInput}` : "";
+
+  // Derive whether an exact-match source was found (same model)
+  const scopeResult = scopeState.kind === "ready" ? scopeState.result : null;
+  const hasExactMatch = !!scopeResult?.sameModel.exact;
+
+  function stripProtocol(raw: string): string {
+    return raw.replace(/^https?:\/\//i, "").replace(/^www\./i, "");
+  }
 
   function close() {
     setOpen(false);
     setTimeout(() => {
-      setUrl("");
+      setUrlInput("");
       setCrawlType("crawl");
       setDepth(1);
       setRunNow(true);
-      setPickedCollectionSlug("");
+      setPickedCollectionSlug(collectionSlug ? "" : NO_COLLECTION_VALUE);
       setPreview(null);
-      setSuggestions([]);
-      setShowSuggestions(false);
-      pickedSuggestionUrl.current = null;
+      setScopeState({ kind: "idle" });
     }, 200);
   }
 
-  // Debounced autocomplete. We don't fetch until the operator has typed
-  // enough that a prefix match is meaningful, and we cancel in-flight
-  // requests if the input changes again. Suggestion clears for short input
-  // or after a pick are handled in the input/onChange + pickSuggestion
-  // paths — keeping the effect strictly external-sync per react-hooks rule.
+  // Valid as soon as the domain has at least one dot (e.g. "sundsvall.se").
+  const urlIsValid = urlInput.includes(".");
+
+  // Debounced scope-check. Fires quickly (150ms) for snappy feedback.
   useEffect(() => {
-    if (!open) return;
-    if (url.length < 3) return;
-    if (pickedSuggestionUrl.current && pickedSuggestionUrl.current === url) return;
+    if (!open || !urlIsValid) return;
+
     const controller = new AbortController();
     const handle = setTimeout(async () => {
+      setScopeState((prev) => ({
+        kind: "loading",
+        previous:
+          prev.kind === "ready" ? prev.result : prev.kind === "loading" ? prev.previous : undefined,
+      }));
       try {
-        const params = new URLSearchParams({ q: url });
+        const params = new URLSearchParams({ url: fullUrl });
         if (effectiveSlug) params.set("collectionSlug", effectiveSlug);
-        const res = await fetch(`/api/sources/search?${params.toString()}`, {
+        const res = await fetch(`/api/sources/scope-check?${params.toString()}`, {
           signal: controller.signal,
           cache: "no-store",
         });
         if (!res.ok) return;
-        const payload = (await res.json()) as { items: SourceSuggestion[] };
-        setSuggestions(payload.items);
-        setShowSuggestions(payload.items.length > 0);
+        const result = (await res.json()) as ScopeCheckResponse;
+        setScopeState({ kind: "ready", result });
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
-        // Swallow — autocomplete failure shouldn't block typing.
       }
-    }, 200);
+    }, 150);
     return () => {
       clearTimeout(handle);
       controller.abort();
     };
-  }, [url, open, effectiveSlug]);
+  }, [fullUrl, open, effectiveSlug, urlIsValid]);
 
-  function pickSuggestion(s: SourceSuggestion) {
-    setUrl(s.url);
-    setCrawlType(s.crawlType);
-    setDepth(s.depth);
-    setShowSuggestions(false);
-    setSuggestions([]);
-    pickedSuggestionUrl.current = s.url;
+  function useExistingSource(match: NonNullable<ScopeCheckResponse["sameModel"]["exact"]>) {
+    setUrlInput(stripProtocol(match.url));
+    setCrawlType(match.crawlType);
+    setDepth(match.depth);
   }
 
   async function onPreview() {
     setPreviewing(true);
     setPreview(null);
     try {
-      const result = await previewSourceAction({ url, crawlType, depth, maxSampleFetches: 30 });
+      const result = await previewSourceAction({
+        url: fullUrl,
+        crawlType,
+        depth,
+        maxSampleFetches: 30,
+      });
       setPreview(result);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("previewFailed"));
@@ -176,13 +168,12 @@ export function NewSourceDialog({
     }
     setSubmitting(true);
     try {
-      const payload = { url, crawlType, depth };
+      const payload = { url: fullUrl, crawlType, depth };
       let sourceId: string | null = null;
       if (effectiveSlug) {
         const source = await createSourceAction(effectiveSlug, payload);
         sourceId = source.id;
       } else {
-        // Orphan path — inert until linked, no run-now.
         const source = await createOrphanSourceAction(payload);
         sourceId = source.id;
       }
@@ -190,8 +181,6 @@ export function NewSourceDialog({
         try {
           await triggerRunAction(effectiveSlug, sourceId);
         } catch (runErr) {
-          // The source itself was created — surface a softer toast so the
-          // operator knows the source landed but the run didn't queue.
           toast.error(runErr instanceof Error ? runErr.message : t("toastRunFailed"));
         }
       }
@@ -209,6 +198,14 @@ export function NewSourceDialog({
       setSubmitting(false);
     }
   }
+
+  // The scope result to display (current or previous while loading)
+  const displayResult =
+    scopeState.kind === "ready"
+      ? scopeState.result
+      : scopeState.kind === "loading"
+        ? (scopeState.previous ?? null)
+        : null;
 
   return (
     <>
@@ -243,40 +240,32 @@ export function NewSourceDialog({
                         {c.name}
                       </SelectItem>
                     ))}
-                    <SelectItem value={NO_COLLECTION_VALUE}>
-                      {t("collectionNoneLabel")}
-                    </SelectItem>
+                    <SelectItem value={NO_COLLECTION_VALUE}>{t("collectionNoneLabel")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             ) : null}
-            <div className="relative grid gap-2">
+            <div className="grid gap-2">
               <Label htmlFor="url">{t("urlLabel")}</Label>
               <div className="flex gap-2">
                 <InputGroup className="flex-1">
                   <InputGroupAddon>
-                    <Globe className="size-4" strokeWidth={1.5} />
+                    <span className="text-xs">https://</span>
                   </InputGroupAddon>
                   <InputGroupInput
                     id="url"
-                    type="url"
+                    type="text"
                     required
                     placeholder={t("urlPlaceholder")}
-                    value={url}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      if (pickedSuggestionUrl.current && next !== pickedSuggestionUrl.current) {
-                        pickedSuggestionUrl.current = null;
+                    value={urlInput}
+                    onChange={(e) => setUrlInput(stripProtocol(e.target.value))}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData("text");
+                      if (/^https?:\/\//i.test(pasted)) {
+                        e.preventDefault();
+                        setUrlInput(stripProtocol(pasted));
                       }
-                      if (next.length < 3) {
-                        setSuggestions([]);
-                        setShowSuggestions(false);
-                      }
-                      setUrl(next);
                     }}
-                    onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
-                    // Close on blur so clicks land — short timeout lets click handler fire first.
-                    onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
                     autoComplete="off"
                   />
                 </InputGroup>
@@ -285,51 +274,23 @@ export function NewSourceDialog({
                   variant="outline"
                   size="sm"
                   onClick={onPreview}
-                  disabled={!url || previewing}
+                  disabled={!urlInput || previewing}
                 >
                   {previewing ? t("previewing") : t("previewButton")}
                 </Button>
               </div>
-              {showSuggestions && suggestions.length > 0 ? (
-                <Command
-                  data-slot="combobox-content"
-                  shouldFilter={false}
-                  className="bg-popover ring-foreground/10 absolute top-full right-0 left-0 z-10 mt-1 max-h-72 rounded-lg shadow-md ring-1"
-                >
-                  <CommandList>
-                    <CommandGroup heading={t("suggestionsHeading")}>
-                      {suggestions.map((s) => (
-                        <CommandItem
-                          key={s.id}
-                          value={s.id}
-                          onMouseDown={(e) => {
-                            // Prevent input blur from firing before pick handler.
-                            e.preventDefault();
-                          }}
-                          onSelect={() => pickSuggestion(s)}
-                          className="flex-col items-start gap-1"
-                        >
-                          <span className="font-mono text-[12px]">{s.url}</span>
-                          <span className="text-muted-foreground inline-flex flex-wrap items-center gap-1 text-[11px]">
-                            <Badge variant="outline">{s.crawlType}</Badge>
-                            <Badge variant="outline">
-                              {t("suggestionDepthBadge", { depth: s.depth })}
-                            </Badge>
-                            {s.hasBasicAuth ? <Badge variant="outline">basic auth</Badge> : null}
-                            {s.linkedHere ? (
-                              <Badge variant="secondary">{t("suggestionLinkedHere")}</Badge>
-                            ) : null}
-                          </span>
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  </CommandList>
-                  <p className="text-muted-foreground border-border-subtle border-t px-3 py-1.5 text-[11px]">
-                    {t("suggestionsHelp")}
-                  </p>
-                </Command>
-              ) : null}
             </div>
+
+            {/* Scope check banner */}
+            {urlIsValid ? (
+              <ScopeBanner
+                state={scopeState}
+                displayResult={displayResult}
+                tScope={tScope}
+                onUseExisting={useExistingSource}
+                effectiveSlug={effectiveSlug}
+              />
+            ) : null}
 
             {preview ? (
               <Alert>
@@ -437,13 +398,176 @@ export function NewSourceDialog({
               <Button type="button" variant="ghost" onClick={close}>
                 {tCommon("cancel")}
               </Button>
-              <Button type="submit" disabled={submitting || !url || !collectionDecided}>
-                {submitting ? t("submitting") : t("submit")}
+              <Button type="submit" disabled={submitting || !urlInput || !collectionDecided}>
+                {submitting
+                  ? t("submitting")
+                  : hasExactMatch
+                    ? t("submitAddExisting")
+                    : t("submit")}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+function ScopeBanner({
+  state,
+  displayResult,
+  tScope,
+  onUseExisting,
+  effectiveSlug,
+}: {
+  state: ScopeState;
+  displayResult: ScopeCheckResponse | null;
+  tScope: ReturnType<typeof useTranslations>;
+  onUseExisting: (match: NonNullable<ScopeCheckResponse["sameModel"]["exact"]>) => void;
+  effectiveSlug: string | null;
+}) {
+  if (state.kind === "idle") return null;
+
+  const isLoading = state.kind === "loading";
+  const result = displayResult;
+
+  if (!result && isLoading) {
+    return (
+      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+        <Loader2 className="size-3 animate-spin" />
+        {tScope("loading")}
+      </div>
+    );
+  }
+
+  if (!result) return null;
+
+  const { sameModel, otherModels } = result;
+  const hasAnySameModel =
+    !!sameModel.exact || sameModel.ancestor || sameModel.descendants.length > 0;
+  const hasAnyOtherModel = otherModels.matches.length > 0;
+
+  if (!hasAnySameModel && !hasAnyOtherModel && sameModel.pagesUnderPrefix === 0) {
+    return (
+      <Alert className={isLoading ? "opacity-60" : undefined}>
+        <Info className="size-4" />
+        <AlertDescription className="text-xs">{tScope("fresh")}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  return (
+    <div className={`grid gap-2 ${isLoading ? "opacity-60" : ""}`}>
+      {/* Exact match — same model */}
+      {sameModel.exact ? (
+        <Alert>
+          <Info className="size-4" />
+          <AlertDescription className="grid gap-2 text-xs">
+            <p>
+              {sameModel.exact.linkedHere ? tScope("exact.alreadyLinked") : tScope("exact.title")}
+            </p>
+            <div className="flex items-center gap-1">
+              <Badge variant="outline">{sameModel.exact.crawlType}</Badge>
+              <Badge variant="outline">
+                {tScope("depthBadge", { depth: sameModel.exact.depth })}
+              </Badge>
+              <Badge variant="secondary">
+                {tScope("pagesBadge", { count: sameModel.exact.pagesIndexed })}
+              </Badge>
+            </div>
+            {!sameModel.exact.linkedHere && effectiveSlug ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="w-fit"
+                onClick={() => onUseExisting(sameModel.exact!)}
+              >
+                {tScope("exact.cta")}
+              </Button>
+            ) : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {/* Ancestor — same model (existing source covers the new URL) */}
+      {!sameModel.exact && sameModel.ancestor ? (
+        <Alert>
+          <Info className="size-4" />
+          <AlertDescription className="grid gap-2 text-xs">
+            <p>
+              {tScope("ancestor.title", {
+                url: sameModel.ancestor.url,
+                pages: sameModel.pagesUnderPrefix,
+              })}
+            </p>
+            <div className="flex items-center gap-1">
+              <Badge variant="outline">{sameModel.ancestor.crawlType}</Badge>
+              <Badge variant="outline">
+                {tScope("depthBadge", { depth: sameModel.ancestor.depth })}
+              </Badge>
+              <Badge variant="secondary">
+                {tScope("pagesBadge", { count: sameModel.ancestor.pagesIndexed })}
+              </Badge>
+            </div>
+            <Link
+              href={`/sources/${sameModel.ancestor.id}`}
+              className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
+            >
+              {tScope("ancestor.openSource")}
+              <ExternalLink className="size-3" />
+            </Link>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {/* Descendants — same model (new URL is broader than existing sources) */}
+      {sameModel.descendants.length > 0 ? (
+        <Alert>
+          <TriangleAlert className="size-4" />
+          <AlertDescription className="grid gap-2 text-xs">
+            <p>{tScope("descendants.title", { count: sameModel.descendants.length })}</p>
+            <div className="grid gap-1">
+              {sameModel.descendants.map((d) => (
+                <div key={d.id} className="flex items-center gap-1">
+                  <span className="font-mono text-[11px]">{d.url}</span>
+                  <Badge variant="outline" className="text-[10px]">
+                    {tScope("pagesBadge", { count: d.pagesIndexed })}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {/* Other model matches */}
+      {hasAnyOtherModel ? (
+        <Alert>
+          <TriangleAlert className="size-4" />
+          <AlertDescription className="grid gap-2 text-xs">
+            <p>
+              {tScope("otherModel.title", {
+                models: [...new Set(otherModels.matches.map((m) => m.embeddingModelName))].join(
+                  ", ",
+                ),
+                targetModel: result.targetModel?.name ?? "",
+              })}
+            </p>
+            <p className="text-muted-foreground">{tScope("otherModel.body")}</p>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {/* Fresh with pages from other paths */}
+      {!hasAnySameModel && !hasAnyOtherModel && sameModel.pagesUnderPrefix > 0 ? (
+        <Alert>
+          <Info className="size-4" />
+          <AlertDescription className="text-xs">
+            {tScope("pagesExist", { count: sameModel.pagesUnderPrefix })}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </div>
   );
 }

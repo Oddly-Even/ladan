@@ -21,6 +21,7 @@ import { computeSourceHealth } from "@/lib/health/source-health";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
 import { listCollections } from "@/lib/providers/collections";
 import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-source-dialog";
+import { SourceRowActions } from "./source-row-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -115,9 +116,10 @@ export default async function SourcesIndexPage() {
                 <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.cost30d")}
                 </TableHead>
-                <TableHead className="text-muted-foreground pr-4 text-[11px] font-normal tracking-wide uppercase">
+                <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.collections")}
                 </TableHead>
+                <TableHead className="w-10 pr-4" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -169,12 +171,19 @@ export default async function SourcesIndexPage() {
                           })
                         : "—"}
                     </TableCell>
-                    <TableCell className="text-muted-foreground py-2 pr-4 text-[12px]">
+                    <TableCell className="text-muted-foreground py-2 text-[12px]">
                       {s.collections.length === 0 ? (
                         <span className="text-warning">{t("noCollections")}</span>
                       ) : (
                         format.number(s.collections.length)
                       )}
+                    </TableCell>
+                    <TableCell className="py-2 pr-4">
+                      <SourceRowActions
+                        sourceId={s.id}
+                        sourceUrl={s.url}
+                        linkedCollections={s.collections.map((c) => ({ name: c.name }))}
+                      />
                     </TableCell>
                   </TableRow>
                 );

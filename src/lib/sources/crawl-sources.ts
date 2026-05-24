@@ -53,11 +53,11 @@ export type CreateCrawlSourceInput = {
 export type CrawlSourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
 
 /**
- * Result of `createCrawlSourceForCollection`. `reused: true` means the URL +
- * crawl config + embedding-model already matched an existing source linked
- * to another Collection, and we just added a new `collection_source` link
- * instead of inserting a duplicate `crawl_source` row. The new Collection
- * inherits the existing pages/chunks/embeddings immediately.
+ * Result of `createCrawlSourceForCollection`. `reused: true` means a source
+ * with the same URL already existed and we just added a `collection_source`
+ * link instead of inserting a duplicate row. The caller's crawlType/depth
+ * are ignored when reusing — the existing source's config wins (operator
+ * can edit it later from the source detail page).
  */
 export type CreateCrawlSourceResult = {
   source: CrawlSourcePublic;
@@ -84,82 +84,29 @@ export async function createCrawlSourceForCollection(
 ): Promise<CreateCrawlSourceResult> {
   const httpAuthUser = input.httpAuth?.user ?? null;
   const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
-  const authClause =
-    httpAuthUser === null
-      ? sql`${crawlSource.httpAuthUser} IS NULL`
-      : eq(crawlSource.httpAuthUser, httpAuthUser);
 
-  // The dedup probe + insert must happen in the same transaction so a
-  // concurrent caller can't slip a duplicate row in between the lookup
-  // and the insert. The collection_source composite PK gives us natural
-  // idempotency for the "same collection re-registers" case.
   const { row, reused } = await db.transaction(async (tx) => {
     const [c] = await tx
-      .select({ id: collection.id, embeddingModelId: collection.embeddingModelId })
+      .select({ id: collection.id })
       .from(collection)
       .where(eq(collection.slug, collectionSlug))
       .limit(1);
     if (!c) throw new Error(`collection ${collectionSlug} not found`);
 
-    // Probe 1 — orphan match. A source created without a collection link
-    // (via `createOrphanCrawlSource`) has no model pin yet; if its config
-    // matches, we adopt it by adding the link. This is how the operator
-    // path of "set up a crawl now, link to a collection later" works.
-    const [orphan] = await tx
-      .select({ source: crawlSource })
-      .from(crawlSource)
-      .leftJoin(collectionSource, eq(collectionSource.crawlSourceId, crawlSource.id))
-      .where(
-        and(
-          eq(crawlSource.url, input.url),
-          eq(crawlSource.crawlType, input.crawlType),
-          eq(crawlSource.depth, input.depth),
-          authClause,
-          sql`${collectionSource.crawlSourceId} IS NULL`,
-        ),
-      )
-      .limit(1);
-    if (orphan) {
-      await tx
-        .insert(collectionSource)
-        .values({ collectionId: c.id, crawlSourceId: orphan.source.id });
-      return { row: orphan.source, reused: true };
-    }
-
-    // Probe 2 — same model. Is there already a crawl_source with this URL
-    // + crawl config linked to ANY collection using the same embedding
-    // model? Embedding model is part of the key because chunk embeddings
-    // are model-specific — sharing a source across models would silently
-    // use the wrong embeddings (processCrawlRun picks "first linked
-    // collection's model"). httpAuthUser equality is the proxy for
-    // credential match; passwords are encrypted at rest and can't be
-    // compared directly.
+    // URL-only dedup: one URL = one source. If a source already exists
+    // for this URL, reuse it regardless of crawlType/depth/auth.
     const [existing] = await tx
-      .select({ source: crawlSource })
+      .select()
       .from(crawlSource)
-      .innerJoin(collectionSource, eq(collectionSource.crawlSourceId, crawlSource.id))
-      .innerJoin(collection, eq(collection.id, collectionSource.collectionId))
-      .where(
-        and(
-          eq(crawlSource.url, input.url),
-          eq(crawlSource.crawlType, input.crawlType),
-          eq(crawlSource.depth, input.depth),
-          authClause,
-          eq(collection.embeddingModelId, c.embeddingModelId),
-        ),
-      )
+      .where(eq(crawlSource.url, input.url))
       .limit(1);
 
     if (existing) {
-      // Reuse path: leave the source row's credentials alone (caller's
-      // values are ignored — see plan rationale). Insert the
-      // collection_source link; ON CONFLICT DO NOTHING handles the
-      // same-collection-re-registers idempotent case.
       await tx
         .insert(collectionSource)
-        .values({ collectionId: c.id, crawlSourceId: existing.source.id })
+        .values({ collectionId: c.id, crawlSourceId: existing.id })
         .onConflictDoNothing();
-      return { row: existing.source, reused: true };
+      return { row: existing, reused: true };
     }
 
     const [inserted] = await tx
@@ -173,8 +120,6 @@ export async function createCrawlSourceForCollection(
           : {}),
         httpAuthUser,
         httpAuthPassEncrypted,
-        // First sweep tick (≤1 min) picks the new source up. Jitter so
-        // bulk-imports don't all refresh at the same instant.
         nextRefreshAt: sql`NOW() + (random() * interval '30 minutes')`,
       })
       .returning();
@@ -195,38 +140,24 @@ export async function createCrawlSourceForCollection(
  * Create a CrawlSource without linking it to any Collection. The source is
  * inert — the sweep can't crawl it (processCrawlRun requires a linked
  * collection to resolve an embedding model), so it sits in the registry
- * until an operator later adds it to a collection (autocomplete picks
- * orphan matches and creates the link).
+ * until an operator later adds it to a collection.
  *
- * Dedups against existing orphan rows with the same url/crawl-config so
- * repeated standalone-create calls don't multiply rows.
+ * URL-only dedup: if a source with this URL already exists (linked or not),
+ * return it rather than inserting a duplicate.
  */
 export async function createOrphanCrawlSource(
   input: CreateCrawlSourceInput,
 ): Promise<CreateCrawlSourceResult> {
   const httpAuthUser = input.httpAuth?.user ?? null;
   const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
-  const authClause =
-    httpAuthUser === null
-      ? sql`${crawlSource.httpAuthUser} IS NULL`
-      : eq(crawlSource.httpAuthUser, httpAuthUser);
 
   const { row, reused } = await db.transaction(async (tx) => {
     const [existing] = await tx
-      .select({ source: crawlSource })
+      .select()
       .from(crawlSource)
-      .leftJoin(collectionSource, eq(collectionSource.crawlSourceId, crawlSource.id))
-      .where(
-        and(
-          eq(crawlSource.url, input.url),
-          eq(crawlSource.crawlType, input.crawlType),
-          eq(crawlSource.depth, input.depth),
-          authClause,
-          sql`${collectionSource.crawlSourceId} IS NULL`,
-        ),
-      )
+      .where(eq(crawlSource.url, input.url))
       .limit(1);
-    if (existing) return { row: existing.source, reused: true };
+    if (existing) return { row: existing, reused: true };
 
     const [inserted] = await tx
       .insert(crawlSource)
@@ -239,8 +170,6 @@ export async function createOrphanCrawlSource(
           : {}),
         httpAuthUser,
         httpAuthPassEncrypted,
-        // Inert until linked — push the next refresh out so the sweep
-        // doesn't keep skipping it. Refreshed-at gets reset on first link.
         nextRefreshAt: sql`NOW() + interval '30 days'`,
       })
       .returning();

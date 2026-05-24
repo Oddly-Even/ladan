@@ -169,6 +169,13 @@
       "when": 1779631656320,
       "tag": "0023_lowly_malice",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1779648150729,
+      "tag": "0024_loud_the_spike",
+      "breakpoints": true
     }
   ]
 }

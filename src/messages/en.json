@@ -423,7 +423,7 @@
         "title": "Add crawl source",
         "description": "Link-following is scoped to the seed URL's path prefix. To crawl a whole site, seed with the root.",
         "urlLabel": "Seed URL",
-        "urlPlaceholder": "https://sundsvall.se/upplev",
+        "urlPlaceholder": "sundsvall.se/upplev",
         "previewButton": "Preview",
         "previewing": "Probing…",
         "previewFailed": "Preview failed",
@@ -437,11 +437,8 @@
         "noCollectionSelected": "Pick a collection first",
         "orphanHelp": "Source will be created but not crawled. Link it to a collection later to start indexing.",
         "runNowLabel": "Index immediately after adding",
-        "suggestionsHeading": "Existing sources",
-        "suggestionsHelp": "Picking one links this collection to the existing crawl instead of creating a duplicate.",
-        "suggestionDepthBadge": "depth {depth}",
-        "suggestionLinkedHere": "already in this collection",
         "submit": "Add source",
+        "submitAddExisting": "Add existing source",
         "submitting": "Adding…",
         "toastSuccess": "Source added",
         "toastSuccessWithRun": "Source added — indexing queued",
@@ -463,6 +460,29 @@
           "sampleResult": "{discovered} URL(s) discovered in {fetched} fetch(es)",
           "sampleCapHit": " (cap hit — actual count likely higher)",
           "warningsLabel": "Warnings"
+        },
+        "scope": {
+          "loading": "Checking existing sources…",
+          "fresh": "No existing source covers this URL. This will create a new scope.",
+          "depthBadge": "depth {depth}",
+          "pagesBadge": "{count, plural, one {# page} other {# pages}}",
+          "pagesExist": "{count, plural, one {# page already indexed} other {# pages already indexed}} under this prefix.",
+          "exact": {
+            "title": "An existing source with the same URL is already registered.",
+            "alreadyLinked": "This source is already linked to this collection.",
+            "cta": "Use existing source"
+          },
+          "ancestor": {
+            "title": "Already covered by {url} — {pages, plural, one {# page indexed} other {# pages indexed}} under your prefix.",
+            "openSource": "Open existing source"
+          },
+          "descendants": {
+            "title": "{count, plural, one {# existing source is a subpath} other {# existing sources are subpaths}} of this URL. Adding it creates a broader scope that overlaps them."
+          },
+          "otherModel": {
+            "title": "This URL is already indexed with embedding model {models}. Your collection uses {targetModel}.",
+            "body": "The existing embeddings can't be reused — a new crawl and re-embedding will run."
+          }
         }
       },
       "card": {
@@ -881,6 +901,19 @@
       "runInFlight": "run in flight",
       "neverRun": "never run",
       "noCollections": "unlinked",
+      "actionsAriaLabel": "Source actions",
+      "delete": "Delete",
+      "deleteDialog": {
+        "title": "Delete this source?",
+        "bodyOrphan": "The source {url} and all its indexed pages, runs, and embeddings will be permanently removed.",
+        "bodyLinked": "The source {url} is still linked to {count, plural, one {# collection} other {# collections}}. It and all its indexed pages, runs, and embeddings will be permanently removed from those collections.",
+        "confirm": "Delete",
+        "deleting": "Deleting…",
+        "toastDeleted": "Source deleted",
+        "toastStillLinked": "Source is still linked to {count, plural, one {# collection} other {# collections}} — unlink first",
+        "toastNotFound": "Source not found",
+        "toastFailed": "Failed to delete source"
+      },
       "columns": {
         "url": "URL",
         "cadence": "Cadence",

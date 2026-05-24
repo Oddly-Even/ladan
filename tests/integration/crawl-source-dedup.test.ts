@@ -1,14 +1,9 @@
 /**
- * Source-level dedup on create: when a caller registers a URL that already
- * has a matching `crawl_source` (same URL + crawl config + embedding model
- * via at least one linked collection), reuse the existing row by inserting
- * a `collection_source` link only. No new `crawl_source`, no re-fetch, no
- * re-embed. The new collection inherits all existing pages/chunks/embeddings.
- *
- * Embedding-model match is part of the dedup key because chunk embeddings
- * are model-specific and the worker picks "first linked collection's model"
- * at `src/lib/indexer/process-run.ts:71` — sharing across models would
- * silently use the wrong vectors.
+ * Source-level dedup on create: one URL = one crawl_source row. When a
+ * caller registers a URL that already has a `crawl_source`, reuse the
+ * existing row by inserting a `collection_source` link only — regardless
+ * of crawlType, depth, or embedding model. The unique constraint on
+ * `crawl_source.url` enforces this at the DB level.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
@@ -109,7 +104,7 @@ describe("createCrawlSourceForCollection — source-level dedup", () => {
     expect(links).toHaveLength(2);
   });
 
-  it("creates a NEW source when the target collection uses a different embedding model", async () => {
+  it("reuses the existing source even when the target collection uses a different embedding model", async () => {
     const { id: modelA } = await makeEmbeddingModel("alpha");
     const { id: modelB } = await makeEmbeddingModel("beta");
     const { slug: a } = await makeCollection("dedup-modelA", modelA);
@@ -126,14 +121,14 @@ describe("createCrawlSourceForCollection — source-level dedup", () => {
       depth: 0,
     });
 
-    expect(second.reused).toBe(false);
-    expect(second.source.id).not.toBe(first.source.id);
+    expect(second.reused).toBe(true);
+    expect(second.source.id).toBe(first.source.id);
 
     const sources = await db.select().from(crawlSource);
-    expect(sources).toHaveLength(2);
+    expect(sources).toHaveLength(1);
   });
 
-  it("creates a NEW source when crawl depth differs (same URL, same model)", async () => {
+  it("reuses the existing source even when crawl depth differs (same URL)", async () => {
     const { id: modelId } = await makeEmbeddingModel("depths");
     const { slug } = await makeCollection("dedup-depth", modelId);
     const { slug: other } = await makeCollection("dedup-depth-other", modelId);
@@ -149,10 +144,10 @@ describe("createCrawlSourceForCollection — source-level dedup", () => {
       depth: 3,
     });
 
-    expect(deep.reused).toBe(false);
-    expect(deep.source.id).not.toBe(shallow.source.id);
+    expect(deep.reused).toBe(true);
+    expect(deep.source.id).toBe(shallow.source.id);
     const sources = await db.select().from(crawlSource);
-    expect(sources).toHaveLength(2);
+    expect(sources).toHaveLength(1);
   });
 
   it("is idempotent when the same collection re-registers the same URL+config", async () => {

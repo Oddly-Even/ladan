@@ -399,7 +399,7 @@
         "title": "Lägg till indexkälla",
         "description": "Länkföljning begränsas till seed-URL:ens sökvägsprefix. För att indexera en hel webbplats, använd rotadressen som seed.",
         "urlLabel": "Seed-URL",
-        "urlPlaceholder": "https://sundsvall.se/upplev",
+        "urlPlaceholder": "sundsvall.se/upplev",
         "previewButton": "Förhandsgranska",
         "previewing": "Undersöker…",
         "previewFailed": "Förhandsgranskning misslyckades",
@@ -413,11 +413,8 @@
         "noCollectionSelected": "Välj en samling först",
         "orphanHelp": "Källan skapas men indexeras inte. Koppla den till en samling senare för att starta indexeringen.",
         "runNowLabel": "Indexera omedelbart efter tillägg",
-        "suggestionsHeading": "Befintliga källor",
-        "suggestionsHelp": "Väljer du en befintlig källa kopplas samlingen till den i stället för att skapa en dubblett.",
-        "suggestionDepthBadge": "djup {depth}",
-        "suggestionLinkedHere": "redan i den här samlingen",
         "submit": "Lägg till källa",
+        "submitAddExisting": "Lägg till befintlig källa",
         "submitting": "Lägger till…",
         "toastSuccess": "Källa tillagd",
         "toastSuccessWithRun": "Källa tillagd — indexering köad",
@@ -439,6 +436,29 @@
           "sampleResult": "{discovered} URL(er) upptäckta i {fetched} hämtning(ar)",
           "sampleCapHit": " (gräns nådd — faktiskt antal sannolikt högre)",
           "warningsLabel": "Varningar"
+        },
+        "scope": {
+          "loading": "Kontrollerar befintliga källor…",
+          "fresh": "Ingen befintlig källa täcker denna URL. Ett nytt omfång skapas.",
+          "depthBadge": "djup {depth}",
+          "pagesBadge": "{count, plural, one {# sida} other {# sidor}}",
+          "pagesExist": "{count, plural, one {# sida redan indexerad} other {# sidor redan indexerade}} under detta prefix.",
+          "exact": {
+            "title": "En befintlig källa med samma URL är redan registrerad.",
+            "alreadyLinked": "Denna källa är redan kopplad till den här samlingen.",
+            "cta": "Använd befintlig källa"
+          },
+          "ancestor": {
+            "title": "Täcks redan av {url} — {pages, plural, one {# sida indexerad} other {# sidor indexerade}} under ditt prefix.",
+            "openSource": "Öppna befintlig källa"
+          },
+          "descendants": {
+            "title": "{count, plural, one {# befintlig källa är en delsökväg} other {# befintliga källor är delsökvägar}} till denna URL. Att lägga till den skapar ett bredare omfång som överlappar dem."
+          },
+          "otherModel": {
+            "title": "Denna URL är redan indexerad med inbäddningsmodellen {models}. Din samling använder {targetModel}.",
+            "body": "Befintliga embeddings kan inte återanvändas — en ny indexering och ny embedding kommer att köras."
+          }
         }
       },
       "card": {
@@ -857,6 +877,19 @@
       "runInFlight": "körning pågår",
       "neverRun": "aldrig körd",
       "noCollections": "okopplad",
+      "actionsAriaLabel": "Källåtgärder",
+      "delete": "Ta bort",
+      "deleteDialog": {
+        "title": "Ta bort denna källa?",
+        "bodyOrphan": "Källan {url} och alla dess indexerade sidor, körningar och embeddings kommer att tas bort permanent.",
+        "bodyLinked": "Källan {url} är fortfarande kopplad till {count, plural, one {# samling} other {# samlingar}}. Den och alla dess indexerade sidor, körningar och embeddings kommer att tas bort permanent från dessa samlingar.",
+        "confirm": "Ta bort",
+        "deleting": "Tar bort…",
+        "toastDeleted": "Källa borttagen",
+        "toastStillLinked": "Källan är fortfarande kopplad till {count, plural, one {# samling} other {# samlingar}} — koppla bort först",
+        "toastNotFound": "Källan hittades inte",
+        "toastFailed": "Kunde inte ta bort källa"
+      },
       "columns": {
         "url": "URL",
         "cadence": "Intervall",

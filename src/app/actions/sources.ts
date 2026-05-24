@@ -78,6 +78,23 @@ export async function deleteSourceAction(collectionSlug: string, sourceId: strin
   );
 }
 
+export async function deleteSourceStandaloneAction(sourceId: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.crawl_source.delete",
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { sourceId },
+    },
+    async () => {
+      const result = await deleteCrawlSource(sourceId);
+      revalidatePath("/sources");
+      return result;
+    },
+  );
+}
+
 /**
  * "Remove from this collection." Unlinks; if no Collection still references
  * the source after the unlink, fully deletes it (cascades pages, runs,
