@@ -7,6 +7,24 @@ Centralized, dedup-aware crawler + knowledge service that exposes content over M
 
 Single-tenant per deployment. All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelcontextprotocol/sdk` (MCP server) + LangGraph (file-workbench `qa` + `summarize` graphs) + Drizzle ORM + pgvector + Vercel AI SDK + S3-compatible object storage (MinIO in dev).
 
+## Production install
+
+One image, four roles (`app`, `worker-crawl`, `worker-files`, `migrate`) — published to GHCR on each tagged release. The same image runs everywhere: Docker Compose on a VPS, Kubernetes, Fly.io / Railway / Render.
+
+The fastest path from clone to running install:
+
+```bash
+git clone https://github.com/Oddly-Even/ladan.git
+cd ladan
+cp .env.example .env
+echo "APP_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
+docker compose --env-file .env -f deploy/compose.yml up -d
+```
+
+Open <http://localhost:3001>, log in with `admin` / `admin`, change credentials. See [`docs/deploy.md`](docs/deploy.md) for managed-backend setups (Postgres / Redis / S3), Kubernetes manifests, PaaS configs, worker scaling, upgrades, and backups.
+
+Image: `ghcr.io/oddly-even/ladan:latest`
+
 ## Local development
 
 The canonical dev environment is a VS Code Dev Container. Everything (Bun, Node, Postgres+pgvector, Redis) runs inside the compose stack so the host stays clean.
@@ -18,13 +36,12 @@ The canonical dev environment is a VS Code Dev Container. Everything (Bun, Node,
 
 ### 1. Generate `.env.local`
 
-`.env.local` is gitignored and holds the two secrets the app refuses to start without. Generate them once at the repo root:
+`.env.local` is gitignored and holds the secret the app refuses to start without. Generate it once at the repo root:
 
 ```bash
 cat > .env.local <<EOF
 PUBLIC_BASE_URL="http://localhost:3001"
 APP_ENCRYPTION_KEY=$(openssl rand -base64 32)
-ADMIN_SECRET=$(openssl rand -hex 32)
 
 # S3-compatible object storage for file uploads. Devcontainer points at the
 # bundled MinIO service; override these in production to target AWS/R2/B2.
@@ -70,7 +87,7 @@ bun run worker:crawl:dev     # BullMQ worker — crawl jobs (fetch + chunk + emb
 bun run worker:files:dev     # BullMQ worker — file-ingest jobs (extract + chunk + embed uploaded files)
 ```
 
-Log in to the operator UI at <http://localhost:3001/login> with the `ADMIN_SECRET` you generated above.
+Log in to the operator UI at <http://localhost:3001/login> with `admin` / `admin` — the deployment ships seeded with that bootstrap account (flagged `must_change_credentials=true`), so first login redirects to `/login/change-credentials` to force a rotation. Override the seed via `LADAN_BOOTSTRAP_USERNAME` / `LADAN_BOOTSTRAP_PASSWORD` if you want a less-guessable starting point.
 
 ### 5. Bootstrap your first provider + collection (optional)
 
@@ -116,7 +133,8 @@ docker exec ladan-dev bun run typecheck
 | `DATABASE_URL`                                           | yes      | `postgres://ladan:ladan@postgres:5432/ladan` | Postgres (with pgvector). Pre-set in the devcontainer.                                                                                                                                                                              |
 | `REDIS_URL`                                              | yes      | `redis://redis:6379`                         | BullMQ broker. Pre-set in the devcontainer.                                                                                                                                                                                         |
 | `APP_ENCRYPTION_KEY`                                     | yes      | —                                            | 32 raw bytes (base64). AES-256-GCM at rest for provider keys + MCP bearers.                                                                                                                                                         |
-| `ADMIN_SECRET`                                           | yes      | —                                            | Operator login + `Authorization: Bearer <secret>` on `/api/...` admin routes.                                                                                                                                                       |
+| `LADAN_BOOTSTRAP_USERNAME`                               | no       | `admin`                                      | Username for the seeded first-login operator account (created only when the `user` table is empty).                                                                                                                                 |
+| `LADAN_BOOTSTRAP_PASSWORD`                               | no       | `admin`                                      | Password for the seeded account. First login is redirected to `/login/change-credentials` regardless.                                                                                                                               |
 | `PUBLIC_BASE_URL`                                        | no       | `http://localhost:3001`                      | Used when returning MCP endpoint URLs to operators.                                                                                                                                                                                 |
 | `S3_ENDPOINT`                                            | yes      | `http://minio:9000` (devcontainer)           | S3-compatible storage endpoint. AWS: `https://s3.<region>.amazonaws.com`. R2/B2: their hosts.                                                                                                                                       |
 | `S3_REGION`                                              | yes      | `us-east-1`                                  | Region string. R2 accepts `auto`; AWS requires a real region.                                                                                                                                                                       |
@@ -169,9 +187,9 @@ Ad-hoc file Q&A and summarization for chat-style hosts. Each `file-workbench` MC
 
 1. **External URL → `ingest_urls`** — the LLM is handed a URL (host's own bucket, signed S3 URL, public HTTPS, etc.) and calls `ingest_urls({ urls: [...] })`. The server fans out (parallel fetch, default 4 concurrent), SSRF-guards each, validates MIME + size, persists, indexes, and waits until every file reaches `status='ready'` (per-file 30 s timeout) before returning a `files: [...]` array — one entry per input URL, with `file_id` on success or `error` on failure (one bad URL doesn't fail the batch). Up to 20 URLs per call. This is the path Claude Workspace / Cursor / any "normal" host takes.
 
-2. **Staging tier → `ingest_urls`** (for hosts without their own file storage) — host POSTs bytes to `POST /api/uploads` with `Authorization: Bearer <bearer>` (admin secret OR any per-MCP-server bearer). The response gives back `{ id, url, expires_at, ... }`. The host persists the `url` (against a chat attachment, etc.) and later injects it into the LLM's context. The LLM then calls `ingest_urls({ urls: [<staging URL>] })` exactly as in shape (1); the server recognizes its own staging URL, reads the bytes server-internally, copies them into the calling MCP session, and **one-shot-deletes** the staging row. Staged rows that never get consumed are purged after `STAGED_FILE_TTL_HOURS` (default 24 h) by a recurring cleanup job.
+2. **Staging tier → `ingest_urls`** (for hosts without their own file storage) — host POSTs bytes to `POST /api/uploads` with `Authorization: Bearer <api_key>`. The response gives back `{ id, url, expires_at, ... }`. The host persists the `url` (against a chat attachment, etc.) and later injects it into the LLM's context. The LLM then calls `ingest_urls({ urls: [<staging URL>] })` exactly as in shape (1); the server recognizes its own staging URL, reads the bytes server-internally, copies them into the calling MCP session, and **one-shot-deletes** the staging row. Staged rows that never get consumed are purged after `STAGED_FILE_TTL_HOURS` (default 24 h) by a recurring cleanup job.
 
-   Either auth shape works on `/api/uploads`: the admin secret (operator / curl path) or the per-MCP-server bearer the host already holds to call `/mcp/{slug}`. Staging is intentionally outside any MCP scope, so which server's bearer was presented is irrelevant beyond authentication.
+   `/api/uploads` accepts any operator-minted API key — provision one via the `/api-keys` UI or the `cli` (`bun run cli api-keys create …`). Staging is intentionally outside any MCP scope; the API key authenticates the upstream host on its own terms, decoupled from whatever per-MCP-server bearer it holds for `/mcp/{slug}`.
 
 **Wait-for-ready:** `ingest_urls` blocks on `uploaded_file.status` for each file until the BullMQ file-ingest worker flips it to `ready` (default 30 s timeout per file). The LLM never observes `queued`/`processing` from a successful result, so a fast-following `qa`/`summarize` in the same turn always finds files ready.
 
@@ -179,15 +197,15 @@ Ad-hoc file Q&A and summarization for chat-style hosts. Each `file-workbench` MC
 
 ## Authentication model
 
-Two independent auth systems — don't confuse them:
+Three independent auth surfaces — don't confuse them:
 
-- **`ADMIN_SECRET`** gates the operator surface: the `/login` cookie session and the `/api/*` admin REST routes.
-- **Per-MCP-server bearers** gate `/mcp/{slug}`. Each MCP server has its own argon2id-hashed bearer minted at creation time. The admin secret is **not** a valid bearer for MCP endpoints.
-- **`POST /api/uploads`** (and the `GET /api/uploads/{id}` download for parity) accepts **either** the admin secret **or** any per-MCP-server bearer — the staging tier doesn't bind to a specific server, so hosts can reuse whichever bearer they already have.
+- **Operator session** gates the operator UI and `/api/*` admin REST routes. Backed by a `user` row (argon2id `passwordHash` for `source='local'`, or an OIDC upsert for `source='idp'`). `POST /api/auth/login` sets a signed encrypted cookie; subsequent requests carry it. The deployment ships seeded with one bootstrap user (`admin` / `admin`, `mustChangeCredentials=true`); first login is force-redirected to `/login/change-credentials`. Optional OIDC adds a "Sign in with IdP" button when `OAUTH_CLIENT_ID` + `OAUTH_CLIENT_SECRET` are set.
+- **API keys** gate the `/api/uploads` and `/api/uploads/{id}` staging-tier endpoints over `Authorization: Bearer <api_key>`. Mint them in the `/api-keys` UI or via `bun run cli` — plaintext is shown exactly once at creation. API keys are independent of operator sessions and are the right credential for upstream-host integrations.
+- **Per-MCP-server bearers** gate `/mcp/{slug}`. Each MCP server has its own argon2id-hashed bearer minted at creation time. API keys and operator sessions are **not** valid for `/mcp/{slug}`.
 
 ## Integrating with an upstream host
 
-Ladan is single-tenant per deployment. A multi-tenant upstream host can still share one Ladan instance across its tenants: the host holds one operator admin bearer and proxies create/edit/delete calls on its users' behalf, enforcing tenant + space isolation on its own side via a small ownership map. Ladan stores no upstream-side identifiers.
+Ladan is single-tenant per deployment. A multi-tenant upstream host can still share one Ladan instance across its tenants: the host holds one operator-minted API key and proxies create/edit/delete calls on its users' behalf, enforcing tenant + space isolation on its own side via a small ownership map. Ladan stores no upstream-side identifiers.
 
 **Endpoints an upstream host typically calls:**
 

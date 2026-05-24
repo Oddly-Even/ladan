@@ -110,6 +110,18 @@ const ConfigSchema = z.object({
    */
   STAGED_FILE_TTL_HOURS: z.coerce.number().int().min(1).default(24),
 
+  // ---- Worker concurrency (vertical scaling knobs) ----
+  // Number of jobs each worker process handles in parallel. Horizontal
+  // scaling — running multiple replicas of the same worker — is the
+  // first lever; these knobs are the second. Multiple replicas with low
+  // concurrency give finer-grained backpressure; fewer replicas with
+  // higher concurrency amortize per-process boot cost.
+  //
+  // Defaults match the historical hardcoded values: crawl is mostly I/O,
+  // file-ingest is CPU+network-heavy (PDF extraction + embedding round-trips).
+  CRAWL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
+  FILE_INGEST_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+
   // ---- OpenTelemetry (Phase 2 observability) ----
   // Master switch. Off in tests; flip to "true" in docker-compose / prod
   // and point OTEL_EXPORTER_OTLP_ENDPOINT at a collector or backend.

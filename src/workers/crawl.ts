@@ -15,6 +15,7 @@ import { register as registerOtel } from "@/lib/otel/bootstrap";
 registerOtel();
 
 import { Worker } from "bullmq";
+import { loadConfig } from "@/lib/config";
 import { redisConnection } from "@/lib/queue/connection";
 import { CRAWL_QUEUE, crawlQueue, type CrawlJobData } from "@/lib/queue/queues";
 import { registerRefreshSweep, runRefreshSweep } from "@/lib/queue/refresh-sweep";
@@ -64,7 +65,7 @@ const worker = new Worker<CrawlJobData>(
   },
   {
     connection: redisConnection(),
-    concurrency: 2,
+    concurrency: loadConfig().CRAWL_WORKER_CONCURRENCY,
   },
 );
 

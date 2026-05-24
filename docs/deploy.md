@@ -1,0 +1,341 @@
+# Deploy Ladan in production
+
+Ladan ships as a single Docker image (`ghcr.io/oddly-even/ladan`) that runs in four roles depending on its `CMD`:
+
+| Role           | Command         | What it does                                     |
+| -------------- | --------------- | ------------------------------------------------ |
+| `app`          | `app` (default) | Next.js server — UI, REST API, MCP transports   |
+| `worker-crawl` | `worker-crawl`  | BullMQ worker for the `crawl` queue              |
+| `worker-files` | `worker-files`  | BullMQ worker for the `file-ingest` queue        |
+| `migrate`      | `migrate`       | Apply pending drizzle migrations and exit        |
+| CLI            | `cli <args>`    | Operator CLI inside the running image            |
+
+Same image for all roles — orchestrators (compose, k8s, Fly, Railway) just pick the command.
+
+You'll need three backing services. Ladan does not embed them:
+
+- **Postgres 16+** with the `pgvector` and `pgcrypto` extensions installable (the `migrate` role creates them on first run).
+- **Redis 7+** — used exclusively by BullMQ (queues + schedulers).
+- **S3-compatible object storage** — AWS S3, Cloudflare R2, Backblaze B2, MinIO. The bucket must exist before first upload; the app does not auto-create it.
+
+OpenTelemetry is optional and off by default.
+
+---
+
+## 1. Quick start — single VPS via Docker Compose
+
+The fastest path from `git clone` to a running install. Best for homelabs, demos, and small single-tenant installs.
+
+```sh
+git clone https://github.com/Oddly-Even/ladan.git
+cd ladan
+cp .env.example .env
+
+# Generate the encryption key (required, not rotatable):
+echo "APP_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
+
+# Boot the stack — app + both workers + postgres + redis + minio
+docker compose --env-file .env -f deploy/compose.yml up -d
+```
+
+That's it. Browse to <http://localhost:3001>, log in as `admin` / `admin`, and you'll be redirected to `/login/change-credentials` to rotate the bootstrap account.
+
+The MinIO admin UI runs at <http://localhost:9001> (credentials come from `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` in `.env`). The bucket named in `S3_BUCKET` is created automatically by the `minio-bootstrap` one-shot.
+
+**Tail logs:**
+
+```sh
+docker compose -f deploy/compose.yml logs -f app worker-crawl worker-files
+```
+
+**Stop / restart:**
+
+```sh
+docker compose -f deploy/compose.yml down            # stop, keep volumes
+docker compose -f deploy/compose.yml down -v         # stop AND delete data (destructive)
+```
+
+---
+
+## 2. Bring your own services
+
+The `deploy/compose.yml` bundles Postgres + Redis + MinIO for convenience. In a real deployment you usually point at managed services instead.
+
+Edit `.env`:
+
+```sh
+DATABASE_URL=postgres://USER:PASS@HOST:5432/DB
+REDIS_URL=rediss://default:PASS@HOST:6379
+
+# Cloudflare R2 example:
+S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com
+S3_REGION=auto
+S3_BUCKET=ladan-prod
+S3_ACCESS_KEY_ID=...
+S3_SECRET_ACCESS_KEY=...
+S3_FORCE_PATH_STYLE=true
+
+# AWS S3 example:
+# S3_ENDPOINT=https://s3.us-east-1.amazonaws.com
+# S3_REGION=us-east-1
+# S3_FORCE_PATH_STYLE=false
+
+# Backblaze B2 example:
+# S3_ENDPOINT=https://s3.us-west-002.backblazeb2.com
+# S3_REGION=us-west-002
+```
+
+Then either:
+
+- Delete the `postgres`, `redis`, `minio`, and `minio-bootstrap` services from `deploy/compose.yml` and remove the `depends_on` entries for them, or
+- Skip Compose entirely and use [k8s](#3-kubernetes) / [PaaS](#4-flyio--railway--render).
+
+The Postgres must support the `pgvector` extension. Managed options that ship it: AWS RDS (since 15.2), Supabase, Neon, Crunchy Bridge, Aiven. The `migrate` role runs `CREATE EXTENSION IF NOT EXISTS vector` on boot, which requires that the role connecting via `DATABASE_URL` has `CREATE` privilege on the database (or that the extension is pre-created by a superuser).
+
+---
+
+## 3. Kubernetes
+
+Same image, four roles → one Deployment per long-running role + one Job for `migrate`.
+
+Minimum manifest sketch (adjust to your conventions):
+
+```yaml
+# migration Job — runs once per release, blocks the rollout via initContainers/argo sync waves
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ladan-migrate
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: ghcr.io/oddly-even/ladan:v0.1.0
+          args: ["migrate"]
+          envFrom:
+            - secretRef:
+                name: ladan-env
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ladan-app
+spec:
+  replicas: 2                       # scale horizontally; sessions are stateless
+  selector:
+    matchLabels: { app: ladan, role: app }
+  template:
+    metadata:
+      labels: { app: ladan, role: app }
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/oddly-even/ladan:v0.1.0
+          args: ["app"]
+          ports:
+            - containerPort: 3001
+          envFrom:
+            - secretRef:
+                name: ladan-env
+          livenessProbe:
+            httpGet: { path: /api/healthz, port: 3001 }
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /api/readyz, port: 3001 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits:   { cpu: 1,    memory: 1Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ladan-worker-crawl
+spec:
+  replicas: 2                       # scale horizontally — workers compete safely for jobs
+  selector:
+    matchLabels: { app: ladan, role: worker-crawl }
+  template:
+    metadata:
+      labels: { app: ladan, role: worker-crawl }
+    spec:
+      containers:
+        - name: worker-crawl
+          image: ghcr.io/oddly-even/ladan:v0.1.0
+          args: ["worker-crawl"]
+          envFrom:
+            - secretRef:
+                name: ladan-env
+          # No HTTP — no readiness/liveness probes. Rely on `kubectl logs`
+          # and BullMQ's own stalled-job recovery.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ladan-worker-files
+spec:
+  replicas: 1                       # file-ingest default; bump alongside cloud parsers
+  # … as above, args: ["worker-files"]
+```
+
+Wrap a `Service` + `Ingress` around `ladan-app` only — the workers never receive inbound traffic.
+
+The `ladan-env` Secret holds the same key/value pairs as the `.env.example`. Keep `APP_ENCRYPTION_KEY` in a separate Secret or external secret store (Vault, External Secrets Operator, AWS Secrets Manager) since rotation invalidates everything.
+
+---
+
+## 4. Fly.io / Railway / Render
+
+These platforms model "one image, N processes" natively.
+
+### Fly.io
+
+`fly.toml` (one app, multiple process groups):
+
+```toml
+app = "ladan"
+primary_region = "arn"
+
+[build]
+  image = "ghcr.io/oddly-even/ladan:v0.1.0"
+
+[processes]
+  app          = "app"
+  worker_crawl = "worker-crawl"
+  worker_files = "worker-files"
+
+[http_service]
+  internal_port = 3001
+  force_https = true
+  processes = ["app"]
+
+[[http_service.checks]]
+  path = "/api/healthz"
+  method = "GET"
+
+[deploy]
+  release_command = "migrate"      # runs the migrate role once before the rollout
+```
+
+Set secrets via `fly secrets set DATABASE_URL=... APP_ENCRYPTION_KEY=...`. Use Fly Postgres / Upstash Redis / R2 for managed backing services, or run them in separate Fly apps.
+
+Scale workers with `fly scale count worker_crawl=3` / `fly scale count worker_files=2`.
+
+### Railway / Render
+
+Both expect a Dockerfile (we have one) and a start command per service. Define three services pointing at the same Dockerfile:
+
+| Service        | Start command   |
+| -------------- | --------------- |
+| `app`          | `app`           |
+| `worker-crawl` | `worker-crawl`  |
+| `worker-files` | `worker-files`  |
+
+Wire a "pre-deploy" or "release" hook to run the `migrate` command before each rollout. Add managed Postgres + Redis add-ons, configure S3 via env vars.
+
+---
+
+## 5. Scaling
+
+### Horizontal — more worker processes
+
+Workers are stateless. Multiple instances connecting to the same Redis queue compete safely; each job is locked to one worker until acked or its lock times out. **You can run as many replicas as you want.** Job ordering is best-effort, never strict.
+
+**Compose:**
+
+```sh
+docker compose -f deploy/compose.yml up -d --scale worker-crawl=3 --scale worker-files=2
+```
+
+**Kubernetes:** bump `spec.replicas` on the worker Deployments. Add an HPA keyed on CPU or BullMQ queue depth (via a custom metric or KEDA's BullMQ scaler) if traffic is bursty.
+
+**Fly / Railway:** scale per process group via `fly scale count …` or the platform UI.
+
+Schedulers (`registerRefreshSweep`, `scheduleMcpCleanup`, `scheduleStagedCleanup`) are idempotent — N replicas don't cause N× scheduler fan-out. Only one replica wins each scheduler upsert in Redis; the rest no-op.
+
+### Vertical — concurrency per worker
+
+Each worker runs multiple jobs in parallel inside one process. The defaults are tuned for the bundled extractors and embedding round-trips:
+
+- `CRAWL_WORKER_CONCURRENCY` — default `2`. Crawl jobs are mostly I/O-bound; bump to `4`–`8` for high-throughput crawling.
+- `FILE_INGEST_WORKER_CONCURRENCY` — default `1`. PDF extraction + embedding round-trips are CPU- and network-heavy; keep low unless you swap in a network-bound cloud parser.
+
+Setting both lower than the number of replicas gives finer-grained backpressure (more replicas, less per-replica concurrency); setting them higher amortizes the per-process boot cost (fewer replicas, more parallelism per replica).
+
+### Horizontal — more app replicas
+
+The `app` role is stateless (sessions ride a signed encrypted cookie). Run N replicas behind a load balancer — no sticky sessions required. The MCP transport keeps its session state in-memory keyed by `Mcp-Session-Id`; the streaming HTTP transport reconstitutes from disk-persisted session rows on cross-replica requests, so you don't need to pin clients to one replica.
+
+### Database connections
+
+Each `app` / worker process opens a small Postgres pool (`postgres` library default, ~10). If you scale to dozens of replicas, front Postgres with PgBouncer or use a managed pooler (e.g. Supabase, RDS Proxy, Neon's pooler).
+
+---
+
+## 6. Upgrading
+
+1. Pin a new image tag in `deploy/compose.yml` (or your k8s manifests / `fly.toml`):
+
+   ```sh
+   # in .env
+   IMAGE_TAG=v0.2.0
+   ```
+
+2. Pull and run the one-shot migrate role first:
+
+   ```sh
+   docker compose --env-file .env -f deploy/compose.yml pull
+   docker compose --env-file .env -f deploy/compose.yml run --rm migrate
+   ```
+
+3. Restart `app` + workers:
+
+   ```sh
+   docker compose --env-file .env -f deploy/compose.yml up -d
+   ```
+
+For zero-downtime upgrades on k8s, the `migrate` Job runs as a pre-rollout hook; the app Deployment rolls only after migrations succeed. Worker Deployments tolerate restarts — in-flight jobs are returned to the queue when their lock expires (~30s) and picked up by the new worker pod.
+
+---
+
+## 7. Backups & disaster recovery
+
+Three data stores hold state. Back them up on different cadences:
+
+| Store              | Backup target                       | Cadence              | Notes                                                                                            |
+| ------------------ | ----------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------ |
+| Postgres           | `pg_dump` or managed snapshots      | Daily, hourly WAL    | Includes all metadata, embeddings, MCP servers, sources, audit log. Source of truth.             |
+| S3 bucket          | S3 versioning or lifecycle copy     | Continuous           | Uploaded files. Lose this and `Collections` + `MCP file-workbench` files become unreachable.     |
+| Redis              | Not critical                        | None required        | BullMQ in-flight jobs. AOF in `deploy/compose.yml` lets a Redis restart resume without data loss; total loss costs you at most the queue contents at the moment of loss. |
+| `APP_ENCRYPTION_KEY` | Out-of-band (1Password, Vault, …) | Once, then never     | NOT in the database. Lose it and every encrypted provider credential + MCP bearer is gone.       |
+
+Restore order: encryption key → Postgres → S3 → Redis (start empty).
+
+---
+
+## 8. Operator CLI inside the image
+
+The image includes the same operator CLI you use in dev. Run any subcommand against a deployed install:
+
+```sh
+# Compose:
+docker compose -f deploy/compose.yml run --rm app cli --help
+
+# Standalone:
+docker run --rm --env-file .env ghcr.io/oddly-even/ladan:latest cli list users
+```
+
+Common uses: provisioning the first set of embedding models, minting API keys for service-to-service callers, listing crawl runs.
+
+---
+
+## 9. Reference
+
+- **Env schema:** `src/lib/config.ts` is the authoritative list; `.env.example` mirrors it.
+- **Migrations:** `drizzle/migrations/*.sql`. Applied by `src/lib/db/migrate.ts`.
+- **Health endpoints:** `GET /api/healthz` (liveness), `GET /api/readyz` (DB + Redis reachability).
+- **OAuth/MCP setup:** see `docs/oauth.md`.
+- **Observability:** see `docs/observability.md`.

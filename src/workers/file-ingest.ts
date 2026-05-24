@@ -16,6 +16,7 @@ import { register as registerOtel } from "@/lib/otel/bootstrap";
 registerOtel();
 
 import { Worker } from "bullmq";
+import { loadConfig } from "@/lib/config";
 import { redisConnection } from "@/lib/queue/connection";
 import {
   FILE_INGEST_QUEUE,
@@ -59,7 +60,7 @@ const worker = new Worker<FileIngestJobData>(
   },
   {
     connection: redisConnection(),
-    concurrency: 1,
+    concurrency: loadConfig().FILE_INGEST_WORKER_CONCURRENCY,
   },
 );
 

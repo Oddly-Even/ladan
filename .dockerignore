@@ -1,0 +1,67 @@
+# Mirrors .gitignore plus a few extras specific to image builds.
+# Anything excluded here is NOT sent to the Docker build daemon.
+
+# Dependencies — `bun install` runs fresh inside the deps stage
+node_modules
+.pnp
+.pnp.js
+
+# Build outputs — Next builds inside the build stage
+.next
+out
+dist
+build
+
+# Bun caches
+.bun
+
+# Environment files — secrets ship via `--env-file` / orchestrator, not the image
+.env
+.env.*
+
+# Logs
+*.log
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test artifacts + suites (image doesn't run vitest)
+coverage
+.nyc_output
+tests
+
+# TypeScript build info
+*.tsbuildinfo
+next-env.d.ts
+
+# Local data / cache dirs
+.data
+.cache
+
+# Repo metadata
+.git
+.github
+.gitignore
+.gitattributes
+.devcontainer
+.claude
+CLAUDE.md
+
+# Renovate (CI-only)
+renovate.json
+
+# Top-level Markdown — keep LICENSE but not READMEs/docs in the image.
+*.md
+docs
+
+# Dev compose (we ship deploy/compose.yml instead)
+docker-compose.yml
+compose.yml
+compose.yaml

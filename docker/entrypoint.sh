@@ -1,0 +1,39 @@
+#!/bin/sh
+# Ladan container entrypoint — dispatches the four runtime roles.
+#
+#   app           Next.js server (UI + REST + MCP) on $PORT (default 3001)
+#   worker-crawl  BullMQ worker for the `crawl` queue
+#   worker-files  BullMQ worker for the `file-ingest` queue
+#   migrate       Run pending drizzle migrations; exits 0 on success, 1 on failure
+#   cli ...       Invoke src/cli/bootstrap.ts with the remaining args
+#   <anything>    Exec the args as-is (useful for `docker run … sh`)
+#
+# `exec` is used everywhere so PID 1 is the actual process and signals
+# (SIGTERM from compose / k8s) propagate to graceful shutdown handlers.
+set -eu
+
+if [ "$#" -eq 0 ]; then
+  set -- app
+fi
+
+case "$1" in
+  app)
+    exec bun run start
+    ;;
+  worker-crawl)
+    exec bun src/workers/crawl.ts
+    ;;
+  worker-files)
+    exec bun src/workers/file-ingest.ts
+    ;;
+  migrate)
+    exec bun src/lib/db/migrate.ts
+    ;;
+  cli)
+    shift
+    exec bun src/cli/bootstrap.ts "$@"
+    ;;
+  *)
+    exec "$@"
+    ;;
+esac

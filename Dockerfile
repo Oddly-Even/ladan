@@ -1,0 +1,94 @@
+# syntax=docker/dockerfile:1.7
+#
+# Ladan — multi-role production image.
+#
+# One image, four roles (selected by CMD):
+#   app           — Next.js server (UI + REST + MCP) on port 3001
+#   worker-crawl  — BullMQ worker for the `crawl` queue
+#   worker-files  — BullMQ worker for the `file-ingest` queue
+#   migrate       — apply pending drizzle migrations and exit (init container)
+#   cli ...       — invoke `src/cli/bootstrap.ts` with the remaining args
+#
+# Build:   docker build -t ladan:dev .
+# Run:     docker run --rm --env-file .env -p 3001:3001 ladan:dev
+# Migrate: docker run --rm --env-file .env ladan:dev migrate
+#
+# Why no `output: 'standalone'`: next.config.mjs declares 30+ serverExternalPackages
+# (Crawlee, OTel SDK, native bindings). Standalone's file tracing has been brittle
+# against that combination, so we carry full production node_modules instead. The
+# tradeoff is image size (~700MB) for predictability.
+
+ARG BUN_VERSION=1
+
+# ─── Stage 1: full dependencies (incl. dev) for the build ─────────────────────
+FROM oven/bun:${BUN_VERSION}-slim AS deps
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile
+
+# ─── Stage 2: build .next/ ────────────────────────────────────────────────────
+FROM oven/bun:${BUN_VERSION}-slim AS build
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+# Next.js's "Collecting page data" phase imports every route handler;
+# some of them call `loadConfig()` at module scope (Zod parse), which
+# fails at build time without env. These placeholders satisfy the parser
+# but never reach the runtime image — they're scoped to this RUN only.
+# APP_ENCRYPTION_KEY must decode to exactly 32 bytes; 43 'A' chars + '='
+# is the base64 encoding of 32 zero bytes.
+RUN DATABASE_URL="postgres://build:build@localhost:5432/build" \
+    REDIS_URL="redis://localhost:6379" \
+    APP_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
+    S3_ENDPOINT="http://localhost:9000" \
+    S3_REGION="us-east-1" \
+    S3_BUCKET="build" \
+    S3_ACCESS_KEY_ID="build" \
+    S3_SECRET_ACCESS_KEY="build" \
+    bun run build
+
+# ─── Stage 3: production-only node_modules (slimmer than the build's) ────────
+FROM oven/bun:${BUN_VERSION}-slim AS prod-deps
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --production
+
+# ─── Stage 4: runner ─────────────────────────────────────────────────────────
+FROM oven/bun:${BUN_VERSION}-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3001
+
+# `oven/bun:*-slim` already ships a non-root `bun` user (uid 1000). Reuse it
+# rather than creating another account; the COPY --chown lines wire ownership
+# without an explicit chown layer.
+COPY --chown=bun:bun --from=prod-deps /app/node_modules ./node_modules
+COPY --chown=bun:bun --from=build /app/.next ./.next
+COPY --chown=bun:bun --from=build /app/package.json /app/bun.lock ./
+COPY --chown=bun:bun --from=build /app/next.config.mjs ./next.config.mjs
+COPY --chown=bun:bun --from=build /app/tsconfig.json ./tsconfig.json
+COPY --chown=bun:bun --from=build /app/instrumentation.ts ./instrumentation.ts
+COPY --chown=bun:bun --from=build /app/postcss.config.mjs ./postcss.config.mjs
+COPY --chown=bun:bun --from=build /app/drizzle ./drizzle
+COPY --chown=bun:bun --from=build /app/src ./src
+COPY --chown=bun:bun --from=build /app/LICENSE ./LICENSE
+COPY --chown=bun:bun docker/entrypoint.sh /usr/local/bin/ladan-entrypoint
+RUN chmod +x /usr/local/bin/ladan-entrypoint
+
+USER bun
+EXPOSE 3001
+
+# Liveness probe — uses Bun's built-in fetch so the image doesn't need curl.
+# Worker roles override `healthcheck: disable: true` in compose since they
+# don't bind HTTP.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \
+  CMD bun -e "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/api/healthz').then(r=>{process.exit(r.ok?0:1)}).catch(()=>process.exit(1))"
+
+ENTRYPOINT ["/usr/local/bin/ladan-entrypoint"]
+CMD ["app"]
