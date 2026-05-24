@@ -2,13 +2,13 @@
 
 Ladan ships as a single Docker image (`ghcr.io/oddly-even/ladan`) that runs in four roles depending on its `CMD`:
 
-| Role           | Command         | What it does                                     |
-| -------------- | --------------- | ------------------------------------------------ |
-| `app`          | `app` (default) | Next.js server — UI, REST API, MCP transports   |
-| `worker-crawl` | `worker-crawl`  | BullMQ worker for the `crawl` queue              |
-| `worker-files` | `worker-files`  | BullMQ worker for the `file-ingest` queue        |
-| `migrate`      | `migrate`       | Apply pending drizzle migrations and exit        |
-| CLI            | `cli <args>`    | Operator CLI inside the running image            |
+| Role           | Command         | What it does                                  |
+| -------------- | --------------- | --------------------------------------------- |
+| `app`          | `app` (default) | Next.js server — UI, REST API, MCP transports |
+| `worker-crawl` | `worker-crawl`  | BullMQ worker for the `crawl` queue           |
+| `worker-files` | `worker-files`  | BullMQ worker for the `file-ingest` queue     |
+| `migrate`      | `migrate`       | Apply pending drizzle migrations and exit     |
+| CLI            | `cli <args>`    | Operator CLI inside the running image         |
 
 Same image for all roles — orchestrators (compose, k8s, Fly, Railway) just pick the command.
 
@@ -124,7 +124,7 @@ kind: Deployment
 metadata:
   name: ladan-app
 spec:
-  replicas: 2                       # scale horizontally; sessions are stateless
+  replicas: 2 # scale horizontally; sessions are stateless
   selector:
     matchLabels: { app: ladan, role: app }
   template:
@@ -148,14 +148,14 @@ spec:
             periodSeconds: 5
           resources:
             requests: { cpu: 200m, memory: 512Mi }
-            limits:   { cpu: 1,    memory: 1Gi }
+            limits: { cpu: 1, memory: 1Gi }
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ladan-worker-crawl
 spec:
-  replicas: 2                       # scale horizontally — workers compete safely for jobs
+  replicas: 2 # scale horizontally — workers compete safely for jobs
   selector:
     matchLabels: { app: ladan, role: worker-crawl }
   template:
@@ -177,7 +177,7 @@ kind: Deployment
 metadata:
   name: ladan-worker-files
 spec:
-  replicas: 1                       # file-ingest default; bump alongside cloud parsers
+  replicas: 1 # file-ingest default; bump alongside cloud parsers
   # … as above, args: ["worker-files"]
 ```
 
@@ -228,11 +228,11 @@ Scale workers with `fly scale count worker_crawl=3` / `fly scale count worker_fi
 
 Both expect a Dockerfile (we have one) and a start command per service. Define three services pointing at the same Dockerfile:
 
-| Service        | Start command   |
-| -------------- | --------------- |
-| `app`          | `app`           |
-| `worker-crawl` | `worker-crawl`  |
-| `worker-files` | `worker-files`  |
+| Service        | Start command  |
+| -------------- | -------------- |
+| `app`          | `app`          |
+| `worker-crawl` | `worker-crawl` |
+| `worker-files` | `worker-files` |
 
 Wire a "pre-deploy" or "release" hook to run the `migrate` command before each rollout. Add managed Postgres + Redis add-ons, configure S3 via env vars.
 
@@ -305,12 +305,12 @@ For zero-downtime upgrades on k8s, the `migrate` Job runs as a pre-rollout hook;
 
 Three data stores hold state. Back them up on different cadences:
 
-| Store              | Backup target                       | Cadence              | Notes                                                                                            |
-| ------------------ | ----------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------ |
-| Postgres           | `pg_dump` or managed snapshots      | Daily, hourly WAL    | Includes all metadata, embeddings, MCP servers, sources, audit log. Source of truth.             |
-| S3 bucket          | S3 versioning or lifecycle copy     | Continuous           | Uploaded files. Lose this and `Collections` + `MCP file-workbench` files become unreachable.     |
-| Redis              | Not critical                        | None required        | BullMQ in-flight jobs. AOF in `deploy/compose.yml` lets a Redis restart resume without data loss; total loss costs you at most the queue contents at the moment of loss. |
-| `APP_ENCRYPTION_KEY` | Out-of-band (1Password, Vault, …) | Once, then never     | NOT in the database. Lose it and every encrypted provider credential + MCP bearer is gone.       |
+| Store                | Backup target                     | Cadence           | Notes                                                                                                                                                                    |
+| -------------------- | --------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Postgres             | `pg_dump` or managed snapshots    | Daily, hourly WAL | Includes all metadata, embeddings, MCP servers, sources, audit log. Source of truth.                                                                                     |
+| S3 bucket            | S3 versioning or lifecycle copy   | Continuous        | Uploaded files. Lose this and `Collections` + `MCP file-workbench` files become unreachable.                                                                             |
+| Redis                | Not critical                      | None required     | BullMQ in-flight jobs. AOF in `deploy/compose.yml` lets a Redis restart resume without data loss; total loss costs you at most the queue contents at the moment of loss. |
+| `APP_ENCRYPTION_KEY` | Out-of-band (1Password, Vault, …) | Once, then never  | NOT in the database. Lose it and every encrypted provider credential + MCP bearer is gone.                                                                               |
 
 Restore order: encryption key → Postgres → S3 → Redis (start empty).
 
