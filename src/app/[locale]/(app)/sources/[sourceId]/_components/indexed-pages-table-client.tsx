@@ -1,9 +1,29 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, FileText, Loader2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  ExternalLink,
+  FileText,
+  Loader2,
+  MoreHorizontal,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -37,6 +57,7 @@ type Labels = {
   columnTitle: string;
   columnUrl: string;
   columnFetched: string;
+  columnFiles: string;
   noTitle: string;
   showingRange: string;
   paginationLabel: string;
@@ -44,6 +65,7 @@ type Labels = {
   next: string;
   previousPage: string;
   nextPage: string;
+  viewContent: string;
 };
 
 export function IndexedPagesTableClient({
@@ -66,6 +88,18 @@ export function IndexedPagesTableClient({
 }) {
   const [dialogPageUrl, setDialogPageUrl] = useState<string | null>(null);
   const [dialogPageTitle, setDialogPageTitle] = useState<string | null>(null);
+  const [previewPage, setPreviewPage] = useState<SerializedPage | null>(null);
+  const [previewContent, setPreviewContent] = useState<string | null>(null);
+  const [previewLoading, startPreviewTransition] = useTransition();
+
+  function openPagePreview(p: SerializedPage) {
+    setPreviewPage(p);
+    setPreviewContent(null);
+    startPreviewTransition(async () => {
+      const text = await getPageContentAction(p.id);
+      setPreviewContent(text);
+    });
+  }
 
   if (pages.length === 0) {
     return (
@@ -89,55 +123,88 @@ export function IndexedPagesTableClient({
               <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                 {labels.columnUrl}
               </TableHead>
-              <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+              <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
                 {labels.columnFetched}
               </TableHead>
+              <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                {labels.columnFiles}
+              </TableHead>
+              <TableHead className="w-12 pr-4" />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {pages.map((p) => (
-              <TableRow key={p.id} className="hover:bg-surface-2">
-                <TableCell className="max-w-[300px] px-4">
-                  <div className="flex items-center gap-2">
+            {pages.map((p) => {
+              const files = linkedFiles[p.url] ?? [];
+              const fileCount = fileCountLabels[p.url];
+              return (
+                <TableRow key={p.id} className="hover:bg-surface-2">
+                  <TableCell className="max-w-[300px] px-4">
                     <span className="truncate font-medium tracking-[-0.005em]">
                       {p.title ?? (
                         <span className="text-muted-foreground italic">{labels.noTitle}</span>
                       )}
                     </span>
-                    {fileCountLabels[p.url] ? (
-                      <button
-                        type="button"
+                  </TableCell>
+                  <TableCell className="max-w-[420px]">
+                    <a
+                      href={p.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-muted-foreground hover:text-brand inline-flex max-w-full items-center gap-1 truncate font-mono text-[12px] transition-colors"
+                      title={p.url}
+                    >
+                      <span className="truncate">{p.url}</span>
+                      <ExternalLink className="size-3 shrink-0" aria-hidden />
+                    </a>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground text-right font-mono text-[11px]">
+                    {p.fetchedAt}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {files.length > 0 ? (
+                      <Badge
+                        variant="secondary"
+                        className="cursor-pointer text-[10px]"
                         onClick={() => {
                           setDialogPageUrl(p.url);
                           setDialogPageTitle(p.title);
                         }}
-                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 transition-colors hover:opacity-80"
                       >
-                        <Badge variant="secondary" className="pointer-events-none text-[10px]">
-                          <FileText className="mr-1 size-3" aria-hidden />
-                          {fileCountLabels[p.url]}
-                        </Badge>
-                      </button>
+                        {files.length}
+                      </Badge>
                     ) : null}
-                  </div>
-                </TableCell>
-                <TableCell className="max-w-[420px]">
-                  <a
-                    href={p.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-muted-foreground hover:text-brand inline-flex max-w-full items-center gap-1 truncate font-mono text-[12px] transition-colors"
-                    title={p.url}
-                  >
-                    <span className="truncate">{p.url}</span>
-                    <ExternalLink className="size-3 shrink-0" aria-hidden />
-                  </a>
-                </TableCell>
-                <TableCell className="text-muted-foreground pr-4 text-right font-mono text-[11px]">
-                  {p.fetchedAt}
-                </TableCell>
-              </TableRow>
-            ))}
+                  </TableCell>
+                  <TableCell className="pr-4">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button variant="ghost" size="icon-sm" className="cursor-pointer">
+                            <MoreHorizontal />
+                          </Button>
+                        }
+                      />
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => openPagePreview(p)}>
+                          <Eye />
+                          {labels.viewContent}
+                        </DropdownMenuItem>
+                        {fileCount ? (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setDialogPageUrl(p.url);
+                              setDialogPageTitle(p.title);
+                            }}
+                          >
+                            <FileText />
+                            {fileCount}
+                          </DropdownMenuItem>
+                        ) : null}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
         <div className="border-border-subtle text-muted-foreground flex items-center justify-between gap-3 border-t px-4 py-2 text-[11px]">
@@ -171,6 +238,19 @@ export function IndexedPagesTableClient({
         pageTitle={dialogPageTitle}
         pageUrl={dialogPageUrl}
         files={dialogFiles}
+      />
+
+      <PagePreviewDialog
+        open={!!previewPage}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPreviewPage(null);
+            setPreviewContent(null);
+          }
+        }}
+        page={previewPage}
+        content={previewContent}
+        loading={previewLoading}
       />
     </>
   );
@@ -297,6 +377,53 @@ function LinkedFilesDialog({
               </div>
             )}
           </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PagePreviewDialog({
+  open,
+  onOpenChange,
+  page: p,
+  content,
+  loading,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  page: SerializedPage | null;
+  content: string | null;
+  loading: boolean;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[70vh] flex-col overflow-hidden sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle className="truncate text-sm">{p?.title ?? p?.url ?? ""}</DialogTitle>
+          {p?.url ? (
+            <a
+              href={p.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 truncate font-mono text-[11px] transition-colors"
+            >
+              {p.url}
+              <ExternalLink className="size-3 shrink-0" />
+            </a>
+          ) : null}
+        </DialogHeader>
+        <div className="bg-muted/20 min-h-0 flex-1 overflow-y-auto rounded-md border p-4">
+          {loading ? (
+            <div className="text-muted-foreground flex items-center gap-2 text-sm">
+              <Loader2 className="size-4 animate-spin" />
+              Laddar innehåll…
+            </div>
+          ) : content ? (
+            <pre className="text-[12px] leading-relaxed whitespace-pre-wrap">{content}</pre>
+          ) : (
+            <p className="text-muted-foreground text-sm italic">Inget innehåll extraherat.</p>
+          )}
         </div>
       </DialogContent>
     </Dialog>

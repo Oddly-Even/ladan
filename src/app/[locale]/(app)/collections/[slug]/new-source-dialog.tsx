@@ -385,14 +385,24 @@ export function NewSourceDialog({
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="depth">{t("depthLabel")}</Label>
-                <Input
-                  id="depth"
-                  type="number"
-                  min={0}
-                  max={10}
-                  value={depth}
-                  onChange={(e) => setDepth(Number.parseInt(e.target.value, 10))}
-                />
+                <Select
+                  value={String(depth)}
+                  onValueChange={(v) => setDepth(Number(v))}
+                  disabled={crawlType === "sitemap"}
+                >
+                  <SelectTrigger id="depth">
+                    <SelectValue>
+                      {(value: unknown) =>
+                        value === "0" ? t("depth0") : value === "1" ? t("depth1") : t("depth2")
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="w-auto min-w-[--anchor-width]">
+                    <SelectItem value="0">{t("depth0")}</SelectItem>
+                    <SelectItem value="1">{t("depth1")}</SelectItem>
+                    <SelectItem value="2">{t("depth2")}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

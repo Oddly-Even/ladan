@@ -79,6 +79,7 @@ export async function IndexedPagesTable({
         columnTitle: t("columnTitle"),
         columnUrl: t("columnUrl"),
         columnFetched: t("columnFetched"),
+        columnFiles: t("columnFiles"),
         noTitle: t("noTitle"),
         showingRange: t("showingRange", {
           start: format.number(start),
@@ -90,6 +91,7 @@ export async function IndexedPagesTable({
         next: t("next"),
         previousPage: t("previousPage"),
         nextPage: t("nextPage"),
+        viewContent: t("viewContent"),
       }}
       pagination={{
         hasPrev: page > 1,
