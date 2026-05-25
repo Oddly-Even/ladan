@@ -23,8 +23,6 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playground-session-context";
 import {
   deleteFileInPlaygroundAction,
@@ -78,28 +76,23 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
     void refresh();
   }, [refresh]);
 
-  async function onUpload(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
     if (uploading) return;
     if (!sessionId) {
       toast.error(t("noSession"));
       return;
     }
-    const form = e.currentTarget;
-    const fileField = (form.elements.namedItem("file") as HTMLInputElement)?.files?.[0];
-    if (!fileField) {
-      toast.error(t("pickFileFirst"));
-      return;
-    }
     setUploading(true);
     try {
       const fd = new FormData();
-      fd.set("file", fileField);
+      fd.set("file", file);
       const { ingest } = await uploadAndIngestForPlaygroundAction(fd, serverSlug, sessionId);
       if (ingest.isError) {
         toast.error(t("ingestFailed", { error: ingest.text.slice(0, 200) }));
       } else {
-        toast.success(t("uploadedAndIngested", { name: fileField.name }));
+        toast.success(t("uploadedAndIngested", { name: file.name }));
       }
       if (fileInputRef.current) fileInputRef.current.value = "";
       void refresh();
@@ -132,26 +125,26 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
     <div className="border-border bg-card ring-foreground/10 grid min-w-0 gap-3 rounded-xl px-4 py-3 ring-1">
       <h3 className="text-[14px] font-medium tracking-[-0.005em]">{t("title")}</h3>
 
-      <form onSubmit={onUpload} className="grid min-w-0 gap-2">
-        <div className="grid gap-1.5">
-          <Label htmlFor="playground-upload-file" className="text-[11px]">
-            {t("fileLabel")}
-          </Label>
-          <Input
-            id="playground-upload-file"
-            name="file"
-            type="file"
-            ref={fileInputRef}
-            disabled={uploading}
-            className="min-w-0"
-          />
-        </div>
-        <Button type="submit" size="sm" disabled={uploading || !sessionId} className="w-full">
-          <Upload className="size-3.5" />
-          {uploading ? t("uploading") : t("upload")}
-        </Button>
-        <p className="text-muted-foreground text-[11px] leading-snug">{t("uploadFootnote")}</p>
-      </form>
+      <div>
+        <input
+          type="file"
+          ref={fileInputRef}
+          className="sr-only"
+          onChange={onFileSelected}
+          disabled={uploading}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploading || !sessionId}
+          className="border-border-subtle hover:border-border hover:bg-muted/50 flex w-full cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed px-4 py-3 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Upload className="text-muted-foreground size-4" />
+          <span className="text-[12px] font-medium">
+            {uploading ? t("uploading") : t("upload")}
+          </span>
+        </button>
+      </div>
 
       <div className="border-border-subtle min-w-0 border-t pt-3">
         {files.length === 0 ? (
