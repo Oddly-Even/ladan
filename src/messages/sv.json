@@ -1052,9 +1052,6 @@
       "24h": "senaste 24 timmarna",
       "7d": "senaste 7 dagarna"
     },
-    "units": {
-      "minutes": "min"
-    },
     "kpi": {
       "pagesPerHour": "Indexerade sidor / timme",
       "pagesPerHourHint": "Genomströmning av nya eller ändrade sidor.",

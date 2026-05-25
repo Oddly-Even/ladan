@@ -1,5 +1,5 @@
 import { Receipt } from "lucide-react";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,6 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatCost } from "@/lib/format";
 import type { UsageSummary } from "@/lib/usage/summary";
 
 /**
@@ -23,7 +24,7 @@ import type { UsageSummary } from "@/lib/usage/summary";
  * collection detail page and the MCP-server detail page.
  */
 export async function UsageSummarySection({ summary }: { summary: UsageSummary }) {
-  const t = await getTranslations("Usage");
+  const [t, format] = await Promise.all([getTranslations("Usage"), getFormatter()]);
   const total = summary.rows.reduce((acc, r) => acc + r.calls, 0);
 
   return (
@@ -87,10 +88,7 @@ export async function UsageSummarySection({ summary }: { summary: UsageSummary }
                     {r.costTotal == null || r.currency == null ? (
                       <span className="text-muted-foreground">—</span>
                     ) : (
-                      <>
-                        {formatCost(r.costTotal)}{" "}
-                        <span className="text-muted-foreground">{r.currency}</span>
-                      </>
+                      formatCost(Number(r.costTotal), r.currency, format)
                     )}
                   </TableCell>
                 </TableRow>
@@ -101,17 +99,4 @@ export async function UsageSummarySection({ summary }: { summary: UsageSummary }
       )}
     </section>
   );
-}
-
-/**
- * Trim trailing zeros on a `numeric(18,8)` decimal string for display,
- * but keep at least 2 fractional digits so small currencies still
- * read naturally ("0.10" not "0.1").
- */
-function formatCost(decimal: string): string {
-  const trimmed = decimal.replace(/0+$/, "").replace(/\.$/, "");
-  if (!trimmed.includes(".")) return `${trimmed}.00`;
-  const [intPart, fracPart] = trimmed.split(".") as [string, string];
-  if (fracPart.length === 1) return `${intPart}.${fracPart}0`;
-  return trimmed;
 }

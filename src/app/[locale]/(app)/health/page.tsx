@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { loadHealthAggregates } from "@/lib/health/aggregates";
+import { formatCost, formatDuration } from "@/lib/format";
 import { listLiveRuns } from "@/lib/health/live-runs";
 import { LiveRunsTable } from "./_components/live-runs-table";
 
@@ -32,10 +33,8 @@ export default async function HealthPage() {
 
   const pct = (v: number) => format.number(v, { style: "percent", maximumFractionDigits: 1 });
   const num = (v: number) => format.number(v, { maximumFractionDigits: 1 });
-  const minutes = (ms: number | null) =>
-    ms === null ? "—" : `${num(ms / 60_000)} ${t("units.minutes")}`;
   const cost = (v: number, currency: string | null) =>
-    currency ? format.number(v, { style: "currency", currency, maximumFractionDigits: 2 }) : num(v);
+    currency ? formatCost(v, currency, format) : num(v);
 
   return (
     <div>
@@ -70,17 +69,15 @@ export default async function HealthPage() {
         <KpiTile
           icon={<Clock className="size-4" strokeWidth={1.5} />}
           label={t("kpi.runDuration")}
-          value={`${minutes(aggregates.meanRunDurationMs)} · p95 ${minutes(aggregates.p95RunDurationMs)}`}
+          value={`${formatDuration(aggregates.meanRunDurationMs)} · p95 ${formatDuration(aggregates.p95RunDurationMs)}`}
           hint={t("kpi.runDurationHint")}
         />
         <KpiTile
           icon={<Clock className="size-4" strokeWidth={1.5} />}
           label={t("kpi.meanLag")}
-          value={
-            aggregates.meanLagMinutes === null
-              ? "—"
-              : `${num(aggregates.meanLagMinutes)} ${t("units.minutes")}`
-          }
+          value={formatDuration(
+            aggregates.meanLagMinutes === null ? null : aggregates.meanLagMinutes * 60_000,
+          )}
           hint={t("kpi.meanLagHint")}
         />
         <KpiTile

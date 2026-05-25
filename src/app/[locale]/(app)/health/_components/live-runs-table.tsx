@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
+import { formatDuration } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import {
   Table,
@@ -26,16 +27,6 @@ type LiveRun = {
   createdAt: string;
   elapsedMs: number | null;
 };
-
-function formatElapsed(ms: number | null): string {
-  if (ms === null || ms < 0) return "—";
-  const seconds = Math.floor(ms / 1000);
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m`;
-}
 
 export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
   const [rows, setRows] = useState<LiveRun[]>(initial);
@@ -116,7 +107,7 @@ export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
                   {format.relativeTime(new Date(r.createdAt), now)}
                 </TableCell>
                 <TableCell className="text-foreground py-2 pr-4 text-right font-mono text-[12px]">
-                  {formatElapsed(elapsed)}
+                  {formatDuration(elapsed)}
                 </TableCell>
               </TableRow>
             );

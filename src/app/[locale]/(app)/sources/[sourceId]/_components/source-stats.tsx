@@ -1,6 +1,7 @@
 import { getFormatter, getNow, getTranslations } from "next-intl/server";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SourceStats } from "@/lib/sources/crawl-sources";
 
@@ -33,21 +34,13 @@ export async function SourceStatsTiles({
   );
 
   const costValue = stats.embedCostCurrency
-    ? format.number(stats.embedCost30d, {
-        style: "currency",
-        currency: stats.embedCostCurrency,
-        maximumFractionDigits: 2,
-      })
+    ? formatCost(stats.embedCost30d, stats.embedCostCurrency, format)
     : "—";
   const costSubtitle =
     stats.embedCostCurrency && stats.embedCostLastRun !== null ? (
       <span className="text-muted-foreground text-[11px]">
         {t("embedCostLast", {
-          amount: format.number(stats.embedCostLastRun, {
-            style: "currency",
-            currency: stats.embedCostCurrency,
-            maximumFractionDigits: 2,
-          }),
+          amount: formatCost(stats.embedCostLastRun, stats.embedCostCurrency, format),
         })}
       </span>
     ) : (

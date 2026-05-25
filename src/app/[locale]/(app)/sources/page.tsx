@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { HealthBadge } from "@/components/health-badge";
+import { formatCost } from "@/lib/format";
 import { db } from "@/lib/db/client";
 import { crawlRun } from "@/lib/db/schema";
 import { computeSourceHealth } from "@/lib/health/source-health";
@@ -164,11 +165,7 @@ export default async function SourcesIndexPage() {
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2 font-mono text-[12px]">
                       {s.embedCostCurrency
-                        ? format.number(s.embedCost30d, {
-                            style: "currency",
-                            currency: s.embedCostCurrency,
-                            maximumFractionDigits: 2,
-                          })
+                        ? formatCost(s.embedCost30d, s.embedCostCurrency, format)
                         : "—"}
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2 text-[12px]">

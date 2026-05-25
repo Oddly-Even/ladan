@@ -60,13 +60,13 @@ const WORKSPACE: NavEntry[] = [
   { href: "/", labelKey: "nav.collections", icon: Library },
   { href: "/sources", labelKey: "nav.sources", icon: Globe },
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server },
-  { href: "/health", labelKey: "nav.health", icon: HeartPulse },
 ];
 
 const ADMIN: NavEntry[] = [
   { href: "/users", labelKey: "nav.users", icon: Users },
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu },
+  { href: "/health", labelKey: "nav.health", icon: HeartPulse },
 ];
 
 const REFERENCE: NavEntry[] = [

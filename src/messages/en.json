@@ -1052,9 +1052,6 @@
       "24h": "last 24 hours",
       "7d": "last 7 days"
     },
-    "units": {
-      "minutes": "min"
-    },
     "kpi": {
       "pagesPerHour": "Pages indexed / hour",
       "pagesPerHourHint": "Throughput of new or changed pages.",
