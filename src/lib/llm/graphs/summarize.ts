@@ -18,11 +18,11 @@
  */
 import { Annotation, START, END, StateGraph } from "@langchain/langgraph";
 import { generateText } from "ai";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 
 import { db } from "@/lib/db/client";
-import { chunk } from "@/lib/db/schema";
+import { chunk, uploadedFile } from "@/lib/db/schema";
 import {
   chatModelForCredential,
   resolveCompletionModel,
@@ -83,10 +83,19 @@ export type SummarizeGraphDeps = {
 // ---------------------------------------------------------------------------
 
 async function loadChunksNode(state: SummarizeGraphState): Promise<Partial<SummarizeGraphState>> {
+  const [file] = await db
+    .select({ embeddingModelId: uploadedFile.embeddingModelId })
+    .from(uploadedFile)
+    .where(eq(uploadedFile.id, state.fileId))
+    .limit(1);
+  if (!file) throw new Error(`summarize: uploaded_file ${state.fileId} not found`);
+
   const rows = await db
     .select({ chunkNo: chunk.chunkNo, text: chunk.text })
     .from(chunk)
-    .where(eq(chunk.uploadedFileId, state.fileId))
+    .where(
+      sql`${chunk.uploadedFileId} = ${state.fileId} AND ${chunk.embeddingModelId} = ${file.embeddingModelId}`,
+    )
     .orderBy(asc(chunk.chunkNo));
   if (rows.length === 0) {
     // No chunks → file isn't indexed yet (caller should have checked status).

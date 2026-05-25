@@ -35,9 +35,11 @@ type SourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
 export function SourceCard({
   source,
   collectionSlug,
+  hasEmbeddings,
 }: {
   source: SourcePublic;
   collectionSlug: string;
+  hasEmbeddings: boolean;
 }) {
   const t = useTranslations("Collections.sources.card");
   const tCommon = useTranslations("Common");
@@ -112,7 +114,7 @@ export function SourceCard({
         <CardTitle className="min-w-0 text-base">
           <Link
             href={detailHref}
-            className="group/url hover:text-brand inline-flex min-w-0 max-w-full items-center gap-1 transition-colors"
+            className="group/url hover:text-brand inline-flex max-w-full min-w-0 items-center gap-1 transition-colors"
           >
             <span className="truncate">{source.url}</span>
             <ArrowUpRight
@@ -128,6 +130,7 @@ export function SourceCard({
           {source.httpAuthUser ? (
             <Badge variant="outline">{t("basicAuthBadge", { user: source.httpAuthUser })}</Badge>
           ) : null}
+          {!hasEmbeddings ? <Badge variant="warning">{t("notEmbeddedYet")}</Badge> : null}
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 text-xs">

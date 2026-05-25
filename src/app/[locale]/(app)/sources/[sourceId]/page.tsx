@@ -104,10 +104,14 @@ export default async function SourceDetailPage({
             <span className="text-muted-foreground text-[12px]">{t("embeddedWithNone")}</span>
           ) : (
             embeddingModels.map((m) => (
-              <Badge key={m.id} variant="outline" className="font-mono">
+              <Badge
+                key={m.id}
+                variant={m.hasEmbeddings ? "outline" : "secondary"}
+                className="font-mono"
+              >
                 {m.name}
                 <span className="text-muted-foreground">
-                  · {m.modelName} · {m.dim}d
+                  · {m.dim}d{m.hasEmbeddings ? "" : ` · ${t("embeddedWithPending")}`}
                 </span>
               </Badge>
             ))

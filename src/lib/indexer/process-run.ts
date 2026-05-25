@@ -19,6 +19,7 @@ import { eq, sql } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
 import {
+  chunk,
   collection,
   collectionSource,
   crawlRun,
@@ -106,8 +107,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   const log = logger.child({ runId });
 
   // ---- 1. Load context ----------------------------------------------------
-  // Split the joins into separate checks so the error message points at the
-  // actual broken link (rather than a generic "join returned nothing").
   const [runRow] = await db.select().from(crawlRun).where(eq(crawlRun.id, runId)).limit(1);
   if (!runRow) throw new Error(`crawl_run ${runId} not found`);
 
@@ -120,10 +119,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     throw new Error(`crawl_source ${runRow.crawlSourceId} not found (orphaned crawl_run ${runId})`);
   }
 
-  // Phase 1 simplification: if a source belongs to multiple Collections,
-  // we pick the first one. Phase 2+ may carry the embedding_model_id on
-  // crawl_run itself.
-  const [linkRow] = await db
+  // Load ALL (model, collection) pairs — a source may be linked to
+  // multiple collections with different embedding models. The crawl is
+  // source-level; embedding is per-model.
+  const linkRows = await db
     .select({
       model: embeddingModel,
       collectionId: collection.id,
@@ -133,19 +132,26 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     .innerJoin(collection, eq(collection.id, collectionSource.collectionId))
     .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
     .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
-    .where(eq(collectionSource.crawlSourceId, sourceRow.id))
-    .limit(1);
-  if (!linkRow) {
+    .where(eq(collectionSource.crawlSourceId, sourceRow.id));
+  if (linkRows.length === 0) {
     throw new Error(
       `crawl_source ${sourceRow.id} is not linked to any Collection — register it via POST /api/collections/{slug}/sources instead of inserting directly`,
     );
   }
 
+  // Deduplicate by model ID — two collections can share the same model.
+  const modelTargets = new Map<
+    string,
+    { model: (typeof linkRows)[0]["model"]; collectionId: string; providerKind: string }
+  >();
+  for (const row of linkRows) {
+    if (!modelTargets.has(row.model.id)) {
+      modelTargets.set(row.model.id, row);
+    }
+  }
+
   const run = runRow;
   const source = sourceRow;
-  const model = linkRow.model;
-  const collectionId = linkRow.collectionId;
-  const providerKind = linkRow.providerKind;
 
   // ---- 2. Mark running ---------------------------------------------------
   const startedAt = Date.now();
@@ -162,19 +168,37 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     targetId: run.id,
     params: {
       crawlSourceId: source.id,
-      collectionId,
       seedUrl: source.url,
       crawlType: source.crawlType,
       depth: source.depth,
+      modelCount: modelTargets.size,
     },
     result: "ok",
   });
 
   try {
-    // ---- 3. Resolve embedding model -------------------------------------
-    const embedder: EmbeddingModelV3 = deps.embeddingModelFactory
-      ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
-      : await defaultEmbedderFactory(model.providerCredentialId, model.modelName);
+    // ---- 3. Resolve embedding models for all linked collections ---------
+    type ResolvedModel = {
+      model: (typeof linkRows)[0]["model"];
+      collectionId: string;
+      providerKind: (typeof linkRows)[0]["providerKind"];
+      embedder: EmbeddingModelV3;
+    };
+    const resolvedModels: ResolvedModel[] = [];
+    for (const target of modelTargets.values()) {
+      const embedder: EmbeddingModelV3 = deps.embeddingModelFactory
+        ? await deps.embeddingModelFactory(
+            target.model.providerCredentialId,
+            target.model.modelName,
+          )
+        : await defaultEmbedderFactory(target.model.providerCredentialId, target.model.modelName);
+      resolvedModels.push({
+        model: target.model,
+        collectionId: target.collectionId,
+        providerKind: target.providerKind as ResolvedModel["providerKind"],
+        embedder,
+      });
+    }
 
     // ---- 4. Crawl ---------------------------------------------------------
     const httpAuth = await resolveHttpAuth(source);
@@ -222,78 +246,96 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         });
     }
 
-    // ---- 6. Per-page indexing — write one crawl_run_page row per URL -----
+    // ---- 6. Per-page indexing — embed with ALL models ----------------------
     let indexedCount = 0;
     let unchangedCount = 0;
     let indexingErrorCount = 0;
+
+    async function embedPageForModel(
+      url: string,
+      title: string | null,
+      rawText: string,
+      contentHash: Buffer,
+      etag: string | null,
+      lastModified: string | null,
+      rm: ResolvedModel,
+    ): Promise<{ contentChanged: boolean; pageId: string }> {
+      const chunkHeader = `# ${chunkHeaderLabel(title, url)}\n\n`;
+      const rawChunks = await splitText(rawText, {
+        chunkSize: rm.model.chunkSize,
+        chunkOverlap: rm.model.chunkOverlap,
+      });
+      const chunks = rawChunks.map((c) => chunkHeader + c);
+      const embedResult = await withLlmSpan("crawl-embed", async () => {
+        const r = await embedAll(chunks, rm.embedder, rm.model.passagePrefix, "crawl-embed", {
+          crawlRunId: run.id,
+          collectionId: rm.collectionId,
+        });
+        await recordLlmUsage({
+          kind: "embed",
+          provider: rm.providerKind,
+          modelKind: "embedding",
+          modelId: rm.model.id,
+          modelName: rm.model.modelName,
+          pricing: rowToEmbeddingPricing(rm.model),
+          tokens: { inputTokens: r.inputTokens },
+          latencyMs: r.latencyMs,
+          attribution: {
+            phase: "crawl-embed",
+            crawlRunId: run.id,
+            collectionId: rm.collectionId,
+          },
+        });
+        return r;
+      });
+      return persistPage({
+        page: {
+          url,
+          title,
+          rawText,
+          contentHash,
+          sourceCrawlSourceId: source.id,
+          etag,
+          lastModified,
+        },
+        chunks,
+        embeddings: embedResult.embeddings,
+        embeddingModelId: rm.model.id,
+        dim: rm.model.dim,
+        force: deps.force,
+      });
+    }
+
     for (const p of outcome.ok) {
       try {
         const contentHash = createHash("sha256").update(p.rawText).digest();
-        const rawChunks = await splitText(p.rawText, {
-          chunkSize: model.chunkSize,
-          chunkOverlap: model.chunkOverlap,
-        });
-        // Contextual chunking: prepend the page title (or hostname fallback)
-        // to every chunk before embedding + persistence. The TokenTextSplitter
-        // cuts purely on tokens, so a chunk that starts mid-section loses any
-        // entity anchor that lives only in the page title — searches for
-        // "Alnöbadet öppettider" then rank only the chunk that happens to
-        // contain "Alnöbadet" in body text, missing weekday-listing chunks
-        // that have just "### Fredag" as their leading heading. Stamping the
-        // title into the embedding input + the stored chunk solves that for
-        // every chunk uniformly. ~5% token overhead at chunkSize=512.
-        const chunkHeader = `# ${chunkHeaderLabel(p.title, p.url)}\n\n`;
-        const chunks = rawChunks.map((c) => chunkHeader + c);
-        const embedResult = await withLlmSpan("crawl-embed", async () => {
-          const r = await embedAll(chunks, embedder, model.passagePrefix, "crawl-embed", {
-            crawlRunId: run.id,
-            collectionId,
-          });
-          await recordLlmUsage({
-            kind: "embed",
-            provider: providerKind,
-            modelKind: "embedding",
-            modelId: model.id,
-            modelName: model.modelName,
-            pricing: rowToEmbeddingPricing(model),
-            tokens: { inputTokens: r.inputTokens },
-            latencyMs: r.latencyMs,
-            attribution: {
-              phase: "crawl-embed",
-              crawlRunId: run.id,
-              collectionId,
-            },
-          });
-          return r;
-        });
-        const result = await persistPage({
-          page: {
-            url: p.url,
-            title: p.title,
-            rawText: p.rawText,
+        let anyChanged = false;
+        let pageId: string | undefined;
+        for (const rm of resolvedModels) {
+          const result = await embedPageForModel(
+            p.url,
+            p.title,
+            p.rawText,
             contentHash,
-            sourceCrawlSourceId: source.id,
-            etag: p.etag,
-            lastModified: p.lastModified,
-          },
-          chunks,
-          embeddings: embedResult.embeddings,
-          embeddingModelId: model.id,
-          dim: model.dim,
-          force: deps.force,
-        });
+            p.etag,
+            p.lastModified,
+            rm,
+          );
+          if (result.contentChanged) anyChanged = true;
+          pageId = result.pageId;
+        }
         await db
           .insert(crawlRunPage)
           .values({
             crawlRunId: run.id,
             url: p.url,
-            status: result.contentChanged ? "indexed" : "unchanged",
-            pageId: result.pageId,
+            status: anyChanged ? "indexed" : "unchanged",
+            pageId: pageId ?? null,
           })
           .onConflictDoNothing({
             target: [crawlRunPage.crawlRunId, crawlRunPage.url],
           });
-        if (result.contentChanged) indexedCount += 1;
+        if (anyChanged) indexedCount += 1;
         else unchangedCount += 1;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -313,27 +355,61 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       }
     }
 
-    // ---- 6b. 304-unchanged URLs: bump fetched_at, log a crawl_run_page row,
-    //          and skip chunk/embed entirely (the win of conditional GET).
+    // ---- 6b. 304-unchanged URLs: bump fetched_at, embed for any model
+    //          that doesn't have chunks yet.
     for (const u of outcome.unchanged) {
       await db.update(page).set({ fetchedAt: new Date() }).where(eq(page.url, u.url));
       const [existingPage] = await db
-        .select({ id: page.id })
+        .select({ id: page.id, rawText: page.rawText, title: page.title })
         .from(page)
         .where(eq(page.url, u.url))
         .limit(1);
+
+      let anyIndexed = false;
+
+      if (existingPage) {
+        const contentHash = createHash("sha256").update(existingPage.rawText).digest();
+        for (const rm of resolvedModels) {
+          const [hasChunks] = await db
+            .select({ id: chunk.id })
+            .from(chunk)
+            .where(
+              sql`${chunk.pageId} = ${existingPage.id} AND ${chunk.embeddingModelId} = ${rm.model.id}`,
+            )
+            .limit(1);
+          if (!hasChunks) {
+            try {
+              await embedPageForModel(
+                u.url,
+                existingPage.title,
+                existingPage.rawText,
+                contentHash,
+                null,
+                null,
+                rm,
+              );
+              anyIndexed = true;
+            } catch (err) {
+              log.error({ err, url: u.url, modelId: rm.model.id }, "backfill embedding failed");
+            }
+          }
+        }
+      }
+
+      if (anyIndexed) indexedCount += 1;
+      else unchangedCount += 1;
+
       await db
         .insert(crawlRunPage)
         .values({
           crawlRunId: run.id,
           url: u.url,
-          status: "unchanged",
+          status: anyIndexed ? "indexed" : "unchanged",
           pageId: existingPage?.id ?? null,
         })
         .onConflictDoNothing({
           target: [crawlRunPage.crawlRunId, crawlRunPage.url],
         });
-      unchangedCount += 1;
     }
 
     // ---- 7. Linked-file discovery + orphan cleanup + enqueue ---------------
@@ -357,28 +433,33 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
       const maxFiles = Number(process.env.MAX_LINKED_FILES_PER_RUN ?? "50");
       for (const file of discovered.slice(0, maxFiles)) {
-        try {
-          const jobData: CrawlFileJobData = {
-            fileUrl: file.url,
-            mimeType: file.mimeType,
-            anchorText: file.anchorText,
-            crawlSourceId: source.id,
-            crawlRunId: run.id,
-            embeddingModelId: model.id,
-            providerCredentialId: model.providerCredentialId,
-            providerKind,
-            modelName: model.modelName,
-            dim: model.dim,
-            chunkSize: model.chunkSize,
-            chunkOverlap: model.chunkOverlap,
-            passagePrefix: model.passagePrefix,
-            linkedFromUrl: file.linkedFromUrl,
-            linkedFromTitle: file.linkedFromTitle,
-          };
-          await enqueueCrawlFileIngest(jobData);
-          filesEnqueued += 1;
-        } catch (err) {
-          log.error({ err, fileUrl: file.url }, "failed to enqueue crawl-file job");
+        for (const rm of resolvedModels) {
+          try {
+            const jobData: CrawlFileJobData = {
+              fileUrl: file.url,
+              mimeType: file.mimeType,
+              anchorText: file.anchorText,
+              crawlSourceId: source.id,
+              crawlRunId: run.id,
+              embeddingModelId: rm.model.id,
+              providerCredentialId: rm.model.providerCredentialId,
+              providerKind: rm.providerKind,
+              modelName: rm.model.modelName,
+              dim: rm.model.dim,
+              chunkSize: rm.model.chunkSize,
+              chunkOverlap: rm.model.chunkOverlap,
+              passagePrefix: rm.model.passagePrefix,
+              linkedFromUrl: file.linkedFromUrl,
+              linkedFromTitle: file.linkedFromTitle,
+            };
+            await enqueueCrawlFileIngest(jobData);
+            filesEnqueued += 1;
+          } catch (err) {
+            log.error(
+              { err, fileUrl: file.url, modelId: rm.model.id },
+              "failed to enqueue crawl-file job",
+            );
+          }
         }
       }
 
@@ -448,7 +529,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       actorRef: "crawl-worker",
       targetType: "crawl_run",
       targetId: run.id,
-      params: { crawlSourceId: source.id, collectionId },
+      params: { crawlSourceId: source.id },
       result: "error",
       errorMessage: message.slice(0, 1000),
       latencyMs: Date.now() - startedAt,

@@ -111,12 +111,31 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       contentChanged = false;
     }
 
+    const tableName = tableNameForDim(input.dim);
+    const tableSql = sql.raw(`"${tableName}"`);
+
+    // Each model owns its own chunks. Check if this model already has
+    // chunks for this page — if content is unchanged and chunks exist, skip.
     if (!contentChanged) {
-      return { pageId, contentChanged: false, chunksWritten: 0 };
+      const [existing_chunk] = await tx
+        .select({ id: chunk.id })
+        .from(chunk)
+        .where(
+          sql`${chunk.pageId} = ${pageId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+        )
+        .limit(1);
+      if (existing_chunk) {
+        return { pageId, contentChanged: false, chunksWritten: 0 };
+      }
     }
 
-    // Replace chunks — cascade-deletes embeddings.
-    await tx.delete(chunk).where(eq(chunk.pageId, pageId));
+    // Delete this model's old chunks (cascade-deletes its embeddings).
+    // Other models' chunks are untouched.
+    await tx
+      .delete(chunk)
+      .where(
+        sql`${chunk.pageId} = ${pageId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+      );
 
     if (input.chunks.length === 0) {
       return { pageId, contentChanged, chunksWritten: 0 };
@@ -127,26 +146,30 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       .values(
         input.chunks.map((text, idx) => ({
           pageId,
+          embeddingModelId: input.embeddingModelId,
           chunkNo: idx,
           text,
         })),
       )
       .returning({ id: chunk.id, chunkNo: chunk.chunkNo });
 
-    // Sort chunkRows by chunkNo so embeddings line up.
     chunkRows.sort((a, b) => a.chunkNo - b.chunkNo);
 
-    const tableName = tableNameForDim(input.dim);
+    if (chunkRows.length !== input.embeddings.length) {
+      throw new Error(
+        `chunk/embedding count mismatch: ${chunkRows.length} chunks vs ${input.embeddings.length} embeddings`,
+      );
+    }
+
     const rows = chunkRows.map((c, i) => {
       const emb = input.embeddings[i];
       if (!emb) throw new Error(`missing embedding for chunk ${i}`);
-      // pgvector accepts the literal `[a,b,c]` array form via a text cast.
       const embLiteral = "[" + emb.join(",") + "]";
       return sql`(${c.id}::uuid, ${input.embeddingModelId}::uuid, ${embLiteral}::vector)`;
     });
 
     await tx.execute(sql`
-      INSERT INTO ${sql.raw(`"${tableName}"`)} (chunk_id, embedding_model_id, embedding)
+      INSERT INTO ${tableSql} (chunk_id, embedding_model_id, embedding)
       VALUES ${sql.join(rows, sql`, `)}
     `);
 
@@ -241,11 +264,27 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
       contentChanged = false;
     }
 
+    const tableName = tableNameForDim(input.dim);
+    const tableSql = sql.raw(`"${tableName}"`);
+
     if (!contentChanged) {
-      return { pageId, contentChanged: false, chunksWritten: 0 };
+      const [existing_chunk] = await tx
+        .select({ id: chunk.id })
+        .from(chunk)
+        .where(
+          sql`${chunk.pageId} = ${pageId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+        )
+        .limit(1);
+      if (existing_chunk) {
+        return { pageId, contentChanged: false, chunksWritten: 0 };
+      }
     }
 
-    await tx.delete(chunk).where(eq(chunk.pageId, pageId));
+    await tx
+      .delete(chunk)
+      .where(
+        sql`${chunk.pageId} = ${pageId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+      );
 
     if (input.chunks.length === 0) {
       return { pageId, contentChanged, chunksWritten: 0 };
@@ -256,6 +295,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
       .values(
         input.chunks.map((c, idx) => ({
           pageId,
+          embeddingModelId: input.embeddingModelId,
           chunkNo: idx,
           text: c.text,
           pageRange: c.pageRange ?? null,
@@ -266,7 +306,12 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
 
     chunkRows.sort((a, b) => a.chunkNo - b.chunkNo);
 
-    const tableName = tableNameForDim(input.dim);
+    if (chunkRows.length !== input.embeddings.length) {
+      throw new Error(
+        `chunk/embedding count mismatch: ${chunkRows.length} chunks vs ${input.embeddings.length} embeddings`,
+      );
+    }
+
     const rows = chunkRows.map((c, i) => {
       const emb = input.embeddings[i];
       if (!emb) throw new Error(`missing embedding for chunk ${i}`);
@@ -275,7 +320,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
     });
 
     await tx.execute(sql`
-      INSERT INTO ${sql.raw(`"${tableName}"`)} (chunk_id, embedding_model_id, embedding)
+      INSERT INTO ${tableSql} (chunk_id, embedding_model_id, embedding)
       VALUES ${sql.join(rows, sql`, `)}
     `);
 

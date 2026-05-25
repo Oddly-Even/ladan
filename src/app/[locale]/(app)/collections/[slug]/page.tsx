@@ -3,7 +3,10 @@ import { getTranslations } from "next-intl/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, embeddingModel } from "@/lib/db/schema";
-import { listCrawlSourcesForCollection } from "@/lib/sources/crawl-sources";
+import {
+  listCrawlSourcesForCollection,
+  sourceIdsWithEmbeddings,
+} from "@/lib/sources/crawl-sources";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
@@ -46,6 +49,11 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       listEmbeddingModels(),
       collectionUsageSummary(c.id),
     ]);
+
+  const embeddedSourceIds = await sourceIdsWithEmbeddings(
+    sources.map((s) => s.id),
+    model.id,
+  );
 
   const modelById = new Map(models.map((m) => [m.id, m]));
   const allCollections = allCollectionRows.map((col) => {
@@ -103,7 +111,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             ) : (
               <div className="grid gap-3">
                 {sources.map((s) => (
-                  <SourceCard key={s.id} source={s} collectionSlug={c.slug} />
+                  <SourceCard
+                    key={s.id}
+                    source={s}
+                    collectionSlug={c.slug}
+                    hasEmbeddings={embeddedSourceIds.has(s.id)}
+                  />
                 ))}
               </div>
             )}

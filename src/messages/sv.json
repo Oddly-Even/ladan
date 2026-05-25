@@ -480,13 +480,14 @@
           },
           "otherModel": {
             "title": "Denna URL är redan indexerad med inbäddningsmodellen {models}. Din samling använder {targetModel}.",
-            "body": "Befintliga embeddings kan inte återanvändas — en ny indexering och ny embedding kommer att köras."
+            "body": "Det crawlade innehållet återanvänds, men nya embeddings kommer att genereras för din modell."
           }
         }
       },
       "card": {
         "depthBadge": "djup {depth}",
         "basicAuthBadge": "basic auth: {user}",
+        "notEmbeddedYet": "ej embeddad ännu",
         "recentRunsLabel": "Senaste körningar",
         "runNow": "Kör nu",
         "actionsAriaLabel": "Källåtgärder",
@@ -934,6 +935,7 @@
       "inCollections": "i {count, plural, one {# samling} other {# samlingar}}",
       "embeddedWith": "Embeddad med",
       "embeddedWithNone": "inga embeddings än",
+      "embeddedWithPending": "väntar på indexering",
       "indexedPagesTitle": "Indexerade sidor ({count})",
       "runNow": "Indexera nu",
       "runForce": "Tvinga omindexering",

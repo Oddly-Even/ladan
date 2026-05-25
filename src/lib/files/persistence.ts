@@ -41,7 +41,11 @@ export async function persistFileChunks(
   return db.transaction(async (tx) => {
     // Safe re-ingestion: drop any prior chunks for this file (their
     // chunk_embedding rows cascade via the FK).
-    await tx.delete(chunk).where(eq(chunk.uploadedFileId, input.uploadedFileId));
+    await tx
+      .delete(chunk)
+      .where(
+        sql`${chunk.uploadedFileId} = ${input.uploadedFileId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+      );
 
     if (input.chunks.length === 0) {
       return { chunksWritten: 0 };
@@ -53,6 +57,7 @@ export async function persistFileChunks(
         input.chunks.map((c, idx) => ({
           pageId: null,
           uploadedFileId: input.uploadedFileId,
+          embeddingModelId: input.embeddingModelId,
           chunkNo: idx,
           text: c.text,
           pageRange: c.pageRange ?? null,

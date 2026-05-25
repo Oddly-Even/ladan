@@ -504,13 +504,14 @@
           },
           "otherModel": {
             "title": "This URL is already indexed with embedding model {models}. Your collection uses {targetModel}.",
-            "body": "The existing embeddings can't be reused — a new crawl and re-embedding will run."
+            "body": "Crawled content will be reused, but new embeddings will be generated for your model."
           }
         }
       },
       "card": {
         "depthBadge": "depth {depth}",
         "basicAuthBadge": "basic auth: {user}",
+        "notEmbeddedYet": "not embedded yet",
         "recentRunsLabel": "Recent runs",
         "runNow": "Run now",
         "actionsAriaLabel": "Source actions",
@@ -958,6 +959,7 @@
       "inCollections": "in {count, plural, one {# collection} other {# collections}}",
       "embeddedWith": "Embedded with",
       "embeddedWithNone": "no embeddings yet",
+      "embeddedWithPending": "pending indexing",
       "indexedPagesTitle": "Indexed pages ({count})",
       "runNow": "Index now",
       "runForce": "Force re-index",

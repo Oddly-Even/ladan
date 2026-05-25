@@ -587,14 +587,21 @@ export const chunk = pgTable(
     uploadedFileId: uuid("uploaded_file_id").references(() => uploadedFile.id, {
       onDelete: "cascade",
     }),
+    embeddingModelId: uuid("embedding_model_id")
+      .references(() => embeddingModel.id)
+      .notNull(),
     chunkNo: integer("chunk_no").notNull(),
     text: text("text").notNull(),
     pageRange: text("page_range"),
     section: text("section"),
   },
   (t) => [
-    uniqueIndex("chunk_page_chunk_no_uq").on(t.pageId, t.chunkNo),
-    uniqueIndex("chunk_uploaded_file_chunk_no_uq").on(t.uploadedFileId, t.chunkNo),
+    uniqueIndex("chunk_page_model_chunk_no_uq").on(t.pageId, t.embeddingModelId, t.chunkNo),
+    uniqueIndex("chunk_uploaded_file_model_chunk_no_uq").on(
+      t.uploadedFileId,
+      t.embeddingModelId,
+      t.chunkNo,
+    ),
     check(
       "chunk_source_xor_check",
       sql`(${t.pageId} IS NOT NULL) <> (${t.uploadedFileId} IS NOT NULL)`,

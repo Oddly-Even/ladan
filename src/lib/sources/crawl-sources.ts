@@ -21,7 +21,7 @@ import {
   page,
   usageEvent,
 } from "@/lib/db/schema";
-import { tableNameForDim } from "@/lib/db/chunk-embedding-tables";
+
 import { encryptString } from "@/lib/crypto/encryption";
 import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
 
@@ -609,21 +609,39 @@ export type SourceEmbeddingModel = {
   name: string;
   modelName: string;
   dim: number;
+  hasEmbeddings: boolean;
 };
 
 /**
- * Distinct embedding models that have produced vectors for any of this
- * source's chunks. One source can carry embeddings for multiple models if
- * it's been linked to collections pinned to different models over its
- * lifetime — the old vectors stick around until the chunk row is deleted.
- *
- * Implementation: each `chunk_embedding_{dim}` table is queried only when
- * an `embedding_model` with that dim exists. The join walks
- * chunk_embedding → chunk → page filtered by `source_crawl_source_id`.
+ * Embedding models related to this source: models that have produced
+ * vectors for its chunks AND models linked via collections (pending
+ * first run). The `hasEmbeddings` flag distinguishes the two.
  */
 export async function listEmbeddingModelsForSource(
   sourceId: string,
 ): Promise<SourceEmbeddingModel[]> {
+  // Models with chunks for this source
+  const embeddedRows = await db.execute<{ embedding_model_id: string }>(sql`
+    SELECT DISTINCT c.embedding_model_id::text AS embedding_model_id
+    FROM chunk c
+    JOIN page p ON p.id = c.page_id
+    WHERE p.source_crawl_source_id = ${sourceId}
+  `);
+  const embeddedIds = new Set(embeddedRows.map((r) => r.embedding_model_id));
+
+  // Models linked via collections (may not have chunks yet)
+  const linkedRows = await db.execute<{ embedding_model_id: string }>(sql`
+    SELECT DISTINCT c.embedding_model_id::text AS embedding_model_id
+    FROM collection_source cs
+    JOIN collection c ON c.id = cs.collection_id
+    WHERE cs.crawl_source_id = ${sourceId}
+      AND c.embedding_model_id IS NOT NULL
+  `);
+  const linkedIds = new Set(linkedRows.map((r) => r.embedding_model_id));
+
+  const relevantIds = new Set([...embeddedIds, ...linkedIds]);
+  if (relevantIds.size === 0) return [];
+
   const models = await db
     .select({
       id: embeddingModel.id,
@@ -632,22 +650,31 @@ export async function listEmbeddingModelsForSource(
       dim: embeddingModel.dim,
     })
     .from(embeddingModel);
-  if (models.length === 0) return [];
 
-  const dims = Array.from(new Set(models.map((m) => m.dim)));
-  const usedIds = new Set<string>();
-  for (const dim of dims) {
-    // tableNameForDim validates the integer; safe to interpolate as identifier.
-    const tableSql = sql.raw(`"${tableNameForDim(dim)}"`);
-    const result = await db.execute<{ embedding_model_id: string }>(sql`
-      SELECT DISTINCT ce.embedding_model_id::text AS embedding_model_id
-      FROM ${tableSql} ce
-      JOIN chunk c ON c.id = ce.chunk_id
-      JOIN page p ON p.id = c.page_id
-      WHERE p.source_crawl_source_id = ${sourceId}
-    `);
-    for (const row of result) usedIds.add(row.embedding_model_id);
-  }
-  if (usedIds.size === 0) return [];
-  return models.filter((m) => usedIds.has(m.id));
+  return models
+    .filter((m) => relevantIds.has(m.id))
+    .map((m) => ({ ...m, hasEmbeddings: embeddedIds.has(m.id) }));
+}
+
+/**
+ * For a set of source IDs, return which ones have at least one embedding
+ * for the given model. Used by the collection page to flag sources that
+ * haven't been embedded yet with the collection's model.
+ */
+export async function sourceIdsWithEmbeddings(
+  sourceIds: string[],
+  modelId: string,
+): Promise<Set<string>> {
+  if (sourceIds.length === 0) return new Set();
+  const rows = await db.execute<{ source_id: string }>(sql`
+    SELECT DISTINCT p.source_crawl_source_id::text AS source_id
+    FROM chunk c
+    JOIN page p ON p.id = c.page_id
+    WHERE c.embedding_model_id = ${modelId}
+      AND p.source_crawl_source_id IN ${sql`(${sql.join(
+        sourceIds.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )})`}
+  `);
+  return new Set(rows.map((r) => r.source_id));
 }
