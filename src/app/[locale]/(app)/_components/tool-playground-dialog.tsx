@@ -20,6 +20,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { runToolOnServerAction, uploadToStagingAction } from "@/app/actions/tool-playground";
 
 /**
@@ -428,19 +435,22 @@ function FieldRow({
     case "select":
       return (
         <div className="grid gap-2">
-          <Label htmlFor={`pf-${field.name}`}>{field.label}</Label>
-          <select
-            id={`pf-${field.name}`}
+          <Label>{field.label}</Label>
+          <Select
             value={typeof value === "string" ? value : field.default}
-            onChange={(e) => onChange(e.target.value)}
-            className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+            onValueChange={(v) => onChange(v)}
           >
-            {field.options.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {field.options.map((o) => (
+                <SelectItem key={o} value={o}>
+                  {o}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       );
     case "lines":
@@ -513,7 +523,7 @@ function ResultView({ result }: { result: PlaygroundResult }) {
           {t("bytesLabel", { bytes })}
         </span>
       </div>
-      <pre className="bg-muted/40 text-foreground/90 overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed">
+      <pre className="bg-muted/40 text-foreground/90 overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
         {pretty}
       </pre>
     </div>
