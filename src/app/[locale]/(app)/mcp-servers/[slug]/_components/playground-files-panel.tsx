@@ -16,12 +16,13 @@
  * along with the old `/api/files` direct path).
  */
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { Copy, Trash2, Upload } from "lucide-react";
+import { ChevronDown, Copy, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playground-session-context";
@@ -128,10 +129,10 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
   }
 
   return (
-    <div className="border-border bg-card ring-foreground/10 grid min-w-0 gap-3 overflow-hidden rounded-xl px-4 py-3 ring-1">
+    <div className="border-border bg-card ring-foreground/10 grid min-w-0 gap-3 rounded-xl px-4 py-3 ring-1">
       <h3 className="text-[14px] font-medium tracking-[-0.005em]">{t("title")}</h3>
 
-      <form onSubmit={onUpload} className="grid gap-2">
+      <form onSubmit={onUpload} className="grid min-w-0 gap-2">
         <div className="grid gap-1.5">
           <Label htmlFor="playground-upload-file" className="text-[11px]">
             {t("fileLabel")}
@@ -152,62 +153,61 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
         <p className="text-muted-foreground text-[11px] leading-snug">{t("uploadFootnote")}</p>
       </form>
 
-      <div className="border-border-subtle border-t pt-3">
+      <div className="border-border-subtle min-w-0 border-t pt-3">
         {files.length === 0 ? (
           <p className="text-muted-foreground py-2 text-center text-[12px] italic">{t("empty")}</p>
         ) : (
           <ul className="grid gap-2">
             {files.map((f) => (
-              <li
-                key={f.file_id}
-                className="border-border-subtle bg-surface-1 grid gap-1 rounded-md border px-3 py-2"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-[13px] font-medium">{f.name}</span>
+              <li key={f.file_id}>
+                <Collapsible className="border-border-subtle bg-surface-1 rounded-md border">
+                  <div className="flex items-center gap-1 px-2 py-1.5">
+                    <CollapsibleTrigger className="text-muted-foreground hover:text-foreground inline-flex size-6 shrink-0 items-center justify-center rounded transition-colors [&[data-panel-open]>svg]:rotate-180">
+                      <ChevronDown className="size-3.5 transition-transform" />
+                    </CollapsibleTrigger>
+                    <p className="w-0 flex-1 truncate text-[12px] font-medium">{f.name}</p>
                     <Badge
                       variant={f.status === "ready" ? "soft" : "outline"}
-                      className="font-mono text-[10px]"
+                      className="shrink-0 font-mono text-[10px]"
                     >
                       {f.status}
                     </Badge>
-                  </div>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    onClick={() => onDelete(f.file_id)}
-                    aria-label={t("deleteAriaLabel")}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-                <div className="text-muted-foreground grid gap-1 font-mono text-[11px]">
-                  <div className="flex min-w-0 items-center gap-1">
-                    <span className="min-w-0 truncate">file_id: {f.file_id}</span>
                     <Button
                       type="button"
                       size="icon-sm"
                       variant="ghost"
-                      className="shrink-0"
-                      onClick={() => copy(f.file_id, "file_id")}
-                      aria-label={t("copyFileIdAriaLabel")}
+                      onClick={() => onDelete(f.file_id)}
+                      aria-label={t("deleteAriaLabel")}
                     >
-                      <Copy className="size-3" />
+                      <Trash2 className="size-3.5" />
                     </Button>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-2">
-                    <span>
-                      {t("bytesLabel", { bytes: f.size_bytes.toLocaleString() })} · {f.mime_type}
-                    </span>
-                    <span>·</span>
-                    <span>
-                      {f.expires_at
-                        ? t("expires", { date: new Date(f.expires_at).toLocaleString() })
-                        : t("noExpiry")}
-                    </span>
-                  </div>
-                </div>
+                  <CollapsibleContent>
+                    <div className="text-muted-foreground border-border-subtle grid gap-1.5 border-t px-3 py-2 font-mono text-[11px]">
+                      <div className="flex items-center gap-1">
+                        <span className="w-0 flex-1 truncate">file_id: {f.file_id}</span>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          className="shrink-0"
+                          onClick={() => copy(f.file_id, "file_id")}
+                          aria-label={t("copyFileIdAriaLabel")}
+                        >
+                          <Copy className="size-3" />
+                        </Button>
+                      </div>
+                      <span>
+                        {t("bytesLabel", { bytes: f.size_bytes.toLocaleString() })} · {f.mime_type}
+                      </span>
+                      {f.expires_at ? (
+                        <span>
+                          {t("expires", { date: new Date(f.expires_at).toLocaleString() })}
+                        </span>
+                      ) : null}
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
               </li>
             ))}
           </ul>

@@ -195,7 +195,7 @@ export default async function McpServerDetailPage({
                   <p className="text-muted-foreground text-[11px] leading-snug">
                     {t("playgroundSubtitle")}
                   </p>
-                  <div className="grid gap-3">
+                  <div className="grid min-w-0 gap-3">
                     <PlaygroundSessionBar />
                     <PlaygroundFilesPanel serverSlug={server.slug} />
                   </div>
