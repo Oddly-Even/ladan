@@ -32,9 +32,7 @@ type EmbeddingModelOption = {
   providerLabel: string;
 };
 
-function groupByProvider(
-  models: EmbeddingModelOption[],
-): [string, EmbeddingModelOption[]][] {
+function groupByProvider(models: EmbeddingModelOption[]): [string, EmbeddingModelOption[]][] {
   const map = new Map<string, EmbeddingModelOption[]>();
   for (const m of models) {
     const list = map.get(m.providerLabel) ?? [];
