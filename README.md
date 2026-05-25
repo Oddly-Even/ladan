@@ -11,36 +11,42 @@ Built by [Oddly Even](mailto:contact@oddlyeven.se). Single-tenant per deployment
 ## What problems does Ladan solve?
 
 ### Turn any website into a searchable knowledge base
+
 Point Ladan at a URL and it crawls, chunks at semantic boundaries (respecting headings and paragraphs), and embeds the content. New pages are picked up automatically on a configurable schedule — no manual re-indexing.
 
 ### Make internal documents searchable by AI
+
 Upload PDFs, DOCX, Markdown, or plain text. Ladan extracts structure-aware text, chunks it, and blends it into the same search index as crawled pages — one query searches everything.
 
 ### Expose knowledge to any AI via MCP
+
 Every collection is published as an MCP tool endpoint. AI clients call `search_knowledge` and get ranked passages with full citation metadata (source URL, page title, section heading) — the LLM can cite its sources.
 
 ### Ad-hoc file Q&A for chat-style AI
+
 The file-workbench template lets LLMs ingest user-uploaded files on the fly, then answer questions or summarize them with retrieval-augmented generation.
 
 ### Query spreadsheets with natural language
+
 CSV and XLSX files are queryable via DuckDB — structured data analysis without a separate warehouse.
 
 ### Full operator control with zero vendor lock-in
+
 Bring your own embedding and completion models from any OpenAI-compatible provider. Self-host on a single VPS or scale across Kubernetes — one Docker image, all roles included.
 
 ---
 
 ## Features at a glance
 
-| Category | Capabilities |
-|----------|-------------|
-| **Ingestion** | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · Structure-aware chunking · Configurable cadence per source · Force re-crawl |
-| **Search & Retrieval** | Semantic vector search (pgvector) · Citation metadata on every result · Entity-anchor embedding · Section-level granularity |
-| **MCP Server** | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Server templates (knowledge, file-workbench, grounding) · Tool spec transparency |
-| **Operator UI** | Collection & source management · Health dashboard (pages/hr, success rate, costs) · Provider & model config · MCP playground · User & API key management |
-| **Observability** | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · OpenTelemetry + Jaeger tracing |
-| **i18n** | Swedish (default) + English · Locale-aware dates and numbers |
-| **Deployment** | Single multi-arch Docker image · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency |
+| Category               | Capabilities                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · Structure-aware chunking · Configurable cadence per source · Force re-crawl      |
+| **Search & Retrieval** | Semantic vector search (pgvector) · Citation metadata on every result · Entity-anchor embedding · Section-level granularity                              |
+| **MCP Server**         | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Server templates (knowledge, file-workbench, grounding) · Tool spec transparency        |
+| **Operator UI**        | Collection & source management · Health dashboard (pages/hr, success rate, costs) · Provider & model config · MCP playground · User & API key management |
+| **Observability**      | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · OpenTelemetry + Jaeger tracing                                                  |
+| **i18n**               | Swedish (default) + English · Locale-aware dates and numbers                                                                                             |
+| **Deployment**         | Single multi-arch Docker image · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency                                     |
 
 ---
 

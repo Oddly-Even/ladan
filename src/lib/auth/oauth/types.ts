@@ -39,6 +39,8 @@ export type DeploymentOAuthConfig = {
   audienceOverride: string | null;
   /** Inherited by every oauth-mode server whose `required_scopes` is NULL. */
   defaultScopes: string[];
+  /** Seconds of clock skew tolerated on `exp` / `nbf` validation. */
+  clockToleranceSeconds: number;
 };
 
 export type OAuthVerificationErrorCode =

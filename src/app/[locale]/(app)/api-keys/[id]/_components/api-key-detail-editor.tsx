@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { Check } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import {
   deleteApiKeyAction,
@@ -26,6 +26,7 @@ export function ApiKeyDetailEditor({
   name,
   scopeKind: initialScopeKind,
   mcpServerIds: initialMcpServerIds,
+  apiAccess: initialApiAccess,
   servers,
   revoked,
 }: {
@@ -33,6 +34,7 @@ export function ApiKeyDetailEditor({
   name: string;
   scopeKind: "all" | "restricted";
   mcpServerIds: string[];
+  apiAccess: boolean;
   servers: ServerOption[];
   revoked: boolean;
 }) {
@@ -44,6 +46,7 @@ export function ApiKeyDetailEditor({
   const [editName, setEditName] = useState(name);
   const [scopeKind, setScopeKind] = useState<"all" | "restricted">(initialScopeKind);
   const [selected, setSelected] = useState<Set<string>>(new Set(initialMcpServerIds));
+  const [apiAccess, setApiAccess] = useState(initialApiAccess);
   const [savingName, setSavingName] = useState(false);
   const [savingScope, setSavingScope] = useState(false);
   const [rotating, setRotating] = useState(false);
@@ -84,8 +87,8 @@ export function ApiKeyDetailEditor({
       await setApiKeyScopeAction(
         apiKeyId,
         scopeKind === "restricted"
-          ? { scopeKind: "restricted", mcpServerIds: [...selected] }
-          : { scopeKind: "all" },
+          ? { scopeKind: "restricted", mcpServerIds: [...selected], apiAccess }
+          : { scopeKind: "all", apiAccess },
       );
       toast.success(tToast("scopeSaved"));
       router.refresh();
@@ -150,7 +153,7 @@ export function ApiKeyDetailEditor({
             className="max-w-sm"
           />
           <Button type="submit" disabled={savingName || editName.trim() === name}>
-            {savingName ? t("savingScope") : t("saveScopeButton")}
+            {savingName ? t("savingName") : t("saveNameButton")}
           </Button>
         </form>
       </section>
@@ -158,28 +161,20 @@ export function ApiKeyDetailEditor({
       <section className="grid gap-2">
         <h2 className="text-base font-medium tracking-[-0.01em]">{t("scopeSectionTitle")}</h2>
         <p className="text-muted-foreground text-[12px]">{t("scopeSectionSubtitle")}</p>
-        <div className="mt-2 grid gap-2">
+        <RadioGroup
+          value={scopeKind}
+          onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
+          className="mt-2"
+        >
           <Label className="flex items-start gap-2 text-sm font-normal">
-            <input
-              type="radio"
-              name="detail-scope"
-              className="mt-1"
-              checked={scopeKind === "all"}
-              onChange={() => setScopeKind("all")}
-            />
+            <RadioGroupItem value="all" className="mt-0.5" />
             <span className="font-medium">{t("scopeSectionTitle")}</span>
           </Label>
           <Label className="flex items-start gap-2 text-sm font-normal">
-            <input
-              type="radio"
-              name="detail-scope"
-              className="mt-1"
-              checked={scopeKind === "restricted"}
-              onChange={() => setScopeKind("restricted")}
-            />
+            <RadioGroupItem value="restricted" className="mt-0.5" />
             <span className="font-medium">Restricted</span>
           </Label>
-        </div>
+        </RadioGroup>
         {scopeKind === "restricted" ? (
           <div className="border-border bg-surface-1 mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-md border p-1">
             {servers.length === 0 ? (
@@ -196,18 +191,11 @@ export function ApiKeyDetailEditor({
                       "hover:bg-surface-2 flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
                     )}
                   >
-                    <CheckboxPrimitive.Root
+                    <Checkbox
                       checked={isChecked}
                       onCheckedChange={() => toggleServer(s.id)}
-                      className={cn(
-                        "border-border bg-background mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
-                        "data-checked:border-brand data-checked:bg-brand",
-                      )}
-                    >
-                      <CheckboxPrimitive.Indicator className="text-brand-foreground">
-                        <Check className="size-3" strokeWidth={3} />
-                      </CheckboxPrimitive.Indicator>
-                    </CheckboxPrimitive.Root>
+                      className="mt-0.5"
+                    />
                     <div className="grid min-w-0 gap-0.5">
                       <span className="truncate font-medium">{s.name}</span>
                       <span className="text-muted-foreground font-mono text-[11px]">{s.slug}</span>
@@ -218,6 +206,17 @@ export function ApiKeyDetailEditor({
             )}
           </div>
         ) : null}
+        <label className="mt-2 flex items-start gap-2 text-sm">
+          <Checkbox
+            checked={apiAccess}
+            onCheckedChange={(checked) => setApiAccess(!!checked)}
+            className="mt-0.5"
+          />
+          <div className="grid gap-0.5">
+            <span className="font-medium">{t("apiAccessLabel")}</span>
+            <span className="text-muted-foreground text-[11px]">{t("apiAccessHelp")}</span>
+          </div>
+        </label>
         <div className="mt-2 flex justify-end">
           <Button onClick={onSaveScope} disabled={savingScope}>
             {savingScope ? t("savingScope") : t("saveScopeButton")}

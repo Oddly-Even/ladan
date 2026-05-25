@@ -1,0 +1,1 @@
+ALTER TABLE "api_key" ADD COLUMN "api_access" boolean DEFAULT true NOT NULL;

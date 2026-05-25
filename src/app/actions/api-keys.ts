@@ -21,11 +21,13 @@ const CreateInputSchema = z.discriminatedUnion("scopeKind", [
   z.object({
     name: NameSchema,
     scopeKind: z.literal("all"),
+    apiAccess: z.boolean(),
   }),
   z.object({
     name: NameSchema,
     scopeKind: z.literal("restricted"),
     mcpServerIds: z.array(z.string().uuid()).min(1),
+    apiAccess: z.boolean(),
   }),
 ]);
 
@@ -34,10 +36,11 @@ const UpdateInputSchema = z.object({
 });
 
 const ScopeInputSchema = z.discriminatedUnion("scopeKind", [
-  z.object({ scopeKind: z.literal("all") }),
+  z.object({ scopeKind: z.literal("all"), apiAccess: z.boolean() }),
   z.object({
     scopeKind: z.literal("restricted"),
     mcpServerIds: z.array(z.string().uuid()).min(1),
+    apiAccess: z.boolean(),
   }),
 ]);
 
@@ -61,14 +64,20 @@ export async function createApiKeyAction(input: unknown) {
       params: {
         name: parsed.name,
         scopeKind: parsed.scopeKind,
+        apiAccess: parsed.apiAccess,
         ...(parsed.scopeKind === "restricted" ? { mcpServerIds: parsed.mcpServerIds } : {}),
       },
     },
     async () => {
       const created = await createApiKey(
         parsed.scopeKind === "restricted"
-          ? { name: parsed.name, scopeKind: "restricted", mcpServerIds: parsed.mcpServerIds }
-          : { name: parsed.name, scopeKind: "all" },
+          ? {
+              name: parsed.name,
+              scopeKind: "restricted",
+              mcpServerIds: parsed.mcpServerIds,
+              apiAccess: parsed.apiAccess,
+            }
+          : { name: parsed.name, scopeKind: "all", apiAccess: parsed.apiAccess },
       );
       revalidatePath("/api-keys");
       return created;
@@ -110,6 +119,7 @@ export async function setApiKeyScopeAction(id: string, input: unknown) {
       const updated = await setApiKeyScope(id, {
         scopeKind: parsed.scopeKind,
         mcpServerIds: parsed.scopeKind === "restricted" ? parsed.mcpServerIds : [],
+        apiAccess: parsed.apiAccess,
       });
       if (!updated) throw new Error(`api_key ${id} not found`);
       revalidatePath("/api-keys");

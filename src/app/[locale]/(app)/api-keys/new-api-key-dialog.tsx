@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { Check } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Dialog,
   DialogContent,
@@ -31,12 +31,14 @@ export function NewApiKeyDialog({ servers }: { servers: ServerOption[] }) {
   const [name, setName] = useState("");
   const [scopeKind, setScopeKind] = useState<"all" | "restricted">("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [apiAccess, setApiAccess] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   function reset() {
     setName("");
     setScopeKind("all");
     setSelected(new Set());
+    setApiAccess(true);
     setSubmitting(false);
   }
 
@@ -72,8 +74,9 @@ export function NewApiKeyDialog({ servers }: { servers: ServerOption[] }) {
               name: name.trim(),
               scopeKind: "restricted",
               mcpServerIds: [...selected],
+              apiAccess,
             })
-          : await createApiKeyAction({ name: name.trim(), scopeKind: "all" });
+          : await createApiKeyAction({ name: name.trim(), scopeKind: "all", apiAccess });
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem(`api-key-bearer:${created.id}`, created.cleartext);
       }
@@ -109,15 +112,12 @@ export function NewApiKeyDialog({ servers }: { servers: ServerOption[] }) {
 
             <div className="grid gap-2">
               <Label>{t("newDialog.scopeLabel")}</Label>
-              <div className="grid gap-2">
+              <RadioGroup
+                value={scopeKind}
+                onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
+              >
                 <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="scope"
-                    className="mt-1"
-                    checked={scopeKind === "all"}
-                    onChange={() => setScopeKind("all")}
-                  />
+                  <RadioGroupItem value="all" className="mt-0.5" />
                   <div className="grid gap-0.5">
                     <span className="font-medium">{t("newDialog.scopeAll")}</span>
                     <span className="text-muted-foreground text-[11px]">
@@ -126,13 +126,7 @@ export function NewApiKeyDialog({ servers }: { servers: ServerOption[] }) {
                   </div>
                 </label>
                 <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="scope"
-                    className="mt-1"
-                    checked={scopeKind === "restricted"}
-                    onChange={() => setScopeKind("restricted")}
-                  />
+                  <RadioGroupItem value="restricted" className="mt-0.5" />
                   <div className="grid gap-0.5">
                     <span className="font-medium">{t("newDialog.scopeRestricted")}</span>
                     <span className="text-muted-foreground text-[11px]">
@@ -140,7 +134,7 @@ export function NewApiKeyDialog({ servers }: { servers: ServerOption[] }) {
                     </span>
                   </div>
                 </label>
-              </div>
+              </RadioGroup>
 
               {scopeKind === "restricted" ? (
                 servers.length === 0 ? (
@@ -158,19 +152,11 @@ export function NewApiKeyDialog({ servers }: { servers: ServerOption[] }) {
                             "hover:bg-surface-2 flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
                           )}
                         >
-                          <CheckboxPrimitive.Root
+                          <Checkbox
                             checked={isChecked}
                             onCheckedChange={() => toggleServer(s.id)}
-                            className={cn(
-                              "border-border bg-background mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
-                              "data-checked:border-brand data-checked:bg-brand",
-                              "focus-visible:ring-brand-ring focus-visible:ring-[3px] focus-visible:outline-none",
-                            )}
-                          >
-                            <CheckboxPrimitive.Indicator className="text-brand-foreground">
-                              <Check className="size-3" strokeWidth={3} />
-                            </CheckboxPrimitive.Indicator>
-                          </CheckboxPrimitive.Root>
+                            className="mt-0.5"
+                          />
                           <div className="grid min-w-0 gap-0.5">
                             <span className="truncate font-medium">{s.name}</span>
                             <span className="text-muted-foreground font-mono text-[11px]">
@@ -183,6 +169,22 @@ export function NewApiKeyDialog({ servers }: { servers: ServerOption[] }) {
                   </div>
                 )
               ) : null}
+            </div>
+
+            <div className="grid gap-2">
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  checked={apiAccess}
+                  onCheckedChange={(checked) => setApiAccess(!!checked)}
+                  className="mt-0.5"
+                />
+                <div className="grid gap-0.5">
+                  <span className="font-medium">{t("newDialog.apiAccessLabel")}</span>
+                  <span className="text-muted-foreground text-[11px]">
+                    {t("newDialog.apiAccessHelp")}
+                  </span>
+                </div>
+              </label>
             </div>
 
             <DialogFooter>

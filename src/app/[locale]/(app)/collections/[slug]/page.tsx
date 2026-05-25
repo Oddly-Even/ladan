@@ -40,7 +40,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     await Promise.all([
       listCrawlSourcesForCollection(slug),
       listUploadedFilesForCollection(slug),
-      listMcpServersForCollection(c.id),
+      listMcpServersForCollection(c.id, c.slug),
       listTemplatesAction(),
       listCollections(),
       listEmbeddingModels(),

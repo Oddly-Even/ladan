@@ -50,6 +50,11 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
                 ? tList("scopeAll")
                 : tList("scopeRestrictedCount", { count: key.mcpServerIds.length })}
             </Badge>
+            {key.apiAccess ? (
+              <Badge variant="soft" className="font-mono text-[11px]">
+                {tList("scopeApi")}
+              </Badge>
+            ) : null}
             {key.revokedAt ? (
               <>
                 <span aria-hidden>·</span>
@@ -76,6 +81,7 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
           name={key.name}
           scopeKind={key.scopeKind}
           mcpServerIds={key.mcpServerIds}
+          apiAccess={key.apiAccess}
           servers={apiKeyServers}
           revoked={key.revokedAt !== null}
         />

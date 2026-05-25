@@ -50,6 +50,8 @@ export type CreateApiKeyInput = {
   scopeKind: "all" | "restricted";
   /** Required when `scopeKind === 'restricted'`; ignored when `'all'`. */
   mcpServerIds?: string[];
+  /** Defaults to `true` when omitted. */
+  apiAccess?: boolean;
 };
 
 /**
@@ -75,6 +77,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         tokenPreview: bearer.preview,
         tokenLookupPrefix: prefixOf(bearer.cleartext),
         scopeKind: input.scopeKind,
+        apiAccess: input.apiAccess ?? true,
       })
       .returning();
     if (!inserted) throw new Error("api_key insert returned no row");
@@ -158,15 +161,18 @@ export async function updateApiKey(
  */
 export async function setApiKeyScope(
   id: string,
-  scope: { scopeKind: "all" | "restricted"; mcpServerIds: string[] },
+  scope: { scopeKind: "all" | "restricted"; mcpServerIds: string[]; apiAccess: boolean },
 ): Promise<ApiKeyWithScope | null> {
+  if (scope.scopeKind === "restricted" && scope.mcpServerIds.length === 0 && !scope.apiAccess) {
+    throw new Error("key must have at least one access grant (MCP servers or API)");
+  }
   if (scope.scopeKind === "restricted" && scope.mcpServerIds.length === 0) {
     throw new Error("restricted scope requires at least one mcpServerId");
   }
   return db.transaction(async (tx) => {
     const [updated] = await tx
       .update(apiKey)
-      .set({ scopeKind: scope.scopeKind })
+      .set({ scopeKind: scope.scopeKind, apiAccess: scope.apiAccess })
       .where(eq(apiKey.id, id))
       .returning();
     if (!updated) return null;
@@ -237,7 +243,9 @@ export async function deleteApiKey(id: string): Promise<boolean> {
  * Failures are swallowed — `last_used_at` is a usability hint, never a
  * correctness invariant.
  */
-export async function resolveApiKey(candidate: string): Promise<{ apiKeyId: string } | null> {
+export type ResolvedApiKey = { apiKeyId: string; apiAccess: boolean };
+
+export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey | null> {
   if (candidate.length < TOKEN_LOOKUP_PREFIX_LEN) return null;
   const prefix = prefixOf(candidate);
 
@@ -247,6 +255,7 @@ export async function resolveApiKey(candidate: string): Promise<{ apiKeyId: stri
       tokenHash: apiKey.tokenHash,
       tokenLookupPrefix: apiKey.tokenLookupPrefix,
       revokedAt: apiKey.revokedAt,
+      apiAccess: apiKey.apiAccess,
     })
     .from(apiKey)
     .where(or(eq(apiKey.tokenLookupPrefix, prefix), eq(apiKey.tokenLookupPrefix, "")));
@@ -255,7 +264,7 @@ export async function resolveApiKey(candidate: string): Promise<{ apiKeyId: stri
     if (row.revokedAt) continue;
     if (await verifyBearer(row.tokenHash, candidate)) {
       void touchLastUsed(row.id);
-      return { apiKeyId: row.id };
+      return { apiKeyId: row.id, apiAccess: row.apiAccess };
     }
   }
   return null;
@@ -318,6 +327,7 @@ export async function listApiKeysForMcpServer(mcpServerId: string): Promise<ApiK
       tokenPreview: apiKey.tokenPreview,
       tokenLookupPrefix: apiKey.tokenLookupPrefix,
       scopeKind: apiKey.scopeKind,
+      apiAccess: apiKey.apiAccess,
       createdAt: apiKey.createdAt,
       lastUsedAt: apiKey.lastUsedAt,
       revokedAt: apiKey.revokedAt,

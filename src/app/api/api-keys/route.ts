@@ -19,11 +19,13 @@ const CreateInputSchema = z.discriminatedUnion("scopeKind", [
   z.object({
     name: z.string().min(1).max(120),
     scopeKind: z.literal("all"),
+    apiAccess: z.boolean(),
   }),
   z.object({
     name: z.string().min(1).max(120),
     scopeKind: z.literal("restricted"),
     mcpServerIds: z.array(z.string().uuid()).min(1),
+    apiAccess: z.boolean(),
   }),
 ]);
 
@@ -50,6 +52,7 @@ export async function POST(request: Request) {
       params: {
         name: parsed.data.name,
         scopeKind: parsed.data.scopeKind,
+        apiAccess: parsed.data.apiAccess,
         ...(parsed.data.scopeKind === "restricted"
           ? { mcpServerIds: parsed.data.mcpServerIds }
           : {}),
@@ -62,8 +65,9 @@ export async function POST(request: Request) {
               name: parsed.data.name,
               scopeKind: "restricted",
               mcpServerIds: parsed.data.mcpServerIds,
+              apiAccess: parsed.data.apiAccess,
             }
-          : { name: parsed.data.name, scopeKind: "all" },
+          : { name: parsed.data.name, scopeKind: "all", apiAccess: parsed.data.apiAccess },
       ),
   );
   return NextResponse.json(created, { status: 201 });

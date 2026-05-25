@@ -11,7 +11,7 @@
  * authorized by JWTs validated against `OAUTH_ISSUER` — see
  * `src/lib/auth/oauth/`.
  */
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import { apiKeyHasAccessToMcp, resolveApiKey } from "@/lib/auth/api-keys";
@@ -333,6 +333,7 @@ export async function resolveMcpServerForRequest(
     jwksUri: config.OAUTH_JWKS_URI ?? null,
     audienceOverride: config.OAUTH_AUDIENCE ?? null,
     defaultScopes: config.OAUTH_DEFAULT_SCOPES,
+    clockToleranceSeconds: config.OAUTH_CLOCK_TOLERANCE_SECONDS,
   };
   const audience = deploymentOauth.audienceOverride ?? audienceFor(row.slug);
   const effectiveRequiredScopes = resolveEffectiveScopes(
@@ -587,22 +588,18 @@ export type McpServerExposingCollection = McpServerPublic & {
 };
 
 /**
- * Find every MCP server that exposes the given Collection — i.e. has at
- * least one tool whose `config.collectionIds` array contains the id.
- * Returns unique servers with the matching tools attached. A server may
- * have *other* tools that target different collection sets; those are
- * intentionally not surfaced here (the Collection detail page only cares
- * about tools that point at it).
- *
- * The `mcp_server_tool.config` is a JSONB column; we use the `@>`
- * containment operator to test whether `config->'collectionIds'` contains
- * the given uuid string. Index-friendly under a `gin` index if we add one
- * later.
+ * Find every MCP server that exposes the given Collection. Covers both
+ * legacy servers (explicit `mcp_server_tool` rows with `collectionIds`)
+ * and template-backed servers (collection slugs in `parameterValues`).
  */
 export async function listMcpServersForCollection(
   collectionId: string,
+  collectionSlug: string,
 ): Promise<McpServerExposingCollection[]> {
-  const rows = await db
+  const byServer = new Map<string, McpServerExposingCollection>();
+
+  // 1. Legacy/freeform servers with explicit mcp_server_tool rows.
+  const toolRows = await db
     .select({
       id: mcpServer.id,
       slug: mcpServer.slug,
@@ -626,8 +623,7 @@ export async function listMcpServersForCollection(
     )
     .orderBy(mcpServer.createdAt);
 
-  const byServer = new Map<string, McpServerExposingCollection>();
-  for (const r of rows) {
+  for (const r of toolRows) {
     let server = byServer.get(r.id);
     if (!server) {
       server = {
@@ -653,6 +649,59 @@ export async function listMcpServersForCollection(
       config: r.toolConfig,
     });
   }
+
+  // 2. Template-backed servers store collection refs as slugs in
+  //    parameterValues (e.g. { collections: ["slug"] }). Match any JSONB
+  //    value that contains the slug — covers both collection_list (array)
+  //    and collection_single (scalar) parameter types.
+  const templateRows = await db
+    .select()
+    .from(mcpServer)
+    .where(
+      and(
+        isNotNull(mcpServer.templateId),
+        sql`EXISTS (
+          SELECT 1 FROM jsonb_each(${mcpServer.parameterValues}) kv
+          WHERE kv.value @> to_jsonb(${collectionSlug}::text)
+        )`,
+      ),
+    )
+    .orderBy(mcpServer.createdAt);
+
+  if (templateRows.length > 0) {
+    const { getMcpTemplate } = await import("./templates/registry");
+    await import("@/mcp-templates");
+
+    for (const r of templateRows) {
+      if (byServer.has(r.id)) continue;
+
+      const template = r.templateId ? getMcpTemplate(r.templateId) : null;
+      const tools: McpServerExposingCollection["tools"] = [];
+      if (template) {
+        try {
+          const defs = template.materialize(r.parameterValues ?? {});
+          for (const d of defs) {
+            tools.push({
+              id: `${r.id}:${d.name ?? d.kind}`,
+              toolKind: d.kind,
+              toolName: d.name ?? d.kind,
+              description: d.description ?? "",
+              config: {},
+            });
+          }
+        } catch {
+          // parameterValues may be incomplete; show the server with no tools
+        }
+      }
+
+      byServer.set(r.id, {
+        ...r,
+        mcpEndpoint: mcpEndpointFor(r.slug),
+        tools,
+      });
+    }
+  }
+
   return [...byServer.values()];
 }
 

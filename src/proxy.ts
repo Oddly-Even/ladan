@@ -42,6 +42,7 @@ const PUBLIC_API_PREFIXES = [
   "/api/healthz",
   "/api/readyz",
   "/api/openapi.json",
+  "/api/uploads",
 ];
 const CHANGE_CREDENTIALS_API_PATHS = ["/api/auth/change-credentials"];
 

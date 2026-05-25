@@ -53,6 +53,7 @@ export async function verifyJwt(input: VerifyJwtInput): Promise<CallerIdentity> 
       issuer: config.issuer,
       audience,
       algorithms: [...ALLOWED_ALGORITHMS],
+      clockTolerance: config.clockToleranceSeconds,
     });
     payload = verified.payload;
   } catch (err) {

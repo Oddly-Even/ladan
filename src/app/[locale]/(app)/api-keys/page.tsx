@@ -62,12 +62,21 @@ export default async function ApiKeysPage() {
                           ? t("list.scopeAll")
                           : t("list.scopeRestrictedCount", { count: k.mcpServerIds.length })}
                       </Badge>
+                      {k.apiAccess ? (
+                        <Badge variant="soft" className="font-mono text-[11px]">
+                          {t("list.scopeApi")}
+                        </Badge>
+                      ) : null}
                     </div>
                   </div>
                   <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px]">
                     <span>{t("list.preview", { token: k.tokenPreview })}</span>
                     <span aria-hidden>·</span>
-                    <span>{t("list.created", { date: fmt.dateTime(k.createdAt, "short") })}</span>
+                    <span>
+                      {t("list.created", {
+                        date: fmt.dateTime(k.createdAt, { dateStyle: "short" }),
+                      })}
+                    </span>
                     <span aria-hidden>·</span>
                     <span>
                       {k.lastUsedAt

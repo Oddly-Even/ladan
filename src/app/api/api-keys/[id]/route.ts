@@ -23,10 +23,11 @@ const PatchInputSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   scope: z
     .discriminatedUnion("scopeKind", [
-      z.object({ scopeKind: z.literal("all") }),
+      z.object({ scopeKind: z.literal("all"), apiAccess: z.boolean() }),
       z.object({
         scopeKind: z.literal("restricted"),
         mcpServerIds: z.array(z.string().uuid()).min(1),
+        apiAccess: z.boolean(),
       }),
     ])
     .optional(),
@@ -70,6 +71,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           scopeKind: body.data.scope.scopeKind,
           mcpServerIds:
             body.data.scope.scopeKind === "restricted" ? body.data.scope.mcpServerIds : [],
+          apiAccess: body.data.scope.apiAccess,
         });
         if (!updated) return null;
       }

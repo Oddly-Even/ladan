@@ -11,7 +11,7 @@
 import { Readable } from "node:stream";
 import { loadStagedFile } from "@/lib/files/staged-files";
 import { s3Storage } from "@/lib/files/storage";
-import { resolveApiKey } from "@/lib/auth/api-keys";
+import { resolveApiKey, type ResolvedApiKey } from "@/lib/auth/api-keys";
 import { mcpJsonError, mcpOptionsResponse, withMcpCors } from "@/lib/mcp/cors";
 import { logger } from "@/lib/logger";
 
@@ -21,10 +21,10 @@ const BEARER_PREFIX_LEN = "Bearer ".length;
 
 type Params = Promise<{ id: string }>;
 
-async function authorizeBearer(authHeader: string): Promise<boolean> {
-  if (!authHeader.startsWith("Bearer ")) return false;
+async function authorizeBearer(authHeader: string): Promise<ResolvedApiKey | null> {
+  if (!authHeader.startsWith("Bearer ")) return null;
   const token = authHeader.slice(BEARER_PREFIX_LEN).trim();
-  return (await resolveApiKey(token)) !== null;
+  return resolveApiKey(token);
 }
 
 export function OPTIONS(): Response {
@@ -37,10 +37,14 @@ export async function GET(request: Request, ctx: { params: Params }): Promise<Re
   if (!authHeader.startsWith("Bearer ")) {
     return mcpJsonError(401, { error: "missing bearer" });
   }
-  if (!(await authorizeBearer(authHeader))) {
+  const resolved = await authorizeBearer(authHeader);
+  if (!resolved) {
     return mcpJsonError(401, {
       error: "invalid bearer (api_key required)",
     });
+  }
+  if (!resolved.apiAccess) {
+    return mcpJsonError(403, { error: "api key does not have API access" });
   }
 
   const row = await loadStagedFile(id);

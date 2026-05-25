@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { Copy, Check, X } from "lucide-react";
@@ -15,20 +15,27 @@ function emptySubscribe() {
 
 /**
  * Shows the freshly-minted cleartext exactly once after create / rotate.
- * Reads from sessionStorage via `useSyncExternalStore` so the cleartext
- * never round-trips to the server beyond the initial action response and
- * we avoid the setState-in-effect smell. Operator dismisses by clicking
- * the button — at that point the storage entry is cleared and the only
- * recovery path is `rotateApiKey`.
+ * Reads from sessionStorage on first mount, then immediately removes the
+ * entry so revisiting the page won't re-show the banner. The cleartext
+ * lives only in component state until the operator dismisses or navigates.
  */
 export function ApiKeyRevealBanner({ apiKeyId }: { apiKeyId: string }) {
   const t = useTranslations("ApiKeys.reveal");
   const [dismissed, setDismissed] = useState(false);
   const [copied, setCopied] = useState(false);
   const storageKey = STORAGE_PREFIX + apiKeyId;
+  const consumed = useRef(false);
   const cleartext = useSyncExternalStore(
     emptySubscribe,
-    () => (typeof window === "undefined" ? null : window.sessionStorage.getItem(storageKey)),
+    () => {
+      if (typeof window === "undefined") return null;
+      const value = window.sessionStorage.getItem(storageKey);
+      if (value && !consumed.current) {
+        consumed.current = true;
+        window.sessionStorage.removeItem(storageKey);
+      }
+      return value;
+    },
     () => null,
   );
 

@@ -20,7 +20,7 @@
  * sufficient.
  */
 import { performStagedUpload, StagedUploadError } from "@/lib/files/staged-files";
-import { resolveApiKey } from "@/lib/auth/api-keys";
+import { resolveApiKey, type ResolvedApiKey } from "@/lib/auth/api-keys";
 import { mcpJsonError, mcpOptionsResponse, withMcpCors } from "@/lib/mcp/cors";
 import { logger } from "@/lib/logger";
 import { recordAudit } from "@/lib/audit/recorder";
@@ -29,10 +29,10 @@ export const dynamic = "force-dynamic";
 
 const BEARER_PREFIX_LEN = "Bearer ".length;
 
-async function authorizeBearer(authHeader: string): Promise<boolean> {
-  if (!authHeader.startsWith("Bearer ")) return false;
+async function authorizeBearer(authHeader: string): Promise<ResolvedApiKey | null> {
+  if (!authHeader.startsWith("Bearer ")) return null;
   const token = authHeader.slice(BEARER_PREFIX_LEN).trim();
-  return (await resolveApiKey(token)) !== null;
+  return resolveApiKey(token);
 }
 
 export function OPTIONS(): Response {
@@ -52,11 +52,19 @@ export async function POST(request: Request): Promise<Response> {
     log.warn({ stage: "auth", reason: "missing-bearer" }, "/api/uploads rejected: no bearer");
     return mcpJsonError(401, { error: "missing bearer" });
   }
-  if (!(await authorizeBearer(authHeader))) {
+  const resolved = await authorizeBearer(authHeader);
+  if (!resolved) {
     log.warn({ stage: "auth", reason: "invalid-bearer" }, "/api/uploads rejected: bad bearer");
     return mcpJsonError(401, {
       error: "invalid bearer (api_key required)",
     });
+  }
+  if (!resolved.apiAccess) {
+    log.warn(
+      { stage: "auth", reason: "no-api-access" },
+      "/api/uploads rejected: key lacks api access",
+    );
+    return mcpJsonError(403, { error: "api key does not have API access" });
   }
 
   // ---- Multipart parse ----

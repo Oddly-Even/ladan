@@ -190,6 +190,7 @@ export async function verifyIdToken(input: {
     issuer: input.config.issuer,
     audience: input.config.clientId,
     algorithms: [...ALLOWED_ALGORITHMS],
+    clockTolerance: loadConfig().OAUTH_CLOCK_TOLERANCE_SECONDS,
   });
   if (typeof payload.sub !== "string" || payload.sub.length === 0) {
     throw new OAuthVerificationError("invalid_token", "id_token missing sub");

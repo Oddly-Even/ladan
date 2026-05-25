@@ -665,6 +665,7 @@
     "list": {
       "scopeAll": "Alla MCP-servrar",
       "scopeRestrictedCount": "{count, plural, one {# MCP-server} other {# MCP-servrar}}",
+      "scopeApi": "API",
       "preview": "token …{token}",
       "created": "Skapad {date}",
       "lastUsedNever": "Aldrig använd",
@@ -683,6 +684,8 @@
       "scopeRestricted": "Specifika MCP-servrar",
       "scopeRestrictedHelp": "Välj en eller flera servrar nedan.",
       "noServersAvailable": "Det finns inga MCP-servrar i api_key-läge ännu. Skapa en först.",
+      "apiAccessLabel": "API-åtkomst",
+      "apiAccessHelp": "Tillåt nyckeln att anropa REST API-slutpunkter som filuppladdning (/api/uploads).",
       "create": "Skapa nyckel",
       "creating": "Skapar…"
     },
@@ -694,11 +697,15 @@
       "dismiss": "Jag har sparat den"
     },
     "detail": {
-      "backLabel": "← API-nycklar",
+      "backLabel": "API-nycklar",
       "scopeSectionTitle": "Behörighet",
       "scopeSectionSubtitle": "Välj vilka MCP-servrar nyckeln får anropa.",
+      "apiAccessLabel": "API-åtkomst",
+      "apiAccessHelp": "Tillåt nyckeln att anropa REST API-slutpunkter som filuppladdning.",
       "renameSectionTitle": "Namn",
       "renameSubtitle": "Vad nyckeln heter i gränssnittet.",
+      "saveNameButton": "Spara namn",
+      "savingName": "Sparar…",
       "saveScopeButton": "Spara behörighet",
       "savingScope": "Sparar…",
       "rotateSectionTitle": "Rotera token",

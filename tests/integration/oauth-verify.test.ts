@@ -24,6 +24,7 @@ beforeEach(async () => {
     jwksUri: null,
     audienceOverride: null,
     defaultScopes: [],
+    clockToleranceSeconds: 30,
   };
 });
 
@@ -89,7 +90,7 @@ describe("verifyJwt", () => {
     const token = await idp.signToken({
       sub: "user-1",
       audience: AUDIENCE,
-      expiresInSeconds: -10,
+      expiresInSeconds: -60,
     });
     await expect(
       verifyJwt({ token, audience: AUDIENCE, effectiveRequiredScopes: [], config }),

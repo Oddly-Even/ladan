@@ -689,6 +689,7 @@
     "list": {
       "scopeAll": "All MCP servers",
       "scopeRestrictedCount": "{count, plural, one {# MCP server} other {# MCP servers}}",
+      "scopeApi": "API",
       "preview": "token …{token}",
       "created": "Created {date}",
       "lastUsedNever": "Never used",
@@ -707,6 +708,8 @@
       "scopeRestricted": "Specific MCP servers",
       "scopeRestrictedHelp": "Pick one or more servers below.",
       "noServersAvailable": "No api_key-mode MCP servers exist yet. Create one first.",
+      "apiAccessLabel": "API access",
+      "apiAccessHelp": "Allow this key to call REST API endpoints such as file uploads (/api/uploads).",
       "create": "Create key",
       "creating": "Creating…"
     },
@@ -718,11 +721,15 @@
       "dismiss": "I've stored it safely"
     },
     "detail": {
-      "backLabel": "← API keys",
+      "backLabel": "API keys",
       "scopeSectionTitle": "Scope",
       "scopeSectionSubtitle": "Decide which MCP servers this key may access.",
+      "apiAccessLabel": "API access",
+      "apiAccessHelp": "Allow this key to call REST API endpoints such as file uploads.",
       "renameSectionTitle": "Name",
       "renameSubtitle": "What this key is called in the UI.",
+      "saveNameButton": "Save name",
+      "savingName": "Saving…",
       "saveScopeButton": "Save scope",
       "savingScope": "Saving…",
       "rotateSectionTitle": "Rotate token",

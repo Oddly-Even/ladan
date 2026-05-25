@@ -301,6 +301,7 @@ export const apiKey = pgTable(
     tokenPreview: text("token_preview").notNull(),
     tokenLookupPrefix: text("token_lookup_prefix").notNull(),
     scopeKind: text("scope_kind", { enum: ["all", "restricted"] }).notNull(),
+    apiAccess: boolean("api_access").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),

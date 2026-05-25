@@ -67,6 +67,10 @@ const ConfigSchema = z.object({
         .map((t) => t.trim())
         .filter((t) => t.length > 0),
     ),
+  // Seconds of clock skew tolerated when verifying JWT `exp` / `nbf`
+  // claims. Containerized deployments (especially Docker on macOS) are
+  // prone to small drifts between the IdP and the app container.
+  OAUTH_CLOCK_TOLERANCE_SECONDS: z.coerce.number().int().min(0).max(120).default(30),
 
   // ---- Operator-login OIDC client (optional) ----
   // When set, the /login page shows a "Sign in with IdP" button alongside
