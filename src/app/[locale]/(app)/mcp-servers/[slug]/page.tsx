@@ -188,7 +188,7 @@ export default async function McpServerDetailPage({
               );
 
               const playground = hasPlayground ? (
-                <section className="grid gap-3">
+                <section className="grid min-w-0 gap-3">
                   <h2 className="text-base font-medium tracking-[-0.01em]">
                     {t("playgroundTitle")}
                   </h2>

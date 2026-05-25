@@ -128,7 +128,7 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
   }
 
   return (
-    <div className="border-border bg-card ring-foreground/10 grid gap-3 rounded-xl px-4 py-3 ring-1">
+    <div className="border-border bg-card ring-foreground/10 grid min-w-0 gap-3 overflow-hidden rounded-xl px-4 py-3 ring-1">
       <h3 className="text-[14px] font-medium tracking-[-0.005em]">{t("title")}</h3>
 
       <form onSubmit={onUpload} className="grid gap-2">
@@ -182,27 +182,31 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
                     <Trash2 className="size-3.5" />
                   </Button>
                 </div>
-                <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
-                  <span className="truncate">file_id: {f.file_id}</span>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    onClick={() => copy(f.file_id, "file_id")}
-                    aria-label={t("copyFileIdAriaLabel")}
-                  >
-                    <Copy className="size-3" />
-                  </Button>
-                  <span>·</span>
-                  <span>
-                    {t("bytesLabel", { bytes: f.size_bytes.toLocaleString() })} · {f.mime_type}
-                  </span>
-                  <span>·</span>
-                  <span>
-                    {f.expires_at
-                      ? t("expires", { date: new Date(f.expires_at).toLocaleString() })
-                      : t("noExpiry")}
-                  </span>
+                <div className="text-muted-foreground grid gap-1 font-mono text-[11px]">
+                  <div className="flex min-w-0 items-center gap-1">
+                    <span className="min-w-0 truncate">file_id: {f.file_id}</span>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      className="shrink-0"
+                      onClick={() => copy(f.file_id, "file_id")}
+                      aria-label={t("copyFileIdAriaLabel")}
+                    >
+                      <Copy className="size-3" />
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <span>
+                      {t("bytesLabel", { bytes: f.size_bytes.toLocaleString() })} · {f.mime_type}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {f.expires_at
+                        ? t("expires", { date: new Date(f.expires_at).toLocaleString() })
+                        : t("noExpiry")}
+                    </span>
+                  </div>
                 </div>
               </li>
             ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Play } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -27,7 +27,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { runToolOnServerAction, uploadToStagingAction } from "@/app/actions/tool-playground";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  listFilesInPlaygroundAction,
+  runToolOnServerAction,
+  uploadToStagingAction,
+} from "@/app/actions/tool-playground";
 
 /**
  * Operator playground for MCP tools. Generic across every tool kind:
@@ -67,7 +72,11 @@ type FieldDecl =
       rows?: number;
       helpText?: string;
     }
-  | { name: string; kind: "files"; label: string; helpText?: string };
+  | { name: string; kind: "files"; label: string; helpText?: string }
+  | { name: string; kind: "file_select"; label: string }
+  | { name: string; kind: "file_multi_select"; label: string };
+
+type SessionFile = { file_id: string; name: string; status: string };
 
 /**
  * Per-kind input field declarations. New tool kinds extend this map; the
@@ -103,36 +112,14 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
     },
   ],
   file_workbench_list_files: [],
-  file_workbench_delete_file: [
-    {
-      name: "file_id",
-      kind: "text",
-      label: "file_id",
-      placeholder: "employees.docx#a1b2c3d4-…",
-      helpText:
-        "Composite from ingest_urls / list_files (looks like 'employees.docx#<uuid>'). Pass it verbatim.",
-    },
-  ],
+  file_workbench_delete_file: [{ name: "file_id", kind: "file_select", label: "file_id" }],
   file_workbench_qa: [
     { name: "question", kind: "textarea", label: "Question", rows: 3, max: 2000 },
-    {
-      name: "file_ids",
-      kind: "lines",
-      label: "file_ids (one per line)",
-      placeholder: "employees.docx#a1b2c3d4-…\nsalaries.docx#e5f6a7b8-…",
-      rows: 3,
-      helpText: "Each line is a composite file_id from ingest_urls / list_files ('{name}#{uuid}').",
-    },
+    { name: "file_ids", kind: "file_multi_select", label: "file_ids" },
     { name: "top_k", kind: "number", label: "top_k", min: 1, max: 25, default: 8 },
   ],
   file_workbench_summarize: [
-    {
-      name: "file_id",
-      kind: "text",
-      label: "file_id",
-      placeholder: "employees.docx#a1b2c3d4-…",
-      helpText: "Composite from ingest_urls / list_files ('{name}#{uuid}').",
-    },
+    { name: "file_id", kind: "file_select", label: "file_id" },
     {
       name: "style",
       kind: "select",
@@ -142,13 +129,7 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
     },
   ],
   file_workbench_inspect_table: [
-    {
-      name: "file_id",
-      kind: "text",
-      label: "file_id",
-      placeholder: "people.csv#a1b2c3d4-…",
-      helpText: "Composite from ingest_urls / list_files for a csv/xlsx file ('{name}#{uuid}').",
-    },
+    { name: "file_id", kind: "file_select", label: "file_id" },
     {
       name: "sheet",
       kind: "text",
@@ -158,13 +139,7 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
     },
   ],
   file_workbench_query_table: [
-    {
-      name: "file_id",
-      kind: "text",
-      label: "file_id",
-      placeholder: "people.csv#a1b2c3d4-…",
-      helpText: "Composite from ingest_urls / list_files for a csv/xlsx file ('{name}#{uuid}').",
-    },
+    { name: "file_id", kind: "file_select", label: "file_id" },
     {
       name: "sql",
       kind: "textarea",
@@ -208,13 +183,30 @@ export function ToolPlaygroundDialog({
   );
   const sessionId = sharedSession?.sessionId ?? localSessionId;
 
-  // Per-button state — each TestToolButton hosts its own dialog instance,
-  // so input values stick between opens of the same tool (operators often
-  // re-run with tweaks). The session id is shared; everything else is local.
   const [values, setValues] = useState<Record<string, unknown>>(() => initialValues(fields));
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<PlaygroundResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sessionFiles, setSessionFiles] = useState<SessionFile[]>([]);
+
+  const hasFileFields = fields.some(
+    (f) => f.kind === "file_select" || f.kind === "file_multi_select",
+  );
+
+  const refreshFiles = useCallback(async () => {
+    if (!sessionId || !hasFileFields) return;
+    try {
+      const rows = await listFilesInPlaygroundAction(mode.serverSlug, sessionId);
+      setSessionFiles(rows.map((r) => ({ file_id: r.file_id, name: r.name, status: r.status })));
+    } catch {
+      // non-critical — fields still accept manual input
+    }
+  }, [sessionId, hasFileFields, mode.serverSlug]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (open) void refreshFiles();
+  }, [open, refreshFiles]);
 
   async function run() {
     if (running) return;
@@ -299,6 +291,7 @@ export function ToolPlaygroundDialog({
                 field={f}
                 value={values[f.name]}
                 onChange={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))}
+                sessionFiles={sessionFiles}
               />
             ))
           )}
@@ -343,6 +336,7 @@ function initialValues(fields: FieldDecl[]): Record<string, unknown> {
     if (f.kind === "number") out[f.name] = f.default;
     else if (f.kind === "select") out[f.name] = f.default;
     else if (f.kind === "files") out[f.name] = [] as File[];
+    else if (f.kind === "file_multi_select") out[f.name] = [] as string[];
     else out[f.name] = "";
   }
   return out;
@@ -369,6 +363,8 @@ function projectArgs(
       out[f.name] = Number.isFinite(n) ? n : undefined;
     } else if (f.kind === "files") {
       out[f.name] = Array.isArray(v) ? (v as File[]) : [];
+    } else if (f.kind === "file_multi_select") {
+      out[f.name] = Array.isArray(v) ? v : [];
     } else {
       out[f.name] = typeof v === "string" ? v : "";
     }
@@ -380,10 +376,12 @@ function FieldRow({
   field,
   value,
   onChange,
+  sessionFiles,
 }: {
   field: FieldDecl;
   value: unknown;
   onChange: (v: unknown) => void;
+  sessionFiles: SessionFile[];
 }) {
   switch (field.kind) {
     case "textarea":
@@ -497,6 +495,92 @@ function FieldRow({
           {field.helpText ? (
             <p className="text-muted-foreground text-[11px]">{field.helpText}</p>
           ) : null}
+        </div>
+      );
+    }
+    case "file_select": {
+      const readyFiles = sessionFiles.filter((f) => f.status === "ready");
+      const selectedFile = readyFiles.find(
+        (f) => f.file_id === (typeof value === "string" ? value : ""),
+      );
+      return (
+        <div className="grid min-w-0 gap-2">
+          <Label>{field.label}</Label>
+          {readyFiles.length > 0 ? (
+            <Select
+              value={typeof value === "string" ? value : ""}
+              onValueChange={(v) => onChange(v)}
+            >
+              <SelectTrigger className="w-full min-w-0">
+                <SelectValue placeholder="Select a file…">
+                  {selectedFile ? selectedFile.name : null}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {readyFiles.map((f) => (
+                  <SelectItem key={f.file_id} value={f.file_id}>
+                    {f.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input
+              placeholder="name.docx#uuid — upload a file first"
+              value={typeof value === "string" ? value : ""}
+              onChange={(e) => onChange(e.target.value)}
+            />
+          )}
+        </div>
+      );
+    }
+    case "file_multi_select": {
+      const readyFiles = sessionFiles.filter((f) => f.status === "ready");
+      const selected = Array.isArray(value) ? (value as string[]) : [];
+      if (readyFiles.length === 0) {
+        return (
+          <div className="grid gap-2">
+            <Label>{field.label}</Label>
+            <Input
+              placeholder="name.docx#uuid — upload files first"
+              value={selected.join("\n")}
+              onChange={(e) =>
+                onChange(
+                  e.target.value
+                    .split(/\r?\n/)
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                )
+              }
+            />
+          </div>
+        );
+      }
+      return (
+        <div className="grid gap-2">
+          <Label>{field.label}</Label>
+          <div className="border-border grid gap-1 rounded-md border px-3 py-2">
+            {readyFiles.map((f) => {
+              const checked = selected.includes(f.file_id);
+              return (
+                <label key={f.file_id} className="flex items-center gap-2 py-0.5">
+                  <Checkbox
+                    checked={checked}
+                    onCheckedChange={(c) => {
+                      if (c) onChange([...selected, f.file_id]);
+                      else onChange(selected.filter((id) => id !== f.file_id));
+                    }}
+                  />
+                  <span className="truncate text-[13px]">{f.name}</span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-muted-foreground text-[11px]">
+            {selected.length === 0
+              ? "No files selected"
+              : `${selected.length} file${selected.length !== 1 ? "s" : ""} selected`}
+          </p>
         </div>
       );
     }
