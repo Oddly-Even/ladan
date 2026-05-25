@@ -12,10 +12,9 @@ import {
   loadCrawlSource,
   sourceStats,
 } from "@/lib/sources/crawl-sources";
-import { listRunsForSource, runPageCountsForRuns } from "@/lib/sources/crawl-runs";
+import { lastRunStatusByUrl, listRunsForSource } from "@/lib/sources/crawl-runs";
 import { SourceStatsTiles } from "./_components/source-stats";
 import { SourceSettings } from "./_components/source-settings";
-import { RunHistoryTable } from "./_components/run-history-table";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
 
 export const dynamic = "force-dynamic";
@@ -38,22 +37,18 @@ export default async function SourceDetailPage({
   const pageNum = Math.max(parseInt(pageParam ?? "1", 10) || 1, 1);
   const offset = (pageNum - 1) * PAGES_PER_PAGE;
 
-  const [stats, runs, pages, embeddingModels, linkedFiles, t, tSidebar, format] = await Promise.all(
-    [
+  const [stats, runs, pages, embeddingModels, linkedFiles, pageStatuses, t, tSidebar, format] =
+    await Promise.all([
       sourceStats(sourceId),
       listRunsForSource(sourceId),
       listPagesForSource(sourceId, { limit: PAGES_PER_PAGE, offset }),
       listEmbeddingModelsForSource(sourceId),
       linkedFilesForSource(sourceId),
+      lastRunStatusByUrl(sourceId),
       getTranslations("Sources.detail"),
       getTranslations("Sidebar.nav"),
       getFormatter(),
-    ],
-  );
-
-  const countsByRunId = await runPageCountsForRuns(runs.map((r) => r.id));
-  const countsObj: Record<string, ReturnType<typeof countsByRunId.get>> = {};
-  for (const [k, v] of countsByRunId.entries()) countsObj[k] = v;
+    ]);
 
   // Health badge: derive last-terminal + in-flight from the already-loaded
   // run history so we don't pay extra round-trips.
@@ -151,23 +146,7 @@ export default async function SourceDetailPage({
               v.map((f) => ({ ...f, fetchedAt: f.fetchedAt.toISOString() })),
             ]),
           )}
-        />
-      </section>
-
-      <section className="mt-8 grid gap-3">
-        <h2 className="text-base font-medium tracking-[-0.01em]">{t("runHistoryTitle")}</h2>
-        <RunHistoryTable
-          runs={runs.slice(0, 5).map((r) => ({
-            id: r.id,
-            status: r.status,
-            pagesCount: r.pagesCount,
-            startedAt: r.startedAt,
-            finishedAt: r.finishedAt,
-            terminationReason: r.terminationReason,
-            error: r.error,
-            createdAt: r.createdAt,
-          }))}
-          countsByRunId={Object.fromEntries(countsByRunId)}
+          pageStatuses={Object.fromEntries(pageStatuses)}
         />
       </section>
     </div>

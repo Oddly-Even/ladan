@@ -1025,7 +1025,16 @@
       "next": "Next",
       "previousPage": "Go to previous page",
       "nextPage": "Go to next page",
-      "viewContent": "View content"
+      "viewContent": "View content",
+      "status": {
+        "indexed": "Indexed",
+        "unchanged": "Unchanged since last run",
+        "http_error": "HTTP error",
+        "timeout": "Timeout",
+        "fetch_error": "Fetch error",
+        "indexing_error": "Indexing error",
+        "unknown": "No status"
+      }
     },
     "runHistory": {
       "empty": "No runs yet. Trigger one from the Collection page or wait for the next scheduled tick.",

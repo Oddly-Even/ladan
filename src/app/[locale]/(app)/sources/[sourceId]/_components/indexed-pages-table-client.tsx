@@ -12,12 +12,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Link } from "@/i18n/navigation";
 import { getPageContentAction } from "@/app/actions/sources";
@@ -49,6 +45,7 @@ type SerializedPage = {
   id: string;
   url: string;
   title: string | null;
+  status: string | null;
   fetchedAt: string;
 };
 
@@ -66,6 +63,7 @@ type Labels = {
   previousPage: string;
   nextPage: string;
   viewContent: string;
+  statusLabels: Record<string, string>;
 };
 
 export function IndexedPagesTableClient({
@@ -114,10 +112,19 @@ export function IndexedPagesTableClient({
   return (
     <>
       <div className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1">
-        <Table>
+        <Table className="table-fixed">
+          <colgroup>
+            <col className="w-8" />
+            <col className="w-[35%]" />
+            <col className="w-[35%]" />
+            <col />
+            <col className="w-16" />
+            <col className="w-12" />
+          </colgroup>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+              <TableHead className="pr-0 pl-4" />
+              <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                 {labels.columnTitle}
               </TableHead>
               <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
@@ -129,7 +136,7 @@ export function IndexedPagesTableClient({
               <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
                 {labels.columnFiles}
               </TableHead>
-              <TableHead className="w-12 pr-4" />
+              <TableHead className="pr-4" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -138,19 +145,26 @@ export function IndexedPagesTableClient({
               const fileCount = fileCountLabels[p.url];
               return (
                 <TableRow key={p.id} className="hover:bg-surface-2">
-                  <TableCell className="max-w-[300px] px-4">
-                    <span className="truncate font-medium tracking-[-0.005em]">
+                  <TableCell className="overflow-hidden pr-0 pl-4">
+                    <StatusDot status={p.status} labels={labels.statusLabels} />
+                  </TableCell>
+                  <TableCell className="overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => openPagePreview(p)}
+                      className="hover:text-brand block w-full cursor-pointer truncate text-left font-medium tracking-[-0.005em] transition-colors"
+                    >
                       {p.title ?? (
                         <span className="text-muted-foreground italic">{labels.noTitle}</span>
                       )}
-                    </span>
+                    </button>
                   </TableCell>
-                  <TableCell className="max-w-[420px]">
+                  <TableCell className="overflow-hidden">
                     <a
                       href={p.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-muted-foreground hover:text-brand inline-flex max-w-full items-center gap-1 truncate font-mono text-[12px] transition-colors"
+                      className="text-muted-foreground hover:text-brand flex items-center gap-1 font-mono text-[12px] transition-colors"
                       title={p.url}
                     >
                       <span className="truncate">{p.url}</span>
@@ -172,7 +186,9 @@ export function IndexedPagesTableClient({
                       >
                         {files.length}
                       </Badge>
-                    ) : null}
+                    ) : (
+                      <span className="text-muted-foreground text-[11px]">0</span>
+                    )}
                   </TableCell>
                   <TableCell className="pr-4">
                     <DropdownMenu>
@@ -323,9 +339,7 @@ function LinkedFilesDialog({
                 onClick={() => selectFile(f.id)}
                 className={cn(
                   "flex min-w-0 items-center gap-2 border-b px-3 py-2 text-left transition-colors last:border-b-0",
-                  selectedFileId === f.id
-                    ? "bg-surface-2"
-                    : "hover:bg-surface-2/50",
+                  selectedFileId === f.id ? "bg-surface-2" : "hover:bg-surface-2/50",
                 )}
               >
                 <FileText className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
@@ -458,6 +472,23 @@ function PaginationButton({
     <Link href={href} aria-label={ariaLabel} className={className}>
       {children}
     </Link>
+  );
+}
+
+function StatusDot({ status, labels }: { status: string | null; labels: Record<string, string> }) {
+  const dotClass =
+    status === "indexed" || status === "unchanged"
+      ? "bg-success"
+      : status
+        ? "bg-destructive"
+        : "bg-muted-foreground/20";
+  const label = (status && labels[status]) || labels["unknown"] || "";
+
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span />} className={cn("block size-2 rounded-full", dotClass)} />
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
   );
 }
 

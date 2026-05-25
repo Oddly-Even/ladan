@@ -108,6 +108,25 @@ export async function runPageCountsByStatus(runId: string): Promise<RunPageCount
  * Counts for a list of runs in one query — used by the run-history table so
  * the per-row summary chips don't trigger N round-trips.
  */
+/**
+ * Last crawl-run status for each page URL belonging to a source.
+ * Uses the most recent run that touched each URL.
+ */
+export async function lastRunStatusByUrl(
+  sourceId: string,
+): Promise<Map<string, CrawlRunPageStatus>> {
+  const rows = await db.execute<{ url: string; status: CrawlRunPageStatus }>(sql`
+    SELECT DISTINCT ON (crp.url) crp.url, crp.status
+    FROM crawl_run_page crp
+    JOIN crawl_run cr ON cr.id = crp.crawl_run_id
+    WHERE cr.crawl_source_id = ${sourceId}
+    ORDER BY crp.url, crp.recorded_at DESC
+  `);
+  const out = new Map<string, CrawlRunPageStatus>();
+  for (const r of rows) out.set(r.url, r.status);
+  return out;
+}
+
 export async function runPageCountsForRuns(runIds: string[]): Promise<Map<string, RunPageCounts>> {
   if (runIds.length === 0) return new Map();
   const rows = await db

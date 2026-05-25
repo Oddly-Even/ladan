@@ -10,6 +10,7 @@ export async function IndexedPagesTable({
   paginationHrefBase,
   paginationExtraParams,
   linkedFiles,
+  pageStatuses,
 }: {
   pages: PageRow[];
   total: number;
@@ -18,13 +19,16 @@ export async function IndexedPagesTable({
   paginationHrefBase: string;
   paginationExtraParams?: Record<string, string | undefined>;
   linkedFiles?: Record<string, SerializedLinkedFile[]>;
+  pageStatuses?: Record<string, string>;
 }) {
   const [t, format] = await Promise.all([getTranslations("Sources.indexedPages"), getFormatter()]);
+  const statuses = pageStatuses ?? {};
 
   const serializedPages = pages.map((p) => ({
     id: p.id,
     url: p.url,
     title: p.title,
+    status: statuses[p.url] ?? null,
     fetchedAt: format.dateTime(new Date(p.fetchedAt), {
       day: "numeric",
       month: "short",
@@ -92,6 +96,15 @@ export async function IndexedPagesTable({
         previousPage: t("previousPage"),
         nextPage: t("nextPage"),
         viewContent: t("viewContent"),
+        statusLabels: {
+          indexed: t("status.indexed"),
+          unchanged: t("status.unchanged"),
+          http_error: t("status.http_error"),
+          timeout: t("status.timeout"),
+          fetch_error: t("status.fetch_error"),
+          indexing_error: t("status.indexing_error"),
+          unknown: t("status.unknown"),
+        },
       }}
       pagination={{
         hasPrev: page > 1,

@@ -1001,7 +1001,16 @@
       "next": "Nästa",
       "previousPage": "Gå till föregående sida",
       "nextPage": "Gå till nästa sida",
-      "viewContent": "Visa innehåll"
+      "viewContent": "Visa innehåll",
+      "status": {
+        "indexed": "Indexerad",
+        "unchanged": "Oförändrad sedan senaste körningen",
+        "http_error": "HTTP-fel",
+        "timeout": "Timeout",
+        "fetch_error": "Hämtningsfel",
+        "indexing_error": "Indexeringsfel",
+        "unknown": "Ingen status"
+      }
     },
     "runHistory": {
       "empty": "Inga körningar än. Starta en från samlingssidan eller vänta på nästa schemalagda körning.",
