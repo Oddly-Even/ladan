@@ -218,7 +218,7 @@ export default async function McpServerDetailPage({
                     completionModels={completionModelOptions}
                   />
                   {hasPlayground ? (
-                    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+                    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
                       {toolSurface}
                       {playground}
                     </div>
