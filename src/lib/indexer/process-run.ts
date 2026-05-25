@@ -45,6 +45,8 @@ import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { recordAudit } from "@/lib/audit/recorder";
+import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
+import type { FileLink } from "@/lib/crawler/file-links";
 
 /**
  * Optional dep injection for tests. In prod, all defaults are used.
@@ -334,7 +336,58 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       unchangedCount += 1;
     }
 
-    // ---- 7. Finalize ----------------------------------------------------
+    // ---- 7. Linked-file discovery + orphan cleanup + enqueue ---------------
+    let filesEnqueued = 0;
+    let filesOrphaned = 0;
+    if (source.indexLinkedFiles) {
+      const discovered = collectFileLinks(outcome.ok);
+      const discoveredUrls = new Set(discovered.map((f) => f.url));
+
+      // Delete file-pages for this source that are no longer linked.
+      const existingFilePages = await db
+        .select({ id: page.id, url: page.url })
+        .from(page)
+        .where(sql`${page.sourceCrawlSourceId} = ${source.id} AND ${page.mimeType} != 'text/html'`);
+      for (const fp of existingFilePages) {
+        if (!discoveredUrls.has(fp.url)) {
+          await db.delete(page).where(eq(page.id, fp.id));
+          filesOrphaned += 1;
+        }
+      }
+
+      const maxFiles = Number(process.env.MAX_LINKED_FILES_PER_RUN ?? "50");
+      for (const file of discovered.slice(0, maxFiles)) {
+        try {
+          const jobData: CrawlFileJobData = {
+            fileUrl: file.url,
+            mimeType: file.mimeType,
+            anchorText: file.anchorText,
+            crawlSourceId: source.id,
+            crawlRunId: run.id,
+            embeddingModelId: model.id,
+            providerCredentialId: model.providerCredentialId,
+            providerKind,
+            modelName: model.modelName,
+            dim: model.dim,
+            chunkSize: model.chunkSize,
+            chunkOverlap: model.chunkOverlap,
+            passagePrefix: model.passagePrefix,
+            linkedFromUrl: file.linkedFromUrl,
+            linkedFromTitle: file.linkedFromTitle,
+          };
+          await enqueueCrawlFileIngest(jobData);
+          filesEnqueued += 1;
+        } catch (err) {
+          log.error({ err, fileUrl: file.url }, "failed to enqueue crawl-file job");
+        }
+      }
+
+      if (filesEnqueued > 0 || filesOrphaned > 0) {
+        log.info({ filesEnqueued, filesOrphaned }, "linked-file processing");
+      }
+    }
+
+    // ---- 8. Finalize ----------------------------------------------------
     const cleanRun = outcome.failed.length === 0 && indexingErrorCount === 0;
     await db
       .update(crawlRun)
@@ -353,6 +406,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         unchangedCount,
         indexingErrorCount,
         fetchFailedCount: outcome.failed.length,
+        filesEnqueued,
+        filesOrphaned,
       },
       "run completed",
     );
@@ -368,6 +423,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         unchangedCount,
         indexingErrorCount,
         fetchFailedCount: outcome.failed.length,
+        filesEnqueued,
+        filesOrphaned,
       },
       result: "ok",
       latencyMs: Date.now() - startedAt,
@@ -430,4 +487,27 @@ function chunkHeaderLabel(title: string | null, url: string): string {
   } catch {
     return url;
   }
+}
+
+type DiscoveredFile = FileLink & {
+  linkedFromUrl: string;
+  linkedFromTitle: string | null;
+};
+
+function collectFileLinks(
+  pages: import("@/lib/crawler/crawl-runner").CrawlPage[],
+): DiscoveredFile[] {
+  const seen = new Map<string, DiscoveredFile>();
+  for (const p of pages) {
+    for (const link of p.fileLinks) {
+      if (!seen.has(link.url)) {
+        seen.set(link.url, {
+          ...link,
+          linkedFromUrl: p.url,
+          linkedFromTitle: p.title,
+        });
+      }
+    }
+  }
+  return Array.from(seen.values());
 }

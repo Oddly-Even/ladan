@@ -1,0 +1,344 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, FileText, Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import { Link } from "@/i18n/navigation";
+import { getPageContentAction } from "@/app/actions/sources";
+
+export type SerializedLinkedFile = {
+  id: string;
+  url: string;
+  title: string | null;
+  mimeType: string;
+  fetchedAt: string;
+  fetchedAtFormatted?: string;
+};
+
+type SerializedPage = {
+  id: string;
+  url: string;
+  title: string | null;
+  fetchedAt: string;
+};
+
+type Labels = {
+  empty: string;
+  columnTitle: string;
+  columnUrl: string;
+  columnFetched: string;
+  noTitle: string;
+  showingRange: string;
+  paginationLabel: string;
+  previous: string;
+  next: string;
+  previousPage: string;
+  nextPage: string;
+};
+
+export function IndexedPagesTableClient({
+  pages,
+  linkedFiles,
+  fileCountLabels,
+  labels,
+  pagination,
+}: {
+  pages: SerializedPage[];
+  linkedFiles: Record<string, (SerializedLinkedFile & { fetchedAtFormatted: string })[]>;
+  fileCountLabels: Record<string, string>;
+  labels: Labels;
+  pagination: {
+    hasPrev: boolean;
+    hasNext: boolean;
+    prevHref: string;
+    nextHref: string;
+  };
+}) {
+  const [dialogPageUrl, setDialogPageUrl] = useState<string | null>(null);
+  const [dialogPageTitle, setDialogPageTitle] = useState<string | null>(null);
+
+  if (pages.length === 0) {
+    return (
+      <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-[12px]">
+        {labels.empty}
+      </div>
+    );
+  }
+
+  const dialogFiles = dialogPageUrl ? (linkedFiles[dialogPageUrl] ?? []) : [];
+
+  return (
+    <>
+      <div className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+                {labels.columnTitle}
+              </TableHead>
+              <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                {labels.columnUrl}
+              </TableHead>
+              <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                {labels.columnFetched}
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {pages.map((p) => (
+              <TableRow key={p.id} className="hover:bg-surface-2">
+                <TableCell className="max-w-[300px] px-4">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-medium tracking-[-0.005em]">
+                      {p.title ?? (
+                        <span className="text-muted-foreground italic">{labels.noTitle}</span>
+                      )}
+                    </span>
+                    {fileCountLabels[p.url] ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDialogPageUrl(p.url);
+                          setDialogPageTitle(p.title);
+                        }}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 transition-colors hover:opacity-80"
+                      >
+                        <Badge variant="secondary" className="pointer-events-none text-[10px]">
+                          <FileText className="mr-1 size-3" aria-hidden />
+                          {fileCountLabels[p.url]}
+                        </Badge>
+                      </button>
+                    ) : null}
+                  </div>
+                </TableCell>
+                <TableCell className="max-w-[420px]">
+                  <a
+                    href={p.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-muted-foreground hover:text-brand inline-flex max-w-full items-center gap-1 truncate font-mono text-[12px] transition-colors"
+                    title={p.url}
+                  >
+                    <span className="truncate">{p.url}</span>
+                    <ExternalLink className="size-3 shrink-0" aria-hidden />
+                  </a>
+                </TableCell>
+                <TableCell className="text-muted-foreground pr-4 text-right font-mono text-[11px]">
+                  {p.fetchedAt}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <div className="border-border-subtle text-muted-foreground flex items-center justify-between gap-3 border-t px-4 py-2 text-[11px]">
+          <span>{labels.showingRange}</span>
+          <nav aria-label={labels.paginationLabel} className="flex items-center gap-1">
+            <PaginationButton
+              disabled={!pagination.hasPrev}
+              href={pagination.prevHref}
+              ariaLabel={labels.previousPage}
+            >
+              <ChevronLeft className="size-3.5" />
+              <span className="hidden sm:inline">{labels.previous}</span>
+            </PaginationButton>
+            <PaginationButton
+              disabled={!pagination.hasNext}
+              href={pagination.nextHref}
+              ariaLabel={labels.nextPage}
+            >
+              <span className="hidden sm:inline">{labels.next}</span>
+              <ChevronRight className="size-3.5" />
+            </PaginationButton>
+          </nav>
+        </div>
+      </div>
+
+      <LinkedFilesDialog
+        open={!!dialogPageUrl}
+        onOpenChange={(open) => {
+          if (!open) setDialogPageUrl(null);
+        }}
+        pageTitle={dialogPageTitle}
+        pageUrl={dialogPageUrl}
+        files={dialogFiles}
+      />
+    </>
+  );
+}
+
+function LinkedFilesDialog({
+  open,
+  onOpenChange,
+  pageTitle,
+  pageUrl,
+  files,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  pageTitle: string | null;
+  pageUrl: string | null;
+  files: (SerializedLinkedFile & { fetchedAtFormatted: string })[];
+}) {
+  const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
+  const [content, setContent] = useState<string | null>(null);
+  const [loading, startTransition] = useTransition();
+
+  function selectFile(fileId: string) {
+    if (fileId === selectedFileId) return;
+    setSelectedFileId(fileId);
+    setContent(null);
+    startTransition(async () => {
+      const text = await getPageContentAction(fileId);
+      setContent(text);
+    });
+  }
+
+  function handleOpenChange(next: boolean) {
+    if (!next) {
+      setSelectedFileId(null);
+      setContent(null);
+    }
+    onOpenChange(next);
+  }
+
+  const selectedFile = files.find((f) => f.id === selectedFileId);
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="flex max-h-[70vh] flex-col overflow-hidden sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="truncate text-sm">
+            {pageTitle ? `Filer från sidan: ${pageTitle}` : "Länkade filer"}
+          </DialogTitle>
+          {pageUrl ? (
+            <a
+              href={pageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 truncate font-mono text-[11px] transition-colors"
+            >
+              {pageUrl}
+              <ExternalLink className="size-3 shrink-0" />
+            </a>
+          ) : null}
+        </DialogHeader>
+
+        <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
+          {/* File list */}
+          <div className="w-60 shrink-0 overflow-y-auto rounded-md border">
+            {files.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => selectFile(f.id)}
+                className={cn(
+                  "flex min-w-0 items-center gap-2 border-b px-3 py-2 text-left transition-colors last:border-b-0",
+                  selectedFileId === f.id
+                    ? "bg-surface-2"
+                    : "hover:bg-surface-2/50",
+                )}
+              >
+                <FileText className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 text-[12px] leading-snug">
+                  {f.title ?? filenameFromUrl(f.url)}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {/* Preview pane */}
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-md border">
+            {selectedFile ? (
+              <>
+                <div className="border-b px-4 py-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="min-w-0 truncate text-[12px] font-medium">
+                      {selectedFile.title ?? filenameFromUrl(selectedFile.url)}
+                    </span>
+                    <a
+                      href={selectedFile.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-muted-foreground hover:text-foreground ml-auto shrink-0 transition-colors"
+                      title="Öppna original"
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  </div>
+                </div>
+                <div className="bg-muted/20 flex-1 overflow-y-auto p-4">
+                  {loading ? (
+                    <div className="text-muted-foreground flex items-center gap-2 text-sm">
+                      <Loader2 className="size-4 animate-spin" />
+                      Laddar innehåll…
+                    </div>
+                  ) : content ? (
+                    <pre className="text-[12px] leading-relaxed whitespace-pre-wrap">{content}</pre>
+                  ) : (
+                    <p className="text-muted-foreground text-sm italic">
+                      Inget innehåll extraherat.
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">
+                Välj en fil för att förhandsgranska
+              </div>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PaginationButton({
+  disabled,
+  href,
+  ariaLabel,
+  children,
+}: {
+  disabled: boolean;
+  href: string;
+  ariaLabel: string;
+  children: React.ReactNode;
+}) {
+  const className = cn(
+    "border-border-subtle bg-surface-1 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition-colors duration-150 ease-[var(--ease-out-quart)]",
+    disabled
+      ? "text-muted-foreground/60 pointer-events-none opacity-60"
+      : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+  );
+  if (disabled) {
+    return (
+      <span aria-disabled className={className}>
+        {children}
+      </span>
+    );
+  }
+  return (
+    <Link href={href} aria-label={ariaLabel} className={className}>
+      {children}
+    </Link>
+  );
+}
+
+function filenameFromUrl(url: string): string {
+  try {
+    const last = new URL(url).pathname.split("/").filter(Boolean).pop();
+    return last ? decodeURIComponent(last) : url;
+  } catch {
+    return url;
+  }
+}

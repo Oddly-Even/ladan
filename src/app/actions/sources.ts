@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { CrawlSourceCreateSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { page } from "@/lib/db/schema";
 import {
   createCrawlSourceForCollection,
   createOrphanCrawlSource,
@@ -164,4 +167,14 @@ export async function listRunsAction(sourceId: string) {
 export async function listRunPagesAction(runId: string) {
   await requireSession();
   return listRunPagesForRun(runId);
+}
+
+export async function getPageContentAction(pageId: string) {
+  await requireSession();
+  const [row] = await db
+    .select({ rawText: page.rawText })
+    .from(page)
+    .where(eq(page.id, pageId))
+    .limit(1);
+  return row?.rawText ?? null;
 }

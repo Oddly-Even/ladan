@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -35,6 +36,7 @@ type Props = {
     depth: number;
     refreshIntervalMinutes: number;
     httpAuthUser: string | null;
+    indexLinkedFiles: boolean;
   };
 };
 
@@ -51,6 +53,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   const [crawlType, setCrawlType] = useState<"crawl" | "sitemap">(initial.crawlType);
   const [depth, setDepth] = useState(initial.depth);
   const [cadence, setCadence] = useState(initial.refreshIntervalMinutes);
+  const [indexLinkedFiles, setIndexLinkedFiles] = useState(initial.indexLinkedFiles);
   const initialHasAuth = !!initial.httpAuthUser;
   const [authMode, setAuthMode] = useState<"keep" | "clear" | "replace">("keep");
   const [authUser, setAuthUser] = useState(initial.httpAuthUser ?? "");
@@ -61,6 +64,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     crawlType !== initial.crawlType ||
     depth !== initial.depth ||
     cadence !== initial.refreshIntervalMinutes ||
+    indexLinkedFiles !== initial.indexLinkedFiles ||
     authMode !== "keep";
 
   function onSubmit(e: React.FormEvent) {
@@ -78,6 +82,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     if (crawlType !== initial.crawlType) patch.crawlType = crawlType;
     if (depth !== initial.depth) patch.depth = depth;
     if (cadence !== initial.refreshIntervalMinutes) patch.refreshIntervalMinutes = cadence;
+    if (indexLinkedFiles !== initial.indexLinkedFiles) patch.indexLinkedFiles = indexLinkedFiles;
     if (authMode === "clear") patch.httpAuth = null;
     if (authMode === "replace") patch.httpAuth = { user: authUser, password: authPassword };
 
@@ -153,6 +158,21 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
             disabled={pending || !collectionSlug}
           />
           <p className="text-muted-foreground max-w-md text-[11px]">{t("cadenceHelp")}</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="src-indexLinkedFiles"
+            checked={indexLinkedFiles}
+            onCheckedChange={(checked) => setIndexLinkedFiles(checked === true)}
+            disabled={pending || !collectionSlug}
+          />
+          <div className="grid gap-0.5">
+            <Label htmlFor="src-indexLinkedFiles" className="cursor-pointer">
+              {t("indexLinkedFilesLabel")}
+            </Label>
+            <p className="text-muted-foreground text-[11px]">{t("indexLinkedFilesHelp")}</p>
+          </div>
         </div>
 
         <div className="grid gap-1.5">

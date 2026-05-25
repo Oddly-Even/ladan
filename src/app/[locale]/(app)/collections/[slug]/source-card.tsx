@@ -107,12 +107,12 @@ export function SourceCard({
   const detailHref = `/sources/${source.id}?from=${encodeURIComponent(collectionSlug)}`;
 
   return (
-    <Card>
+    <Card className="overflow-hidden">
       <CardHeader>
-        <CardTitle className="text-base">
+        <CardTitle className="min-w-0 text-base">
           <Link
             href={detailHref}
-            className="group/url hover:text-brand inline-flex items-center gap-1 transition-colors"
+            className="group/url hover:text-brand inline-flex min-w-0 max-w-full items-center gap-1 transition-colors"
           >
             <span className="truncate">{source.url}</span>
             <ArrowUpRight

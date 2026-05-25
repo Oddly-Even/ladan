@@ -48,7 +48,7 @@ export type SearchHit = {
   /** Heading path ("Intro > Background") — set for DOCX file chunks. */
   section?: string | null;
   /** Discriminates downstream URI construction + citation rendering. */
-  sourceType: "file" | "crawl-page";
+  sourceType: "file" | "crawl-page" | "crawl-file";
   /** Owning entity id: `crawl_source.id` for crawl-page hits, `uploaded_file.id` for file hits. */
   sourceId: string;
   /** `chunk.id` — stable across re-embedding for the same content. */
@@ -61,6 +61,10 @@ export type SearchHit = {
   crawledAt: string | null;
   /** `collection.slug` for file hits (used to build the citation URI), null for crawl-page hits. */
   collectionSlug: string | null;
+  /** Page URL where a crawled file was discovered. Set for crawl-file hits only. */
+  linkedFromUrl?: string | null;
+  /** Title of the page where a crawled file was discovered. Set for crawl-file hits only. */
+  linkedFromTitle?: string | null;
 };
 
 export type SearchDeps = {
@@ -288,21 +292,23 @@ export async function searchKnowledge(
   // contributes zero rows. No special-casing needed.
   const hits = await db.execute(sql`
     SELECT * FROM (
-      -- Page-bound chunks (crawled web content)
+      -- Page-bound chunks (crawled web content + crawled files)
       SELECT
         c.text                                              AS text,
         p.url                                               AS source_url,
         p.title                                             AS title,
-        NULL::text                                          AS page_range,
-        NULL::text                                          AS section,
+        c.page_range                                        AS page_range,
+        c.section                                           AS section,
         (1 - (e.embedding <=> ${literal}::vector))::float8  AS score,
-        'crawl-page'::text                                  AS source_type,
+        CASE WHEN p.mime_type = 'text/html' THEN 'crawl-page' ELSE 'crawl-file' END::text AS source_type,
         cs.id                                               AS source_id,
         c.id                                                AS chunk_id,
         p.id                                                AS page_id,
-        'text/html'::text                                   AS mime_type,
+        p.mime_type                                         AS mime_type,
         p.fetched_at                                        AS crawled_at,
-        NULL::text                                          AS collection_slug
+        NULL::text                                          AS collection_slug,
+        p.linked_from_url                                   AS linked_from_url,
+        p.linked_from_title                                 AS linked_from_title
       FROM ${sql.raw(`"${tableName}"`)} e
       INNER JOIN chunk c             ON c.id = e.chunk_id AND c.page_id IS NOT NULL
       INNER JOIN page p              ON p.id = c.page_id
@@ -333,7 +339,9 @@ export async function searchKnowledge(
         NULL::uuid                                          AS page_id,
         uf.mime_type                                        AS mime_type,
         NULL::timestamptz                                   AS crawled_at,
-        col.slug                                            AS collection_slug
+        col.slug                                            AS collection_slug,
+        NULL::text                                          AS linked_from_url,
+        NULL::text                                          AS linked_from_title
       FROM ${sql.raw(`"${tableName}"`)} e
       INNER JOIN chunk c            ON c.id = e.chunk_id AND c.uploaded_file_id IS NOT NULL
       INNER JOIN uploaded_file uf   ON uf.id = c.uploaded_file_id
@@ -358,13 +366,15 @@ export async function searchKnowledge(
     page_range: string | null;
     section: string | null;
     score: number;
-    source_type: "crawl-page" | "file";
+    source_type: "crawl-page" | "crawl-file" | "file";
     source_id: string;
     chunk_id: string;
     page_id: string | null;
     mime_type: string;
     crawled_at: string | null;
     collection_slug: string | null;
+    linked_from_url: string | null;
+    linked_from_title: string | null;
   };
 
   return (hits as unknown as Row[]).map((r) => ({
@@ -381,6 +391,8 @@ export async function searchKnowledge(
     mimeType: r.mime_type,
     crawledAt: normalizeIsoTimestamp(r.crawled_at),
     collectionSlug: r.collection_slug,
+    linkedFromUrl: r.linked_from_url,
+    linkedFromTitle: r.linked_from_title,
   }));
 }
 

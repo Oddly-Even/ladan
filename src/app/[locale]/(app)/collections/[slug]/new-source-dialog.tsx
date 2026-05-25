@@ -75,6 +75,7 @@ export function NewSourceDialog({
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [indexLinkedFiles, setIndexLinkedFiles] = useState(false);
   const [scopeState, setScopeState] = useState<ScopeState>({ kind: "idle" });
 
   const isOrphanMode = !collectionSlug && pickedCollectionSlug === NO_COLLECTION_VALUE;
@@ -105,6 +106,7 @@ export function NewSourceDialog({
       setDepth(1);
       setRunNow(true);
       setPickedCollectionSlug(collectionSlug ? "" : NO_COLLECTION_VALUE);
+      setIndexLinkedFiles(false);
       setPreview(null);
       setScopeState({ kind: "idle" });
     }, 200);
@@ -176,7 +178,7 @@ export function NewSourceDialog({
     }
     setSubmitting(true);
     try {
-      const payload = { url: fullUrl, crawlType, depth };
+      const payload = { url: fullUrl, crawlType, depth, indexLinkedFiles };
       let sourceId: string | null = null;
       if (effectiveSlug) {
         const source = await createSourceAction(effectiveSlug, payload);
@@ -392,6 +394,17 @@ export function NewSourceDialog({
                   onChange={(e) => setDepth(Number.parseInt(e.target.value, 10))}
                 />
               </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="indexLinkedFiles"
+                checked={indexLinkedFiles}
+                onCheckedChange={(checked) => setIndexLinkedFiles(checked === true)}
+              />
+              <Label htmlFor="indexLinkedFiles" className="cursor-pointer text-sm">
+                {t("indexLinkedFilesLabel")}
+              </Label>
             </div>
 
             {isOrphanMode ? (

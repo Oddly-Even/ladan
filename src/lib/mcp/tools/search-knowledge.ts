@@ -183,7 +183,11 @@ function buildSummaryText(hits: SearchHit[]): string {
 function attributionFor(hit: SearchHit): string {
   const label = hit.title?.trim().length ? hit.title.trim() : hostnameOf(hit.source_url);
   const locator = locatorFor(hit);
-  return locator ? `${label} → ${locator}` : label;
+  const base = locator ? `${label} → ${locator}` : label;
+  if (hit.sourceType === "crawl-file" && hit.linkedFromTitle) {
+    return `${base} (via ${hit.linkedFromTitle})`;
+  }
+  return base;
 }
 
 function locatorFor(hit: SearchHit): string | null {
@@ -235,6 +239,12 @@ function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
   if (hit.sourceType === "file") {
     meta["ladan.chunkId"] = hit.chunkId;
     if (hit.pageRange) meta["ladan.pageRange"] = hit.pageRange;
+  } else if (hit.sourceType === "crawl-file") {
+    if (hit.pageId) meta["ladan.pageId"] = hit.pageId;
+    if (hit.crawledAt) meta["ladan.crawledAt"] = hit.crawledAt;
+    if (hit.pageRange) meta["ladan.pageRange"] = hit.pageRange;
+    if (hit.linkedFromUrl) meta["ladan.linkedFromUrl"] = hit.linkedFromUrl;
+    if (hit.linkedFromTitle) meta["ladan.linkedFromTitle"] = hit.linkedFromTitle;
   } else {
     if (hit.pageId) meta["ladan.pageId"] = hit.pageId;
     if (hit.crawledAt) meta["ladan.crawledAt"] = hit.crawledAt;

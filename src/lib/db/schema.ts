@@ -386,6 +386,7 @@ export const crawlSource = pgTable(
      * Indexed for the sweep's `WHERE next_refresh_at <= NOW()` scan.
      */
     nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }).notNull(),
+    indexLinkedFiles: boolean("index_linked_files").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("crawl_source_next_refresh_at_idx").on(t.nextRefreshAt)],
@@ -431,6 +432,9 @@ export const page = pgTable("page", {
   contentHash: bytea("content_hash").notNull(),
   title: text("title"),
   rawText: text("raw_text").notNull(),
+  mimeType: text("mime_type").notNull().default("text/html"),
+  linkedFromUrl: text("linked_from_url"),
+  linkedFromTitle: text("linked_from_title"),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
   /**
    * Last response `ETag` header, stored verbatim. When set, the next refresh
@@ -686,6 +690,7 @@ export const usageEvent = pgTable(
     callPhase: text("call_phase", {
       enum: [
         "crawl-embed",
+        "crawl-file-embed",
         "file-ingest-embed",
         "search-embed",
         "qa-embed",

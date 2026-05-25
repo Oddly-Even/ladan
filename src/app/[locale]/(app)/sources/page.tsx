@@ -99,25 +99,25 @@ export default async function SourcesIndexPage() {
         />
       ) : (
         <Card className="overflow-hidden p-0">
-          <Table>
+          <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.url")}
                 </TableHead>
-                <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                <TableHead className="text-muted-foreground w-20 text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.cadence")}
                 </TableHead>
-                <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                <TableHead className="text-muted-foreground w-16 text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.health")}
                 </TableHead>
-                <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                <TableHead className="text-muted-foreground w-36 text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.lastRun")}
                 </TableHead>
-                <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                <TableHead className="text-muted-foreground w-28 text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.cost30d")}
                 </TableHead>
-                <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                <TableHead className="text-muted-foreground w-24 text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.collections")}
                 </TableHead>
                 <TableHead className="w-10 pr-4" />
@@ -141,7 +141,7 @@ export default async function SourcesIndexPage() {
                     <TableCell className="px-4 py-2 font-mono text-[12px]">
                       <Link
                         href={`/sources/${s.id}`}
-                        className="text-foreground hover:text-brand truncate underline-offset-4 hover:underline"
+                        className="text-foreground hover:text-brand block truncate underline-offset-4 hover:underline"
                       >
                         {s.url}
                       </Link>

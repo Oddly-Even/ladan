@@ -21,6 +21,7 @@ import { redisConnection } from "@/lib/queue/connection";
 import {
   FILE_INGEST_QUEUE,
   FILE_INGEST_JOB,
+  CRAWL_FILE_JOB,
   MCP_CLEANUP_JOB,
   STAGED_CLEANUP_JOB,
   scheduleMcpCleanup,
@@ -28,6 +29,7 @@ import {
   type FileIngestJobData,
 } from "@/lib/queue/file-ingest-queue";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
+import { processCrawlFile } from "@/lib/indexer/process-crawl-file";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
 import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
 import { logger } from "@/lib/logger";
@@ -54,6 +56,14 @@ const worker = new Worker<FileIngestJobData>(
       }
       log.info({ uploadedFileId: job.data.uploadedFileId }, "processing file");
       await processFileIngest(job.data.uploadedFileId);
+      return;
+    }
+    if (job.name === CRAWL_FILE_JOB) {
+      if (!job.data.crawlFile) {
+        throw new Error("crawl-file job missing crawlFile data");
+      }
+      log.info({ fileUrl: job.data.crawlFile.fileUrl }, "processing crawled file");
+      await processCrawlFile(job.data.crawlFile);
       return;
     }
     log.warn({ jobName: job.name }, "unknown job kind; skipping");

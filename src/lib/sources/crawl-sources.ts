@@ -48,6 +48,7 @@ export type CreateCrawlSourceInput = {
   depth: number;
   refreshIntervalMinutes?: number;
   httpAuth?: { user: string; password: string } | null;
+  indexLinkedFiles?: boolean;
 };
 
 export type CrawlSourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
@@ -120,6 +121,7 @@ export async function createCrawlSourceForCollection(
           : {}),
         httpAuthUser,
         httpAuthPassEncrypted,
+        indexLinkedFiles: input.indexLinkedFiles ?? false,
         nextRefreshAt: sql`NOW() + (random() * interval '30 minutes')`,
       })
       .returning();
@@ -170,6 +172,7 @@ export async function createOrphanCrawlSource(
           : {}),
         httpAuthUser,
         httpAuthPassEncrypted,
+        indexLinkedFiles: input.indexLinkedFiles ?? false,
         nextRefreshAt: sql`NOW() + interval '30 days'`,
       })
       .returning();
@@ -297,6 +300,7 @@ export type UpdateCrawlSourceInput = {
   refreshIntervalMinutes?: number;
   /** undefined = don't touch; null = clear basic auth; object = replace. */
   httpAuth?: { user: string; password: string } | null;
+  indexLinkedFiles?: boolean;
 };
 
 /**
@@ -325,6 +329,9 @@ export async function updateCrawlSource(
       patch.httpAuthUser = input.httpAuth.user;
       patch.httpAuthPassEncrypted = encryptString(input.httpAuth.password);
     }
+  }
+  if (input.indexLinkedFiles !== undefined) {
+    patch.indexLinkedFiles = input.indexLinkedFiles;
   }
 
   const [updated] =
@@ -447,10 +454,49 @@ export async function listPagesForSource(
   return db
     .select()
     .from(page)
-    .where(eq(page.sourceCrawlSourceId, sourceId))
+    .where(sql`${page.sourceCrawlSourceId} = ${sourceId} AND ${page.mimeType} = 'text/html'`)
     .orderBy(desc(page.fetchedAt))
     .limit(limit)
     .offset(offset);
+}
+
+export type LinkedFileSummary = {
+  id: string;
+  url: string;
+  title: string | null;
+  mimeType: string;
+  fetchedAt: Date;
+};
+
+export async function linkedFilesForSource(
+  sourceId: string,
+): Promise<Map<string, LinkedFileSummary[]>> {
+  const rows = await db
+    .select({
+      id: page.id,
+      url: page.url,
+      title: page.title,
+      mimeType: page.mimeType,
+      fetchedAt: page.fetchedAt,
+      linkedFromUrl: page.linkedFromUrl,
+    })
+    .from(page)
+    .where(sql`${page.sourceCrawlSourceId} = ${sourceId} AND ${page.mimeType} != 'text/html'`)
+    .orderBy(page.title);
+  const map = new Map<string, LinkedFileSummary[]>();
+  for (const r of rows) {
+    if (!r.linkedFromUrl) continue;
+    const list = map.get(r.linkedFromUrl) ?? [];
+    list.push({
+      id: r.id,
+      url: r.url,
+      title: r.title,
+      mimeType: r.mimeType,
+      fetchedAt: r.fetchedAt,
+    });
+    map.set(r.linkedFromUrl, list);
+  }
+  return map;
 }
 
 export type SourceStats = {
@@ -475,7 +521,7 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
   const [pageCountRow] = await db
     .select({ count: sql<number>`COUNT(*)::int` })
     .from(page)
-    .where(eq(page.sourceCrawlSourceId, sourceId));
+    .where(sql`${page.sourceCrawlSourceId} = ${sourceId} AND ${page.mimeType} = 'text/html'`);
   const totalPagesIndexed = pageCountRow?.count ?? 0;
 
   const [runAggRow] = await db

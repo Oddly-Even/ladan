@@ -39,6 +39,7 @@ export const CrawlSourceCreateSchema = z
     depth: z.number().int().min(0).max(10),
     refreshIntervalMinutes: RefreshIntervalSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
+    indexLinkedFiles: z.boolean().optional(),
   })
   .openapi("CrawlSourceCreate");
 
@@ -50,6 +51,7 @@ export const CrawlSourcePublicSchema = z
     depth: z.number().int(),
     refreshIntervalMinutes: z.number().int(),
     httpAuthUser: z.string().nullable(),
+    indexLinkedFiles: z.boolean(),
     createdAt: z.iso.datetime(),
   })
   .openapi("CrawlSourcePublic");
@@ -66,6 +68,7 @@ export const CrawlSourceUpdateSchema = z
     depth: z.number().int().min(0).max(10).optional(),
     refreshIntervalMinutes: RefreshIntervalSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
+    indexLinkedFiles: z.boolean().optional(),
   })
   .openapi("CrawlSourceUpdate");
 

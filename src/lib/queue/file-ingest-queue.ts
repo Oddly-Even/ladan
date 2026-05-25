@@ -16,12 +16,33 @@ export const FILE_INGEST_QUEUE = "file-ingest";
  * right handler.
  */
 export const FILE_INGEST_JOB = "ingest" as const;
+export const CRAWL_FILE_JOB = "crawl-file" as const;
 export const MCP_CLEANUP_JOB = "cleanup-mcp-expired" as const;
 export const STAGED_CLEANUP_JOB = "cleanup-staged-expired" as const;
+
+export type CrawlFileJobData = {
+  fileUrl: string;
+  mimeType: string;
+  anchorText: string;
+  crawlSourceId: string;
+  crawlRunId: string;
+  embeddingModelId: string;
+  providerCredentialId: string;
+  providerKind: string;
+  modelName: string;
+  dim: number;
+  chunkSize: number;
+  chunkOverlap: number;
+  passagePrefix: string;
+  linkedFromUrl: string;
+  linkedFromTitle: string | null;
+};
 
 export type FileIngestJobData = {
   /** Present for `ingest` jobs; absent for cleanup. */
   uploadedFileId?: string;
+  /** Present for `crawl-file` jobs. */
+  crawlFile?: CrawlFileJobData;
 };
 
 let cachedQueue: Queue<FileIngestJobData> | null = null;
@@ -46,6 +67,11 @@ export async function enqueueFileIngest(uploadedFileId: string): Promise<void> {
     { uploadedFileId },
     { jobId: `file-${uploadedFileId}` }, // idempotent across retries
   );
+}
+
+export async function enqueueCrawlFileIngest(data: CrawlFileJobData): Promise<void> {
+  const jobId = `crawl-file-${data.crawlRunId}-${encodeURIComponent(data.fileUrl)}`;
+  await fileIngestQueue().add(CRAWL_FILE_JOB, { crawlFile: data }, { jobId });
 }
 
 /**

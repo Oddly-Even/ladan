@@ -153,3 +153,132 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
     return { pageId, contentChanged, chunksWritten: chunkRows.length };
   });
 }
+
+// ---------------------------------------------------------------------------
+// File-page persistence (crawled files — PDF, DOCX, etc.)
+// ---------------------------------------------------------------------------
+
+export type LocatedChunk = {
+  text: string;
+  pageRange?: string | null;
+  section?: string | null;
+};
+
+export type PersistFilePageInput = {
+  page: {
+    url: string;
+    title: string | null;
+    rawText: string;
+    contentHash: Buffer;
+    sourceCrawlSourceId: string;
+    mimeType: string;
+    linkedFromUrl: string;
+    linkedFromTitle: string | null;
+    etag: string | null;
+    lastModified: string | null;
+  };
+  chunks: LocatedChunk[];
+  embeddings: number[][];
+  embeddingModelId: string;
+  dim: number;
+  force?: boolean;
+};
+
+export async function persistFilePage(input: PersistFilePageInput): Promise<PersistResult> {
+  if (input.chunks.length !== input.embeddings.length) {
+    throw new Error(
+      `chunks/embeddings length mismatch: ${input.chunks.length} vs ${input.embeddings.length}`,
+    );
+  }
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: page.id, contentHash: page.contentHash })
+      .from(page)
+      .where(eq(page.url, input.page.url))
+      .limit(1);
+
+    let pageId: string;
+    let contentChanged: boolean;
+
+    const pageValues = {
+      title: input.page.title,
+      rawText: input.page.rawText,
+      contentHash: input.page.contentHash,
+      mimeType: input.page.mimeType,
+      linkedFromUrl: input.page.linkedFromUrl,
+      linkedFromTitle: input.page.linkedFromTitle,
+      fetchedAt: new Date(),
+      etag: input.page.etag,
+      lastModified: input.page.lastModified,
+      sourceCrawlSourceId: input.page.sourceCrawlSourceId,
+    };
+
+    if (!existing) {
+      const [inserted] = await tx
+        .insert(page)
+        .values({ url: input.page.url, ...pageValues })
+        .returning({ id: page.id });
+      if (!inserted) throw new Error("insert returned no row");
+      pageId = inserted.id;
+      contentChanged = true;
+    } else if (input.force || !existing.contentHash.equals(input.page.contentHash)) {
+      await tx.update(page).set(pageValues).where(eq(page.id, existing.id));
+      pageId = existing.id;
+      contentChanged = true;
+    } else {
+      await tx
+        .update(page)
+        .set({
+          fetchedAt: new Date(),
+          etag: input.page.etag,
+          lastModified: input.page.lastModified,
+          linkedFromUrl: input.page.linkedFromUrl,
+          linkedFromTitle: input.page.linkedFromTitle,
+        })
+        .where(eq(page.id, existing.id));
+      pageId = existing.id;
+      contentChanged = false;
+    }
+
+    if (!contentChanged) {
+      return { pageId, contentChanged: false, chunksWritten: 0 };
+    }
+
+    await tx.delete(chunk).where(eq(chunk.pageId, pageId));
+
+    if (input.chunks.length === 0) {
+      return { pageId, contentChanged, chunksWritten: 0 };
+    }
+
+    const chunkRows = await tx
+      .insert(chunk)
+      .values(
+        input.chunks.map((c, idx) => ({
+          pageId,
+          chunkNo: idx,
+          text: c.text,
+          pageRange: c.pageRange ?? null,
+          section: c.section ?? null,
+        })),
+      )
+      .returning({ id: chunk.id, chunkNo: chunk.chunkNo });
+
+    chunkRows.sort((a, b) => a.chunkNo - b.chunkNo);
+
+    const tableName = tableNameForDim(input.dim);
+    const rows = chunkRows.map((c, i) => {
+      const emb = input.embeddings[i];
+      if (!emb) throw new Error(`missing embedding for chunk ${i}`);
+      const embLiteral = "[" + emb.join(",") + "]";
+      return sql`(${c.id}::uuid, ${input.embeddingModelId}::uuid, ${embLiteral}::vector)`;
+    });
+
+    await tx.execute(sql`
+      INSERT INTO ${sql.raw(`"${tableName}"`)} (chunk_id, embedding_model_id, embedding)
+      VALUES ${sql.join(rows, sql`, `)}
+    `);
+
+    return { pageId, contentChanged, chunksWritten: chunkRows.length };
+  });
+}

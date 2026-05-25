@@ -29,6 +29,7 @@ import { Configuration } from "@crawlee/core";
 import { Sitemap } from "@crawlee/utils";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
 import { extractContent } from "./extract";
+import { extractFileLinks, type FileLink } from "./file-links";
 
 export type CrawlPage = {
   url: string;
@@ -38,6 +39,7 @@ export type CrawlPage = {
   etag: string | null;
   /** Response `Last-Modified` header, if any. Persisted verbatim for `If-Modified-Since`. */
   lastModified: string | null;
+  fileLinks: FileLink[];
 };
 
 /**
@@ -176,6 +178,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           rawText: extracted.markdown,
           etag: responseHeaders.etag ?? null,
           lastModified: responseHeaders["last-modified"] ?? null,
+          fileLinks: extractFileLinks($, url, input.seedUrl),
         });
 
         if (input.crawlType === "crawl" && input.depth > 0) {

@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { HealthBadge } from "@/components/health-badge";
 import { computeSourceHealth } from "@/lib/health/source-health";
 import {
+  linkedFilesForSource,
   listEmbeddingModelsForSource,
   listPagesForSource,
   loadCrawlSource,
@@ -37,15 +38,18 @@ export default async function SourceDetailPage({
   const pageNum = Math.max(parseInt(pageParam ?? "1", 10) || 1, 1);
   const offset = (pageNum - 1) * PAGES_PER_PAGE;
 
-  const [stats, runs, pages, embeddingModels, t, tSidebar, format] = await Promise.all([
-    sourceStats(sourceId),
-    listRunsForSource(sourceId),
-    listPagesForSource(sourceId, { limit: PAGES_PER_PAGE, offset }),
-    listEmbeddingModelsForSource(sourceId),
-    getTranslations("Sources.detail"),
-    getTranslations("Sidebar.nav"),
-    getFormatter(),
-  ]);
+  const [stats, runs, pages, embeddingModels, linkedFiles, t, tSidebar, format] = await Promise.all(
+    [
+      sourceStats(sourceId),
+      listRunsForSource(sourceId),
+      listPagesForSource(sourceId, { limit: PAGES_PER_PAGE, offset }),
+      listEmbeddingModelsForSource(sourceId),
+      linkedFilesForSource(sourceId),
+      getTranslations("Sources.detail"),
+      getTranslations("Sidebar.nav"),
+      getFormatter(),
+    ],
+  );
 
   const countsByRunId = await runPageCountsForRuns(runs.map((r) => r.id));
   const countsObj: Record<string, ReturnType<typeof countsByRunId.get>> = {};
@@ -124,27 +128,11 @@ export default async function SourceDetailPage({
           depth: source.depth,
           refreshIntervalMinutes: source.refreshIntervalMinutes,
           httpAuthUser: source.httpAuthUser,
+          indexLinkedFiles: source.indexLinkedFiles,
         }}
       />
 
       <section className="grid gap-3">
-        <h2 className="text-base font-medium tracking-[-0.01em]">{t("runHistoryTitle")}</h2>
-        <RunHistoryTable
-          runs={runs.map((r) => ({
-            id: r.id,
-            status: r.status,
-            pagesCount: r.pagesCount,
-            startedAt: r.startedAt,
-            finishedAt: r.finishedAt,
-            terminationReason: r.terminationReason,
-            error: r.error,
-            createdAt: r.createdAt,
-          }))}
-          countsByRunId={Object.fromEntries(countsByRunId)}
-        />
-      </section>
-
-      <section className="mt-8 grid gap-3">
         <div className="flex items-baseline justify-between">
           <h2 className="text-base font-medium tracking-[-0.01em]">
             {t("indexedPagesTitle", { count: format.number(stats.totalPagesIndexed) })}
@@ -157,6 +145,29 @@ export default async function SourceDetailPage({
           pageSize={PAGES_PER_PAGE}
           paginationHrefBase={`/sources/${sourceId}`}
           paginationExtraParams={{ from }}
+          linkedFiles={Object.fromEntries(
+            Array.from(linkedFiles.entries()).map(([k, v]) => [
+              k,
+              v.map((f) => ({ ...f, fetchedAt: f.fetchedAt.toISOString() })),
+            ]),
+          )}
+        />
+      </section>
+
+      <section className="mt-8 grid gap-3">
+        <h2 className="text-base font-medium tracking-[-0.01em]">{t("runHistoryTitle")}</h2>
+        <RunHistoryTable
+          runs={runs.slice(0, 5).map((r) => ({
+            id: r.id,
+            status: r.status,
+            pagesCount: r.pagesCount,
+            startedAt: r.startedAt,
+            finishedAt: r.finishedAt,
+            terminationReason: r.terminationReason,
+            error: r.error,
+            createdAt: r.createdAt,
+          }))}
+          countsByRunId={Object.fromEntries(countsByRunId)}
         />
       </section>
     </div>
