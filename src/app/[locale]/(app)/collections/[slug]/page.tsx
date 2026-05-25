@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import { eq } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, embeddingModel } from "@/lib/db/schema";
+import { collection, embeddingModel, page } from "@/lib/db/schema";
 import {
   listCrawlSourcesForCollection,
   sourceIdsWithEmbeddings,
@@ -14,11 +15,12 @@ import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { collectionUsageSummary } from "@/lib/usage/summary";
 import { Card, CardContent } from "@/components/ui/card";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Globe } from "lucide-react";
 import { NewSourceDialog } from "./new-source-dialog";
-import { SourceCard } from "./source-card";
+import { SourceRow } from "./source-card";
 import { CollectionActions } from "./collection-actions";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { UploadedFilesPanel } from "./uploaded-files-panel";
@@ -28,7 +30,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CollectionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const t = await getTranslations("Collections.detail");
+  const [t, format] = await Promise.all([getTranslations("Collections.detail"), getFormatter()]);
 
   const [row] = await db
     .select({ collection, model: embeddingModel })
@@ -49,6 +51,20 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       listEmbeddingModels(),
       collectionUsageSummary(c.id),
     ]);
+
+  const lastFetchedRows =
+    sources.length > 0
+      ? await db.execute<{ source_id: string; last_fetched: Date }>(sql`
+        SELECT source_crawl_source_id::text AS source_id, MAX(fetched_at) AS last_fetched
+        FROM page
+        WHERE source_crawl_source_id IN (${sql.join(
+          sources.map((s) => sql`${s.id}::uuid`),
+          sql`, `,
+        )})
+        GROUP BY source_crawl_source_id
+      `)
+      : [];
+  const lastFetchedBySource = new Map(lastFetchedRows.map((r) => [r.source_id, r.last_fetched]));
 
   const embeddedSourceIds = await sourceIdsWithEmbeddings(
     sources.map((s) => s.id),
@@ -109,15 +125,52 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                 </CardContent>
               </Card>
             ) : (
-              <div className="grid gap-3">
-                {sources.map((s) => (
-                  <SourceCard
-                    key={s.id}
-                    source={s}
-                    collectionSlug={c.slug}
-                    hasEmbeddings={embeddedSourceIds.has(s.id)}
-                  />
-                ))}
+              <div className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1">
+                <Table className="table-fixed">
+                  <colgroup>
+                    <col />
+                    <col className="w-32" />
+                    <col className="w-36" />
+                    <col className="w-12" />
+                  </colgroup>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+                        {t("sourceCol.url")}
+                      </TableHead>
+                      <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                        {t("sourceCol.status")}
+                      </TableHead>
+                      <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                        {t("sourceCol.lastUpdated")}
+                      </TableHead>
+                      <TableHead className="pr-4" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sources.map((s) => {
+                      const fetched = lastFetchedBySource.get(s.id);
+                      return (
+                        <SourceRow
+                          key={s.id}
+                          source={s}
+                          collectionSlug={c.slug}
+                          hasEmbeddings={embeddedSourceIds.has(s.id)}
+                          lastFetchedAt={
+                            fetched
+                              ? format.dateTime(new Date(fetched), {
+                                  day: "numeric",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })
+                              : null
+                          }
+                        />
+                      );
+                    })}
+                  </TableBody>
+                </Table>
               </div>
             )}
           </section>

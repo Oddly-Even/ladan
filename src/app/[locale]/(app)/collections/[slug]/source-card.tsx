@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowUpRight, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { MoreHorizontal, Play, RefreshCw, Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 
@@ -16,7 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,55 +25,35 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { listRunsAction, triggerRunAction, unlinkSourceAction } from "@/app/actions/sources";
-import type { CrawlRunRow, CrawlSourceRow } from "@/lib/providers/types";
-import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
+import { TableCell, TableRow } from "@/components/ui/table";
+import { triggerRunAction, unlinkSourceAction } from "@/app/actions/sources";
+import type { CrawlSourceRow } from "@/lib/providers/types";
 
 type SourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
 
-export function SourceCard({
+export function SourceRow({
   source,
   collectionSlug,
   hasEmbeddings,
+  lastFetchedAt,
 }: {
   source: SourcePublic;
   collectionSlug: string;
   hasEmbeddings: boolean;
+  lastFetchedAt: string | null;
 }) {
   const t = useTranslations("Collections.sources.card");
   const tCommon = useTranslations("Common");
-  const format = useFormatter();
   const router = useRouter();
-  const [runs, setRuns] = useState<CrawlRunRow[] | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [, startTransition] = useTransition();
-
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    async function tick() {
-      const next = await listRunsAction(source.id);
-      if (cancelled) return;
-      setRuns(next);
-      const hasActive = next.some((r) => r.status === "queued" || r.status === "running");
-      timer = setTimeout(tick, hasActive ? 3_000 : 15_000);
-    }
-    tick();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [source.id]);
 
   function onTrigger(opts: { force?: boolean } = {}) {
     startTransition(async () => {
       try {
         await triggerRunAction(collectionSlug, source.id, opts);
         toast.success(opts.force ? t("toastForceQueued") : t("toastRunQueued"));
-        const next = await listRunsAction(source.id);
-        setRuns(next);
         router.refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("toastRunFailed"));
@@ -109,84 +88,57 @@ export function SourceCard({
   const detailHref = `/sources/${source.id}?from=${encodeURIComponent(collectionSlug)}`;
 
   return (
-    <Card className="overflow-hidden">
-      <CardHeader>
-        <CardTitle className="min-w-0 text-base">
+    <>
+      <TableRow className="hover:bg-surface-2">
+        <TableCell className="overflow-hidden px-4 py-2">
           <Link
             href={detailHref}
-            className="group/url hover:text-brand inline-flex max-w-full min-w-0 items-center gap-1 transition-colors"
+            className="hover:text-brand block truncate font-mono text-[12px] transition-colors"
           >
-            <span className="truncate">{source.url}</span>
-            <ArrowUpRight
-              aria-hidden
-              strokeWidth={1.75}
-              className="text-muted-foreground size-3.5 opacity-0 transition-opacity duration-150 group-hover/url:opacity-100"
-            />
+            {source.url}
           </Link>
-        </CardTitle>
-        <CardDescription className="flex flex-wrap items-center gap-2 text-xs">
-          <Badge variant="outline">{source.crawlType}</Badge>
-          <Badge variant="outline">{t("depthBadge", { depth: source.depth })}</Badge>
-          {source.httpAuthUser ? (
-            <Badge variant="outline">{t("basicAuthBadge", { user: source.httpAuthUser })}</Badge>
-          ) : null}
-          {!hasEmbeddings ? <Badge variant="warning">{t("notEmbeddedYet")}</Badge> : null}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-3 text-xs">
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">{t("recentRunsLabel")}</span>
-          <div className="flex items-center gap-1">
-            <Button size="sm" variant="outline" onClick={() => onTrigger()}>
-              {t("runNow")}
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button size="icon-sm" variant="ghost" aria-label={t("actionsAriaLabel")}>
-                    <MoreHorizontal />
-                  </Button>
-                }
-              />
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => onTrigger({ force: true })}>
-                  <RefreshCw />
-                  {t("forceRecrawl")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
-                  <Trash2 />
-                  {t("remove")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-        {runs === null ? (
-          <div className="text-muted-foreground">{t("loadingRuns")}</div>
-        ) : runs.length === 0 ? (
-          <div className="text-muted-foreground">{t("noRuns")}</div>
-        ) : (
-          <ul className="grid gap-1">
-            {runs.slice(0, 5).map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <RunStatusPill status={r.status} terminationReason={r.terminationReason} />
-                  <span className="text-muted-foreground font-mono">
-                    {t("pages", { count: r.pagesCount })}
-                  </span>
-                </span>
-                <span className="text-muted-foreground font-mono">
-                  {format.dateTime(new Date(r.finishedAt ?? r.createdAt), {
-                    dateStyle: "short",
-                    timeStyle: "short",
-                  })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
+        </TableCell>
+        <TableCell className="py-2">
+          {!hasEmbeddings ? (
+            <Badge variant="warning" className="text-[10px]">
+              {t("notEmbeddedYet")}
+            </Badge>
+          ) : (
+            <Badge variant="success" className="text-[10px]">
+              {t("embedded")}
+            </Badge>
+          )}
+        </TableCell>
+        <TableCell className="text-muted-foreground py-2 text-right font-mono text-[11px]">
+          {lastFetchedAt ?? "—"}
+        </TableCell>
+        <TableCell className="py-2 pr-4">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button size="icon-sm" variant="ghost" aria-label={t("actionsAriaLabel")}>
+                  <MoreHorizontal />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
+              <DropdownMenuItem onClick={() => onTrigger()}>
+                <Play />
+                {t("runNow")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onTrigger({ force: true })}>
+                <RefreshCw />
+                {t("forceRecrawl")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
+                <Trash2 />
+                {t("remove")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </TableCell>
+      </TableRow>
 
       <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
         <DialogContent className="sm:max-w-sm">
@@ -200,15 +152,15 @@ export function SourceCard({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
+            <Button variant="ghost" onClick={() => setConfirmingDelete(false)}>
               {tCommon("cancel")}
             </Button>
             <Button variant="destructive" onClick={onConfirmDelete} disabled={deleting}>
-              {deleting ? t("removeDialog.removing") : t("removeDialog.remove")}
+              {deleting ? tCommon("loading") : tCommon("delete")}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+    </>
   );
 }

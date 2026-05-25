@@ -386,6 +386,11 @@
       "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
       "dim": "{dim}d",
       "crawlSourcesHeading": "Indexkällor ({count})",
+      "sourceCol": {
+        "url": "URL",
+        "status": "Status",
+        "lastUpdated": "Senast uppdaterad"
+      },
       "noSourcesTitle": "Inga källor än",
       "noSourcesDescription": "Lägg till en URL ovan för att börja indexera. Varje källa kan schemaläggas för återkommande indexering.",
       "uploadedFilesHeading": "Uppladdade filer ({count})"
@@ -418,7 +423,7 @@
         "title": "Lägg till indexkälla",
         "description": "Länkföljning begränsas till URL:ens sökvägsprefix. För att indexera en hel webbplats, använd rotadressen.",
         "urlLabel": "URL",
-        "urlPlaceholder": "https://example.com/docs",
+        "urlPlaceholder": "example.com/docs",
         "previewButton": "Förhandsgranska",
         "previewing": "Undersöker…",
         "previewFailed": "Förhandsgranskning misslyckades",
@@ -488,6 +493,7 @@
         "depthBadge": "djup {depth}",
         "basicAuthBadge": "basic auth: {user}",
         "notEmbeddedYet": "ej embeddad ännu",
+        "embedded": "embeddad",
         "recentRunsLabel": "Senaste körningar",
         "runNow": "Kör nu",
         "actionsAriaLabel": "Källåtgärder",
@@ -943,6 +949,16 @@
       "toastForceQueued": "Tvingad omindexering köad",
       "toastRunFailed": "Kunde inte köa indexering",
       "noCollectionForRun": "Källan måste vara kopplad till en samling för att kunna indexeras",
+      "recentRuns": "Senaste körningar",
+      "noRuns": "Inga körningar än.",
+      "runCol": {
+        "status": "Status",
+        "updated": "Uppdaterade",
+        "unchanged": "Oförändrade",
+        "errors": "Fel",
+        "total": "Totalt",
+        "date": "Datum"
+      },
       "settings": {
         "title": "Inställningar",
         "urlLabel": "URL",

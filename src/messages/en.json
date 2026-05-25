@@ -410,6 +410,11 @@
       "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
       "dim": "{dim}d",
       "crawlSourcesHeading": "Crawl sources ({count})",
+      "sourceCol": {
+        "url": "URL",
+        "status": "Status",
+        "lastUpdated": "Last updated"
+      },
       "noSourcesTitle": "No sources yet",
       "noSourcesDescription": "Add a URL above to start crawling. Each source can be scheduled for periodic re-crawls.",
       "uploadedFilesHeading": "Uploaded files ({count})"
@@ -442,7 +447,7 @@
         "title": "Add crawl source",
         "description": "Link-following is scoped to the URL's path prefix. To crawl a whole site, use the root.",
         "urlLabel": "URL",
-        "urlPlaceholder": "https://example.com/docs",
+        "urlPlaceholder": "example.com/docs",
         "previewButton": "Preview",
         "previewing": "Probing…",
         "previewFailed": "Preview failed",
@@ -512,6 +517,7 @@
         "depthBadge": "depth {depth}",
         "basicAuthBadge": "basic auth: {user}",
         "notEmbeddedYet": "not embedded yet",
+        "embedded": "embedded",
         "recentRunsLabel": "Recent runs",
         "runNow": "Run now",
         "actionsAriaLabel": "Source actions",
@@ -967,6 +973,16 @@
       "toastForceQueued": "Forced re-index queued",
       "toastRunFailed": "Failed to queue indexing",
       "noCollectionForRun": "Source must be linked to a collection to index",
+      "recentRuns": "Recent runs",
+      "noRuns": "No runs yet.",
+      "runCol": {
+        "status": "Status",
+        "updated": "Updated",
+        "unchanged": "Unchanged",
+        "errors": "Errors",
+        "total": "Total",
+        "date": "Date"
+      },
       "settings": {
         "title": "Settings",
         "urlLabel": "URL",

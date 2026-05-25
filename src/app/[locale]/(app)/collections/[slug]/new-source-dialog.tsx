@@ -367,7 +367,7 @@ export function NewSourceDialog({
               </Alert>
             ) : null}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-[auto_1fr] gap-3">
               <div className="grid gap-2">
                 <Label htmlFor="crawlType">{t("crawlTypeLabel")}</Label>
                 <Select
@@ -495,12 +495,12 @@ function ScopeBanner({
   }
 
   return (
-    <div className={`grid gap-2 ${isLoading ? "opacity-60" : ""}`}>
+    <div className={`grid gap-1.5 ${isLoading ? "opacity-60" : ""}`}>
       {/* Exact match — same model */}
       {sameModel.exact ? (
         <Alert>
           <Info className="size-4" />
-          <AlertDescription className="grid gap-2 text-xs">
+          <AlertDescription className="grid gap-1 text-xs">
             <p>
               {sameModel.exact.linkedHere ? tScope("exact.alreadyLinked") : tScope("exact.title")}
             </p>
@@ -532,7 +532,7 @@ function ScopeBanner({
       {!sameModel.exact && sameModel.ancestor ? (
         <Alert>
           <Info className="size-4" />
-          <AlertDescription className="grid gap-2 text-xs">
+          <AlertDescription className="grid gap-1 text-xs">
             <p>
               {tScope("ancestor.title", {
                 url: sameModel.ancestor.url,
@@ -563,7 +563,7 @@ function ScopeBanner({
       {sameModel.descendants.length > 0 ? (
         <Alert>
           <TriangleAlert className="size-4" />
-          <AlertDescription className="grid gap-2 text-xs">
+          <AlertDescription className="grid gap-1 text-xs">
             <p>{tScope("descendants.title", { count: sameModel.descendants.length })}</p>
             <div className="grid gap-1">
               {sameModel.descendants.map((d) => (
@@ -583,7 +583,7 @@ function ScopeBanner({
       {hasAnyOtherModel ? (
         <Alert>
           <TriangleAlert className="size-4" />
-          <AlertDescription className="grid gap-2 text-xs">
+          <AlertDescription className="grid gap-1 text-xs">
             <p>
               {tScope("otherModel.title", {
                 models: [...new Set(otherModels.matches.map((m) => m.embeddingModelName))].join(

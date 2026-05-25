@@ -16,7 +16,12 @@ import {
   unlinkSourceFromCollection,
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
-import { enqueueRun, listRunPagesForRun, listRunsForSource } from "@/lib/sources/crawl-runs";
+import {
+  enqueueRun,
+  listRunPagesForRun,
+  listRunsForSource,
+  runPageCountsForRuns,
+} from "@/lib/sources/crawl-runs";
 import { previewCrawlSource } from "@/lib/crawler/preview";
 import { withAudit } from "@/lib/audit/audited";
 
@@ -162,6 +167,14 @@ export async function triggerRunAction(
 export async function listRunsAction(sourceId: string) {
   await requireSession();
   return listRunsForSource(sourceId);
+}
+
+export async function listRunsWithCountsAction(sourceId: string) {
+  await requireSession();
+  const runs = await listRunsForSource(sourceId);
+  const ids = runs.map((r) => r.id);
+  const counts = await runPageCountsForRuns(ids);
+  return runs.map((r) => ({ ...r, counts: counts.get(r.id) ?? null }));
 }
 
 export async function listRunPagesAction(runId: string) {
