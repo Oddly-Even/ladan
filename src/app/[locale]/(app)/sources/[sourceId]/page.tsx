@@ -16,6 +16,7 @@ import { lastRunStatusByUrl, listRunsForSource } from "@/lib/sources/crawl-runs"
 import { SourceStatsTiles } from "./_components/source-stats";
 import { SourceSettings } from "./_components/source-settings";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
+import { TriggerRunButton } from "./_components/trigger-run-button";
 
 export const dynamic = "force-dynamic";
 
@@ -128,10 +129,11 @@ export default async function SourceDetailPage({
       />
 
       <section className="grid gap-3">
-        <div className="flex items-baseline justify-between">
+        <div className="flex items-center justify-between">
           <h2 className="text-base font-medium tracking-[-0.01em]">
             {t("indexedPagesTitle", { count: format.number(stats.totalPagesIndexed) })}
           </h2>
+          <TriggerRunButton collectionSlug={actionCollectionSlug} sourceId={sourceId} />
         </div>
         <IndexedPagesTable
           pages={pages}
