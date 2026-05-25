@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,24 +20,18 @@ import {
   type CollectionPickerRow,
 } from "./[slug]/_components/search-tool-dialog";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
+import { ToolSpecDisclosure } from "./[slug]/_components/tool-spec-disclosure";
+import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 
 export type ToolListItem = {
   id: string;
   toolKind: string;
   toolName: string;
+  title: string | null;
   description: string;
   config: Record<string, unknown>;
 };
 
-/**
- * Renders the list of tools attached to an MCP server. Each row shows the
- * kind + wire name + the Collections it searches (when kind is
- * `search_knowledge`) and exposes a 3-dot menu for Edit / Remove.
- *
- * The page-level "+ Add tool" affordance lives on the slug page so this
- * panel renders only the list and its per-row actions — keeps the section
- * header from duplicating.
- */
 export function McpServerToolsPanel({
   serverSlug,
   tools,
@@ -74,96 +67,83 @@ export function McpServerToolsPanel({
   return (
     <div className="grid gap-2">
       {tools.map((t) => {
+        const meta = TOOL_KIND_METADATA[t.toolKind];
         const ids = extractCollectionIds(t);
         const attached = ids
           .map((id) => collections.find((c) => c.id === id))
           .filter((c): c is CollectionPickerRow => Boolean(c));
         return (
-          <div
-            key={t.id}
-            className="border-border-subtle bg-card ring-foreground/5 grid gap-2 rounded-lg border px-4 py-3 ring-1"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="grid min-w-0 gap-1">
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="font-mono text-[10px]">
-                    {t.toolKind}
-                  </Badge>
-                  <code className="truncate font-mono text-[12px]">{t.toolName}</code>
-                </div>
-                {t.description ? (
-                  <p className="text-muted-foreground text-[12px] italic">
-                    &ldquo;{t.description}&rdquo;
-                  </p>
-                ) : (
-                  <p className="text-muted-foreground text-[11px]">{tr("noCustomDescription")}</p>
-                )}
-              </div>
-              <div className="flex items-center gap-1">
-                <TestToolButton
-                  serverSlug={serverSlug}
-                  toolName={t.toolName}
-                  toolKind={t.toolKind}
-                  description={t.description || null}
-                />
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button size="icon-sm" variant="ghost" aria-label={tr("rowActionsAriaLabel")}>
-                        <MoreHorizontal />
-                      </Button>
-                    }
+          <div key={t.id} className="grid gap-0">
+            <ToolSpecDisclosure
+              tool={{
+                name: t.toolName,
+                kind: t.toolKind,
+                title: t.title || meta?.defaultTitle || t.toolKind,
+                description: t.description || meta?.defaultDescription || null,
+                annotations: meta?.defaultAnnotations ?? null,
+                params: meta?.params ?? [],
+              }}
+              actions={
+                <>
+                  <TestToolButton
+                    serverSlug={serverSlug}
+                    toolName={t.toolName}
+                    toolKind={t.toolKind}
+                    description={t.description || null}
                   />
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => setEditing(t)}>
-                      <Pencil />
-                      {tCommon("edit")}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onClick={() => onRemove(t.id)}>
-                      <Trash2 />
-                      {tr("remove")}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
-            {t.toolKind === "search_knowledge" ? (
-              <div className="border-border-subtle grid gap-1 border-t pt-2">
-                <div className="text-muted-foreground text-[11px] tracking-wide uppercase">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={tr("rowActionsAriaLabel")}
+                        >
+                          <MoreHorizontal />
+                        </Button>
+                      }
+                    />
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => setEditing(t)}>
+                        <Pencil />
+                        {tCommon("edit")}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onClick={() => onRemove(t.id)}>
+                        <Trash2 />
+                        {tr("remove")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
+              }
+            />
+            {t.toolKind === "search_knowledge" && attached.length > 0 ? (
+              <div className="border-border bg-surface-1 -mt-px grid gap-1 rounded-b-md border border-t-0 px-3 py-2">
+                <div className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
                   {tr("searchesLabel")}
                 </div>
-                {attached.length === 0 ? (
-                  <div className="text-muted-foreground text-[12px]">
-                    {tr("noCollectionsInScope")}
-                  </div>
-                ) : (
-                  <ul className="grid gap-1">
-                    {attached.map((c) => (
-                      <li
-                        key={c.id}
-                        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px]"
-                      >
-                        <span className="font-medium tracking-[-0.005em]">{c.name}</span>
-                        <code className="text-muted-foreground font-mono text-[11px]">
-                          {c.slug}
-                        </code>
-                        <span aria-hidden className="text-muted-foreground">
-                          ·
-                        </span>
-                        <span className="text-muted-foreground font-mono text-[11px]">
-                          {c.modelName}
-                        </span>
-                        <span aria-hidden className="text-muted-foreground">
-                          ·
-                        </span>
-                        <span className="text-muted-foreground font-mono text-[11px]">
-                          {c.dim}d
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <ul className="grid gap-1">
+                  {attached.map((c) => (
+                    <li
+                      key={c.id}
+                      className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]"
+                    >
+                      <span className="font-medium tracking-[-0.005em]">{c.name}</span>
+                      <code className="text-muted-foreground font-mono text-[10px]">{c.slug}</code>
+                      <span aria-hidden className="text-muted-foreground">
+                        ·
+                      </span>
+                      <span className="text-muted-foreground font-mono text-[10px]">
+                        {c.modelName}
+                      </span>
+                      <span aria-hidden className="text-muted-foreground">
+                        ·
+                      </span>
+                      <span className="text-muted-foreground font-mono text-[10px]">{c.dim}d</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ) : null}
           </div>

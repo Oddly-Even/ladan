@@ -9,6 +9,7 @@ import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import { listMcpFilesForSession } from "@/lib/files/uploaded-files";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
+import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const FILE_WORKBENCH_LIST_FILES_KIND = "file_workbench_list_files" as const;
 
@@ -20,6 +21,7 @@ const InputSchema = z.object({});
 
 export type BuildFileWorkbenchListFilesArgs = {
   toolName: string;
+  title?: string;
   description?: string;
   ctx: ToolContext;
 };
@@ -27,15 +29,20 @@ export type BuildFileWorkbenchListFilesArgs = {
 export function buildFileWorkbenchListFilesTool(
   args: BuildFileWorkbenchListFilesArgs,
 ): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_LIST_FILES_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   return {
     name: args.toolName,
+    title,
     description,
+    annotations,
     inputSchema: InputSchema.shape,
     register(server: McpServer) {
       server.registerTool(
         args.toolName,
-        { description, inputSchema: InputSchema.shape },
+        { title, description, inputSchema: InputSchema.shape, annotations },
         async (_input, extra) => {
           try {
             const sessionId = assertSessionId(extra?.sessionId);

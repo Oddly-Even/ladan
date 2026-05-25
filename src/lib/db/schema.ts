@@ -347,6 +347,7 @@ export const mcpServerTool = pgTable(
       .notNull(),
     toolKind: text("tool_kind").notNull(),
     toolName: text("tool_name").notNull(),
+    title: text("title"),
     /**
      * What the MCP client sees in `tools/list` and what LLMs read to decide
      * whether to invoke this tool. Critical when one MCP server exposes

@@ -106,6 +106,7 @@ export type McpTemplateParameter =
 export type SearchKnowledgeToolDef = {
   kind: "search_knowledge";
   name?: string;
+  title?: string;
   description?: string;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
@@ -121,6 +122,7 @@ export type SearchKnowledgeToolDef = {
 export type FileWorkbenchIngestUrlToolDef = {
   kind: "file_workbench_ingest_url";
   name?: string;
+  title?: string;
   description?: string;
 };
 
@@ -131,6 +133,7 @@ export type FileWorkbenchIngestUrlToolDef = {
 export type FileWorkbenchQaToolDef = {
   kind: "file_workbench_qa";
   name?: string;
+  title?: string;
   description?: string;
   /** Collection ids the materialize step resolved from the template's pinned_collections slugs. */
   pinnedCollectionIds: string[];
@@ -146,6 +149,7 @@ export type FileWorkbenchQaToolDef = {
 export type FileWorkbenchSummarizeToolDef = {
   kind: "file_workbench_summarize";
   name?: string;
+  title?: string;
   description?: string;
   /** completion_model.id — resolved at call time. */
   completionModelId: string;
@@ -155,6 +159,7 @@ export type FileWorkbenchSummarizeToolDef = {
 export type FileWorkbenchListFilesToolDef = {
   kind: "file_workbench_list_files";
   name?: string;
+  title?: string;
   description?: string;
 };
 
@@ -162,6 +167,7 @@ export type FileWorkbenchListFilesToolDef = {
 export type FileWorkbenchDeleteFileToolDef = {
   kind: "file_workbench_delete_file";
   name?: string;
+  title?: string;
   description?: string;
 };
 
@@ -173,6 +179,7 @@ export type FileWorkbenchDeleteFileToolDef = {
 export type FileWorkbenchInspectTableToolDef = {
   kind: "file_workbench_inspect_table";
   name?: string;
+  title?: string;
   description?: string;
 };
 
@@ -184,6 +191,7 @@ export type FileWorkbenchInspectTableToolDef = {
 export type FileWorkbenchQueryTableToolDef = {
   kind: "file_workbench_query_table";
   name?: string;
+  title?: string;
   description?: string;
 };
 
@@ -197,6 +205,7 @@ export type FileWorkbenchQueryTableToolDef = {
 export type GroundingToolDef = {
   kind: "grounding";
   name?: string;
+  title?: string;
   description?: string;
   organizationName: string;
   language: string;

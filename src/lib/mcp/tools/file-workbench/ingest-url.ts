@@ -38,6 +38,7 @@ import {
 } from "@/lib/files/uploaded-files";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { buildFileRef, parseFileRef } from "./file-ref";
+import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const FILE_WORKBENCH_INGEST_URL_KIND = "file_workbench_ingest_url" as const;
 
@@ -73,6 +74,7 @@ export type IngestUrlDeps = {
 
 export type BuildFileWorkbenchIngestUrlArgs = {
   toolName: string;
+  title?: string;
   description?: string;
   ctx: ToolContext;
   deps?: IngestUrlDeps;
@@ -211,37 +213,46 @@ async function runWithConcurrency<T, R>(
 export function buildFileWorkbenchIngestUrlTool(
   args: BuildFileWorkbenchIngestUrlArgs,
 ): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_INGEST_URL_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   const inputSchema = IngestUrlsInputSchema.shape;
   const waitForFileReady = args.deps?.waitForFileReady ?? defaultWaitForFileReady;
   const waitTimeoutMs = args.deps?.waitTimeoutMs;
   const concurrency = args.deps?.concurrency ?? DEFAULT_FANOUT_CONCURRENCY;
   return {
     name: args.toolName,
+    title,
     description,
+    annotations,
     inputSchema,
     register(server: McpServer) {
-      server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
-        try {
-          const sessionId = assertSessionId(extra?.sessionId);
-          const results = await runWithConcurrency(input.urls, concurrency, (rawUrl) =>
-            ingestOne(rawUrl, args.ctx, sessionId, waitForFileReady, waitTimeoutMs),
-          );
-          const allFailed = results.every((r) => "error" in r);
-          return {
-            content: [{ type: "text", text: JSON.stringify({ files: results }) }],
-            ...(allFailed ? { isError: true as const } : {}),
-          };
-        } catch (err) {
-          if (err instanceof FileWorkbenchAuthError) {
+      server.registerTool(
+        args.toolName,
+        { title, description, inputSchema, annotations },
+        async (input, extra) => {
+          try {
+            const sessionId = assertSessionId(extra?.sessionId);
+            const results = await runWithConcurrency(input.urls, concurrency, (rawUrl) =>
+              ingestOne(rawUrl, args.ctx, sessionId, waitForFileReady, waitTimeoutMs),
+            );
+            const allFailed = results.every((r) => "error" in r);
             return {
-              content: [{ type: "text", text: err.message }],
-              isError: true,
+              content: [{ type: "text", text: JSON.stringify({ files: results }) }],
+              ...(allFailed ? { isError: true as const } : {}),
             };
+          } catch (err) {
+            if (err instanceof FileWorkbenchAuthError) {
+              return {
+                content: [{ type: "text", text: err.message }],
+                isError: true,
+              };
+            }
+            throw err;
           }
-          throw err;
-        }
-      });
+        },
+      );
     },
   };
 }

@@ -14,6 +14,7 @@ import type { ToolContext } from "@/lib/mcp/templates/types";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 import { loadAuthorizedTabularFile } from "./tabular-authorize";
+import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const FILE_WORKBENCH_INSPECT_TABLE_KIND = "file_workbench_inspect_table" as const;
 
@@ -39,63 +40,71 @@ export const InspectTableInputSchema = z.object({
 
 export type BuildInspectTableArgs = {
   toolName: string;
+  title?: string;
   description?: string;
   ctx: ToolContext;
 };
 
 export function buildInspectTableTool(args: BuildInspectTableArgs): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_INSPECT_TABLE_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   const inputSchema = InspectTableInputSchema.shape;
   return {
     name: args.toolName,
+    title,
     description,
+    annotations,
     inputSchema,
     register(server: McpServer) {
-      server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
-        try {
-          const sessionId = assertSessionId(extra?.sessionId);
-          const ref = parseFileRef(input.file_id);
-          const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
+      server.registerTool(
+        args.toolName,
+        { title, description, inputSchema, annotations },
+        async (input, extra) => {
+          try {
+            const sessionId = assertSessionId(extra?.sessionId);
+            const ref = parseFileRef(input.file_id);
+            const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
 
-          const sheet =
-            input.sheet === undefined
-              ? file.tabularMetadata.sheets[0]
-              : file.tabularMetadata.sheets.find((s) => s.name === input.sheet);
-          if (!sheet) {
-            const available = file.tabularMetadata.sheets.map((s) => s.name).join(", ");
-            throw new FileWorkbenchAuthError(
-              `sheet '${input.sheet}' not found in ${file.name}; available: ${available}`,
-            );
-          }
+            const sheet =
+              input.sheet === undefined
+                ? file.tabularMetadata.sheets[0]
+                : file.tabularMetadata.sheets.find((s) => s.name === input.sheet);
+            if (!sheet) {
+              const available = file.tabularMetadata.sheets.map((s) => s.name).join(", ");
+              throw new FileWorkbenchAuthError(
+                `sheet '${input.sheet}' not found in ${file.name}; available: ${available}`,
+              );
+            }
 
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  name: file.name,
-                  kind: file.tabularMetadata.kind,
-                  sheet: {
-                    name: sheet.name,
-                    columns: sheet.columns,
-                    row_count: sheet.rowCount,
-                    sample_rows: sheet.sampleRows,
-                  },
-                  available_sheets: file.tabularMetadata.sheets.map((s) => s.name),
-                  // The LLM writes `SELECT … FROM t WHERE …`. Surface this so
-                  // it doesn't try to invent a generated identifier.
-                  query_alias: "t",
-                }),
-              },
-            ],
-          };
-        } catch (err) {
-          if (err instanceof FileWorkbenchAuthError) {
-            return { content: [{ type: "text", text: err.message }], isError: true };
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify({
+                    name: file.name,
+                    kind: file.tabularMetadata.kind,
+                    sheet: {
+                      name: sheet.name,
+                      columns: sheet.columns,
+                      row_count: sheet.rowCount,
+                      sample_rows: sheet.sampleRows,
+                    },
+                    available_sheets: file.tabularMetadata.sheets.map((s) => s.name),
+                    query_alias: "t",
+                  }),
+                },
+              ],
+            };
+          } catch (err) {
+            if (err instanceof FileWorkbenchAuthError) {
+              return { content: [{ type: "text", text: err.message }], isError: true };
+            }
+            throw err;
           }
-          throw err;
-        }
-      });
+        },
+      );
     },
   };
 }

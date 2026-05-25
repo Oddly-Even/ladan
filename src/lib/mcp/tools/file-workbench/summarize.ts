@@ -15,6 +15,7 @@ import {
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
 import { assertNoTabularFiles } from "./tabular-authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
+import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const FILE_WORKBENCH_SUMMARIZE_KIND = "file_workbench_summarize" as const;
 
@@ -41,6 +42,7 @@ export const SummarizeInputSchema = z.object({
 export type BuildFileWorkbenchSummarizeArgs = {
   toolName: string;
   config: SummarizeConfig;
+  title?: string;
   description?: string;
   ctx: ToolContext;
   graphDeps?: SummarizeGraphDeps;
@@ -49,48 +51,55 @@ export type BuildFileWorkbenchSummarizeArgs = {
 export function buildFileWorkbenchSummarizeTool(
   args: BuildFileWorkbenchSummarizeArgs,
 ): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_SUMMARIZE_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   const inputSchema = SummarizeInputSchema.shape;
   return {
     name: args.toolName,
+    title,
     description,
+    annotations,
     inputSchema,
     register(server: McpServer) {
-      server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
-        try {
-          const sessionId = assertSessionId(extra?.sessionId);
-          const ref = parseFileRef(input.file_id);
-          await assertSessionOwnsFiles([ref], args.ctx.mcpServerId, sessionId);
-          await assertNoTabularFiles([ref], args.ctx.mcpServerId, sessionId);
-          const result = await runSummarize(
-            {
-              fileId: ref.uuid,
-              completionModelId: args.config.completionModelId,
-              style: input.style,
-              attribution: {
-                mcpServerId: args.ctx.mcpServerId,
-                mcpSessionId: sessionId,
-                toolName: args.toolName,
-                uploadedFileId: ref.uuid,
+      server.registerTool(
+        args.toolName,
+        { title, description, inputSchema, annotations },
+        async (input, extra) => {
+          try {
+            const sessionId = assertSessionId(extra?.sessionId);
+            const ref = parseFileRef(input.file_id);
+            await assertSessionOwnsFiles([ref], args.ctx.mcpServerId, sessionId);
+            await assertNoTabularFiles([ref], args.ctx.mcpServerId, sessionId);
+            const result = await runSummarize(
+              {
+                fileId: ref.uuid,
+                completionModelId: args.config.completionModelId,
+                style: input.style,
+                attribution: {
+                  mcpServerId: args.ctx.mcpServerId,
+                  mcpSessionId: sessionId,
+                  toolName: args.toolName,
+                  uploadedFileId: ref.uuid,
+                },
               },
-            },
-            args.graphDeps,
-          );
-          // Surface the filename alongside the summary so the LLM's reply
-          // can reference the original file naturally.
-          return {
-            content: [{ type: "text", text: JSON.stringify({ ...result, name: ref.name }) }],
-          };
-        } catch (err) {
-          if (err instanceof FileWorkbenchAuthError) {
+              args.graphDeps,
+            );
             return {
-              content: [{ type: "text", text: err.message }],
-              isError: true,
+              content: [{ type: "text", text: JSON.stringify({ ...result, name: ref.name }) }],
             };
+          } catch (err) {
+            if (err instanceof FileWorkbenchAuthError) {
+              return {
+                content: [{ type: "text", text: err.message }],
+                isError: true,
+              };
+            }
+            throw err;
           }
-          throw err;
-        }
-      });
+        },
+      );
     },
   };
 }

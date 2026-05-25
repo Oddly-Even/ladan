@@ -156,6 +156,25 @@
       "playgroundTitle": "Sandlåda",
       "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om."
     },
+    "toolSpec": {
+      "displayName": "Visningsnamn",
+      "description": "Beskrivning (LLM-riktad)",
+      "inputParams": "Indataparametrar",
+      "annotations": "Annoteringar",
+      "paramName": "Namn",
+      "paramType": "Typ",
+      "paramRequired": "Obligatorisk",
+      "paramDescription": "Beskrivning",
+      "yes": "ja",
+      "no": "nej",
+      "readOnly": "skrivskyddad",
+      "destructive": "destruktiv",
+      "idempotent": "idempotent",
+      "openWorld": "öppen",
+      "noParams": "Inga indataparametrar",
+      "showSpec": "Visa verktygsspecifikation",
+      "hideSpec": "Dölj verktygsspecifikation"
+    },
     "newDialog": {
       "openButton": "+ Ny MCP-server"
     },

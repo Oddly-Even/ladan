@@ -1,0 +1,218 @@
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+
+export type ToolParamMeta = {
+  name: string;
+  type: string;
+  required: boolean;
+  description: string;
+};
+
+export type ToolKindMeta = {
+  defaultTitle: string;
+  defaultAnnotations: ToolAnnotations;
+  defaultDescription: string;
+  params: ToolParamMeta[];
+};
+
+export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
+  search_knowledge: {
+    defaultTitle: "Search knowledge",
+    defaultDescription:
+      "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "query",
+        type: "string",
+        required: true,
+        description:
+          "3-8 keywords describing the topic to retrieve. Avoid full sentences and repeated words.",
+      },
+      {
+        name: "top_k",
+        type: "integer",
+        required: false,
+        description: "Number of results to return (1-25, default 5)",
+      },
+    ],
+  },
+  grounding: {
+    defaultTitle: "Get chat grounding",
+    defaultDescription:
+      "Returns today's date and organization-specific grounding context. Call this tool at the start of any conversation, and whenever the user asks about dates, deadlines, schedules, opening hours, fiscal years, or organization-specific terms. The response includes today's date in the configured locale, the organization name and primary language, plus any operator-configured context.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [],
+  },
+  file_workbench_ingest_url: {
+    defaultTitle: "Ingest files from URLs",
+    defaultDescription:
+      "Fetch one or more files from (signed) HTTPS URLs, index them, and return a file_id per URL usable by qa/summarize/list_files/delete_file in the same session.",
+    defaultAnnotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
+    params: [
+      {
+        name: "urls",
+        type: "string[]",
+        required: true,
+        description: "HTTPS URLs to ingest. Up to 20 per call.",
+      },
+    ],
+  },
+  file_workbench_qa: {
+    defaultTitle: "Ask about documents",
+    defaultDescription:
+      "Ask a question against uploaded files (referenced by file_id) and the server's pinned collections. Returns a grounded answer with numbered citations.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "question",
+        type: "string",
+        required: true,
+        description: "The user's question (1-2000 chars).",
+      },
+      {
+        name: "file_ids",
+        type: "string[]",
+        required: true,
+        description: "file_ids from ingest_urls / list_files.",
+      },
+      {
+        name: "top_k",
+        type: "integer",
+        required: false,
+        description: "Number of source passages to retrieve before synthesis (1-25, default 8).",
+      },
+    ],
+  },
+  file_workbench_summarize: {
+    defaultTitle: "Summarize a document",
+    defaultDescription:
+      "Summarize a single uploaded file via map-reduce. Pass the composite file_id from ingest_urls / list_files. Choose a style: executive | bullets | section_by_section.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: true,
+        description: "file_id from ingest_urls / list_files.",
+      },
+      {
+        name: "style",
+        type: "enum",
+        required: false,
+        description: "Output shape — executive (default), bullets, or section_by_section.",
+      },
+    ],
+  },
+  file_workbench_list_files: {
+    defaultTitle: "List uploaded files",
+    defaultDescription:
+      "List files uploaded in the current chat session. Returns each file_id with its name, MIME type, size, status, and expiry.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [],
+  },
+  file_workbench_delete_file: {
+    defaultTitle: "Delete a file",
+    defaultDescription:
+      "Delete a single uploaded file. Only files uploaded in the current chat session can be deleted. Pass the composite file_id from ingest_urls / list_files.",
+    defaultAnnotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: true,
+        description: "file_id from ingest_urls / list_files.",
+      },
+    ],
+  },
+  file_workbench_inspect_table: {
+    defaultTitle: "Inspect table schema",
+    defaultDescription:
+      "Inspect a tabular file (csv/xlsx) uploaded in this session. Returns column names + types, row count, and up to 5 sample rows.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: true,
+        description: "file_id from ingest_urls / list_files.",
+      },
+      {
+        name: "sheet",
+        type: "string",
+        required: false,
+        description: "Optional sheet name (xlsx only).",
+      },
+    ],
+  },
+  file_workbench_query_table: {
+    defaultTitle: "Query table with SQL",
+    defaultDescription:
+      "Run a SQL query against a tabular file (csv/xlsx) uploaded in this session. The file is exposed as the table alias `t`. DuckDB SQL dialect.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: true,
+        description: "file_id from ingest_urls / list_files.",
+      },
+      {
+        name: "sql",
+        type: "string",
+        required: true,
+        description: "DuckDB SQL. Reference the data via the alias `t`.",
+      },
+      {
+        name: "sheet",
+        type: "string",
+        required: false,
+        description: "Optional sheet name (xlsx only).",
+      },
+    ],
+  },
+};

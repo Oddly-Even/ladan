@@ -10,13 +10,16 @@
  */
 import type { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 
 /**
  * A concrete tool ready to attach to an `McpServer` instance.
  */
 export type ToolDefinition = {
   name: string;
+  title: string;
   description: string;
+  annotations?: ToolAnnotations;
   inputSchema: Record<string, z.ZodTypeAny>;
   register(server: McpServer): void;
 };

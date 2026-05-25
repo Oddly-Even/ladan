@@ -16,6 +16,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { CallerIdentity } from "@/lib/auth/oauth/types";
+import { TOOL_KIND_METADATA } from "./tool-metadata";
 
 export const GROUNDING_KIND = "grounding" as const;
 
@@ -35,20 +36,26 @@ const InputSchema = z.object({});
 export type BuildGroundingArgs = {
   toolName: string;
   config: GroundingConfig;
+  title?: string;
   description?: string;
   ctx?: ToolContext;
 };
 
 export function buildGroundingTool(args: BuildGroundingArgs): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[GROUNDING_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   return {
     name: args.toolName,
+    title,
     description,
+    annotations,
     inputSchema: InputSchema.shape,
     register(server: McpServer) {
       server.registerTool(
         args.toolName,
-        { description, inputSchema: InputSchema.shape },
+        { title, description, inputSchema: InputSchema.shape, annotations },
         async () => formatGroundingResponse(args.config, new Date(), args.ctx?.caller ?? null),
       );
     },

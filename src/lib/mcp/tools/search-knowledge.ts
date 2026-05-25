@@ -27,6 +27,7 @@ import {
   SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
   SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS,
 } from "./search-knowledge-meta";
+import { TOOL_KIND_METADATA } from "./tool-metadata";
 
 // Re-exported so existing server-side imports (`@/lib/mcp/tools/search-knowledge`)
 // keep their surface. Client components should import the pure constants
@@ -68,6 +69,7 @@ export const SearchKnowledgeInputSchema = z.object({
 export type BuildSearchKnowledgeArgs = {
   toolName: string;
   config: SearchKnowledgeConfig;
+  title?: string;
   description?: string;
   searchDeps?: SearchDeps;
   /**
@@ -80,16 +82,21 @@ export type BuildSearchKnowledgeArgs = {
 };
 
 export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[SEARCH_KNOWLEDGE_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   const inputSchema = SearchKnowledgeInputSchema.shape;
   return {
     name: args.toolName,
+    title,
     description,
+    annotations,
     inputSchema,
     register(server: McpServer) {
       server.registerTool(
         args.toolName,
-        { description, inputSchema },
+        { title, description, inputSchema, annotations },
         async ({ query, top_k }, extra) => {
           const hits = await searchKnowledge(
             {

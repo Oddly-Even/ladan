@@ -156,6 +156,25 @@
       "playgroundTitle": "Playground",
       "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh."
     },
+    "toolSpec": {
+      "displayName": "Display name",
+      "description": "Description (LLM-facing)",
+      "inputParams": "Input parameters",
+      "annotations": "Annotations",
+      "paramName": "Name",
+      "paramType": "Type",
+      "paramRequired": "Required",
+      "paramDescription": "Description",
+      "yes": "yes",
+      "no": "no",
+      "readOnly": "read-only",
+      "destructive": "destructive",
+      "idempotent": "idempotent",
+      "openWorld": "open-world",
+      "noParams": "No input parameters",
+      "showSpec": "Show tool specification",
+      "hideSpec": "Hide tool specification"
+    },
     "newDialog": {
       "openButton": "+ New MCP server"
     },

@@ -10,6 +10,7 @@ import type { ToolContext } from "@/lib/mcp/templates/types";
 import { deleteMcpFileScopedToSession } from "@/lib/files/uploaded-files";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
+import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const FILE_WORKBENCH_DELETE_FILE_KIND = "file_workbench_delete_file" as const;
 
@@ -24,6 +25,7 @@ export const DeleteFileInputSchema = z.object({
 
 export type BuildFileWorkbenchDeleteFileArgs = {
   toolName: string;
+  title?: string;
   description?: string;
   ctx: ToolContext;
 };
@@ -31,38 +33,45 @@ export type BuildFileWorkbenchDeleteFileArgs = {
 export function buildFileWorkbenchDeleteFileTool(
   args: BuildFileWorkbenchDeleteFileArgs,
 ): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_DELETE_FILE_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   const inputSchema = DeleteFileInputSchema.shape;
   return {
     name: args.toolName,
+    title,
     description,
+    annotations,
     inputSchema,
     register(server: McpServer) {
-      server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
-        try {
-          const sessionId = assertSessionId(extra?.sessionId);
-          const ref = parseFileRef(input.file_id);
-          // Pass the expected name through so name mismatches get the same
-          // {deleted: false} surface as missing ids — no existence leak.
-          const result = await deleteMcpFileScopedToSession(
-            ref.uuid,
-            args.ctx.mcpServerId,
-            sessionId,
-            ref.name,
-          );
-          return {
-            content: [{ type: "text", text: JSON.stringify(result) }],
-          };
-        } catch (err) {
-          if (err instanceof FileWorkbenchAuthError) {
+      server.registerTool(
+        args.toolName,
+        { title, description, inputSchema, annotations },
+        async (input, extra) => {
+          try {
+            const sessionId = assertSessionId(extra?.sessionId);
+            const ref = parseFileRef(input.file_id);
+            const result = await deleteMcpFileScopedToSession(
+              ref.uuid,
+              args.ctx.mcpServerId,
+              sessionId,
+              ref.name,
+            );
             return {
-              content: [{ type: "text", text: err.message }],
-              isError: true,
+              content: [{ type: "text", text: JSON.stringify(result) }],
             };
+          } catch (err) {
+            if (err instanceof FileWorkbenchAuthError) {
+              return {
+                content: [{ type: "text", text: err.message }],
+                isError: true,
+              };
+            }
+            throw err;
           }
-          throw err;
-        }
-      });
+        },
+      );
     },
   };
 }

@@ -148,49 +148,58 @@ export type MaterializedToolConfig =
   | {
       kind: typeof SEARCH_KNOWLEDGE_KIND;
       name: string;
+      title: string | undefined;
       config: SearchKnowledgeConfig;
       description: string | undefined;
     }
   | {
       kind: typeof FILE_WORKBENCH_INGEST_URL_KIND;
       name: string;
+      title: string | undefined;
       description: string | undefined;
     }
   | {
       kind: typeof FILE_WORKBENCH_QA_KIND;
       name: string;
+      title: string | undefined;
       config: QaConfig;
       description: string | undefined;
     }
   | {
       kind: typeof FILE_WORKBENCH_SUMMARIZE_KIND;
       name: string;
+      title: string | undefined;
       config: SummarizeConfig;
       description: string | undefined;
     }
   | {
       kind: typeof FILE_WORKBENCH_LIST_FILES_KIND;
       name: string;
+      title: string | undefined;
       description: string | undefined;
     }
   | {
       kind: typeof FILE_WORKBENCH_DELETE_FILE_KIND;
       name: string;
+      title: string | undefined;
       description: string | undefined;
     }
   | {
       kind: typeof FILE_WORKBENCH_INSPECT_TABLE_KIND;
       name: string;
+      title: string | undefined;
       description: string | undefined;
     }
   | {
       kind: typeof FILE_WORKBENCH_QUERY_TABLE_KIND;
       name: string;
+      title: string | undefined;
       description: string | undefined;
     }
   | {
       kind: typeof GROUNDING_KIND;
       name: string;
+      title: string | undefined;
       config: GroundingConfig;
       description: string | undefined;
     };
@@ -207,6 +216,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: SEARCH_KNOWLEDGE_KIND,
         name: toolDef.name ?? SEARCH_KNOWLEDGE_KIND,
+        title: toolDef.title,
         config: SearchKnowledgeConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
       };
@@ -215,6 +225,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_INGEST_URL_KIND,
         name: toolDef.name ?? "ingest_urls",
+        title: toolDef.title,
         description: toolDef.description,
       };
     }
@@ -222,6 +233,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_QA_KIND,
         name: toolDef.name ?? "qa",
+        title: toolDef.title,
         config: QaConfigSchema.parse({
           pinnedCollectionIds: toolDef.pinnedCollectionIds,
           embeddingModelId: toolDef.embeddingModelId,
@@ -234,6 +246,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_SUMMARIZE_KIND,
         name: toolDef.name ?? "summarize",
+        title: toolDef.title,
         config: SummarizeConfigSchema.parse({
           completionModelId: toolDef.completionModelId,
         }),
@@ -244,6 +257,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_LIST_FILES_KIND,
         name: toolDef.name ?? "list_files",
+        title: toolDef.title,
         description: toolDef.description,
       };
     }
@@ -251,6 +265,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_DELETE_FILE_KIND,
         name: toolDef.name ?? "delete_file",
+        title: toolDef.title,
         description: toolDef.description,
       };
     }
@@ -258,6 +273,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_INSPECT_TABLE_KIND,
         name: toolDef.name ?? "inspect_table",
+        title: toolDef.title,
         description: toolDef.description,
       };
     }
@@ -265,6 +281,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_QUERY_TABLE_KIND,
         name: toolDef.name ?? "query_table",
+        title: toolDef.title,
         description: toolDef.description,
       };
     }
@@ -272,6 +289,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: GROUNDING_KIND,
         name: toolDef.name ?? "get_chat_grounding",
+        title: toolDef.title,
         config: GroundingConfigSchema.parse({
           organizationName: toolDef.organizationName,
           language: toolDef.language,
@@ -298,6 +316,7 @@ function toToolDefinition(
     case SEARCH_KNOWLEDGE_KIND:
       return buildSearchKnowledgeTool({
         toolName: mat.name,
+        title: mat.title,
         config: mat.config,
         description: mat.description,
         searchDeps: toolDeps.searchDeps,
@@ -306,14 +325,12 @@ function toToolDefinition(
     case FILE_WORKBENCH_INGEST_URL_KIND:
       return buildFileWorkbenchIngestUrlTool({
         toolName: mat.name,
+        title: mat.title,
         description: mat.description,
         ctx,
         deps: toolDeps.ingestUrlDeps,
       });
     case FILE_WORKBENCH_QA_KIND: {
-      // Merge the per-kind injected qaGraphDeps with the searchDeps so a
-      // deterministic embedder flows through to both the embed-query node
-      // and (transitively) searchKnowledge.
       const mergedGraphDeps = toolDeps.qaGraphDeps ?? {};
       const graphDeps =
         toolDeps.searchDeps && !mergedGraphDeps.searchDeps
@@ -321,6 +338,7 @@ function toToolDefinition(
           : mergedGraphDeps;
       return buildFileWorkbenchQaTool({
         toolName: mat.name,
+        title: mat.title,
         config: mat.config,
         description: mat.description,
         ctx,
@@ -330,6 +348,7 @@ function toToolDefinition(
     case FILE_WORKBENCH_SUMMARIZE_KIND:
       return buildFileWorkbenchSummarizeTool({
         toolName: mat.name,
+        title: mat.title,
         config: mat.config,
         description: mat.description,
         ctx,
@@ -338,30 +357,35 @@ function toToolDefinition(
     case FILE_WORKBENCH_LIST_FILES_KIND:
       return buildFileWorkbenchListFilesTool({
         toolName: mat.name,
+        title: mat.title,
         description: mat.description,
         ctx,
       });
     case FILE_WORKBENCH_DELETE_FILE_KIND:
       return buildFileWorkbenchDeleteFileTool({
         toolName: mat.name,
+        title: mat.title,
         description: mat.description,
         ctx,
       });
     case FILE_WORKBENCH_INSPECT_TABLE_KIND:
       return buildInspectTableTool({
         toolName: mat.name,
+        title: mat.title,
         description: mat.description,
         ctx,
       });
     case FILE_WORKBENCH_QUERY_TABLE_KIND:
       return buildQueryTableTool({
         toolName: mat.name,
+        title: mat.title,
         description: mat.description,
         ctx,
       });
     case GROUNDING_KIND:
       return buildGroundingTool({
         toolName: mat.name,
+        title: mat.title,
         config: mat.config,
         description: mat.description,
         ctx,

@@ -26,6 +26,7 @@ import { QueryRejectedError, materializeCsvFromS3, runQuery } from "@/lib/files/
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 import { loadAuthorizedTabularFile } from "./tabular-authorize";
+import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const FILE_WORKBENCH_QUERY_TABLE_KIND = "file_workbench_query_table" as const;
 
@@ -53,90 +54,96 @@ export const QueryTableInputSchema = z.object({
 
 export type BuildQueryTableArgs = {
   toolName: string;
+  title?: string;
   description?: string;
   ctx: ToolContext;
 };
 
 export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_QUERY_TABLE_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   const inputSchema = QueryTableInputSchema.shape;
   return {
     name: args.toolName,
+    title,
     description,
+    annotations,
     inputSchema,
     register(server: McpServer) {
-      server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
-        try {
-          const sessionId = assertSessionId(extra?.sessionId);
-          const ref = parseFileRef(input.file_id);
-          const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
+      server.registerTool(
+        args.toolName,
+        { title, description, inputSchema, annotations },
+        async (input, extra) => {
+          try {
+            const sessionId = assertSessionId(extra?.sessionId);
+            const ref = parseFileRef(input.file_id);
+            const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
 
-          const sheet =
-            input.sheet === undefined
-              ? file.tabularMetadata.sheets[0]
-              : file.tabularMetadata.sheets.find((s) => s.name === input.sheet);
-          if (!sheet) {
-            const available = file.tabularMetadata.sheets.map((s) => s.name).join(", ");
+            const sheet =
+              input.sheet === undefined
+                ? file.tabularMetadata.sheets[0]
+                : file.tabularMetadata.sheets.find((s) => s.name === input.sheet);
+            if (!sheet) {
+              const available = file.tabularMetadata.sheets.map((s) => s.name).join(", ");
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: `sheet '${input.sheet}' not found in ${file.name}; available: ${available}`,
+                  },
+                ],
+                isError: true,
+              };
+            }
+
+            const csvPath = await materializeCsvFromS3(sheet.sheetStorageKey);
+
+            let result;
+            try {
+              result = await runQuery({
+                csvPath,
+                sql: input.sql,
+                rowLimit: DEFAULT_ROW_LIMIT,
+              });
+            } catch (err) {
+              const message =
+                err instanceof QueryRejectedError
+                  ? err.message
+                  : err instanceof Error
+                    ? err.message
+                    : String(err);
+              return {
+                content: [
+                  { type: "text", text: JSON.stringify({ error: message, sql: input.sql }) },
+                ],
+                isError: true,
+              };
+            }
+
             return {
               content: [
                 {
                   type: "text",
-                  text: `sheet '${input.sheet}' not found in ${file.name}; available: ${available}`,
+                  text: JSON.stringify({
+                    columns: result.columns,
+                    rows: result.rows,
+                    returned_rows: result.returnedRows,
+                    truncated: result.truncated,
+                    row_limit: DEFAULT_ROW_LIMIT,
+                  }),
                 },
               ],
-              isError: true,
             };
-          }
-
-          // Materialize the sheet's CSV to /tmp (deterministic path on
-          // the storage key). Phase 3 caches; Phase 1 always pulls.
-          const csvPath = await materializeCsvFromS3(sheet.sheetStorageKey);
-
-          let result;
-          try {
-            result = await runQuery({
-              csvPath,
-              sql: input.sql,
-              rowLimit: DEFAULT_ROW_LIMIT,
-            });
           } catch (err) {
-            // QueryRejectedError = structural gate (multi-statement, not a
-            // SELECT, etc.); the message is already LLM-facing. Anything
-            // else is a DuckDB parse/execution error — surface its verbatim
-            // text so the LLM can self-correct syntax.
-            const message =
-              err instanceof QueryRejectedError
-                ? err.message
-                : err instanceof Error
-                  ? err.message
-                  : String(err);
-            return {
-              content: [{ type: "text", text: JSON.stringify({ error: message, sql: input.sql }) }],
-              isError: true,
-            };
+            if (err instanceof FileWorkbenchAuthError) {
+              return { content: [{ type: "text", text: err.message }], isError: true };
+            }
+            throw err;
           }
-
-          return {
-            content: [
-              {
-                type: "text",
-                text: JSON.stringify({
-                  columns: result.columns,
-                  rows: result.rows,
-                  returned_rows: result.returnedRows,
-                  truncated: result.truncated,
-                  row_limit: DEFAULT_ROW_LIMIT,
-                }),
-              },
-            ],
-          };
-        } catch (err) {
-          if (err instanceof FileWorkbenchAuthError) {
-            return { content: [{ type: "text", text: err.message }], isError: true };
-          }
-          throw err;
-        }
-      });
+        },
+      );
     },
   };
 }

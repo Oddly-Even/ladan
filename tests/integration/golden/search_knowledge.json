@@ -1,5 +1,6 @@
 {
   "name": "search_knowledge",
+  "title": "Search knowledge",
   "description": "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.",
   "inputSchema": {
     "type": "object",
@@ -22,6 +23,12 @@
       "query"
     ],
     "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
   },
   "execution": {
     "taskSupport": "forbidden"

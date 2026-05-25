@@ -14,6 +14,7 @@ import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
 import { assertNoTabularFiles } from "./tabular-authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
+import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const FILE_WORKBENCH_QA_KIND = "file_workbench_qa" as const;
 
@@ -48,55 +49,62 @@ export const QaInputSchema = z.object({
 export type BuildFileWorkbenchQaArgs = {
   toolName: string;
   config: QaConfig;
+  title?: string;
   description?: string;
   ctx: ToolContext;
   graphDeps?: QaGraphDeps;
 };
 
 export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_QA_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
   const inputSchema = QaInputSchema.shape;
   return {
     name: args.toolName,
+    title,
     description,
+    annotations,
     inputSchema,
     register(server: McpServer) {
-      server.registerTool(args.toolName, { description, inputSchema }, async (input, extra) => {
-        try {
-          const sessionId = assertSessionId(extra?.sessionId);
-          const refs = input.file_ids.map(parseFileRef);
-          await assertSessionOwnsFiles(refs, args.ctx.mcpServerId, sessionId);
-          await assertNoTabularFiles(refs, args.ctx.mcpServerId, sessionId);
-          const result = await runQa(
-            {
-              question: input.question,
-              fileIds: refs.map((r) => r.uuid),
-              pinnedCollectionIds: args.config.pinnedCollectionIds,
-              embeddingModelId: args.config.embeddingModelId,
-              completionModelId: args.config.completionModelId,
-              topK: input.top_k,
-              attribution: {
-                mcpServerId: args.ctx.mcpServerId,
-                mcpSessionId: sessionId,
-                toolName: args.toolName,
-                // The qa graph consumes multiple files in one call; we
-                // omit `uploadedFileId` here rather than picking an
-                // arbitrary one. Per-file attribution lives in the trace.
+      server.registerTool(
+        args.toolName,
+        { title, description, inputSchema, annotations },
+        async (input, extra) => {
+          try {
+            const sessionId = assertSessionId(extra?.sessionId);
+            const refs = input.file_ids.map(parseFileRef);
+            await assertSessionOwnsFiles(refs, args.ctx.mcpServerId, sessionId);
+            await assertNoTabularFiles(refs, args.ctx.mcpServerId, sessionId);
+            const result = await runQa(
+              {
+                question: input.question,
+                fileIds: refs.map((r) => r.uuid),
+                pinnedCollectionIds: args.config.pinnedCollectionIds,
+                embeddingModelId: args.config.embeddingModelId,
+                completionModelId: args.config.completionModelId,
+                topK: input.top_k,
+                attribution: {
+                  mcpServerId: args.ctx.mcpServerId,
+                  mcpSessionId: sessionId,
+                  toolName: args.toolName,
+                },
               },
-            },
-            args.graphDeps,
-          );
-          return { content: [{ type: "text", text: JSON.stringify(result) }] };
-        } catch (err) {
-          if (err instanceof FileWorkbenchAuthError) {
-            return {
-              content: [{ type: "text", text: err.message }],
-              isError: true,
-            };
+              args.graphDeps,
+            );
+            return { content: [{ type: "text", text: JSON.stringify(result) }] };
+          } catch (err) {
+            if (err instanceof FileWorkbenchAuthError) {
+              return {
+                content: [{ type: "text", text: err.message }],
+                isError: true,
+              };
+            }
+            throw err;
           }
-          throw err;
-        }
-      });
+        },
+      );
     },
   };
 }

@@ -23,6 +23,8 @@ import { PlaygroundFilesPanel } from "./_components/playground-files-panel";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { isSessionScopedToolKind } from "@/lib/mcp/tools/playground-config";
+import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
+import { ToolSpecDisclosure } from "./_components/tool-spec-disclosure";
 // Side-effect: register templates so getMcpTemplate resolves them.
 import "@/mcp-templates";
 
@@ -87,11 +89,17 @@ export default async function McpServerDetailPage({
   // Keep `kind` + `description` so the per-tool Test button can hand the
   // dialog enough context to render its header.
   const previewTools = template
-    ? template.materialize(server.parameterValues ?? {}).map((t) => ({
-        name: t.name ?? t.kind,
-        kind: t.kind,
-        description: t.description ?? null,
-      }))
+    ? template.materialize(server.parameterValues ?? {}).map((t) => {
+        const meta = TOOL_KIND_METADATA[t.kind];
+        return {
+          name: t.name ?? t.kind,
+          kind: t.kind,
+          title: t.title ?? meta?.defaultTitle ?? t.kind,
+          description: t.description ?? meta?.defaultDescription ?? null,
+          annotations: meta?.defaultAnnotations ?? null,
+          params: meta?.params ?? [],
+        };
+      })
     : [];
 
   // Legacy/freeform path: load tool rows for the existing panel.
@@ -159,27 +167,22 @@ export default async function McpServerDetailPage({
                   {previewTools.length === 0 ? (
                     <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
                   ) : (
-                    <ul className="grid gap-2">
+                    <div className="grid gap-2">
                       {previewTools.map((tool) => (
-                        <li
+                        <ToolSpecDisclosure
                           key={tool.name}
-                          className="border-border bg-surface-1 flex items-center justify-between gap-3 rounded-md border px-3 py-2"
-                        >
-                          <div className="flex min-w-0 flex-col gap-0.5">
-                            <span className="truncate font-mono text-[12px]">{tool.name}</span>
-                            <span className="text-muted-foreground truncate font-mono text-[10px]">
-                              {tool.kind}
-                            </span>
-                          </div>
-                          <TestToolButton
-                            serverSlug={server.slug}
-                            toolName={tool.name}
-                            toolKind={tool.kind}
-                            description={tool.description}
-                          />
-                        </li>
+                          tool={tool}
+                          actions={
+                            <TestToolButton
+                              serverSlug={server.slug}
+                              toolName={tool.name}
+                              toolKind={tool.kind}
+                              description={tool.description}
+                            />
+                          }
+                        />
                       ))}
-                    </ul>
+                    </div>
                   )}
                 </section>
               );
@@ -247,6 +250,7 @@ export default async function McpServerDetailPage({
                 id: leg.id,
                 toolKind: leg.toolKind,
                 toolName: leg.toolName,
+                title: leg.title,
                 description: leg.description,
                 config: leg.config,
               }))}

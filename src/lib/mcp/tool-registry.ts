@@ -35,17 +35,17 @@ type ToolKindBuilder = (
   toolName: string,
   config: unknown,
   description: string,
+  title: string | null,
   ctx: ToolContext,
   toolDeps: ToolDeps,
 ) => ToolDefinition;
 
 const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
-  [SEARCH_KNOWLEDGE_KIND]: (toolName, config, description, ctx, toolDeps) =>
+  [SEARCH_KNOWLEDGE_KIND]: (toolName, config, description, title, ctx, toolDeps) =>
     buildSearchKnowledgeTool({
       toolName,
       config: SearchKnowledgeConfigSchema.parse(config),
-      // Empty `description` means "no per-instance override" → tool falls
-      // back to the kind's hardcoded default inside `buildSearchKnowledgeTool`.
+      title: title || undefined,
       description: description || undefined,
       searchDeps: toolDeps.searchDeps,
       ctx,
@@ -95,7 +95,7 @@ export async function toolsForMcpServer(
       console.warn(`Unknown MCP tool kind "${row.toolKind}" on server ${mcpServerId}; skipping.`);
       continue;
     }
-    tools.push(build(row.toolName, row.config, row.description, ctx, toolDeps));
+    tools.push(build(row.toolName, row.config, row.description, row.title, ctx, toolDeps));
   }
   return tools;
 }
