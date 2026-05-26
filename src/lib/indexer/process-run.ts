@@ -264,7 +264,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       const sitemapData = await loadSitemapData(source.url);
       newSitemapHash = sitemapData.hash;
 
-      if (!isFirstCrawl && source.sitemapHash && sitemapData.hash === source.sitemapHash) {
+      if (source.sitemapHash && sitemapData.hash === source.sitemapHash) {
         log.info({ urlCount: sitemapData.entries.length }, "sitemap unchanged, skipping crawl");
         const existingPages = await db
           .select({ id: page.id, url: page.url })
@@ -319,7 +319,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         return;
       }
 
-      if (!isFirstCrawl) {
+      if (source.sitemapHash) {
         const pageRows = await db
           .select({ url: page.url, fetchedAt: page.fetchedAt })
           .from(page)

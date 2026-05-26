@@ -11,11 +11,20 @@ export type Fixture = {
   path: string;
   title: string;
   bodyHtml: string;
+  /** ETag to return in the response header. */
+  etag?: string;
+};
+
+export type SitemapEntry = {
+  path: string;
+  lastmod?: string;
 };
 
 export type FixtureServerOptions = {
   /** Paths to include in `/sitemap.xml`. Resolved against the server URL. */
   sitemapPaths?: string[];
+  /** Sitemap entries with optional lastmod. Takes precedence over sitemapPaths. */
+  sitemapEntries?: SitemapEntry[];
   /** Additional sitemap URL to advertise in robots.txt (otherwise just the default `/sitemap.xml`). */
   advertiseSitemap?: boolean;
 };
@@ -24,16 +33,21 @@ export type FixtureServer = {
   url: string;
   port: number;
   close: () => Promise<void>;
+  /** Replace fixtures at runtime (e.g. between crawl runs). */
+  setFixtures: (fixtures: Fixture[]) => void;
+  /** Replace sitemap entries at runtime (e.g. to add lastmod or new URLs). */
+  setSitemapEntries: (entries: SitemapEntry[]) => void;
 };
 
 export async function startFixtureServer(
   fixtures: Fixture[],
   options: FixtureServerOptions = {},
 ): Promise<FixtureServer> {
-  const map = new Map<string, Fixture>();
+  let map = new Map<string, Fixture>();
   for (const f of fixtures) map.set(f.path, f);
 
   const advertiseSitemap = options.advertiseSitemap ?? false;
+  let currentSitemapEntries: SitemapEntry[] | null = options.sitemapEntries ?? null;
   const sitemapPaths = options.sitemapPaths ?? [];
 
   const server: Server = createServer((req, res) => {
@@ -53,11 +67,22 @@ export async function startFixtureServer(
     if (path === "/sitemap.xml") {
       const port = (server.address() as AddressInfo).port;
       const origin = `http://127.0.0.1:${port}`;
-      const urls = sitemapPaths.length > 0 ? sitemapPaths : Array.from(map.keys());
+
+      let urlElements: string[];
+      if (currentSitemapEntries) {
+        urlElements = currentSitemapEntries.map((e) => {
+          const lastmod = e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : "";
+          return `  <url><loc>${origin}${e.path}</loc>${lastmod}</url>`;
+        });
+      } else {
+        const paths = sitemapPaths.length > 0 ? sitemapPaths : Array.from(map.keys());
+        urlElements = paths.map((p) => `  <url><loc>${origin}${p}</loc></url>`);
+      }
+
       const xml =
         '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-        urls.map((p) => `  <url><loc>${origin}${p}</loc></url>`).join("\n") +
+        urlElements.join("\n") +
         "\n</urlset>";
       res.writeHead(200, { "Content-Type": "application/xml" });
       res.end(xml);
@@ -70,7 +95,16 @@ export async function startFixtureServer(
       res.end("not found");
       return;
     }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+
+    if (f.etag && req.headers["if-none-match"] === f.etag) {
+      res.writeHead(304);
+      res.end();
+      return;
+    }
+
+    const headers: Record<string, string> = { "Content-Type": "text/html; charset=utf-8" };
+    if (f.etag) headers["ETag"] = f.etag;
+    res.writeHead(200, headers);
     res.end(
       `<!doctype html><html><head><title>${f.title}</title></head><body>${f.bodyHtml}</body></html>`,
     );
@@ -83,5 +117,12 @@ export async function startFixtureServer(
     port,
     close: () =>
       new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
+    setFixtures(newFixtures: Fixture[]) {
+      map = new Map<string, Fixture>();
+      for (const f of newFixtures) map.set(f.path, f);
+    },
+    setSitemapEntries(entries: SitemapEntry[]) {
+      currentSitemapEntries = entries;
+    },
   };
 }

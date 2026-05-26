@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -129,7 +130,12 @@ export function McpServerToolsPanel({
                       key={c.id}
                       className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]"
                     >
-                      <span className="font-medium tracking-[-0.005em]">{c.name}</span>
+                      <Link
+                        href={`/collections/${c.slug}`}
+                        className="font-medium tracking-[-0.005em] underline-offset-2 hover:underline"
+                      >
+                        {c.name}
+                      </Link>
                       <code className="text-muted-foreground font-mono text-[10px]">{c.slug}</code>
                       <span aria-hidden className="text-muted-foreground">
                         ·

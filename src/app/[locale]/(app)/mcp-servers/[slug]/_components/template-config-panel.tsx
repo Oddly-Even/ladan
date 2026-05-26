@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -116,7 +117,9 @@ function ParameterValueDisplay({
         <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
           {decl.label}
         </span>
-        <code className="text-muted-foreground font-mono text-[10px]">{paramKey}</code>
+        {decl.label.toLowerCase().replaceAll(" ", "_") !== paramKey && (
+          <code className="text-muted-foreground font-mono text-[10px]">{paramKey}</code>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-1">
         {renderValue(t, decl, value, collections, embeddingModels, completionModels)}
@@ -144,9 +147,14 @@ function renderValue(
       return slugs.map((slug) => {
         const c = collections.find((x) => x.slug === slug);
         return (
-          <Badge key={slug} variant="soft" className="font-mono text-[11px]">
-            {c?.name ?? slug}
-          </Badge>
+          <Link key={slug} href={`/collections/${slug}`}>
+            <Badge
+              variant="soft"
+              className="font-mono text-[11px] transition-colors hover:bg-accent"
+            >
+              {c?.name ?? slug}
+            </Badge>
+          </Link>
         );
       });
     }
