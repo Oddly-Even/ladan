@@ -11,7 +11,7 @@
  *      content uses — the chunk-embedding tables are source-agnostic via
  *      their FK to `chunk.id`).
  */
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { chunk } from "@/lib/db/schema";
 import { tableNameForDim } from "@/lib/db/chunk-embedding-tables";

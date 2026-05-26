@@ -3,7 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, embeddingModel, page } from "@/lib/db/schema";
+import { collection, embeddingModel } from "@/lib/db/schema";
 import {
   listCrawlSourcesForCollection,
   sourceIdsWithEmbeddings,

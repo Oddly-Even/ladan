@@ -168,9 +168,9 @@ export default async function McpServerDetailPage({
                     <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
                   ) : (
                     <div className="grid gap-2">
-                      {previewTools.map((tool) => (
+                      {previewTools.map((tool, i) => (
                         <ToolSpecDisclosure
-                          key={tool.name}
+                          key={`${tool.name}-${i}`}
                           tool={tool}
                           actions={
                             <TestToolButton
