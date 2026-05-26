@@ -200,6 +200,10 @@ run
   .requiredOption("--source-id <id>", "CrawlSource UUID")
   .action(async (opts) => {
     const row = await enqueueRun(opts.sourceId);
+    if (!row) {
+      console.log("Skipped: a run is already queued or in progress");
+      return;
+    }
     console.log(JSON.stringify(row, null, 2));
   });
 

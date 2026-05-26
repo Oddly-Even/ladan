@@ -15,7 +15,7 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
-import { enqueueRun, loadRun } from "@/lib/sources/crawl-runs";
+import { enqueueRunOrThrow as enqueueRun, loadRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 

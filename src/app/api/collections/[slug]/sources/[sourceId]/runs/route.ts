@@ -52,6 +52,9 @@ export async function POST(
   }
 
   const run = await enqueueRun(source.id, { force });
+  if (!run) {
+    return NextResponse.json({ error: "A run is already queued or in progress" }, { status: 409 });
+  }
   return NextResponse.json(run, { status: 202 });
 }
 

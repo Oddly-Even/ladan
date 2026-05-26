@@ -3,7 +3,7 @@
  * a `queued` row — the worker handler transitions it through `running` →
  * `completed | failed`.
  */
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { crawlRun, crawlRunPage } from "@/lib/db/schema";
 import { enqueueRunOnce } from "@/lib/queue/queues";
@@ -28,7 +28,20 @@ function emptyCounts(): RunPageCounts {
 export async function enqueueRun(
   crawlSourceId: string,
   opts: { force?: boolean } = {},
-): Promise<CrawlRunRow> {
+): Promise<CrawlRunRow | null> {
+  const [existing] = await db
+    .select({ id: crawlRun.id })
+    .from(crawlRun)
+    .where(
+      and(
+        eq(crawlRun.crawlSourceId, crawlSourceId),
+        or(eq(crawlRun.status, "queued"), eq(crawlRun.status, "running")),
+      ),
+    )
+    .limit(1);
+
+  if (existing) return null;
+
   const [row] = await db
     .insert(crawlRun)
     .values({
@@ -41,6 +54,15 @@ export async function enqueueRun(
   if (!row) throw new Error("insert returned no row");
   await enqueueRunOnce(crawlSourceId, row.id, { force: opts.force });
   return row;
+}
+
+export async function enqueueRunOrThrow(
+  crawlSourceId: string,
+  opts: { force?: boolean } = {},
+): Promise<CrawlRunRow> {
+  const run = await enqueueRun(crawlSourceId, opts);
+  if (!run) throw new Error("A run is already queued or in progress for this source");
+  return run;
 }
 
 export async function listRunsForSource(crawlSourceId: string): Promise<CrawlRunRow[]> {

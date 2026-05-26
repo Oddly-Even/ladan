@@ -46,6 +46,7 @@ import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { recordAudit } from "@/lib/audit/recorder";
+import { loadConfig } from "@/lib/config";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
 import type { FileLink } from "@/lib/crawler/file-links";
 
@@ -63,7 +64,29 @@ export type ProcessRunDeps = {
    * — usually for debugging stale CDN responses.
    */
   force?: boolean;
+  attemptNumber?: number;
 };
+
+async function loadResumeSet(runId: string): Promise<{
+  urls: Set<string>;
+  counts: { indexed: number; unchanged: number; failed: number; indexingError: number };
+}> {
+  const rows = await db
+    .select({ url: crawlRunPage.url, status: crawlRunPage.status })
+    .from(crawlRunPage)
+    .where(eq(crawlRunPage.crawlRunId, runId));
+
+  const urls = new Set<string>();
+  const counts = { indexed: 0, unchanged: 0, failed: 0, indexingError: 0 };
+  for (const r of rows) {
+    urls.add(r.url);
+    if (r.status === "indexed") counts.indexed++;
+    else if (r.status === "unchanged") counts.unchanged++;
+    else if (r.status === "indexing_error") counts.indexingError++;
+    else counts.failed++;
+  }
+  return { urls, counts };
+}
 
 /**
  * Build the URL→cache-hint map for a source's existing pages. Only rows
@@ -153,6 +176,16 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   const run = runRow;
   const source = sourceRow;
 
+  // ---- 1b. Resume detection -----------------------------------------------
+  const resume = await loadResumeSet(run.id);
+  const isResume = resume.urls.size > 0;
+  if (isResume) {
+    log.info(
+      { attempt: deps.attemptNumber, resumeSetSize: resume.urls.size, ...resume.counts },
+      "resuming from previous attempt",
+    );
+  }
+
   // ---- 2. Mark running ---------------------------------------------------
   const startedAt = Date.now();
   await db
@@ -200,56 +233,21 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       });
     }
 
-    // ---- 4. Crawl ---------------------------------------------------------
+    // ---- 4. Crawl + index (streaming) --------------------------------------
+    // Pages are embedded and persisted as they arrive from the crawler, so
+    // the UI reflects progress in near-real-time instead of waiting for the
+    // full crawl to finish.
     const httpAuth = await resolveHttpAuth(source);
-    // Build cache hints from existing page rows so the crawler can send
-    // If-None-Match / If-Modified-Since on every URL it visits. `force: true`
-    // skips this — caller wants a full re-download (e.g. debugging stale CDN).
     const cacheHints = deps.force ? undefined : await loadCacheHintsForSource(source.id);
-    const crawler = deps.runCrawl ?? runCrawl;
-    const outcome = await crawler({
-      seedUrl: source.url,
-      crawlType: source.crawlType,
-      depth: source.depth,
-      httpAuth,
-      cacheHints,
-    });
+    const isFirstCrawl = !cacheHints || cacheHints.size === 0;
+    const config = loadConfig();
 
-    log.info(
-      {
-        okCount: outcome.ok.length,
-        unchangedCount: outcome.unchanged.length,
-        failedCount: outcome.failed.length,
-      },
-      "crawl finished, persisting",
-    );
-
-    // ---- 5. Record Crawlee-side failures (one batch insert) ---------------
-    // `onConflictDoNothing` on `(crawl_run_id, url)` — Crawlee occasionally
-    // surfaces the same URL twice in one run (redirect to normalized form,
-    // duplicate enqueue race, …). The PK collision would otherwise crash
-    // the whole run; we'd rather keep the first observation.
-    if (outcome.failed.length > 0) {
-      await db
-        .insert(crawlRunPage)
-        .values(
-          outcome.failed.map((f) => ({
-            crawlRunId: run.id,
-            url: f.url,
-            status: f.status,
-            httpStatus: f.httpStatus ?? null,
-            errorMessage: f.errorMessage.slice(0, 4000),
-          })),
-        )
-        .onConflictDoNothing({
-          target: [crawlRunPage.crawlRunId, crawlRunPage.url],
-        });
-    }
-
-    // ---- 6. Per-page indexing — embed with ALL models ----------------------
-    let indexedCount = 0;
-    let unchangedCount = 0;
-    let indexingErrorCount = 0;
+    let indexedCount = resume.counts.indexed;
+    let unchangedCount = resume.counts.unchanged;
+    let indexingErrorCount = resume.counts.indexingError;
+    let failedCount = resume.counts.failed;
+    let processedCount = resume.urls.size;
+    const discoveredFiles = new Map<string, DiscoveredFile>();
 
     async function embedPageForModel(
       url: string,
@@ -306,120 +304,184 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       });
     }
 
-    for (const p of outcome.ok) {
-      try {
-        const contentHash = createHash("sha256").update(p.rawText).digest();
-        let anyChanged = false;
-        let pageId: string | undefined;
-        for (const rm of resolvedModels) {
-          const result = await embedPageForModel(
-            p.url,
-            p.title,
-            p.rawText,
-            contentHash,
-            p.etag,
-            p.lastModified,
-            rm,
-          );
-          if (result.contentChanged) anyChanged = true;
-          pageId = result.pageId;
-        }
-        await db
-          .insert(crawlRunPage)
-          .values({
-            crawlRunId: run.id,
-            url: p.url,
-            status: anyChanged ? "indexed" : "unchanged",
-            pageId: pageId ?? null,
-          })
-          .onConflictDoNothing({
-            target: [crawlRunPage.crawlRunId, crawlRunPage.url],
-          });
-        if (anyChanged) indexedCount += 1;
-        else unchangedCount += 1;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        await db
-          .insert(crawlRunPage)
-          .values({
-            crawlRunId: run.id,
-            url: p.url,
-            status: "indexing_error",
-            errorMessage: message.slice(0, 4000),
-          })
-          .onConflictDoNothing({
-            target: [crawlRunPage.crawlRunId, crawlRunPage.url],
-          });
-        indexingErrorCount += 1;
-        log.error({ err, url: p.url }, "page indexing failed; continuing");
-      }
+    async function updateRunProgress() {
+      await db.update(crawlRun).set({ pagesCount: indexedCount }).where(eq(crawlRun.id, run.id));
     }
 
-    // ---- 6b. 304-unchanged URLs: bump fetched_at, embed for any model
-    //          that doesn't have chunks yet.
-    for (const u of outcome.unchanged) {
-      await db.update(page).set({ fetchedAt: new Date() }).where(eq(page.url, u.url));
-      const [existingPage] = await db
-        .select({ id: page.id, rawText: page.rawText, title: page.title })
-        .from(page)
-        .where(eq(page.url, u.url))
-        .limit(1);
+    const crawler = deps.runCrawl ?? runCrawl;
+    const outcome = await crawler({
+      seedUrl: source.url,
+      crawlType: source.crawlType,
+      depth: source.depth,
+      httpAuth,
+      cacheHints,
+      skipUrls: isResume ? resume.urls : undefined,
+      maxRequestsPerMinute: isFirstCrawl ? config.CRAWL_RATE_INITIAL : config.CRAWL_RATE_REFRESH,
 
-      let anyIndexed = false;
+      async onPage(p) {
+        try {
+          const contentHash = createHash("sha256").update(p.rawText).digest();
+          let anyChanged = false;
+          let pageId: string | undefined;
+          for (const rm of resolvedModels) {
+            const result = await embedPageForModel(
+              p.url,
+              p.title,
+              p.rawText,
+              contentHash,
+              p.etag,
+              p.lastModified,
+              rm,
+            );
+            if (result.contentChanged) anyChanged = true;
+            pageId = result.pageId;
+          }
+          await db
+            .insert(crawlRunPage)
+            .values({
+              crawlRunId: run.id,
+              url: p.url,
+              status: anyChanged ? "indexed" : "unchanged",
+              pageId: pageId ?? null,
+            })
+            .onConflictDoNothing({
+              target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+            });
+          if (anyChanged) indexedCount += 1;
+          else unchangedCount += 1;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          await db
+            .insert(crawlRunPage)
+            .values({
+              crawlRunId: run.id,
+              url: p.url,
+              status: "indexing_error",
+              errorMessage: message.slice(0, 4000),
+            })
+            .onConflictDoNothing({
+              target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+            });
+          indexingErrorCount += 1;
+          log.error({ err, url: p.url }, "page indexing failed; continuing");
+        }
+        for (const link of p.fileLinks) {
+          if (!discoveredFiles.has(link.url)) {
+            discoveredFiles.set(link.url, {
+              ...link,
+              linkedFromUrl: p.url,
+              linkedFromTitle: p.title,
+            });
+          }
+        }
+        processedCount += 1;
+        if (processedCount % 25 === 0) {
+          log.info(
+            { processedCount, indexedCount, unchangedCount, indexingErrorCount },
+            "progress",
+          );
+        }
+        await updateRunProgress();
+      },
 
-      if (existingPage) {
-        const contentHash = createHash("sha256").update(existingPage.rawText).digest();
-        for (const rm of resolvedModels) {
-          const [hasChunks] = await db
-            .select({ id: chunk.id })
-            .from(chunk)
-            .where(
-              sql`${chunk.pageId} = ${existingPage.id} AND ${chunk.embeddingModelId} = ${rm.model.id}`,
-            )
-            .limit(1);
-          if (!hasChunks) {
-            try {
-              await embedPageForModel(
-                u.url,
-                existingPage.title,
-                existingPage.rawText,
-                contentHash,
-                null,
-                null,
-                rm,
-              );
-              anyIndexed = true;
-            } catch (err) {
-              log.error({ err, url: u.url, modelId: rm.model.id }, "backfill embedding failed");
+      async onUnchanged(u) {
+        await db.update(page).set({ fetchedAt: new Date() }).where(eq(page.url, u.url));
+        const [existingPage] = await db
+          .select({ id: page.id, rawText: page.rawText, title: page.title })
+          .from(page)
+          .where(eq(page.url, u.url))
+          .limit(1);
+
+        let anyIndexed = false;
+
+        if (existingPage) {
+          const contentHash = createHash("sha256").update(existingPage.rawText).digest();
+          for (const rm of resolvedModels) {
+            const [hasChunks] = await db
+              .select({ id: chunk.id })
+              .from(chunk)
+              .where(
+                sql`${chunk.pageId} = ${existingPage.id} AND ${chunk.embeddingModelId} = ${rm.model.id}`,
+              )
+              .limit(1);
+            if (!hasChunks) {
+              try {
+                await embedPageForModel(
+                  u.url,
+                  existingPage.title,
+                  existingPage.rawText,
+                  contentHash,
+                  null,
+                  null,
+                  rm,
+                );
+                anyIndexed = true;
+              } catch (err) {
+                log.error({ err, url: u.url, modelId: rm.model.id }, "backfill embedding failed");
+              }
             }
           }
         }
-      }
 
-      if (anyIndexed) indexedCount += 1;
-      else unchangedCount += 1;
+        if (anyIndexed) indexedCount += 1;
+        else unchangedCount += 1;
 
-      await db
-        .insert(crawlRunPage)
-        .values({
-          crawlRunId: run.id,
-          url: u.url,
-          status: anyIndexed ? "indexed" : "unchanged",
-          pageId: existingPage?.id ?? null,
-        })
-        .onConflictDoNothing({
-          target: [crawlRunPage.crawlRunId, crawlRunPage.url],
-        });
-    }
+        await db
+          .insert(crawlRunPage)
+          .values({
+            crawlRunId: run.id,
+            url: u.url,
+            status: anyIndexed ? "indexed" : "unchanged",
+            pageId: existingPage?.id ?? null,
+          })
+          .onConflictDoNothing({
+            target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+          });
+        processedCount += 1;
+        if (processedCount % 25 === 0) {
+          log.info(
+            { processedCount, indexedCount, unchangedCount, indexingErrorCount },
+            "progress",
+          );
+        }
+        await updateRunProgress();
+      },
 
-    // ---- 7. Linked-file discovery + orphan cleanup + enqueue ---------------
+      async onFailed(f) {
+        await db
+          .insert(crawlRunPage)
+          .values({
+            crawlRunId: run.id,
+            url: f.url,
+            status: f.status,
+            httpStatus: f.httpStatus ?? null,
+            errorMessage: f.errorMessage.slice(0, 4000),
+          })
+          .onConflictDoNothing({
+            target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+          });
+        failedCount += 1;
+      },
+    });
+
+    log.info(
+      {
+        okCount: outcome.okCount,
+        unchangedCount: outcome.unchangedCount,
+        failedCount: outcome.failedCount,
+        skippedCount: outcome.skippedCount,
+      },
+      "crawl finished",
+    );
+
+    // ---- 5. Linked-file discovery + orphan cleanup + enqueue ---------------
+    const hadNewWork = outcome.okCount > 0;
     let filesEnqueued = 0;
     let filesOrphaned = 0;
-    if (source.indexLinkedFiles) {
-      const discovered = collectFileLinks(outcome.ok);
+    if (source.indexLinkedFiles && hadNewWork) {
+      const discovered = Array.from(discoveredFiles.values());
       const discoveredUrls = new Set(discovered.map((f) => f.url));
 
-      // Delete file-pages for this source that are no longer linked.
       const existingFilePages = await db
         .select({ id: page.id, url: page.url })
         .from(page)
@@ -468,8 +530,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       }
     }
 
-    // ---- 8. Finalize ----------------------------------------------------
-    const cleanRun = outcome.failed.length === 0 && indexingErrorCount === 0 && indexedCount > 0;
+    // ---- 6. Finalize ----------------------------------------------------
+    const cleanRun = failedCount === 0 && indexingErrorCount === 0 && indexedCount > 0;
     await db
       .update(crawlRun)
       .set({
@@ -486,7 +548,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         indexedCount,
         unchangedCount,
         indexingErrorCount,
-        fetchFailedCount: outcome.failed.length,
+        fetchFailedCount: failedCount,
         filesEnqueued,
         filesOrphaned,
       },
@@ -503,7 +565,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         indexedCount,
         unchangedCount,
         indexingErrorCount,
-        fetchFailedCount: outcome.failed.length,
+        fetchFailedCount: failedCount,
         filesEnqueued,
         filesOrphaned,
       },
@@ -574,21 +636,3 @@ type DiscoveredFile = FileLink & {
   linkedFromUrl: string;
   linkedFromTitle: string | null;
 };
-
-function collectFileLinks(
-  pages: import("@/lib/crawler/crawl-runner").CrawlPage[],
-): DiscoveredFile[] {
-  const seen = new Map<string, DiscoveredFile>();
-  for (const p of pages) {
-    for (const link of p.fileLinks) {
-      if (!seen.has(link.url)) {
-        seen.set(link.url, {
-          ...link,
-          linkedFromUrl: p.url,
-          linkedFromTitle: p.title,
-        });
-      }
-    }
-  }
-  return Array.from(seen.values());
-}

@@ -26,6 +26,7 @@ export type AuditAction =
   | "file.workbench.delete"
   | "crawl.run.start"
   | "crawl.run.finish"
+  | "crawl.run.orphan-recovered"
   | "crawl.file.indexed"
   | "file.ingest.start"
   | "file.ingest.finish"

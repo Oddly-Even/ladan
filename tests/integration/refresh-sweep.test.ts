@@ -20,7 +20,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { enqueueRun } from "@/lib/sources/crawl-runs";
+import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { runRefreshSweep } from "@/lib/queue/refresh-sweep";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 

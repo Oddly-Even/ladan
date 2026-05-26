@@ -63,9 +63,10 @@ export type FailedUrl = {
 };
 
 export type CrawlOutcome = {
-  ok: CrawlPage[];
-  unchanged: UnchangedUrl[];
-  failed: FailedUrl[];
+  okCount: number;
+  unchangedCount: number;
+  failedCount: number;
+  skippedCount: number;
 };
 
 export type CacheHint = {
@@ -79,6 +80,7 @@ export type CrawlRunnerInput = {
   depth: number;
   httpAuth?: { user: string; password: string } | null;
   maxRequestsPerCrawl?: number;
+  maxRequestsPerMinute?: number;
   /**
    * Conditional-GET hints keyed by URL. When set, the preNavigationHook
    * sends `If-None-Match` / `If-Modified-Since` for matching URLs. Caller
@@ -86,6 +88,11 @@ export type CrawlRunnerInput = {
    * (e.g. for a manual `force: true` run).
    */
   cacheHints?: Map<string, CacheHint>;
+  /** URLs already processed in a prior attempt. Skipped to avoid re-embedding. */
+  skipUrls?: Set<string>;
+  onPage?: (page: CrawlPage) => Promise<void>;
+  onUnchanged?: (url: UnchangedUrl) => Promise<void>;
+  onFailed?: (failure: FailedUrl) => Promise<void>;
 };
 
 function classifyError(
@@ -102,9 +109,11 @@ function classifyError(
 }
 
 export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
-  const pages: CrawlPage[] = [];
-  const unchanged: UnchangedUrl[] = [];
-  const failed: FailedUrl[] = [];
+  let okCount = 0;
+  let unchangedCount = 0;
+  let failedCount = 0;
+  let skippedCount = 0;
+  const skipUrls = input.skipUrls;
 
   // Isolated per-call storage so concurrent runs (or test re-runs) don't
   // share Crawlee's request-queue/dataset state.
@@ -123,10 +132,11 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   const crawler = new CheerioCrawler(
     {
       maxConcurrency: 2,
+      maxRequestsPerMinute: input.maxRequestsPerMinute ?? 60,
       maxRequestRetries: 3,
       requestHandlerTimeoutSecs: 30,
       respectRobotsTxtFile: true,
-      maxRequestsPerCrawl: input.maxRequestsPerCrawl ?? 200,
+      maxRequestsPerCrawl: input.maxRequestsPerCrawl,
       // Treat 304 as success so it reaches the requestHandler (default
       // Got behavior throws on non-2xx). Crawlee passes this through.
       additionalMimeTypes: undefined,
@@ -159,20 +169,36 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       ],
       async requestHandler({ $, request, response, enqueueLinks }) {
         const url = request.loadedUrl ?? request.url;
+        const isSkipped = skipUrls?.has(url) ?? false;
 
-        // 304 short-circuit: server says nothing changed since our last
-        // ETag / Last-Modified. Caller bumps fetched_at and skips re-embed.
         if (response?.statusCode === 304) {
-          unchanged.push({ url });
+          if (!isSkipped) {
+            unchangedCount += 1;
+            await input.onUnchanged?.({ url });
+          } else {
+            skippedCount += 1;
+          }
           return;
         }
 
-        // Markdown via Readability+Turndown (with cheerio noise-strip fallback).
-        // Stops `<script>` contents from polluting chunks and preserves
-        // structure (headings, lists, links) for the chunker.
+        // Crawl mode: enqueue outgoing links BEFORE the skip check so
+        // already-processed pages still contribute to link discovery.
+        if (input.crawlType === "crawl" && input.depth > 0) {
+          await enqueueLinks({
+            strategy: "same-hostname",
+            globs: pathPrefixGlobs(input.seedUrl),
+          });
+        }
+
+        if (isSkipped) {
+          skippedCount += 1;
+          return;
+        }
+
         const extracted = extractContent($.html(), url);
         const responseHeaders = (response?.headers ?? {}) as Record<string, string | undefined>;
-        pages.push({
+        okCount += 1;
+        await input.onPage?.({
           url,
           title: extracted.title,
           rawText: extracted.markdown,
@@ -180,27 +206,20 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           lastModified: responseHeaders["last-modified"] ?? null,
           fileLinks: extractFileLinks($, url, input.seedUrl),
         });
-
-        if (input.crawlType === "crawl" && input.depth > 0) {
-          // Scope link-following to the seed URL's path prefix — matches
-          // operator intuition ("I added /upplev because I only care about
-          // /upplev"). For a full-site crawl, seed with the site root.
-          await enqueueLinks({
-            strategy: "same-hostname",
-            globs: pathPrefixGlobs(input.seedUrl),
-          });
-        }
-        // sitemap mode: no link-following — the sitemap is the authoritative
-        // list of URLs and we already filtered it before queueing.
       },
       // Fires AFTER `maxRequestRetries` is exhausted, so each URL appears
       // at most once. We classify the error into our enum and pass it back
       // to `process-run.ts` for persistence into `crawl_run_page`.
-      failedRequestHandler({ request, response }, error) {
+      async failedRequestHandler({ request, response }, error) {
         const url = request.loadedUrl ?? request.url;
+        if (skipUrls?.has(url)) {
+          skippedCount += 1;
+          return;
+        }
         const httpStatus = response?.statusCode;
         const cls = classifyError(error, httpStatus);
-        failed.push({
+        failedCount += 1;
+        await input.onFailed?.({
           url,
           status: cls.status,
           httpStatus: cls.httpStatus,
@@ -215,7 +234,8 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     if (input.crawlType === "sitemap") {
       const urls = await loadSitemapUrls(input.seedUrl);
       const scopedUrls = urls.filter((u) => isInSeedScope(input.seedUrl, u));
-      await crawler.addRequests(scopedUrls);
+      const toQueue = skipUrls?.size ? scopedUrls.filter((u) => !skipUrls.has(u)) : scopedUrls;
+      await crawler.addRequests(toQueue);
     } else {
       await crawler.addRequests([input.seedUrl]);
     }
@@ -226,5 +246,5 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     rmSync(storageDir, { recursive: true, force: true });
   }
 
-  return { ok: pages, unchanged, failed };
+  return { okCount, unchangedCount, failedCount, skippedCount };
 }

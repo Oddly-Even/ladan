@@ -126,6 +126,13 @@ const ConfigSchema = z.object({
   CRAWL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
   FILE_INGEST_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
 
+  // ---- Crawl rate limiting ----
+  // Max HTTP requests per minute the crawler makes against a single source.
+  // First crawl (no existing pages) uses the initial rate; subsequent
+  // refreshes use the refresh rate. Lower = more polite, less risk of IP ban.
+  CRAWL_RATE_INITIAL: z.coerce.number().int().min(1).default(60),
+  CRAWL_RATE_REFRESH: z.coerce.number().int().min(1).default(30),
+
   // ---- OpenTelemetry (Phase 2 observability) ----
   // Master switch. Off in tests; flip to "true" in docker-compose / prod
   // and point OTEL_EXPORTER_OTLP_ENDPOINT at a collector or backend.

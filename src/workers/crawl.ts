@@ -61,7 +61,10 @@ const worker = new Worker<CrawlJobData>(
       throw new Error("run-once job missing runId");
     }
     log.info({ runId: job.data.runId, force: job.data.force ?? false }, "processing run");
-    await processCrawlRun(job.data.runId, { force: job.data.force });
+    await processCrawlRun(job.data.runId, {
+      force: job.data.force,
+      attemptNumber: job.attemptsMade,
+    });
   },
   {
     connection: redisConnection(),

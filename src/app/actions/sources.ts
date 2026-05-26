@@ -160,6 +160,7 @@ export async function triggerRunAction(
   const source = await loadCrawlSourceInCollection(collectionSlug, sourceId);
   if (!source) throw new Error(`source ${sourceId} not in collection ${collectionSlug}`);
   const run = await enqueueRun(source.id, { force: opts.force });
+  if (!run) throw new Error("A run is already queued or in progress");
   revalidatePath(`/collections/${collectionSlug}`);
   return run;
 }
