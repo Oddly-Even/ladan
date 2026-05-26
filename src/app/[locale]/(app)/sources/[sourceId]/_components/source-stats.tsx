@@ -36,10 +36,11 @@ export async function SourceStatsTiles({
   const costValue = stats.embedCostCurrency
     ? formatCost(stats.embedCost30d, stats.embedCostCurrency, format)
     : "—";
+  const isRunning = stats.lastRun?.status === "running";
   const costSubtitle =
     stats.embedCostCurrency && stats.embedCostLastRun !== null ? (
       <span className="text-muted-foreground text-[11px]">
-        {t("embedCostLast", {
+        {t(isRunning ? "embedCostCurrent" : "embedCostLast", {
           amount: formatCost(stats.embedCostLastRun, stats.embedCostCurrency, format),
         })}
       </span>

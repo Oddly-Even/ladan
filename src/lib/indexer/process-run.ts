@@ -192,7 +192,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   const startedAt = Date.now();
   await db
     .update(crawlRun)
-    .set({ status: "running", startedAt: new Date() })
+    .set({ status: "running", ...(isResume ? {} : { startedAt: new Date() }) })
     .where(eq(crawlRun.id, run.id));
 
   await recordAudit({

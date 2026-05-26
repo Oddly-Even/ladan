@@ -23,6 +23,7 @@ import {
   enqueueRun,
   listRunPagesForRun,
   listRunsForSource,
+  runCostsForRuns,
   runPageCountsForRuns,
 } from "@/lib/sources/crawl-runs";
 import { previewCrawlSource } from "@/lib/crawler/preview";
@@ -178,8 +179,12 @@ export async function listRunsWithCountsAction(sourceId: string) {
   await requireSession();
   const runs = await listRunsForSource(sourceId);
   const ids = runs.map((r) => r.id);
-  const counts = await runPageCountsForRuns(ids);
-  return runs.map((r) => ({ ...r, counts: counts.get(r.id) ?? null }));
+  const [counts, costs] = await Promise.all([runPageCountsForRuns(ids), runCostsForRuns(ids)]);
+  return runs.map((r) => ({
+    ...r,
+    counts: counts.get(r.id) ?? null,
+    cost: costs.get(r.id) ?? null,
+  }));
 }
 
 export async function listRunPagesAction(runId: string) {

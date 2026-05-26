@@ -34,10 +34,11 @@ import {
   resumeSourceAction,
   triggerRunAction,
 } from "@/app/actions/sources";
+import { formatCost } from "@/lib/format";
 import type { CrawlRunRow } from "@/lib/providers/types";
-import type { CrawlRunPageRow, RunPageCounts } from "@/lib/sources/crawl-runs";
+import type { CrawlRunPageRow, RunCost, RunPageCounts } from "@/lib/sources/crawl-runs";
 
-type RunWithCounts = CrawlRunRow & { counts: RunPageCounts | null };
+type RunWithCounts = CrawlRunRow & { counts: RunPageCounts | null; cost: RunCost | null };
 
 function formatDuration(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
@@ -458,6 +459,7 @@ export function TriggerRunSection({
                 <TableHead className={colClass}>{t("runCol.unchanged")}</TableHead>
                 <TableHead className={colClass}>{t("runCol.errors")}</TableHead>
                 <TableHead className={colClass}>{t("runCol.files")}</TableHead>
+                <TableHead className={colClass}>{t("runCol.cost")}</TableHead>
                 <TableHead className={colClass}>{t("runCol.duration")}</TableHead>
                 <TableHead className={`${colClass} pr-4`}>{t("runCol.date")}</TableHead>
                 <TableHead className="w-8" />
@@ -508,6 +510,9 @@ export function TriggerRunSection({
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px]">
                       {files > 0 ? files : <span className="text-muted-foreground">0</span>}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px]">
+                      {r.cost ? formatCost(r.cost.costTotal, r.cost.currency, format) : "—"}
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px]">
                       <RunDuration run={r} />

@@ -971,7 +971,8 @@
         "files": "Nya filer",
         "total": "Totalt",
         "duration": "Tid",
-        "date": "Datum"
+        "date": "Datum",
+        "cost": "Kostnad"
       },
       "runDialog": {
         "new": "Nya sidor ({count})",
@@ -1036,7 +1037,8 @@
       "statusRunning": "pågår",
       "statusQueued": "köad",
       "statusFailed": "misslyckad",
-      "statusCancelled": "avbruten"
+      "statusCancelled": "avbruten",
+      "embedCostCurrent": "pågående körning: {amount}"
     },
     "indexedPages": {
       "empty": "Inga sidor indexerade än. Starta en körning för att börja indexera.",

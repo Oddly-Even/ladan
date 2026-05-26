@@ -996,7 +996,8 @@
         "files": "New files",
         "total": "Total",
         "duration": "Duration",
-        "date": "Date"
+        "date": "Date",
+        "cost": "Cost"
       },
       "runDialog": {
         "new": "New pages ({count})",
@@ -1061,7 +1062,8 @@
       "statusRunning": "running",
       "statusQueued": "queued",
       "statusFailed": "failed",
-      "statusCancelled": "cancelled"
+      "statusCancelled": "cancelled",
+      "embedCostCurrent": "current run: {amount}"
     },
     "indexedPages": {
       "empty": "No pages indexed yet. Trigger a run to start ingesting.",

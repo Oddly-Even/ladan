@@ -3,9 +3,9 @@
  * a `queued` row — the worker handler transitions it through `running` →
  * `completed | failed`.
  */
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { crawlRun, crawlRunPage } from "@/lib/db/schema";
+import { crawlRun, crawlRunPage, usageEvent } from "@/lib/db/schema";
 import { crawlQueue, enqueueRunOnce } from "@/lib/queue/queues";
 import { requestCancel } from "@/lib/queue/cancel";
 import type { CrawlRunRow } from "@/lib/providers/types";
@@ -171,6 +171,37 @@ export async function runPageCountsForRuns(runIds: string[]): Promise<Map<string
     if (counts) {
       counts[r.status] = r.count;
       counts.newPages += r.newPages;
+    }
+  }
+  return out;
+}
+
+export type RunCost = { costTotal: number; currency: string };
+
+export async function runCostsForRuns(runIds: string[]): Promise<Map<string, RunCost>> {
+  if (runIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      runId: usageEvent.crawlRunId,
+      currency: usageEvent.costCurrency,
+      costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
+    })
+    .from(usageEvent)
+    .where(
+      and(
+        inArray(usageEvent.crawlRunId, runIds),
+        isNotNull(usageEvent.crawlRunId),
+        sql`${usageEvent.costCurrency} IS NOT NULL`,
+      ),
+    )
+    .groupBy(usageEvent.crawlRunId, usageEvent.costCurrency);
+
+  const out = new Map<string, RunCost>();
+  for (const r of rows) {
+    if (!r.runId || !r.currency) continue;
+    const existing = out.get(r.runId);
+    if (!existing || r.costTotal > existing.costTotal) {
+      out.set(r.runId, { costTotal: r.costTotal, currency: r.currency });
     }
   }
   return out;
