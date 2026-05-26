@@ -1,4 +1,5 @@
-import { RobotsTxtFile, Sitemap } from "@crawlee/utils";
+import { createHash } from "node:crypto";
+import { RobotsTxtFile, Sitemap, parseSitemap } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
 
 const HEAD_PROBE_TIMEOUT_MS = 4_000;
@@ -62,4 +63,46 @@ export async function loadSitemapUrls(seedUrl: string): Promise<string[]> {
   }
 
   return urls;
+}
+
+export type SitemapEntry = {
+  url: string;
+  lastmod: Date | null;
+};
+
+export type SitemapData = {
+  entries: SitemapEntry[];
+  hash: string;
+};
+
+/**
+ * Load sitemap URLs with `lastmod` metadata and compute a deterministic hash
+ * of the (url, lastmod) tuples. The hash lets callers short-circuit a refresh
+ * run when the sitemap hasn't changed since the last crawl.
+ */
+export async function loadSitemapData(seedUrl: string): Promise<SitemapData> {
+  const locations = await discoverSitemapLocations(seedUrl);
+  const entries: SitemapEntry[] = [];
+
+  for (const smUrl of locations) {
+    try {
+      const sources = [{ type: "url" as const, url: smUrl }];
+      for await (const item of parseSitemap(sources)) {
+        entries.push({
+          url: item.loc,
+          lastmod: item.lastmod ?? null,
+        });
+      }
+    } catch (err) {
+      logger.debug({ smUrl, err: String(err) }, "sitemap not loadable");
+    }
+  }
+
+  const hashInput = entries
+    .map((e) => `${e.url}\t${e.lastmod?.toISOString() ?? ""}`)
+    .sort()
+    .join("\n");
+  const hash = createHash("sha256").update(hashInput).digest("hex");
+
+  return { entries, hash };
 }

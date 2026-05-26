@@ -388,6 +388,7 @@ export const crawlSource = pgTable(
     nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }).notNull(),
     indexLinkedFiles: boolean("index_linked_files").notNull().default(false),
     paused: boolean("paused").notNull().default(false),
+    sitemapHash: text("sitemap_hash"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("crawl_source_next_refresh_at_idx").on(t.nextRefreshAt)],

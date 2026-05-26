@@ -232,6 +232,13 @@
       "when": 1779816976120,
       "tag": "0032_harsh_sphinx",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1779819714701,
+      "tag": "0033_equal_vengeance",
+      "breakpoints": true
     }
   ]
 }

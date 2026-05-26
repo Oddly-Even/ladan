@@ -37,6 +37,7 @@ import {
   type CrawlOutcome,
   type CrawlRunnerInput,
 } from "@/lib/crawler/crawl-runner";
+import { loadSitemapData } from "@/lib/crawler/sitemap";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAll } from "@/lib/indexer/embedding";
 import { persistPage } from "@/lib/indexer/persistence";
@@ -255,6 +256,99 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     const isFirstCrawl = !cacheHints || cacheHints.size === 0;
     const config = loadConfig();
 
+    // ---- 4a. Sitemap short-circuit + lastmod filtering --------------------
+    let sitemapUrls: string[] | undefined;
+    let newSitemapHash: string | undefined;
+
+    if (source.crawlType === "sitemap" && !deps.force) {
+      const sitemapData = await loadSitemapData(source.url);
+      newSitemapHash = sitemapData.hash;
+
+      if (!isFirstCrawl && source.sitemapHash && sitemapData.hash === source.sitemapHash) {
+        log.info({ urlCount: sitemapData.entries.length }, "sitemap unchanged, skipping crawl");
+        const existingPages = await db
+          .select({ id: page.id, url: page.url })
+          .from(page)
+          .where(eq(page.sourceCrawlSourceId, source.id));
+
+        if (existingPages.length > 0) {
+          const batchSize = 500;
+          for (let i = 0; i < existingPages.length; i += batchSize) {
+            const batch = existingPages.slice(i, i + batchSize);
+            await db
+              .insert(crawlRunPage)
+              .values(
+                batch.map((p) => ({
+                  crawlRunId: run.id,
+                  url: p.url,
+                  status: "unchanged" as const,
+                  pageId: p.id,
+                })),
+              )
+              .onConflictDoNothing({
+                target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+              });
+          }
+        }
+
+        await db
+          .update(crawlRun)
+          .set({
+            status: "completed",
+            finishedAt: new Date(),
+            pagesCount: 0,
+            terminationReason: "sitemap_unchanged",
+          })
+          .where(eq(crawlRun.id, run.id));
+        await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+
+        await recordAudit({
+          action: "crawl.run.finish",
+          actorKind: "worker",
+          actorRef: "crawl-worker",
+          targetType: "crawl_run",
+          targetId: run.id,
+          params: {
+            crawlSourceId: source.id,
+            unchangedCount: existingPages.length,
+            terminationReason: "sitemap_unchanged",
+          },
+          result: "ok",
+          latencyMs: Date.now() - startedAt,
+        });
+        return;
+      }
+
+      if (!isFirstCrawl) {
+        const pageRows = await db
+          .select({ url: page.url, fetchedAt: page.fetchedAt })
+          .from(page)
+          .where(eq(page.sourceCrawlSourceId, source.id));
+        const pageFetchedAt = new Map(pageRows.map((r) => [r.url, r.fetchedAt]));
+
+        const allUrls = sitemapData.entries.map((e) => e.url);
+        const filteredUrls = sitemapData.entries
+          .filter((e) => {
+            if (!e.lastmod) return true;
+            const fetched = pageFetchedAt.get(e.url);
+            if (!fetched) return true;
+            return e.lastmod > fetched;
+          })
+          .map((e) => e.url);
+
+        const skippedByLastmod = allUrls.length - filteredUrls.length;
+        if (skippedByLastmod > 0) {
+          log.info(
+            { skippedByLastmod, toFetch: filteredUrls.length, total: allUrls.length },
+            "filtered by sitemap lastmod",
+          );
+        }
+        sitemapUrls = filteredUrls;
+      } else {
+        sitemapUrls = sitemapData.entries.map((e) => e.url);
+      }
+    }
+
     let indexedCount = resume.counts.indexed;
     let unchangedCount = resume.counts.unchanged;
     let indexingErrorCount = resume.counts.indexingError;
@@ -328,6 +422,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       depth: source.depth,
       httpAuth,
       cacheHints,
+      sitemapUrls,
       skipUrls: isResume ? resume.urls : undefined,
       maxRequestsPerMinute: isFirstCrawl ? config.CRAWL_RATE_INITIAL : config.CRAWL_RATE_REFRESH,
       signal: abortController.signal,
@@ -596,6 +691,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         })
         .where(eq(crawlRun.id, run.id));
       await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+      if (newSitemapHash) {
+        await db
+          .update(crawlSource)
+          .set({ sitemapHash: newSitemapHash })
+          .where(eq(crawlSource.id, source.id));
+      }
 
       log.info(
         {

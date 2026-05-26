@@ -88,6 +88,8 @@ export type CrawlRunnerInput = {
    * (e.g. for a manual `force: true` run).
    */
   cacheHints?: Map<string, CacheHint>;
+  /** Pre-resolved URLs for sitemap mode. Bypasses sitemap fetch when provided. */
+  sitemapUrls?: string[];
   /** URLs already processed in a prior attempt. Skipped to avoid re-embedding. */
   skipUrls?: Set<string>;
   onPage?: (page: CrawlPage) => Promise<void>;
@@ -242,7 +244,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
 
   try {
     if (input.crawlType === "sitemap") {
-      const urls = await loadSitemapUrls(input.seedUrl);
+      const urls = input.sitemapUrls ?? (await loadSitemapUrls(input.seedUrl));
       const scopedUrls = urls.filter((u) => isInSeedScope(input.seedUrl, u));
       const toQueue = skipUrls?.size ? scopedUrls.filter((u) => !skipUrls.has(u)) : scopedUrls;
       await crawler.addRequests(toQueue);
