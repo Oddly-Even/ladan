@@ -131,6 +131,8 @@ function statusLabel(status: string, t: (key: string) => string): string {
       return t("statusQueued");
     case "failed":
       return t("statusFailed");
+    case "cancelled":
+      return t("statusCancelled");
     default:
       return status;
   }
@@ -143,6 +145,7 @@ function statusDotClass(status: string): string {
     case "running":
       return "bg-brand";
     case "queued":
+    case "cancelled":
       return "bg-muted-foreground/50";
     case "failed":
       return "bg-destructive";

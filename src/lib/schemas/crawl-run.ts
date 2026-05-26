@@ -1,7 +1,7 @@
 import { z } from "@/lib/openapi/zod";
 
 export const CrawlRunStatusSchema = z
-  .enum(["queued", "running", "completed", "failed"])
+  .enum(["queued", "running", "completed", "failed", "cancelled"])
   .openapi("CrawlRunStatus");
 
 export const CrawlRunPublicSchema = z

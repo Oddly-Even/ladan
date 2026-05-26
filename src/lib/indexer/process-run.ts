@@ -48,6 +48,7 @@ import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
+import { isCancelRequested, clearCancelKey } from "@/lib/queue/cancel";
 import type { FileLink } from "@/lib/crawler/file-links";
 
 /**
@@ -209,6 +210,18 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     result: "ok",
   });
 
+  // ---- Cancel support ---------------------------------------------------
+  const abortController = new AbortController();
+  if (await isCancelRequested(runId)) {
+    abortController.abort();
+  }
+  const cancelPoll = setInterval(async () => {
+    if (await isCancelRequested(runId)) {
+      abortController.abort();
+      clearInterval(cancelPoll);
+    }
+  }, 5_000);
+
   try {
     // ---- 3. Resolve embedding models for all linked collections ---------
     type ResolvedModel = {
@@ -257,7 +270,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       etag: string | null,
       lastModified: string | null,
       rm: ResolvedModel,
-    ): Promise<{ contentChanged: boolean; pageId: string }> {
+    ): Promise<{ contentChanged: boolean; isNew: boolean; pageId: string }> {
       const chunkHeader = `# ${chunkHeaderLabel(title, url)}\n\n`;
       const rawChunks = await splitText(rawText, {
         chunkSize: rm.model.chunkSize,
@@ -317,11 +330,13 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       cacheHints,
       skipUrls: isResume ? resume.urls : undefined,
       maxRequestsPerMinute: isFirstCrawl ? config.CRAWL_RATE_INITIAL : config.CRAWL_RATE_REFRESH,
+      signal: abortController.signal,
 
       async onPage(p) {
         try {
           const contentHash = createHash("sha256").update(p.rawText).digest();
           let anyChanged = false;
+          let isNewPage = false;
           let pageId: string | undefined;
           for (const rm of resolvedModels) {
             const result = await embedPageForModel(
@@ -334,6 +349,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               rm,
             );
             if (result.contentChanged) anyChanged = true;
+            if (result.isNew) isNewPage = true;
             pageId = result.pageId;
           }
           await db
@@ -342,6 +358,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               crawlRunId: run.id,
               url: p.url,
               status: anyChanged ? "indexed" : "unchanged",
+              isNewPage,
               pageId: pageId ?? null,
             })
             .onConflictDoNothing({
@@ -531,47 +548,85 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     }
 
     // ---- 6. Finalize ----------------------------------------------------
-    const cleanRun = failedCount === 0 && indexingErrorCount === 0 && indexedCount > 0;
-    await db
-      .update(crawlRun)
-      .set({
-        status: "completed",
-        finishedAt: new Date(),
-        pagesCount: indexedCount,
-        terminationReason: cleanRun ? "ok" : "partial",
-      })
-      .where(eq(crawlRun.id, run.id));
-    await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+    const wasCancelled = abortController.signal.aborted;
 
-    log.info(
-      {
-        indexedCount,
-        unchangedCount,
-        indexingErrorCount,
-        fetchFailedCount: failedCount,
-        filesEnqueued,
-        filesOrphaned,
-      },
-      "run completed",
-    );
+    if (wasCancelled) {
+      await db
+        .update(crawlRun)
+        .set({
+          status: "cancelled",
+          finishedAt: new Date(),
+          pagesCount: indexedCount,
+          filesEnqueued,
+          terminationReason: "cancelled",
+        })
+        .where(eq(crawlRun.id, run.id));
+      await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
 
-    await recordAudit({
-      action: "crawl.run.finish",
-      actorKind: "worker",
-      actorRef: "crawl-worker",
-      targetType: "crawl_run",
-      targetId: run.id,
-      params: {
-        indexedCount,
-        unchangedCount,
-        indexingErrorCount,
-        fetchFailedCount: failedCount,
-        filesEnqueued,
-        filesOrphaned,
-      },
-      result: "ok",
-      latencyMs: Date.now() - startedAt,
-    });
+      log.info(
+        { indexedCount, unchangedCount, indexingErrorCount, fetchFailedCount: failedCount },
+        "run cancelled by operator",
+      );
+
+      await recordAudit({
+        action: "crawl.run.cancel",
+        actorKind: "worker",
+        actorRef: "crawl-worker",
+        targetType: "crawl_run",
+        targetId: run.id,
+        params: {
+          indexedCount,
+          unchangedCount,
+          indexingErrorCount,
+          fetchFailedCount: failedCount,
+        },
+        result: "ok",
+        latencyMs: Date.now() - startedAt,
+      });
+    } else {
+      const hasErrors = failedCount > 0 || indexingErrorCount > 0;
+      await db
+        .update(crawlRun)
+        .set({
+          status: "completed",
+          finishedAt: new Date(),
+          pagesCount: indexedCount,
+          filesEnqueued,
+          terminationReason: hasErrors ? "partial" : "ok",
+        })
+        .where(eq(crawlRun.id, run.id));
+      await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+
+      log.info(
+        {
+          indexedCount,
+          unchangedCount,
+          indexingErrorCount,
+          fetchFailedCount: failedCount,
+          filesEnqueued,
+          filesOrphaned,
+        },
+        "run completed",
+      );
+
+      await recordAudit({
+        action: "crawl.run.finish",
+        actorKind: "worker",
+        actorRef: "crawl-worker",
+        targetType: "crawl_run",
+        targetId: run.id,
+        params: {
+          indexedCount,
+          unchangedCount,
+          indexingErrorCount,
+          fetchFailedCount: failedCount,
+          filesEnqueued,
+          filesOrphaned,
+        },
+        result: "ok",
+        latencyMs: Date.now() - startedAt,
+      });
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await db
@@ -582,8 +637,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         error: message.slice(0, 4000),
       })
       .where(eq(crawlRun.id, run.id));
-    // Bump next_refresh_at on failure too, so a permanently broken source
-    // can't be re-enqueued every sweep tick. 24h backoff is the floor.
     await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
     await recordAudit({
       action: "crawl.run.finish",
@@ -597,6 +650,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       latencyMs: Date.now() - startedAt,
     });
     throw err;
+  } finally {
+    clearInterval(cancelPoll);
+    await clearCancelKey(runId);
   }
 }
 

@@ -54,17 +54,21 @@ export default async function SourceDetailPage({
   // Health badge: derive last-terminal + in-flight from the already-loaded
   // run history so we don't pay extra round-trips.
   const lastTerminalRun =
-    runs.find((r) => r.status === "completed" || r.status === "failed") ?? null;
+    runs.find(
+      (r) => r.status === "completed" || r.status === "failed" || r.status === "cancelled",
+    ) ?? null;
   const inflightRun = runs.find((r) => r.status === "queued" || r.status === "running") ?? null;
-  const health = computeSourceHealth({
-    source: {
-      refreshIntervalMinutes: source.refreshIntervalMinutes,
-      nextRefreshAt: source.nextRefreshAt,
-    },
-    lastRun: lastTerminalRun,
-    runningRun: inflightRun,
-    p95DurationMs: null,
-  });
+  const health = source.paused
+    ? ({ kind: "paused", reason: "" } as const)
+    : computeSourceHealth({
+        source: {
+          refreshIntervalMinutes: source.refreshIntervalMinutes,
+          nextRefreshAt: source.nextRefreshAt,
+        },
+        lastRun: lastTerminalRun,
+        runningRun: inflightRun,
+        p95DurationMs: null,
+      });
 
   // Back-link: only honor `?from=<slug>` when it actually matches one of
   // this source's linked Collections. Otherwise default to the global
@@ -132,7 +136,11 @@ export default async function SourceDetailPage({
         }}
       />
 
-      <TriggerRunSection collectionSlug={actionCollectionSlug} sourceId={sourceId} />
+      <TriggerRunSection
+        collectionSlug={actionCollectionSlug}
+        sourceId={sourceId}
+        paused={source.paused}
+      />
 
       <section className="grid gap-3">
         <h2 className="text-base font-medium tracking-[-0.01em]">

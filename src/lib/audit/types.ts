@@ -26,6 +26,7 @@ export type AuditAction =
   | "file.workbench.delete"
   | "crawl.run.start"
   | "crawl.run.finish"
+  | "crawl.run.cancel"
   | "crawl.run.orphan-recovered"
   | "crawl.file.indexed"
   | "file.ingest.start"
@@ -57,7 +58,10 @@ export type AuditAction =
   | "admin.model.set_default"
   | "admin.crawl_source.create"
   | "admin.crawl_source.update"
-  | "admin.crawl_source.delete";
+  | "admin.crawl_source.delete"
+  | "admin.crawl_source.pause"
+  | "admin.crawl_source.resume"
+  | "admin.crawl_run.cancel";
 
 export type AuditResult = "ok" | "error";
 

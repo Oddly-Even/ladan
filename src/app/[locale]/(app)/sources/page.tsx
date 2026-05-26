@@ -60,7 +60,7 @@ export default async function SourcesIndexPage() {
           .where(
             and(
               inArray(crawlRun.crawlSourceId, sourceIds),
-              inArray(crawlRun.status, ["completed", "failed"]),
+              inArray(crawlRun.status, ["completed", "failed", "cancelled"]),
             ),
           )
           .orderBy(crawlRun.crawlSourceId, desc(crawlRun.createdAt)),
@@ -127,15 +127,17 @@ export default async function SourcesIndexPage() {
               {sources.map((s) => {
                 const last = lastBySource.get(s.id) ?? null;
                 const running = inflightBySource.get(s.id) ?? null;
-                const health = computeSourceHealth({
-                  source: {
-                    refreshIntervalMinutes: s.refreshIntervalMinutes,
-                    nextRefreshAt: s.nextRefreshAt,
-                  },
-                  lastRun: last,
-                  runningRun: running,
-                  p95DurationMs: null,
-                });
+                const health = s.paused
+                  ? ({ kind: "paused", reason: "" } as const)
+                  : computeSourceHealth({
+                      source: {
+                        refreshIntervalMinutes: s.refreshIntervalMinutes,
+                        nextRefreshAt: s.nextRefreshAt,
+                      },
+                      lastRun: last,
+                      runningRun: running,
+                      p95DurationMs: null,
+                    });
                 return (
                   <TableRow key={s.id}>
                     <TableCell className="px-4 py-2 font-mono text-[12px]">

@@ -204,6 +204,27 @@
       "when": 1779732525958,
       "tag": "0028_special_polaris",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1779814443520,
+      "tag": "0029_sticky_bloodstrike",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1779815679006,
+      "tag": "0030_chubby_skullbuster",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1779815836228,
+      "tag": "0031_eminent_molecule_man",
+      "breakpoints": true
     }
   ]
 }

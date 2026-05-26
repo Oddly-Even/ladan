@@ -1,0 +1,1 @@
+ALTER TABLE "crawl_run_page" ADD COLUMN "is_new_page" boolean DEFAULT false NOT NULL;

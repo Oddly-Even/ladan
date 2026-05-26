@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 
-export type RunStatus = "queued" | "running" | "completed" | "failed";
+export type RunStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 
 /**
  * Color-coded status pill for a `crawl_run`. The visual key:
@@ -34,6 +34,13 @@ export function RunStatusPill({
     return <Badge variant="warning">{terminationReason ?? t("partial")}</Badge>;
   }
   if (status === "failed") return <Badge variant="destructive">{t("failed")}</Badge>;
+  if (status === "cancelled") {
+    return (
+      <Badge variant="outline" className="text-muted-foreground">
+        {t("cancelled")}
+      </Badge>
+    );
+  }
   if (status === "running") return <Badge variant="soft">{t("running")}</Badge>;
   return (
     <Badge variant="outline" className="text-muted-foreground">

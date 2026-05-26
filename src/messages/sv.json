@@ -949,15 +949,36 @@
       "toastForceQueued": "Tvingad omindexering köad",
       "toastRunFailed": "Kunde inte köa indexering",
       "noCollectionForRun": "Källan måste vara kopplad till en samling för att kunna indexeras",
+      "cancelRun": "Avbryt",
+      "toastRunCancelled": "Indexering avbruten",
+      "toastCancelFailed": "Kunde inte avbryta",
+      "pauseSource": "Pausa",
+      "resumeSource": "Återuppta",
+      "toastPaused": "Källa pausad",
+      "toastResumed": "Källa återaktiverad",
+      "sourceIsPaused": "Källan är pausad — ingen automatisk indexering",
+      "pausedCannotRun": "Återaktivera källa för att starta indexering",
       "recentRuns": "Senaste körningar",
       "noRuns": "Inga körningar än.",
       "runCol": {
         "status": "Status",
+        "new": "Nya",
         "updated": "Uppdaterade",
         "unchanged": "Oförändrade",
         "errors": "Fel",
+        "files": "Nya filer",
         "total": "Totalt",
+        "duration": "Tid",
         "date": "Datum"
+      },
+      "runDialog": {
+        "new": "Nya sidor ({count})",
+        "indexed": "Uppdaterade sidor ({count})",
+        "unchanged": "Oförändrade sidor ({count})",
+        "errors": "Fel ({count})",
+        "selectPage": "Välj en sida för att förhandsgranska",
+        "noUrls": "Inga URL:er",
+        "noContent": "Inget innehåll"
       },
       "settings": {
         "title": "Inställningar",
@@ -1008,7 +1029,8 @@
       "statusCompleted": "slutförd",
       "statusRunning": "pågår",
       "statusQueued": "köad",
-      "statusFailed": "misslyckad"
+      "statusFailed": "misslyckad",
+      "statusCancelled": "avbruten"
     },
     "indexedPages": {
       "empty": "Inga sidor indexerade än. Starta en körning för att börja indexera.",
@@ -1072,7 +1094,8 @@
     "partial": "delvis",
     "failed": "misslyckad",
     "running": "pågår",
-    "queued": "köad"
+    "queued": "köad",
+    "cancelled": "avbruten"
   },
   "Usage": {
     "header": "Användning (senaste {days} dagar)",
@@ -1118,7 +1141,8 @@
         "status": "Status",
         "source": "Källa",
         "queuedAt": "Köad",
-        "elapsed": "Förfluten tid"
+        "elapsed": "Förfluten tid",
+        "actions": ""
       }
     },
     "topFailures": {
@@ -1136,7 +1160,8 @@
       "partial": "delvis",
       "overdue": "försenad",
       "stuck": "fastlåst",
-      "neverRun": "aldrig körd"
+      "neverRun": "aldrig körd",
+      "paused": "pausad"
     }
   }
 }

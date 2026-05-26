@@ -13,10 +13,13 @@ import {
   deleteCrawlSource,
   listCrawlSourcesForCollection,
   loadCrawlSourceInCollection,
+  pauseSource,
+  resumeSource,
   unlinkSourceFromCollection,
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
 import {
+  cancelRun,
   enqueueRun,
   listRunPagesForRun,
   listRunsForSource,
@@ -159,6 +162,7 @@ export async function triggerRunAction(
   await requireSession();
   const source = await loadCrawlSourceInCollection(collectionSlug, sourceId);
   if (!source) throw new Error(`source ${sourceId} not in collection ${collectionSlug}`);
+  if (source.paused) throw new Error("Source is paused");
   const run = await enqueueRun(source.id, { force: opts.force });
   if (!run) throw new Error("A run is already queued or in progress");
   revalidatePath(`/collections/${collectionSlug}`);
@@ -191,4 +195,59 @@ export async function getPageContentAction(pageId: string) {
     .where(eq(page.id, pageId))
     .limit(1);
   return row?.rawText ?? null;
+}
+
+export async function cancelRunAction(runId: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.crawl_run.cancel",
+      targetType: "crawl_run",
+      targetId: runId,
+      params: { runId },
+    },
+    async () => {
+      const result = await cancelRun(runId);
+      if (result === "not-found") throw new Error("Run not found");
+      if (result === "not-cancellable") throw new Error("Run is not queued or running");
+      revalidatePath("/sources");
+      return result;
+    },
+  );
+}
+
+export async function pauseSourceAction(sourceId: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.crawl_source.pause",
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { sourceId },
+    },
+    async () => {
+      const result = await pauseSource(sourceId);
+      if (!result) throw new Error("Source not found");
+      revalidatePath("/sources");
+      return result;
+    },
+  );
+}
+
+export async function resumeSourceAction(sourceId: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.crawl_source.resume",
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { sourceId },
+    },
+    async () => {
+      const result = await resumeSource(sourceId);
+      if (!result) throw new Error("Source not found");
+      revalidatePath("/sources");
+      return result;
+    },
+  );
 }

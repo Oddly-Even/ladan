@@ -133,7 +133,7 @@ export async function runRefreshSweep(): Promise<{ enqueued: number }> {
   const stale = await db
     .select({ id: crawlSource.id })
     .from(crawlSource)
-    .where(lte(crawlSource.nextRefreshAt, new Date()));
+    .where(and(lte(crawlSource.nextRefreshAt, new Date()), eq(crawlSource.paused, false)));
 
   for (const s of stale) {
     await enqueueRun(s.id);

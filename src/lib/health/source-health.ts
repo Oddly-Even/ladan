@@ -16,7 +16,7 @@
  */
 import type { CrawlRunRow, CrawlSourceRow } from "@/lib/providers/types";
 
-export type SourceHealthKind = "ok" | "partial" | "overdue" | "stuck" | "never-run";
+export type SourceHealthKind = "ok" | "partial" | "overdue" | "stuck" | "never-run" | "paused";
 
 export type SourceHealth = {
   kind: SourceHealthKind;

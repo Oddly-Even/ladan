@@ -1,0 +1,1 @@
+ALTER TABLE "crawl_run" ADD COLUMN "files_enqueued" integer DEFAULT 0 NOT NULL;

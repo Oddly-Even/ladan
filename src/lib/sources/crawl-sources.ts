@@ -678,3 +678,21 @@ export async function sourceIdsWithEmbeddings(
   `);
   return new Set(rows.map((r) => r.source_id));
 }
+
+export async function pauseSource(id: string): Promise<CrawlSourcePublic | null> {
+  const [updated] = await db
+    .update(crawlSource)
+    .set({ paused: true })
+    .where(eq(crawlSource.id, id))
+    .returning();
+  return updated ? toPublic(updated) : null;
+}
+
+export async function resumeSource(id: string): Promise<CrawlSourcePublic | null> {
+  const [updated] = await db
+    .update(crawlSource)
+    .set({ paused: false })
+    .where(eq(crawlSource.id, id))
+    .returning();
+  return updated ? toPublic(updated) : null;
+}

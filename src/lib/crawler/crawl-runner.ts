@@ -93,6 +93,7 @@ export type CrawlRunnerInput = {
   onPage?: (page: CrawlPage) => Promise<void>;
   onUnchanged?: (url: UnchangedUrl) => Promise<void>;
   onFailed?: (failure: FailedUrl) => Promise<void>;
+  signal?: AbortSignal;
 };
 
 function classifyError(
@@ -109,6 +110,10 @@ function classifyError(
 }
 
 export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
+  if (input.signal?.aborted) {
+    return { okCount: 0, unchangedCount: 0, failedCount: 0, skippedCount: 0 };
+  }
+
   let okCount = 0;
   let unchangedCount = 0;
   let failedCount = 0;
@@ -168,6 +173,8 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           : []),
       ],
       async requestHandler({ $, request, response, enqueueLinks }) {
+        if (input.signal?.aborted) return;
+
         const url = request.loadedUrl ?? request.url;
         const isSkipped = skipUrls?.has(url) ?? false;
 
@@ -230,6 +237,9 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     config,
   );
 
+  const onAbort = () => crawler.autoscaledPool?.abort();
+  input.signal?.addEventListener("abort", onAbort, { once: true });
+
   try {
     if (input.crawlType === "sitemap") {
       const urls = await loadSitemapUrls(input.seedUrl);
@@ -242,6 +252,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
 
     await crawler.run();
   } finally {
+    input.signal?.removeEventListener("abort", onAbort);
     await crawler.teardown();
     rmSync(storageDir, { recursive: true, force: true });
   }

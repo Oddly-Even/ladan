@@ -6,13 +6,14 @@
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { crawlRun, crawlRunPage } from "@/lib/db/schema";
-import { enqueueRunOnce } from "@/lib/queue/queues";
+import { crawlQueue, enqueueRunOnce } from "@/lib/queue/queues";
+import { requestCancel } from "@/lib/queue/cancel";
 import type { CrawlRunRow } from "@/lib/providers/types";
 
 export type CrawlRunPageRow = typeof crawlRunPage.$inferSelect;
 export type CrawlRunPageStatus = CrawlRunPageRow["status"];
 
-export type RunPageCounts = Record<CrawlRunPageStatus, number>;
+export type RunPageCounts = Record<CrawlRunPageStatus, number> & { newPages: number };
 
 function emptyCounts(): RunPageCounts {
   return {
@@ -22,6 +23,7 @@ function emptyCounts(): RunPageCounts {
     timeout: 0,
     fetch_error: 0,
     indexing_error: 0,
+    newPages: 0,
   };
 }
 
@@ -156,6 +158,7 @@ export async function runPageCountsForRuns(runIds: string[]): Promise<Map<string
       runId: crawlRunPage.crawlRunId,
       status: crawlRunPage.status,
       count: sql<number>`COUNT(*)::int`,
+      newPages: sql<number>`COUNT(*) FILTER (WHERE ${crawlRunPage.isNewPage})::int`,
     })
     .from(crawlRunPage)
     .where(inArray(crawlRunPage.crawlRunId, runIds))
@@ -165,7 +168,31 @@ export async function runPageCountsForRuns(runIds: string[]): Promise<Map<string
   for (const id of runIds) out.set(id, emptyCounts());
   for (const r of rows) {
     const counts = out.get(r.runId);
-    if (counts) counts[r.status] = r.count;
+    if (counts) {
+      counts[r.status] = r.count;
+      counts.newPages += r.newPages;
+    }
   }
   return out;
+}
+
+export async function cancelRun(
+  runId: string,
+): Promise<"cancelled" | "not-found" | "not-cancellable"> {
+  const [run] = await db.select().from(crawlRun).where(eq(crawlRun.id, runId)).limit(1);
+  if (!run) return "not-found";
+  if (run.status !== "queued" && run.status !== "running") return "not-cancellable";
+
+  if (run.status === "queued") {
+    const job = await crawlQueue().getJob(`run-${runId}`);
+    if (job) await job.remove();
+    await db
+      .update(crawlRun)
+      .set({ status: "cancelled", finishedAt: new Date(), terminationReason: "cancelled" })
+      .where(eq(crawlRun.id, runId));
+    return "cancelled";
+  }
+
+  await requestCancel(runId);
+  return "cancelled";
 }

@@ -387,6 +387,7 @@ export const crawlSource = pgTable(
      */
     nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }).notNull(),
     indexLinkedFiles: boolean("index_linked_files").notNull().default(false),
+    paused: boolean("paused").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("crawl_source_next_refresh_at_idx").on(t.nextRefreshAt)],
@@ -412,9 +413,10 @@ export const crawlRun = pgTable("crawl_run", {
     .references(() => crawlSource.id, { onDelete: "cascade" })
     .notNull(),
   status: text("status", {
-    enum: ["queued", "running", "completed", "failed"],
+    enum: ["queued", "running", "completed", "failed", "cancelled"],
   }).notNull(),
   pagesCount: integer("pages_count").notNull().default(0),
+  filesEnqueued: integer("files_enqueued").notNull().default(0),
   startedAt: timestamp("started_at", { withTimezone: true }),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
   terminationReason: text("termination_reason"),
@@ -637,6 +639,7 @@ export const crawlRunPage = pgTable(
     }).notNull(),
     httpStatus: integer("http_status"),
     errorMessage: text("error_message"),
+    isNewPage: boolean("is_new_page").notNull().default(false),
     pageId: uuid("page_id").references(() => page.id, { onDelete: "set null" }),
     recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   },

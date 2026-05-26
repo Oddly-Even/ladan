@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
+import { X } from "lucide-react";
+import { toast } from "sonner";
 
 import { Link } from "@/i18n/navigation";
 import { formatDuration } from "@/lib/format";
@@ -15,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
+import { cancelRunAction } from "@/app/actions/sources";
 
 const POLL_INTERVAL_MS = 5_000;
 
@@ -31,7 +34,9 @@ type LiveRun = {
 export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
   const [rows, setRows] = useState<LiveRun[]>(initial);
   const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
   const t = useTranslations("Health.liveRuns");
+  const tSources = useTranslations("Sources.detail");
   const format = useFormatter();
   // Refresh the page's notion of "now" alongside polled rows so elapsed
   // ticks forward visually instead of going stale between fetches.
@@ -82,9 +87,10 @@ export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
             <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
               {t("columns.queuedAt")}
             </TableHead>
-            <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+            <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
               {t("columns.elapsed")}
             </TableHead>
+            <TableHead className="w-10 pr-4" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -106,8 +112,29 @@ export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
                 <TableCell className="text-muted-foreground py-2 text-[12px]">
                   {format.relativeTime(new Date(r.createdAt), now)}
                 </TableCell>
-                <TableCell className="text-foreground py-2 pr-4 text-right font-mono text-[12px]">
+                <TableCell className="text-foreground py-2 text-right font-mono text-[12px]">
                   {formatDuration(elapsed)}
+                </TableCell>
+                <TableCell className="py-2 pr-4">
+                  <button
+                    className="text-muted-foreground hover:text-destructive rounded p-1 transition-colors"
+                    disabled={pending}
+                    title={tSources("cancelRun")}
+                    onClick={() => {
+                      startTransition(async () => {
+                        try {
+                          await cancelRunAction(r.runId);
+                          toast.success(tSources("toastRunCancelled"));
+                        } catch (err) {
+                          toast.error(
+                            err instanceof Error ? err.message : tSources("toastCancelFailed"),
+                          );
+                        }
+                      });
+                    }}
+                  >
+                    <X className="size-3.5" />
+                  </button>
                 </TableCell>
               </TableRow>
             );

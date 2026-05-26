@@ -3,14 +3,16 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { ChevronDown, Loader2, Play } from "lucide-react";
+import { ChevronDown, ExternalLink, FileText, Loader2, Pause, Play, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -22,25 +24,252 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
-import { listRunsWithCountsAction, triggerRunAction } from "@/app/actions/sources";
+import { cn } from "@/lib/utils";
+import {
+  cancelRunAction,
+  getPageContentAction,
+  listRunPagesAction,
+  listRunsWithCountsAction,
+  pauseSourceAction,
+  resumeSourceAction,
+  triggerRunAction,
+} from "@/app/actions/sources";
 import type { CrawlRunRow } from "@/lib/providers/types";
-import type { RunPageCounts } from "@/lib/sources/crawl-runs";
+import type { CrawlRunPageRow, RunPageCounts } from "@/lib/sources/crawl-runs";
 
 type RunWithCounts = CrawlRunRow & { counts: RunPageCounts | null };
+
+function formatDuration(ms: number): string {
+  const totalSec = Math.floor(ms / 1000);
+  if (totalSec < 60) return `${totalSec}s`;
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  if (min < 60) return `${min}m ${sec}s`;
+  const hr = Math.floor(min / 60);
+  const remainMin = min % 60;
+  return `${hr}h ${remainMin}m`;
+}
+
+function RunDuration({ run }: { run: CrawlRunRow }) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (run.status !== "running" || !run.startedAt) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [run.status, run.startedAt]);
+
+  if (!run.startedAt) return <span className="text-muted-foreground">—</span>;
+
+  if (run.status === "running") {
+    const elapsed = now - new Date(run.startedAt).getTime();
+    return <span>{formatDuration(elapsed)}</span>;
+  }
+
+  if (run.finishedAt) {
+    const duration = new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime();
+    return <span>{formatDuration(duration)}</span>;
+  }
+
+  return <span className="text-muted-foreground">—</span>;
+}
+
+type UrlFilter = "indexed" | "unchanged" | "errors" | "new";
+
+function CountCell({
+  value,
+  runId,
+  filter,
+  className,
+  onShowUrls,
+}: {
+  value: number;
+  runId: string;
+  filter: UrlFilter;
+  className?: string;
+  onShowUrls: (runId: string, filter: UrlFilter) => void;
+}) {
+  if (value === 0) {
+    return <span className="text-muted-foreground">0</span>;
+  }
+  return (
+    <button
+      className={`hover:underline ${className ?? ""}`}
+      onClick={() => onShowUrls(runId, filter)}
+    >
+      {value}
+    </button>
+  );
+}
+
+function RunUrlsDialog({
+  open,
+  onOpenChange,
+  pages,
+  filter,
+  loading,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  pages: CrawlRunPageRow[];
+  filter: UrlFilter;
+  loading: boolean;
+}) {
+  const tStatus = useTranslations("Sources.indexedPages.status");
+  const tDialog = useTranslations("Sources.detail.runDialog");
+  const [selectedUrl, setSelectedUrl] = useState<string | null>(null);
+  const [content, setContent] = useState<string | null>(null);
+  const [contentLoading, startContentTransition] = useTransition();
+
+  const filtered = pages.filter((p) => {
+    if (filter === "new") return p.isNewPage;
+    if (filter === "indexed") return p.status === "indexed" && !p.isNewPage;
+    if (filter === "unchanged") return p.status === "unchanged";
+    return ["http_error", "timeout", "fetch_error", "indexing_error"].includes(p.status);
+  });
+
+  function selectPage(pageRow: CrawlRunPageRow) {
+    if (pageRow.url === selectedUrl) return;
+    setSelectedUrl(pageRow.url);
+    setContent(null);
+    if (pageRow.pageId) {
+      startContentTransition(async () => {
+        const text = await getPageContentAction(pageRow.pageId!);
+        setContent(text);
+      });
+    }
+  }
+
+  function handleOpenChange(next: boolean) {
+    if (!next) {
+      setSelectedUrl(null);
+      setContent(null);
+    }
+    onOpenChange(next);
+  }
+
+  const selectedPage = filtered.find((p) => p.url === selectedUrl);
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="flex h-[70vh] flex-col overflow-hidden sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="text-sm">
+            {tDialog(filter, { count: filtered.length })}
+          </DialogTitle>
+        </DialogHeader>
+        {loading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="text-muted-foreground size-5 animate-spin" />
+          </div>
+        ) : filtered.length === 0 ? (
+          <p className="text-muted-foreground py-8 text-center text-[13px]">{tDialog("noUrls")}</p>
+        ) : (
+          <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
+            <div className="w-72 shrink-0 overflow-y-auto rounded-md border">
+              {filtered.map((p) => (
+                <button
+                  key={p.url}
+                  type="button"
+                  onClick={() => selectPage(p)}
+                  className={cn(
+                    "flex w-full min-w-0 items-start gap-2 border-b px-3 py-2 text-left transition-colors last:border-b-0",
+                    selectedUrl === p.url ? "bg-surface-2" : "hover:bg-surface-2/50",
+                  )}
+                >
+                  <FileText className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
+                  <span className="min-w-0 flex-1 text-[12px] leading-snug">
+                    <span className="block truncate font-mono">{urlPath(p.url)}</span>
+                    {filter === "errors" ? (
+                      <span className="text-destructive block text-[11px]">
+                        {tStatus(p.status as "http_error" | "timeout" | "fetch_error" | "indexing_error")}
+                        {p.httpStatus ? ` (${p.httpStatus})` : ""}
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-md border">
+              {selectedPage ? (
+                <>
+                  <div className="border-b px-4 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 truncate font-mono text-[12px]">
+                        {selectedPage.url}
+                      </span>
+                      <a
+                        href={selectedPage.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-muted-foreground hover:text-foreground ml-auto shrink-0 transition-colors"
+                      >
+                        <ExternalLink className="size-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                  <div className="bg-muted/20 flex-1 overflow-y-auto p-4">
+                    {!selectedPage.pageId ? (
+                      <p className="text-muted-foreground text-sm italic">
+                        {selectedPage.errorMessage ?? "No content"}
+                      </p>
+                    ) : contentLoading ? (
+                      <div className="text-muted-foreground flex items-center gap-2 text-sm">
+                        <Loader2 className="size-4 animate-spin" />
+                      </div>
+                    ) : content ? (
+                      <pre className="text-[12px] leading-relaxed whitespace-pre-wrap">
+                        {content}
+                      </pre>
+                    ) : (
+                      <p className="text-muted-foreground text-sm italic">{tDialog("noContent")}</p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">
+                  {tDialog("selectPage")}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function urlPath(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.pathname + u.search;
+  } catch {
+    return url;
+  }
+}
 
 export function TriggerRunSection({
   collectionSlug,
   sourceId,
+  paused,
 }: {
   collectionSlug: string | null;
   sourceId: string;
+  paused: boolean;
 }) {
   const t = useTranslations("Sources.detail");
   const format = useFormatter();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [runs, setRuns] = useState<RunWithCounts[]>([]);
+  const [isPaused, setIsPaused] = useState(paused);
   const disabled = pending || !collectionSlug;
+
+  const [urlDialogOpen, setUrlDialogOpen] = useState(false);
+  const [urlDialogPages, setUrlDialogPages] = useState<CrawlRunPageRow[]>([]);
+  const [urlDialogFilter, setUrlDialogFilter] = useState<UrlFilter>("indexed");
+  const [urlDialogLoading, setUrlDialogLoading] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -63,9 +292,27 @@ export function TriggerRunSection({
     };
   }, [sourceId]);
 
+  function showUrls(runId: string, filter: UrlFilter) {
+    setUrlDialogFilter(filter);
+    setUrlDialogOpen(true);
+    setUrlDialogLoading(true);
+    listRunPagesAction(runId)
+      .then((pages) => {
+        setUrlDialogPages(pages);
+        setUrlDialogLoading(false);
+      })
+      .catch(() => {
+        setUrlDialogLoading(false);
+      });
+  }
+
   function trigger(force: boolean) {
     if (!collectionSlug) {
       toast.error(t("noCollectionForRun"));
+      return;
+    }
+    if (isPaused) {
+      toast.error(t("pausedCannotRun"));
       return;
     }
     startTransition(async () => {
@@ -81,17 +328,91 @@ export function TriggerRunSection({
     });
   }
 
-  const isActive = runs.some((r) => r.status === "queued" || r.status === "running");
+  function handleCancel(runId: string) {
+    startTransition(async () => {
+      try {
+        await cancelRunAction(runId);
+        toast.success(t("toastRunCancelled"));
+        const next = await listRunsWithCountsAction(sourceId);
+        setRuns(next);
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("toastCancelFailed"));
+      }
+    });
+  }
+
+  function handlePause() {
+    startTransition(async () => {
+      try {
+        await pauseSourceAction(sourceId);
+        setIsPaused(true);
+        toast.success(t("toastPaused"));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  function handleResume() {
+    startTransition(async () => {
+      try {
+        await resumeSourceAction(sourceId);
+        setIsPaused(false);
+        toast.success(t("toastResumed"));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  const activeRun = runs.find((r) => r.status === "queued" || r.status === "running");
+  const isActive = !!activeRun;
   const recentRuns = runs.slice(0, 5);
+
+  const colClass =
+    "text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase";
 
   return (
     <section className="mb-6 grid gap-2">
+      {isPaused ? (
+        <div className="bg-muted/50 border-border-subtle mb-1 flex items-center justify-between rounded-lg border px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Pause className="text-muted-foreground size-3.5" />
+            <span className="text-muted-foreground text-[13px]">{t("sourceIsPaused")}</span>
+          </div>
+          <Button variant="outline" size="sm" disabled={pending} onClick={handleResume}>
+            <Play className="size-3" />
+            {t("resumeSource")}
+          </Button>
+        </div>
+      ) : null}
+
       <div className="flex items-center justify-between">
         <h2 className="text-base font-medium tracking-[-0.01em]">{t("recentRuns")}</h2>
         <div className="flex items-center gap-2">
           {isActive ? <Loader2 className="text-muted-foreground size-3.5 animate-spin" /> : null}
+          {isActive ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pending}
+              onClick={() => activeRun && handleCancel(activeRun.id)}
+            >
+              <Square className="size-3" />
+              {t("cancelRun")}
+            </Button>
+          ) : null}
           <ButtonGroup>
-            <Button variant="outline" size="sm" disabled={disabled} onClick={() => trigger(false)}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={disabled || isPaused}
+              onClick={() => trigger(false)}
+              title={isPaused ? t("pausedCannotRun") : undefined}
+            >
               <Play className="size-3" />
               {t("runNow")}
             </Button>
@@ -105,7 +426,15 @@ export function TriggerRunSection({
                 }
               />
               <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
-                <DropdownMenuItem onClick={() => trigger(true)}>{t("runForce")}</DropdownMenuItem>
+                <DropdownMenuItem disabled={isPaused} onClick={() => trigger(true)}>
+                  {t("runForce")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {isPaused ? (
+                  <DropdownMenuItem onClick={handleResume}>{t("resumeSource")}</DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem onClick={handlePause}>{t("pauseSource")}</DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </ButtonGroup>
@@ -119,49 +448,65 @@ export function TriggerRunSection({
                 <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
                   {t("runCol.status")}
                 </TableHead>
-                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                  {t("runCol.updated")}
-                </TableHead>
-                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                  {t("runCol.unchanged")}
-                </TableHead>
-                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                  {t("runCol.errors")}
-                </TableHead>
-                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                  {t("runCol.total")}
-                </TableHead>
-                <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
-                  {t("runCol.date")}
-                </TableHead>
+                <TableHead className={colClass}>{t("runCol.new")}</TableHead>
+                <TableHead className={colClass}>{t("runCol.updated")}</TableHead>
+                <TableHead className={colClass}>{t("runCol.unchanged")}</TableHead>
+                <TableHead className={colClass}>{t("runCol.errors")}</TableHead>
+                <TableHead className={colClass}>{t("runCol.files")}</TableHead>
+                <TableHead className={colClass}>{t("runCol.duration")}</TableHead>
+                <TableHead className={`${colClass} pr-4`}>{t("runCol.date")}</TableHead>
+                <TableHead className="w-8" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {recentRuns.map((r) => {
                 const c = r.counts;
-                const updated = c ? c.indexed : r.pagesCount;
+                const newPages = c?.newPages ?? 0;
+                const updated = c ? c.indexed - newPages : 0;
                 const unchanged = c?.unchanged ?? 0;
                 const errors = c ? c.http_error + c.timeout + c.fetch_error + c.indexing_error : 0;
-                const total = c ? updated + unchanged + errors : r.pagesCount;
+                const files = r.filesEnqueued ?? 0;
+                const isCancellable = r.status === "queued" || r.status === "running";
                 return (
                   <TableRow key={r.id} className="hover:bg-surface-2">
                     <TableCell className="px-4 py-2">
                       <RunStatusPill status={r.status} terminationReason={r.terminationReason} />
                     </TableCell>
                     <TableCell className="py-2 text-right font-mono text-[12px]">
-                      {updated}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px]">
-                      {unchanged}
+                      <CountCell value={newPages} runId={r.id} filter="new" onShowUrls={showUrls} />
                     </TableCell>
                     <TableCell className="py-2 text-right font-mono text-[12px]">
-                      {errors > 0 ? (
-                        <span className="text-destructive">{errors}</span>
-                      ) : (
-                        <span className="text-muted-foreground">0</span>
-                      )}
+                      <CountCell
+                        value={updated}
+                        runId={r.id}
+                        filter="indexed"
+                        onShowUrls={showUrls}
+                      />
                     </TableCell>
-                    <TableCell className="py-2 text-right font-mono text-[12px]">{total}</TableCell>
+                    <TableCell className="py-2 text-right font-mono text-[12px]">
+                      <CountCell
+                        value={unchanged}
+                        runId={r.id}
+                        filter="unchanged"
+                        className="text-muted-foreground"
+                        onShowUrls={showUrls}
+                      />
+                    </TableCell>
+                    <TableCell className="py-2 text-right font-mono text-[12px]">
+                      <CountCell
+                        value={errors}
+                        runId={r.id}
+                        filter="errors"
+                        className={errors > 0 ? "text-destructive" : undefined}
+                        onShowUrls={showUrls}
+                      />
+                    </TableCell>
+                    <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px]">
+                      {files > 0 ? files : <span className="text-muted-foreground">0</span>}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px]">
+                      <RunDuration run={r} />
+                    </TableCell>
                     <TableCell className="text-muted-foreground py-2 pr-4 text-right font-mono text-[11px]">
                       {format.dateTime(new Date(r.finishedAt ?? r.startedAt ?? r.createdAt), {
                         day: "numeric",
@@ -169,6 +514,18 @@ export function TriggerRunSection({
                         hour: "2-digit",
                         minute: "2-digit",
                       })}
+                    </TableCell>
+                    <TableCell className="py-2 pr-2">
+                      {isCancellable ? (
+                        <button
+                          className="text-muted-foreground hover:text-destructive rounded p-1 transition-colors"
+                          onClick={() => handleCancel(r.id)}
+                          disabled={pending}
+                          title={t("cancelRun")}
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 );
@@ -181,6 +538,14 @@ export function TriggerRunSection({
           {t("noRuns")}
         </div>
       )}
+
+      <RunUrlsDialog
+        open={urlDialogOpen}
+        onOpenChange={setUrlDialogOpen}
+        pages={urlDialogPages}
+        filter={urlDialogFilter}
+        loading={urlDialogLoading}
+      />
     </section>
   );
 }

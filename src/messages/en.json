@@ -354,7 +354,8 @@
     "partial": "partial",
     "failed": "failed",
     "running": "running",
-    "queued": "queued"
+    "queued": "queued",
+    "cancelled": "cancelled"
   },
   "Usage": {
     "header": "Usage (last {days} days)",
@@ -973,15 +974,36 @@
       "toastForceQueued": "Forced re-index queued",
       "toastRunFailed": "Failed to queue indexing",
       "noCollectionForRun": "Source must be linked to a collection to index",
+      "cancelRun": "Cancel",
+      "toastRunCancelled": "Run cancelled",
+      "toastCancelFailed": "Could not cancel run",
+      "pauseSource": "Pause",
+      "resumeSource": "Resume",
+      "toastPaused": "Source paused",
+      "toastResumed": "Source resumed",
+      "sourceIsPaused": "Source is paused — no automatic indexing",
+      "pausedCannotRun": "Resume source to start indexing",
       "recentRuns": "Recent runs",
       "noRuns": "No runs yet.",
       "runCol": {
         "status": "Status",
+        "new": "New",
         "updated": "Updated",
         "unchanged": "Unchanged",
         "errors": "Errors",
+        "files": "New files",
         "total": "Total",
+        "duration": "Duration",
         "date": "Date"
+      },
+      "runDialog": {
+        "new": "New pages ({count})",
+        "indexed": "Updated pages ({count})",
+        "unchanged": "Unchanged pages ({count})",
+        "errors": "Errors ({count})",
+        "selectPage": "Select a page to preview",
+        "noUrls": "No URLs",
+        "noContent": "No content"
       },
       "settings": {
         "title": "Settings",
@@ -1032,7 +1054,8 @@
       "statusCompleted": "completed",
       "statusRunning": "running",
       "statusQueued": "queued",
-      "statusFailed": "failed"
+      "statusFailed": "failed",
+      "statusCancelled": "cancelled"
     },
     "indexedPages": {
       "empty": "No pages indexed yet. Trigger a run to start ingesting.",
@@ -1118,7 +1141,8 @@
         "status": "Status",
         "source": "Source",
         "queuedAt": "Queued",
-        "elapsed": "Elapsed"
+        "elapsed": "Elapsed",
+        "actions": ""
       }
     },
     "topFailures": {
@@ -1136,7 +1160,8 @@
       "partial": "partial",
       "overdue": "overdue",
       "stuck": "stuck",
-      "neverRun": "never run"
+      "neverRun": "never run",
+      "paused": "paused"
     }
   }
 }

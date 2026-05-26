@@ -44,6 +44,7 @@ export type PersistInput = {
 export type PersistResult = {
   pageId: string;
   contentChanged: boolean;
+  isNew: boolean;
   chunksWritten: number;
 };
 
@@ -64,6 +65,8 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
     let pageId: string;
     let contentChanged: boolean;
 
+    let isNew = false;
+
     if (!existing) {
       const [inserted] = await tx
         .insert(page)
@@ -81,6 +84,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       if (!inserted) throw new Error("insert returned no row");
       pageId = inserted.id;
       contentChanged = true;
+      isNew = true;
     } else if (input.force || !existing.contentHash.equals(input.page.contentHash)) {
       await tx
         .update(page)
@@ -125,7 +129,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
         )
         .limit(1);
       if (existing_chunk) {
-        return { pageId, contentChanged: false, chunksWritten: 0 };
+        return { pageId, contentChanged: false, isNew, chunksWritten: 0 };
       }
     }
 
@@ -138,7 +142,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       );
 
     if (input.chunks.length === 0) {
-      return { pageId, contentChanged, chunksWritten: 0 };
+      return { pageId, contentChanged, isNew, chunksWritten: 0 };
     }
 
     const chunkRows = await tx
@@ -173,7 +177,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       VALUES ${sql.join(rows, sql`, `)}
     `);
 
-    return { pageId, contentChanged, chunksWritten: chunkRows.length };
+    return { pageId, contentChanged, isNew, chunksWritten: chunkRows.length };
   });
 }
 
@@ -237,6 +241,8 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
       sourceCrawlSourceId: input.page.sourceCrawlSourceId,
     };
 
+    let isNew = false;
+
     if (!existing) {
       const [inserted] = await tx
         .insert(page)
@@ -245,6 +251,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
       if (!inserted) throw new Error("insert returned no row");
       pageId = inserted.id;
       contentChanged = true;
+      isNew = true;
     } else if (input.force || !existing.contentHash.equals(input.page.contentHash)) {
       await tx.update(page).set(pageValues).where(eq(page.id, existing.id));
       pageId = existing.id;
@@ -276,7 +283,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
         )
         .limit(1);
       if (existing_chunk) {
-        return { pageId, contentChanged: false, chunksWritten: 0 };
+        return { pageId, contentChanged: false, isNew, chunksWritten: 0 };
       }
     }
 
@@ -287,7 +294,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
       );
 
     if (input.chunks.length === 0) {
-      return { pageId, contentChanged, chunksWritten: 0 };
+      return { pageId, contentChanged, isNew, chunksWritten: 0 };
     }
 
     const chunkRows = await tx
@@ -324,6 +331,6 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
       VALUES ${sql.join(rows, sql`, `)}
     `);
 
-    return { pageId, contentChanged, chunksWritten: chunkRows.length };
+    return { pageId, contentChanged, isNew, chunksWritten: chunkRows.length };
   });
 }

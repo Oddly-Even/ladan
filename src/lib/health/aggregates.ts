@@ -57,7 +57,12 @@ export async function loadHealthAggregates(window: HealthWindow): Promise<Health
       failed: sql<number>`COUNT(*) FILTER (WHERE ${crawlRun.status} = 'failed')::int`,
     })
     .from(crawlRun)
-    .where(and(gte(crawlRun.createdAt, since), inArray(crawlRun.status, ["completed", "failed"])));
+    .where(
+      and(
+        gte(crawlRun.createdAt, since),
+        inArray(crawlRun.status, ["completed", "failed", "cancelled"]),
+      ),
+    );
   const runsCompleted = statusRow?.completed ?? 0;
   const runsPartial = statusRow?.partial ?? 0;
   const runsFailed = statusRow?.failed ?? 0;
@@ -150,7 +155,12 @@ export async function loadHealthAggregates(window: HealthWindow): Promise<Health
     })
     .from(crawlRun)
     .innerJoin(crawlSource, eq(crawlSource.id, crawlRun.crawlSourceId))
-    .where(and(gte(crawlRun.createdAt, since), inArray(crawlRun.status, ["completed", "failed"])))
+    .where(
+      and(
+        gte(crawlRun.createdAt, since),
+        inArray(crawlRun.status, ["completed", "failed", "cancelled"]),
+      ),
+    )
     .groupBy(crawlRun.crawlSourceId, crawlSource.url)
     .having(
       sql`COUNT(*) >= 3 AND COUNT(*) FILTER (WHERE ${crawlRun.status} = 'failed' OR ${crawlRun.terminationReason} IS DISTINCT FROM 'ok') > 0`,
@@ -242,10 +252,14 @@ export async function collectionHealthSummaries(
       error: crawlRun.error,
       createdAt: crawlRun.createdAt,
       pagesCount: crawlRun.pagesCount,
+      filesEnqueued: crawlRun.filesEnqueued,
     })
     .from(crawlRun)
     .where(
-      and(inArray(crawlRun.crawlSourceId, ids), inArray(crawlRun.status, ["completed", "failed"])),
+      and(
+        inArray(crawlRun.crawlSourceId, ids),
+        inArray(crawlRun.status, ["completed", "failed", "cancelled"]),
+      ),
     )
     .orderBy(crawlRun.crawlSourceId, desc(crawlRun.createdAt));
   const lastTerminalBySource = new Map<string, (typeof terminalRows)[number]>();
@@ -276,6 +290,7 @@ export async function collectionHealthSummaries(
           crawlSourceId: link.sourceId,
           status: last.status,
           pagesCount: last.pagesCount,
+          filesEnqueued: last.filesEnqueued ?? 0,
           startedAt: last.startedAt,
           finishedAt: last.finishedAt,
           terminationReason: last.terminationReason,

@@ -29,15 +29,23 @@ export function HealthBadge({
   if (kind === "ok") return null;
 
   const label =
-    kind === "partial"
-      ? t("partial")
-      : kind === "overdue"
-        ? t("overdue")
-        : kind === "stuck"
-          ? t("stuck")
-          : t("neverRun");
-  const variant: "warning" | "destructive" | "outline" =
-    kind === "partial" ? "warning" : kind === "never-run" ? "outline" : "destructive";
+    kind === "paused"
+      ? t("paused")
+      : kind === "partial"
+        ? t("partial")
+        : kind === "overdue"
+          ? t("overdue")
+          : kind === "stuck"
+            ? t("stuck")
+            : t("neverRun");
+  const variant: "warning" | "destructive" | "outline" | "secondary" =
+    kind === "paused"
+      ? "secondary"
+      : kind === "partial"
+        ? "warning"
+        : kind === "never-run"
+          ? "outline"
+          : "destructive";
 
   return (
     <Badge variant={variant} className={className} title={reason}>
