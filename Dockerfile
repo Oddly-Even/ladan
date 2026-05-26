@@ -60,6 +60,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 # ─── Stage 4: runner ─────────────────────────────────────────────────────────
 FROM oven/bun:${BUN_VERSION}-slim AS runner
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
