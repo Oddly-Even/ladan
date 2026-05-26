@@ -14,6 +14,8 @@ const EXTENSION_TO_MIME: Record<string, string> = {
   ".md": "text/markdown",
 };
 
+export const FILE_EXCLUDE_GLOBS = Object.keys(EXTENSION_TO_MIME).map((ext) => `**/*${ext}`);
+
 /**
  * Extract file links from a crawled page. Scoped to same-hostname only —
  * NOT seed-path scoped, because files typically live under a different path

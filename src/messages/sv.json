@@ -1009,12 +1009,16 @@
         "saving": "Sparar…",
         "saved": "Inställningar sparade",
         "saveFailed": "Kunde inte spara inställningar",
-        "noCollection": "Den här källan är inte kopplad till en samling"
+        "noCollection": "Den här källan är inte kopplad till en samling",
+        "savedHint": "Ändringarna gäller från nästa körning.",
+        "recrawlNow": "Kör om nu",
+        "recrawlQueued": "Ny körning köad",
+        "recrawlFailed": "Kunde inte starta ny körning"
       }
     },
     "stats": {
       "pagesIndexed": "Indexerade sidor",
-      "acrossAllRuns": "totalt över alla körningar",
+      "acrossAllRuns": "unika sidor just nu",
       "lastRun": "Senaste körning",
       "queued": "köad",
       "noRunsYet": "inga körningar än",

@@ -29,7 +29,7 @@ import { Configuration } from "@crawlee/core";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
 import { loadSitemapUrls } from "./sitemap";
 import { extractContent } from "./extract";
-import { extractFileLinks, type FileLink } from "./file-links";
+import { extractFileLinks, FILE_EXCLUDE_GLOBS, type FileLink } from "./file-links";
 
 export type CrawlPage = {
   url: string;
@@ -196,6 +196,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           await enqueueLinks({
             strategy: "same-hostname",
             globs: pathPrefixGlobs(input.seedUrl),
+            exclude: FILE_EXCLUDE_GLOBS,
           });
         }
 

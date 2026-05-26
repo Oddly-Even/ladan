@@ -1034,12 +1034,16 @@
         "saving": "Saving…",
         "saved": "Settings saved",
         "saveFailed": "Could not save settings",
-        "noCollection": "This source is not linked to a collection"
+        "noCollection": "This source is not linked to a collection",
+        "savedHint": "Changes take effect on the next crawl run.",
+        "recrawlNow": "Re-crawl now",
+        "recrawlQueued": "New crawl run queued",
+        "recrawlFailed": "Could not start a new crawl run"
       }
     },
     "stats": {
       "pagesIndexed": "Pages indexed",
-      "acrossAllRuns": "across all runs to date",
+      "acrossAllRuns": "unique pages right now",
       "lastRun": "Last run",
       "queued": "queued",
       "noRunsYet": "no runs yet",

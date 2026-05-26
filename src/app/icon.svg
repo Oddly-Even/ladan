@@ -1,0 +1,10 @@
+<svg width="100" height="105" viewBox="0 0 100 105" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <mask id="d" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="105">
+      <rect width="100" height="105" fill="white"/>
+      <rect x="28" y="56" width="44" height="44" fill="black"/>
+      <rect x="49.2" y="56" width="1.6" height="44" fill="white"/>
+    </mask>
+  </defs>
+  <path d="M50 4 L96 38 L96 101 L4 101 L4 38 Z" fill="#ffffff" mask="url(#d)"/>
+</svg>

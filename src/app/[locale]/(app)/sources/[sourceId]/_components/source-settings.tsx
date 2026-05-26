@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { updateSourceAction } from "@/app/actions/sources";
+import { triggerRunAction, updateSourceAction } from "@/app/actions/sources";
 
 const MIN_CADENCE = 5;
 const MAX_CADENCE = 60 * 24 * 30;
@@ -89,10 +89,24 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     startTransition(async () => {
       try {
         await updateSourceAction(collectionSlug, sourceId, patch);
-        toast.success(t("saved"));
         setAuthMode("keep");
         setAuthPassword("");
         router.refresh();
+        toast.success(t("saved"), {
+          description: t("savedHint"),
+          action: {
+            label: t("recrawlNow"),
+            onClick: async () => {
+              try {
+                await triggerRunAction(collectionSlug!, sourceId);
+                toast.success(t("recrawlQueued"));
+                router.refresh();
+              } catch {
+                toast.error(t("recrawlFailed"));
+              }
+            },
+          },
+        });
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("saveFailed"));
       }
