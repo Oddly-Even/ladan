@@ -16,6 +16,7 @@ import {
   collection,
   collectionSource,
   crawlRun,
+  crawlRunPage,
   crawlSource,
   embeddingModel,
   page,
@@ -407,6 +408,46 @@ export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceRe
     return { kind: "still-linked", linkedCollectionIds: links.map((l) => l.collectionId) };
   }
 
+  // Reassign pages owned by this source that other sources also crawled.
+  // Without this, cascade-delete would destroy shared pages + embeddings.
+  const ownedPages = await db
+    .select({ id: page.id, url: page.url })
+    .from(page)
+    .where(eq(page.sourceCrawlSourceId, id));
+
+  if (ownedPages.length > 0) {
+    const ownedPageIds = ownedPages.map((p) => p.id);
+    // Find crawl_run_page rows from OTHER sources that reference these pages.
+    const reassignCandidates = await db
+      .select({
+        pageId: crawlRunPage.pageId,
+        otherSourceId: crawlRun.crawlSourceId,
+      })
+      .from(crawlRunPage)
+      .innerJoin(crawlRun, eq(crawlRun.id, crawlRunPage.crawlRunId))
+      .where(
+        and(
+          sql`${crawlRunPage.pageId} IN (${sql.join(
+            ownedPageIds.map((pid) => sql`${pid}`),
+            sql`, `,
+          )})`,
+          sql`${crawlRun.crawlSourceId} != ${id}`,
+          sql`${crawlRunPage.pageId} IS NOT NULL`,
+        ),
+      );
+
+    const reassignMap = new Map<string, string>();
+    for (const r of reassignCandidates) {
+      if (r.pageId && !reassignMap.has(r.pageId)) {
+        reassignMap.set(r.pageId, r.otherSourceId);
+      }
+    }
+
+    for (const [pageId, newSourceId] of reassignMap) {
+      await db.update(page).set({ sourceCrawlSourceId: newSourceId }).where(eq(page.id, pageId));
+    }
+  }
+
   const deleted = await db
     .delete(crawlSource)
     .where(eq(crawlSource.id, id))
@@ -519,9 +560,16 @@ export type SourceStats = {
  */
 export async function sourceStats(sourceId: string): Promise<SourceStats> {
   const [pageCountRow] = await db
-    .select({ count: sql<number>`COUNT(*)::int` })
-    .from(page)
-    .where(sql`${page.sourceCrawlSourceId} = ${sourceId} AND ${page.mimeType} = 'text/html'`);
+    .select({ count: sql<number>`COUNT(DISTINCT ${crawlRunPage.pageId})::int` })
+    .from(crawlRunPage)
+    .innerJoin(crawlRun, eq(crawlRun.id, crawlRunPage.crawlRunId))
+    .where(
+      and(
+        eq(crawlRun.crawlSourceId, sourceId),
+        sql`${crawlRunPage.pageId} IS NOT NULL`,
+        sql`${crawlRunPage.status} IN ('indexed', 'unchanged')`,
+      ),
+    );
   const totalPagesIndexed = pageCountRow?.count ?? 0;
 
   const [runAggRow] = await db

@@ -163,7 +163,7 @@ export default async function SourcesIndexPage() {
                         ? format.relativeTime(new Date(last.finishedAt), now)
                         : running
                           ? t("runInFlight")
-                          : t("neverRun")}
+                          : "—"}
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2 font-mono text-[12px]">
                       {s.embedCostCurrency

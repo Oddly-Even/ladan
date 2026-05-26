@@ -133,6 +133,12 @@ const ConfigSchema = z.object({
   CRAWL_RATE_INITIAL: z.coerce.number().int().min(1).default(60),
   CRAWL_RATE_REFRESH: z.coerce.number().int().min(1).default(30),
 
+  // ---- Health classification ----
+  // Fallback ceiling (minutes) for the "stuck" detector when no p95 run
+  // history exists yet. Once enough runs complete, the dynamic p95×2
+  // ceiling takes over. Default 120 min covers ~7k-page sitemaps at 60 rpm.
+  HEALTH_STUCK_FALLBACK_MINUTES: z.coerce.number().int().min(5).default(120),
+
   // ---- OpenTelemetry (Phase 2 observability) ----
   // Master switch. Off in tests; flip to "true" in docker-compose / prod
   // and point OTEL_EXPORTER_OTLP_ENDPOINT at a collector or backend.

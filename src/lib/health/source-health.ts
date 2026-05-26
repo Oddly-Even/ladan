@@ -39,8 +39,9 @@ export type ComputeSourceHealthInput = {
   now?: number;
 };
 
+import { loadConfig } from "@/lib/config";
+
 const STUCK_MULTIPLIER = 2;
-const STUCK_FALLBACK_MS = 30 * 60_000;
 const MIN_OVERDUE_GRACE_MS = 15 * 60_000;
 
 export function computeSourceHealth(input: ComputeSourceHealthInput): SourceHealth {
@@ -50,7 +51,8 @@ export function computeSourceHealth(input: ComputeSourceHealthInput): SourceHeal
   // Stuck takes priority — a runaway worker is the most-actionable failure.
   if (runningRun && runningRun.status === "running" && runningRun.startedAt) {
     const elapsedMs = now - runningRun.startedAt.getTime();
-    const ceiling = p95DurationMs ? p95DurationMs * STUCK_MULTIPLIER : STUCK_FALLBACK_MS;
+    const fallbackMs = loadConfig().HEALTH_STUCK_FALLBACK_MINUTES * 60_000;
+    const ceiling = p95DurationMs ? p95DurationMs * STUCK_MULTIPLIER : fallbackMs;
     if (elapsedMs > ceiling) {
       return {
         kind: "stuck",

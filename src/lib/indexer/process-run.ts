@@ -223,6 +223,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     }
   }, 5_000);
 
+  let newSitemapHash: string | undefined;
+
   try {
     // ---- 3. Resolve embedding models for all linked collections ---------
     type ResolvedModel = {
@@ -258,7 +260,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
     // ---- 4a. Sitemap short-circuit + lastmod filtering --------------------
     let sitemapUrls: string[] | undefined;
-    let newSitemapHash: string | undefined;
 
     if (source.crawlType === "sitemap" && !deps.force) {
       const sitemapData = await loadSitemapData(source.url);
@@ -657,6 +658,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         })
         .where(eq(crawlRun.id, run.id));
       await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+      if (newSitemapHash) {
+        await db
+          .update(crawlSource)
+          .set({ sitemapHash: newSitemapHash })
+          .where(eq(crawlSource.id, source.id));
+      }
 
       log.info(
         { indexedCount, unchangedCount, indexingErrorCount, fetchFailedCount: failedCount },
@@ -739,6 +746,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       })
       .where(eq(crawlRun.id, run.id));
     await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+    if (newSitemapHash) {
+      await db
+        .update(crawlSource)
+        .set({ sitemapHash: newSitemapHash })
+        .where(eq(crawlSource.id, source.id));
+    }
     await recordAudit({
       action: "crawl.run.finish",
       actorKind: "worker",
