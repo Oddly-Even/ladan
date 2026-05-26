@@ -182,7 +182,9 @@ function RunUrlsDialog({
                     <span className="block truncate font-mono">{urlPath(p.url)}</span>
                     {filter === "errors" ? (
                       <span className="text-destructive block text-[11px]">
-                        {tStatus(p.status as "http_error" | "timeout" | "fetch_error" | "indexing_error")}
+                        {tStatus(
+                          p.status as "http_error" | "timeout" | "fetch_error" | "indexing_error",
+                        )}
                         {p.httpStatus ? ` (${p.httpStatus})` : ""}
                       </span>
                     ) : null}
@@ -273,6 +275,7 @@ export function TriggerRunSection({
 
   useEffect(() => {
     let alive = true;
+    let wasActive = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     async function poll() {
       try {
@@ -280,7 +283,9 @@ export function TriggerRunSection({
         if (!alive) return;
         setRuns(next);
         const active = next.some((r) => r.status === "queued" || r.status === "running");
-        timer = setTimeout(poll, active ? 3_000 : 30_000);
+        if (active || (wasActive && !active)) router.refresh();
+        wasActive = active;
+        timer = setTimeout(poll, active ? 5_000 : 30_000);
       } catch {
         if (alive) timer = setTimeout(poll, 30_000);
       }
@@ -290,7 +295,7 @@ export function TriggerRunSection({
       alive = false;
       if (timer) clearTimeout(timer);
     };
-  }, [sourceId]);
+  }, [sourceId, router]);
 
   function showUrls(runId: string, filter: UrlFilter) {
     setUrlDialogFilter(filter);

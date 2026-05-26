@@ -407,22 +407,26 @@ export const collectionSource = pgTable(
   (t) => [primaryKey({ columns: [t.collectionId, t.crawlSourceId] })],
 );
 
-export const crawlRun = pgTable("crawl_run", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  crawlSourceId: uuid("crawl_source_id")
-    .references(() => crawlSource.id, { onDelete: "cascade" })
-    .notNull(),
-  status: text("status", {
-    enum: ["queued", "running", "completed", "failed", "cancelled"],
-  }).notNull(),
-  pagesCount: integer("pages_count").notNull().default(0),
-  filesEnqueued: integer("files_enqueued").notNull().default(0),
-  startedAt: timestamp("started_at", { withTimezone: true }),
-  finishedAt: timestamp("finished_at", { withTimezone: true }),
-  terminationReason: text("termination_reason"),
-  error: text("error"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const crawlRun = pgTable(
+  "crawl_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    crawlSourceId: uuid("crawl_source_id")
+      .references(() => crawlSource.id, { onDelete: "cascade" })
+      .notNull(),
+    status: text("status", {
+      enum: ["queued", "running", "completed", "failed", "cancelled"],
+    }).notNull(),
+    pagesCount: integer("pages_count").notNull().default(0),
+    filesEnqueued: integer("files_enqueued").notNull().default(0),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    terminationReason: text("termination_reason"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("crawl_run_created_at_idx").on(t.createdAt)],
+);
 
 // ---------------------------------------------------------------------------
 // Crawled content (text only — embeddings live in per-dim tables)
@@ -796,6 +800,29 @@ export const auditLog = pgTable(
     index("audit_log_action_ts_idx").on(t.action, t.ts),
     index("audit_log_actor_ts_idx").on(t.actorKind, t.actorRef, t.ts),
     index("audit_log_trace_idx").on(t.traceId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Queue metric snapshots (recorded every sweep tick for historical charts)
+// ---------------------------------------------------------------------------
+
+export const queueMetricSnapshot = pgTable(
+  "queue_metric_snapshot",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
+    queueName: text("queue_name").notNull(),
+    activeCount: integer("active_count").notNull(),
+    waitingCount: integer("waiting_count").notNull(),
+    delayedCount: integer("delayed_count").notNull(),
+    failedCount: integer("failed_count").notNull(),
+    completedCount: integer("completed_count").notNull(),
+    maxConcurrency: integer("max_concurrency").notNull(),
+  },
+  (t) => [
+    index("queue_metric_snapshot_ts_idx").on(t.ts),
+    index("queue_metric_snapshot_queue_ts_idx").on(t.queueName, t.ts),
   ],
 );
 

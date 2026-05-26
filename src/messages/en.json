@@ -1162,6 +1162,48 @@
       "stuck": "stuck",
       "neverRun": "never run",
       "paused": "paused"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "workers": "Workers",
+      "queueStatusTitle": "Queue status",
+      "queueStatusHint": "Refreshes every 5 s"
+    },
+    "workers": {
+      "queue": {
+        "crawl": "Crawl queue",
+        "fileIngest": "File ingest queue"
+      },
+      "metrics": {
+        "active": "Active",
+        "waiting": "Waiting",
+        "delayed": "Delayed",
+        "failed": "Failed",
+        "utilization": "Utilization"
+      },
+      "noData": "No queue data available"
+    },
+    "charts": {
+      "title": "Historical trends",
+      "windowLabel": "Time window",
+      "throughput": {
+        "title": "Throughput",
+        "subtitle": "Runs completed per hour by outcome"
+      },
+      "duration": {
+        "title": "Run duration",
+        "subtitle": "Mean and p95 duration of completed runs"
+      },
+      "queueDepth": {
+        "title": "Queue depth",
+        "subtitle": "Active and waiting jobs over time",
+        "noHistory": "Queue snapshots will appear after the first sweep cycle"
+      },
+      "embedCost": {
+        "title": "Embedding cost",
+        "subtitle": "Hourly crawl-embed cost"
+      },
+      "noData": "Not enough data to render this chart"
     }
   }
 }

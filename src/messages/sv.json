@@ -1162,6 +1162,48 @@
       "stuck": "fastlåst",
       "neverRun": "aldrig körd",
       "paused": "pausad"
+    },
+    "tabs": {
+      "overview": "Översikt",
+      "workers": "Workers",
+      "queueStatusTitle": "Köstatus",
+      "queueStatusHint": "Uppdateras var 5:e sekund"
+    },
+    "workers": {
+      "queue": {
+        "crawl": "Indexeringskö",
+        "fileIngest": "Filinmatningskö"
+      },
+      "metrics": {
+        "active": "Aktiva",
+        "waiting": "Väntande",
+        "delayed": "Fördröjda",
+        "failed": "Misslyckade",
+        "utilization": "Utnyttjandegrad"
+      },
+      "noData": "Ingen ködata tillgänglig"
+    },
+    "charts": {
+      "title": "Historiska trender",
+      "windowLabel": "Tidsfönster",
+      "throughput": {
+        "title": "Genomströmning",
+        "subtitle": "Slutförda körningar per timme efter utfall"
+      },
+      "duration": {
+        "title": "Körningstid",
+        "subtitle": "Medel- och p95-varaktighet för slutförda körningar"
+      },
+      "queueDepth": {
+        "title": "Ködjup",
+        "subtitle": "Aktiva och väntande jobb över tid",
+        "noHistory": "Köögonblicksbilder visas efter första svepet"
+      },
+      "embedCost": {
+        "title": "Embedding-kostnad",
+        "subtitle": "Crawl-embed-kostnad per timme"
+      },
+      "noData": "Otillräckligt med data för att visa detta diagram"
     }
   }
 }

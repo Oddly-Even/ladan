@@ -18,11 +18,13 @@
  */
 import { and, eq, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { crawlRun, crawlSource, uploadedFile } from "@/lib/db/schema";
+import { crawlRun, crawlSource, queueMetricSnapshot, uploadedFile } from "@/lib/db/schema";
 import { enqueueRun } from "@/lib/sources/crawl-runs";
 import { recordAudit } from "@/lib/audit/recorder";
+import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import { crawlQueue } from "./queues";
+import { fileIngestQueue } from "./file-ingest-queue";
 
 const ORPHAN_RUNNING_CEILING_MS = 2 * 60 * 60_000; // 2 hours
 const ORPHAN_QUEUED_CEILING_MS = 30 * 60_000; // 30 minutes
@@ -117,6 +119,35 @@ async function recoverStaleFiles(): Promise<number> {
   return staleFiles.length;
 }
 
+async function recordQueueSnapshots(): Promise<void> {
+  const config = loadConfig();
+  const queues = [
+    { queue: crawlQueue(), name: "crawl", maxConcurrency: config.CRAWL_WORKER_CONCURRENCY },
+    {
+      queue: fileIngestQueue(),
+      name: "file-ingest",
+      maxConcurrency: config.FILE_INGEST_WORKER_CONCURRENCY,
+    },
+  ] as const;
+
+  const rows = await Promise.all(
+    queues.map(async ({ queue, name, maxConcurrency }) => ({
+      queueName: name,
+      activeCount: await queue.getActiveCount(),
+      waitingCount: await queue.getWaitingCount(),
+      delayedCount: await queue.getDelayedCount(),
+      failedCount: await queue.getFailedCount(),
+      completedCount: await queue.getCompletedCount(),
+      maxConcurrency,
+    })),
+  );
+
+  await db.insert(queueMetricSnapshot).values(rows);
+  await db
+    .delete(queueMetricSnapshot)
+    .where(lte(queueMetricSnapshot.ts, sql`NOW() - INTERVAL '30 days'`));
+}
+
 export async function runRefreshSweep(): Promise<{ enqueued: number }> {
   const log = logger.child({ component: "refresh-sweep" });
 
@@ -138,6 +169,10 @@ export async function runRefreshSweep(): Promise<{ enqueued: number }> {
   for (const s of stale) {
     await enqueueRun(s.id);
   }
+
+  await recordQueueSnapshots().catch((err) =>
+    log.warn({ err }, "failed to record queue metric snapshot"),
+  );
 
   log.info({ enqueued: stale.length }, "sweep tick complete");
   return { enqueued: stale.length };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { Copy, Check, X } from "lucide-react";
@@ -9,35 +9,27 @@ import { Button } from "@/components/ui/button";
 
 const STORAGE_PREFIX = "api-key-bearer:";
 
-function emptySubscribe() {
-  return () => {};
-}
-
-/**
- * Shows the freshly-minted cleartext exactly once after create / rotate.
- * Reads from sessionStorage on first mount, then immediately removes the
- * entry so revisiting the page won't re-show the banner. The cleartext
- * lives only in component state until the operator dismisses or navigates.
- */
 export function ApiKeyRevealBanner({ apiKeyId }: { apiKeyId: string }) {
   const t = useTranslations("ApiKeys.reveal");
+  const [cleartext, setCleartext] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [copied, setCopied] = useState(false);
   const storageKey = STORAGE_PREFIX + apiKeyId;
-  const consumed = useRef(false);
-  const cleartext = useSyncExternalStore(
-    emptySubscribe,
-    () => {
-      if (typeof window === "undefined") return null;
+
+  useEffect(() => {
+    let alive = true;
+    const read = async () => {
       const value = window.sessionStorage.getItem(storageKey);
-      if (value && !consumed.current) {
-        consumed.current = true;
+      if (value && alive) {
+        setCleartext(value);
         window.sessionStorage.removeItem(storageKey);
       }
-      return value;
-    },
-    () => null,
-  );
+    };
+    read();
+    return () => {
+      alive = false;
+    };
+  }, [storageKey]);
 
   if (!cleartext || dismissed) return null;
 
@@ -54,9 +46,6 @@ export function ApiKeyRevealBanner({ apiKeyId }: { apiKeyId: string }) {
   }
 
   function dismiss() {
-    if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(storageKey);
-    }
     setDismissed(true);
   }
 
