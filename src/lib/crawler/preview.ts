@@ -24,6 +24,7 @@ import { Configuration } from "@crawlee/core";
 import { RobotsTxtFile, Sitemap } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
+import { discoverSitemapLocations } from "./sitemap";
 
 export type BasicAuth = { user: string; password: string };
 
@@ -157,34 +158,9 @@ async function probeSitemap(seedUrl: string, _auth: BasicAuth | null): Promise<S
   const allUrls = new Set<string>();
   let totalInSitemap = 0;
   const workingLocations: string[] = [];
-  const seedOrigin = new URL(seedUrl).origin;
 
-  // 1. robots.txt is authoritative when it declares sitemaps — skip the
-  //    generic defaults so we don't churn through 404s for /sitemap_index.xml
-  //    on sites that explicitly point at a different file.
-  let candidates: string[] = [];
-  try {
-    const robots = await RobotsTxtFile.find(seedUrl);
-    const fromRobots = robots.getSitemaps?.() ?? [];
-    if (fromRobots.length > 0) {
-      candidates = fromRobots;
-    }
-  } catch (err) {
-    logger.debug({ err: String(err) }, "robots.txt unreachable during sitemap probe");
-  }
+  const candidates = await discoverSitemapLocations(seedUrl);
 
-  // 2. No robots.txt declarations? HEAD-check the common defaults instead of
-  //    blindly feeding them to Crawlee (which retries 3× before failing,
-  //    flooding the log on perfectly-routine 404s).
-  if (candidates.length === 0) {
-    const defaults = [`${seedOrigin}/sitemap.xml`, `${seedOrigin}/sitemap_index.xml`];
-    candidates = (await Promise.all(defaults.map(headExists))).flatMap((ok, i) =>
-      ok && defaults[i] ? [defaults[i]] : [],
-    );
-  }
-
-  // 3. Load each surviving candidate. Filter by seed-prefix scope —
-  //    `crawlType=sitemap` shouldn't bypass the operator's stated intent.
   for (const smUrl of candidates) {
     try {
       const sm = await Sitemap.load(smUrl);
@@ -207,21 +183,6 @@ async function probeSitemap(seedUrl: string, _auth: BasicAuth | null): Promise<S
     totalUrlsInSitemap: totalInSitemap,
     sampleUrls: Array.from(allUrls).slice(0, 10),
   };
-}
-
-const HEAD_PROBE_TIMEOUT_MS = 4_000;
-
-async function headExists(url: string): Promise<boolean> {
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), HEAD_PROBE_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, { method: "HEAD", signal: ac.signal });
-    return res.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 // ---------------------------------------------------------------------------

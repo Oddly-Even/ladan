@@ -469,7 +469,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     }
 
     // ---- 8. Finalize ----------------------------------------------------
-    const cleanRun = outcome.failed.length === 0 && indexingErrorCount === 0;
+    const cleanRun = outcome.failed.length === 0 && indexingErrorCount === 0 && indexedCount > 0;
     await db
       .update(crawlRun)
       .set({

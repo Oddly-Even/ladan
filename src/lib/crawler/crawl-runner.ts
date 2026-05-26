@@ -26,8 +26,8 @@ import { join } from "node:path";
 // Direct @crawlee/* subpackage imports — see preview.ts for the reason.
 import { CheerioCrawler } from "@crawlee/cheerio";
 import { Configuration } from "@crawlee/core";
-import { Sitemap } from "@crawlee/utils";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
+import { loadSitemapUrls } from "./sitemap";
 import { extractContent } from "./extract";
 import { extractFileLinks, type FileLink } from "./file-links";
 
@@ -213,11 +213,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
 
   try {
     if (input.crawlType === "sitemap") {
-      const { urls } = await Sitemap.load(input.seedUrl);
-      // Apply the seed-prefix scope to sitemap URLs too — `crawlType=sitemap`
-      // shouldn't bypass the operator's stated intent ("I seeded /upplev,
-      // I only want /upplev/* content"). To ingest the whole sitemap, seed
-      // with the site root.
+      const urls = await loadSitemapUrls(input.seedUrl);
       const scopedUrls = urls.filter((u) => isInSeedScope(input.seedUrl, u));
       await crawler.addRequests(scopedUrls);
     } else {
