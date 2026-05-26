@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModelUsage, listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModelUsage, listCompletionModels } from "@/lib/providers/completion-models";
+import { listModelCostSummary } from "@/lib/usage/summary";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -19,14 +20,21 @@ export const dynamic = "force-dynamic";
 
 export default async function ProvidersPage() {
   const t = await getTranslations("Providers.page");
-  const [credentials, embeddingModels, completionModels, embeddingUsage, completionUsage] =
-    await Promise.all([
-      listProviderCredentials(),
-      listEmbeddingModels(),
-      listCompletionModels(),
-      listEmbeddingModelUsage(),
-      listCompletionModelUsage(),
-    ]);
+  const [
+    credentials,
+    embeddingModels,
+    completionModels,
+    embeddingUsage,
+    completionUsage,
+    modelCosts,
+  ] = await Promise.all([
+    listProviderCredentials(),
+    listEmbeddingModels(),
+    listCompletionModels(),
+    listEmbeddingModelUsage(),
+    listCompletionModelUsage(),
+    listModelCostSummary(),
+  ]);
 
   const embeddingByCredential = new Map<string, typeof embeddingModels>();
   for (const m of embeddingModels) {
@@ -110,10 +118,7 @@ export default async function ProvidersPage() {
                         <TableHeader>
                           <TableRow className="hover:bg-transparent">
                             <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.displayName")}
-                            </TableHead>
-                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.wireModelId")}
+                              {t("columns.model")}
                             </TableHead>
                             <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                               {t("columns.dim")}
@@ -124,8 +129,11 @@ export default async function ProvidersPage() {
                             <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                               {t("columns.prefixes")}
                             </TableHead>
-                            <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.actions")}
+                            <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                              {t("columns.cost30d")}
+                            </TableHead>
+                            <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                              <span className="sr-only">{t("columns.actions")}</span>
                             </TableHead>
                           </TableRow>
                         </TableHeader>
@@ -153,6 +161,7 @@ export default async function ProvidersPage() {
                                   toolCount: 0,
                                 }
                               }
+                              cost={modelCosts.get(m.id) ?? null}
                             />
                           ))}
                         </TableBody>
@@ -166,13 +175,13 @@ export default async function ProvidersPage() {
                         <TableHeader>
                           <TableRow className="hover:bg-transparent">
                             <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.displayName")}
+                              {t("columns.model")}
                             </TableHead>
-                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.wireModelId")}
+                            <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                              {t("columns.cost30d")}
                             </TableHead>
-                            <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.actions")}
+                            <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                              <span className="sr-only">{t("columns.actions")}</span>
                             </TableHead>
                           </TableRow>
                         </TableHeader>
@@ -191,6 +200,7 @@ export default async function ProvidersPage() {
                                 isDefault: m.isDefault,
                               }}
                               usage={completionUsage.get(m.id) ?? { toolCount: 0 }}
+                              cost={modelCosts.get(m.id) ?? null}
                             />
                           ))}
                         </TableBody>

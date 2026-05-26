@@ -6,6 +6,12 @@ import { toast } from "sonner";
 import { Pencil, Star, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { useFormatter } from "next-intl";
+
+import { formatCost } from "@/lib/format";
+import { Check, Minus } from "lucide-react";
+
+import { matchPrefixPreset, PREFIX_PRESETS } from "./embedding-prefix-presets";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -36,14 +42,19 @@ export type EmbeddingModelUsageView = {
  * with a tooltip naming the consumers so the operator knows what to clean
  * up first.
  */
+export type ModelCostView = { costTotal: number; currency: string } | null;
+
 export function ModelRow({
   model,
   usage,
+  cost,
 }: {
   model: EditableEmbeddingModel & { isDefault: boolean };
   usage: EmbeddingModelUsageView;
+  cost: ModelCostView;
 }) {
   const t = useTranslations("Providers.embedding.row");
+  const format = useFormatter();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -101,8 +112,8 @@ export function ModelRow({
         onClick={() => setOpen(true)}
         className="group/row hover:bg-surface-2 cursor-pointer"
       >
-        <TableCell className="px-4 font-medium tracking-[-0.005em]">
-          <span className="inline-flex items-center gap-2">
+        <TableCell className="px-4">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onToggleDefault}
@@ -114,7 +125,7 @@ export function ModelRow({
                   : t("ariaSetDefault", { name: model.name })
               }
               aria-pressed={model.isDefault}
-              className="text-muted-foreground hover:text-brand inline-flex cursor-pointer items-center transition-colors disabled:cursor-wait disabled:opacity-50"
+              className="text-muted-foreground hover:text-brand inline-flex shrink-0 cursor-pointer items-center transition-colors disabled:cursor-wait disabled:opacity-50"
             >
               <Star
                 aria-hidden
@@ -122,34 +133,51 @@ export function ModelRow({
                 className={model.isDefault ? "text-brand size-4 fill-current" : "size-4"}
               />
             </button>
-            {model.name}
-            {model.isDefault ? (
-              <Badge variant="soft" className="text-[10px] tracking-wide uppercase">
-                {t("defaultBadge")}
-              </Badge>
-            ) : null}
-            <Pencil
-              aria-hidden
-              strokeWidth={1.75}
-              className="text-muted-foreground size-3 opacity-0 transition-opacity duration-150 group-hover/row:opacity-100"
-            />
-          </span>
-        </TableCell>
-        <TableCell className="text-muted-foreground font-mono text-[12px]">
-          {model.modelName}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[13px] font-medium tracking-[-0.005em]">
+                  {model.name}
+                </span>
+                {model.isDefault ? (
+                  <Badge variant="soft" className="shrink-0 text-[10px] tracking-wide uppercase">
+                    {t("defaultBadge")}
+                  </Badge>
+                ) : null}
+                <Pencil
+                  aria-hidden
+                  strokeWidth={1.75}
+                  className="text-muted-foreground size-3 shrink-0 opacity-0 transition-opacity duration-150 group-hover/row:opacity-100"
+                />
+              </div>
+              <div className="text-muted-foreground truncate font-mono text-[11px]">
+                {model.modelName}
+              </div>
+            </div>
+          </div>
         </TableCell>
         <TableCell className="font-mono text-[12px]">{model.dim}</TableCell>
         <TableCell className="text-muted-foreground font-mono text-[12px]">
-          {model.chunkSize} · {model.chunkOverlap}
+          {model.chunkSize} ({model.chunkOverlap})
         </TableCell>
         <TableCell>
           {model.passagePrefix || model.queryPrefix ? (
-            <Badge variant="soft" className="font-mono">
-              {t("prefixedBadge")}
-            </Badge>
+            (() => {
+              const presetId = matchPrefixPreset(model.passagePrefix, model.queryPrefix);
+              const preset = PREFIX_PRESETS.find((p) => p.id === presetId);
+              return preset ? (
+                <Badge variant="soft" className="font-mono text-[10px]">
+                  {preset.shortLabel ?? preset.label}
+                </Badge>
+              ) : (
+                <Check className="text-muted-foreground size-4" strokeWidth={1.75} />
+              );
+            })()
           ) : (
-            <span className="text-muted-foreground text-[11px]">{t("noPrefixes")}</span>
+            <Minus className="text-muted-foreground size-4" strokeWidth={1.75} />
           )}
+        </TableCell>
+        <TableCell className="text-muted-foreground text-right font-mono text-[12px]">
+          {cost ? formatCost(cost.costTotal, cost.currency, format) : "—"}
         </TableCell>
         <TableCell className="pr-4 text-right">
           <Button

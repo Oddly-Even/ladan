@@ -771,9 +771,11 @@
         "displayName": "Visningsnamn",
         "wireModelId": "Wire-modell-id",
         "dim": "Dim",
-        "chunkOverlap": "Chunk · överlapp",
+        "chunkOverlap": "Chunk (överlapp)",
         "prefixes": "Prefix",
-        "actions": "Åtgärder"
+        "actions": "Åtgärder",
+        "cost30d": "Kostnad (30d)",
+        "model": "Modell"
       }
     },
     "credential": {

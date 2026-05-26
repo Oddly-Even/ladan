@@ -13,6 +13,8 @@
 export type PrefixPreset = {
   id: string;
   label: string;
+  /** Compact label for table badges (≤ 10 chars). Falls back to `label` if omitted. */
+  shortLabel?: string;
   description: string;
   passagePrefix: string;
   queryPrefix: string;
@@ -29,6 +31,7 @@ export const PREFIX_PRESETS: PrefixPreset[] = [
   {
     id: "e5",
     label: "E5 / multilingual-E5",
+    shortLabel: "E5",
     description: "intfloat/e5-* and multilingual-e5-* families. Passage and query both prefixed.",
     passagePrefix: "passage: ",
     queryPrefix: "query: ",
@@ -36,6 +39,7 @@ export const PREFIX_PRESETS: PrefixPreset[] = [
   {
     id: "nomic",
     label: "Nomic Embed Text",
+    shortLabel: "Nomic",
     description: "nomic-ai/nomic-embed-text-v1+ — different prefixes for passage and query.",
     passagePrefix: "search_document: ",
     queryPrefix: "search_query: ",
@@ -43,6 +47,7 @@ export const PREFIX_PRESETS: PrefixPreset[] = [
   {
     id: "arctic",
     label: "Snowflake Arctic Embed",
+    shortLabel: "Arctic",
     description:
       "Snowflake/snowflake-arctic-embed-* — query gets an instruction, passages are bare.",
     passagePrefix: "",
@@ -51,6 +56,7 @@ export const PREFIX_PRESETS: PrefixPreset[] = [
   {
     id: "e5-instruct",
     label: "E5-instruct (multilingual)",
+    shortLabel: "E5-instruct",
     description:
       "intfloat/multilingual-e5-large-instruct and siblings. Passages bare; query carries an instruction.",
     passagePrefix: "",
@@ -59,6 +65,7 @@ export const PREFIX_PRESETS: PrefixPreset[] = [
   {
     id: "qwen3-instruct",
     label: "Qwen3-Embedding (instruct)",
+    shortLabel: "Qwen3",
     description: "Qwen/Qwen3-Embedding-* family. Same instruct convention as e5-instruct.",
     passagePrefix: "",
     queryPrefix: "Instruct: Given a question, retrieve relevant passages\nQuery: ",

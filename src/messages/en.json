@@ -796,9 +796,11 @@
         "displayName": "Display name",
         "wireModelId": "Wire model id",
         "dim": "Dim",
-        "chunkOverlap": "Chunk · overlap",
+        "chunkOverlap": "Chunk (overlap)",
         "prefixes": "Prefixes",
-        "actions": "Actions"
+        "actions": "Actions",
+        "cost30d": "Cost (30d)",
+        "model": "Model"
       }
     },
     "credential": {

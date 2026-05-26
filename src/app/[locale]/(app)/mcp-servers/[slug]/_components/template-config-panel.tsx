@@ -150,7 +150,7 @@ function renderValue(
           <Link key={slug} href={`/collections/${slug}`}>
             <Badge
               variant="soft"
-              className="font-mono text-[11px] transition-colors hover:bg-accent"
+              className="hover:bg-accent font-mono text-[11px] transition-colors"
             >
               {c?.name ?? slug}
             </Badge>

@@ -71,3 +71,40 @@ export function mcpServerUsageSummary(
 ): Promise<UsageSummary> {
   return summaryFor(usageEvent.mcpServerId, mcpServerId, sinceDays);
 }
+
+export type ModelCostBucket = {
+  costTotal: number;
+  currency: string;
+};
+
+export async function listModelCostSummary(
+  sinceDays = DEFAULT_WINDOW_DAYS,
+): Promise<Map<string, ModelCostBucket>> {
+  const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+
+  const rows = await db
+    .select({
+      modelId: usageEvent.modelId,
+      currency: usageEvent.costCurrency,
+      costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
+    })
+    .from(usageEvent)
+    .where(
+      and(
+        gte(usageEvent.ts, since),
+        isNotNull(usageEvent.modelId),
+        sql`${usageEvent.costCurrency} IS NOT NULL`,
+      ),
+    )
+    .groupBy(usageEvent.modelId, usageEvent.costCurrency);
+
+  const result = new Map<string, ModelCostBucket>();
+  for (const r of rows) {
+    if (!r.modelId || !r.currency) continue;
+    const existing = result.get(r.modelId);
+    if (!existing || r.costTotal > existing.costTotal) {
+      result.set(r.modelId, { costTotal: r.costTotal, currency: r.currency });
+    }
+  }
+  return result;
+}
