@@ -1,6 +1,13 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, collectionSource, crawlSource, embeddingModel, page } from "@/lib/db/schema";
+import {
+  collection,
+  collectionSource,
+  crawlSource,
+  embeddingModel,
+  page,
+  sourcePage,
+} from "@/lib/db/schema";
 import { normalizeForLookup, compareScopes, type ScopeRelationship } from "./normalize-url";
 import type { ScopeCheckResponse, SourceMatch } from "@/lib/schemas/scope-check";
 
@@ -131,12 +138,12 @@ export async function scopeCheckForUrl(input: {
   if (sourceIds.length > 0) {
     const counts = await db
       .select({
-        sourceId: page.sourceCrawlSourceId,
+        sourceId: sourcePage.crawlSourceId,
         count: sql<number>`count(*)::int`,
       })
-      .from(page)
-      .where(inArray(page.sourceCrawlSourceId, sourceIds))
-      .groupBy(page.sourceCrawlSourceId);
+      .from(sourcePage)
+      .where(inArray(sourcePage.crawlSourceId, sourceIds))
+      .groupBy(sourcePage.crawlSourceId);
     for (const row of counts) {
       pageCountBySource.set(row.sourceId, row.count);
     }
@@ -216,10 +223,11 @@ export async function scopeCheckForUrl(input: {
     const ids = [...sameModelSourceIds];
     const [count] = await db
       .select({ count: sql<number>`count(*)::int` })
-      .from(page)
+      .from(sourcePage)
+      .innerJoin(page, eq(page.id, sourcePage.pageId))
       .where(
         and(
-          inArray(page.sourceCrawlSourceId, ids),
+          inArray(sourcePage.crawlSourceId, ids),
           sql`(${page.url} = ${normalizedBase} OR ${page.url} LIKE ${normalizedBase + "/%"})`,
         ),
       );

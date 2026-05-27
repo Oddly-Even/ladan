@@ -15,7 +15,7 @@
  * whole run — partial coverage is more useful than zero coverage.
  */
 import { createHash } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
 import {
@@ -28,6 +28,7 @@ import {
   embeddingModel,
   page,
   providerCredential,
+  sourcePage,
 } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
 import { logger } from "@/lib/logger";
@@ -38,9 +39,17 @@ import {
   type CrawlRunnerInput,
 } from "@/lib/crawler/crawl-runner";
 import { loadSitemapData } from "@/lib/crawler/sitemap";
+import { isInSeedScope } from "@/lib/crawler/scope";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAll } from "@/lib/indexer/embedding";
 import { persistPage } from "@/lib/indexer/persistence";
+import {
+  deleteOrphanPages,
+  markSourcePage,
+  markSourcePageByUrl,
+  pruneSourcePagesNotSeenInRun,
+  removeSourcePageByUrl,
+} from "@/lib/indexer/source-pages";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
@@ -95,16 +104,41 @@ async function loadResumeSet(runId: string): Promise<{
  * that actually have an etag or last_modified are included — the crawler
  * checks for `undefined` (no hint → no conditional header).
  */
-async function loadCacheHintsForSource(crawlSourceId: string): Promise<Map<string, CacheHint>> {
+async function loadCacheHintsForSource(
+  crawlSourceId: string,
+  urls?: string[],
+): Promise<Map<string, CacheHint>> {
+  const map = new Map<string, CacheHint>();
+  if (urls && urls.length === 0) return map;
+
   const rows = await db
     .select({ url: page.url, etag: page.etag, lastModified: page.lastModified })
-    .from(page)
-    .where(eq(page.sourceCrawlSourceId, crawlSourceId));
-  const map = new Map<string, CacheHint>();
+    .from(sourcePage)
+    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .where(
+      and(eq(sourcePage.crawlSourceId, crawlSourceId), ...(urls ? [inArray(page.url, urls)] : [])),
+    );
   for (const r of rows) {
     if (r.etag || r.lastModified) {
       map.set(r.url, { etag: r.etag, lastModified: r.lastModified });
     }
+  }
+  return map;
+}
+
+async function loadPageFetchedAtForSource(
+  crawlSourceId: string,
+  urls: string[],
+): Promise<Map<string, Date>> {
+  if (urls.length === 0) return new Map();
+  const rows = await db
+    .select({ url: page.url, fetchedAt: page.fetchedAt })
+    .from(sourcePage)
+    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .where(and(eq(sourcePage.crawlSourceId, crawlSourceId), inArray(page.url, urls)));
+  const map = new Map<string, Date>();
+  for (const r of rows) {
+    map.set(r.url, r.fetchedAt);
   }
   return map;
 }
@@ -126,6 +160,98 @@ async function bumpNextRefreshAt(
       nextRefreshAt: sql`NOW() + (${refreshIntervalMinutes} * interval '1 minute') + (random() * interval '30 minutes')`,
     })
     .where(eq(crawlSource.id, crawlSourceId));
+}
+
+type ExistingPageState = {
+  id: string;
+  contentHash: Buffer;
+  title: string | null;
+  rawText: string;
+};
+
+async function loadExistingPageState(url: string): Promise<ExistingPageState | null> {
+  const [row] = await db
+    .select({
+      id: page.id,
+      contentHash: page.contentHash,
+      title: page.title,
+      rawText: page.rawText,
+    })
+    .from(page)
+    .where(eq(page.url, url))
+    .limit(1);
+  return row ?? null;
+}
+
+async function pageHasChunksForModel(pageId: string, embeddingModelId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: chunk.id })
+    .from(chunk)
+    .where(and(eq(chunk.pageId, pageId), eq(chunk.embeddingModelId, embeddingModelId)))
+    .limit(1);
+  return row !== undefined;
+}
+
+async function modelsWithChunksForPage(pageId: string, modelIds: string[]): Promise<Set<string>> {
+  if (modelIds.length === 0) return new Set();
+  const rows = await db
+    .select({ modelId: chunk.embeddingModelId })
+    .from(chunk)
+    .where(and(eq(chunk.pageId, pageId), inArray(chunk.embeddingModelId, modelIds)))
+    .groupBy(chunk.embeddingModelId);
+  return new Set(rows.map((r) => r.modelId));
+}
+
+function sitemapEntriesHash(entries: { url: string; lastmod: Date | null }[]): string {
+  const hashInput = entries
+    .map((e) => `${e.url}\t${e.lastmod?.toISOString() ?? ""}`)
+    .sort()
+    .join("\n");
+  return createHash("sha256").update(hashInput).digest("hex");
+}
+
+function isRemovableHttpFailure(status?: number): boolean {
+  return status === 404 || status === 410;
+}
+
+async function markKnownUrlsUnchanged(
+  crawlSourceId: string,
+  crawlRunId: string,
+  urls: string[],
+): Promise<number> {
+  if (urls.length === 0) return 0;
+  const rows = await db
+    .select({ id: page.id, url: page.url })
+    .from(sourcePage)
+    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .where(and(eq(sourcePage.crawlSourceId, crawlSourceId), inArray(page.url, urls)));
+  if (rows.length === 0) return 0;
+
+  const now = new Date();
+  for (const row of rows) {
+    await markSourcePage(crawlSourceId, row.id, crawlRunId);
+  }
+
+  const batchSize = 500;
+  for (let i = 0; i < rows.length; i += batchSize) {
+    const batch = rows.slice(i, i + batchSize);
+    await db
+      .insert(crawlRunPage)
+      .values(
+        batch.map((p) => ({
+          crawlRunId,
+          url: p.url,
+          status: "unchanged" as const,
+          pageId: p.id,
+          recordedAt: now,
+        })),
+      )
+      .onConflictDoNothing({
+        target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+      });
+  }
+
+  return rows.length;
 }
 
 export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}): Promise<void> {
@@ -254,81 +380,23 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     // the UI reflects progress in near-real-time instead of waiting for the
     // full crawl to finish.
     const httpAuth = await resolveHttpAuth(source);
-    const cacheHints = deps.force ? undefined : await loadCacheHintsForSource(source.id);
-    const isFirstCrawl = !cacheHints || cacheHints.size === 0;
     const config = loadConfig();
 
     // ---- 4a. Sitemap short-circuit + lastmod filtering --------------------
     let sitemapUrls: string[] | undefined;
+    let sitemapAllUrls: string[] | undefined;
+    let sitemapSkippedUrls: string[] = [];
 
     if (source.crawlType === "sitemap" && !deps.force) {
       const sitemapData = await loadSitemapData(source.url);
-      newSitemapHash = sitemapData.hash;
-
-      if (source.sitemapHash && sitemapData.hash === source.sitemapHash) {
-        log.info({ urlCount: sitemapData.entries.length }, "sitemap unchanged, skipping crawl");
-        const existingPages = await db
-          .select({ id: page.id, url: page.url })
-          .from(page)
-          .where(eq(page.sourceCrawlSourceId, source.id));
-
-        if (existingPages.length > 0) {
-          const batchSize = 500;
-          for (let i = 0; i < existingPages.length; i += batchSize) {
-            const batch = existingPages.slice(i, i + batchSize);
-            await db
-              .insert(crawlRunPage)
-              .values(
-                batch.map((p) => ({
-                  crawlRunId: run.id,
-                  url: p.url,
-                  status: "unchanged" as const,
-                  pageId: p.id,
-                })),
-              )
-              .onConflictDoNothing({
-                target: [crawlRunPage.crawlRunId, crawlRunPage.url],
-              });
-          }
-        }
-
-        await db
-          .update(crawlRun)
-          .set({
-            status: "completed",
-            finishedAt: new Date(),
-            pagesCount: 0,
-            terminationReason: "sitemap_unchanged",
-          })
-          .where(eq(crawlRun.id, run.id));
-        await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
-
-        await recordAudit({
-          action: "crawl.run.finish",
-          actorKind: "worker",
-          actorRef: "crawl-worker",
-          targetType: "crawl_run",
-          targetId: run.id,
-          params: {
-            crawlSourceId: source.id,
-            unchangedCount: existingPages.length,
-            terminationReason: "sitemap_unchanged",
-          },
-          result: "ok",
-          latencyMs: Date.now() - startedAt,
-        });
-        return;
-      }
+      const scopedEntries = sitemapData.entries.filter((e) => isInSeedScope(source.url, e.url));
+      newSitemapHash = sitemapEntriesHash(scopedEntries);
+      sitemapAllUrls = scopedEntries.map((e) => e.url);
 
       if (source.sitemapHash) {
-        const pageRows = await db
-          .select({ url: page.url, fetchedAt: page.fetchedAt })
-          .from(page)
-          .where(eq(page.sourceCrawlSourceId, source.id));
-        const pageFetchedAt = new Map(pageRows.map((r) => [r.url, r.fetchedAt]));
+        const pageFetchedAt = await loadPageFetchedAtForSource(source.id, sitemapAllUrls);
 
-        const allUrls = sitemapData.entries.map((e) => e.url);
-        const filteredUrls = sitemapData.entries
+        const filteredUrls = scopedEntries
           .filter((e) => {
             if (!e.lastmod) return true;
             const fetched = pageFetchedAt.get(e.url);
@@ -337,25 +405,38 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           })
           .map((e) => e.url);
 
-        const skippedByLastmod = allUrls.length - filteredUrls.length;
+        sitemapSkippedUrls = scopedEntries
+          .filter(
+            (e) => e.lastmod && pageFetchedAt.get(e.url) && e.lastmod <= pageFetchedAt.get(e.url)!,
+          )
+          .map((e) => e.url);
+
+        const skippedByLastmod = sitemapAllUrls.length - filteredUrls.length;
         if (skippedByLastmod > 0) {
           log.info(
-            { skippedByLastmod, toFetch: filteredUrls.length, total: allUrls.length },
+            { skippedByLastmod, toFetch: filteredUrls.length, total: sitemapAllUrls.length },
             "filtered by sitemap lastmod",
           );
         }
         sitemapUrls = filteredUrls;
       } else {
-        sitemapUrls = sitemapData.entries.map((e) => e.url);
+        sitemapUrls = scopedEntries.map((e) => e.url);
       }
     }
+
+    const cacheHints = deps.force
+      ? undefined
+      : await loadCacheHintsForSource(source.id, sitemapUrls ?? sitemapAllUrls);
+    const isFirstCrawl = !cacheHints || cacheHints.size === 0;
 
     let indexedCount = resume.counts.indexed;
     let unchangedCount = resume.counts.unchanged;
     let indexingErrorCount = resume.counts.indexingError;
     let failedCount = resume.counts.failed;
+    let nonRemovableFailedCount = resume.counts.failed;
     let processedCount = resume.urls.size;
     const discoveredFiles = new Map<string, DiscoveredFile>();
+    const touchedHtmlUrls = new Set<string>();
 
     async function embedPageForModel(
       url: string,
@@ -365,7 +446,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       etag: string | null,
       lastModified: string | null,
       rm: ResolvedModel,
-    ): Promise<{ contentChanged: boolean; isNew: boolean; pageId: string }> {
+      force: boolean,
+    ): Promise<{ contentChanged: boolean; isNew: boolean; pageId: string; chunksWritten: number }> {
       const chunkHeader = `# ${chunkHeaderLabel(title, url)}\n\n`;
       const rawChunks = await splitText(rawText, {
         chunkSize: rm.model.chunkSize,
@@ -400,7 +482,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           title,
           rawText,
           contentHash,
-          sourceCrawlSourceId: source.id,
           etag,
           lastModified,
         },
@@ -408,12 +489,19 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         embeddings: embedResult.embeddings,
         embeddingModelId: rm.model.id,
         dim: rm.model.dim,
-        force: deps.force,
+        force,
       });
     }
 
     async function updateRunProgress() {
       await db.update(crawlRun).set({ pagesCount: indexedCount }).where(eq(crawlRun.id, run.id));
+    }
+
+    if (!isResume && sitemapSkippedUrls.length > 0) {
+      const skippedCount = await markKnownUrlsUnchanged(source.id, run.id, sitemapSkippedUrls);
+      unchangedCount += skippedCount;
+      processedCount += skippedCount;
+      await updateRunProgress();
     }
 
     const crawler = deps.runCrawl ?? runCrawl;
@@ -430,11 +518,25 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
       async onPage(p) {
         try {
+          touchedHtmlUrls.add(p.url);
           const contentHash = createHash("sha256").update(p.rawText).digest();
+          const existingPage = await loadExistingPageState(p.url);
+          const pageContentChanged =
+            deps.force ||
+            !existingPage ||
+            !existingPage.contentHash.equals(contentHash) ||
+            existingPage.title !== p.title;
           let anyChanged = false;
-          let isNewPage = false;
-          let pageId: string | undefined;
+          let isNewPage = !existingPage;
+          let pageId = existingPage?.id;
           for (const rm of resolvedModels) {
+            if (
+              !pageContentChanged &&
+              pageId &&
+              (await pageHasChunksForModel(pageId, rm.model.id))
+            ) {
+              continue;
+            }
             const result = await embedPageForModel(
               p.url,
               p.title,
@@ -443,10 +545,25 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               p.etag,
               p.lastModified,
               rm,
+              Boolean(pageContentChanged),
             );
-            if (result.contentChanged) anyChanged = true;
+            if (result.contentChanged || result.chunksWritten > 0) anyChanged = true;
             if (result.isNew) isNewPage = true;
             pageId = result.pageId;
+          }
+          if (!pageId && existingPage) pageId = existingPage.id;
+          if (!anyChanged && pageId) {
+            await db
+              .update(page)
+              .set({
+                fetchedAt: new Date(),
+                etag: p.etag,
+                lastModified: p.lastModified,
+              })
+              .where(eq(page.id, pageId));
+          }
+          if (pageId) {
+            await markSourcePage(source.id, pageId, run.id);
           }
           await db
             .insert(crawlRunPage)
@@ -498,28 +615,28 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       },
 
       async onUnchanged(u) {
-        await db.update(page).set({ fetchedAt: new Date() }).where(eq(page.url, u.url));
+        touchedHtmlUrls.add(u.url);
+
         const [existingPage] = await db
-          .select({ id: page.id, rawText: page.rawText, title: page.title })
-          .from(page)
+          .update(page)
+          .set({ fetchedAt: new Date() })
           .where(eq(page.url, u.url))
-          .limit(1);
+          .returning({ id: page.id, rawText: page.rawText, title: page.title });
 
         let anyIndexed = false;
 
         if (existingPage) {
-          const contentHash = createHash("sha256").update(existingPage.rawText).digest();
-          for (const rm of resolvedModels) {
-            const [hasChunks] = await db
-              .select({ id: chunk.id })
-              .from(chunk)
-              .where(
-                sql`${chunk.pageId} = ${existingPage.id} AND ${chunk.embeddingModelId} = ${rm.model.id}`,
-              )
-              .limit(1);
-            if (!hasChunks) {
+          await markSourcePage(source.id, existingPage.id, run.id);
+
+          const modelIds = resolvedModels.map((rm) => rm.model.id);
+          const coveredModels = await modelsWithChunksForPage(existingPage.id, modelIds);
+          const missingModels = resolvedModels.filter((rm) => !coveredModels.has(rm.model.id));
+
+          if (missingModels.length > 0) {
+            const contentHash = createHash("sha256").update(existingPage.rawText).digest();
+            for (const rm of missingModels) {
               try {
-                await embedPageForModel(
+                const result = await embedPageForModel(
                   u.url,
                   existingPage.title,
                   existingPage.rawText,
@@ -527,10 +644,42 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
                   null,
                   null,
                   rm,
+                  false,
                 );
-                anyIndexed = true;
+                if (result.chunksWritten > 0 || result.contentChanged) anyIndexed = true;
               } catch (err) {
                 log.error({ err, url: u.url, modelId: rm.model.id }, "backfill embedding failed");
+              }
+            }
+          }
+
+          if (source.indexLinkedFiles) {
+            const linkedRows = await db
+              .select({
+                url: page.url,
+                title: page.title,
+                mimeType: page.mimeType,
+                linkedFromUrl: page.linkedFromUrl,
+                linkedFromTitle: page.linkedFromTitle,
+              })
+              .from(sourcePage)
+              .innerJoin(page, eq(page.id, sourcePage.pageId))
+              .where(
+                and(
+                  eq(sourcePage.crawlSourceId, source.id),
+                  eq(page.linkedFromUrl, u.url),
+                  sql`${page.mimeType} != 'text/html'`,
+                ),
+              );
+            for (const linked of linkedRows) {
+              if (!discoveredFiles.has(linked.url)) {
+                discoveredFiles.set(linked.url, {
+                  url: linked.url,
+                  mimeType: linked.mimeType,
+                  anchorText: linked.title ?? linked.url,
+                  linkedFromUrl: linked.linkedFromUrl ?? u.url,
+                  linkedFromTitle: linked.linkedFromTitle,
+                });
               }
             }
           }
@@ -561,6 +710,13 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       },
 
       async onFailed(f) {
+        if (f.status === "http_error" && isRemovableHttpFailure(f.httpStatus)) {
+          await removeSourcePageByUrl(source.id, f.url);
+          await deleteOrphanPages();
+        } else {
+          nonRemovableFailedCount += 1;
+          await markSourcePageByUrl(source.id, f.url, run.id);
+        }
         await db
           .insert(crawlRunPage)
           .values({
@@ -588,23 +744,33 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     );
 
     // ---- 5. Linked-file discovery + orphan cleanup + enqueue ---------------
-    const hadNewWork = outcome.okCount > 0;
     let filesEnqueued = 0;
     let filesOrphaned = 0;
-    if (source.indexLinkedFiles && hadNewWork) {
+    if (source.indexLinkedFiles && touchedHtmlUrls.size > 0) {
       const discovered = Array.from(discoveredFiles.values());
       const discoveredUrls = new Set(discovered.map((f) => f.url));
+      const touchedUrls = Array.from(touchedHtmlUrls);
 
       const existingFilePages = await db
         .select({ id: page.id, url: page.url })
-        .from(page)
-        .where(sql`${page.sourceCrawlSourceId} = ${source.id} AND ${page.mimeType} != 'text/html'`);
+        .from(sourcePage)
+        .innerJoin(page, eq(page.id, sourcePage.pageId))
+        .where(
+          and(
+            eq(sourcePage.crawlSourceId, source.id),
+            sql`${page.mimeType} != 'text/html'`,
+            inArray(page.linkedFromUrl, touchedUrls),
+          ),
+        );
       for (const fp of existingFilePages) {
         if (!discoveredUrls.has(fp.url)) {
-          await db.delete(page).where(eq(page.id, fp.id));
+          await db
+            .delete(sourcePage)
+            .where(and(eq(sourcePage.crawlSourceId, source.id), eq(sourcePage.pageId, fp.id)));
           filesOrphaned += 1;
         }
       }
+      if (filesOrphaned > 0) await deleteOrphanPages();
 
       const maxFiles = Number(process.env.MAX_LINKED_FILES_PER_RUN ?? "50");
       for (const file of discovered.slice(0, maxFiles)) {
@@ -658,12 +824,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         })
         .where(eq(crawlRun.id, run.id));
       await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
-      if (newSitemapHash) {
-        await db
-          .update(crawlSource)
-          .set({ sitemapHash: newSitemapHash })
-          .where(eq(crawlSource.id, source.id));
-      }
 
       log.info(
         { indexedCount, unchangedCount, indexingErrorCount, fetchFailedCount: failedCount },
@@ -687,6 +847,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       });
     } else {
       const hasErrors = failedCount > 0 || indexingErrorCount > 0;
+      const pagesPruned =
+        indexingErrorCount === 0 && nonRemovableFailedCount === 0
+          ? await pruneSourcePagesNotSeenInRun(source.id, run.id)
+          : 0;
       await db
         .update(crawlRun)
         .set({
@@ -713,6 +877,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           fetchFailedCount: failedCount,
           filesEnqueued,
           filesOrphaned,
+          pagesPruned,
         },
         "run completed",
       );
@@ -730,6 +895,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           fetchFailedCount: failedCount,
           filesEnqueued,
           filesOrphaned,
+          pagesPruned,
         },
         result: "ok",
         latencyMs: Date.now() - startedAt,
@@ -746,12 +912,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       })
       .where(eq(crawlRun.id, run.id));
     await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
-    if (newSitemapHash) {
-      await db
-        .update(crawlSource)
-        .set({ sitemapHash: newSitemapHash })
-        .where(eq(crawlSource.id, source.id));
-    }
     await recordAudit({
       action: "crawl.run.finish",
       actorKind: "worker",

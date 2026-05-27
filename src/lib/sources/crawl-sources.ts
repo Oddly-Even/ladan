@@ -16,12 +16,13 @@ import {
   collection,
   collectionSource,
   crawlRun,
-  crawlRunPage,
   crawlSource,
   embeddingModel,
   page,
+  sourcePage,
   usageEvent,
 } from "@/lib/db/schema";
+import { deleteOrphanPages } from "@/lib/indexer/source-pages";
 
 import { encryptString } from "@/lib/crypto/encryption";
 import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
@@ -382,6 +383,7 @@ export async function unlinkSourceFromCollection(
 
   if (remaining.length === 0) {
     await db.delete(crawlSource).where(eq(crawlSource.id, sourceId));
+    await deleteOrphanPages();
     return { kind: "unlinked-and-deleted" };
   }
   return { kind: "unlinked", remainingLinkCount: remaining.length };
@@ -393,9 +395,9 @@ export async function unlinkSourceFromCollection(
  * deliberate so a Collection delete never accidentally wipes content that
  * other Collections still rely on.
  *
- * On `deleted`, the source row goes plus everything that CASCADEs from
- * it: `crawl_run`, `page`, `chunk`, and `chunk_embedding_{dim}` rows
- * (via the FK chain).
+ * On `deleted`, the source row goes plus everything source-owned that
+ * CASCADEs from it. Canonical pages are cleaned up only when no remaining
+ * source_page memberships reference them.
  */
 export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceResult> {
   // FK check first — better UX than letting the operator's DELETE fail
@@ -408,51 +410,13 @@ export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceRe
     return { kind: "still-linked", linkedCollectionIds: links.map((l) => l.collectionId) };
   }
 
-  // Reassign pages owned by this source that other sources also crawled.
-  // Without this, cascade-delete would destroy shared pages + embeddings.
-  const ownedPages = await db
-    .select({ id: page.id, url: page.url })
-    .from(page)
-    .where(eq(page.sourceCrawlSourceId, id));
-
-  if (ownedPages.length > 0) {
-    const ownedPageIds = ownedPages.map((p) => p.id);
-    // Find crawl_run_page rows from OTHER sources that reference these pages.
-    const reassignCandidates = await db
-      .select({
-        pageId: crawlRunPage.pageId,
-        otherSourceId: crawlRun.crawlSourceId,
-      })
-      .from(crawlRunPage)
-      .innerJoin(crawlRun, eq(crawlRun.id, crawlRunPage.crawlRunId))
-      .where(
-        and(
-          sql`${crawlRunPage.pageId} IN (${sql.join(
-            ownedPageIds.map((pid) => sql`${pid}`),
-            sql`, `,
-          )})`,
-          sql`${crawlRun.crawlSourceId} != ${id}`,
-          sql`${crawlRunPage.pageId} IS NOT NULL`,
-        ),
-      );
-
-    const reassignMap = new Map<string, string>();
-    for (const r of reassignCandidates) {
-      if (r.pageId && !reassignMap.has(r.pageId)) {
-        reassignMap.set(r.pageId, r.otherSourceId);
-      }
-    }
-
-    for (const [pageId, newSourceId] of reassignMap) {
-      await db.update(page).set({ sourceCrawlSourceId: newSourceId }).where(eq(page.id, pageId));
-    }
-  }
-
   const deleted = await db
     .delete(crawlSource)
     .where(eq(crawlSource.id, id))
     .returning({ id: crawlSource.id });
-  return deleted.length > 0 ? { kind: "deleted" } : { kind: "not-found" };
+  if (deleted.length === 0) return { kind: "not-found" };
+  await deleteOrphanPages();
+  return { kind: "deleted" };
 }
 
 /**
@@ -494,11 +458,13 @@ export async function listPagesForSource(
   const offset = Math.max(opts.offset ?? 0, 0);
   return db
     .select()
-    .from(page)
-    .where(sql`${page.sourceCrawlSourceId} = ${sourceId} AND ${page.mimeType} = 'text/html'`)
+    .from(sourcePage)
+    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .where(and(eq(sourcePage.crawlSourceId, sourceId), eq(page.mimeType, "text/html")))
     .orderBy(desc(page.fetchedAt))
     .limit(limit)
-    .offset(offset);
+    .offset(offset)
+    .then((rows) => rows.map((r) => r.page));
 }
 
 export type LinkedFileSummary = {
@@ -521,8 +487,9 @@ export async function linkedFilesForSource(
       fetchedAt: page.fetchedAt,
       linkedFromUrl: page.linkedFromUrl,
     })
-    .from(page)
-    .where(sql`${page.sourceCrawlSourceId} = ${sourceId} AND ${page.mimeType} != 'text/html'`)
+    .from(sourcePage)
+    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .where(and(eq(sourcePage.crawlSourceId, sourceId), sql`${page.mimeType} != 'text/html'`))
     .orderBy(page.title);
   const map = new Map<string, LinkedFileSummary[]>();
   for (const r of rows) {
@@ -560,16 +527,10 @@ export type SourceStats = {
  */
 export async function sourceStats(sourceId: string): Promise<SourceStats> {
   const [pageCountRow] = await db
-    .select({ count: sql<number>`COUNT(DISTINCT ${crawlRunPage.pageId})::int` })
-    .from(crawlRunPage)
-    .innerJoin(crawlRun, eq(crawlRun.id, crawlRunPage.crawlRunId))
-    .where(
-      and(
-        eq(crawlRun.crawlSourceId, sourceId),
-        sql`${crawlRunPage.pageId} IS NOT NULL`,
-        sql`${crawlRunPage.status} IN ('indexed', 'unchanged')`,
-      ),
-    );
+    .select({ count: sql<number>`COUNT(*)::int` })
+    .from(sourcePage)
+    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .where(and(eq(sourcePage.crawlSourceId, sourceId), eq(page.mimeType, "text/html")));
   const totalPagesIndexed = pageCountRow?.count ?? 0;
 
   const [runAggRow] = await db
@@ -673,7 +634,8 @@ export async function listEmbeddingModelsForSource(
     SELECT DISTINCT c.embedding_model_id::text AS embedding_model_id
     FROM chunk c
     JOIN page p ON p.id = c.page_id
-    WHERE p.source_crawl_source_id = ${sourceId}
+    JOIN source_page sp ON sp.page_id = p.id
+    WHERE sp.crawl_source_id = ${sourceId}
   `);
   const embeddedIds = new Set(embeddedRows.map((r) => r.embedding_model_id));
 
@@ -715,11 +677,12 @@ export async function sourceIdsWithEmbeddings(
 ): Promise<Set<string>> {
   if (sourceIds.length === 0) return new Set();
   const rows = await db.execute<{ source_id: string }>(sql`
-    SELECT DISTINCT p.source_crawl_source_id::text AS source_id
+    SELECT DISTINCT sp.crawl_source_id::text AS source_id
     FROM chunk c
     JOIN page p ON p.id = c.page_id
+    JOIN source_page sp ON sp.page_id = p.id
     WHERE c.embedding_model_id = ${modelId}
-      AND p.source_crawl_source_id IN ${sql`(${sql.join(
+      AND sp.crawl_source_id IN ${sql`(${sql.join(
         sourceIds.map((id) => sql`${id}::uuid`),
         sql`, `,
       )})`}

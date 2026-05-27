@@ -301,7 +301,7 @@ export async function searchKnowledge(
         c.section                                           AS section,
         (1 - (e.embedding <=> ${literal}::vector))::float8  AS score,
         CASE WHEN p.mime_type = 'text/html' THEN 'crawl-page' ELSE 'crawl-file' END::text AS source_type,
-        cs.id                                               AS source_id,
+        src.crawl_source_id                                 AS source_id,
         c.id                                                AS chunk_id,
         p.id                                                AS page_id,
         p.mime_type                                         AS mime_type,
@@ -312,10 +312,16 @@ export async function searchKnowledge(
       FROM ${sql.raw(`"${tableName}"`)} e
       INNER JOIN chunk c             ON c.id = e.chunk_id AND c.page_id IS NOT NULL
       INNER JOIN page p              ON p.id = c.page_id
-      INNER JOIN crawl_source cs     ON cs.id = p.source_crawl_source_id
-      INNER JOIN collection_source x ON x.crawl_source_id = cs.id
-      WHERE x.collection_id        = ANY(${sql.raw(collectionIdArrayLiteral)})
-        AND e.embedding_model_id   = ${meta.embeddingModelId}::uuid
+      INNER JOIN LATERAL (
+        SELECT sp.crawl_source_id
+        FROM source_page sp
+        INNER JOIN collection_source x ON x.crawl_source_id = sp.crawl_source_id
+        WHERE sp.page_id = p.id
+          AND x.collection_id = ANY(${sql.raw(collectionIdArrayLiteral)})
+        ORDER BY sp.last_seen_at DESC
+        LIMIT 1
+      ) src ON true
+      WHERE e.embedding_model_id   = ${meta.embeddingModelId}::uuid
       ORDER BY e.embedding <=> ${literal}::vector ASC
       LIMIT ${innerLimit}
     )

@@ -144,6 +144,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       requestHandlerTimeoutSecs: 30,
       respectRobotsTxtFile: true,
       maxRequestsPerCrawl: input.maxRequestsPerCrawl,
+      maxCrawlDepth: input.crawlType === "crawl" ? input.depth : undefined,
       // Treat 304 as success so it reaches the requestHandler (default
       // Got behavior throws on non-2xx). Crawlee passes this through.
       additionalMimeTypes: undefined,
@@ -179,6 +180,8 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
 
         const url = request.loadedUrl ?? request.url;
         const isSkipped = skipUrls?.has(url) ?? false;
+        const currentDepth =
+          typeof request.userData.depth === "number" ? request.userData.depth : 0;
 
         if (response?.statusCode === 304) {
           if (!isSkipped) {
@@ -192,11 +195,18 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
 
         // Crawl mode: enqueue outgoing links BEFORE the skip check so
         // already-processed pages still contribute to link discovery.
-        if (input.crawlType === "crawl" && input.depth > 0) {
+        if (input.crawlType === "crawl" && currentDepth < input.depth) {
           await enqueueLinks({
             strategy: "same-hostname",
             globs: pathPrefixGlobs(input.seedUrl),
             exclude: FILE_EXCLUDE_GLOBS,
+            transformRequestFunction: (nextRequest) => {
+              nextRequest.userData = {
+                ...nextRequest.userData,
+                depth: currentDepth + 1,
+              };
+              return nextRequest;
+            },
           });
         }
 
@@ -250,7 +260,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       const toQueue = skipUrls?.size ? scopedUrls.filter((u) => !skipUrls.has(u)) : scopedUrls;
       await crawler.addRequests(toQueue);
     } else {
-      await crawler.addRequests([input.seedUrl]);
+      await crawler.addRequests([{ url: input.seedUrl, userData: { depth: 0 } }]);
     }
 
     await crawler.run();

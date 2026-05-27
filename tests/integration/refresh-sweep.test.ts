@@ -20,7 +20,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
+import { enqueueRun, enqueueRunOrThrow } from "@/lib/sources/crawl-runs";
 import { runRefreshSweep } from "@/lib/queue/refresh-sweep";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
@@ -89,7 +89,7 @@ describe("daily refresh floor", () => {
       depth: 0,
     });
 
-    const run = await enqueueRun(source.id);
+    const run = await enqueueRunOrThrow(source.id);
     await processCrawlRun(run.id, {
       embeddingModelFactory: async () => deterministicEmbedder(DIM),
     });
@@ -114,7 +114,7 @@ describe("daily refresh floor", () => {
       depth: 0,
     });
 
-    const run = await enqueueRun(source.id);
+    const run = await enqueueRunOrThrow(source.id);
     // Force a failure by injecting a crawler that throws.
     await expect(
       processCrawlRun(run.id, {
@@ -143,6 +143,21 @@ describe("daily refresh floor", () => {
 });
 
 describe("refresh sweep handler", () => {
+  it("allows only one active run per source under concurrent enqueue attempts", async () => {
+    const { collectionSlug } = await bootstrap();
+    const { source } = await createCrawlSourceForCollection(collectionSlug, {
+      url: "https://example.com/race",
+      crawlType: "crawl",
+      depth: 0,
+    });
+
+    const results = await Promise.all([enqueueRun(source.id), enqueueRun(source.id)]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+
+    const runs = await db.select().from(crawlRun);
+    expect(runs).toHaveLength(1);
+  });
+
   it("enqueues run-once jobs only for sources whose next_refresh_at <= NOW()", async () => {
     const { collectionSlug } = await bootstrap();
 

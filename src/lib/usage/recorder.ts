@@ -48,9 +48,10 @@ export type RecordLlmUsageInput = {
 
 export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> {
   try {
+    const tokens = normalizeUsageTokens(input.tokens);
     const cost = computeCost({
       modelKind: input.modelKind,
-      tokens: input.tokens,
+      tokens,
       pricing: input.pricing,
     });
 
@@ -69,14 +70,14 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
         "gen_ai.operation.name",
         input.modelKind === "embedding" ? "embed" : "chat",
       );
-      if (input.tokens.inputTokens != null) {
-        span.setAttribute("gen_ai.usage.input_tokens", input.tokens.inputTokens);
+      if (tokens.inputTokens != null) {
+        span.setAttribute("gen_ai.usage.input_tokens", tokens.inputTokens);
       }
-      if (input.tokens.outputTokens != null) {
-        span.setAttribute("gen_ai.usage.output_tokens", input.tokens.outputTokens);
+      if (tokens.outputTokens != null) {
+        span.setAttribute("gen_ai.usage.output_tokens", tokens.outputTokens);
       }
-      if (input.tokens.cachedInputTokens != null) {
-        span.setAttribute("gen_ai.usage.cached_input_tokens", input.tokens.cachedInputTokens);
+      if (tokens.cachedInputTokens != null) {
+        span.setAttribute("gen_ai.usage.cached_input_tokens", tokens.cachedInputTokens);
       }
       span.setAttribute("ladan.call_phase", input.attribution.phase);
       if (input.attribution.mcpServerId)
@@ -101,10 +102,10 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       modelKind: input.modelKind,
       modelId: input.modelId,
       modelName: input.modelName,
-      inputTokens: input.tokens.inputTokens ?? 0,
-      outputTokens: input.kind === "embed" ? null : (input.tokens.outputTokens ?? null),
-      cachedInputTokens: input.tokens.cachedInputTokens ?? null,
-      reasoningTokens: input.tokens.reasoningTokens ?? null,
+      inputTokens: tokens.inputTokens ?? 0,
+      outputTokens: input.kind === "embed" ? null : (tokens.outputTokens ?? null),
+      cachedInputTokens: tokens.cachedInputTokens ?? null,
+      reasoningTokens: tokens.reasoningTokens ?? null,
       costCurrency: cost.currency,
       costInput: cost.costInput,
       // Always NULL for embeddings — the DB CHECK enforces this; we mirror it here.
@@ -134,4 +135,18 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       "failed to record usage_event",
     );
   }
+}
+
+function normalizeUsageTokens(tokens: UsageTokens): UsageTokens {
+  return {
+    inputTokens: normalizeToken(tokens.inputTokens),
+    outputTokens: normalizeToken(tokens.outputTokens),
+    cachedInputTokens: normalizeToken(tokens.cachedInputTokens),
+    reasoningTokens: normalizeToken(tokens.reasoningTokens),
+  };
+}
+
+function normalizeToken(value: number | undefined): number | undefined {
+  if (value == null || !Number.isFinite(value) || value < 0) return undefined;
+  return Math.floor(value);
 }

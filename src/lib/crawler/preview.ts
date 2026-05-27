@@ -20,7 +20,7 @@ import { join } from "node:path";
 // require.resolve('puppeteer/package.json'). The Next.js bundler traces
 // that statically and fails the build even though we never run that path.
 import { CheerioCrawler } from "@crawlee/cheerio";
-import { Configuration } from "@crawlee/core";
+import { Configuration, LogLevel, log as crawleeLog } from "@crawlee/core";
 import { RobotsTxtFile, Sitemap } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
@@ -204,9 +204,12 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
     : null;
 
   const seedHost = new URL(input.url).host;
+  const previewCrawlerLog = crawleeLog.child({ prefix: "PreviewCrawler" });
+  previewCrawlerLog.setLevel(LogLevel.OFF);
 
   const crawler = new CheerioCrawler(
     {
+      log: previewCrawlerLog,
       maxConcurrency: 1,
       // Preview path is fast-fail by design: zero retries, no session pool
       // rotation. We also skip Crawlee's robots.txt fetch (which classifies
@@ -214,10 +217,12 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
       // many-thousand-retry loops on unreachable seeds). `probeRobots` does
       // the robots.txt check separately, with its own bounded timeout.
       maxRequestRetries: 0,
+      maxSessionRotations: 0,
       useSessionPool: false,
       requestHandlerTimeoutSecs: 10,
       respectRobotsTxtFile: false,
       maxRequestsPerCrawl: maxFetches,
+      maxCrawlDepth: input.crawlType === "crawl" ? input.depth : undefined,
       preNavigationHooks: [
         // See crawl-runner.ts for the HTTP/2 disable rationale. The preview's
         // sample crawl hits arbitrary operator-provided sites and must
@@ -236,6 +241,8 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
       async requestHandler({ $, request, enqueueLinks }) {
         pagesFetched += 1;
         const here = request.loadedUrl ?? request.url;
+        const currentDepth =
+          typeof request.userData.depth === "number" ? request.userData.depth : 0;
         discovered.add(stripFragment(here));
 
         // Count linked URLs as "discovered" without fetching them.
@@ -253,10 +260,17 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
         // Drive further fetches when depth allows. Path-scoped so the
         // sample count reflects what the real crawl would do — matching
         // crawl-runner.ts's `pathPrefixGlobs` behavior.
-        if (input.crawlType === "crawl" && input.depth > 0) {
+        if (input.crawlType === "crawl" && currentDepth < input.depth) {
           await enqueueLinks({
             strategy: "same-hostname",
             globs: pathPrefixGlobs(input.url),
+            transformRequestFunction: (nextRequest) => {
+              nextRequest.userData = {
+                ...nextRequest.userData,
+                depth: currentDepth + 1,
+              };
+              return nextRequest;
+            },
           });
         }
       },
@@ -269,7 +283,7 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
   // hang indefinitely on a misbehaving site.
   const HARD_CAP_MS = 20_000;
   try {
-    await crawler.addRequests([input.url]);
+    await crawler.addRequests([{ url: input.url, userData: { depth: 0 } }]);
     await Promise.race([
       crawler.run(),
       new Promise<void>((resolve) =>

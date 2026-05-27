@@ -9,6 +9,7 @@ import { getExtractor } from "@/lib/files/extractors";
 import { chunkWithLocators } from "@/lib/files/chunk-with-locators";
 import { embedAll } from "@/lib/indexer/embedding";
 import { persistFilePage } from "@/lib/indexer/persistence";
+import { markSourcePage } from "@/lib/indexer/source-pages";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { logger } from "@/lib/logger";
@@ -60,7 +61,14 @@ export async function processCrawlFile(
   }
 
   if (response.status === 304) {
-    await db.update(page).set({ fetchedAt: new Date() }).where(eq(page.url, data.fileUrl));
+    const [existingPage] = await db
+      .update(page)
+      .set({ fetchedAt: new Date() })
+      .where(eq(page.url, data.fileUrl))
+      .returning({ id: page.id });
+    if (existingPage) {
+      await markSourcePage(data.crawlSourceId, existingPage.id, data.crawlRunId);
+    }
     log.info("file unchanged (304); bumped fetchedAt");
     return;
   }
@@ -152,7 +160,6 @@ export async function processCrawlFile(
       title,
       rawText: extraction.fullMarkdown,
       contentHash,
-      sourceCrawlSourceId: data.crawlSourceId,
       mimeType: data.mimeType,
       linkedFromUrl: data.linkedFromUrl,
       linkedFromTitle: data.linkedFromTitle,
@@ -164,6 +171,8 @@ export async function processCrawlFile(
     embeddingModelId: data.embeddingModelId,
     dim: data.dim,
   });
+
+  await markSourcePage(data.crawlSourceId, result.pageId, data.crawlRunId);
 
   log.info(
     {

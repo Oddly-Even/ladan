@@ -20,7 +20,6 @@ export type PersistInput = {
     title: string | null;
     rawText: string;
     contentHash: Buffer;
-    sourceCrawlSourceId: string;
     /** Last response ETag; persisted for the next refresh's `If-None-Match`. */
     etag: string | null;
     /** Last response Last-Modified header (raw HTTP-date string). */
@@ -78,7 +77,6 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           fetchedAt: new Date(),
           etag: input.page.etag,
           lastModified: input.page.lastModified,
-          sourceCrawlSourceId: input.page.sourceCrawlSourceId,
         })
         .returning({ id: page.id });
       if (!inserted) throw new Error("insert returned no row");
@@ -95,7 +93,6 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           fetchedAt: new Date(),
           etag: input.page.etag,
           lastModified: input.page.lastModified,
-          sourceCrawlSourceId: input.page.sourceCrawlSourceId,
         })
         .where(eq(page.id, existing.id));
       pageId = existing.id;
@@ -197,7 +194,6 @@ export type PersistFilePageInput = {
     title: string | null;
     rawText: string;
     contentHash: Buffer;
-    sourceCrawlSourceId: string;
     mimeType: string;
     linkedFromUrl: string;
     linkedFromTitle: string | null;
@@ -238,7 +234,6 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
       fetchedAt: new Date(),
       etag: input.page.etag,
       lastModified: input.page.lastModified,
-      sourceCrawlSourceId: input.page.sourceCrawlSourceId,
     };
 
     let isNew = false;

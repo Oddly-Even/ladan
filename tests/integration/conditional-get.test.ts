@@ -17,10 +17,10 @@
 import { createServer, type Server } from "node:http";
 import { AddressInfo } from "node:net";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { chunk, page } from "@/lib/db/schema";
+import { chunk, page, sourcePage } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -30,6 +30,7 @@ import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
+import { startFixtureServer, type FixtureServer } from "../helpers/fixture-server";
 
 const DIM = 1536;
 
@@ -86,9 +87,11 @@ async function startEtagServer(): Promise<EtagServer> {
 }
 
 let etagServer: EtagServer;
+let fixtureServer: FixtureServer;
 
 afterAll(async () => {
   if (etagServer) await etagServer.close();
+  if (fixtureServer) await fixtureServer.close();
   await closeQueueConnections();
 });
 
@@ -141,8 +144,9 @@ describe("conditional GET (ETag) on refresh", () => {
 
     const [row1] = await db
       .select({ etag: page.etag })
-      .from(page)
-      .where(sql`source_crawl_source_id = ${source.id}::uuid`);
+      .from(sourcePage)
+      .innerJoin(page, eq(page.id, sourcePage.pageId))
+      .where(eq(sourcePage.crawlSourceId, source.id));
     expect(row1?.etag).toBe('"v1"');
 
     const chunksAfter1 = await db.execute(sql`SELECT id FROM chunk`);
@@ -193,8 +197,9 @@ describe("conditional GET (ETag) on refresh", () => {
     // Page row's etag should now be "v2".
     const [row] = await db
       .select({ etag: page.etag })
-      .from(page)
-      .where(sql`source_crawl_source_id = ${source.id}::uuid`);
+      .from(sourcePage)
+      .innerJoin(page, eq(page.id, sourcePage.pageId))
+      .where(eq(sourcePage.crawlSourceId, source.id));
     expect(row?.etag).toBe('"v2"');
 
     // Chunk rows should have been replaced — different ids.
@@ -227,5 +232,36 @@ describe("conditional GET (ETag) on refresh", () => {
       force: true,
     });
     expect(etagServer.lastIfNoneMatch()).toBeUndefined();
+  });
+
+  it("skips embedding unchanged 200 OK bodies without validators", async () => {
+    fixtureServer = await startFixtureServer([
+      { path: "/no-validator", title: "Stable", bodyHtml: "<p>Stable body.</p>" },
+    ]);
+
+    const { collectionSlug } = await bootstrap();
+    const { source } = await createCrawlSourceForCollection(collectionSlug, {
+      url: `${fixtureServer.url}/no-validator`,
+      crawlType: "crawl",
+      depth: 0,
+    });
+
+    let embedCalls = 0;
+    const base = deterministicEmbedder(DIM);
+    const embedder = async () => ({
+      ...base,
+      async doEmbed(input: Parameters<typeof base.doEmbed>[0]) {
+        embedCalls += 1;
+        return base.doEmbed(input);
+      },
+    });
+
+    const r1 = await enqueueRun(source.id);
+    await processCrawlRun(r1.id, { embeddingModelFactory: embedder });
+    expect(embedCalls).toBe(1);
+
+    const r2 = await enqueueRun(source.id);
+    await processCrawlRun(r2.id, { embeddingModelFactory: embedder });
+    expect(embedCalls).toBe(1);
   });
 });

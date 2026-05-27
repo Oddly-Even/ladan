@@ -426,7 +426,12 @@ export const crawlRun = pgTable(
     error: text("error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("crawl_run_created_at_idx").on(t.createdAt)],
+  (t) => [
+    index("crawl_run_created_at_idx").on(t.createdAt),
+    uniqueIndex("crawl_run_one_active_per_source")
+      .on(t.crawlSourceId)
+      .where(sql`${t.status} IN ('queued', 'running')`),
+  ],
 );
 
 // ---------------------------------------------------------------------------
@@ -454,10 +459,33 @@ export const page = pgTable("page", {
    * (we just echo it back as `If-Modified-Since` — no need to parse).
    */
   lastModified: text("last_modified"),
-  sourceCrawlSourceId: uuid("source_crawl_source_id")
-    .references(() => crawlSource.id, { onDelete: "cascade" })
-    .notNull(),
 });
+
+/**
+ * Source membership for canonical page rows. A page URL is stored once in
+ * `page`; this table records which CrawlSources currently include it.
+ */
+export const sourcePage = pgTable(
+  "source_page",
+  {
+    crawlSourceId: uuid("crawl_source_id")
+      .references(() => crawlSource.id, { onDelete: "cascade" })
+      .notNull(),
+    pageId: uuid("page_id")
+      .references(() => page.id, { onDelete: "cascade" })
+      .notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenRunId: uuid("last_seen_run_id").references(() => crawlRun.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.crawlSourceId, t.pageId] }),
+    index("source_page_page_id_idx").on(t.pageId),
+    index("source_page_source_last_seen_idx").on(t.crawlSourceId, t.lastSeenAt),
+  ],
+);
 
 /**
  * Operator-uploaded file persisted to S3-compatible object storage. Metadata

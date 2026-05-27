@@ -239,6 +239,13 @@
       "when": 1779819714701,
       "tag": "0033_equal_vengeance",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1779866917269,
+      "tag": "0034_chunky_spiral",
+      "breakpoints": true
     }
   ]
 }

@@ -55,13 +55,14 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   const lastFetchedRows =
     sources.length > 0
       ? await db.execute<{ source_id: string; last_fetched: Date }>(sql`
-        SELECT source_crawl_source_id::text AS source_id, MAX(fetched_at) AS last_fetched
-        FROM page
-        WHERE source_crawl_source_id IN (${sql.join(
+        SELECT sp.crawl_source_id::text AS source_id, MAX(p.fetched_at) AS last_fetched
+        FROM source_page sp
+        JOIN page p ON p.id = sp.page_id
+        WHERE sp.crawl_source_id IN (${sql.join(
           sources.map((s) => sql`${s.id}::uuid`),
           sql`, `,
         )})
-        GROUP BY source_crawl_source_id
+        GROUP BY sp.crawl_source_id
       `)
       : [];
   const lastFetchedBySource = new Map(lastFetchedRows.map((r) => [r.source_id, r.last_fetched]));

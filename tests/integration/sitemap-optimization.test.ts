@@ -8,7 +8,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { crawlRun, crawlSource } from "@/lib/db/schema";
+import { crawlRun, crawlSource, page, sourcePage } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -94,12 +94,19 @@ describe("sitemap hash short-circuit", () => {
   });
 
   it("short-circuits when sitemap is unchanged on second run", async () => {
+    const oldDate = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
     server = await startFixtureServer(
       [
         { path: "/a", title: "A", bodyHtml: "<p>A</p>" },
         { path: "/b", title: "B", bodyHtml: "<p>B</p>" },
       ],
-      { advertiseSitemap: true },
+      {
+        advertiseSitemap: true,
+        sitemapEntries: [
+          { path: "/a", lastmod: oldDate },
+          { path: "/b", lastmod: oldDate },
+        ],
+      },
     );
     const { source } = await bootstrap(server.url);
 
@@ -118,7 +125,7 @@ describe("sitemap hash short-circuit", () => {
 
     const [runRow2] = await db.select().from(crawlRun).where(eq(crawlRun.id, run2.id));
     expect(runRow2?.status).toBe("completed");
-    expect(runRow2?.terminationReason).toBe("sitemap_unchanged");
+    expect(runRow2?.terminationReason).toBe("ok");
     expect(runRow2?.pagesCount).toBe(0);
 
     const counts2 = await runPageCountsByStatus(run2.id);
@@ -127,6 +134,47 @@ describe("sitemap hash short-circuit", () => {
 
     // Should be fast — no HTTP requests to individual pages
     expect(elapsed).toBeLessThan(5000);
+  });
+
+  it("does not trust URL-only unchanged sitemaps as freshness proof", async () => {
+    server = await startFixtureServer(
+      [{ path: "/a", title: "A", bodyHtml: "<p>A version 1</p>" }],
+      { advertiseSitemap: true, sitemapPaths: ["/a"] },
+    );
+    const { source } = await bootstrap(server.url);
+
+    const run1 = await enqueueRun(source.id);
+    await processCrawlRun(run1.id, deps());
+
+    server.setFixtures([{ path: "/a", title: "A", bodyHtml: "<p>A version 2</p>" }]);
+
+    const run2 = await enqueueRun(source.id);
+    const fetchedUrls: string[] = [];
+    await processCrawlRun(run2.id, {
+      ...deps(),
+      runCrawl: async (input) => {
+        fetchedUrls.push(...(input.sitemapUrls ?? []));
+        for (const url of input.sitemapUrls ?? []) {
+          await input.onPage?.({
+            url,
+            title: "A",
+            rawText: "A version 2",
+            etag: null,
+            lastModified: null,
+            fileLinks: [],
+          });
+        }
+        return {
+          okCount: input.sitemapUrls?.length ?? 0,
+          unchangedCount: 0,
+          failedCount: 0,
+          skippedCount: 0,
+        };
+      },
+    });
+
+    expect(fetchedUrls).toHaveLength(1);
+    expect(fetchedUrls[0]).toContain("/a");
   });
 
   it("does not short-circuit with force: true", async () => {
@@ -262,5 +310,94 @@ describe("sitemap lastmod filtering", () => {
 
     // /b has no lastmod → must be fetched conservatively
     expect(fetchedUrls.some((u) => u.includes("/b"))).toBe(true);
+  });
+});
+
+describe("sitemap deindexing", () => {
+  it("removes missing sitemap pages from the source but keeps overlapping source memberships", async () => {
+    const lastmod = new Date(Date.now() - 60_000).toISOString();
+    server = await startFixtureServer(
+      [
+        { path: "/shared", title: "Shared", bodyHtml: "<p>Shared page</p>" },
+        { path: "/only-root", title: "Root only", bodyHtml: "<p>Root only</p>" },
+      ],
+      {
+        advertiseSitemap: true,
+        sitemapEntries: [
+          { path: "/shared", lastmod },
+          { path: "/only-root", lastmod },
+        ],
+      },
+    );
+    const { source: sitemapSource, collectionSlug } = await bootstrap(server.url);
+    const { source: directSource } = await createCrawlSourceForCollection(collectionSlug, {
+      url: `${server.url}/shared`,
+      crawlType: "crawl",
+      depth: 0,
+    });
+
+    const run1 = await enqueueRun(sitemapSource.id);
+    await processCrawlRun(run1.id, deps());
+    const run2 = await enqueueRun(directSource.id);
+    await processCrawlRun(run2.id, deps());
+
+    server.setSitemapEntries([{ path: "/only-root", lastmod }]);
+
+    const run3 = await enqueueRun(sitemapSource.id);
+    await processCrawlRun(run3.id, deps());
+
+    const [sharedPage] = await db
+      .select({ id: page.id })
+      .from(page)
+      .where(eq(page.url, `${server.url}/shared`));
+    expect(sharedPage).toBeTruthy();
+
+    const memberships = await db
+      .select({ sourceId: sourcePage.crawlSourceId })
+      .from(sourcePage)
+      .where(eq(sourcePage.pageId, sharedPage!.id));
+    expect(memberships.map((m) => m.sourceId).sort()).toEqual([directSource.id].sort());
+  });
+
+  it("does not prune missing pages after non-removable fetch errors", async () => {
+    const lastmod = new Date(Date.now() - 60_000).toISOString();
+    server = await startFixtureServer(
+      [
+        { path: "/a", title: "A", bodyHtml: "<p>A</p>" },
+        { path: "/b", title: "B", bodyHtml: "<p>B</p>" },
+      ],
+      {
+        advertiseSitemap: true,
+        sitemapEntries: [
+          { path: "/a", lastmod },
+          { path: "/b", lastmod },
+        ],
+      },
+    );
+    const { source } = await bootstrap(server.url);
+    const run1 = await enqueueRun(source.id);
+    await processCrawlRun(run1.id, deps());
+
+    server.setSitemapEntries([{ path: "/a", lastmod }]);
+
+    const run2 = await enqueueRun(source.id);
+    await processCrawlRun(run2.id, {
+      ...deps(),
+      runCrawl: async (input) => {
+        await input.onFailed?.({
+          url: `${server.url}/a`,
+          status: "fetch_error",
+          errorMessage: "simulated network failure",
+        });
+        return { okCount: 0, unchangedCount: 0, failedCount: 1, skippedCount: 0 };
+      },
+    });
+
+    const rows = await db
+      .select({ url: page.url })
+      .from(sourcePage)
+      .innerJoin(page, eq(page.id, sourcePage.pageId))
+      .where(eq(sourcePage.crawlSourceId, source.id));
+    expect(rows.map((r) => r.url).sort()).toEqual([`${server.url}/a`, `${server.url}/b`].sort());
   });
 });

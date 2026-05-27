@@ -3,7 +3,7 @@
  * a `queued` row — the worker handler transitions it through `running` →
  * `completed | failed`.
  */
-import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { crawlRun, crawlRunPage, usageEvent } from "@/lib/db/schema";
 import { crawlQueue, enqueueRunOnce } from "@/lib/queue/queues";
@@ -31,31 +31,35 @@ export async function enqueueRun(
   crawlSourceId: string,
   opts: { force?: boolean } = {},
 ): Promise<CrawlRunRow | null> {
-  const [existing] = await db
-    .select({ id: crawlRun.id })
-    .from(crawlRun)
-    .where(
-      and(
-        eq(crawlRun.crawlSourceId, crawlSourceId),
-        or(eq(crawlRun.status, "queued"), eq(crawlRun.status, "running")),
-      ),
-    )
-    .limit(1);
-
-  if (existing) return null;
-
-  const [row] = await db
-    .insert(crawlRun)
-    .values({
-      crawlSourceId,
-      status: "queued",
-      pagesCount: 0,
-    })
-    .returning();
+  let row: CrawlRunRow | undefined;
+  try {
+    [row] = await db
+      .insert(crawlRun)
+      .values({
+        crawlSourceId,
+        status: "queued",
+        pagesCount: 0,
+      })
+      .returning();
+  } catch (err) {
+    if (isActiveRunUniqueViolation(err)) return null;
+    throw err;
+  }
 
   if (!row) throw new Error("insert returned no row");
   await enqueueRunOnce(crawlSourceId, row.id, { force: opts.force });
   return row;
+}
+
+function isActiveRunUniqueViolation(err: unknown): boolean {
+  const cause = err instanceof Error ? (err as Error & { cause?: unknown }).cause : err;
+  const candidates = [err, cause] as unknown[];
+  return candidates.some((candidate) => {
+    if (!candidate || typeof candidate !== "object") return false;
+    const obj = candidate as { code?: string; constraint?: string; constraint_name?: string };
+    const constraint = obj.constraint ?? obj.constraint_name;
+    return obj.code === "23505" && constraint === "crawl_run_one_active_per_source";
+  });
 }
 
 export async function enqueueRunOrThrow(

@@ -86,6 +86,26 @@ describe("recordLlmUsage — happy paths", () => {
     expect(row.costCurrency).toBe("USD");
   });
 
+  it("normalizes non-finite token counts before writing usage rows", async () => {
+    await recordLlmUsage({
+      kind: "embed",
+      provider: "openai",
+      modelKind: "embedding",
+      modelId: null,
+      modelName: "deterministic-test-embedder",
+      pricing: { currency: "USD", inputPerMillion: "0.02" },
+      tokens: { inputTokens: Number.NaN },
+      latencyMs: 4,
+      attribution: { phase: "crawl-embed" },
+    });
+
+    const rows = await db.select().from(usageEvent);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.inputTokens).toBe(0);
+    expect(rows[0]!.costInput).toBe("0.00000000");
+    expect(rows[0]!.costTotal).toBe("0.00000000");
+  });
+
   it("preserves SEK as the row currency for a Swedish-billed model", async () => {
     await recordLlmUsage({
       kind: "complete",
