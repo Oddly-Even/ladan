@@ -47,6 +47,7 @@ import {
   deleteOrphanPages,
   markSourcePage,
   markSourcePageByUrl,
+  pruneSourcePagesNotInSitemap,
   pruneSourcePagesNotSeenInRun,
   removeSourcePageByUrl,
 } from "@/lib/indexer/source-pages";
@@ -350,6 +351,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   }, 5_000);
 
   let newSitemapHash: string | undefined;
+  let newSitemapUrlCount: number | undefined;
 
   try {
     // ---- 3. Resolve embedding models for all linked collections ---------
@@ -391,6 +393,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       const sitemapData = await loadSitemapData(source.url);
       const scopedEntries = sitemapData.entries.filter((e) => isInSeedScope(source.url, e.url));
       newSitemapHash = sitemapEntriesHash(scopedEntries);
+      newSitemapUrlCount = scopedEntries.length;
       sitemapAllUrls = scopedEntries.map((e) => e.url);
 
       if (source.sitemapHash) {
@@ -411,12 +414,40 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           )
           .map((e) => e.url);
 
+        const noLastmod = scopedEntries.filter((e) => !e.lastmod);
+        const newUrls = scopedEntries.filter((e) => !pageFetchedAt.has(e.url));
+        const changedByLastmod = scopedEntries.filter(
+          (e) => e.lastmod && pageFetchedAt.has(e.url) && e.lastmod > pageFetchedAt.get(e.url)!,
+        );
         const skippedByLastmod = sitemapAllUrls.length - filteredUrls.length;
-        if (skippedByLastmod > 0) {
+
+        log.info(
+          {
+            total: sitemapAllUrls.length,
+            skippedByLastmod,
+            toFetch: filteredUrls.length,
+            noLastmod: noLastmod.length,
+            newUrls: newUrls.length,
+            changedByLastmod: changedByLastmod.length,
+          },
+          "sitemap lastmod filter breakdown",
+        );
+        if (noLastmod.length > 0 && noLastmod.length <= 20) {
+          log.info({ urls: noLastmod.map((e) => e.url) }, "URLs without lastmod");
+        }
+        if (changedByLastmod.length > 0 && changedByLastmod.length <= 20) {
           log.info(
-            { skippedByLastmod, toFetch: filteredUrls.length, total: sitemapAllUrls.length },
-            "filtered by sitemap lastmod",
+            {
+              urls: changedByLastmod.map((e) => ({
+                url: e.url,
+                lastmod: e.lastmod?.toISOString(),
+                fetchedAt: pageFetchedAt.get(e.url)?.toISOString(),
+              })),
+            },
+            "URLs changed by lastmod",
           );
+        }
+        if (skippedByLastmod > 0) {
         }
         sitemapUrls = filteredUrls;
       } else {
@@ -502,6 +533,14 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       unchangedCount += skippedCount;
       processedCount += skippedCount;
       await updateRunProgress();
+    }
+
+    const totalToCrawl = sitemapUrls?.length ?? sitemapAllUrls?.length ?? null;
+    if (totalToCrawl != null) {
+      await db
+        .update(crawlRun)
+        .set({ pagesToCrawl: totalToCrawl + sitemapSkippedUrls.length })
+        .where(eq(crawlRun.id, run.id));
     }
 
     const crawler = deps.runCrawl ?? runCrawl;
@@ -824,6 +863,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         })
         .where(eq(crawlRun.id, run.id));
       await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+      if (newSitemapHash) {
+        await db
+          .update(crawlSource)
+          .set({ sitemapHash: newSitemapHash, sitemapUrlCount: newSitemapUrlCount ?? null })
+          .where(eq(crawlSource.id, source.id));
+      }
 
       log.info(
         { indexedCount, unchangedCount, indexingErrorCount, fetchFailedCount: failedCount },
@@ -847,10 +892,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       });
     } else {
       const hasErrors = failedCount > 0 || indexingErrorCount > 0;
-      const pagesPruned =
-        indexingErrorCount === 0 && nonRemovableFailedCount === 0
-          ? await pruneSourcePagesNotSeenInRun(source.id, run.id)
-          : 0;
+      let pagesPruned = 0;
+      if (sitemapAllUrls) {
+        pagesPruned = await pruneSourcePagesNotInSitemap(source.id, sitemapAllUrls);
+      } else if (indexingErrorCount === 0 && nonRemovableFailedCount === 0) {
+        pagesPruned = await pruneSourcePagesNotSeenInRun(source.id, run.id);
+      }
       await db
         .update(crawlRun)
         .set({
@@ -865,7 +912,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       if (newSitemapHash) {
         await db
           .update(crawlSource)
-          .set({ sitemapHash: newSitemapHash })
+          .set({ sitemapHash: newSitemapHash, sitemapUrlCount: newSitemapUrlCount ?? null })
           .where(eq(crawlSource.id, source.id));
       }
 
@@ -912,6 +959,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       })
       .where(eq(crawlRun.id, run.id));
     await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+    if (newSitemapHash) {
+      await db
+        .update(crawlSource)
+        .set({ sitemapHash: newSitemapHash, sitemapUrlCount: newSitemapUrlCount ?? null })
+        .where(eq(crawlSource.id, source.id));
+    }
     await recordAudit({
       action: "crawl.run.finish",
       actorKind: "worker",

@@ -61,6 +61,40 @@ export async function pruneSourcePagesNotSeenInRun(
   return deleted.length;
 }
 
+export async function pruneSourcePagesNotInSitemap(
+  crawlSourceId: string,
+  sitemapUrls: string[],
+): Promise<number> {
+  if (sitemapUrls.length === 0) return 0;
+
+  const deleted = await db.transaction(async (tx) => {
+    await tx.execute(sql`CREATE TEMP TABLE _sitemap_urls (url text NOT NULL) ON COMMIT DROP`);
+
+    const batchSize = 500;
+    for (let i = 0; i < sitemapUrls.length; i += batchSize) {
+      const batch = sitemapUrls.slice(i, i + batchSize);
+      const values = sql.join(
+        batch.map((u) => sql`(${u})`),
+        sql`,`,
+      );
+      await tx.execute(sql`INSERT INTO _sitemap_urls (url) VALUES ${values}`);
+    }
+
+    return tx.execute<{ page_id: string }>(sql`
+      DELETE FROM source_page sp
+      USING page p
+      WHERE sp.page_id = p.id
+        AND sp.crawl_source_id = ${crawlSourceId}::uuid
+        AND p.mime_type = 'text/html'
+        AND NOT EXISTS (SELECT 1 FROM _sitemap_urls su WHERE su.url = p.url)
+      RETURNING sp.page_id::text
+    `);
+  });
+
+  await deleteOrphanPages();
+  return deleted.length;
+}
+
 export async function deleteOrphanPages(): Promise<void> {
   await db.execute(sql`
     DELETE FROM page p

@@ -359,7 +359,7 @@ describe("sitemap deindexing", () => {
     expect(memberships.map((m) => m.sourceId).sort()).toEqual([directSource.id].sort());
   });
 
-  it("does not prune missing pages after non-removable fetch errors", async () => {
+  it("prunes pages removed from sitemap even when fetch errors occur", async () => {
     const lastmod = new Date(Date.now() - 60_000).toISOString();
     server = await startFixtureServer(
       [
@@ -398,6 +398,6 @@ describe("sitemap deindexing", () => {
       .from(sourcePage)
       .innerJoin(page, eq(page.id, sourcePage.pageId))
       .where(eq(sourcePage.crawlSourceId, source.id));
-    expect(rows.map((r) => r.url).sort()).toEqual([`${server.url}/a`, `${server.url}/b`].sort());
+    expect(rows.map((r) => r.url).sort()).toEqual([`${server.url}/a`]);
   });
 });
