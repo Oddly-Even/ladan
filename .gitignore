@@ -57,3 +57,4 @@ next-env.d.ts
 .agents/
 AGENTS.md
 .mcp.json
+.playwright-mcp/
