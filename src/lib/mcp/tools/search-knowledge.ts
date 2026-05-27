@@ -254,6 +254,8 @@ function toResourceBlock(hit: SearchHit, budgetChars: number): CallToolResult["c
   } else {
     if (hit.pageId) meta["ladan.pageId"] = hit.pageId;
     if (hit.crawledAt) meta["ladan.crawledAt"] = hit.crawledAt;
+    if (hit.publishedAt) meta["ladan.publishedAt"] = hit.publishedAt;
+    if (hit.modifiedAt) meta["ladan.modifiedAt"] = hit.modifiedAt;
   }
   if (hit.expanded) {
     meta["ladan.expanded"] = true;

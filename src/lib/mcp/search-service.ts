@@ -49,6 +49,7 @@ import { usageMetadata } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { ProviderKind } from "@/lib/providers/types";
 import type { ModelPricing, UsageAttribution } from "@/lib/usage/types";
+import { extractPageDates } from "./page-dates";
 
 export type SearchHit = {
   text: string;
@@ -77,6 +78,15 @@ export type SearchHit = {
   mimeType: string;
   /** `page.fetched_at` for crawl-page hits as an ISO-8601 string, null for file hits. The raw `sql.execute` path returns timestamptz columns as strings. */
   crawledAt: string | null;
+  /**
+   * Publish / modify dates projected out of `page.metadata` (enricher
+   * output) for crawl-page hits. Null for file hits or when the page
+   * carried no date signal. See `extractPageDates` for the resolution
+   * order. NOT used for ranking — purely surfaced to MCP clients so the
+   * LLM can cite "as of <date>" instead of guessing from `crawledAt`.
+   */
+  publishedAt: string | null;
+  modifiedAt: string | null;
   /** `collection.slug` for file hits (used to build the citation URI), null for crawl-page hits. */
   collectionSlug: string | null;
   /** Page URL where a crawled file was discovered. Set for crawl-file hits only. */
@@ -336,6 +346,7 @@ export async function searchKnowledge(
         p.id                                                AS page_id,
         p.mime_type                                         AS mime_type,
         p.fetched_at                                        AS crawled_at,
+        p.metadata                                          AS page_metadata,
         NULL::text                                          AS collection_slug,
         p.linked_from_url                                   AS linked_from_url,
         p.linked_from_title                                 AS linked_from_title,
@@ -373,6 +384,7 @@ export async function searchKnowledge(
         page_id,
         mime_type,
         crawled_at,
+        page_metadata,
         collection_slug,
         linked_from_url,
         linked_from_title,
@@ -402,6 +414,7 @@ export async function searchKnowledge(
         NULL::uuid                                          AS page_id,
         uf.mime_type                                        AS mime_type,
         NULL::timestamptz                                   AS crawled_at,
+        NULL::jsonb                                         AS page_metadata,
         col.slug                                            AS collection_slug,
         NULL::text                                          AS linked_from_url,
         NULL::text                                          AS linked_from_title,
@@ -436,30 +449,36 @@ export async function searchKnowledge(
     page_id: string | null;
     mime_type: string;
     crawled_at: string | null;
+    page_metadata: Record<string, unknown> | null;
     collection_slug: string | null;
     linked_from_url: string | null;
     linked_from_title: string | null;
     matched_chunks: number | null;
   };
 
-  const rawHits: SearchHit[] = (hits as unknown as Row[]).map((r) => ({
-    text: r.text,
-    source_url: r.source_url,
-    title: r.title,
-    score: r.score,
-    pageRange: r.page_range,
-    section: r.section,
-    sourceType: r.source_type,
-    sourceId: r.source_id,
-    chunkId: r.chunk_id,
-    pageId: r.page_id,
-    mimeType: r.mime_type,
-    crawledAt: normalizeIsoTimestamp(r.crawled_at),
-    collectionSlug: r.collection_slug,
-    linkedFromUrl: r.linked_from_url,
-    linkedFromTitle: r.linked_from_title,
-    matchedChunks: r.matched_chunks ?? undefined,
-  }));
+  const rawHits: SearchHit[] = (hits as unknown as Row[]).map((r) => {
+    const dates = extractPageDates(r.page_metadata);
+    return {
+      text: r.text,
+      source_url: r.source_url,
+      title: r.title,
+      score: r.score,
+      pageRange: r.page_range,
+      section: r.section,
+      sourceType: r.source_type,
+      sourceId: r.source_id,
+      chunkId: r.chunk_id,
+      pageId: r.page_id,
+      mimeType: r.mime_type,
+      crawledAt: normalizeIsoTimestamp(r.crawled_at),
+      publishedAt: dates.publishedAt,
+      modifiedAt: dates.modifiedAt,
+      collectionSlug: r.collection_slug,
+      linkedFromUrl: r.linked_from_url,
+      linkedFromTitle: r.linked_from_title,
+      matchedChunks: r.matched_chunks ?? undefined,
+    };
+  });
 
   return expandPageHits(rawHits, topK);
 }
