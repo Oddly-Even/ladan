@@ -135,6 +135,12 @@ const ConfigSchema = z.object({
   // Crawlee's internal autoscaled-pool memory budget per crawl runner. This
   // is not a Docker/container limit; set container memory separately.
   CRAWLEE_MEMORY_MBYTES: z.coerce.number().int().min(128).default(1024),
+  // Per-page crawl indexing backpressure. Oversized municipal appendices are
+  // preserved, but embedded in windows so one page cannot create one huge
+  // provider burst.
+  CRAWL_LARGE_PAGE_TEXT_WARN_CHARS: z.coerce.number().int().min(10_000).default(300_000),
+  CRAWL_EMBED_CHUNK_WINDOW_SIZE: z.coerce.number().int().min(1).default(64),
+  CRAWL_EMBED_BATCH_SIZE: z.coerce.number().int().min(1).default(4),
 
   // ---- Health classification ----
   // Fallback ceiling (minutes) for the "stuck" detector when no p95 run

@@ -524,6 +524,17 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       extraChunks?: string[],
     ): Promise<{ contentChanged: boolean; isNew: boolean; pageId: string; chunksWritten: number }> {
       const chunkHeader = `# ${chunkHeaderLabel(title, url)}\n\n`;
+      if (rawText.length > config.CRAWL_LARGE_PAGE_TEXT_WARN_CHARS) {
+        log.warn(
+          {
+            url,
+            chars: rawText.length,
+            warnChars: config.CRAWL_LARGE_PAGE_TEXT_WARN_CHARS,
+          },
+          "large crawl page text will be embedded in windows",
+        );
+      }
+
       const splitInputs = [rawText, ...(extraChunks ?? [])];
       const chunkLists = await Promise.all(
         splitInputs.map((text) =>
@@ -535,20 +546,82 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       );
       const rawChunks = chunkLists.flat();
       const chunks = rawChunks.map((c) => chunkHeader + c);
-      log.info({ url, chunks: chunks.length, model: rm.model.modelName }, "embedding");
+      const chunkWindowSize = config.CRAWL_EMBED_CHUNK_WINDOW_SIZE;
+      const chunkWindows = Math.max(1, Math.ceil(chunks.length / chunkWindowSize));
+      log.info(
+        {
+          url,
+          chunks: chunks.length,
+          chunkWindows,
+          chunkWindowSize,
+          model: rm.model.modelName,
+          embedBatchSize: config.CRAWL_EMBED_BATCH_SIZE,
+        },
+        "embedding",
+      );
       const embedStart = Date.now();
       const embedResult = await withLlmSpan("crawl-embed", async () => {
-        const r = await embedAll(
-          chunks,
-          rm.embedder,
-          rm.model.passagePrefix,
-          "crawl-embed",
-          {
-            crawlRunId: run.id,
-            collectionId: rm.collectionId,
-          },
-          { abortSignal: abortController.signal },
-        );
+        const embeddings: number[][] = [];
+        let inputTokens = 0;
+        let embedLatencyMs = 0;
+
+        for (let offset = 0; offset < chunks.length; offset += chunkWindowSize) {
+          const windowChunks = chunks.slice(offset, offset + chunkWindowSize);
+          const windowIndex = Math.floor(offset / chunkWindowSize) + 1;
+          log.info(
+            {
+              url,
+              model: rm.model.modelName,
+              chunkWindow: windowIndex,
+              chunkWindows,
+              chunks: windowChunks.length,
+            },
+            "embedding chunk window start",
+          );
+          const r = await embedAll(
+            windowChunks,
+            rm.embedder,
+            rm.model.passagePrefix,
+            "crawl-embed",
+            {
+              crawlRunId: run.id,
+              collectionId: rm.collectionId,
+            },
+            {
+              abortSignal: abortController.signal,
+              batchSize: config.CRAWL_EMBED_BATCH_SIZE,
+              onBatch: (event) => {
+                log.info(
+                  {
+                    url,
+                    model: rm.model.modelName,
+                    chunkWindow: windowIndex,
+                    chunkWindows,
+                    batch: event.index,
+                    batches: event.total,
+                    batchSize: event.size,
+                    batchMs: event.latencyMs,
+                  },
+                  event.status === "start" ? "embedding batch start" : "embedding batch done",
+                );
+              },
+            },
+          );
+          embeddings.push(...r.embeddings);
+          inputTokens += r.inputTokens;
+          embedLatencyMs += r.latencyMs;
+          log.info(
+            {
+              url,
+              model: rm.model.modelName,
+              chunkWindow: windowIndex,
+              chunkWindows,
+              chunks: windowChunks.length,
+              embedMs: r.latencyMs,
+            },
+            "embedding chunk window done",
+          );
+        }
         await recordLlmUsage({
           kind: "embed",
           provider: rm.providerKind,
@@ -556,15 +629,19 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           modelId: rm.model.id,
           modelName: rm.model.modelName,
           pricing: rowToEmbeddingPricing(rm.model),
-          tokens: { inputTokens: r.inputTokens },
-          latencyMs: r.latencyMs,
+          tokens: { inputTokens },
+          latencyMs: embedLatencyMs,
           attribution: {
             phase: "crawl-embed",
             crawlRunId: run.id,
             collectionId: rm.collectionId,
           },
         });
-        return r;
+        return {
+          embeddings,
+          inputTokens,
+          latencyMs: embedLatencyMs,
+        };
       });
       log.info({ url, embedMs: Date.now() - embedStart }, "embed done");
       return persistPage({

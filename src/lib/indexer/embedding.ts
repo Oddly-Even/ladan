@@ -37,6 +37,16 @@ export type EmbedAllOptions = {
   timeoutMs?: number;
   /** Maximum chunks to send in one provider request. */
   batchSize?: number;
+  /** Optional progress hook called before and after each provider request. */
+  onBatch?: (event: EmbedBatchProgressEvent) => void;
+};
+
+export type EmbedBatchProgressEvent = {
+  index: number;
+  total: number;
+  size: number;
+  status: "start" | "done";
+  latencyMs?: number;
 };
 
 export async function embedAll(
@@ -58,8 +68,17 @@ export async function embedAll(
   const embeddings: number[][] = [];
   let inputTokens = 0;
 
-  for (const batch of splitArray(values, batchSize)) {
+  const batches = splitArray(values, batchSize);
+  for (let index = 0; index < batches.length; index += 1) {
+    const batch = batches[index]!;
     throwIfAborted(options.abortSignal);
+    options.onBatch?.({
+      index: index + 1,
+      total: batches.length,
+      size: batch.length,
+      status: "start",
+    });
+    const batchStartedAt = Date.now();
     const result = await embedBatch({
       values: batch,
       model,
@@ -67,6 +86,13 @@ export async function embedAll(
       abortSignal: options.abortSignal,
       telemetryPhase,
       telemetryAttribution,
+    });
+    options.onBatch?.({
+      index: index + 1,
+      total: batches.length,
+      size: batch.length,
+      status: "done",
+      latencyMs: Date.now() - batchStartedAt,
     });
     embeddings.push(...result.embeddings);
     inputTokens += result.usage?.tokens ?? 0;

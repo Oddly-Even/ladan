@@ -11,7 +11,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { crawlRun, crawlRunPage, crawlSource } from "@/lib/db/schema";
+import { chunk, crawlRun, crawlRunPage, crawlSource, page as pageTable } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -20,6 +20,7 @@ import { processCrawlRun } from "@/lib/indexer/process-run";
 import { cancelRun, enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { runRefreshSweep } from "@/lib/queue/refresh-sweep";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
+import { _resetConfigCache } from "@/lib/config";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { startFixtureServer, type FixtureServer } from "../helpers/fixture-server";
@@ -62,6 +63,59 @@ async function bootstrap() {
 }
 
 describe("crawl resume", () => {
+  it("preserves oversized page text and embeds all chunks through bounded windows", async () => {
+    const previousEnv = {
+      CRAWL_LARGE_PAGE_TEXT_WARN_CHARS: process.env.CRAWL_LARGE_PAGE_TEXT_WARN_CHARS,
+      CRAWL_EMBED_CHUNK_WINDOW_SIZE: process.env.CRAWL_EMBED_CHUNK_WINDOW_SIZE,
+      CRAWL_EMBED_BATCH_SIZE: process.env.CRAWL_EMBED_BATCH_SIZE,
+    };
+    process.env.CRAWL_LARGE_PAGE_TEXT_WARN_CHARS = "10000";
+    process.env.CRAWL_EMBED_CHUNK_WINDOW_SIZE = "3";
+    process.env.CRAWL_EMBED_BATCH_SIZE = "2";
+    _resetConfigCache();
+
+    try {
+      const rawText = "large municipal appendix ".repeat(1000);
+      const { collectionSlug } = await bootstrap();
+      const { source } = await createCrawlSourceForCollection(collectionSlug, {
+        url: "https://example.com/oversized",
+        crawlType: "crawl",
+        depth: 0,
+      });
+
+      const run = await enqueueRun(source.id);
+      await processCrawlRun(run.id, {
+        embeddingModelFactory: async () => deterministicEmbedder(DIM),
+        runCrawl: async (input) => {
+          await input.onPage?.({
+            url: "https://example.com/oversized",
+            title: "Oversized",
+            rawText,
+            etag: null,
+            lastModified: null,
+            fileLinks: [],
+          });
+          return { okCount: 1, unchangedCount: 0, failedCount: 0, skippedCount: 0 };
+        },
+      });
+
+      const [storedPage] = await db
+        .select({ rawText: pageTable.rawText })
+        .from(pageTable)
+        .where(eq(pageTable.url, "https://example.com/oversized"));
+      expect(storedPage?.rawText).toHaveLength(rawText.length);
+
+      const [chunkCount] = await db.select({ count: sql<number>`COUNT(*)::int` }).from(chunk);
+      expect(chunkCount?.count).toBeGreaterThan(3);
+    } finally {
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      _resetConfigCache();
+    }
+  });
+
   it("skips already-processed URLs on retry and restores counters", async () => {
     const { collectionSlug } = await bootstrap();
     fixtureServer = await startFixtureServer([

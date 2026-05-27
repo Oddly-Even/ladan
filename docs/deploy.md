@@ -263,6 +263,9 @@ Each worker runs multiple jobs in parallel inside one process. The defaults are 
 - `CRAWL_WORKER_CONCURRENCY` — default `2`. Prefer horizontal replicas with low per-process concurrency for production crawls; use `1` when embedding providers are slow or memory is tight.
 - `FILE_INGEST_WORKER_CONCURRENCY` — default `1`. PDF extraction + embedding round-trips are CPU- and network-heavy; keep low unless you swap in a network-bound cloud parser.
 - `CRAWLEE_MEMORY_MBYTES` — default `1024`. Crawlee's internal autoscaled-pool budget per crawl runner; this is not a container limit, so still set Docker/Dokploy memory limits separately.
+- `CRAWL_LARGE_PAGE_TEXT_WARN_CHARS` — default `300000`. Logs a warning when an HTML page is large enough to deserve attention; content is still preserved.
+- `CRAWL_EMBED_CHUNK_WINDOW_SIZE` — default `64`. Splits per-page embedding work into bounded chunk windows while preserving every chunk.
+- `CRAWL_EMBED_BATCH_SIZE` — default `4`. Number of chunks per embedding provider request during crawl indexing.
 
 Setting both lower than the number of replicas gives finer-grained backpressure (more replicas, less per-replica concurrency); setting them higher amortizes the per-process boot cost (fewer replicas, more parallelism per replica).
 
