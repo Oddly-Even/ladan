@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getSession } from "@/lib/auth/session";
+import { loadUserById } from "@/lib/auth/users";
 import { LadanLogo } from "@/components/ladan-logo";
 import { loadOperatorIdpConfig } from "@/lib/auth/oidc";
 import { LoginForm } from "./login-form";
@@ -21,10 +22,18 @@ export default async function LoginPage({
   const { locale } = await params;
   const existing = await getSession();
   if (existing) {
-    if (existing.mustChangeCredentials) {
-      redirect(`/${locale}/login/change-credentials`);
+    // Verify the user row still exists before bouncing away. Otherwise a
+    // cookie that outlived its user (DB reset, operator deleted) would loop:
+    // (app)/layout.tsx redirects to /login when loadUserById is null, and we'd
+    // redirect right back. Server Components can't mutate cookies, so the
+    // stale cookie persists — a successful login replaces it.
+    const user = await loadUserById(existing.userId);
+    if (user) {
+      if (existing.mustChangeCredentials) {
+        redirect(`/${locale}/login/change-credentials`);
+      }
+      redirect(`/${locale}`);
     }
-    redirect(`/${locale}`);
   }
   const { next, error } = await searchParams;
   const idpConfigured = loadOperatorIdpConfig() !== null;

@@ -261,23 +261,42 @@ export async function countUsers(): Promise<number> {
  * the values of `LADAN_BOOTSTRAP_USERNAME` / `LADAN_BOOTSTRAP_PASSWORD`
  * if set), `mustChangeCredentials=true`. Idempotent: returns immediately
  * once any user row exists. Safe to call on every server start.
+ *
+ * In `NODE_ENV=development` the credential-change gate is skipped: new
+ * bootstrap users are created with `mustChangeCredentials=false`, and an
+ * existing bootstrap user that's still flagged gets reconciled here so
+ * dev databases provisioned before this change also heal on next login.
  */
 export async function ensureBootstrapUser(): Promise<{ created: boolean }> {
-  const n = await countUsers();
-  if (n > 0) return { created: false };
-
   const username = process.env.LADAN_BOOTSTRAP_USERNAME ?? "admin";
   const password = process.env.LADAN_BOOTSTRAP_PASSWORD ?? "admin";
+  const skipMustChange = process.env.NODE_ENV === "development";
+
+  const n = await countUsers();
+  if (n > 0) {
+    if (skipMustChange) {
+      const [row] = await db
+        .select({ id: user.id, mustChangeCredentials: user.mustChangeCredentials })
+        .from(user)
+        .where(eq(user.username, username))
+        .limit(1);
+      if (row?.mustChangeCredentials) await clearMustChangeCredentials(row.id);
+    }
+    return { created: false };
+  }
+
   await createLocalUser({
     username,
     displayName: "Administrator",
     email: null,
     password,
-    mustChangeCredentials: true,
+    mustChangeCredentials: !skipMustChange,
   });
   logger.info(
-    { username, mustChange: true },
-    "bootstrap user seeded — log in and change credentials immediately",
+    { username, mustChange: !skipMustChange },
+    skipMustChange
+      ? "bootstrap user seeded (dev mode — credential change skipped)"
+      : "bootstrap user seeded — log in and change credentials immediately",
   );
   return { created: true };
 }

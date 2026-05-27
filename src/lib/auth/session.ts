@@ -40,10 +40,15 @@ export function decodeSession(cookieValue: string): SessionData | null {
     if (typeof data.userId !== "string" || data.userId.length === 0) return null;
     if (data.issuer !== "local" && data.issuer !== "oidc") return null;
     if (typeof data.expiresAt !== "number" || data.expiresAt < Date.now()) return null;
+    // In dev, the credential-change gate is a nuisance for the admin/admin
+    // bootstrap user. Coerce the flag to false so existing sessions don't
+    // need to be re-issued after `ensureBootstrapUser` heals the DB row.
+    const mustChangeCredentials =
+      process.env.NODE_ENV === "development" ? false : !!data.mustChangeCredentials;
     return {
       userId: data.userId,
       issuer: data.issuer,
-      mustChangeCredentials: !!data.mustChangeCredentials,
+      mustChangeCredentials,
       issuedAt: typeof data.issuedAt === "number" ? data.issuedAt : Date.now(),
       expiresAt: data.expiresAt,
     };
