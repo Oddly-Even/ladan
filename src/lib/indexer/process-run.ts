@@ -60,7 +60,7 @@ import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
 import { isCancelRequested, clearCancelKey } from "@/lib/queue/cancel";
-import type { FileLink } from "@/lib/crawler/file-links";
+import { isNonHtmlUrl, type FileLink } from "@/lib/crawler/file-links";
 
 /**
  * Optional dep injection for tests. In prod, all defaults are used.
@@ -391,7 +391,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
     if (source.crawlType === "sitemap" && !deps.force) {
       const sitemapData = await loadSitemapData(source.url);
-      const scopedEntries = sitemapData.entries.filter((e) => isInSeedScope(source.url, e.url));
+      const scopedEntries = sitemapData.entries.filter(
+        (e) => isInSeedScope(source.url, e.url) && !isNonHtmlUrl(e.url),
+      );
       newSitemapHash = sitemapEntriesHash(scopedEntries);
       newSitemapUrlCount = scopedEntries.length;
       sitemapAllUrls = scopedEntries.map((e) => e.url);
@@ -891,7 +893,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         latencyMs: Date.now() - startedAt,
       });
     } else {
-      const hasErrors = failedCount > 0 || indexingErrorCount > 0;
+      const hasErrors = nonRemovableFailedCount > 0 || indexingErrorCount > 0;
       let pagesPruned = 0;
       if (sitemapAllUrls) {
         pagesPruned = await pruneSourcePagesNotInSitemap(source.id, sitemapAllUrls);

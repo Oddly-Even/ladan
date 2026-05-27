@@ -16,6 +16,28 @@ const EXTENSION_TO_MIME: Record<string, string> = {
 
 export const FILE_EXCLUDE_GLOBS = Object.keys(EXTENSION_TO_MIME).map((ext) => `**/*${ext}`);
 
+const HTML_EXTENSIONS = new Set([
+  ".html",
+  ".htm",
+  ".asp",
+  ".aspx",
+  ".php",
+  ".jsp",
+  ".shtml",
+  ".xhtml",
+]);
+
+export function isNonHtmlUrl(url: string): boolean {
+  try {
+    const pathname = new URL(url).pathname.toLowerCase();
+    const ext = pathname.match(/\.[a-z0-9]+$/)?.[0];
+    if (!ext) return false;
+    return !HTML_EXTENSIONS.has(ext);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Extract file links from a crawled page. Scoped to same-hostname only —
  * NOT seed-path scoped, because files typically live under a different path

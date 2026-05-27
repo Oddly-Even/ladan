@@ -29,7 +29,7 @@ import { Configuration } from "@crawlee/core";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
 import { loadSitemapUrls } from "./sitemap";
 import { extractContent } from "./extract";
-import { extractFileLinks, FILE_EXCLUDE_GLOBS, type FileLink } from "./file-links";
+import { extractFileLinks, FILE_EXCLUDE_GLOBS, isNonHtmlUrl, type FileLink } from "./file-links";
 
 export type CrawlPage = {
   url: string;
@@ -201,6 +201,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
             globs: pathPrefixGlobs(input.seedUrl),
             exclude: FILE_EXCLUDE_GLOBS,
             transformRequestFunction: (nextRequest) => {
+              if (isNonHtmlUrl(nextRequest.url)) return false;
               nextRequest.userData = {
                 ...nextRequest.userData,
                 depth: currentDepth + 1,
@@ -231,6 +232,8 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       // at most once. We classify the error into our enum and pass it back
       // to `process-run.ts` for persistence into `crawl_run_page`.
       async failedRequestHandler({ request, response }, error) {
+        if (input.signal?.aborted) return;
+
         const url = request.loadedUrl ?? request.url;
         if (skipUrls?.has(url)) {
           skippedCount += 1;
@@ -256,7 +259,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   try {
     if (input.crawlType === "sitemap") {
       const urls = input.sitemapUrls ?? (await loadSitemapUrls(input.seedUrl));
-      const scopedUrls = urls.filter((u) => isInSeedScope(input.seedUrl, u));
+      const scopedUrls = urls.filter((u) => isInSeedScope(input.seedUrl, u) && !isNonHtmlUrl(u));
       const toQueue = skipUrls?.size ? scopedUrls.filter((u) => !skipUrls.has(u)) : scopedUrls;
       await crawler.addRequests(toQueue);
     } else {
