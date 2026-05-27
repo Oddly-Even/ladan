@@ -18,7 +18,7 @@
 # against that combination, so we carry full production node_modules instead. The
 # tradeoff is image size (~700MB) for predictability.
 
-ARG BUN_VERSION=1
+ARG BUN_VERSION=1.2
 
 # ─── Stage 1: full dependencies (incl. dev) for the build ─────────────────────
 FROM oven/bun:${BUN_VERSION}-slim AS deps
