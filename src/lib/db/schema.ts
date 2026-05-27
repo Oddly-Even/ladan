@@ -242,8 +242,12 @@ export const mcpServer = pgTable("mcp_server", {
    *     OAUTH_ISSUER. Caller identity (email/name/sub) is extracted from the
    *     token and flows into ToolContext.caller. `requiredScopes` gates
    *     access; NULL inherits OAUTH_DEFAULT_SCOPES.
+   *   - `none` — no authentication. Every inbound request is accepted; the
+   *     endpoint is publicly callable. Intended for local development and
+   *     for servers that intentionally expose a fully-open tool surface.
+   *     Caller identity is null; `requiredScopes` is ignored.
    */
-  authMode: text("auth_mode", { enum: ["api_key", "oauth"] })
+  authMode: text("auth_mode", { enum: ["api_key", "oauth", "none"] })
     .notNull()
     .default("api_key"),
   /**
@@ -890,7 +894,7 @@ export const auditLog = pgTable(
     ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
     action: text("action").notNull(),
     actorKind: text("actor_kind", {
-      enum: ["operator", "api-key", "mcp-user", "worker", "system"],
+      enum: ["operator", "api-key", "mcp-user", "worker", "system", "anonymous"],
     }).notNull(),
     actorRef: text("actor_ref"),
     sessionRef: text("session_ref"),

@@ -35,7 +35,8 @@ export type McpServerPublic = McpServerRow & {
 
 export type McpServerAuthInput =
   | { mode: "api_key" }
-  | { mode: "oauth"; requiredScopes?: string[] | null };
+  | { mode: "oauth"; requiredScopes?: string[] | null }
+  | { mode: "none" };
 
 export type CreateMcpServerInput = {
   slug: string;
@@ -58,7 +59,7 @@ function publicShape(row: McpServerRow): McpServerPublic {
  * by separate `api_key` rows, oauth-mode by external JWTs.
  */
 type AuthColumns = {
-  authMode: "api_key" | "oauth";
+  authMode: "api_key" | "oauth" | "none";
   requiredScopes: string[] | null;
 };
 
@@ -66,6 +67,9 @@ function buildAuthColumns(auth: McpServerAuthInput | undefined): AuthColumns {
   const mode = auth?.mode ?? "api_key";
   if (mode === "api_key") {
     return { authMode: "api_key", requiredScopes: null };
+  }
+  if (mode === "none") {
+    return { authMode: "none", requiredScopes: null };
   }
   return {
     authMode: "oauth",
@@ -219,7 +223,7 @@ export type ResolveMcpServerSuccess = {
   ok: true;
   id: string;
   slug: string;
-  authMode: "api_key" | "oauth";
+  authMode: "api_key" | "oauth" | "none";
   identity: CallerIdentity | null;
   /** Resolved `api_key.id` (api_key mode only). Null in oauth mode. */
   apiKeyId: string | null;
@@ -265,6 +269,22 @@ export async function resolveMcpServerForRequest(
       message: "unknown mcp server",
       audience: null,
       slug: null,
+    };
+  }
+
+  if (row.authMode === "none") {
+    // Fully open: no bearer required, no scopes, no identity. The route
+    // handler still gets a success result so the rest of the pipeline
+    // (audit, session bookkeeping) runs unchanged.
+    return {
+      ok: true,
+      id: row.id,
+      slug: row.slug,
+      authMode: "none",
+      identity: null,
+      apiKeyId: null,
+      audience: null,
+      effectiveScopes: [],
     };
   }
 

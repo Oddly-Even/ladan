@@ -15,8 +15,11 @@
  * `mcp-user` — oauth-mode JWT verified; `actorRef` is the `sub` claim, with
  *              `params.callerEmail` / `callerName` / `scopes` carrying the
  *              extracted identity from the token.
+ * `anonymous` — caller hit an `auth_mode='none'` MCP server. No credential
+ *               was presented and none was required; `actorRef` is the
+ *               server id so per-server activity stays joinable.
  */
-export type ActorKind = "operator" | "api-key" | "mcp-user" | "worker" | "system";
+export type ActorKind = "operator" | "api-key" | "mcp-user" | "worker" | "system" | "anonymous";
 
 export type AuditAction =
   | "mcp.tool.call"

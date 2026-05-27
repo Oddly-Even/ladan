@@ -124,7 +124,11 @@ export default async function McpServerDetailPage({
             ) : null}
             <span aria-hidden>·</span>
             <Badge variant="outline" className="font-mono">
-              {server.authMode === "oauth" ? "oauth" : "api-key"}
+              {server.authMode === "oauth"
+                ? "oauth"
+                : server.authMode === "none"
+                  ? "no auth"
+                  : "api-key"}
             </Badge>
             <span aria-hidden>·</span>
             <span className="truncate">{endpoint}</span>

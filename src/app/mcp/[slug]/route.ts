@@ -119,9 +119,9 @@ async function handle(
 
   // OAuth-mode servers bypass hot-session caching: every call rebuilds
   // the McpServer via the stateless reconstitute path so each tool call
-  // sees its own `ctx.caller`. api_key servers keep hot sessions (no
-  // per-request caller identity).
-  const useHotSession = resolved.authMode === "api_key";
+  // sees its own `ctx.caller`. api_key + none servers keep hot sessions
+  // (no per-request caller identity).
+  const useHotSession = resolved.authMode === "api_key" || resolved.authMode === "none";
 
   return tracer.startActiveSpan(
     "mcp.request",
@@ -355,8 +355,8 @@ function describeActor(
   if (apiKeyId) {
     return { kind: "api-key", ref: apiKeyId, callerParams: { mcpServerId } };
   }
-  // Defensive — resolveMcpServerForRequest always sets one of identity / apiKeyId.
-  return { kind: "api-key", ref: mcpServerId, callerParams: { mcpServerId } };
+  // Reached for auth_mode='none' servers, where no credential is presented.
+  return { kind: "anonymous", ref: mcpServerId, callerParams: { mcpServerId } };
 }
 
 /**

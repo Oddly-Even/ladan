@@ -109,7 +109,7 @@ export function TemplatePickerDialog({
   // `inheritScopes=true` saves required_scopes=NULL (deployment-default
   // inheritance); `inheritScopes=false` saves the explicit `scopesOverride`
   // array (empty array = "no scope check").
-  const [authMode, setAuthMode] = useState<"api_key" | "oauth">("api_key");
+  const [authMode, setAuthMode] = useState<"api_key" | "oauth" | "none">("api_key");
   const [inheritScopes, setInheritScopes] = useState(true);
   const [scopesOverride, setScopesOverride] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -172,10 +172,12 @@ export function TemplatePickerDialog({
       const auth =
         authMode === "api_key"
           ? ({ mode: "api_key" } as const)
-          : ({
-              mode: "oauth",
-              requiredScopes: inheritScopes ? null : scopesOverride,
-            } as const);
+          : authMode === "none"
+            ? ({ mode: "none" } as const)
+            : ({
+                mode: "oauth",
+                requiredScopes: inheritScopes ? null : scopesOverride,
+              } as const);
       const created = await createServerFromTemplateAction({
         slug,
         name,
@@ -373,10 +375,10 @@ function AuthSection({
   onInheritChange,
   onScopesChange,
 }: {
-  mode: "api_key" | "oauth";
+  mode: "api_key" | "oauth" | "none";
   inherit: boolean;
   scopes: string[];
-  onModeChange: (m: "api_key" | "oauth") => void;
+  onModeChange: (m: "api_key" | "oauth" | "none") => void;
   onInheritChange: (v: boolean) => void;
   onScopesChange: (s: string[]) => void;
 }) {
@@ -387,14 +389,15 @@ function AuthSection({
       <select
         id="t-auth-mode"
         value={mode}
-        onChange={(e) => onModeChange(e.target.value as "api_key" | "oauth")}
+        onChange={(e) => onModeChange(e.target.value as "api_key" | "oauth" | "none")}
         className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
       >
         <option value="api_key">{t("apiKey")}</option>
         <option value="oauth">{t("oauth")}</option>
+        <option value="none">{t("none")}</option>
       </select>
       <p className="text-muted-foreground text-[11px]">
-        {mode === "api_key" ? t("apiKeyHelp") : t("oauthHelp")}
+        {mode === "api_key" ? t("apiKeyHelp") : mode === "oauth" ? t("oauthHelp") : t("noneHelp")}
       </p>
 
       {mode === "oauth" ? (

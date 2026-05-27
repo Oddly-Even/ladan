@@ -197,7 +197,7 @@ function ServerCard({
           <span>{s.slug}</span>
           <span aria-hidden>·</span>
           <Badge variant="outline" className="font-mono">
-            {s.authMode === "oauth" ? "oauth" : "api-key"}
+            {s.authMode === "oauth" ? "oauth" : s.authMode === "none" ? "no auth" : "api-key"}
           </Badge>
           <span aria-hidden>·</span>
           <span className="truncate">

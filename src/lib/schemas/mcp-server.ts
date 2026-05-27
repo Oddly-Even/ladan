@@ -10,6 +10,9 @@ import { CollectionPublicSchema, CollectionSlugSchema } from "./collection";
  *     `requiredScopes` array gates access — `null` inherits the
  *     deployment-wide `OAUTH_DEFAULT_SCOPES`, `[]` is an explicit "no scope
  *     check" override, and a non-empty array fully replaces the default.
+ *   - `none`: no authentication. The endpoint is publicly callable; intended
+ *     for local development and intentionally-open tool surfaces. Caller
+ *     identity is null on every request.
  */
 export const McpServerAuthSchema = z
   .discriminatedUnion("mode", [
@@ -18,6 +21,7 @@ export const McpServerAuthSchema = z
       mode: z.literal("oauth"),
       requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
     }),
+    z.object({ mode: z.literal("none") }),
   ])
   .openapi("McpServerAuth");
 
@@ -55,9 +59,9 @@ export const McpServerPublicSchema = z
     id: z.uuid(),
     slug: z.string(),
     name: z.string(),
-    authMode: z.enum(["api_key", "oauth"]).openapi({
+    authMode: z.enum(["api_key", "oauth", "none"]).openapi({
       description:
-        "How `/mcp/{slug}` authenticates callers. `api_key` accepts `api_key` rows; `oauth` validates JWTs and honours `requiredScopes` (null = inherit deployment defaults).",
+        "How `/mcp/{slug}` authenticates callers. `api_key` accepts `api_key` rows; `oauth` validates JWTs and honours `requiredScopes` (null = inherit deployment defaults); `none` is publicly callable with no auth.",
     }),
     requiredScopes: z.array(z.string()).nullable().openapi({
       description:

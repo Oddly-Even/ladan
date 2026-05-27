@@ -1,6 +1,6 @@
 ---
 name: auth-conventions
-description: Use when editing anything under src/lib/auth/**, src/app/api/**, src/app/actions/**, or src/app/mcp/**, or when adding/changing authentication, API keys, OAuth, session cookies, or bearer tokens. Covers the three caller surfaces (operator UI, REST, MCP) and the helper each must use.
+description: Use when editing anything under src/lib/auth/**, src/app/api/**, src/app/actions/**, or src/app/mcp/**, or when adding/changing authentication, API keys, OAuth, session cookies, or bearer tokens. Covers the three caller surfaces (operator UI, REST, MCP) and the MCP auth modes (api_key / oauth / none).
 ---
 
 # Auth conventions
@@ -14,6 +14,20 @@ Ladan has **three distinct caller surfaces**. Each has one canonical gate helper
 | MCP (`src/app/mcp/[slug]/route.ts`)       | `resolveMcpServerForRequest(slug, request)` from `@/lib/mcp/mcp-servers` | returns a typed failure; route handler maps it to `WWW-Authenticate` per OAuth 2.1 |
 
 `requireSessionApi` also returns 403 `must_change_credentials` when the operator hasn't completed `/login/change-credentials` — do not bypass.
+
+## MCP auth modes (`mcp_server.auth_mode`)
+
+Per-server discriminator chosen at creation. Stored as plain `text` (TS-level enum only — no DDL when adding a mode).
+
+| Mode      | Bearer required            | Caller identity in `ctx.caller`    | Audit `actor_kind` |
+| --------- | -------------------------- | ---------------------------------- | ------------------ |
+| `api_key` | `api_key` cleartext        | `null`                             | `api-key`          |
+| `oauth`   | JWT signed by OAUTH_ISSUER | `CallerIdentity` from `sub`/claims | `mcp-user`         |
+| `none`    | none — endpoint is public  | `null`                             | `anonymous`        |
+
+`none` mode short-circuits in `resolveMcpServerForRequest` before any header read. Intended for local dev and intentionally-public tool surfaces; the route still writes `mcp.tool.call` audit rows with `actor_kind='anonymous'` and `actor_ref=<mcp_server.id>` so per-server activity stays joinable. `required_scopes` is meaningless for `none` (and for `api_key`).
+
+The dialog at `/mcp-servers` (and `/api/mcp-servers`) accepts any of the three. The detail page only renders the "Keys with access" panel for `api_key` rows.
 
 ## API keys (`src/lib/auth/api-keys.ts`)
 
