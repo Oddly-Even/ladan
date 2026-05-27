@@ -1,6 +1,6 @@
 ---
 name: crawler-enrichment
-description: Use when editing anything under src/lib/crawler/detectors/**, src/lib/crawler/enrichers/**, src/lib/crawler/open-eplatform/**, or scripts/detectors/**, or when adding a per-page metadata extractor, a platform detector, a specialized crawler, or a municipal-service discovery wrapper. Captures the detector + enricher contracts (`page.metadata`, `extraChunks`, `page_platform`), the runtime-vs-discovery split, and the empirical-markup discipline (don't trust the templates — verify the recon).
+description: Use when editing anything under src/lib/crawler/** (detectors, enrichers, sitemap loader, open-eplatform, crawl-runner) or scripts/detectors/**, or when adding a per-page metadata extractor, a platform detector, a specialized crawler, a sitemap-related change, or a municipal-service discovery wrapper. Captures the detector + enricher contracts (`page.metadata`, `extraChunks`, `page_platform`), the sitemap loader's native-fetch contract + `sitemap_state` shape, the runtime-vs-discovery split, and the empirical-markup discipline (don't trust the templates — verify the recon).
 ---
 
 # Crawler enrichment + service detection
@@ -164,6 +164,76 @@ The indexer's `upsertPagePlatforms` mirrors each successful page's detector matc
 | `last_seen_at`  | refreshed every crawl                            |
 
 Stale matches (detector that fired previously but not this run) get DELETEd in the same call so the table always reflects current state. Composite PK on `(page_id, detector_id)`; index on `detector_id` for "show every page that runs X" rollups.
+
+---
+
+## Sitemap loader (`src/lib/crawler/sitemap.ts`)
+
+The loader is the source of truth for sitemap URL discovery + per-URL `lastmod` filtering + the whole-run hash short-circuit. Behaviour the indexer depends on:
+
+### Use native `fetch`, not Crawlee's HTTP
+
+`Sitemap.load` and `parseSitemap({ type: "url" })` go through `got-scraping`, whose HTTP/2 layer rejects responses where the server's `:authority` includes `:443` while the request URL doesn't. **Every modern CDN-fronted .se host trips that check.** Re-introducing those calls silently returns zero URLs on Sitevision, EpiServer, basically every site we crawl. The `CheerioCrawler` page-fetch path has its own workaround (`http2: false` pre-navigation hook in `crawl-runner.ts`); the sitemap utility doesn't expose one.
+
+The current loader fetches the XML with native `fetch`, decompresses `.xml.gz` via `node:zlib`, manually walks sitemap-index nodes, then hands raw XML strings to `parseSitemap({ type: "raw", content })` — the XML parsing itself is fine, only Crawlee's HTTP layer is poisonous.
+
+### No silent failures
+
+`loadSitemap` returns a `SitemapLoadResult` with a structured `errors: SitemapLoadError[]`. Sitemap-mode sources that fail to load **must** throw — `process-run.ts` does this when `entries.length === 0 && errors.length > 0`. The error also persists onto `crawl_source.sitemap_state.lastError` and surfaces in the Source detail UI as a red `SitemapHealthCard`. Don't catch and continue; the silent-zero-URLs regression is what the loader rewrite existed to fix.
+
+### `crawl_source.sitemap_state` jsonb shape
+
+```ts
+{
+  hash: string;                              // whole-index hash (entries + per-sub lastmods)
+  urlCount: number;
+  subStates: Record<string, {                // keyed by sub-sitemap URL
+    lastmod: string | null;                  // from parent <sitemap><lastmod>
+    urlCount: number;
+    hash: string;                            // hash of this sub's entries
+  }>;
+  lastError: { at: string; location: string; message: string } | null;
+  lastSuccessAt: string | null;
+}
+```
+
+Replaces the older flat `sitemap_hash` + `sitemap_url_count` columns. Single source of truth — the source-detail UI reads from this. Writers are `process-run.ts` (per terminal path) and the sitemap-mode block (immediately after `loadSitemap` so a crashing crawl still updates the diagnostic).
+
+### Whole-run hash short-circuit
+
+When `loadSitemap` returns `hash === source.sitemap_state.hash && errors.length === 0 && entries.length > 0`, the run takes a short-path: zero pages enqueued, `crawlRun.terminationReason = "sitemap_unchanged"`, normal "completed" branch. The orphan-prune query skips too (URL set hasn't changed → would touch every row for nothing). Don't break this — it's the largest savings on stable sources.
+
+### Crawl-mode augmentation
+
+`crawlType === "crawl"` sources still get the loader. Resulting URLs become `CrawlRunnerInput.crawlExtraSeeds` — additional depth-0 seeds the runner enqueues alongside the seed URL. Crawlee dedupes against link-traversal hits. Catches orphan pages.
+
+### What ships in the response headers (do NOT assume)
+
+Sitevision + EpiServer deployments tested in the recon expose **no `Last-Modified` or `ETag` headers** on the sitemap file itself. Conditional-GET on the sitemap file is a dead end on these platforms — don't add it. The whole-run hash short-circuit is the equivalent optimization.
+
+### Verification
+
+```sh
+# Smoke against real munis (no DB needed)
+docker exec ladan-dev bash -lc "cd /workspace && bun -e \"
+  const { loadSitemap } = await import('./src/lib/crawler/sitemap');
+  for (const url of ['https://ale.se/', 'https://www.danderyd.se/', 'https://arboga.se/']) {
+    const r = await loadSitemap(url);
+    console.log(url, '->', r.entries.length, 'entries,', r.errors.length, 'errors');
+  }
+\""
+
+# Fixture-based unit tests
+docker exec ladan-dev bash -lc "cd /workspace && bun run test -- src/lib/crawler/__tests__/sitemap"
+```
+
+Expected on a healthy run: Ale 6,116 entries / 0 errors (Sitevision, gzipped sub), Danderyd 2,289 / 0 (EpiServer, sitemap-index), Arboga 0 / 0 (no sitemap exposed — `discoveredLocations` is empty).
+
+---
+
+## Walking structured JSON (FAQPage, BreadcrumbList, @graph) — dedupe!
+
+When you recurse into nested JSON-LD (or any tree where typed children appear inside typed parents), the same node will reach your switch from **multiple paths**: once via the parent's own per-case loop (`for (item of mainEntity)`), once via the catch-all property recursion (`for (v of Object.values(obj)) visit(v)`). Both paths visit the same Question / ContactPoint object, you push to `extraChunks` twice. We hit this in CI; the fix is a `WeakSet<object>` of visited identities at the top of `visit()`. **Do not** add a typed case AND a per-case loop in its parent that emits the same data — pick one, let the dedup handle the rest. The `json-ld.ts` walker is the canonical pattern.
 
 ---
 
