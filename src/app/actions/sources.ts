@@ -29,6 +29,11 @@ import {
 import { previewCrawlSource } from "@/lib/crawler/preview";
 import { withAudit } from "@/lib/audit/audited";
 import {
+  isOpenEplatformMetadata,
+  OpenEplatformPageMetadataSchema,
+  type OpenEplatformOverview,
+} from "@/lib/crawler/open-eplatform/types";
+import {
   findMunicipalityByUrl,
   searchMunicipalities,
 } from "@/lib/crawler/open-eplatform/municipalities";
@@ -220,14 +225,29 @@ export async function listRunPagesAction(runId: string) {
   return listRunPagesForRun(runId);
 }
 
-export async function getPageContentAction(pageId: string) {
+export type PagePreviewContent = {
+  rawText: string;
+  /** Open ePlatform overview metadata when the page has it; null otherwise. */
+  overview: OpenEplatformOverview | null;
+};
+
+export async function getPageContentAction(pageId: string): Promise<PagePreviewContent | null> {
   await requireSession();
   const [row] = await db
-    .select({ rawText: page.rawText })
+    .select({ rawText: page.rawText, metadata: page.metadata })
     .from(page)
     .where(eq(page.id, pageId))
     .limit(1);
-  return row?.rawText ?? null;
+  if (!row) return null;
+  // Parse defensively — the jsonb column accepts arbitrary shapes and we
+  // only want to surface a typed overview block when the page is actually
+  // an Open ePlatform record.
+  let overview: OpenEplatformOverview | null = null;
+  if (isOpenEplatformMetadata(row.metadata)) {
+    const parsed = OpenEplatformPageMetadataSchema.safeParse(row.metadata);
+    if (parsed.success) overview = parsed.data.overview;
+  }
+  return { rawText: row.rawText, overview };
 }
 
 export async function cancelRunAction(runId: string) {

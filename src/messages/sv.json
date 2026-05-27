@@ -1076,6 +1076,24 @@
         "fetch_error": "Hämtningsfel",
         "indexing_error": "Indexeringsfel",
         "unknown": "Ingen status"
+      },
+      "preview": {
+        "loading": "Laddar innehåll…",
+        "empty": "Inget innehåll extraherat.",
+        "catalogHeading": "Katalogpost",
+        "overviewHeading": "Översiktssida",
+        "overviewDescription": "Beskrivning",
+        "overviewContact": "Kontakt",
+        "overviewDataController": "Personuppgiftsansvar",
+        "overviewRequirements": "Det här behövs",
+        "overviewSteps": "Steg",
+        "overviewRelatedLinks": "Relaterade länkar",
+        "overviewFlowStart": "Starta e-tjänsten",
+        "overviewMetaDescription": "Kort beskrivning",
+        "contactDepartment": "Avdelning",
+        "contactEmail": "E-post",
+        "contactPhone": "Telefon",
+        "dataControllerEmail": "Kontakt-e-post"
       }
     },
     "runHistory": {
