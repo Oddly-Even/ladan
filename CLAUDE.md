@@ -19,6 +19,26 @@ Sister containers:
 
 Do NOT run `docker compose up` / `docker compose restart`. When `docker-compose.yml` or `.devcontainer/docker-compose.yml` need changes, edit the files and hand off the restart — the user restarts manually so the IDE reattaches cleanly.
 
+### Claude Code on the web (cloud sandbox)
+
+The `docker exec ladan-dev …` pattern above is for the **local** devcontainer. In a Claude-Code-on-the-web session the container is ephemeral and the `ladan-dev` / `ladan-postgres-1` / `ladan-redis-1` / `ladan-minio-1` services do not exist — but `docker`, `bun`, `psql`, and `redis-cli` are all available directly on the sandbox host. Run scripts on the host (no `docker exec` wrapper) and bring up the backing services yourself as one-off containers, mirroring `.github/workflows/ci.yml`:
+
+```sh
+docker run -d --name pg -p 5432:5432 \
+  -e POSTGRES_USER=ladan -e POSTGRES_PASSWORD=ladan -e POSTGRES_DB=ladan \
+  pgvector/pgvector:pg16
+docker run -d --name redis -p 6379:6379 redis:7-alpine
+docker run -d --name minio -p 9000:9000 \
+  -e MINIO_ROOT_USER=ladan -e MINIO_ROOT_PASSWORD=ladan-dev-only \
+  minio/minio:latest server /data
+# Wait for pg_isready, then create the MinIO bucket the file-ingest tests use:
+aws --endpoint-url http://localhost:9000 s3 mb s3://ladan
+```
+
+Then export the same env vars CI uses (`DATABASE_URL`, `ADMIN_DATABASE_URL`, `TEST_DATABASE_URL`, `REDIS_URL`, `TEST_REDIS_URL`, `S3_ENDPOINT`, `APP_ENCRYPTION_KEY`, `ADMIN_SECRET`) — point everything at `localhost` — and run `bun install --frozen-lockfile && bun run db:migrate && bun run test` on the host. `ci.yml` is the canonical reference; keep it and this section in sync.
+
+`pglite` is **not** a viable substitute for Postgres here: `src/lib/db/chunk-embedding-tables.ts` creates `USING hnsw (embedding vector_cosine_ops)` indexes, and pglite's pgvector port only supports ivfflat.
+
 ## Stack
 
 All-TypeScript single Next.js App Router app. Do not suggest Python sidecars; if a feature seems to need Python, raise it explicitly.
@@ -36,7 +56,7 @@ Package manager is **bun**, not pnpm or npm. Use `bun add`, `bun install`, `bun 
 
 ## Verification
 
-Only invoke the scripts declared in `package.json`:
+Only invoke the scripts declared in `package.json`. In a local devcontainer session, wrap each one in `docker exec ladan-dev`; in a Claude-Code-on-the-web sandbox, run them directly on the host (see "Claude Code on the web" above).
 
 ```sh
 docker exec ladan-dev bash -lc "cd /workspace && bun run typecheck"
