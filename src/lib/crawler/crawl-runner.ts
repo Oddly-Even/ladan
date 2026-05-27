@@ -29,6 +29,7 @@ import { Configuration } from "@crawlee/core";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
 import { loadSitemapUrls } from "./sitemap";
 import { extractContent } from "./extract";
+import { runEnrichers } from "./enrichers";
 import { extractFileLinks, FILE_EXCLUDE_GLOBS, isNonHtmlUrl, type FileLink } from "./file-links";
 import { loadConfig } from "@/lib/config";
 
@@ -241,6 +242,11 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
         }
 
         const extracted = extractContent($.html(), url);
+        // Enrichers run against the same cheerio Crawlee already loaded —
+        // no re-parse, no extra fetch. They pull `<head>` metadata,
+        // schema.org JSON-LD, and Sitevision portlets that Readability's
+        // main-content pass would otherwise discard.
+        const enrichment = runEnrichers({ $, url });
         const responseHeaders = (response?.headers ?? {}) as Record<string, string | undefined>;
         okCount += 1;
         await input.onPage?.({
@@ -250,6 +256,8 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           etag: responseHeaders.etag ?? null,
           lastModified: responseHeaders["last-modified"] ?? null,
           fileLinks: extractFileLinks($, url, input.seedUrl),
+          metadata: enrichment.metadata,
+          extraChunks: enrichment.extraChunks.length > 0 ? enrichment.extraChunks : undefined,
         });
       },
       // Fires AFTER `maxRequestRetries` is exhausted, so each URL appears
