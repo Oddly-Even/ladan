@@ -23,10 +23,18 @@ const detector: Detector = {
   description: "Alternative council meeting portal vendor family.",
   candidateUrls(muni) {
     if (!muni.domain) return [];
+    // Subdomain candidates plus the same deep-path guesses the
+    // netpublicator detector uses — meeting portals tend to be linked
+    // from the "Politik" landing page, not the muni homepage. Runner
+    // dedupes overlapping URLs across detectors.
     return [
       `https://www.${muni.domain}`,
       `https://meetings.${muni.domain}`,
       `https://opengov.${muni.domain}`,
+      `https://www.${muni.domain}/politik`,
+      `https://www.${muni.domain}/kommun-och-politik`,
+      `https://www.${muni.domain}/moten-och-protokoll`,
+      `https://www.${muni.domain}/kommun-och-politik/moten-och-protokoll`,
     ];
   },
   detect(probe) {

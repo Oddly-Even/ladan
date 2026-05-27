@@ -19,14 +19,23 @@ const detector: Detector = {
   description: "Public agenda + protocol portal for KS/KF/nämnd meetings.",
   candidateUrls(muni) {
     if (!muni.domain) return [];
-    // Hit the main site (where the "möten och protokoll" link usually lives)
-    // and a couple of conventional subdomains that often redirect to
-    // Netpublicator. The runner dedupes against other detectors' candidates,
-    // so listing the main domain again is free.
+    // Hit the main site (where the "möten och protokoll" link sometimes
+    // sits in the footer / mega-nav), a couple of conventional
+    // subdomains that often redirect to Netpublicator, plus the few
+    // path conventions Swedish municipalities use for political /
+    // meeting content. Most paths 404 on most munis — the runner
+    // returns null and the detector moves on; the upside is catching
+    // the deep pages where the netpublicator.com link actually lives.
     return [
       `https://www.${muni.domain}`,
       `https://moten.${muni.domain}`,
       `https://protokoll.${muni.domain}`,
+      `https://meetings.${muni.domain}`,
+      `https://www.${muni.domain}/politik`,
+      `https://www.${muni.domain}/kommun-och-politik`,
+      `https://www.${muni.domain}/moten-och-protokoll`,
+      `https://www.${muni.domain}/kommun-och-politik/moten-och-protokoll`,
+      `https://www.${muni.domain}/politik-och-paverkan`,
     ];
   },
   detect(probe) {
