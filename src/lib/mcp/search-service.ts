@@ -65,6 +65,10 @@ export type SearchHit = {
   linkedFromUrl?: string | null;
   /** Title of the page where a crawled file was discovered. Set for crawl-file hits only. */
   linkedFromTitle?: string | null;
+  /** True when the hit's text was expanded from the full `page.rawText`. */
+  expanded?: boolean;
+  /** Number of individual chunks that matched this page (set when expanded). */
+  matchedChunks?: number;
 };
 
 export type SearchDeps = {
@@ -284,8 +288,11 @@ export async function searchKnowledge(
   // kNN over the union of the requested collections AND uploaded files.
   // Branches are UNIONed before the final ORDER+LIMIT. Per-branch LIMIT
   // of `topK * 2` lets each source contribute generously without scanning
-  // the full table; the outer LIMIT trims the merged set.
+  // the full table. The outer limit over-fetches slightly so that
+  // page-expansion grouping has enough raw hits to collapse — after
+  // dedup-by-page, the merged list is trimmed to `topK`.
   const innerLimit = topK * 2;
+  const outerLimit = Math.ceil(topK * 1.5);
 
   // Empty-set short-circuits: when a branch's id array is empty,
   // `WHERE ... = ANY(ARRAY[]::uuid[])` is always false, so the branch
@@ -362,7 +369,7 @@ export async function searchKnowledge(
       LIMIT ${innerLimit}
     )
     ORDER BY score DESC
-    LIMIT ${topK}
+    LIMIT ${outerLimit}
   `);
 
   type Row = {
@@ -383,7 +390,7 @@ export async function searchKnowledge(
     linked_from_title: string | null;
   };
 
-  return (hits as unknown as Row[]).map((r) => ({
+  const rawHits: SearchHit[] = (hits as unknown as Row[]).map((r) => ({
     text: r.text,
     source_url: r.source_url,
     title: r.title,
@@ -400,6 +407,72 @@ export async function searchKnowledge(
     linkedFromUrl: r.linked_from_url,
     linkedFromTitle: r.linked_from_title,
   }));
+
+  return expandPageHits(rawHits, topK);
+}
+
+const PAGE_TEXT_CEILING_CHARS = 12_000;
+
+async function expandPageHits(rawHits: SearchHit[], topK: number): Promise<SearchHit[]> {
+  const pageHits: SearchHit[] = [];
+  const fileHits: SearchHit[] = [];
+  for (const hit of rawHits) {
+    if (hit.pageId) {
+      pageHits.push(hit);
+    } else {
+      fileHits.push(hit);
+    }
+  }
+
+  if (pageHits.length === 0) {
+    return rawHits.slice(0, topK);
+  }
+
+  // Group page-bound hits by page_id, keeping the best-scoring hit per page.
+  const byPage = new Map<string, { best: SearchHit; count: number }>();
+  for (const hit of pageHits) {
+    const existing = byPage.get(hit.pageId!);
+    if (!existing || hit.score > existing.best.score) {
+      byPage.set(hit.pageId!, { best: hit, count: (existing?.count ?? 0) + 1 });
+    } else {
+      existing.count++;
+    }
+  }
+
+  // Fetch full page text for all unique pages in one query.
+  const pageIds = [...byPage.keys()];
+  const pages = await db.execute(
+    sql`SELECT id, raw_text FROM page WHERE id = ANY(${sql.raw(idArrayLiteralFor(pageIds))})`,
+  );
+  const pageTextById = new Map<string, string>();
+  for (const row of pages as unknown as { id: string; raw_text: string }[]) {
+    pageTextById.set(row.id, row.raw_text);
+  }
+
+  // Build expanded hits — replace chunk text with full page text.
+  const expandedHits: SearchHit[] = [];
+  for (const [pageId, { best, count }] of byPage) {
+    const rawText = pageTextById.get(pageId);
+    if (rawText) {
+      const text =
+        rawText.length > PAGE_TEXT_CEILING_CHARS
+          ? rawText.slice(0, PAGE_TEXT_CEILING_CHARS).trimEnd() + "\n\n[...truncated]"
+          : rawText;
+      expandedHits.push({
+        ...best,
+        text,
+        expanded: true,
+        matchedChunks: count,
+      });
+    } else {
+      expandedHits.push(best);
+    }
+  }
+
+  // Merge expanded page hits + untouched file hits, sort by score, trim.
+  const merged = [...expandedHits, ...fileHits];
+  merged.sort((a, b) => b.score - a.score);
+  return merged.slice(0, topK);
 }
 
 async function defaultEmbedQuery(

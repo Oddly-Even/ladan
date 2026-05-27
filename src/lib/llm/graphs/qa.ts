@@ -240,13 +240,18 @@ async function synthesizeNode(
     ? await deps.buildChatModel(resolved.providerCredentialId, resolved.modelName)
     : await buildDefaultChatModel(resolved.providerCredentialId, resolved.modelName);
 
+  const QA_SOURCE_MAX_CHARS = 6000;
   const sourceBlock = citations
     .map((c, i) => {
       const locator = [c.page_range && `page ${c.page_range}`, c.section]
         .filter(Boolean)
         .join(", ");
       const head = locator ? `${c.title ?? "(untitled)"} — ${locator}` : (c.title ?? "(untitled)");
-      return `[${c.n}] ${head}\n${hits[i]!.text}`;
+      let text = hits[i]!.text;
+      if (text.length > QA_SOURCE_MAX_CHARS) {
+        text = text.slice(0, QA_SOURCE_MAX_CHARS - 1).trimEnd() + "…";
+      }
+      return `[${c.n}] ${head}\n${text}`;
     })
     .join("\n\n");
 

@@ -41,7 +41,7 @@ export const SearchKnowledgeConfigSchema = z.object({
 export type SearchKnowledgeConfig = z.infer<typeof SearchKnowledgeConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.";
+  "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k most relevant pages as a text summary plus one `resource` content block per hit with the full page content; resource URIs and `_meta.ladan.*` carry citation metadata.";
 
 /**
  * Pinned input schema for the `search_knowledge` tool. Exported so the
@@ -55,15 +55,15 @@ export const SearchKnowledgeInputSchema = z.object({
     .min(1)
     .max(512)
     .describe(
-      "3-8 keywords describing the topic to retrieve. Avoid full sentences and repeated words.",
+      "3-10 words describing the topic to retrieve. Avoid full sentences and repeated words.",
     ),
   top_k: z
     .number()
     .int()
     .min(1)
     .max(25)
-    .default(5)
-    .describe("Number of results to return (1-25, default 5)"),
+    .default(10)
+    .describe("Number of results to return (1-25, default 10)"),
 });
 
 export type BuildSearchKnowledgeArgs = {
@@ -157,7 +157,13 @@ export function formatSearchKnowledgeResponse(hits: SearchHit[]): CallToolResult
 
 function buildResult(hits: SearchHit[], truncated: boolean): CallToolResult {
   const summary = buildSummaryText(hits);
-  const resources = hits.map(toResourceBlock);
+  const summaryBytes = Buffer.byteLength(JSON.stringify({ type: "text", text: summary }), "utf8");
+  const overhead = summaryBytes + 200;
+  const perResourceBudget =
+    hits.length > 0
+      ? Math.floor((SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES - overhead) / hits.length)
+      : SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS;
+  const resources = hits.map((hit) => toResourceBlock(hit, perResourceBudget));
   const result: CallToolResult = {
     content: [{ type: "text", text: summary }, ...resources],
     isError: false,
@@ -229,7 +235,7 @@ function collectHeadings(text: string): string[] {
   return out;
 }
 
-function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
+function toResourceBlock(hit: SearchHit, budgetChars: number): CallToolResult["content"][number] {
   const meta: Record<string, unknown> = {
     "ladan.title": hit.title ?? hostnameOf(hit.source_url),
     "ladan.sourceType": hit.sourceType,
@@ -249,28 +255,30 @@ function toResourceBlock(hit: SearchHit): CallToolResult["content"][number] {
     if (hit.pageId) meta["ladan.pageId"] = hit.pageId;
     if (hit.crawledAt) meta["ladan.crawledAt"] = hit.crawledAt;
   }
-  // Section applies to both source types. Files carry the heading path from
-  // the DB (DOCX) as a single string; crawl pages derive ALL H2–H6 headings
-  // inside the chunk body. Joined with " / " for consumers that render it
-  // as a single label (e.g. a citation pill); the chunk often spans
-  // several sibling sections, so a one-heading value would understate.
+  if (hit.expanded) {
+    meta["ladan.expanded"] = true;
+    if (hit.matchedChunks != null) meta["ladan.matchedChunks"] = hit.matchedChunks;
+  }
   const headings = headingsFor(hit);
   if (headings.length > 0) meta["ladan.section"] = headings.join(" / ");
+
+  const maxChars = hit.expanded
+    ? budgetChars
+    : Math.min(budgetChars, SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS);
   return {
     type: "resource",
     resource: {
       uri: citationUriFor(hit),
       mimeType: hit.mimeType,
-      text: truncateSnippet(hit.text),
+      text: truncateSnippet(hit.text, maxChars),
       _meta: meta,
     },
   };
 }
 
-function truncateSnippet(text: string): string {
-  if (text.length <= SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS) return text;
-  // Reserve one char for the ellipsis so the visible length stays at the cap.
-  return text.slice(0, SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS - 1).trimEnd() + "…";
+function truncateSnippet(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  return text.slice(0, maxChars - 1).trimEnd() + "…";
 }
 
 function citationUriFor(hit: SearchHit): string {

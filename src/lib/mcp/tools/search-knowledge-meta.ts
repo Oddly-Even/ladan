@@ -13,23 +13,21 @@ export const SEARCH_KNOWLEDGE_KIND = "search_knowledge";
 /**
  * Wire-format byte cap for the `search_knowledge` tool response.
  *
- * Matches the de facto norm for RAG-style MCP retrieval tools: a focused
- * payload that competes politely with the rest of the LLM's context
- * budget. Most chat platforms cap tool output around 10K chars; bumping
- * this higher just to fit fatter payloads is treating
- * the symptom — the right answer is small chunks + truncated snippets,
- * which is what `formatSearchKnowledgeResponse` now produces.
+ * 32 KB accommodates page-expanded results where each resource block
+ * carries the full page text (truncated to a dynamic per-resource budget).
+ * The formatter's truncation loop drops the lowest-score resource when
+ * the serialized payload exceeds this cap.
  */
-export const SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES = 10_240;
+export const SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES = 32_768;
 
 /**
  * Per-resource snippet ceiling. The chunker emits chunks up to ~1500 chars
  * (chunkSize=512 tokens × ~3 chars/token for Swedish text); the previous
  * 800-char cap silently chopped the back half — e.g. a weekday-hours chunk
  * with `### Måndag … ### Torsdag` lost the Thursday rows past the cut.
- * Carrying the full chunk preserves all entity-anchored facts the
- * embedding picked up. Top_k=5 × 1500 ≈ 7.5 KB, still under the 10 KB
- * response cap; multi-byte Swedish chars push bytes higher but the
- * outer truncation loop drops the lowest-score resource if it overflows.
+ * With page expansion enabled, hits from the same page are collapsed into
+ * a single result carrying the full `page.rawText`. The formatter applies
+ * a dynamic per-resource budget based on the response cap and result
+ * count; this constant serves as the ceiling for non-expanded chunk hits.
  */
-export const SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS = 1500;
+export const SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS = 4000;

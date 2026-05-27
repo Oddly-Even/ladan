@@ -278,16 +278,18 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     expect(summary).not.toContain("Stadshuset är öppet");
     expect(summary).toMatch(/^1\. /);
 
-    // Resource text: capped. Allow the trailing ellipsis (length cap is
-    // inclusive of the ellipsis char).
-    const SNIPPET_CAP = 1500;
-    for (const block of resourceBlocks(result)) {
-      expect(block.resource.text).toBeDefined();
-      expect(block.resource.text!.length).toBeLessThanOrEqual(SNIPPET_CAP);
-    }
-    // At least one chunk crosses the cap and gets the ellipsis suffix.
-    const truncated = resourceBlocks(result).filter((b) => b.resource.text!.endsWith("…"));
-    expect(truncated.length).toBeGreaterThanOrEqual(1);
+    // Response fits within the wire-format cap.
+    const responseBytes = Buffer.byteLength(JSON.stringify(result), "utf8");
+    expect(responseBytes).toBeLessThanOrEqual(32_768);
+
+    // Page expansion: the result carries the full page text (not a chunk
+    // fragment) and the expanded metadata flag.
+    const resources = resourceBlocks(result);
+    expect(resources.length).toBeGreaterThanOrEqual(1);
+    const first = resources[0]!;
+    expect(first.resource._meta?.["ladan.expanded"]).toBe(true);
+    expect(first.resource.text).toBeDefined();
+    expect(first.resource.text!).toContain("Stadshuset är öppet");
   });
 
   it("instruct preset prefixes the query but leaves passages bare", async () => {

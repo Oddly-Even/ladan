@@ -18,7 +18,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   search_knowledge: {
     defaultTitle: "Search knowledge",
     defaultDescription:
-      "Semantic search over a knowledge collection. Pass a SHORT keyword query (3-8 words) that captures the topic of the user's question — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k matching passages as a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.",
+      "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k most relevant pages as a text summary plus one `resource` content block per hit with the full page content; resource URIs and `_meta.ladan.*` carry citation metadata.",
     defaultAnnotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -31,13 +31,13 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
         type: "string",
         required: true,
         description:
-          "3-8 keywords describing the topic to retrieve. Avoid full sentences and repeated words.",
+          "3-10 words describing the topic to retrieve. Avoid full sentences and repeated words.",
       },
       {
         name: "top_k",
         type: "integer",
         required: false,
-        description: "Number of results to return (1-25, default 5)",
+        description: "Number of results to return (1-25, default 10)",
       },
     ],
   },
