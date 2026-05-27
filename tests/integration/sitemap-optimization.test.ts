@@ -68,7 +68,7 @@ const deps = () => ({
 });
 
 describe("sitemap hash short-circuit", () => {
-  it("stores sitemapHash after first crawl", async () => {
+  it("stores sitemap state after first crawl", async () => {
     server = await startFixtureServer(
       [
         { path: "/a", title: "A", bodyHtml: "<p>A</p>" },
@@ -82,11 +82,13 @@ describe("sitemap hash short-circuit", () => {
     await processCrawlRun(run.id, deps());
 
     const [sourceRow] = await db
-      .select({ sitemapHash: crawlSource.sitemapHash })
+      .select({ sitemapState: crawlSource.sitemapState })
       .from(crawlSource)
       .where(eq(crawlSource.id, source.id));
-    expect(sourceRow?.sitemapHash).toBeTruthy();
-    expect(typeof sourceRow?.sitemapHash).toBe("string");
+    expect(sourceRow?.sitemapState).toBeTruthy();
+    expect(typeof sourceRow?.sitemapState?.hash).toBe("string");
+    expect(sourceRow?.sitemapState?.urlCount).toBeGreaterThan(0);
+    expect(sourceRow?.sitemapState?.lastError).toBeNull();
 
     const [runRow] = await db.select().from(crawlRun).where(eq(crawlRun.id, run.id));
     expect(runRow?.status).toBe("completed");

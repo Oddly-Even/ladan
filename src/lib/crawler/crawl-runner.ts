@@ -27,7 +27,6 @@ import { join } from "node:path";
 import { CheerioCrawler } from "@crawlee/cheerio";
 import { Configuration } from "@crawlee/core";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
-import { loadSitemapUrls } from "./sitemap";
 import { extractContent } from "./extract";
 import { runEnrichers } from "./enrichers";
 import { runDetectors, type DetectorMatch } from "./detectors";
@@ -124,6 +123,15 @@ export type CrawlRunnerInput = {
   cacheHints?: Map<string, CacheHint>;
   /** Pre-resolved URLs for sitemap mode. Bypasses sitemap fetch when provided. */
   sitemapUrls?: string[];
+  /**
+   * In `crawl` mode, additional depth-0 seeds to enqueue alongside
+   * `seedUrl`. Used by the indexer to seed a depth crawl with the
+   * sitemap URLs it loaded — catches orphan pages that aren't reachable
+   * via link traversal from the seed. Ignored in sitemap mode (where
+   * `sitemapUrls` is the exclusive request queue) and in
+   * open_eplatform mode.
+   */
+  crawlExtraSeeds?: string[];
   /** URLs already processed in a prior attempt. Skipped to avoid re-embedding. */
   skipUrls?: Set<string>;
   onPage?: (page: CrawlPage) => Promise<void>;
@@ -314,12 +322,32 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
 
   try {
     if (input.crawlType === "sitemap") {
-      const urls = input.sitemapUrls ?? (await loadSitemapUrls(input.seedUrl));
+      // Sitemap mode: caller is expected to pass the already-loaded
+      // URL list. `loadSitemap` is the source of truth (lives in the
+      // indexer's run-prep stage). We don't fall back to fetching here
+      // because failures need to be surfaced to the crawl run, not
+      // silently absorbed by the worker.
+      const urls = input.sitemapUrls ?? [];
       const scopedUrls = urls.filter((u) => isInSeedScope(input.seedUrl, u) && !isNonHtmlUrl(u));
       const toQueue = skipUrls?.size ? scopedUrls.filter((u) => !skipUrls.has(u)) : scopedUrls;
       await crawler.addRequests(toQueue);
     } else {
-      await crawler.addRequests([{ url: input.seedUrl, userData: { depth: 0 } }]);
+      // Crawl mode: seed + optional sitemap-augmented extra seeds. All
+      // start at depth=0 so Crawlee enqueues their out-links subject to
+      // the source's depth setting. Crawlee dedupes against URLs it
+      // reaches via link traversal, so the seed + extras don't double-
+      // crawl.
+      const seedReqs = [{ url: input.seedUrl, userData: { depth: 0 } }];
+      const extraSeeds = input.crawlExtraSeeds ?? [];
+      const scopedExtras = extraSeeds.filter(
+        (u) =>
+          u !== input.seedUrl &&
+          isInSeedScope(input.seedUrl, u) &&
+          !isNonHtmlUrl(u) &&
+          !skipUrls?.has(u),
+      );
+      for (const u of scopedExtras) seedReqs.push({ url: u, userData: { depth: 0 } });
+      await crawler.addRequests(seedReqs);
     }
 
     await crawler.run();

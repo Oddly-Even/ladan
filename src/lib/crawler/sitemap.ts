@@ -1,26 +1,84 @@
+/**
+ * Sitemap discovery + loader.
+ *
+ * Why this no longer uses Crawlee's `Sitemap.load` / `parseSitemap`
+ * over HTTP: those go through `got-scraping` whose HTTP/2 layer rejects
+ * responses where the server's `:authority` includes `:443` while the
+ * request URL doesn't. Every modern .se CDN-fronted host trips that
+ * check, so the old loader silently returned 0 URLs on Sitevision,
+ * EpiServer, and basically every site we'd want to crawl. The
+ * Crawlee `CheerioCrawler` path already has a workaround
+ * (`gotOptions.http2 = false` in `crawl-runner.ts`), but the sitemap
+ * utility doesn't expose a hook for it. We fetch the XML ourselves
+ * with native `fetch` (no got, no bug) and feed the raw bytes to
+ * Crawlee's parser via `{ type: "raw", content }` — that path is
+ * pure XML work and behaves correctly.
+ *
+ * Errors are first-class: every failure is captured into the returned
+ * `SitemapLoadResult.errors` so callers can persist a `lastError`
+ * record on the source and surface it in the UI. We no longer log
+ * sitemap failures at debug and move on — that's how the regression
+ * went unnoticed.
+ *
+ * Sub-sitemap state (per `<sitemap>` entry) is also returned so the
+ * indexer can skip refetching unchanged sub-sitemaps on subsequent
+ * runs.
+ */
 import { createHash } from "node:crypto";
-import { RobotsTxtFile, Sitemap, parseSitemap } from "@crawlee/utils";
+import { gunzipSync } from "node:zlib";
+import { parseSitemap } from "@crawlee/utils";
+import { RobotsTxtFile } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
 
+const FETCH_TIMEOUT_MS = 15_000;
 const HEAD_PROBE_TIMEOUT_MS = 4_000;
+const USER_AGENT = "ladan/sitemap-loader (+https://github.com/Oddly-Even/ladan)";
+const MAX_SUB_SITEMAPS = 100;
 
-async function headExists(url: string): Promise<boolean> {
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), HEAD_PROBE_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, { method: "HEAD", signal: ac.signal });
-    return res.ok;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+/** One URL entry from a sub-sitemap. */
+export type SitemapEntry = {
+  url: string;
+  lastmod: Date | null;
+};
+
+/** Per-sub-sitemap state — persisted on `crawl_source.sitemap_state`. */
+export type SitemapSubState = {
+  /** lastmod from the `<sitemap><lastmod>` in the parent index, if any. */
+  lastmod: string | null;
+  urlCount: number;
+  /** Hash of the (url, lastmod) tuples in this sub-sitemap. */
+  hash: string;
+};
+
+export type SitemapLoadError = {
+  at: string;
+  /** Which URL failed. May be the index URL or a sub-sitemap URL. */
+  location: string;
+  message: string;
+};
+
+export type SitemapLoadResult = {
+  /** Concatenated entries across every successfully loaded sub-sitemap. */
+  entries: SitemapEntry[];
+  /** Hash over all entries — short-circuits "did anything change overall". */
+  hash: string;
+  /** Per-sub-sitemap state (sub-sitemap URL → state). */
+  subStates: Record<string, SitemapSubState>;
+  /** Errors during this load (one entry per failed URL). */
+  errors: SitemapLoadError[];
+  /**
+   * Top-level URLs we successfully resolved (the entries from
+   * `discoverSitemapLocations`). Useful for diagnostics — when this is
+   * empty, the source either has no sitemap or robots.txt + HEAD probes
+   * all failed.
+   */
+  discoveredLocations: string[];
+};
 
 /**
- * Discover sitemap URLs for a given seed. Checks robots.txt first, then
- * falls back to HEAD-probing /sitemap.xml and /sitemap_index.xml.
- * Returns the resolved sitemap location URLs (not the page URLs within them).
+ * Discover sitemap URLs for a seed. Robots.txt first, then HEAD-probe
+ * `/sitemap.xml` and `/sitemap_index.xml`. Returns the resolved sitemap
+ * URLs (not the page URLs within them).
  */
 export async function discoverSitemapLocations(seedUrl: string): Promise<string[]> {
   const seedOrigin = new URL(seedUrl).origin;
@@ -29,9 +87,7 @@ export async function discoverSitemapLocations(seedUrl: string): Promise<string[
   try {
     const robots = await RobotsTxtFile.find(seedUrl);
     const fromRobots = robots.getSitemaps?.() ?? [];
-    if (fromRobots.length > 0) {
-      candidates = fromRobots;
-    }
+    if (fromRobots.length > 0) candidates = fromRobots;
   } catch (err) {
     logger.debug({ err: String(err) }, "robots.txt unreachable during sitemap probe");
   }
@@ -46,63 +102,221 @@ export async function discoverSitemapLocations(seedUrl: string): Promise<string[
   return candidates;
 }
 
-/**
- * Load all page URLs from the discovered sitemaps for a seed URL.
- */
-export async function loadSitemapUrls(seedUrl: string): Promise<string[]> {
-  const locations = await discoverSitemapLocations(seedUrl);
-  const urls: string[] = [];
-
-  for (const smUrl of locations) {
-    try {
-      const sm = await Sitemap.load(smUrl);
-      urls.push(...sm.urls);
-    } catch (err) {
-      logger.debug({ smUrl, err: String(err) }, "sitemap not loadable");
-    }
+async function headExists(url: string): Promise<boolean> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), HEAD_PROBE_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      method: "HEAD",
+      signal: ac.signal,
+      headers: { "user-agent": USER_AGENT },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
-
-  return urls;
 }
 
-export type SitemapEntry = {
-  url: string;
-  lastmod: Date | null;
-};
-
-export type SitemapData = {
-  entries: SitemapEntry[];
-  hash: string;
-};
+/**
+ * Fetch a sitemap (or any XML) over HTTP, transparently handling gzip
+ * for `.xml.gz` URLs and `content-encoding: gzip` responses. Returns
+ * the decoded XML string + the response URL after redirects. Throws on
+ * any failure — caller wraps into `SitemapLoadError`.
+ */
+async function fetchSitemapBytes(url: string): Promise<{ xml: string; finalUrl: string }> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      signal: ac.signal,
+      headers: { "user-agent": USER_AGENT, accept: "application/xml,text/xml,*/*;q=0.5" },
+      redirect: "follow",
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} for ${url}`);
+    }
+    const finalUrl = res.url || url;
+    const buf = Buffer.from(await res.arrayBuffer());
+    // Gzip if the URL says so OR the response is encoded that way. Some
+    // CDNs strip `content-encoding` after transparent decode and serve
+    // the gzipped body anyway; the `.gz` suffix is the signal.
+    const ce = (res.headers.get("content-encoding") ?? "").toLowerCase();
+    const looksGzipped = finalUrl.toLowerCase().endsWith(".gz") || ce === "gzip";
+    if (looksGzipped) {
+      try {
+        return { xml: gunzipSync(buf).toString("utf8"), finalUrl };
+      } catch {
+        // Not actually gzipped (maybe already decoded by the runtime).
+        // Fall through to treating it as plain text.
+      }
+    }
+    return { xml: buf.toString("utf8"), finalUrl };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
- * Load sitemap URLs with `lastmod` metadata and compute a deterministic hash
- * of the (url, lastmod) tuples. The hash lets callers short-circuit a refresh
- * run when the sitemap hasn't changed since the last crawl.
+ * Parse one sitemap's XML and emit its entries. Routes to the right
+ * arm depending on whether the XML is a `<sitemapindex>` (nested
+ * sub-sitemaps) or a `<urlset>` (flat list). Caller handles recursion;
+ * this function only walks one document.
  */
-export async function loadSitemapData(seedUrl: string): Promise<SitemapData> {
-  const locations = await discoverSitemapLocations(seedUrl);
-  const entries: SitemapEntry[] = [];
+async function parseOneSitemap(
+  url: string,
+  xml: string,
+): Promise<
+  | { kind: "urlset"; entries: SitemapEntry[] }
+  | { kind: "index"; subs: { loc: string; lastmod: string | null }[] }
+> {
+  const isIndex = /<sitemapindex\b/i.test(xml);
+  if (isIndex) {
+    // `parseSitemap` returns urls from any wrapped sitemap including
+    // nested indices, BUT it doesn't expose the parent `<sitemap><lastmod>`
+    // — we need that for the sub-sitemap-level skip. Walk the index
+    // manually instead.
+    const subs: { loc: string; lastmod: string | null }[] = [];
+    for (const m of xml.matchAll(/<sitemap\b[\s\S]*?<\/sitemap>/gi)) {
+      const block = m[0];
+      const loc = block.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1];
+      if (!loc) continue;
+      const lm = block.match(/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i)?.[1] ?? null;
+      subs.push({ loc, lastmod: lm });
+      if (subs.length >= MAX_SUB_SITEMAPS) break;
+    }
+    return { kind: "index", subs };
+  }
 
-  for (const smUrl of locations) {
+  // Plain urlset — let Crawlee handle the XML parsing.
+  const entries: SitemapEntry[] = [];
+  try {
+    for await (const item of parseSitemap([{ type: "raw", content: xml }])) {
+      entries.push({ url: item.loc, lastmod: item.lastmod ?? null });
+    }
+  } catch (err) {
+    // Fall back to a regex pass — the urlset is well-formed enough for
+    // our needs even if Crawlee's parser stumbled on namespace quirks.
+    for (const m of xml.matchAll(/<url\b[\s\S]*?<\/url>/gi)) {
+      const block = m[0];
+      const loc = block.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1];
+      if (!loc) continue;
+      const lmStr = block.match(/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i)?.[1] ?? null;
+      const lm = lmStr ? safeDate(lmStr) : null;
+      entries.push({ url: loc, lastmod: lm });
+    }
+    logger.warn(
+      { url, err: err instanceof Error ? err.message : String(err), recovered: entries.length },
+      "parseSitemap failed on raw content; used regex fallback",
+    );
+  }
+  return { kind: "urlset", entries };
+}
+
+function safeDate(s: string): Date | null {
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function hashEntries(entries: SitemapEntry[]): string {
+  const lines = entries.map((e) => `${e.url}\t${e.lastmod?.toISOString() ?? ""}`).sort();
+  return createHash("sha256").update(lines.join("\n")).digest("hex");
+}
+
+/**
+ * Load all sitemap entries for a seed, with per-sub-sitemap state and
+ * structured errors. Replaces both the old `loadSitemapUrls` (plain
+ * URL list) and `loadSitemapData` (URL + lastmod + index hash) — those
+ * are gone in the same change so callers must move over.
+ */
+export async function loadSitemap(seedUrl: string): Promise<SitemapLoadResult> {
+  const locations = await discoverSitemapLocations(seedUrl);
+  const allEntries: SitemapEntry[] = [];
+  const subStates: Record<string, SitemapSubState> = {};
+  const errors: SitemapLoadError[] = [];
+
+  const visited = new Set<string>();
+
+  async function processOne(url: string): Promise<void> {
+    if (visited.has(url)) return;
+    visited.add(url);
+
+    let fetched: { xml: string; finalUrl: string };
     try {
-      const sources = [{ type: "url" as const, url: smUrl }];
-      for await (const item of parseSitemap(sources)) {
-        entries.push({
-          url: item.loc,
-          lastmod: item.lastmod ?? null,
+      fetched = await fetchSitemapBytes(url);
+    } catch (err) {
+      errors.push({
+        at: new Date().toISOString(),
+        location: url,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
+
+    let parsed: Awaited<ReturnType<typeof parseOneSitemap>>;
+    try {
+      parsed = await parseOneSitemap(url, fetched.xml);
+    } catch (err) {
+      errors.push({
+        at: new Date().toISOString(),
+        location: url,
+        message: `parse failed: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      return;
+    }
+
+    if (parsed.kind === "urlset") {
+      allEntries.push(...parsed.entries);
+      subStates[url] = {
+        // No parent <sitemap><lastmod> for top-level urlsets; sub-sitemap
+        // skipping is a no-op here, which is correct.
+        lastmod: null,
+        urlCount: parsed.entries.length,
+        hash: hashEntries(parsed.entries),
+      };
+      return;
+    }
+
+    // Index — record sub-sitemap states then recurse.
+    for (const sub of parsed.subs) {
+      try {
+        const subFetched = await fetchSitemapBytes(sub.loc);
+        const subParsed = await parseOneSitemap(sub.loc, subFetched.xml);
+        if (subParsed.kind !== "urlset") {
+          // Nested index — we don't expect this in practice on Swedish
+          // muni sites. Record an error so the operator notices.
+          errors.push({
+            at: new Date().toISOString(),
+            location: sub.loc,
+            message: "nested sitemap index — only one level of nesting is currently supported",
+          });
+          continue;
+        }
+        allEntries.push(...subParsed.entries);
+        subStates[sub.loc] = {
+          lastmod: sub.lastmod,
+          urlCount: subParsed.entries.length,
+          hash: hashEntries(subParsed.entries),
+        };
+      } catch (err) {
+        errors.push({
+          at: new Date().toISOString(),
+          location: sub.loc,
+          message: err instanceof Error ? err.message : String(err),
         });
       }
-    } catch (err) {
-      logger.debug({ smUrl, err: String(err) }, "sitemap not loadable");
     }
   }
 
-  const hashInput = entries
-    .map((e) => `${e.url}\t${e.lastmod?.toISOString() ?? ""}`)
-    .sort()
-    .join("\n");
-  const hash = createHash("sha256").update(hashInput).digest("hex");
+  for (const loc of locations) await processOne(loc);
 
-  return { entries, hash };
+  const hash = hashEntries(allEntries);
+  return {
+    entries: allEntries,
+    hash,
+    subStates,
+    errors,
+    discoveredLocations: locations,
+  };
 }

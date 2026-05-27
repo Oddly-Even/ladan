@@ -38,7 +38,8 @@ import {
   type CrawlOutcome,
   type CrawlRunnerInput,
 } from "@/lib/crawler/crawl-runner";
-import { loadSitemapData } from "@/lib/crawler/sitemap";
+import { loadSitemap } from "@/lib/crawler/sitemap";
+import type { SitemapLoadResult } from "@/lib/crawler/sitemap";
 import { isInSeedScope } from "@/lib/crawler/scope";
 import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/streaming";
 import { splitText } from "@/lib/indexer/chunking";
@@ -204,12 +205,31 @@ async function modelsWithChunksForPage(pageId: string, modelIds: string[]): Prom
   return new Set(rows.map((r) => r.modelId));
 }
 
-function sitemapEntriesHash(entries: { url: string; lastmod: Date | null }[]): string {
-  const hashInput = entries
-    .map((e) => `${e.url}\t${e.lastmod?.toISOString() ?? ""}`)
-    .sort()
-    .join("\n");
-  return createHash("sha256").update(hashInput).digest("hex");
+/**
+ * Build the `sitemap_state` jsonb payload to persist on `crawl_source`.
+ * Caller hands us the loader result + the previous state (so first-seen
+ * timestamps could be preserved, though we don't currently track those
+ * per-sub-sitemap). When `errors` is non-empty AND `entries` is empty,
+ * the load wholly failed and we surface the first error as `lastError`
+ * for the source-detail UI. When some sub-sitemaps loaded and some
+ * didn't, both data and errors land in the state.
+ */
+function buildSitemapState(result: SitemapLoadResult): {
+  hash: string;
+  urlCount: number;
+  subStates: Record<string, { lastmod: string | null; urlCount: number; hash: string }>;
+  lastError: { at: string; location: string; message: string } | null;
+  lastSuccessAt: string | null;
+} {
+  const nowIso = new Date().toISOString();
+  const firstError = result.errors[0] ?? null;
+  return {
+    hash: result.hash,
+    urlCount: result.entries.length,
+    subStates: result.subStates,
+    lastError: firstError,
+    lastSuccessAt: result.entries.length > 0 ? nowIso : null,
+  };
 }
 
 function isRemovableHttpFailure(status?: number): boolean {
@@ -378,8 +398,11 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     }
   }, 5_000);
 
-  let newSitemapHash: string | undefined;
-  let newSitemapUrlCount: number | undefined;
+  let newSitemapState: ReturnType<typeof buildSitemapState> | undefined;
+  /** Set when the sitemap loaded with the exact same hash as last run — we
+   * still persist `lastSuccessAt` so the UI shows "checked X ago", but we
+   * skip every page-level write since nothing changed. */
+  let sitemapUnchangedShortCircuit = false;
 
   try {
     // ---- 3. Resolve embedding models for all linked collections ---------
@@ -412,28 +435,77 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     const httpAuth = await resolveHttpAuth(source);
     const config = loadConfig();
 
-    // ---- 4a. Sitemap short-circuit + lastmod filtering --------------------
+    // ---- 4a. Sitemap discovery + filtering --------------------------------
+    // Sitemap-mode: load + filter (lastmod delta vs. last-fetched). On a
+    // whole-index hash match we short-circuit before touching any pages.
+    // Crawl-mode: optionally load sitemap as additional seeds, catching
+    // orphaned pages that aren't reachable via depth traversal. Loader
+    // errors are persisted to `source.sitemapState.lastError` so the UI
+    // surfaces them — no more silent failures.
     let sitemapUrls: string[] | undefined;
     let sitemapAllUrls: string[] | undefined;
     let sitemapSkippedUrls: string[] = [];
 
-    if (source.crawlType === "sitemap" && !deps.force) {
-      const sitemapData = await loadSitemapData(source.url);
-      const scopedEntries = sitemapData.entries.filter(
+    const wantsSitemap = !deps.force && source.crawlType !== "open_eplatform";
+    if (wantsSitemap) {
+      const result = await loadSitemap(source.url);
+      newSitemapState = buildSitemapState(result);
+
+      if (result.errors.length > 0) {
+        log.warn(
+          {
+            errorCount: result.errors.length,
+            entriesLoaded: result.entries.length,
+            firstError: result.errors[0],
+            discoveredLocations: result.discoveredLocations,
+          },
+          "sitemap load reported errors",
+        );
+      }
+
+      // Sitemap-mode source with no entries AND errors is a hard failure —
+      // we can't crawl. Surface explicitly rather than fall through to a
+      // depth crawl that the operator didn't configure for.
+      if (
+        source.crawlType === "sitemap" &&
+        result.entries.length === 0 &&
+        result.errors.length > 0
+      ) {
+        throw new Error(
+          `sitemap load failed: ${result.errors[0]?.message ?? "unknown error"} (at ${result.errors[0]?.location ?? "?"})`,
+        );
+      }
+
+      const scopedEntries = result.entries.filter(
         (e) => isInSeedScope(source.url, e.url) && !isNonHtmlUrl(e.url),
       );
-      newSitemapHash = sitemapEntriesHash(scopedEntries);
-      newSitemapUrlCount = scopedEntries.length;
       sitemapAllUrls = scopedEntries.map((e) => e.url);
 
-      await db
-        .update(crawlSource)
-        .set({ sitemapUrlCount: newSitemapUrlCount })
-        .where(eq(crawlSource.id, source.id));
-
-      if (source.sitemapHash) {
+      // Whole-index hash short-circuit. Requires:
+      //   - clean load (no errors),
+      //   - non-empty entries (don't short-circuit a source that has degraded
+      //     to zero URLs — that's worth re-running to verify),
+      //   - hash equality with the stored state.
+      const prevState = source.sitemapState;
+      if (
+        source.crawlType === "sitemap" &&
+        prevState &&
+        prevState.hash === result.hash &&
+        result.entries.length > 0 &&
+        result.errors.length === 0
+      ) {
+        sitemapUnchangedShortCircuit = true;
+        log.info(
+          { urlCount: result.entries.length, hash: result.hash },
+          "sitemap hash unchanged — short-circuiting run",
+        );
+        // Skip the per-URL filter pass and don't enqueue any URLs. The run
+        // ends in the normal "completed" branch with pagesCount=0.
+        sitemapUrls = [];
+        sitemapSkippedUrls = sitemapAllUrls;
+      } else if (source.crawlType === "sitemap" && prevState) {
+        // Refresh run (existing source) — filter by per-URL lastmod.
         const pageFetchedAt = await loadPageFetchedAtForSource(source.id, sitemapAllUrls);
-
         const filteredUrls = scopedEntries
           .filter((e) => {
             if (!e.lastmod) return true;
@@ -454,12 +526,11 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         const changedByLastmod = scopedEntries.filter(
           (e) => e.lastmod && pageFetchedAt.has(e.url) && e.lastmod > pageFetchedAt.get(e.url)!,
         );
-        const skippedByLastmod = sitemapAllUrls.length - filteredUrls.length;
 
         log.info(
           {
             total: sitemapAllUrls.length,
-            skippedByLastmod,
+            skippedByLastmod: sitemapAllUrls.length - filteredUrls.length,
             toFetch: filteredUrls.length,
             noLastmod: noLastmod.length,
             newUrls: newUrls.length,
@@ -467,27 +538,32 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           },
           "sitemap lastmod filter breakdown",
         );
-        if (noLastmod.length > 0 && noLastmod.length <= 20) {
-          log.info({ urls: noLastmod.map((e) => e.url) }, "URLs without lastmod");
-        }
-        if (changedByLastmod.length > 0 && changedByLastmod.length <= 20) {
+        sitemapUrls = filteredUrls;
+      } else if (source.crawlType === "sitemap") {
+        // First crawl — fetch everything.
+        sitemapUrls = scopedEntries.map((e) => e.url);
+      } else {
+        // Crawl-mode augmentation. We DON'T set `sitemapUrls` (that would
+        // switch the runner into sitemap mode and skip depth traversal).
+        // Instead, sitemap URLs become extra seeds enqueued at depth=0
+        // alongside the seed — Crawlee dedupes against URLs reached by
+        // link traversal. Catches orphan pages and gives the depth crawl
+        // a head start on link enqueuing.
+        if (scopedEntries.length > 0) {
           log.info(
-            {
-              urls: changedByLastmod.map((e) => ({
-                url: e.url,
-                lastmod: e.lastmod?.toISOString(),
-                fetchedAt: pageFetchedAt.get(e.url)?.toISOString(),
-              })),
-            },
-            "URLs changed by lastmod",
+            { sitemapUrlCount: scopedEntries.length },
+            "crawl-mode source — augmenting with sitemap URLs as extra seeds",
           );
         }
-        if (skippedByLastmod > 0) {
-        }
-        sitemapUrls = filteredUrls;
-      } else {
-        sitemapUrls = scopedEntries.map((e) => e.url);
       }
+
+      // Persist the new sitemap state immediately (independent of the run
+      // outcome) so a long-running crawl that crashes still leaves the
+      // operator with up-to-date sitemap diagnostics.
+      await db
+        .update(crawlSource)
+        .set({ sitemapState: newSitemapState })
+        .where(eq(crawlSource.id, source.id));
     }
 
     const cacheHints = deps.force
@@ -610,6 +686,11 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       source.crawlType === "open_eplatform"
         ? runOpenEplatformAsStreaming
         : (deps.runCrawl ?? runCrawl);
+    // In crawl-mode with augmentation, hand the sitemap's scoped URL list
+    // through as extra depth-0 seeds — Crawlee dedupes them against the
+    // ones it reaches via link traversal. The `sitemapUrls` parameter
+    // stays undefined here so the runner takes the depth-crawl branch.
+    const isCrawlModeAugment = source.crawlType === "crawl" && !!sitemapAllUrls?.length;
     const outcome = await crawler({
       seedUrl: source.url,
       crawlType: source.crawlType,
@@ -617,6 +698,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       httpAuth,
       cacheHints,
       sitemapUrls,
+      crawlExtraSeeds: isCrawlModeAugment ? sitemapAllUrls : undefined,
       skipUrls: isResume ? resume.urls : undefined,
       maxRequestsPerMinute: isFirstCrawl ? config.CRAWL_RATE_INITIAL : config.CRAWL_RATE_REFRESH,
       signal: abortController.signal,
@@ -957,10 +1039,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         })
         .where(eq(crawlRun.id, run.id));
       await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
-      if (newSitemapHash) {
+      if (newSitemapState) {
         await db
           .update(crawlSource)
-          .set({ sitemapHash: newSitemapHash, sitemapUrlCount: newSitemapUrlCount ?? null })
+          .set({ sitemapState: newSitemapState })
           .where(eq(crawlSource.id, source.id));
       }
 
@@ -987,11 +1069,19 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     } else {
       const hasErrors = nonRemovableFailedCount > 0 || indexingErrorCount > 0;
       let pagesPruned = 0;
-      if (sitemapAllUrls) {
+      if (sitemapAllUrls && !sitemapUnchangedShortCircuit) {
+        // When the sitemap-hash short-circuit fired we KNOW the URL set
+        // hasn't changed — skip the prune query (it would touch every row
+        // for nothing).
         pagesPruned = await pruneSourcePagesNotInSitemap(source.id, sitemapAllUrls);
-      } else if (indexingErrorCount === 0 && nonRemovableFailedCount === 0) {
+      } else if (!sitemapAllUrls && indexingErrorCount === 0 && nonRemovableFailedCount === 0) {
         pagesPruned = await pruneSourcePagesNotSeenInRun(source.id, run.id);
       }
+      const terminationReason = sitemapUnchangedShortCircuit
+        ? "sitemap_unchanged"
+        : hasErrors
+          ? "partial"
+          : "ok";
       await db
         .update(crawlRun)
         .set({
@@ -999,14 +1089,14 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           finishedAt: new Date(),
           pagesCount: indexedCount,
           filesEnqueued,
-          terminationReason: hasErrors ? "partial" : "ok",
+          terminationReason,
         })
         .where(and(eq(crawlRun.id, run.id), eq(crawlRun.status, "running")));
       await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
-      if (newSitemapHash) {
+      if (newSitemapState) {
         await db
           .update(crawlSource)
-          .set({ sitemapHash: newSitemapHash, sitemapUrlCount: newSitemapUrlCount ?? null })
+          .set({ sitemapState: newSitemapState })
           .where(eq(crawlSource.id, source.id));
       }
 
@@ -1053,10 +1143,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       })
       .where(and(eq(crawlRun.id, run.id), eq(crawlRun.status, "running")));
     await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
-    if (newSitemapHash) {
+    if (newSitemapState) {
       await db
         .update(crawlSource)
-        .set({ sitemapHash: newSitemapHash, sitemapUrlCount: newSitemapUrlCount ?? null })
+        .set({ sitemapState: newSitemapState })
         .where(eq(crawlSource.id, source.id));
     }
     await recordAudit({

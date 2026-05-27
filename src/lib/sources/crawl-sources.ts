@@ -509,8 +509,19 @@ export async function linkedFilesForSource(
 
 export type SourceStats = {
   totalPagesIndexed: number;
-  /** Total URLs in the sitemap (scoped to seed path). Null for crawl-mode sources or before first run. */
+  /** Total URLs in the sitemap (from `sitemap_state.urlCount`). Null when no sitemap has been loaded yet. */
   sitemapUrlCount: number | null;
+  /**
+   * Sitemap health snapshot — null when no load has run, otherwise carries
+   * the last successful fetch timestamp and any error. The Source detail
+   * UI badges this so operators see "sitemap load failed at X" without
+   * having to dig into a run.
+   */
+  sitemapHealth: {
+    lastSuccessAt: string | null;
+    lastError: { at: string; location: string; message: string } | null;
+    subSitemapCount: number;
+  } | null;
   lastRun: CrawlRunRow | null;
   runsTotal: number;
   runsFailed: number;
@@ -535,12 +546,20 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
       .innerJoin(page, eq(page.id, sourcePage.pageId))
       .where(and(eq(sourcePage.crawlSourceId, sourceId), eq(page.mimeType, "text/html"))),
     db
-      .select({ sitemapUrlCount: crawlSource.sitemapUrlCount })
+      .select({ sitemapState: crawlSource.sitemapState })
       .from(crawlSource)
       .where(eq(crawlSource.id, sourceId))
       .limit(1),
   ]);
   const totalPagesIndexed = pageCountRow?.count ?? 0;
+  const sitemapState = sourceRow?.sitemapState ?? null;
+  const sitemapHealth = sitemapState
+    ? {
+        lastSuccessAt: sitemapState.lastSuccessAt,
+        lastError: sitemapState.lastError,
+        subSitemapCount: Object.keys(sitemapState.subStates).length,
+      }
+    : null;
 
   const [runAggRow] = await db
     .select({
@@ -600,7 +619,8 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
 
   return {
     totalPagesIndexed,
-    sitemapUrlCount: sourceRow?.sitemapUrlCount ?? null,
+    sitemapUrlCount: sitemapState?.urlCount ?? null,
+    sitemapHealth,
     lastRun: lastRun ?? null,
     runsTotal: runAggRow?.total ?? 0,
     runsFailed: runAggRow?.failed ?? 0,

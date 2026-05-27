@@ -388,8 +388,36 @@ export const crawlSource = pgTable(
     nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }).notNull(),
     indexLinkedFiles: boolean("index_linked_files").notNull().default(false),
     paused: boolean("paused").notNull().default(false),
-    sitemapHash: text("sitemap_hash"),
-    sitemapUrlCount: integer("sitemap_url_count"),
+    /**
+     * Cached state from the most recent sitemap fetch — null before the
+     * first run, present after. Carries the whole-index hash (used for the
+     * "no changes since last refresh" short-circuit), per-sub-sitemap
+     * state (used to skip refetching unchanged sub-sitemaps), the most
+     * recent load error if any, and `lastSuccessAt` so the source detail
+     * UI can show "last sitemap fetch: X minutes ago" alongside the
+     * crawl-run timeline. Replaces the older flat `sitemap_hash` +
+     * `sitemap_url_count` columns; everything sitemap-related now lives
+     * here so the UI can render a single health view without joining or
+     * computing in app code.
+     */
+    sitemapState: jsonb("sitemap_state").$type<{
+      hash: string;
+      urlCount: number;
+      subStates: Record<
+        string,
+        {
+          lastmod: string | null;
+          urlCount: number;
+          hash: string;
+        }
+      >;
+      lastError: {
+        at: string;
+        location: string;
+        message: string;
+      } | null;
+      lastSuccessAt: string | null;
+    } | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("crawl_source_next_refresh_at_idx").on(t.nextRefreshAt)],
