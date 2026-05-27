@@ -34,6 +34,8 @@ const NON_HTML_EXTENSIONS = new Set([
   ".eot", ".otf", ".ttf", ".woff", ".woff2",
   // Binaries
   ".deb", ".dmg", ".exe", ".iso", ".msi", ".rpm",
+  // Web manifests / service-worker assets
+  ".webmanifest",
 ]);
 
 export function isNonHtmlUrl(url: string): boolean {

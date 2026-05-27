@@ -69,6 +69,7 @@ const worker = new Worker<CrawlJobData>(
   {
     connection: redisConnection(),
     concurrency: loadConfig().CRAWL_WORKER_CONCURRENCY,
+    lockDuration: 300_000,
   },
 );
 
