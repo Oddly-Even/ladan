@@ -23,6 +23,7 @@ import {
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MunicipalityCombobox } from "@/components/ui/municipality-combobox";
 import { updateServerParametersAction } from "@/app/actions/mcp-templates";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
@@ -158,6 +159,16 @@ function renderValue(
         );
       });
     }
+    case "collection_single": {
+      const slug = typeof value === "string" ? value : null;
+      if (!slug) return <span className="text-muted-foreground text-[12px] italic">(not set)</span>;
+      const c = collections.find((x) => x.slug === slug);
+      return (
+        <Badge variant="soft" className="font-mono text-[11px]">
+          {c?.name ?? slug}
+        </Badge>
+      );
+    }
     case "embedding_model_single": {
       const id = typeof value === "string" ? value : "";
       const m = embeddingModels.find((x) => x.id === id);
@@ -185,6 +196,16 @@ function renderValue(
       );
     }
     case "string":
+    case "municipality":
+      return (
+        <span className="text-[12px]">
+          {typeof value === "string" && value.length > 0 ? (
+            value
+          ) : (
+            <span className="text-muted-foreground italic">(not set)</span>
+          )}
+        </span>
+      );
     case "number":
     case "boolean":
       return <code className="font-mono text-[12px]">{String(value)}</code>;
@@ -315,6 +336,16 @@ function EditField({
           onChange={onChange}
         />
       );
+    case "collection_single":
+      return (
+        <CollectionSingleEdit
+          paramKey={paramKey}
+          decl={decl}
+          value={typeof value === "string" ? value : null}
+          collections={collections}
+          onChange={onChange}
+        />
+      );
     case "embedding_model_single":
       return (
         <ModelSelectEdit
@@ -346,6 +377,15 @@ function EditField({
     case "string":
       return (
         <StringEdit
+          paramKey={paramKey}
+          decl={decl}
+          value={typeof value === "string" ? value : (decl.defaultValue ?? "")}
+          onChange={onChange}
+        />
+      );
+    case "municipality":
+      return (
+        <MunicipalityEdit
           paramKey={paramKey}
           decl={decl}
           value={typeof value === "string" ? value : ""}
@@ -575,6 +615,97 @@ function CollectionListEdit({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function CollectionSingleEdit({
+  paramKey,
+  decl,
+  value,
+  collections,
+  onChange,
+}: {
+  paramKey: string;
+  decl: Extract<McpTemplateParameter, { type: "collection_single" }>;
+  value: string | null;
+  collections: CollectionOption[];
+  onChange: (next: unknown) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={paramKey}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
+        {collections.map((c) => {
+          const isChecked = value === c.slug;
+          return (
+            <label
+              key={c.id}
+              className={cn(
+                "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                "hover:bg-surface-2 cursor-pointer",
+              )}
+            >
+              <input
+                type="radio"
+                name={`single-${paramKey}`}
+                checked={isChecked}
+                onChange={() => onChange(c.slug)}
+                className="accent-brand mt-1 size-3.5 shrink-0"
+              />
+              <div className="grid min-w-0 gap-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="truncate font-medium">{c.name}</span>
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {c.dim}d
+                  </Badge>
+                </div>
+                <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
+                  <span>{c.slug}</span>
+                  <span aria-hidden>·</span>
+                  <span>{c.modelName}</span>
+                </div>
+              </div>
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function MunicipalityEdit({
+  paramKey,
+  decl,
+  value,
+  onChange,
+}: {
+  paramKey: string;
+  decl: Extract<McpTemplateParameter, { type: "municipality" }>;
+  value: string;
+  onChange: (next: unknown) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={paramKey}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      <MunicipalityCombobox
+        id={paramKey}
+        value={value}
+        onChange={onChange}
+        required={decl.required}
+      />
     </div>
   );
 }

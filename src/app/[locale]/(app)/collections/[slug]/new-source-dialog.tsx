@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { ExternalLink, Info, Loader2, TriangleAlert } from "lucide-react";
+import { Combobox } from "@base-ui/react/combobox";
+import { Check, ExternalLink, Info, Loader2, TriangleAlert } from "lucide-react";
 
 import {
   Dialog,
@@ -30,13 +31,25 @@ import { Badge } from "@/components/ui/badge";
 import {
   createOrphanSourceAction,
   createSourceAction,
+  lookupMunicipalityByUrlAction,
   previewSourceAction,
   triggerRunAction,
 } from "@/app/actions/sources";
 import type { ScopeCheckResponse } from "@/lib/schemas/scope-check";
 import { Link } from "@/i18n/navigation";
+import {
+  allMunicipalities,
+  isRegistryEmpty,
+  preferredPortalFor,
+  type MunicipalityClient,
+} from "@/lib/crawler/open-eplatform/municipalities.client";
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
+type CrawlType = "crawl" | "sitemap" | "open_eplatform";
+
+function muniKey(m: MunicipalityClient): string {
+  return m.orgNumber ?? m.name;
+}
 
 export type AvailableCollection = { slug: string; name: string; embeddingModelName?: string };
 
@@ -65,9 +78,17 @@ export function NewSourceDialog({
   const [open, setOpen] = useState(false);
   // Stores just the domain+path portion; `https://` is a fixed visual prefix.
   const [urlInput, setUrlInput] = useState("");
-  const [crawlType, setCrawlType] = useState<"crawl" | "sitemap">("crawl");
+  const [crawlType, setCrawlType] = useState<CrawlType>("crawl");
   const [depth, setDepth] = useState(1);
   const [runNow, setRunNow] = useState(true);
+  // Open-ePlatform-only state: registry-backed muni picker + URL ↔ muni
+  // coupling guard. The static SKL registry is bundled, so we resolve once.
+  const munis = useMemo(() => allMunicipalities(), []);
+  const registryEmpty = useMemo(() => isRegistryEmpty(), []);
+  const [selectedMuni, setSelectedMuni] = useState<MunicipalityClient | null>(null);
+  const [manualUrlEdit, setManualUrlEdit] = useState(false);
+  const skipNextUrlLookupRef = useRef(false);
+  const isEplatform = crawlType === "open_eplatform";
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState<string>(
     collectionSlug ? "" : NO_COLLECTION_VALUE,
   );
@@ -107,6 +128,8 @@ export function NewSourceDialog({
       setPickedCollectionSlug(collectionSlug ? "" : NO_COLLECTION_VALUE);
       setIndexLinkedFiles(false);
       setPreview(null);
+      setSelectedMuni(null);
+      setManualUrlEdit(false);
       setScopeState({ kind: "idle" });
     }, 200);
   }
@@ -151,7 +174,61 @@ export function NewSourceDialog({
     setDepth(match.depth);
   }
 
+  // Reverse URL → muni lookup so the picker stays in sync when the operator
+  // types the portal URL directly (skipping the dropdown). Debounced so each
+  // keystroke doesn't trigger a server round-trip. Guarded by a ref to avoid
+  // a feedback loop with `onMuniSelect` which sets urlInput programmatically.
+  useEffect(() => {
+    if (!isEplatform) return;
+    if (!urlInput) return;
+    if (skipNextUrlLookupRef.current) {
+      skipNextUrlLookupRef.current = false;
+      return;
+    }
+    let cancelled = false;
+    const handle = setTimeout(async () => {
+      try {
+        const hit = await lookupMunicipalityByUrlAction(`https://${urlInput}`);
+        if (cancelled || !hit) return;
+        const found = munis.find((m) => muniKey(m) === muniKey(hit as MunicipalityClient));
+        if (found && (!selectedMuni || muniKey(selectedMuni) !== muniKey(found))) {
+          setSelectedMuni(found);
+        }
+      } catch {
+        // ignore — URL might be a non-Swedish portal or malformed
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [isEplatform, urlInput, munis, selectedMuni]);
+
+  function onMuniSelect(m: MunicipalityClient | null) {
+    setSelectedMuni(m);
+    if (m) {
+      // Prefer a verified Open ePlatform portal; fall back to the
+      // most-common candidate when the muni hasn't been probed (registry
+      // generated with --skip-verify or muni doesn't run Open ePlatform).
+      const portal = preferredPortalFor(m) ?? "";
+      skipNextUrlLookupRef.current = true;
+      setUrlInput(stripProtocol(portal));
+      setManualUrlEdit(false);
+    }
+  }
+
+  function onCrawlTypeChange(next: CrawlType) {
+    setCrawlType(next);
+    if (next === "open_eplatform") {
+      setDepth(0);
+      setPreview(null);
+    } else if (depth === 0) {
+      setDepth(1);
+    }
+  }
+
   async function onPreview() {
+    if (isEplatform) return;
     setPreviewing(true);
     setPreview(null);
     try {
@@ -177,7 +254,15 @@ export function NewSourceDialog({
     }
     setSubmitting(true);
     try {
-      const payload = { url: fullUrl, crawlType, depth, indexLinkedFiles };
+      const payload = {
+        url: fullUrl,
+        crawlType,
+        // open-eplatform doesn't walk a link graph — force depth=0 so the
+        // schema's non-negative bound is satisfied and the value carries
+        // no UI-driven meaning.
+        depth: isEplatform ? 0 : depth,
+        indexLinkedFiles,
+      };
       let sourceId: string | null = null;
       if (effectiveSlug) {
         const source = await createSourceAction(effectiveSlug, payload);
@@ -223,7 +308,9 @@ export function NewSourceDialog({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("title")}</DialogTitle>
-            <DialogDescription>{t("description")}</DialogDescription>
+            <DialogDescription>
+              {isEplatform ? t("descriptionEplatform") : t("description")}
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={onSubmit} className="grid gap-4">
             {!collectionSlug ? (
@@ -261,8 +348,71 @@ export function NewSourceDialog({
                 </Badge>
               </div>
             ) : null}
+            {isEplatform ? (
+              <div className="grid gap-2">
+                <Label htmlFor="muni">{t("eplatformMuniLabel")}</Label>
+                <Combobox.Root
+                  items={munis}
+                  value={selectedMuni}
+                  onValueChange={(m) => onMuniSelect(m as MunicipalityClient | null)}
+                  itemToStringLabel={(m) => (m as MunicipalityClient).name}
+                  isItemEqualToValue={(a, b) =>
+                    muniKey(a as MunicipalityClient) === muniKey(b as MunicipalityClient)
+                  }
+                >
+                  <Combobox.Input
+                    id="muni"
+                    placeholder={
+                      registryEmpty
+                        ? t("eplatformMuniRegistryEmpty")
+                        : t("eplatformMuniPlaceholder")
+                    }
+                    autoComplete="off"
+                    disabled={registryEmpty}
+                    className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  />
+                  <Combobox.Portal>
+                    <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">
+                      <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
+                        <Combobox.List className="grid">
+                          {(item: unknown) => {
+                            const m = item as MunicipalityClient;
+                            return (
+                              <Combobox.Item
+                                key={muniKey(m)}
+                                value={m}
+                                className="data-highlighted:bg-muted flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 outline-none"
+                              >
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <span className="font-medium">{m.name}</span>
+                                  <Combobox.ItemIndicator>
+                                    <Check className="size-3" />
+                                  </Combobox.ItemIndicator>
+                                </div>
+                                {m.portalCandidates[0] ? (
+                                  <span className="text-muted-foreground font-mono text-xs">
+                                    {m.portalCandidates[0]}
+                                  </span>
+                                ) : null}
+                              </Combobox.Item>
+                            );
+                          }}
+                        </Combobox.List>
+                        <Combobox.Empty className="text-muted-foreground px-3 py-2 text-xs">
+                          {t("eplatformMuniNoMatches")}
+                        </Combobox.Empty>
+                      </Combobox.Popup>
+                    </Combobox.Positioner>
+                  </Combobox.Portal>
+                </Combobox.Root>
+                {registryEmpty ? (
+                  <p className="text-muted-foreground text-xs">{t("eplatformMuniRegistryHelp")}</p>
+                ) : null}
+              </div>
+            ) : null}
+
             <div className="grid gap-2">
-              <Label htmlFor="url">{t("urlLabel")}</Label>
+              <Label htmlFor="url">{isEplatform ? t("eplatformPortalLabel") : t("urlLabel")}</Label>
               <div className="flex gap-2">
                 <InputGroup className="flex-1">
                   <InputGroupAddon>
@@ -272,33 +422,47 @@ export function NewSourceDialog({
                     id="url"
                     type="text"
                     required
-                    placeholder={t("urlPlaceholder")}
+                    placeholder={
+                      isEplatform ? t("eplatformPortalPlaceholder") : t("urlPlaceholder")
+                    }
                     value={urlInput}
-                    onChange={(e) => setUrlInput(stripProtocol(e.target.value))}
+                    onChange={(e) => {
+                      setUrlInput(stripProtocol(e.target.value));
+                      if (isEplatform) setManualUrlEdit(true);
+                    }}
                     onPaste={(e) => {
                       const pasted = e.clipboardData.getData("text");
                       if (/^https?:\/\//i.test(pasted)) {
                         e.preventDefault();
                         setUrlInput(stripProtocol(pasted));
+                        if (isEplatform) setManualUrlEdit(true);
                       }
                     }}
                     autoComplete="off"
                   />
                 </InputGroup>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onPreview}
-                  disabled={!urlInput || previewing}
-                >
-                  {previewing ? t("previewing") : t("previewButton")}
-                </Button>
+                {!isEplatform ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onPreview}
+                    disabled={!urlInput || previewing}
+                  >
+                    {previewing ? t("previewing") : t("previewButton")}
+                  </Button>
+                ) : null}
               </div>
+              {isEplatform ? (
+                <p className="text-muted-foreground text-xs">
+                  {manualUrlEdit ? t("eplatformPortalManualHelp") : t("eplatformPortalDefaultHelp")}
+                </p>
+              ) : null}
             </div>
 
-            {/* Scope check banner */}
-            {urlIsValid ? (
+            {/* Scope check banner — generic crawls only; eplatform sources
+                don't overlap the URL-prefix scope model. */}
+            {urlIsValid && !isEplatform ? (
               <ScopeBanner
                 state={scopeState}
                 displayResult={displayResult}
@@ -366,12 +530,12 @@ export function NewSourceDialog({
               </Alert>
             ) : null}
 
-            <div className="grid grid-cols-[auto_1fr] gap-3">
+            <div className={isEplatform ? "grid gap-3" : "grid grid-cols-[auto_1fr] gap-3"}>
               <div className="grid gap-2">
                 <Label htmlFor="crawlType">{t("crawlTypeLabel")}</Label>
                 <Select
                   value={crawlType}
-                  onValueChange={(v) => v && setCrawlType(v as "crawl" | "sitemap")}
+                  onValueChange={(v) => v && onCrawlTypeChange(v as CrawlType)}
                 >
                   <SelectTrigger id="crawlType">
                     <SelectValue />
@@ -379,30 +543,33 @@ export function NewSourceDialog({
                   <SelectContent>
                     <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
                     <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
+                    <SelectItem value="open_eplatform">{t("crawlTypeOpenEplatform")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="depth">{t("depthLabel")}</Label>
-                <Select
-                  value={String(depth)}
-                  onValueChange={(v) => setDepth(Number(v))}
-                  disabled={crawlType === "sitemap"}
-                >
-                  <SelectTrigger id="depth">
-                    <SelectValue>
-                      {(value: unknown) =>
-                        value === "0" ? t("depth0") : value === "1" ? t("depth1") : t("depth2")
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="w-auto min-w-[--anchor-width]">
-                    <SelectItem value="0">{t("depth0")}</SelectItem>
-                    <SelectItem value="1">{t("depth1")}</SelectItem>
-                    <SelectItem value="2">{t("depth2")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              {!isEplatform ? (
+                <div className="grid gap-2">
+                  <Label htmlFor="depth">{t("depthLabel")}</Label>
+                  <Select
+                    value={String(depth)}
+                    onValueChange={(v) => setDepth(Number(v))}
+                    disabled={crawlType === "sitemap"}
+                  >
+                    <SelectTrigger id="depth">
+                      <SelectValue>
+                        {(value: unknown) =>
+                          value === "0" ? t("depth0") : value === "1" ? t("depth1") : t("depth2")
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="w-auto min-w-[--anchor-width]">
+                      <SelectItem value="0">{t("depth0")}</SelectItem>
+                      <SelectItem value="1">{t("depth1")}</SelectItem>
+                      <SelectItem value="2">{t("depth2")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
             </div>
 
             <div className="flex items-center gap-2">

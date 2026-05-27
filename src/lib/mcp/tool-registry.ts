@@ -21,6 +21,11 @@ import {
   SearchKnowledgeConfigSchema,
   buildSearchKnowledgeTool,
 } from "./tools/search-knowledge";
+import {
+  SEARCH_ESERVICES_KIND,
+  SearchEservicesConfigSchema,
+  buildSearchEservicesTool,
+} from "./tools/search-eservices";
 import { listToolsForMcpServer } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
@@ -49,6 +54,14 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
       description: description || undefined,
       searchDeps: toolDeps.searchDeps,
       ctx,
+    }),
+  [SEARCH_ESERVICES_KIND]: (toolName, config, description, title, _ctx, toolDeps) =>
+    buildSearchEservicesTool({
+      toolName,
+      config: SearchEservicesConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+      searchDeps: toolDeps.searchDeps,
     }),
 };
 

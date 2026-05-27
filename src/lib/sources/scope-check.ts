@@ -71,7 +71,7 @@ export async function scopeCheckForUrl(input: {
   type CandidateWithMeta = {
     id: string;
     url: string;
-    crawlType: "crawl" | "sitemap";
+    crawlType: "crawl" | "sitemap" | "open_eplatform";
     depth: number;
     relationship: Exclude<ScopeRelationship, "disjoint">;
     linkedHere: boolean;
@@ -179,7 +179,7 @@ export async function scopeCheckForUrl(input: {
     return {
       id: r.id,
       url: r.url,
-      crawlType: r.crawlType as "crawl" | "sitemap",
+      crawlType: r.crawlType as "crawl" | "sitemap" | "open_eplatform",
       depth: r.depth,
       pagesIndexed: pageCountBySource.get(r.id) ?? 0,
       linkedHere: r.linkedHere,

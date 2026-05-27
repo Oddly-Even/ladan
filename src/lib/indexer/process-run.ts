@@ -40,6 +40,7 @@ import {
 } from "@/lib/crawler/crawl-runner";
 import { loadSitemapData } from "@/lib/crawler/sitemap";
 import { isInSeedScope } from "@/lib/crawler/scope";
+import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/streaming";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAll } from "@/lib/indexer/embedding";
 import { persistPage } from "@/lib/indexer/persistence";
@@ -478,12 +479,27 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       lastModified: string | null,
       rm: ResolvedModel,
       force: boolean,
+      // Specialised-crawler hooks. `metadata` is the structured per-page
+      // record (e.g. Open ePlatform's category / requires_login fields);
+      // persisted alongside `rawText` so projection tools like
+      // `search_eservices` can re-shape hits without re-fetching the
+      // portal. `extraChunks` are short per-field views (name+category,
+      // name alone) the indexer should embed alongside `rawText` for
+      // better recall on short queries.
+      metadata?: Record<string, unknown> | null,
+      extraChunks?: string[],
     ): Promise<{ contentChanged: boolean; isNew: boolean; pageId: string; chunksWritten: number }> {
       const chunkHeader = `# ${chunkHeaderLabel(title, url)}\n\n`;
-      const rawChunks = await splitText(rawText, {
-        chunkSize: rm.model.chunkSize,
-        chunkOverlap: rm.model.chunkOverlap,
-      });
+      const splitInputs = [rawText, ...(extraChunks ?? [])];
+      const chunkLists = await Promise.all(
+        splitInputs.map((text) =>
+          splitText(text, {
+            chunkSize: rm.model.chunkSize,
+            chunkOverlap: rm.model.chunkOverlap,
+          }),
+        ),
+      );
+      const rawChunks = chunkLists.flat();
       const chunks = rawChunks.map((c) => chunkHeader + c);
       const embedResult = await withLlmSpan("crawl-embed", async () => {
         const r = await embedAll(chunks, rm.embedder, rm.model.passagePrefix, "crawl-embed", {
@@ -515,6 +531,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           contentHash,
           etag,
           lastModified,
+          metadata: metadata ?? null,
         },
         chunks,
         embeddings: embedResult.embeddings,
@@ -543,7 +560,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         .where(eq(crawlRun.id, run.id));
     }
 
-    const crawler = deps.runCrawl ?? runCrawl;
+    // Open ePlatform sources go through the streaming adapter; everything
+    // else uses the generic Crawlee runner (or the test-injected override).
+    const crawler =
+      source.crawlType === "open_eplatform"
+        ? runOpenEplatformAsStreaming
+        : (deps.runCrawl ?? runCrawl);
     const outcome = await crawler({
       seedUrl: source.url,
       crawlType: source.crawlType,
@@ -558,7 +580,16 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       async onPage(p) {
         try {
           touchedHtmlUrls.add(p.url);
-          const contentHash = createHash("sha256").update(p.rawText).digest();
+          // Fold structured metadata into the hash so a metadata-only edit
+          // (e.g. an Open ePlatform category rename) re-triggers chunk
+          // replacement — the indexed text doesn't change but the search
+          // index needs to see the new category, requires_login flag, etc.
+          // Generic crawls leave `metadata` undefined and hash on rawText
+          // alone, matching the legacy behaviour byte-for-byte.
+          const hashInput = p.metadata
+            ? `${p.rawText}\n---metadata---\n${JSON.stringify(p.metadata)}`
+            : p.rawText;
+          const contentHash = createHash("sha256").update(hashInput).digest();
           const existingPage = await loadExistingPageState(p.url);
           const pageContentChanged =
             deps.force ||
@@ -585,6 +616,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               p.lastModified,
               rm,
               Boolean(pageContentChanged),
+              p.metadata,
+              p.extraChunks,
             );
             if (result.contentChanged || result.chunksWritten > 0) anyChanged = true;
             if (result.isNew) isNewPage = true;

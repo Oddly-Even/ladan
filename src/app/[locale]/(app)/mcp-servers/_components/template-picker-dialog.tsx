@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { MunicipalityCombobox } from "@/components/ui/municipality-combobox";
 import { cn } from "@/lib/utils";
 import { createServerFromTemplateAction } from "@/app/actions/mcp-templates";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
@@ -455,7 +456,7 @@ function ParameterField({
   collections: CollectionOption[];
   completionModels: CompletionModelOption[];
   embeddingModels: EmbeddingModelOption[];
-  onChange: (value: unknown) => void;
+  onChange: (next: unknown) => void;
 }) {
   switch (decl.type) {
     case "collection_list":
@@ -467,11 +468,20 @@ function ParameterField({
           onChange={onChange}
         />
       );
+    case "collection_single":
+      return (
+        <CollectionSingleField
+          decl={decl}
+          value={typeof value === "string" ? value : null}
+          collections={collections}
+          onChange={onChange}
+        />
+      );
     case "string":
       return (
         <StringField
           decl={decl}
-          value={typeof value === "string" ? value : ""}
+          value={typeof value === "string" ? value : (decl.defaultValue ?? "")}
           onChange={onChange}
         />
       );
@@ -501,7 +511,15 @@ function ParameterField({
           onChange={onChange}
         />
       );
-    // Future: collection_single, secret, boolean
+    case "municipality":
+      return (
+        <MunicipalityField
+          decl={decl}
+          value={typeof value === "string" ? value : ""}
+          onChange={onChange}
+        />
+      );
+    // Future: secret, boolean
     default:
       return <UnsupportedTypeMessage type={(decl as { type: string }).type} />;
   }
@@ -681,7 +699,7 @@ function CollectionListField({
   decl: Extract<McpTemplateParameter, { type: "collection_list" }>;
   value: string[];
   collections: CollectionOption[];
-  onChange: (slugs: string[]) => void;
+  onChange: (next: unknown) => void;
 }) {
   const t = useTranslations("McpServers.templatePicker.params");
   const selected = useMemo(() => new Set(value), [value]);
@@ -777,6 +795,101 @@ function CollectionListField({
           ? t("selectedCountMin", { count: selected.size, minItems: decl.minItems })
           : t("selectedCount", { count: selected.size })}
       </p>
+    </div>
+  );
+}
+
+/**
+ * `collection_single` parameter renderer — radio-style picker. Forces one
+ * Collection rather than the multi-select of `collection_list`. Used by
+ * templates whose tools can't merge ranked results across embedding spaces
+ * (e.g. `search_eservices` for Open ePlatform).
+ */
+function CollectionSingleField({
+  decl,
+  value,
+  collections,
+  onChange,
+}: {
+  decl: Extract<McpTemplateParameter, { type: "collection_single" }>;
+  value: string | null;
+  collections: CollectionOption[];
+  onChange: (next: unknown) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
+        {collections.length === 0 ? (
+          <div className="text-muted-foreground py-6 text-center text-xs">
+            No Collections exist yet.
+          </div>
+        ) : (
+          collections.map((c) => {
+            const isChecked = value === c.slug;
+            return (
+              <label
+                key={c.id}
+                className={cn(
+                  "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                  "hover:bg-surface-2 cursor-pointer",
+                )}
+              >
+                <input
+                  type="radio"
+                  name={`single-${decl.label}`}
+                  checked={isChecked}
+                  onChange={() => onChange(c.slug)}
+                  className="accent-brand mt-1 size-3.5 shrink-0"
+                />
+                <div className="grid min-w-0 gap-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-medium">{c.name}</span>
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {c.dim}d
+                    </Badge>
+                  </div>
+                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
+                    <span>{c.slug}</span>
+                    <span aria-hidden>·</span>
+                    <span>{c.modelName}</span>
+                  </div>
+                </div>
+              </label>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MunicipalityField({
+  decl,
+  value,
+  onChange,
+}: {
+  decl: Extract<McpTemplateParameter, { type: "municipality" }>;
+  value: string;
+  onChange: (next: unknown) => void;
+}) {
+  const id = `m-${decl.label}`;
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>
+        {decl.label}
+        {decl.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
+      <MunicipalityCombobox id={id} value={value} onChange={onChange} required={decl.required} />
     </div>
   );
 }

@@ -40,6 +40,22 @@ export type CrawlPage = {
   /** Response `Last-Modified` header, if any. Persisted verbatim for `If-Modified-Since`. */
   lastModified: string | null;
   fileLinks: FileLink[];
+  /**
+   * Specialised crawlers (Open ePlatform, etc.) attach a structured record
+   * describing the page in domain terms. Generic Crawlee crawls leave this
+   * undefined → `page.metadata` is stored as NULL. The shape is opaque here
+   * — readers should narrow on `metadata.provider` before reading further.
+   */
+  metadata?: Record<string, unknown> | null;
+  /**
+   * Additional short strings the indexer should embed alongside `rawText` as
+   * separate chunks. Used by specialised crawlers that want per-field views
+   * (e.g., one chunk for `<category>: <name>`, one for `<name> – <description>`)
+   * to improve recall on short queries. Each entry becomes one extra
+   * `chunk` row after `splitText` (typically 1 chunk each since the strings
+   * are short).
+   */
+  extraChunks?: string[];
 };
 
 /**
@@ -76,7 +92,11 @@ export type CacheHint = {
 
 export type CrawlRunnerInput = {
   seedUrl: string;
-  crawlType: "crawl" | "sitemap";
+  // `open_eplatform` sources reach the dispatcher through this input shape
+  // too; they take the streaming adapter in `./open-eplatform/streaming.ts`,
+  // not the Crawlee runner below. The two branches inside `runCrawl` that
+  // gate on `=== "crawl"` / `=== "sitemap"` leave `open_eplatform` as a no-op.
+  crawlType: "crawl" | "sitemap" | "open_eplatform";
   depth: number;
   httpAuth?: { user: string; password: string } | null;
   maxRequestsPerCrawl?: number;

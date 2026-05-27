@@ -1,10 +1,22 @@
 import { z } from "@/lib/openapi/zod";
-import { CrawlTypeSchema, HttpAuthSchema } from "./crawl-source";
+import { HttpAuthSchema } from "./crawl-source";
+
+/**
+ * Preview is only meaningful for the generic Crawlee-backed paths — it
+ * probes seed reachability, robots.txt, sitemap, and runs a tiny sample
+ * crawl. None of those apply to specialised crawlers (Open ePlatform
+ * fetches one fixed URL and parses), so the input schema deliberately
+ * restricts `crawlType` to the generic variants.
+ */
+const PreviewableCrawlTypeSchema = z.enum(["crawl", "sitemap"]).openapi("PreviewableCrawlType", {
+  description:
+    "Subset of CrawlType that the preview endpoint supports. Specialised crawlers like `open_eplatform` are not previewable.",
+});
 
 export const CrawlSourcePreviewInputSchema = z
   .object({
     url: z.string().url(),
-    crawlType: CrawlTypeSchema,
+    crawlType: PreviewableCrawlTypeSchema,
     depth: z.number().int().min(0).max(10),
     httpAuth: HttpAuthSchema.nullish(),
     maxSampleFetches: z.number().int().min(1).max(200).optional(),

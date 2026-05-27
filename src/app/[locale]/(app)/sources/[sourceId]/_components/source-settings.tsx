@@ -32,7 +32,7 @@ type Props = {
   collectionSlug: string | null;
   initial: {
     url: string;
-    crawlType: "crawl" | "sitemap";
+    crawlType: "crawl" | "sitemap" | "open_eplatform";
     depth: number;
     refreshIntervalMinutes: number;
     httpAuthUser: string | null;
@@ -50,7 +50,14 @@ type Props = {
 export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   const t = useTranslations("Sources.detail.settings");
   const router = useRouter();
-  const [crawlType, setCrawlType] = useState<"crawl" | "sitemap">(initial.crawlType);
+  // Open ePlatform sources can't be reclassified from this surface — the
+  // crawl type is locked and `depth` doesn't apply (the eplatform runner
+  // walks the catalog API, not a link graph). State still includes the
+  // value so the diff/patch logic stays uniform across types.
+  const isEplatform = initial.crawlType === "open_eplatform";
+  const [crawlType, setCrawlType] = useState<"crawl" | "sitemap" | "open_eplatform">(
+    initial.crawlType,
+  );
   const [depth, setDepth] = useState(initial.depth);
   const [cadence, setCadence] = useState(initial.refreshIntervalMinutes);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(initial.indexLinkedFiles);
@@ -123,49 +130,53 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
           <Input id="src-url" type="url" value={initial.url} disabled />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="src-crawlType">{t("crawlTypeLabel")}</Label>
-            <Select
-              value={crawlType}
-              onValueChange={(v) => v && setCrawlType(v as "crawl" | "sitemap")}
-              disabled={pending || !collectionSlug}
-            >
-              <SelectTrigger id="src-crawlType">
-                <SelectValue>
-                  {(value: unknown) =>
-                    value === "sitemap" ? t("crawlTypeSitemap") : t("crawlTypeFollowLinks")
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
-                <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
-              </SelectContent>
-            </Select>
+        {isEplatform ? (
+          <div className="text-muted-foreground text-xs">{t("eplatformLocked")}</div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="src-crawlType">{t("crawlTypeLabel")}</Label>
+              <Select
+                value={crawlType}
+                onValueChange={(v) => v && setCrawlType(v as "crawl" | "sitemap")}
+                disabled={pending || !collectionSlug}
+              >
+                <SelectTrigger id="src-crawlType">
+                  <SelectValue>
+                    {(value: unknown) =>
+                      value === "sitemap" ? t("crawlTypeSitemap") : t("crawlTypeFollowLinks")
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
+                  <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="src-depth">{t("depthLabel")}</Label>
+              <Select
+                value={String(depth)}
+                onValueChange={(v) => setDepth(Number(v))}
+                disabled={pending || !collectionSlug || crawlType === "sitemap"}
+              >
+                <SelectTrigger id="src-depth">
+                  <SelectValue>
+                    {(value: unknown) =>
+                      value === "0" ? t("depth0") : value === "1" ? t("depth1") : t("depth2")
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="w-auto min-w-[--anchor-width]">
+                  <SelectItem value="0">{t("depth0")}</SelectItem>
+                  <SelectItem value="1">{t("depth1")}</SelectItem>
+                  <SelectItem value="2">{t("depth2")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="src-depth">{t("depthLabel")}</Label>
-            <Select
-              value={String(depth)}
-              onValueChange={(v) => setDepth(Number(v))}
-              disabled={pending || !collectionSlug || crawlType === "sitemap"}
-            >
-              <SelectTrigger id="src-depth">
-                <SelectValue>
-                  {(value: unknown) =>
-                    value === "0" ? t("depth0") : value === "1" ? t("depth1") : t("depth2")
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="w-auto min-w-[--anchor-width]">
-                <SelectItem value="0">{t("depth0")}</SelectItem>
-                <SelectItem value="1">{t("depth1")}</SelectItem>
-                <SelectItem value="2">{t("depth2")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+        )}
 
         <div className="grid gap-1.5">
           <Label htmlFor="src-cadence">{t("cadenceLabel")}</Label>

@@ -95,6 +95,17 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
     },
     { name: "top_k", kind: "number", label: "top_k", min: 1, max: 25, default: 5 },
   ],
+  search_eservices: [
+    {
+      name: "query",
+      kind: "textarea",
+      label: "Query",
+      placeholder: "e.g. ansök om bygglov",
+      rows: 3,
+      max: 512,
+    },
+    { name: "top_k", kind: "number", label: "top_k", min: 1, max: 25, default: 5 },
+  ],
   file_workbench_ingest_url: [
     {
       name: "files",

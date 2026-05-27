@@ -24,6 +24,12 @@ export type PersistInput = {
     etag: string | null;
     /** Last response Last-Modified header (raw HTTP-date string). */
     lastModified: string | null;
+    /**
+     * Structured per-page record from a specialised crawler. The caller must
+     * fold this into `contentHash` so a metadata-only change (e.g. a category
+     * rename in Open ePlatform) re-triggers chunk replacement.
+     */
+    metadata?: Record<string, unknown> | null;
   };
   chunks: string[];
   embeddings: number[][];
@@ -74,6 +80,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           title: input.page.title,
           rawText: input.page.rawText,
           contentHash: input.page.contentHash,
+          metadata: input.page.metadata ?? null,
           fetchedAt: new Date(),
           etag: input.page.etag,
           lastModified: input.page.lastModified,
@@ -90,6 +97,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           title: input.page.title,
           rawText: input.page.rawText,
           contentHash: input.page.contentHash,
+          metadata: input.page.metadata ?? null,
           fetchedAt: new Date(),
           etag: input.page.etag,
           lastModified: input.page.lastModified,

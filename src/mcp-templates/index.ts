@@ -11,7 +11,9 @@ import { registerMcpTemplate } from "@/lib/mcp/templates";
 import knowledge from "./knowledge";
 import fileWorkbench from "./file-workbench";
 import grounding from "./grounding";
+import openEplatform from "./open-eplatform";
 
 registerMcpTemplate(knowledge);
 registerMcpTemplate(fileWorkbench);
 registerMcpTemplate(grounding);
+registerMcpTemplate(openEplatform);
