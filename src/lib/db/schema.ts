@@ -472,6 +472,14 @@ export const crawlRun = pgTable(
     pagesCount: integer("pages_count").notNull().default(0),
     pagesToCrawl: integer("pages_to_crawl"),
     filesEnqueued: integer("files_enqueued").notNull().default(0),
+    /**
+     * URLs we declined to ingest because the response Content-Type didn't
+     * match what the URL/sitemap context implied — e.g. a sitemap entry that
+     * looks HTML by extension but serves PDF, or (future) a `.pdf` anchor
+     * that returns a soft-404 HTML page. Honest skips, not failures: never
+     * factored into `termination_reason`.
+     */
+    skippedByContentType: integer("skipped_by_content_type").notNull().default(0),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     terminationReason: text("termination_reason"),

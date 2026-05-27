@@ -174,7 +174,7 @@ describe("sitemap hash short-circuit", () => {
           unchangedCount: 0,
           failedCount: 0,
           skippedCount: 0,
-          nonHtmlSkippedCount: 0,
+          skippedByContentType: 0,
         };
       },
     });
@@ -269,7 +269,7 @@ describe("sitemap lastmod filtering", () => {
           unchangedCount: 0,
           failedCount: 0,
           skippedCount: 0,
-          nonHtmlSkippedCount: 0,
+          skippedByContentType: 0,
         };
       },
     });
@@ -316,7 +316,7 @@ describe("sitemap lastmod filtering", () => {
           unchangedCount: 0,
           failedCount: 0,
           skippedCount: 0,
-          nonHtmlSkippedCount: 0,
+          skippedByContentType: 0,
         };
       },
     });
@@ -407,7 +407,7 @@ describe("sitemap deindexing", () => {
           unchangedCount: 0,
           failedCount: 1,
           skippedCount: 0,
-          nonHtmlSkippedCount: 0,
+          skippedByContentType: 0,
         };
       },
     });

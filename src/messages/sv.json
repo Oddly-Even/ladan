@@ -1009,6 +1009,8 @@
         "indexed": "Indexerade",
         "eligible": "HTML i scope",
         "eligibleHint": "ligger inom scope och hämtas",
+        "skippedByContentType": "Hoppades över (innehållstyp)",
+        "skippedByContentTypeHint": "servern returnerade en annan typ än URL:en antydde",
         "images": "Bilder",
         "pdfs": "PDF:er",
         "docs": "Office-dokument",

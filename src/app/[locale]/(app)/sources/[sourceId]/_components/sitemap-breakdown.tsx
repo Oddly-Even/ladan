@@ -107,6 +107,14 @@ export async function SitemapBreakdownCard({
             hint={t("eligibleHint")}
           />
         )}
+        {(stats.lastRun?.skippedByContentType ?? 0) > 0 && (
+          <Row
+            indent
+            label={t("skippedByContentType")}
+            value={format.number(stats.lastRun!.skippedByContentType)}
+            hint={t("skippedByContentTypeHint")}
+          />
+        )}
         {buckets.images > 0 && (
           <Row indent label={t("images")} value={format.number(buckets.images)} />
         )}

@@ -1034,6 +1034,8 @@
         "indexed": "Indexed",
         "eligible": "Eligible HTML",
         "eligibleHint": "in scope, will be fetched",
+        "skippedByContentType": "Skipped (content type)",
+        "skippedByContentTypeHint": "server returned a different type than the URL suggested",
         "images": "Images",
         "pdfs": "PDFs",
         "docs": "Office documents",

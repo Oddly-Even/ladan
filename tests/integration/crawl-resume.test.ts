@@ -100,7 +100,7 @@ describe("crawl resume", () => {
             unchangedCount: 0,
             failedCount: 0,
             skippedCount: 0,
-            nonHtmlSkippedCount: 0,
+            skippedByContentType: 0,
           };
         },
       });
@@ -165,7 +165,7 @@ describe("crawl resume", () => {
           unchangedCount: 0,
           failedCount: 0,
           skippedCount: 1,
-          nonHtmlSkippedCount: 0,
+          skippedByContentType: 0,
         };
       },
     });
@@ -205,7 +205,7 @@ describe("crawl resume", () => {
           unchangedCount: 0,
           failedCount: 0,
           skippedCount: 4,
-          nonHtmlSkippedCount: 0,
+          skippedByContentType: 0,
         };
       },
     });
@@ -307,7 +307,7 @@ describe("orphan recovery", () => {
           unchangedCount: 0,
           failedCount: 0,
           skippedCount: 0,
-          nonHtmlSkippedCount: 0,
+          skippedByContentType: 0,
         };
       },
     });

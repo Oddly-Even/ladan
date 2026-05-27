@@ -1,0 +1,1 @@
+ALTER TABLE "crawl_run" ADD COLUMN "skipped_by_content_type" integer DEFAULT 0 NOT NULL;

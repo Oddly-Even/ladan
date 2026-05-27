@@ -1049,7 +1049,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         unchangedCount: outcome.unchangedCount,
         failedCount: outcome.failedCount,
         skippedCount: outcome.skippedCount,
-        nonHtmlSkippedCount: outcome.nonHtmlSkippedCount,
+        skippedByContentType: outcome.skippedByContentType,
       },
       "crawl finished",
     );
@@ -1136,6 +1136,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           finishedAt: new Date(),
           pagesCount: indexedCount,
           filesEnqueued,
+          skippedByContentType: outcome.skippedByContentType,
           terminationReason: "cancelled",
         })
         .where(eq(crawlRun.id, run.id));
@@ -1190,6 +1191,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           finishedAt: new Date(),
           pagesCount: indexedCount,
           filesEnqueued,
+          skippedByContentType: outcome.skippedByContentType,
           terminationReason,
         })
         .where(and(eq(crawlRun.id, run.id), eq(crawlRun.status, "running")));

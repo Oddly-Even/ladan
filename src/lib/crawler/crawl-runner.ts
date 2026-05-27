@@ -97,13 +97,15 @@ export type CrawlOutcome = {
   failedCount: number;
   skippedCount: number;
   /**
-   * Sitemap-listed URLs whose response Content-Type wasn't HTML — typically
-   * Sitevision's `/download/{id}` paths (no extension, serve PDF) or
-   * unusual file types (`.srt`) that the extension-based filter can't
-   * catch. Not a failure: same disposition as URLs filtered by extension,
-   * just discovered at fetch time instead of at enqueue time.
+   * URLs we declined to ingest because the response Content-Type didn't
+   * match what the URL implied. Today: HTML-positioned URLs that served
+   * non-HTML (Sitevision's `/download/{id}` no-extension paths, `.srt`
+   * files in a sitemap, etc.). Reserved for the symmetric case too —
+   * a `<a href="thing.pdf">` that returns a soft-404 HTML page belongs
+   * here, not in `failedCount`. Discovered at fetch time; not factored
+   * into `termination_reason`.
    */
-  nonHtmlSkippedCount: number;
+  skippedByContentType: number;
 };
 
 export type CacheHint = {
@@ -165,14 +167,14 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       unchangedCount: 0,
       failedCount: 0,
       skippedCount: 0,
-      nonHtmlSkippedCount: 0,
+      skippedByContentType: 0,
     };
   }
 
   let okCount = 0;
   let unchangedCount = 0;
   let failedCount = 0;
-  let nonHtmlSkippedCount = 0;
+  let skippedByContentType = 0;
   let skippedCount = 0;
   const skipUrls = input.skipUrls;
   const config = loadConfig();
@@ -321,7 +323,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
         // can't catch these (no extension on the URL, or an unusual one
         // like `.srt`); they're sitemap noise, not coverage failures.
         if (NON_HTML_MIME_ERROR.test(errorMessage)) {
-          nonHtmlSkippedCount += 1;
+          skippedByContentType += 1;
           return;
         }
         const httpStatus = response?.statusCode;
@@ -365,5 +367,5 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     rmSync(storageDir, { recursive: true, force: true });
   }
 
-  return { okCount, unchangedCount, failedCount, skippedCount, nonHtmlSkippedCount };
+  return { okCount, unchangedCount, failedCount, skippedCount, skippedByContentType };
 }
