@@ -73,6 +73,7 @@ COPY --chown=bun:bun --from=build /app/instrumentation.ts ./instrumentation.ts
 COPY --chown=bun:bun --from=build /app/postcss.config.mjs ./postcss.config.mjs
 COPY --chown=bun:bun --from=build /app/drizzle ./drizzle
 COPY --chown=bun:bun --from=build /app/src ./src
+COPY --chown=bun:bun --from=build /app/data ./data
 COPY --chown=bun:bun --from=build /app/LICENSE ./LICENSE
 COPY --chown=bun:bun docker/entrypoint.sh /usr/local/bin/ladan-entrypoint
 RUN chmod +x /usr/local/bin/ladan-entrypoint
