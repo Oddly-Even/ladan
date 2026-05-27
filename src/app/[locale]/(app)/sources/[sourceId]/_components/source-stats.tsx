@@ -112,7 +112,7 @@ function renderLastRun(stats: SourceStats, t: (key: string) => string): React.Re
   const { status, terminationReason } = stats.lastRun;
   const label =
     status === "completed"
-      ? terminationReason === "ok"
+      ? terminationReason === "ok" || terminationReason === "sitemap_unchanged"
         ? t("statusOk")
         : (terminationReason ?? t("statusCompleted"))
       : statusLabel(status, t);

@@ -84,10 +84,15 @@ export function computeSourceHealth(input: ComputeSourceHealthInput): SourceHeal
   if (lastRun.status === "failed") {
     return { kind: "partial", reason: lastRun.error ?? "Last run failed" };
   }
+  // `sitemap_unchanged` is a healthy short-circuit, not a degraded run —
+  // the sitemap hash matched the previous load so there was nothing to
+  // refetch. Only treat true partial/failed terminations as attention-
+  // worthy.
   if (
     lastRun.status === "completed" &&
     lastRun.terminationReason &&
-    lastRun.terminationReason !== "ok"
+    lastRun.terminationReason !== "ok" &&
+    lastRun.terminationReason !== "sitemap_unchanged"
   ) {
     return {
       kind: "partial",
