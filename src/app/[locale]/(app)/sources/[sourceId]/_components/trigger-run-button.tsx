@@ -135,8 +135,8 @@ function RunUrlsDialog({
     setContent(null);
     if (pageRow.pageId) {
       startContentTransition(async () => {
-        const text = await getPageContentAction(pageRow.pageId!);
-        setContent(text);
+        const next = await getPageContentAction(pageRow.pageId!);
+        setContent(next?.rawText ?? null);
       });
     }
   }

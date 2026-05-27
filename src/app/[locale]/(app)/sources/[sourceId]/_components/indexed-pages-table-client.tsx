@@ -30,7 +30,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Link } from "@/i18n/navigation";
-import { getPageContentAction } from "@/app/actions/sources";
+import { getPageContentAction, type PagePreviewContent } from "@/app/actions/sources";
 
 export type SerializedLinkedFile = {
   id: string;
@@ -49,6 +49,25 @@ type SerializedPage = {
   fetchedAt: string;
 };
 
+type PreviewLabels = {
+  loading: string;
+  empty: string;
+  catalogHeading: string;
+  overviewHeading: string;
+  overviewDescription: string;
+  overviewContact: string;
+  overviewDataController: string;
+  overviewRequirements: string;
+  overviewSteps: string;
+  overviewRelatedLinks: string;
+  overviewFlowStart: string;
+  overviewMetaDescription: string;
+  contactDepartment: string;
+  contactEmail: string;
+  contactPhone: string;
+  dataControllerEmail: string;
+};
+
 type Labels = {
   empty: string;
   columnTitle: string;
@@ -64,6 +83,7 @@ type Labels = {
   nextPage: string;
   viewContent: string;
   statusLabels: Record<string, string>;
+  preview: PreviewLabels;
 };
 
 export function IndexedPagesTableClient({
@@ -87,15 +107,15 @@ export function IndexedPagesTableClient({
   const [dialogPageUrl, setDialogPageUrl] = useState<string | null>(null);
   const [dialogPageTitle, setDialogPageTitle] = useState<string | null>(null);
   const [previewPage, setPreviewPage] = useState<SerializedPage | null>(null);
-  const [previewContent, setPreviewContent] = useState<string | null>(null);
+  const [previewContent, setPreviewContent] = useState<PagePreviewContent | null>(null);
   const [previewLoading, startPreviewTransition] = useTransition();
 
   function openPagePreview(p: SerializedPage) {
     setPreviewPage(p);
     setPreviewContent(null);
     startPreviewTransition(async () => {
-      const text = await getPageContentAction(p.id);
-      setPreviewContent(text);
+      const next = await getPageContentAction(p.id);
+      setPreviewContent(next);
     });
   }
 
@@ -267,6 +287,7 @@ export function IndexedPagesTableClient({
         page={previewPage}
         content={previewContent}
         loading={previewLoading}
+        labels={labels.preview}
       />
     </>
   );
@@ -294,8 +315,8 @@ function LinkedFilesDialog({
     setSelectedFileId(fileId);
     setContent(null);
     startTransition(async () => {
-      const text = await getPageContentAction(fileId);
-      setContent(text);
+      const next = await getPageContentAction(fileId);
+      setContent(next?.rawText ?? null);
     });
   }
 
@@ -403,16 +424,18 @@ function PagePreviewDialog({
   page: p,
   content,
   loading,
+  labels,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   page: SerializedPage | null;
-  content: string | null;
+  content: PagePreviewContent | null;
   loading: boolean;
+  labels: PreviewLabels;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[70vh] flex-col overflow-hidden sm:max-w-3xl">
+      <DialogContent className="flex max-h-[80vh] flex-col overflow-hidden sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="truncate text-sm">{p?.title ?? p?.url ?? ""}</DialogTitle>
           {p?.url ? (
@@ -427,20 +450,185 @@ function PagePreviewDialog({
             </a>
           ) : null}
         </DialogHeader>
-        <div className="bg-muted/20 min-h-0 flex-1 overflow-y-auto rounded-md border p-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
           {loading ? (
             <div className="text-muted-foreground flex items-center gap-2 text-sm">
               <Loader2 className="size-4 animate-spin" />
-              Laddar innehåll…
+              {labels.loading}
             </div>
           ) : content ? (
-            <pre className="text-[12px] leading-relaxed whitespace-pre-wrap">{content}</pre>
+            <>
+              <PreviewSection title={labels.catalogHeading}>
+                <pre className="text-[12px] leading-relaxed whitespace-pre-wrap">
+                  {content.rawText}
+                </pre>
+              </PreviewSection>
+              {content.overview ? (
+                <OverviewSections overview={content.overview} labels={labels} />
+              ) : null}
+            </>
           ) : (
-            <p className="text-muted-foreground text-sm italic">Inget innehåll extraherat.</p>
+            <p className="text-muted-foreground text-sm italic">{labels.empty}</p>
           )}
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function PreviewSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="bg-muted/20 rounded-md border p-4">
+      <h3 className="text-muted-foreground mb-2 text-[11px] font-medium tracking-wide uppercase">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function OverviewSections({
+  overview,
+  labels,
+}: {
+  overview: NonNullable<PagePreviewContent["overview"]>;
+  labels: PreviewLabels;
+}) {
+  return (
+    <PreviewSection title={labels.overviewHeading}>
+      <div className="space-y-2">
+        {overview.metaDescription ? (
+          <CollapsibleField title={labels.overviewMetaDescription} defaultOpen>
+            <p className="text-[12px] leading-relaxed">{overview.metaDescription}</p>
+          </CollapsibleField>
+        ) : null}
+        {overview.descriptionText ? (
+          <CollapsibleField title={labels.overviewDescription} defaultOpen>
+            <pre className="text-[12px] leading-relaxed whitespace-pre-wrap">
+              {overview.descriptionText}
+            </pre>
+          </CollapsibleField>
+        ) : null}
+        {overview.contact ? (
+          <CollapsibleField title={labels.overviewContact} defaultOpen>
+            <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[12px]">
+              {overview.contact.department ? (
+                <>
+                  <dt className="text-muted-foreground">{labels.contactDepartment}</dt>
+                  <dd>{overview.contact.department}</dd>
+                </>
+              ) : null}
+              {overview.contact.email ? (
+                <>
+                  <dt className="text-muted-foreground">{labels.contactEmail}</dt>
+                  <dd className="font-mono">{overview.contact.email}</dd>
+                </>
+              ) : null}
+              {overview.contact.phone ? (
+                <>
+                  <dt className="text-muted-foreground">{labels.contactPhone}</dt>
+                  <dd className="font-mono">{overview.contact.phone}</dd>
+                </>
+              ) : null}
+            </dl>
+          </CollapsibleField>
+        ) : null}
+        {overview.steps.length > 0 ? (
+          <CollapsibleField title={`${labels.overviewSteps} (${overview.steps.length})`}>
+            <ol className="list-inside list-decimal space-y-1 text-[12px]">
+              {overview.steps.map((step, i) => (
+                <li key={`${i}-${step}`}>{step}</li>
+              ))}
+            </ol>
+          </CollapsibleField>
+        ) : null}
+        {overview.requirements.length > 0 ? (
+          <CollapsibleField
+            title={`${labels.overviewRequirements} (${overview.requirements.length})`}
+          >
+            <ul className="list-inside list-disc space-y-1 text-[12px]">
+              {overview.requirements.map((req, i) => (
+                <li key={`${i}-${req}`}>{req}</li>
+              ))}
+            </ul>
+          </CollapsibleField>
+        ) : null}
+        {overview.relatedLinks.length > 0 ? (
+          <CollapsibleField
+            title={`${labels.overviewRelatedLinks} (${overview.relatedLinks.length})`}
+          >
+            <ul className="space-y-1 text-[12px]">
+              {overview.relatedLinks.map((link, i) => (
+                <li key={`${i}-${link.href}`}>
+                  <a
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-foreground hover:underline"
+                  >
+                    {link.text}
+                  </a>
+                  <span className="text-muted-foreground ml-2 font-mono text-[11px]">
+                    {link.href}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CollapsibleField>
+        ) : null}
+        {overview.dataController ? (
+          <CollapsibleField
+            title={`${labels.overviewDataController} (${overview.dataController.sections.length})`}
+          >
+            <div className="space-y-2 text-[12px]">
+              {overview.dataController.email ? (
+                <p>
+                  <span className="text-muted-foreground">{labels.dataControllerEmail}:</span>{" "}
+                  <span className="font-mono">{overview.dataController.email}</span>
+                </p>
+              ) : null}
+              {overview.dataController.sections.map((section, i) => (
+                <div key={`${i}-${section.heading}`}>
+                  <h4 className="font-medium">{section.heading}</h4>
+                  <ul className="ml-4 list-outside list-disc space-y-0.5">
+                    {section.items.map((item, j) => (
+                      <li key={`${j}-${item}`}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </CollapsibleField>
+        ) : null}
+        {overview.flowStartUrl ? (
+          <p className="text-muted-foreground pt-1 text-[11px]">
+            {labels.overviewFlowStart}: <span className="font-mono">{overview.flowStartUrl}</span>
+          </p>
+        ) : null}
+      </div>
+    </PreviewSection>
+  );
+}
+
+function CollapsibleField({
+  title,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <details className="group bg-card rounded-md border" open={defaultOpen}>
+      <summary className="text-foreground hover:bg-muted/40 cursor-pointer list-none px-3 py-2 text-[12px] font-medium select-none">
+        <span className="text-muted-foreground mr-2 inline-block transition-transform group-open:rotate-90">
+          ▸
+        </span>
+        {title}
+      </summary>
+      <div className="px-3 pt-1 pb-3">{children}</div>
+    </details>
   );
 }
 

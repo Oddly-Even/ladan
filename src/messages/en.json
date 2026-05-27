@@ -1101,6 +1101,24 @@
         "fetch_error": "Fetch error",
         "indexing_error": "Indexing error",
         "unknown": "No status"
+      },
+      "preview": {
+        "loading": "Loading content…",
+        "empty": "No content extracted.",
+        "catalogHeading": "Catalog entry",
+        "overviewHeading": "Overview page",
+        "overviewDescription": "Description",
+        "overviewContact": "Contact",
+        "overviewDataController": "Data controller",
+        "overviewRequirements": "Requirements",
+        "overviewSteps": "Steps",
+        "overviewRelatedLinks": "Related links",
+        "overviewFlowStart": "Start the service",
+        "overviewMetaDescription": "Short description",
+        "contactDepartment": "Department",
+        "contactEmail": "Email",
+        "contactPhone": "Phone",
+        "dataControllerEmail": "Contact email"
       }
     },
     "runHistory": {
