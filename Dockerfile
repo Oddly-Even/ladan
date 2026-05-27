@@ -18,7 +18,7 @@
 # against that combination, so we carry full production node_modules instead. The
 # tradeoff is image size (~700MB) for predictability.
 
-ARG BUN_VERSION=1.2
+ARG BUN_VERSION=1
 
 # ─── Stage 1: full dependencies (incl. dev) for the build ─────────────────────
 FROM oven/bun:${BUN_VERSION}-slim AS deps
@@ -28,18 +28,13 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile
 
 # ─── Stage 2: build .next/ ────────────────────────────────────────────────────
-FROM oven/bun:${BUN_VERSION}-slim AS build
+# Next.js 16 Turbopack requires worker_threads features Bun hasn't implemented.
+FROM node:22-slim AS build
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# Next.js's "Collecting page data" phase imports every route handler;
-# some of them call `loadConfig()` at module scope (Zod parse), which
-# fails at build time without env. These placeholders satisfy the parser
-# but never reach the runtime image — they're scoped to this RUN only.
-# APP_ENCRYPTION_KEY must decode to exactly 32 bytes; 43 'A' chars + '='
-# is the base64 encoding of 32 zero bytes.
 RUN DATABASE_URL="postgres://build:build@localhost:5432/build" \
     REDIS_URL="redis://localhost:6379" \
     APP_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
@@ -48,7 +43,7 @@ RUN DATABASE_URL="postgres://build:build@localhost:5432/build" \
     S3_BUCKET="build" \
     S3_ACCESS_KEY_ID="build" \
     S3_SECRET_ACCESS_KEY="build" \
-    bun run build
+    node_modules/.bin/next build
 
 # ─── Stage 3: production-only node_modules (slimmer than the build's) ────────
 FROM oven/bun:${BUN_VERSION}-slim AS prod-deps
