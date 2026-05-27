@@ -36,13 +36,16 @@ export type OpenEplatformOutcome = {
   ok: CrawlPage[];
   failed: FailedUrl[];
 };
+import type { Logger } from "pino";
 import { logger } from "@/lib/logger";
 import {
   OPEN_EPLATFORM_PROVIDER,
   OpenEplatformPageMetadataSchema,
+  type OpenEplatformOverview,
   type OpenEplatformPageMetadata,
 } from "./types";
 import { parseEservices, probePortal } from "./parser";
+import { parseOverview } from "./overview-parser";
 
 export type OpenEplatformRunnerInput = {
   /** The portal root URL the operator entered (e.g. https://sjalvservice.sundsvall.se). */
@@ -53,9 +56,16 @@ export type OpenEplatformRunnerInput = {
   fetchImpl?: typeof fetch;
   /** HTTP request timeout in ms; default 30s, matches stellan's httpx settings. */
   timeoutMs?: number;
+  /**
+   * Cap on simultaneous overview-page fetches. Portals are happy to serve
+   * a few requests in parallel but we don't want to look like a scraper —
+   * default 4 is conservative and matches the Crawlee defaults.
+   */
+  overviewConcurrency?: number;
 };
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_OVERVIEW_CONCURRENCY = 4;
 const USER_AGENT =
   "eneo-knowledge/open-eplatform-crawler (+https://github.com/Oddly-Even/eneo-knowledge)";
 
@@ -140,6 +150,9 @@ export async function runOpenEplatformCrawl(
   const pages: CrawlPage[] = [];
   const seenUrls = new Set<string>();
   const municipalityName = input.municipalityName?.trim() || null;
+  // Track which pages need overview enrichment (skip externals + URL-less
+  // entries — externals point off-portal and aren't Nordic Peak overviews).
+  const overviewTargets: { pageIndex: number; overviewUrl: string }[] = [];
 
   for (const svc of parsed) {
     const serviceUrl = resolveServiceUrl(portalUrl, svc.servicePath);
@@ -163,9 +176,10 @@ export async function runOpenEplatformCrawl(
       municipalityName,
       upstreamFlowId: svc.flowId,
       upstreamOverviewId: svc.overviewId,
+      overview: null,
     });
 
-    pages.push({
+    const page: CrawlPage = {
       url: pageUrl,
       title: svc.name,
       rawText: renderServiceMarkdown(metadata),
@@ -181,10 +195,101 @@ export async function runOpenEplatformCrawl(
       fileLinks: [],
       metadata,
       extraChunks: extraChunksFor(metadata),
-    });
+    };
+    pages.push(page);
+
+    if (serviceUrl && !svc.isExternal) {
+      overviewTargets.push({ pageIndex: pages.length - 1, overviewUrl: serviceUrl });
+    }
   }
 
+  await enrichWithOverviews({
+    targets: overviewTargets,
+    pages,
+    fetchImpl,
+    timeoutMs,
+    concurrency: input.overviewConcurrency ?? DEFAULT_OVERVIEW_CONCURRENCY,
+    log,
+  });
+
   return { ok: pages, failed: [] };
+}
+
+/**
+ * Per-page parallel fetch + parse of the service overview. Bounded by
+ * `concurrency` so we don't blast the portal with one request per service
+ * (small portals: 10-20 services, big ones: 200+). Per-page failures are
+ * swallowed at the warn level — overview enrichment is best-effort and
+ * the catalog data alone is still useful.
+ */
+type EnrichArgs = {
+  targets: { pageIndex: number; overviewUrl: string }[];
+  pages: CrawlPage[];
+  fetchImpl: typeof fetch;
+  timeoutMs: number;
+  concurrency: number;
+  log: Logger;
+};
+
+async function enrichWithOverviews(args: EnrichArgs): Promise<void> {
+  if (args.targets.length === 0) return;
+  let nextIdx = 0;
+  const worker = async () => {
+    while (true) {
+      const i = nextIdx++;
+      if (i >= args.targets.length) return;
+      const target = args.targets[i];
+      if (!target) return;
+      const overview = await fetchAndParseOverview(
+        target.overviewUrl,
+        args.fetchImpl,
+        args.timeoutMs,
+        args.log,
+      );
+      if (!overview) continue;
+      const page = args.pages[target.pageIndex];
+      if (!page) continue;
+      const meta = page.metadata as OpenEplatformPageMetadata;
+      meta.overview = overview;
+      // Long-form description rides into the embedding pipeline as an extra
+      // chunk so semantic queries can hit on it without bloating rawText —
+      // per the operator's directive that overview content stay in metadata.
+      if (overview.descriptionText) {
+        (page.extraChunks ??= []).push(overview.descriptionText);
+      }
+    }
+  };
+  const workers = Array.from({ length: Math.max(1, args.concurrency) }, () => worker());
+  await Promise.all(workers);
+}
+
+async function fetchAndParseOverview(
+  url: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+  log: Logger,
+): Promise<OpenEplatformOverview | null> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url, {
+      signal: ac.signal,
+      headers: { "user-agent": USER_AGENT, accept: "text/html,application/xhtml+xml" },
+      redirect: "follow",
+    });
+    if (!res.ok) {
+      log.warn({ url, status: res.status }, "overview fetch returned non-2xx");
+      return null;
+    }
+    const html = await res.text();
+    return parseOverview(html);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn({ url, err: message }, "overview fetch failed");
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

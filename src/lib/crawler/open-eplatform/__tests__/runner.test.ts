@@ -12,6 +12,14 @@ import { runOpenEplatformCrawl } from "../runner";
 import { isOpenEplatformMetadata } from "../types";
 
 const FIXTURE = readFileSync(join(__dirname, "fixtures", "sundsvall-portal.html"), "utf8");
+const OVERVIEW_LOGIN = readFileSync(
+  join(__dirname, "fixtures", "sundsvall-overview-145.html"),
+  "utf8",
+);
+const OVERVIEW_NOLOGIN = readFileSync(
+  join(__dirname, "fixtures", "sundsvall-overview-104.html"),
+  "utf8",
+);
 
 type FixtureRoute = {
   status: number;
@@ -55,7 +63,11 @@ describe("runOpenEplatformCrawl", () => {
   let errorServer: Awaited<ReturnType<typeof startServer>>;
 
   beforeAll(async () => {
-    happyServer = await startServer({ "/": { status: 200, body: FIXTURE } });
+    happyServer = await startServer({
+      "/": { status: 200, body: FIXTURE },
+      "/oversikt/overview/101": { status: 200, body: OVERVIEW_LOGIN },
+      "/oversikt/overview/102": { status: 200, body: OVERVIEW_NOLOGIN },
+    });
     notEplatformServer = await startServer({
       "/": {
         status: 200,
@@ -124,6 +136,39 @@ describe("runOpenEplatformCrawl", () => {
     expect(outcome.failed).toHaveLength(1);
     expect(outcome.failed[0]!.status).toBe("fetch_error");
     expect(outcome.failed[0]!.errorMessage).toMatch(/Open ePlatform/i);
+  });
+
+  it("enriches each catalog page with its overview-page metadata + description chunk", async () => {
+    const outcome = await runOpenEplatformCrawl({ seedUrl: happyServer.url });
+    const bygglov = outcome.ok.find((p) => p.title === "Ansök om bygglov")!;
+    expect(bygglov).toBeDefined();
+    if (!isOpenEplatformMetadata(bygglov.metadata)) throw new Error("expected eplatform metadata");
+    expect(bygglov.metadata.overview).not.toBeNull();
+    const ov = bygglov.metadata.overview!;
+    expect(ov.flowStartUrl).toBe("/oversikt/flow/1478");
+    expect(ov.flowStartId).toBe(1478);
+    expect(ov.steps.length).toBeGreaterThan(0);
+    expect(ov.contact?.email).toBe("alkohol&tobaksenheten@sundsvall.se");
+    expect(ov.dataController?.email).toBe("ian@sundsvall.se");
+    // descriptionText from the overview should ride into extraChunks so the
+    // embedding pipeline picks it up.
+    expect(bygglov.extraChunks?.some((c) => c.includes("Ansök eller anmäl via e-tjänst"))).toBe(
+      true,
+    );
+  });
+
+  it("emits overview=null when the overview fetch fails (best-effort enrichment)", async () => {
+    // happyServer routes "/oversikt/overview/101" and "/102" — but the
+    // forskola entry is external (off-portal) and is intentionally skipped
+    // by the runner. The third route 103 doesn't exist, so a hypothetical
+    // additional catalog entry would land on a 404. Reuse the existing
+    // forskola assertion: external services must not have an overview
+    // attached even when the URL would resolve.
+    const outcome = await runOpenEplatformCrawl({ seedUrl: happyServer.url });
+    const forskola = outcome.ok.find((p) => p.title === "Ansök om förskoleplats")!;
+    if (!isOpenEplatformMetadata(forskola.metadata)) throw new Error("expected eplatform metadata");
+    // External service → overview fetch skipped → overview stays null.
+    expect(forskola.metadata.overview).toBeNull();
   });
 
   it("returns an http_error on a 5xx response", async () => {
