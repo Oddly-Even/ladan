@@ -369,7 +369,7 @@ export const crawlSource = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     url: text("url").notNull().unique(),
-    crawlType: text("crawl_type", { enum: ["crawl", "sitemap"] }).notNull(),
+    crawlType: text("crawl_type", { enum: ["crawl", "sitemap", "open_eplatform"] }).notNull(),
     depth: integer("depth").notNull(),
     httpAuthUser: text("http_auth_user"),
     httpAuthPassEncrypted: bytea("http_auth_pass_encrypted"),
@@ -449,6 +449,16 @@ export const page = pgTable("page", {
   mimeType: text("mime_type").notNull().default("text/html"),
   linkedFromUrl: text("linked_from_url"),
   linkedFromTitle: text("linked_from_title"),
+  /**
+   * Crawler-supplied structured metadata for the page. Null for the generic
+   * Crawlee runner (`crawlType` ∈ {crawl, sitemap}); populated by specialised
+   * crawlers like Open ePlatform with a `provider`-tagged record carrying the
+   * domain-specific fields (category, requires_login, login_url, …). The
+   * shape is validated by the crawler at write time, not at the schema layer,
+   * because each provider has its own record type — search-side code reads
+   * `metadata.provider` first and narrows from there.
+   */
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
   /**
    * Last response `ETag` header, stored verbatim. When set, the next refresh

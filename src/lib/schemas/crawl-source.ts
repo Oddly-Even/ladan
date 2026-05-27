@@ -1,8 +1,8 @@
 import { z } from "@/lib/openapi/zod";
 
-export const CrawlTypeSchema = z.enum(["crawl", "sitemap"]).openapi("CrawlType", {
+export const CrawlTypeSchema = z.enum(["crawl", "sitemap", "open_eplatform"]).openapi("CrawlType", {
   description:
-    "`crawl` follows links from the seed URL (depth-limited). `sitemap` fetches the URL as an XML sitemap and enqueues every listed location.",
+    "`crawl` follows links from the seed URL (depth-limited). `sitemap` fetches the URL as an XML sitemap and enqueues every listed location. `open_eplatform` is a specialised crawler for Nordic Peak / Open ePlatform municipal e-service portals — it parses one structured record per e-service instead of generic page text.",
 });
 
 export const HttpAuthSchema = z

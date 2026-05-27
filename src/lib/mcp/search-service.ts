@@ -1,7 +1,29 @@
 /**
- * kNN search service backing the `search_knowledge` MCP tool.
+ * kNN search service. Two entry points, by design — not by accident:
  *
- * Read-path invariants (see plan §Data model):
+ *  - `searchKnowledge` (product surface). What the `search_knowledge` MCP
+ *    tool returns to an LLM: text + a citation (`source_url`, `title`,
+ *    plus `pageRange` / `section` when the chunk came from a paginated
+ *    upload). Unions PAGE-bound and UPLOADED-FILE-bound chunks so a single
+ *    Collection can mix crawled pages with uploaded documents. Result
+ *    shape is intentionally minimal — "give me a quote I can show".
+ *
+ *  - `kNNOverCollections` (escape hatch for structured-projection tools).
+ *    Page-bound only, and it exposes the joined `page.metadata` jsonb in
+ *    each row so the caller can project a domain-specific response shape.
+ *    Used today by `search_eservices`, which turns each hit into an
+ *    `EserviceHit` (name, category, requires_login, …) from
+ *    `page.metadata.provider === "open_eplatform"`.
+ *
+ *  Why two functions instead of `searchKnowledge({ includePageMetadata })`?
+ *  Because `page.metadata` only exists on page-bound chunks — adding a
+ *  `pageMetadata` column to the universal `SearchHit` would forever be
+ *  `null` for the file-bound half of the union, which is a misleading
+ *  asymmetry on a type whose whole job is "any chunk, any source". The
+ *  page-only variant keeps the universal `SearchHit` clean and gives
+ *  structured-projection tools an honest, narrow API.
+ *
+ * Read-path invariants (apply to both functions):
  *   1. Collection scope: results join through `collection_source`, so a
  *      Collection only sees chunks from sources it explicitly references.
  *   2. Embedding-model scope: `chunk_embedding.embedding_model_id` must
@@ -12,10 +34,6 @@
  *      must all share the same `embedding_model_id` (enforced at write
  *      time, re-verified here as defense in depth). One kNN query, one
  *      ranked list — no cross-model score merging.
- *
- * The query text is embedded with the Collections' shared EmbeddingModel
- * (same provider + same model used at ingest time), so the query vector and
- * stored vectors live in the same space.
  */
 import { eq, inArray, sql } from "drizzle-orm";
 import { embed } from "ai";
@@ -69,6 +87,19 @@ export type SearchHit = {
   expanded?: boolean;
   /** Number of individual chunks that matched this page (set when expanded). */
   matchedChunks?: number;
+};
+
+/**
+ * One row from `kNNOverCollections` — exposes the joined page metadata so
+ * domain-specific tools can project richer responses. `page_metadata` is
+ * `null` for generic crawls; `search_knowledge` callers ignore it.
+ */
+export type RawSearchHit = {
+  text: string;
+  source_url: string;
+  title: string | null;
+  page_metadata: Record<string, unknown> | null;
+  score: number;
 };
 
 export type SearchDeps = {
@@ -234,10 +265,6 @@ export async function searchKnowledge(
     );
   }
 
-  // Apply the model's query prefix (e5/nomic/Arctic etc. need this — see
-  // the embedding_model.queryPrefix column doc for the full rationale).
-  // Tests inject their own embedder via `deps.embedQuery` and bypass this
-  // — fine because their deterministic embedder doesn't care about prefixes.
   const prefixedQuery = meta.queryPrefix ? `${meta.queryPrefix}${query}` : query;
   let queryVec: number[];
   if (deps.embedQuery) {
@@ -500,6 +527,128 @@ async function expandPageHits(rawHits: SearchHit[], topK: number): Promise<Searc
   const merged = [...expandedHits, ...fileHits];
   merged.sort((a, b) => b.score - a.score);
   return merged.slice(0, topK);
+}
+
+/**
+ * Resolve every collection's pinned embedding model and assert they share
+ * one. Returns the shared model metadata + the first collection id (used
+ * as the probe collection for deps.embedQuery in tests).
+ *
+ * Surfaced as its own helper because `kNNOverCollections` (and any future
+ * page-only tool) needs this preflight; `searchKnowledge` has its own
+ * variant that also supports the uploaded-files-only path.
+ */
+async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
+  if (collectionIds.length === 0) {
+    throw new Error("kNNOverCollections requires at least one collectionId");
+  }
+  for (const id of collectionIds) {
+    if (!UUID_RE.test(id)) throw new Error(`malformed collectionId: ${id}`);
+  }
+
+  const rows = await db
+    .select({
+      collectionId: collection.id,
+      embeddingModelId: collection.embeddingModelId,
+      modelName: embeddingModel.modelName,
+      providerCredentialId: embeddingModel.providerCredentialId,
+      dim: embeddingModel.dim,
+      queryPrefix: embeddingModel.queryPrefix,
+    })
+    .from(collection)
+    .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
+    .where(inArray(collection.id, collectionIds));
+
+  if (rows.length !== collectionIds.length) {
+    const found = new Set(rows.map((r) => r.collectionId));
+    const missing = collectionIds.filter((id) => !found.has(id));
+    throw new Error(`collection(s) not found: ${missing.join(", ")}`);
+  }
+
+  const firstRow = rows[0]!;
+  const meta = {
+    embeddingModelId: firstRow.embeddingModelId,
+    modelName: firstRow.modelName,
+    providerCredentialId: firstRow.providerCredentialId,
+    dim: firstRow.dim,
+    queryPrefix: firstRow.queryPrefix,
+  };
+  for (const r of rows) {
+    if (r.embeddingModelId !== meta.embeddingModelId) {
+      throw new Error(
+        `multi-collection search requires all collections to share the same embedding_model_id; ` +
+          `mismatch on collection ${r.collectionId}`,
+      );
+    }
+  }
+  return { meta, firstCollectionId: firstRow.collectionId };
+}
+
+/**
+ * Run a kNN query over the union of the requested collections' PAGE-bound
+ * chunks (uploaded files are not included — `search_eservices` only cares
+ * about crawled pages that carry `page.metadata`). Returns one row per
+ * matching chunk, ordered by similarity, with `page_metadata` exposed for
+ * the caller to project into a domain-specific shape.
+ *
+ * `embedding <=> :vec` is pgvector's cosine-distance operator; lower =
+ * closer, so we ORDER BY ASC. Score is `1 - distance` so larger = more
+ * relevant in the response.
+ */
+export async function kNNOverCollections(
+  collectionIds: string[],
+  query: string,
+  topK: number,
+  deps: SearchDeps = {},
+): Promise<RawSearchHit[]> {
+  const { meta, firstCollectionId } = await resolveCollectionsEmbeddingModel(collectionIds);
+
+  const prefixedQuery = meta.queryPrefix ? `${meta.queryPrefix}${query}` : query;
+  const queryVec = deps.embedQuery
+    ? await deps.embedQuery(firstCollectionId, prefixedQuery)
+    : (await defaultEmbedQuery(meta.providerCredentialId, meta.modelName, prefixedQuery, undefined))
+        .embedding;
+
+  if (queryVec.length !== meta.dim) {
+    throw new Error(
+      `query vector dim ${queryVec.length} != collections' embedding model dim ${meta.dim}`,
+    );
+  }
+
+  const tableName = tableNameForDim(meta.dim);
+  const literal = "[" + queryVec.join(",") + "]";
+  const idArrayLiteral = idArrayLiteralFor(collectionIds);
+
+  // Page→source attribution went through `page.source_crawl_source_id` in
+  // the original design; upstream's `source_page` junction (one page can
+  // belong to multiple sources within a deployment) replaced it. Join
+  // through `source_page` here too so a Collection only ever sees chunks
+  // from sources it explicitly references.
+  const hits = await db.execute(sql`
+    SELECT
+      c.text                                              AS text,
+      p.url                                               AS source_url,
+      p.title                                             AS title,
+      p.metadata                                          AS page_metadata,
+      (1 - (e.embedding <=> ${literal}::vector))::float8  AS score
+    FROM ${sql.raw(`"${tableName}"`)} e
+    INNER JOIN chunk c             ON c.id = e.chunk_id AND c.page_id IS NOT NULL
+    INNER JOIN page p              ON p.id = c.page_id
+    INNER JOIN source_page sp      ON sp.page_id = p.id
+    INNER JOIN collection_source x ON x.crawl_source_id = sp.crawl_source_id
+    WHERE x.collection_id        = ANY(${sql.raw(idArrayLiteral)})
+      AND e.embedding_model_id   = ${meta.embeddingModelId}::uuid
+    ORDER BY e.embedding <=> ${literal}::vector ASC
+    LIMIT ${topK}
+  `);
+
+  return (hits as unknown as RawSearchHit[]).map((r) => ({
+    text: r.text,
+    source_url: r.source_url,
+    title: r.title,
+    page_metadata: r.page_metadata ?? null,
+    score: r.score,
+  }));
 }
 
 async function defaultEmbedQuery(

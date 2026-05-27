@@ -1,0 +1,233 @@
+/**
+ * Stale-page pruning in `processCrawlRun`.
+ *
+ * Pruning runs once a crawl finishes its per-page loop, gated on the
+ * "clean run" predicate: any indexing error or non-removable fetch
+ * failure suppresses the prune so a partial view of the catalog can't
+ * delete healthy pages.
+ *
+ *   1. Clean, non-empty → stale pages deleted, chunks + embeddings cascade.
+ *   2. Run had non-removable fetch failures → skip prune entirely.
+ *   3. Exactly 50% pruned is allowed (the gate is "indexing errors / fatal
+ *      fetch failures present", not a rate cap).
+ *
+ * Driven through the `deps.runCrawl` injection point so each case can
+ * stream a fixed set of pages through the streaming callbacks without
+ * spinning up a full HTTP fixture server.
+ */
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+
+import { db } from "@/lib/db/client";
+import { chunk, page } from "@/lib/db/schema";
+import { createProviderCredential } from "@/lib/providers/credentials";
+import { createEmbeddingModel } from "@/lib/providers/embedding-models";
+import { createCollection } from "@/lib/providers/collections";
+import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
+import { enqueueRunOrThrow } from "@/lib/sources/crawl-runs";
+import { processCrawlRun } from "@/lib/indexer/process-run";
+import type { CrawlPage, FailedUrl } from "@/lib/crawler/crawl-runner";
+import { closeQueueConnections } from "@/lib/queue/queues";
+
+import { deterministicEmbedder } from "../helpers/deterministic-embedder";
+
+const DIM = 1536;
+
+afterAll(async () => {
+  await closeQueueConnections();
+});
+
+beforeEach(async () => {
+  await db.execute(
+    sql`TRUNCATE collection, embedding_model, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
+  );
+});
+
+async function setupSource() {
+  const cred = await createProviderCredential({
+    kind: "openai",
+    label: "prune-cred",
+    apiKey: "sk-test-prune-XXXX",
+  });
+  const model = await createEmbeddingModel({
+    name: "prune-model",
+    providerCredentialId: cred.id,
+    modelName: "text-embedding-3-small",
+    dim: DIM,
+  });
+  const col = await createCollection({
+    slug: "prune-coll",
+    name: "Prune",
+    embeddingModelId: model.id,
+  });
+  const { source } = await createCrawlSourceForCollection(col.slug, {
+    url: "http://prune.example.test",
+    crawlType: "crawl",
+    depth: 0,
+  });
+  return { col, source };
+}
+
+function fakePage(url: string, title: string, body: string): CrawlPage {
+  return {
+    url,
+    title,
+    rawText: body,
+    etag: null,
+    lastModified: null,
+    fileLinks: [],
+  };
+}
+
+/**
+ * Drive `processCrawlRun` with a fixed page set. Upstream's restructured
+ * runner is streaming — it calls `input.onPage` per page and returns
+ * counts only — so the test injects a `runCrawl` that drives the same
+ * callbacks and returns the matching `CrawlOutcome` counts.
+ */
+async function runWith(
+  sourceId: string,
+  outcome: { ok: CrawlPage[]; failed: FailedUrl[] },
+): Promise<void> {
+  const run = await enqueueRunOrThrow(sourceId);
+  await processCrawlRun(run.id, {
+    embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    runCrawl: async (input) => {
+      for (const p of outcome.ok) await input.onPage?.(p);
+      for (const f of outcome.failed) await input.onFailed?.(f);
+      return {
+        okCount: outcome.ok.length,
+        unchangedCount: 0,
+        failedCount: outcome.failed.length,
+        skippedCount: 0,
+      };
+    },
+  });
+}
+
+// Upstream's `source_page` junction (one page can belong to multiple
+// sources) replaced `page.source_crawl_source_id`. These helpers go
+// through the junction so they assert what the runtime actually does on
+// behalf of a given source.
+async function pageUrls(sourceId: string): Promise<string[]> {
+  const rows = await db.execute(sql`
+    SELECT p.url
+    FROM page p
+    INNER JOIN source_page sp ON sp.page_id = p.id
+    WHERE sp.crawl_source_id = ${sourceId}
+  `);
+  return (rows as unknown as { url: string }[]).map((r) => r.url).sort();
+}
+
+async function chunkCount(sourceId: string): Promise<number> {
+  const rows = await db.execute(sql`
+    SELECT COUNT(*)::int AS n
+    FROM ${chunk} c
+    INNER JOIN ${page} p ON p.id = c.page_id
+    INNER JOIN source_page sp ON sp.page_id = p.id
+    WHERE sp.crawl_source_id = ${sourceId}
+  `);
+  return ((rows as unknown as { n: number }[])[0]?.n ?? 0) as number;
+}
+
+describe("processCrawlRun stale-page pruning", () => {
+  it("deletes pages that weren't seen in a subsequent clean crawl", async () => {
+    const { source } = await setupSource();
+
+    // First crawl: 3 pages
+    await runWith(source.id, {
+      ok: [
+        fakePage("http://prune.example.test/a", "A", "alpha"),
+        fakePage("http://prune.example.test/b", "B", "beta"),
+        fakePage("http://prune.example.test/c", "C", "gamma"),
+      ],
+      failed: [],
+    });
+    expect(await pageUrls(source.id)).toEqual([
+      "http://prune.example.test/a",
+      "http://prune.example.test/b",
+      "http://prune.example.test/c",
+    ]);
+    const initialChunks = await chunkCount(source.id);
+    expect(initialChunks).toBeGreaterThan(0);
+
+    // Second crawl: only A and B return — C must be pruned, with its
+    // chunks (and chunk_embedding rows via cascade) cascading out.
+    await runWith(source.id, {
+      ok: [
+        fakePage("http://prune.example.test/a", "A", "alpha"),
+        fakePage("http://prune.example.test/b", "B", "beta"),
+      ],
+      failed: [],
+    });
+
+    expect(await pageUrls(source.id)).toEqual([
+      "http://prune.example.test/a",
+      "http://prune.example.test/b",
+    ]);
+
+    const remainingChunks = await chunkCount(source.id);
+    expect(remainingChunks).toBeLessThan(initialChunks);
+    expect(remainingChunks).toBeGreaterThan(0);
+  });
+
+  it("does NOT prune when the run had fetch failures (partial view)", async () => {
+    const { source } = await setupSource();
+
+    await runWith(source.id, {
+      ok: [
+        fakePage("http://prune.example.test/a", "A", "alpha"),
+        fakePage("http://prune.example.test/b", "B", "beta"),
+      ],
+      failed: [],
+    });
+
+    // Second crawl: A still there, plus one fetch failure for B. C absent.
+    // Without B in the outcome, prune-by-omission would wrongly delete B.
+    // The cleanRun gate prevents that.
+    await runWith(source.id, {
+      ok: [fakePage("http://prune.example.test/a", "A", "alpha")],
+      failed: [
+        {
+          url: "http://prune.example.test/b",
+          status: "http_error",
+          httpStatus: 502,
+          errorMessage: "bad gateway",
+        },
+      ],
+    });
+
+    expect(await pageUrls(source.id)).toEqual([
+      "http://prune.example.test/a",
+      "http://prune.example.test/b",
+    ]);
+  });
+
+  it("DOES prune when the candidate set is exactly 50% of pages", async () => {
+    const { source } = await setupSource();
+
+    await runWith(source.id, {
+      ok: [
+        fakePage("http://prune.example.test/a", "A", "alpha"),
+        fakePage("http://prune.example.test/b", "B", "beta"),
+        fakePage("http://prune.example.test/c", "C", "gamma"),
+        fakePage("http://prune.example.test/d", "D", "delta"),
+      ],
+      failed: [],
+    });
+
+    // Next crawl sees 2/4 → 50% prune rate, allowed (rail is strict ">50%").
+    await runWith(source.id, {
+      ok: [
+        fakePage("http://prune.example.test/a", "A", "alpha"),
+        fakePage("http://prune.example.test/b", "B", "beta"),
+      ],
+      failed: [],
+    });
+
+    expect(await pageUrls(source.id)).toEqual([
+      "http://prune.example.test/a",
+      "http://prune.example.test/b",
+    ]);
+  });
+});

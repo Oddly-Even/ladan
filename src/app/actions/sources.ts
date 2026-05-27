@@ -28,6 +28,10 @@ import {
 } from "@/lib/sources/crawl-runs";
 import { previewCrawlSource } from "@/lib/crawler/preview";
 import { withAudit } from "@/lib/audit/audited";
+import {
+  findMunicipalityByUrl,
+  searchMunicipalities,
+} from "@/lib/crawler/open-eplatform/municipalities";
 
 export async function listSourcesAction(collectionSlug: string) {
   await requireSession();
@@ -153,6 +157,30 @@ export async function previewSourceAction(input: unknown) {
   await requireSession();
   const parsed = CrawlSourcePreviewInputSchema.parse(input);
   return previewCrawlSource(parsed);
+}
+
+/**
+ * Autocomplete for the "Add source" form when the operator picks the
+ * `open_eplatform` crawl type. Backed by the static SKL registry at
+ * `data/swedish-municipalities.json` — empty list = registry hasn't been
+ * generated yet (run `bun run update:municipalities`).
+ */
+export async function searchMunicipalitiesAction(query: string) {
+  await requireSession();
+  if (typeof query !== "string") return [];
+  return searchMunicipalities(query, 8);
+}
+
+/**
+ * Reverse lookup for the "Add source" form: if the operator types a URL
+ * directly (skipping the muni dropdown), we still want the muni name to
+ * fall in place. Returns null when the URL's host doesn't match anything
+ * in the static registry.
+ */
+export async function lookupMunicipalityByUrlAction(url: string) {
+  await requireSession();
+  if (typeof url !== "string" || !url) return null;
+  return findMunicipalityByUrl(url);
 }
 
 export async function triggerRunAction(

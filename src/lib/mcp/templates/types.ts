@@ -89,6 +89,20 @@ export type EmbeddingModelSingleParam = {
   required?: boolean;
 };
 
+/**
+ * Swedish-municipality picker. Stored as the bare muni name string (same
+ * shape as `StringParam` on the wire) but rendered as a Combobox backed by
+ * the static SKL registry, so operators don't have to type "Sundsvalls
+ * kommun" by hand. Used by templates that need a per-server display name
+ * tied to a known municipality (e.g. `open-eplatform`).
+ */
+export type MunicipalityParam = {
+  type: "municipality";
+  label: string;
+  description?: string;
+  required?: boolean;
+};
+
 export type McpTemplateParameter =
   | CollectionListParam
   | CollectionSingleParam
@@ -97,7 +111,8 @@ export type McpTemplateParameter =
   | NumberParam
   | BooleanParam
   | CompletionModelSingleParam
-  | EmbeddingModelSingleParam;
+  | EmbeddingModelSingleParam
+  | MunicipalityParam;
 
 // ---------------------------------------------------------------------------
 // Tool declarations — what `materialize` returns
@@ -213,6 +228,20 @@ export type GroundingToolDef = {
   extraContext?: string;
 };
 
+/**
+ * Domain-specific search over an Open ePlatform / Nordic Peak collection.
+ * Returns structured per-service records (name, category, login flag, URL)
+ * rather than raw text chunks — see `tools/search-eservices.ts`.
+ */
+export type SearchEservicesToolDef = {
+  kind: "search_eservices";
+  name?: string;
+  title?: string;
+  description?: string;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | FileWorkbenchIngestUrlToolDef
@@ -222,7 +251,8 @@ export type TemplateToolDef =
   | FileWorkbenchDeleteFileToolDef
   | FileWorkbenchInspectTableToolDef
   | FileWorkbenchQueryTableToolDef
-  | GroundingToolDef;
+  | GroundingToolDef
+  | SearchEservicesToolDef;
 
 // ---------------------------------------------------------------------------
 // Template definition

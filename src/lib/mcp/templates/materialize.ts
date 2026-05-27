@@ -63,6 +63,12 @@ import {
   buildGroundingTool,
   type GroundingConfig,
 } from "@/lib/mcp/tools/grounding";
+import {
+  SEARCH_ESERVICES_KIND,
+  SearchEservicesConfigSchema,
+  buildSearchEservicesTool,
+  type SearchEservicesConfig,
+} from "@/lib/mcp/tools/search-eservices";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { getMcpTemplate } from "./registry";
@@ -202,6 +208,12 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: GroundingConfig;
       description: string | undefined;
+    }
+  | {
+      kind: typeof SEARCH_ESERVICES_KIND;
+      name: string;
+      config: SearchEservicesConfig;
+      description: string | undefined;
     };
 
 /**
@@ -299,6 +311,14 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         description: toolDef.description,
       };
     }
+    case "search_eservices": {
+      return {
+        kind: SEARCH_ESERVICES_KIND,
+        name: toolDef.name ?? SEARCH_ESERVICES_KIND,
+        config: SearchEservicesConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
   }
 }
 
@@ -389,6 +409,13 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
         ctx,
+      });
+    case SEARCH_ESERVICES_KIND:
+      return buildSearchEservicesTool({
+        toolName: mat.name,
+        config: mat.config,
+        description: mat.description,
+        searchDeps: toolDeps.searchDeps,
       });
   }
 }

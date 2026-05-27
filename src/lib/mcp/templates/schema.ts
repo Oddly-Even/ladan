@@ -57,11 +57,25 @@ export function buildParameterSchema(template: McpTemplate): z.ZodType<Parameter
         // Stored value is an embedding_model.id (UUID).
         schema = z.uuid();
         break;
+      case "municipality":
+        // Same wire shape as a string — the picker enforces "from the
+        // registry" client-side, but we don't enforce membership here so
+        // operators can save a free-text fallback when the registry is
+        // out of date.
+        schema = z.string().min(1);
+        break;
     }
 
     const required = "required" in decl ? decl.required !== false : false;
     shape[key] = required ? schema : schema.optional();
   }
 
-  return z.object(shape).strict() as unknown as z.ZodType<ParameterValueMap>;
+  // `.strip()` (Zod default) silently drops keys the template no longer
+  // declares — important for template evolution: when a parameter is
+  // removed (see open-eplatform dropping `municipalityName`), existing
+  // `mcp_server.parameter_values` rows still validate without an explicit
+  // backfill migration. The materialize step only reads keys the template
+  // names, so leftover values are inert until the next operator save
+  // strips them off.
+  return z.object(shape).strip() as unknown as z.ZodType<ParameterValueMap>;
 }
