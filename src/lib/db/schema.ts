@@ -388,8 +388,36 @@ export const crawlSource = pgTable(
     nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }).notNull(),
     indexLinkedFiles: boolean("index_linked_files").notNull().default(false),
     paused: boolean("paused").notNull().default(false),
-    sitemapHash: text("sitemap_hash"),
-    sitemapUrlCount: integer("sitemap_url_count"),
+    /**
+     * Cached state from the most recent sitemap fetch — null before the
+     * first run, present after. Carries the whole-index hash (used for the
+     * "no changes since last refresh" short-circuit), per-sub-sitemap
+     * state (used to skip refetching unchanged sub-sitemaps), the most
+     * recent load error if any, and `lastSuccessAt` so the source detail
+     * UI can show "last sitemap fetch: X minutes ago" alongside the
+     * crawl-run timeline. Replaces the older flat `sitemap_hash` +
+     * `sitemap_url_count` columns; everything sitemap-related now lives
+     * here so the UI can render a single health view without joining or
+     * computing in app code.
+     */
+    sitemapState: jsonb("sitemap_state").$type<{
+      hash: string;
+      urlCount: number;
+      subStates: Record<
+        string,
+        {
+          lastmod: string | null;
+          urlCount: number;
+          hash: string;
+        }
+      >;
+      lastError: {
+        at: string;
+        location: string;
+        message: string;
+      } | null;
+      lastSuccessAt: string | null;
+    } | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("crawl_source_next_refresh_at_idx").on(t.nextRefreshAt)],
@@ -496,6 +524,52 @@ export const sourcePage = pgTable(
     primaryKey({ columns: [t.crawlSourceId, t.pageId] }),
     index("source_page_page_id_idx").on(t.pageId),
     index("source_page_source_last_seen_idx").on(t.crawlSourceId, t.lastSeenAt),
+  ],
+);
+
+/**
+ * Platform detection results per page. Populated by `runDetectors` in
+ * `src/lib/crawler/detectors/` each time the generic crawler processes a
+ * page. A single page can match several detectors at once (a Sitevision
+ * page can iframe Infracontrol AND link to Varbi); composite PK on
+ * `(page_id, detector_id)` makes that natural.
+ *
+ * `evidence` carries the detector's human-readable bullets plus an
+ * optional structured `metadata` bag (e.g. the ATS detector lists which
+ * vendor(s) matched). Shape:
+ *   { evidence: string[]; metadata?: Record<string, unknown> }
+ *
+ * `first_seen_at` is preserved across re-crawls — the indexer upserts
+ * matching rows and only refreshes `last_seen_at`; rows whose detector
+ * no longer fires for the page get deleted in the same write. That
+ * lets us answer both "when did we first observe platform X on this
+ * page" and "is it still there".
+ */
+export const pagePlatform = pgTable(
+  "page_platform",
+  {
+    pageId: uuid("page_id")
+      .references(() => page.id, { onDelete: "cascade" })
+      .notNull(),
+    /**
+     * Detector code-level identifier (e.g. "open-eplatform", "sitevision").
+     * Plain text — the detector roster is a TypeScript module, not a DB
+     * table, so we don't FK this anywhere. Reading code is `Detector.id`
+     * in `src/lib/crawler/detectors/`.
+     */
+    detectorId: text("detector_id").notNull(),
+    confidence: text("confidence", { enum: ["high", "low"] }).notNull(),
+    evidence: jsonb("evidence")
+      .$type<{ evidence: string[]; metadata?: Record<string, unknown> }>()
+      .notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.pageId, t.detectorId] }),
+    // Powers the "show every page that runs platform X" query for the
+    // future operator-UI badge + per-source rollup.
+    index("page_platform_detector_id_idx").on(t.detectorId),
   ],
 );
 

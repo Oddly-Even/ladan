@@ -994,6 +994,13 @@
         "noUrls": "Inga URL:er",
         "noContent": "Inget innehåll"
       },
+      "sitemapHealth": {
+        "errorTitle": "Sitemap-inläsning misslyckades",
+        "errorAt": "vid {location} — {when}",
+        "lastSuccess": "Sitemap senast inläst {when}",
+        "subSitemaps": "{count, plural, =0 {ingen under-sitemap} =1 {1 under-sitemap} other {# under-sitemaps}}",
+        "urlCount": "{count} URL:er"
+      },
       "settings": {
         "title": "Inställningar",
         "urlLabel": "URL",

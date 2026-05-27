@@ -27,10 +27,12 @@ import { join } from "node:path";
 import { CheerioCrawler } from "@crawlee/cheerio";
 import { Configuration } from "@crawlee/core";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
-import { loadSitemapUrls } from "./sitemap";
 import { extractContent } from "./extract";
+import { runEnrichers } from "./enrichers";
+import { runDetectors, type DetectorMatch } from "./detectors";
 import { extractFileLinks, FILE_EXCLUDE_GLOBS, isNonHtmlUrl, type FileLink } from "./file-links";
 import { loadConfig } from "@/lib/config";
+import { logger } from "@/lib/logger";
 
 export type CrawlPage = {
   url: string;
@@ -57,6 +59,16 @@ export type CrawlPage = {
    * are short).
    */
   extraChunks?: string[];
+  /**
+   * Platform-detection results for this page from `runDetectors`. Each
+   * match represents a third-party platform we recognised in the markup
+   * (Sitevision, Open ePlatform, Infracontrol, …). The indexer mirrors
+   * these into the `page_platform` table so per-source rollups + the
+   * future "this page runs platform X" badge work without re-fetching.
+   * Specialised crawlers leave this undefined; the generic Crawlee path
+   * populates it from the requestHandler hook.
+   */
+  detectedPlatforms?: DetectorMatch[];
 };
 
 /**
@@ -241,7 +253,23 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
         }
 
         const extracted = extractContent($.html(), url);
+        // Enrichers run against the same cheerio Crawlee already loaded —
+        // no re-parse, no extra fetch. They pull `<head>` metadata,
+        // schema.org JSON-LD, and Sitevision portlets that Readability's
+        // main-content pass would otherwise discard.
+        const enrichment = runEnrichers({ $, url });
         const responseHeaders = (response?.headers ?? {}) as Record<string, string | undefined>;
+        // Detector pass — same cheerio instance, no extra fetch. Each
+        // match becomes a `page_platform` row downstream.
+        const detectorHeaders = Object.fromEntries(
+          Object.entries(responseHeaders).filter(
+            (entry): entry is [string, string] => typeof entry[1] === "string",
+          ),
+        );
+        const detectedPlatforms = runDetectors(
+          { $, url, headers: detectorHeaders },
+          logger.child({ component: "detectors", url }),
+        );
         okCount += 1;
         await input.onPage?.({
           url,
@@ -250,6 +278,9 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           etag: responseHeaders.etag ?? null,
           lastModified: responseHeaders["last-modified"] ?? null,
           fileLinks: extractFileLinks($, url, input.seedUrl),
+          metadata: enrichment.metadata,
+          extraChunks: enrichment.extraChunks.length > 0 ? enrichment.extraChunks : undefined,
+          detectedPlatforms: detectedPlatforms.length > 0 ? detectedPlatforms : undefined,
         });
       },
       // Fires AFTER `maxRequestRetries` is exhausted, so each URL appears
@@ -282,11 +313,18 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
 
   try {
     if (input.crawlType === "sitemap") {
-      const urls = input.sitemapUrls ?? (await loadSitemapUrls(input.seedUrl));
+      // Sitemap mode: caller is expected to pass the already-loaded
+      // URL list. `loadSitemap` is the source of truth (lives in the
+      // indexer's run-prep stage). We don't fall back to fetching here
+      // because failures need to be surfaced to the crawl run, not
+      // silently absorbed by the worker.
+      const urls = input.sitemapUrls ?? [];
       const scopedUrls = urls.filter((u) => isInSeedScope(input.seedUrl, u) && !isNonHtmlUrl(u));
       const toQueue = skipUrls?.size ? scopedUrls.filter((u) => !skipUrls.has(u)) : scopedUrls;
       await crawler.addRequests(toQueue);
     } else {
+      // Crawl mode: just the seed URL at depth=0. Crawlee enqueues its
+      // out-links subject to the source's depth setting.
       await crawler.addRequests([{ url: input.seedUrl, userData: { depth: 0 } }]);
     }
 
