@@ -24,7 +24,8 @@
     "db:studio": "drizzle-kit studio",
     "cli": "bun src/cli/bootstrap.ts",
     "update:municipalities": "bun scripts/update-swedish-municipalities.ts",
-    "detect:municipal-services": "bun scripts/detect-municipal-services.ts"
+    "detect:municipal-services": "bun scripts/detect-municipal-services.ts",
+    "mcp:sync": "bun scripts/sync-mcp-json.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.77",

@@ -1,6 +1,6 @@
 ---
 name: auth-conventions
-description: Use when editing anything under src/lib/auth/**, src/app/api/**, src/app/actions/**, or src/app/mcp/**, or when adding/changing authentication, API keys, OAuth, session cookies, or bearer tokens. Covers the three caller surfaces (operator UI, REST, MCP) and the MCP auth modes (api_key / oauth / none).
+description: Use when editing anything under src/lib/auth/**, src/app/api/**, src/app/actions/**, or src/app/mcp/**, or when adding/changing authentication, API keys, OAuth, session cookies, or bearer tokens. Covers the three caller surfaces (operator UI, REST, MCP), the MCP auth modes (api_key / oauth / none), and the `bun run mcp:sync` workflow for `.mcp.json`.
 ---
 
 # Auth conventions
@@ -65,6 +65,20 @@ The dialog at `/mcp-servers` (and `/api/mcp-servers`) accepts any of the three. 
 - Single source for argon2id. Cost params (`memoryCost: 1<<14`, `timeCost: 2`) are tuned for per-tool-call latency — do **not** fork or re-tune in a feature branch.
 - `mintBearer()` produces a 32-byte base64url token + hash + 4-char preview.
 - `hashPassword`/`verifyPassword` are aliases of `hash`/`verify` over the same cost params. We deliberately do not grow a second password scheme.
+
+## `.mcp.json` sync (`scripts/sync-mcp-json.ts`)
+
+`bun run mcp:sync` regenerates the repo-root `.mcp.json` from the DB's `mcp_server` rows so a host like Claude Code points at the live set of slugs.
+
+- Existing entries keep their `Authorization` header (api_key cleartext is unrecoverable from the argon2 hash — preserve, don't re-mint).
+- New `api_key`-mode rows → mints a **restricted** key scoped to just that server (`name: "mcp.json sync (<slug>)"`, `apiAccess: false`) and writes the cleartext bearer.
+- New `oauth`-mode rows → writes `Bearer TODO-replace-with-oauth-access-token` plus a stderr warning; OAuth bearer acquisition can't be scripted.
+- New `none`-mode rows → entry with empty `headers: {}`. No bearer.
+- Rows in `.mcp.json` but not in DB → kept with a warning; `--prune` drops them.
+
+Flags: `--prune`, `--dry-run` (prints to stdout, no mint), `--file <path>`.
+
+When adding a new auth mode, update both `buildAuthColumns` in `mcp-servers.ts` and the per-mode branch in this script — they're the two places that translate "what kind of credential does this server need?" into a concrete `.mcp.json` entry.
 
 ## Don't / Do
 
