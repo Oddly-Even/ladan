@@ -115,7 +115,7 @@ export function NewSourceDialog({
   const hasExactMatch = !!scopeResult?.sameModel.exact;
 
   function stripProtocol(raw: string): string {
-    return raw.replace(/^https?:\/\//i, "").replace(/^www\./i, "");
+    return raw.replace(/^https?:\/\//i, "");
   }
 
   function close() {

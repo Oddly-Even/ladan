@@ -24,6 +24,7 @@ import {
 } from "@/lib/db/schema";
 import { deleteOrphanPages } from "@/lib/indexer/source-pages";
 
+import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
 import { encryptString } from "@/lib/crypto/encryption";
 import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
 
@@ -87,6 +88,7 @@ export async function createCrawlSourceForCollection(
 ): Promise<CreateCrawlSourceResult> {
   const httpAuthUser = input.httpAuth?.user ?? null;
   const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
+  const canonicalUrl = await canonicalizeSourceUrl(input.url);
 
   const { row, reused } = await db.transaction(async (tx) => {
     const [c] = await tx
@@ -101,7 +103,7 @@ export async function createCrawlSourceForCollection(
     const [existing] = await tx
       .select()
       .from(crawlSource)
-      .where(eq(crawlSource.url, input.url))
+      .where(eq(crawlSource.url, canonicalUrl))
       .limit(1);
 
     if (existing) {
@@ -115,7 +117,7 @@ export async function createCrawlSourceForCollection(
     const [inserted] = await tx
       .insert(crawlSource)
       .values({
-        url: input.url,
+        url: canonicalUrl,
         crawlType: input.crawlType,
         depth: input.depth,
         ...(input.refreshIntervalMinutes !== undefined
@@ -154,19 +156,20 @@ export async function createOrphanCrawlSource(
 ): Promise<CreateCrawlSourceResult> {
   const httpAuthUser = input.httpAuth?.user ?? null;
   const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
+  const canonicalUrl = await canonicalizeSourceUrl(input.url);
 
   const { row, reused } = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(crawlSource)
-      .where(eq(crawlSource.url, input.url))
+      .where(eq(crawlSource.url, canonicalUrl))
       .limit(1);
     if (existing) return { row: existing, reused: true };
 
     const [inserted] = await tx
       .insert(crawlSource)
       .values({
-        url: input.url,
+        url: canonicalUrl,
         crawlType: input.crawlType,
         depth: input.depth,
         ...(input.refreshIntervalMinutes !== undefined
