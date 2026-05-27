@@ -1049,6 +1049,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         unchangedCount: outcome.unchangedCount,
         failedCount: outcome.failedCount,
         skippedCount: outcome.skippedCount,
+        nonHtmlSkippedCount: outcome.nonHtmlSkippedCount,
       },
       "crawl finished",
     );

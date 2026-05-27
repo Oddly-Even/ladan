@@ -174,6 +174,7 @@ describe("sitemap hash short-circuit", () => {
           unchangedCount: 0,
           failedCount: 0,
           skippedCount: 0,
+          nonHtmlSkippedCount: 0,
         };
       },
     });
@@ -268,6 +269,7 @@ describe("sitemap lastmod filtering", () => {
           unchangedCount: 0,
           failedCount: 0,
           skippedCount: 0,
+          nonHtmlSkippedCount: 0,
         };
       },
     });
@@ -309,7 +311,13 @@ describe("sitemap lastmod filtering", () => {
       ...deps(),
       runCrawl: async (input) => {
         if (input.sitemapUrls) fetchedUrls.push(...input.sitemapUrls);
-        return { okCount: 0, unchangedCount: 0, failedCount: 0, skippedCount: 0 };
+        return {
+          okCount: 0,
+          unchangedCount: 0,
+          failedCount: 0,
+          skippedCount: 0,
+          nonHtmlSkippedCount: 0,
+        };
       },
     });
 
@@ -394,7 +402,13 @@ describe("sitemap deindexing", () => {
           status: "fetch_error",
           errorMessage: "simulated network failure",
         });
-        return { okCount: 0, unchangedCount: 0, failedCount: 1, skippedCount: 0 };
+        return {
+          okCount: 0,
+          unchangedCount: 0,
+          failedCount: 1,
+          skippedCount: 0,
+          nonHtmlSkippedCount: 0,
+        };
       },
     });
 

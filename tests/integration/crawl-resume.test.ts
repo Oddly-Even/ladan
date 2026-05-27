@@ -95,7 +95,13 @@ describe("crawl resume", () => {
             lastModified: null,
             fileLinks: [],
           });
-          return { okCount: 1, unchangedCount: 0, failedCount: 0, skippedCount: 0 };
+          return {
+            okCount: 1,
+            unchangedCount: 0,
+            failedCount: 0,
+            skippedCount: 0,
+            nonHtmlSkippedCount: 0,
+          };
         },
       });
 
@@ -154,7 +160,13 @@ describe("crawl resume", () => {
           processedUrls.push(`${fixtureServer.url}/a`);
         }
 
-        return { okCount: 0, unchangedCount: 0, failedCount: 0, skippedCount: 1 };
+        return {
+          okCount: 0,
+          unchangedCount: 0,
+          failedCount: 0,
+          skippedCount: 1,
+          nonHtmlSkippedCount: 0,
+        };
       },
     });
 
@@ -188,7 +200,13 @@ describe("crawl resume", () => {
       embeddingModelFactory: async () => deterministicEmbedder(DIM),
       runCrawl: async (input) => {
         expect(input.skipUrls?.size).toBe(4);
-        return { okCount: 0, unchangedCount: 0, failedCount: 0, skippedCount: 4 };
+        return {
+          okCount: 0,
+          unchangedCount: 0,
+          failedCount: 0,
+          skippedCount: 4,
+          nonHtmlSkippedCount: 0,
+        };
       },
     });
 
@@ -284,7 +302,13 @@ describe("orphan recovery", () => {
       embeddingModelFactory: async () => deterministicEmbedder(DIM),
       runCrawl: async () => {
         crawlerCalled = true;
-        return { okCount: 0, unchangedCount: 0, failedCount: 0, skippedCount: 0 };
+        return {
+          okCount: 0,
+          unchangedCount: 0,
+          failedCount: 0,
+          skippedCount: 0,
+          nonHtmlSkippedCount: 0,
+        };
       },
     });
     expect(crawlerCalled).toBe(false);

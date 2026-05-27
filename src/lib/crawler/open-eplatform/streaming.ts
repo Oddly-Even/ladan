@@ -63,7 +63,13 @@ export async function runOpenEplatformAsStreaming(input: CrawlRunnerInput): Prom
   let failedCount = 0;
 
   if (input.signal?.aborted) {
-    return { okCount: 0, unchangedCount: 0, failedCount: 0, skippedCount: 0 };
+    return {
+      okCount: 0,
+      unchangedCount: 0,
+      failedCount: 0,
+      skippedCount: 0,
+      nonHtmlSkippedCount: 0,
+    };
   }
 
   const result = await runOpenEplatformCrawl({
@@ -87,5 +93,6 @@ export async function runOpenEplatformAsStreaming(input: CrawlRunnerInput): Prom
     unchangedCount: 0,
     failedCount,
     skippedCount: 0,
+    nonHtmlSkippedCount: 0,
   };
 }

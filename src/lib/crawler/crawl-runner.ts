@@ -96,6 +96,14 @@ export type CrawlOutcome = {
   unchangedCount: number;
   failedCount: number;
   skippedCount: number;
+  /**
+   * Sitemap-listed URLs whose response Content-Type wasn't HTML — typically
+   * Sitevision's `/download/{id}` paths (no extension, serve PDF) or
+   * unusual file types (`.srt`) that the extension-based filter can't
+   * catch. Not a failure: same disposition as URLs filtered by extension,
+   * just discovered at fetch time instead of at enqueue time.
+   */
+  nonHtmlSkippedCount: number;
 };
 
 export type CacheHint = {
@@ -131,6 +139,12 @@ export type CrawlRunnerInput = {
   signal?: AbortSignal;
 };
 
+// Crawlee throws this from `_abortDownloadOfBody` when the response
+// Content-Type isn't one of the accepted MIME types. The phrasing has
+// been stable across v3.x — anchor the match on the two unique words
+// "served" and "Content-Type" together rather than a longer fragment.
+const NON_HTML_MIME_ERROR = /served Content-Type .* (?:but only|is not)/i;
+
 function classifyError(
   error: unknown,
   httpStatus: number | undefined,
@@ -146,12 +160,19 @@ function classifyError(
 
 export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   if (input.signal?.aborted) {
-    return { okCount: 0, unchangedCount: 0, failedCount: 0, skippedCount: 0 };
+    return {
+      okCount: 0,
+      unchangedCount: 0,
+      failedCount: 0,
+      skippedCount: 0,
+      nonHtmlSkippedCount: 0,
+    };
   }
 
   let okCount = 0;
   let unchangedCount = 0;
   let failedCount = 0;
+  let nonHtmlSkippedCount = 0;
   let skippedCount = 0;
   const skipUrls = input.skipUrls;
   const config = loadConfig();
@@ -294,6 +315,15 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           skippedCount += 1;
           return;
         }
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        // Crawlee aborts before requestHandler when the response Content-Type
+        // isn't HTML/XML/JSON. The sitemap loader's extension-based filter
+        // can't catch these (no extension on the URL, or an unusual one
+        // like `.srt`); they're sitemap noise, not coverage failures.
+        if (NON_HTML_MIME_ERROR.test(errorMessage)) {
+          nonHtmlSkippedCount += 1;
+          return;
+        }
         const httpStatus = response?.statusCode;
         const cls = classifyError(error, httpStatus);
         failedCount += 1;
@@ -301,7 +331,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           url,
           status: cls.status,
           httpStatus: cls.httpStatus,
-          errorMessage: error instanceof Error ? error.message : String(error),
+          errorMessage,
         });
       },
     },
@@ -335,5 +365,5 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     rmSync(storageDir, { recursive: true, force: true });
   }
 
-  return { okCount, unchangedCount, failedCount, skippedCount };
+  return { okCount, unchangedCount, failedCount, skippedCount, nonHtmlSkippedCount };
 }

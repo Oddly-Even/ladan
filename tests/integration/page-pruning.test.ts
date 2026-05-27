@@ -100,6 +100,7 @@ async function runWith(
         unchangedCount: 0,
         failedCount: outcome.failed.length,
         skippedCount: 0,
+        nonHtmlSkippedCount: 0,
       };
     },
   });
