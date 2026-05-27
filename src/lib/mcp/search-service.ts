@@ -285,21 +285,17 @@ export async function searchKnowledge(
   const collectionIdArrayLiteral = idArrayLiteralFor(collectionIds);
   const fileIdArrayLiteral = idArrayLiteralFor(uploadedFileIds);
 
-  // kNN over the union of the requested collections AND uploaded files.
-  // Branches are UNIONed before the final ORDER+LIMIT. Per-branch LIMIT
-  // of `topK * 2` lets each source contribute generously without scanning
-  // the full table. The outer limit over-fetches slightly so that
-  // page-expansion grouping has enough raw hits to collapse — after
-  // dedup-by-page, the merged list is trimmed to `topK`.
+  // kNN over the union of requested Collection-backed pages and uploaded
+  // files. Page-bound chunks are first ranked by page and collapsed to the
+  // best chunk per page, so a single long page cannot consume the whole
+  // raw-hit budget before `topK` distinct pages are considered.
   const innerLimit = topK * 2;
-  const outerLimit = Math.ceil(topK * 1.5);
 
   // Empty-set short-circuits: when a branch's id array is empty,
   // `WHERE ... = ANY(ARRAY[]::uuid[])` is always false, so the branch
   // contributes zero rows. No special-casing needed.
   const hits = await db.execute(sql`
-    SELECT * FROM (
-      -- Page-bound chunks (crawled web content + crawled files)
+    WITH page_ranked AS (
       SELECT
         c.text                                              AS text,
         p.url                                               AS source_url,
@@ -315,7 +311,12 @@ export async function searchKnowledge(
         p.fetched_at                                        AS crawled_at,
         NULL::text                                          AS collection_slug,
         p.linked_from_url                                   AS linked_from_url,
-        p.linked_from_title                                 AS linked_from_title
+        p.linked_from_title                                 AS linked_from_title,
+        COUNT(*) OVER (PARTITION BY p.id)::int              AS matched_chunks,
+        ROW_NUMBER() OVER (
+          PARTITION BY p.id
+          ORDER BY e.embedding <=> ${literal}::vector ASC
+        )                                                   AS page_rank
       FROM ${sql.raw(`"${tableName}"`)} e
       INNER JOIN chunk c             ON c.id = e.chunk_id AND c.page_id IS NOT NULL
       INNER JOIN page p              ON p.id = c.page_id
@@ -329,8 +330,30 @@ export async function searchKnowledge(
         LIMIT 1
       ) src ON true
       WHERE e.embedding_model_id   = ${meta.embeddingModelId}::uuid
-      ORDER BY e.embedding <=> ${literal}::vector ASC
-      LIMIT ${innerLimit}
+    )
+    SELECT * FROM (
+      -- One best-scoring chunk per crawled page/file, expanded below to full page text.
+      SELECT
+        text,
+        source_url,
+        title,
+        page_range,
+        section,
+        score,
+        source_type,
+        source_id,
+        chunk_id,
+        page_id,
+        mime_type,
+        crawled_at,
+        collection_slug,
+        linked_from_url,
+        linked_from_title,
+        matched_chunks
+      FROM page_ranked
+      WHERE page_rank = 1
+      ORDER BY score DESC
+      LIMIT ${topK}
     )
     UNION ALL
     SELECT * FROM (
@@ -354,7 +377,8 @@ export async function searchKnowledge(
         NULL::timestamptz                                   AS crawled_at,
         col.slug                                            AS collection_slug,
         NULL::text                                          AS linked_from_url,
-        NULL::text                                          AS linked_from_title
+        NULL::text                                          AS linked_from_title,
+        NULL::int                                           AS matched_chunks
       FROM ${sql.raw(`"${tableName}"`)} e
       INNER JOIN chunk c            ON c.id = e.chunk_id AND c.uploaded_file_id IS NOT NULL
       INNER JOIN uploaded_file uf   ON uf.id = c.uploaded_file_id
@@ -369,7 +393,7 @@ export async function searchKnowledge(
       LIMIT ${innerLimit}
     )
     ORDER BY score DESC
-    LIMIT ${outerLimit}
+    LIMIT ${topK}
   `);
 
   type Row = {
@@ -388,6 +412,7 @@ export async function searchKnowledge(
     collection_slug: string | null;
     linked_from_url: string | null;
     linked_from_title: string | null;
+    matched_chunks: number | null;
   };
 
   const rawHits: SearchHit[] = (hits as unknown as Row[]).map((r) => ({
@@ -406,6 +431,7 @@ export async function searchKnowledge(
     collectionSlug: r.collection_slug,
     linkedFromUrl: r.linked_from_url,
     linkedFromTitle: r.linked_from_title,
+    matchedChunks: r.matched_chunks ?? undefined,
   }));
 
   return expandPageHits(rawHits, topK);
@@ -432,10 +458,11 @@ async function expandPageHits(rawHits: SearchHit[], topK: number): Promise<Searc
   const byPage = new Map<string, { best: SearchHit; count: number }>();
   for (const hit of pageHits) {
     const existing = byPage.get(hit.pageId!);
+    const hitCount = hit.matchedChunks ?? 1;
     if (!existing || hit.score > existing.best.score) {
-      byPage.set(hit.pageId!, { best: hit, count: (existing?.count ?? 0) + 1 });
+      byPage.set(hit.pageId!, { best: hit, count: (existing?.count ?? 0) + hitCount });
     } else {
-      existing.count++;
+      existing.count += hitCount;
     }
   }
 

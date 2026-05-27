@@ -142,6 +142,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       maxRequestsPerMinute: input.maxRequestsPerMinute ?? 60,
       maxRequestRetries: 3,
       requestHandlerTimeoutSecs: 30,
+      navigationTimeoutSecs: 30,
       respectRobotsTxtFile: true,
       maxRequestsPerCrawl: input.maxRequestsPerCrawl,
       maxCrawlDepth: input.crawlType === "crawl" ? input.depth : undefined,

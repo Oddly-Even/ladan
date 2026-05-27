@@ -398,6 +398,11 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       newSitemapUrlCount = scopedEntries.length;
       sitemapAllUrls = scopedEntries.map((e) => e.url);
 
+      await db
+        .update(crawlSource)
+        .set({ sitemapUrlCount: newSitemapUrlCount })
+        .where(eq(crawlSource.id, source.id));
+
       if (source.sitemapHash) {
         const pageFetchedAt = await loadPageFetchedAtForSource(source.id, sitemapAllUrls);
 
@@ -487,6 +492,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         chunkOverlap: rm.model.chunkOverlap,
       });
       const chunks = rawChunks.map((c) => chunkHeader + c);
+      log.info({ url, chunks: chunks.length, model: rm.model.modelName }, "embedding");
+      const embedStart = Date.now();
       const embedResult = await withLlmSpan("crawl-embed", async () => {
         const r = await embedAll(chunks, rm.embedder, rm.model.passagePrefix, "crawl-embed", {
           crawlRunId: run.id,
@@ -509,6 +516,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         });
         return r;
       });
+      log.info({ url, embedMs: Date.now() - embedStart }, "embed done");
       return persistPage({
         page: {
           url,
@@ -558,6 +566,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       signal: abortController.signal,
 
       async onPage(p) {
+        if (abortController.signal.aborted) return;
+        log.info({ url: p.url }, "processing page");
         try {
           touchedHtmlUrls.add(p.url);
           const contentHash = createHash("sha256").update(p.rawText).digest();
@@ -571,6 +581,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           let isNewPage = !existingPage;
           let pageId = existingPage?.id;
           for (const rm of resolvedModels) {
+            if (abortController.signal.aborted) break;
             if (
               !pageContentChanged &&
               pageId &&
@@ -656,6 +667,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       },
 
       async onUnchanged(u) {
+        if (abortController.signal.aborted) return;
         touchedHtmlUrls.add(u.url);
 
         const [existingPage] = await db

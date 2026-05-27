@@ -28,8 +28,11 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
+import { persistPage } from "@/lib/indexer/persistence";
+import { sourcePage } from "@/lib/db/schema";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
+import { searchKnowledge } from "@/lib/mcp/search-service";
 import {
   SEARCH_KNOWLEDGE_KIND,
   SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
@@ -441,5 +444,72 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     for (const block of resourceBlocks(result)) {
       expect(block.resource.text?.toLowerCase() ?? "").not.toContain("beta");
     }
+  });
+
+  it("returns top_k distinct expanded pages even when one page has many matching chunks", async () => {
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "distinct-pages-cred",
+      apiKey: "sk-test-distinct-pages-XXXX",
+    });
+    const model = await createEmbeddingModel({
+      name: "distinct-pages-model",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-small",
+      dim: 3,
+    });
+    const collection = await createCollection({
+      slug: "distinct-pages",
+      name: "Distinct pages",
+      embeddingModelId: model.id,
+    });
+    const { source } = await createCrawlSourceForCollection(collection.slug, {
+      url: "https://example.test/",
+      crawlType: "crawl",
+      depth: 0,
+    });
+
+    async function addPage(url: string, title: string, chunks: string[], embeddings: number[][]) {
+      const result = await persistPage({
+        page: {
+          url,
+          title,
+          rawText: chunks.join("\n"),
+          contentHash: Buffer.from(url),
+          etag: null,
+          lastModified: null,
+        },
+        chunks,
+        embeddings,
+        embeddingModelId: model.id,
+        dim: model.dim,
+      });
+      await db.insert(sourcePage).values({
+        crawlSourceId: source.id,
+        pageId: result.pageId,
+      });
+    }
+
+    await addPage(
+      "https://example.test/a",
+      "Page A",
+      Array.from({ length: 8 }, (_, i) => `A perfect chunk ${i}`),
+      Array.from({ length: 8 }, () => [1, 0, 0]),
+    );
+    await addPage("https://example.test/b", "Page B", ["B relevant chunk"], [[0.9, 0.1, 0]]);
+    await addPage("https://example.test/c", "Page C", ["C relevant chunk"], [[0.8, 0.2, 0]]);
+
+    const hits = await searchKnowledge(
+      {
+        collectionIds: [collection.id],
+        query: "anything",
+        topK: 3,
+      },
+      { embedQuery: async () => [1, 0, 0] },
+    );
+
+    expect(hits.map((h) => h.title)).toEqual(["Page A", "Page B", "Page C"]);
+    expect(hits.every((h) => h.expanded)).toBe(true);
+    expect(new Set(hits.map((h) => h.pageId)).size).toBe(3);
   });
 });

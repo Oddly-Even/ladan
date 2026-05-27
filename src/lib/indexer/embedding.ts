@@ -42,6 +42,7 @@ export async function embedAll(
   const result = await embedMany({
     model,
     values,
+    abortSignal: AbortSignal.timeout(10_000),
     // AI SDK's built-in OTel emission. Phase 1 = noop; Phase 2 lights up.
     ...(telemetryPhase
       ? {

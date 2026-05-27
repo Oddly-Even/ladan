@@ -16,15 +16,38 @@ const EXTENSION_TO_MIME: Record<string, string> = {
 
 export const FILE_EXCLUDE_GLOBS = Object.keys(EXTENSION_TO_MIME).map((ext) => `**/*${ext}`);
 
-const HTML_EXTENSIONS = new Set([
-  ".html",
-  ".htm",
-  ".asp",
-  ".aspx",
-  ".php",
-  ".jsp",
-  ".shtml",
-  ".xhtml",
+const NON_HTML_EXTENSIONS = new Set([
+  ...Object.keys(EXTENSION_TO_MIME),
+  ".7z",
+  ".avif",
+  ".bmp",
+  ".bz2",
+  ".csv",
+  ".gif",
+  ".gz",
+  ".ico",
+  ".jpeg",
+  ".jpg",
+  ".json",
+  ".mp3",
+  ".mp4",
+  ".odp",
+  ".ods",
+  ".odt",
+  ".png",
+  ".ppt",
+  ".pptx",
+  ".rar",
+  ".rtf",
+  ".svg",
+  ".tar",
+  ".tsv",
+  ".webm",
+  ".webp",
+  ".xls",
+  ".xlsx",
+  ".xml",
+  ".zip",
 ]);
 
 export function isNonHtmlUrl(url: string): boolean {
@@ -32,7 +55,7 @@ export function isNonHtmlUrl(url: string): boolean {
     const pathname = new URL(url).pathname.toLowerCase();
     const ext = pathname.match(/\.[a-z0-9]+$/)?.[0];
     if (!ext) return false;
-    return !HTML_EXTENSIONS.has(ext);
+    return NON_HTML_EXTENSIONS.has(ext);
   } catch {
     return false;
   }
