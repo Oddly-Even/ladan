@@ -30,8 +30,10 @@ import { isInSeedScope, pathPrefixGlobs } from "./scope";
 import { loadSitemapUrls } from "./sitemap";
 import { extractContent } from "./extract";
 import { runEnrichers } from "./enrichers";
+import { runDetectors, type DetectorMatch } from "./detectors";
 import { extractFileLinks, FILE_EXCLUDE_GLOBS, isNonHtmlUrl, type FileLink } from "./file-links";
 import { loadConfig } from "@/lib/config";
+import { logger } from "@/lib/logger";
 
 export type CrawlPage = {
   url: string;
@@ -58,6 +60,16 @@ export type CrawlPage = {
    * are short).
    */
   extraChunks?: string[];
+  /**
+   * Platform-detection results for this page from `runDetectors`. Each
+   * match represents a third-party platform we recognised in the markup
+   * (Sitevision, Open ePlatform, Infracontrol, …). The indexer mirrors
+   * these into the `page_platform` table so per-source rollups + the
+   * future "this page runs platform X" badge work without re-fetching.
+   * Specialised crawlers leave this undefined; the generic Crawlee path
+   * populates it from the requestHandler hook.
+   */
+  detectedPlatforms?: DetectorMatch[];
 };
 
 /**
@@ -248,6 +260,17 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
         // main-content pass would otherwise discard.
         const enrichment = runEnrichers({ $, url });
         const responseHeaders = (response?.headers ?? {}) as Record<string, string | undefined>;
+        // Detector pass — same cheerio instance, no extra fetch. Each
+        // match becomes a `page_platform` row downstream.
+        const detectorHeaders = Object.fromEntries(
+          Object.entries(responseHeaders).filter(
+            (entry): entry is [string, string] => typeof entry[1] === "string",
+          ),
+        );
+        const detectedPlatforms = runDetectors(
+          { $, url, headers: detectorHeaders },
+          logger.child({ component: "detectors", url }),
+        );
         okCount += 1;
         await input.onPage?.({
           url,
@@ -258,6 +281,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           fileLinks: extractFileLinks($, url, input.seedUrl),
           metadata: enrichment.metadata,
           extraChunks: enrichment.extraChunks.length > 0 ? enrichment.extraChunks : undefined,
+          detectedPlatforms: detectedPlatforms.length > 0 ? detectedPlatforms : undefined,
         });
       },
       // Fires AFTER `maxRequestRetries` is exhausted, so each URL appears

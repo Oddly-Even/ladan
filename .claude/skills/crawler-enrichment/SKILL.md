@@ -1,19 +1,20 @@
 ---
 name: crawler-enrichment
-description: Use when editing anything under src/lib/crawler/enrichers/**, src/lib/crawler/open-eplatform/**, or scripts/detectors/**, or when adding a per-page metadata extractor, a specialized crawler, or a new municipal-service detector. Captures the recon → detector → enricher feedback loop, the `metadata` + `extraChunks` contract, and the empirical-markup discipline (don't trust the templates — verify the recon).
+description: Use when editing anything under src/lib/crawler/detectors/**, src/lib/crawler/enrichers/**, src/lib/crawler/open-eplatform/**, or scripts/detectors/**, or when adding a per-page metadata extractor, a platform detector, a specialized crawler, or a municipal-service discovery wrapper. Captures the detector + enricher contracts (`page.metadata`, `extraChunks`, `page_platform`), the runtime-vs-discovery split, and the empirical-markup discipline (don't trust the templates — verify the recon).
 ---
 
 # Crawler enrichment + service detection
 
-Two layers feed each other:
+Three layers feed each other:
 
-| Layer                    | Lives in                      | Runtime / one-shot | What it does                                                                                                                                                   |
-| ------------------------ | ----------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Detectors**            | `scripts/detectors/`          | one-shot script    | probe muni domains, report which platforms they run, plus a meta-detector that surfaces unidentified shared fingerprints                                       |
-| **Enrichers**            | `src/lib/crawler/enrichers/`  | runtime            | for each page Crawlee fetches, pull structured signal from `<head>`, JSON-LD, and Sitevision portlets into `page.metadata` + `extraChunks`                     |
-| **Specialized crawlers** | `src/lib/crawler/<platform>/` | runtime            | when a platform has a structured catalog (Open ePlatform) it gets its own runner; the dispatch lives in `process-run.ts` and gates on `crawl_source.crawlType` |
+| Layer                    | Lives in                                            | Runtime / one-shot | What it does                                                                                                                                                            |
+| ------------------------ | --------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Detectors**            | `src/lib/crawler/detectors/`                        | runtime            | run on every page Crawlee fetches; matches mirror into `page_platform`; identify Sitevision, EpiServer, Open ePlatform, Netpublicator, Infracontrol, library catalog, … |
+| **Discovery wrappers**   | `scripts/detectors/`                                | one-shot script    | wrap each runtime detector with `candidateUrls(muni)` for pre-crawl SKL-registry probes; meta-detector surfaces unidentified shared fingerprints                        |
+| **Enrichers**            | `src/lib/crawler/enrichers/`                        | runtime            | for each page, pull structured signal from `<head>`, JSON-LD, and Sitevision portlets into `page.metadata` + `extraChunks`                                              |
+| **Specialized crawlers** | `src/lib/crawler/<platform>/` (e.g. open-eplatform) | runtime            | when a platform has a structured catalog it gets its own runner; the dispatch lives in `process-run.ts` and gates on `crawl_source.crawlType`                           |
 
-The loop: meta-detector clusters expose unknown shared markers → write a detector to name it → if the platform also has stable per-page markup, write a runtime enricher → re-scan to confirm coverage. The library detector got a 6-muni boost on the second pass exactly this way (`axiell.com` surfaced as an unidentified script-host before).
+The loop: meta-detector clusters (from the discovery script) expose unknown shared markers → write a runtime detector to name it → if the platform also has stable per-page markup, write a runtime enricher → next crawl picks up both. The library detector got a 6-muni boost exactly this way: `axiell.com` surfaced as an unidentified script-host before we added the detector.
 
 ---
 
@@ -97,37 +98,72 @@ Fixture-based, no network. The pipeline integration test in `__tests__/index.tes
 
 ## Adding a detector
 
+Two files: the **runtime** logic + the **discovery-wrapper** that adds `candidateUrls`. Same logic runs in both places, so the crawl-runtime hook in `crawl-runner.ts` and the standalone script see identical matches.
+
+### 1. Runtime detector — `src/lib/crawler/detectors/<id>.ts`
+
 ```ts
-// scripts/detectors/<id>.ts
 import type { Detector } from "./types";
 
 const detector: Detector = {
   id: "<id>",
   name: "Human-readable name",
-  description: "One sentence — appears in the report header.",
-  candidateUrls(muni) {
-    if (!muni.domain) return [];
-    // Return every URL the runner should probe on this detector's behalf.
-    // The runner dedupes across all detectors — listing `https://www.<domain>`
-    // is free if other detectors already asked for it.
-    return [`https://www.${muni.domain}`, `https://special.${muni.domain}`];
-  },
-  detect(probe) {
-    // Run cheaply over the probe. Return null when no match.
-    // Confidence: "high" = unambiguous fingerprint (literal generator string,
-    // vendor host in URL/redirect), "low" = circumstantial (ASP.NET alone,
-    // generic CMS class prefix).
+  description: "One sentence — appears in operator UI and the discovery report header.",
+  detect({ $, url, finalUrl, headers }) {
+    // Run cheaply over the loaded cheerio + URL + headers. Return null
+    // when no match. Confidence: "high" = unambiguous fingerprint
+    // (literal generator string, vendor host in URL/redirect); "low" =
+    // circumstantial (ASP.NET alone, generic CMS class prefix).
     return null;
   },
 };
 export default detector;
 ```
 
-Register in `scripts/detectors/index.ts`. Detector tips:
+Register in `src/lib/crawler/detectors/index.ts` `DETECTORS` array.
 
-- **Don't fetch** from inside `detect()` — the runner has already done the probe and shares it across detectors. Adding ad-hoc fetches breaks dedupe and inflates scan time.
-- **Look at outbound link hosts**, not just the muni's own subdomains — many vendor portals (Netpublicator, Varbi, Infracontrol) are linked from the main site rather than hosted on a muni subdomain.
-- **Use the meta-detector output** before guessing class names. Run a 30-muni scan, look at `data/detection/report.md` → "Meta-detector: shared fingerprints" → real markers appear there with counts. The library detector picked up `axiell.com` only after the meta report pointed at it.
+### 2. Discovery wrapper — `scripts/detectors/<id>.ts`
+
+```ts
+import runtime from "../../src/lib/crawler/detectors/<id>";
+import type { ScriptDetector } from "./types";
+
+const detector: ScriptDetector = {
+  ...runtime,
+  candidateUrls(muni) {
+    if (!muni.domain) return [];
+    // URLs the discovery script probes for THIS detector. On a live
+    // crawl this isn't needed — Crawlee provides URLs via link
+    // traversal. Most paths/subdomains 404 on most munis; the runner
+    // returns null and the detector moves on.
+    return [`https://www.${muni.domain}`, `https://special.${muni.domain}`];
+  },
+};
+export default detector;
+```
+
+Register in `scripts/detectors/index.ts`.
+
+### Detector tips
+
+- **No fetching inside `detect()`** — input is already loaded. Adding ad-hoc fetches breaks the contract (crawler runtime calls millions of times) and the script's URL dedupe.
+- **Look at outbound link hosts, not just muni subdomains** — many vendor portals (Netpublicator, Varbi, Infracontrol) live on third-party hosts linked from a content page.
+- **Use the meta-detector output before guessing class names.** Run a 30-muni discovery scan, look at `data/detection/report.md` → "Meta-detector: shared fingerprints" → real markers appear there with counts. The library detector picked up `axiell.com` only after the meta report pointed at it.
+
+## Detection results land in `page_platform`
+
+The indexer's `upsertPagePlatforms` mirrors each successful page's detector matches into a row per (page_id, detector_id):
+
+| Column          | Notes                                            |
+| --------------- | ------------------------------------------------ |
+| `page_id`       | FK to `page`, cascade delete                     |
+| `detector_id`   | TEXT, matches `Detector.id` in code              |
+| `confidence`    | `"high"` / `"low"`                               |
+| `evidence`      | jsonb `{ evidence: string[], metadata?: {...} }` |
+| `first_seen_at` | preserved across re-crawls                       |
+| `last_seen_at`  | refreshed every crawl                            |
+
+Stale matches (detector that fired previously but not this run) get DELETEd in the same call so the table always reflects current state. Composite PK on `(page_id, detector_id)`; index on `detector_id` for "show every page that runs X" rollups.
 
 ---
 

@@ -43,7 +43,7 @@ import { isInSeedScope } from "@/lib/crawler/scope";
 import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/streaming";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAll } from "@/lib/indexer/embedding";
-import { persistPage } from "@/lib/indexer/persistence";
+import { persistPage, upsertPagePlatforms } from "@/lib/indexer/persistence";
 import {
   deleteOrphanPages,
   markSourcePage,
@@ -683,6 +683,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           }
           if (pageId) {
             await markSourcePage(source.id, pageId, run.id);
+            // Mirror per-page detector matches into `page_platform`.
+            // Empty matches still call through so stale rows from a
+            // previous crawl that no longer fire get pruned.
+            await upsertPagePlatforms(pageId, p.detectedPlatforms ?? []);
           }
           await db
             .insert(crawlRunPage)

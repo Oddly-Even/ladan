@@ -1,36 +1,21 @@
 /**
- * Open ePlatform (Nordic Peak) detector. Re-uses the runtime probe so the
- * report's verdict matches what the crawler would actually accept.
- *
- * Candidate URLs come from the SKL registry's `verifiedPortals` first, then
- * the four most-common subdomain prefixes — the same order as the
- * `update-swedish-municipalities.ts` probe.
+ * Script-side wrapper for the Open ePlatform runtime detector. Adds
+ * `candidateUrls` — the discovery-only step: try the muni's already-
+ * verified portals first (from `swedish-municipalities.json`), else the
+ * four most-common Open ePlatform subdomain prefixes (stellan's
+ * frequency-ordered list).
  */
-import { probePortal } from "../../src/lib/crawler/open-eplatform/parser";
-import type { Detector } from "./types";
+import runtime from "../../src/lib/crawler/detectors/open-eplatform";
+import type { ScriptDetector } from "./types";
 
 const SUBDOMAINS = ["sjalvservice", "e-tjanster", "minasidor", "etjanster"];
 
-const detector: Detector = {
-  id: "open-eplatform",
-  name: "Open ePlatform (Nordic Peak)",
-  description: "Self-service portal — already wired to a specialized crawler.",
+const detector: ScriptDetector = {
+  ...runtime,
   candidateUrls(muni) {
     if (muni.verifiedPortals.length > 0) return muni.verifiedPortals;
     if (!muni.domain) return [];
     return SUBDOMAINS.map((s) => `https://${s}.${muni.domain}`);
-  },
-  detect(probe) {
-    if (!probe.html) return null;
-    const { isOpenEplatform, detectedHints } = probePortal(probe.html);
-    if (!isOpenEplatform) return null;
-    return {
-      confidence: "high",
-      evidence: [
-        "matched probePortal() — `section[id^=flowtype_]` and/or meta hint",
-        ...(detectedHints.length ? [`meta hints: ${detectedHints.slice(0, 2).join(" | ")}`] : []),
-      ],
-    };
   },
 };
 

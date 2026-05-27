@@ -26,6 +26,7 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import * as cheerio from "cheerio";
 import {
   listMunicipalities,
   type Municipality,
@@ -109,15 +110,34 @@ function buildCandidates(munis: Municipality[]): CandidateRow[] {
 async function probeOne(row: CandidateRow, timeoutMs: number): Promise<ProbeRecord> {
   const probe = await fetchProbe(row.url, timeoutMs);
   const matches: DetectionHit[] = [];
-  for (const detector of detectors) {
-    const evidence = detector.detect(probe);
-    if (!evidence) continue;
-    matches.push({
-      ...evidence,
-      detectorId: detector.id,
-      detectorName: detector.name,
-      probeUrl: row.url,
-    });
+  // Detectors expect a loaded cheerio instance + URL + headers — the
+  // runtime-detector contract is shared with `crawl-runner.ts`. Load
+  // once per probe and pass to every detector.
+  const $ = probe.html ? cheerio.load(probe.html) : null;
+  if ($) {
+    const input = {
+      $,
+      url: probe.requestedUrl,
+      finalUrl: probe.finalUrl ?? undefined,
+      headers: probe.headers,
+    };
+    for (const detector of detectors) {
+      let evidence;
+      try {
+        evidence = detector.detect(input);
+      } catch {
+        continue;
+      }
+      if (!evidence) continue;
+      matches.push({
+        detectorId: detector.id,
+        detectorName: detector.name,
+        confidence: evidence.confidence,
+        evidence: evidence.evidence,
+        ...(evidence.metadata ? { metadata: evidence.metadata } : {}),
+        probeUrl: row.url,
+      });
+    }
   }
   const fingerprints: Fingerprint[] = extractFingerprints(probe);
   return {

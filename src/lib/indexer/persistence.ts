@@ -9,10 +9,11 @@
  * (see `chunk-embedding-tables.ts`), so we just delete chunks; embeddings
  * follow.
  */
-import { eq, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { chunk, page } from "@/lib/db/schema";
+import { chunk, page, pagePlatform } from "@/lib/db/schema";
 import { tableNameForDim } from "@/lib/db/chunk-embedding-tables";
+import type { DetectorMatch } from "@/lib/crawler/detectors";
 
 export type PersistInput = {
   page: {
@@ -184,6 +185,56 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
 
     return { pageId, contentChanged, isNew, chunksWritten: chunkRows.length };
   });
+}
+
+/**
+ * Mirror the per-page detector matches from `runDetectors` into the
+ * `page_platform` table. Called by `process-run.ts` once we know the
+ * `pageId` for a successfully-processed page.
+ *
+ * Strategy: upsert all matching rows (preserves `first_seen_at` from
+ * the existing row, refreshes `last_seen_at`), then DELETE any rows
+ * for this page whose detector_id isn't in the new set. Net effect:
+ * the table reflects the platforms detected on the most recent crawl,
+ * with stable "first seen" history.
+ *
+ * Empty `matches` is the common case (most generic pages match no
+ * detector). We still issue a single DELETE so rows from a previous
+ * crawl that no longer fire get cleaned up.
+ */
+export async function upsertPagePlatforms(pageId: string, matches: DetectorMatch[]): Promise<void> {
+  const detectorIds = matches.map((m) => m.detectorId);
+
+  if (matches.length > 0) {
+    await db
+      .insert(pagePlatform)
+      .values(
+        matches.map((m) => ({
+          pageId,
+          detectorId: m.detectorId,
+          confidence: m.confidence,
+          evidence: { evidence: m.evidence, ...(m.metadata ? { metadata: m.metadata } : {}) },
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [pagePlatform.pageId, pagePlatform.detectorId],
+        set: {
+          confidence: sql.raw(`excluded.confidence`),
+          evidence: sql.raw(`excluded.evidence`),
+          lastSeenAt: sql`now()`,
+        },
+      });
+  }
+
+  // Prune stale matches (detectors that fired previously but not this run).
+  await db
+    .delete(pagePlatform)
+    .where(
+      and(
+        eq(pagePlatform.pageId, pageId),
+        detectorIds.length > 0 ? notInArray(pagePlatform.detectorId, detectorIds) : undefined,
+      ),
+    );
 }
 
 // ---------------------------------------------------------------------------

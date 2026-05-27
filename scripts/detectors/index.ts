@@ -1,10 +1,16 @@
 /**
- * Detector registry. Adding a new platform: drop a `.ts` file next to this
- * one that default-exports a `Detector`, then add it here. The runner
- * iterates the array in order — but order doesn't affect results, only
- * the slot a detector occupies in the per-muni `matches` list.
+ * Script-side detector registry. Each entry pairs a runtime detector
+ * (from `src/lib/crawler/detectors/`) with a `candidateUrls(muni)`
+ * function — discovery-only concern that doesn't apply on a live crawl.
+ *
+ * Adding a new platform:
+ *   1. Write the runtime detector under `src/lib/crawler/detectors/<id>.ts`.
+ *   2. Register it in `src/lib/crawler/detectors/index.ts`'s `DETECTORS`.
+ *   3. Write the script wrapper here (`scripts/detectors/<id>.ts`) — usually
+ *      just `{ ...runtime, candidateUrls: muni => [...] }`.
+ *   4. Add it to the array below.
  */
-import type { Detector } from "./types";
+import type { ScriptDetector } from "./types";
 import openEplatform from "./open-eplatform";
 import sitevision from "./sitevision";
 import episerver from "./episerver";
@@ -15,7 +21,7 @@ import jobPlatforms from "./job-platforms";
 import library from "./library";
 import booking from "./booking";
 
-export const detectors: Detector[] = [
+export const detectors: ScriptDetector[] = [
   openEplatform,
   sitevision,
   episerver,

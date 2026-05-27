@@ -1,25 +1,31 @@
 /**
  * Shared types for the municipal-service detection script.
  *
- * The script is a discovery tool, not a runtime crawler: it probes a list of
- * URLs per municipality, runs each detector against the response, and
- * produces a report. New "specialized crawler" candidates fall out of:
+ * The script is a pre-crawl discovery tool: probes a list of URLs per
+ * municipality, runs each runtime detector against the response, and
+ * produces a roll-up report. New specialised-crawler / enricher
+ * candidates fall out of:
  *   - Per-detector hit counts (how many munis run X?).
  *   - The meta-detector's fingerprint clusters (which unknown signatures
  *     repeat across many munis?).
  *
- * Detectors are intentionally cheap — given an already-fetched probe, they
- * inspect headers + HTML and return either null (no match) or evidence.
- * Heavy lifting (fetching, retry, concurrency) lives in the runner.
+ * Detector LOGIC lives in `src/lib/crawler/detectors/` so the
+ * crawl-runtime hook in `crawl-runner.ts` and this script see the same
+ * matches. The script-only concerns are:
+ *   - Which URLs to probe (`candidateUrls(muni)` per detector).
+ *   - HTTP fetching with concurrency + timeout.
+ *   - Fingerprint extraction for the meta-detector (the runtime doesn't
+ *     yet persist fingerprints — only matches).
  */
 import type { Municipality } from "../../src/lib/crawler/open-eplatform/municipalities";
+import type { Detector as RuntimeDetector, DetectorMatch } from "../../src/lib/crawler/detectors";
 
 /**
- * The result of fetching one candidate URL. `html` is the response body when
- * the response was 2xx HTML; for non-HTML / failure responses it is the empty
- * string and `error` carries the reason. Detectors should still get a chance
- * to look at the status + headers even on failure (some platforms only
- * reveal themselves through redirects or 4xx error pages).
+ * The result of fetching one candidate URL. `html` is the response body
+ * when the response was 2xx HTML; for non-HTML / failure responses it
+ * is the empty string and `error` carries the reason. Detectors still
+ * get a chance to look at the status + headers even on failure (some
+ * platforms only reveal themselves through redirects or 4xx error pages).
  */
 export type Probe = {
   requestedUrl: string;
@@ -31,41 +37,23 @@ export type Probe = {
   error: string | null;
 };
 
-export type DetectionEvidence = {
-  /** "high" = unambiguous fingerprint (e.g. `meta[generator]` literal); "low" = circumstantial. */
-  confidence: "high" | "low";
-  /** Human-readable bullet points the report renders for a reviewer. */
-  evidence: string[];
-  /** Free-form structured data the detector wants to surface (e.g. extracted IDs). */
-  metadata?: Record<string, unknown>;
-};
-
-export type DetectionHit = DetectionEvidence & {
-  detectorId: string;
-  detectorName: string;
+export type DetectionHit = DetectorMatch & {
   probeUrl: string;
 };
 
 /**
- * A detector. `candidateUrls` returns the URLs the runner should probe on
- * behalf of this detector — most detectors only ask for the main site root,
- * but eplatform asks for a list of `sjalvservice.*` / `e-tjanster.*`
- * subdomains. The runner deduplicates the union across all detectors so
- * each unique URL is fetched once.
+ * Script-side detector — wraps a runtime detector with `candidateUrls`,
+ * the discovery-only concern that doesn't apply on a live crawl
+ * (Crawlee provides URLs via link traversal). Each `scripts/detectors/<id>.ts`
+ * imports the runtime detector and adds this one method.
  */
-export type Detector = {
-  id: string;
-  name: string;
-  /** One-line description shown in the report header. */
-  description: string;
+export type ScriptDetector = RuntimeDetector & {
   candidateUrls(muni: Municipality): string[];
-  /** Return null when the probe doesn't look like this platform. */
-  detect(probe: Probe): DetectionEvidence | null;
 };
 
 /**
  * What the runner accumulates per (muni, probeUrl). A page can match many
- * detectors at once (e.g. a Sitevision-rendered page that also iframes
+ * detectors at once (a Sitevision-rendered page that also iframes
  * Infracontrol), so `matches` is a list, not a single value.
  */
 export type ProbeRecord = {
@@ -80,12 +68,6 @@ export type ProbeRecord = {
  * might indicate a shared platform. Cheap to extract, regardless of whether
  * any specific detector matched. We group on `key` to find features that
  * repeat across many unmatched munis (= new platform candidate).
- *
- * Examples:
- *   { kind: "meta-generator", key: "WordPress 6.4" }
- *   { kind: "script-host",    key: "cdn.cookiebot.com" }
- *   { kind: "header",         key: "x-powered-by: ASP.NET" }
- *   { kind: "iframe-host",    key: "web.netpublicator.com" }
  */
 export type Fingerprint = {
   kind:

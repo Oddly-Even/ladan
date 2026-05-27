@@ -500,6 +500,52 @@ export const sourcePage = pgTable(
 );
 
 /**
+ * Platform detection results per page. Populated by `runDetectors` in
+ * `src/lib/crawler/detectors/` each time the generic crawler processes a
+ * page. A single page can match several detectors at once (a Sitevision
+ * page can iframe Infracontrol AND link to Varbi); composite PK on
+ * `(page_id, detector_id)` makes that natural.
+ *
+ * `evidence` carries the detector's human-readable bullets plus an
+ * optional structured `metadata` bag (e.g. the ATS detector lists which
+ * vendor(s) matched). Shape:
+ *   { evidence: string[]; metadata?: Record<string, unknown> }
+ *
+ * `first_seen_at` is preserved across re-crawls — the indexer upserts
+ * matching rows and only refreshes `last_seen_at`; rows whose detector
+ * no longer fires for the page get deleted in the same write. That
+ * lets us answer both "when did we first observe platform X on this
+ * page" and "is it still there".
+ */
+export const pagePlatform = pgTable(
+  "page_platform",
+  {
+    pageId: uuid("page_id")
+      .references(() => page.id, { onDelete: "cascade" })
+      .notNull(),
+    /**
+     * Detector code-level identifier (e.g. "open-eplatform", "sitevision").
+     * Plain text — the detector roster is a TypeScript module, not a DB
+     * table, so we don't FK this anywhere. Reading code is `Detector.id`
+     * in `src/lib/crawler/detectors/`.
+     */
+    detectorId: text("detector_id").notNull(),
+    confidence: text("confidence", { enum: ["high", "low"] }).notNull(),
+    evidence: jsonb("evidence")
+      .$type<{ evidence: string[]; metadata?: Record<string, unknown> }>()
+      .notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.pageId, t.detectorId] }),
+    // Powers the "show every page that runs platform X" query for the
+    // future operator-UI badge + per-source rollup.
+    index("page_platform_detector_id_idx").on(t.detectorId),
+  ],
+);
+
+/**
  * Operator-uploaded file persisted to S3-compatible object storage. Metadata
  * + extracted markdown live here; chunks land in `chunk` (with
  * `uploadedFileId` set instead of `pageId`); embeddings reuse the same
