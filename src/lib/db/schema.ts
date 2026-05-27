@@ -421,6 +421,24 @@ export const crawlSource = pgTable(
         message: string;
       } | null;
       lastSuccessAt: string | null;
+      /**
+       * Per-disposition counts over the most recent sitemap load — what
+       * the operator-facing "why aren't all URLs indexed?" breakdown is
+       * rendered from. Optional on old rows that pre-date this field;
+       * populated on every subsequent run.
+       *
+       *  - `html`: URLs in seed scope and HTML — these get enqueued.
+       *  - `outOfScope`: URLs the sitemap lists but `isInSeedScope` rejects
+       *    (different host or below seed path).
+       *  - `nonHtmlByExt`: extension → count for URLs filtered by
+       *    `isNonHtmlUrl`. Surfaces the typical asset bloat (images, PDFs)
+       *    and helps the UI decide when to suggest `index_linked_files=true`.
+       */
+      disposition?: {
+        html: number;
+        outOfScope: number;
+        nonHtmlByExt: Record<string, number>;
+      };
     } | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },

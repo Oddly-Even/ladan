@@ -525,6 +525,20 @@ export type SourceStats = {
     lastError: { at: string; location: string; message: string } | null;
     subSitemapCount: number;
   } | null;
+  /**
+   * Per-disposition breakdown of the last sitemap load. Used by the
+   * source-detail UI's "Sitemap breakdown" card. Null when no sitemap
+   * has been loaded, or when the load predates this field.
+   */
+  sitemapDisposition: {
+    total: number;
+    html: number;
+    outOfScope: number;
+    /** Sum of values in `nonHtmlByExt` — saves the UI a reduce(). */
+    nonHtml: number;
+    /** `.jpg` → 841 etc. Includes the leading dot. */
+    nonHtmlByExt: Record<string, number>;
+  } | null;
   lastRun: CrawlRunRow | null;
   runsTotal: number;
   runsFailed: number;
@@ -620,10 +634,22 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
     embedCostLastRun = lastCostRow?.total ?? 0;
   }
 
+  const disposition = sitemapState?.disposition ?? null;
+  const sitemapDisposition = disposition
+    ? {
+        total: sitemapState!.urlCount,
+        html: disposition.html,
+        outOfScope: disposition.outOfScope,
+        nonHtml: Object.values(disposition.nonHtmlByExt).reduce((a, b) => a + b, 0),
+        nonHtmlByExt: disposition.nonHtmlByExt,
+      }
+    : null;
+
   return {
     totalPagesIndexed,
     sitemapUrlCount: sitemapState?.urlCount ?? null,
     sitemapHealth,
+    sitemapDisposition,
     lastRun: lastRun ?? null,
     runsTotal: runAggRow?.total ?? 0,
     runsFailed: runAggRow?.failed ?? 0,

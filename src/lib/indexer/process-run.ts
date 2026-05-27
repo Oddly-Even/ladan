@@ -220,6 +220,7 @@ function buildSitemapState(result: SitemapLoadResult): {
   subStates: Record<string, { lastmod: string | null; urlCount: number; hash: string }>;
   lastError: { at: string; location: string; message: string } | null;
   lastSuccessAt: string | null;
+  disposition?: { html: number; outOfScope: number; nonHtmlByExt: Record<string, number> };
 } {
   const nowIso = new Date().toISOString();
   const firstError = result.errors[0] ?? null;
@@ -234,6 +235,40 @@ function buildSitemapState(result: SitemapLoadResult): {
 
 function isRemovableHttpFailure(status?: number): boolean {
   return status === 404 || status === 410;
+}
+
+/**
+ * Tally every sitemap entry into one of: in-scope HTML (enqueued),
+ * out-of-scope (failed `isInSeedScope`), or non-HTML grouped by file
+ * extension. Used to render the operator-facing "why aren't all URLs
+ * indexed?" breakdown on the source detail page. Counts are mutually
+ * exclusive — scope check first, then non-HTML.
+ */
+function computeSitemapDisposition(
+  entries: { url: string }[],
+  seedUrl: string,
+): { html: number; outOfScope: number; nonHtmlByExt: Record<string, number> } {
+  let html = 0;
+  let outOfScope = 0;
+  const nonHtmlByExt: Record<string, number> = {};
+  for (const e of entries) {
+    if (!isInSeedScope(seedUrl, e.url)) {
+      outOfScope += 1;
+      continue;
+    }
+    if (isNonHtmlUrl(e.url)) {
+      let ext: string;
+      try {
+        ext = new URL(e.url).pathname.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? "(unknown)";
+      } catch {
+        ext = "(unknown)";
+      }
+      nonHtmlByExt[ext] = (nonHtmlByExt[ext] ?? 0) + 1;
+      continue;
+    }
+    html += 1;
+  }
+  return { html, outOfScope, nonHtmlByExt };
 }
 
 async function markKnownUrlsUnchanged(
@@ -477,6 +512,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         (e) => isInSeedScope(source.url, e.url) && !isNonHtmlUrl(e.url),
       );
       sitemapAllUrls = scopedEntries.map((e) => e.url);
+
+      newSitemapState.disposition = computeSitemapDisposition(result.entries, source.url);
 
       // Whole-index hash short-circuit. Requires:
       //   - clean load (no errors),

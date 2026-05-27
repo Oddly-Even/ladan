@@ -16,6 +16,7 @@ import { lastRunStatusByUrl, listRunsForSource } from "@/lib/sources/crawl-runs"
 import { SourceStatsTiles } from "./_components/source-stats";
 import { SourceSettings } from "./_components/source-settings";
 import { SitemapHealthCard } from "./_components/sitemap-health";
+import { SitemapBreakdownCard } from "./_components/sitemap-breakdown";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
 import { TriggerRunSection } from "./_components/trigger-run-button";
 
@@ -101,6 +102,7 @@ export default async function SourceDetailPage({
       <SourceStatsTiles stats={stats} collectionsCount={source.collections.length} />
 
       <SitemapHealthCard stats={stats} />
+      <SitemapBreakdownCard stats={stats} indexLinkedFiles={source.indexLinkedFiles} />
 
       <Card className="mb-6 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">

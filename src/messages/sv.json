@@ -1003,6 +1003,23 @@
         "subSitemaps": "{count, plural, =0 {ingen under-sitemap} =1 {1 under-sitemap} other {# under-sitemaps}}",
         "urlCount": "{count} URL:er"
       },
+      "sitemapBreakdown": {
+        "title": "Uppdelning av sitemap",
+        "total": "{count} URL:er",
+        "indexed": "Indexerade",
+        "eligible": "HTML i scope",
+        "eligibleHint": "ligger inom scope och hämtas",
+        "images": "Bilder",
+        "pdfs": "PDF:er",
+        "docs": "Office-dokument",
+        "audioVideo": "Ljud / video",
+        "other": "Annat icke-HTML",
+        "outOfScope": "Utanför scope",
+        "outOfScopeHint": "annan värd eller utanför seed-sökväg",
+        "ingested": "indexeras som länkade filer",
+        "notIngested": "indexeras inte — filindexering är av",
+        "enableFileIndexingHint": "Aktivera \"Indexera länkade filer\" i inställningarna nedan för att inkludera PDF:er och Office-dokument."
+      },
       "settings": {
         "title": "Inställningar",
         "urlLabel": "URL",
