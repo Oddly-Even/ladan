@@ -253,6 +253,32 @@ Before writing a new selector, fetch a handful of real pages and inspect them �
 
 ---
 
+## Link discovery is `<a href>`-only
+
+Both the page-discovery (`enqueueLinks` in `crawl-runner.ts`) and the file-link extractor (`extractFileLinks` in `file-links.ts`) walk `<a href>` and nothing else. URLs surfaced via inline JavaScript, framesets, or custom data attributes are invisible to the crawler.
+
+Live evidence — Bjurholm (Sitevision), 30 randomly sampled indexed pages:
+
+- 30/30 contain `<script>window.open('https://e-tjanster.bjurholm.se/', ...)</script>` in the global header
+- 25/30 have **no** equivalent `<a href>` for that URL anywhere on the page
+- Result: the muni's entire Open ePlatform portal is invisible to runtime detection, even though the www site links to it from every page
+
+Patterns we do not discover:
+
+- `<script>` blocks calling `window.open(...)` or `location.href = ...`
+- `onclick="window.open(...)"` / `onclick="location=..."` attributes
+- `<iframe src>` / `<frame src>` — same-host iframes are not enqueued; cross-host ones (Varbi recruitment, ePlatform widgets) are platform signals at best
+- `<area href>` (image maps), `data-href`, `data-url`, `<form action>`
+- Client-side router navigation (`router.push(...)` in React) — dead to Cheerio regardless
+
+Implications:
+
+- A muni site that hides its e-services portal behind a JS handler will not produce an `open-eplatform` runtime detector match. Use the discovery script (`scripts/detectors/open-eplatform.ts`) or add the sibling source manually (`https://e-tjanster.<muni>` etc.).
+- Cross-host links would not be enqueued by the crawler anyway (scope is `same-hostname`), so missing JS targets is mostly a _detection / suggestion_ problem, not a crawl problem.
+- Some of this is by design — operators may put external launches behind JS specifically to keep them out of search-engine indexes. Widening discovery to inline scripts should be deliberate, not reflexive.
+
+---
+
 ## Verification commands
 
 ```sh
