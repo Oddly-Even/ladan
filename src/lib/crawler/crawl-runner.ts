@@ -146,6 +146,13 @@ export type CrawlRunnerInput = {
 // been stable across v3.x — anchor the match on the two unique words
 // "served" and "Content-Type" together rather than a longer fragment.
 const NON_HTML_MIME_ERROR = /served Content-Type .* (?:but only|is not)/i;
+const DOCUMENT_MIME_TYPES = new Set([
+  "text/html",
+  "text/xml",
+  "application/xhtml+xml",
+  "application/xml",
+  "application/json",
+]);
 
 function classifyError(
   error: unknown,
@@ -158,6 +165,24 @@ function classifyError(
   const message = error instanceof Error ? error.message : String(error);
   if (name === "AbortError" || /timeout/i.test(message)) return { status: "timeout" };
   return { status: "fetch_error" };
+}
+
+function inferResponseMimeType(url: string, contentTypeHeader: string | undefined): string {
+  const headerMimeType = contentTypeHeader?.split(";")[0]?.trim().toLowerCase();
+  if (headerMimeType) return headerMimeType;
+
+  let pathname: string;
+  try {
+    pathname = new URL(url).pathname.toLowerCase();
+  } catch {
+    pathname = url.toLowerCase();
+  }
+
+  if (pathname.endsWith(".html") || pathname.endsWith(".htm")) return "text/html";
+  if (pathname.endsWith(".xml")) return "application/xml";
+  if (pathname.endsWith(".xhtml")) return "application/xhtml+xml";
+  if (pathname.endsWith(".json")) return "application/json";
+  return "application/octet-stream";
 }
 
 export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
@@ -193,20 +218,24 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     : null;
 
   const cacheHints = input.cacheHints;
+  const log = logger.child({ component: "crawl-runner" });
 
   const crawler = new CheerioCrawler(
     {
-      maxConcurrency: 2,
+      maxConcurrency: config.CRAWL_PAGE_CONCURRENCY,
       maxRequestsPerMinute: input.maxRequestsPerMinute ?? 60,
       maxRequestRetries: 3,
-      requestHandlerTimeoutSecs: 30,
+      requestHandlerTimeoutSecs: config.CRAWL_REQUEST_HANDLER_TIMEOUT_SECS,
       navigationTimeoutSecs: 30,
       respectRobotsTxtFile: true,
       maxRequestsPerCrawl: input.maxRequestsPerCrawl,
       maxCrawlDepth: input.crawlType === "crawl" ? input.depth : undefined,
       // Treat 304 as success so it reaches the requestHandler (default
       // Got behavior throws on non-2xx). Crawlee passes this through.
-      additionalMimeTypes: undefined,
+      // Crawlee infers bodyless 304 responses as application/octet-stream and
+      // aborts before requestHandler. Let them through, then enforce the
+      // document MIME allow-list below for non-304 responses.
+      additionalMimeTypes: ["application/octet-stream"],
       preNavigationHooks: [
         // Disable HTTP/2 — `got` + `http2-wrapper` has a strict origin-vs-server
         // check that rejects responses where the server's `:authority` includes
@@ -234,7 +263,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
             ]
           : []),
       ],
-      async requestHandler({ $, request, response, enqueueLinks }) {
+      async requestHandler({ $, request, response, enqueueLinks, body }) {
         if (input.signal?.aborted) return;
 
         const url = request.loadedUrl ?? request.url;
@@ -249,6 +278,13 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           } else {
             skippedCount += 1;
           }
+          return;
+        }
+
+        const responseHeaders = (response?.headers ?? {}) as Record<string, string | undefined>;
+        const mimeType = inferResponseMimeType(url, responseHeaders["content-type"]);
+        if (!DOCUMENT_MIME_TYPES.has(mimeType)) {
+          skippedByContentType += 1;
           return;
         }
 
@@ -275,13 +311,33 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           return;
         }
 
-        const extracted = extractContent($.html(), url);
+        const html = typeof body === "string" ? body : $.html();
+        const htmlBytes = Buffer.byteLength(html);
+        if (config.CRAWL_MAX_HTML_BYTES > 0 && htmlBytes > config.CRAWL_MAX_HTML_BYTES) {
+          const errorMessage = `HTML response body ${htmlBytes} bytes exceeds CRAWL_MAX_HTML_BYTES (${config.CRAWL_MAX_HTML_BYTES})`;
+          failedCount += 1;
+          log.warn(
+            {
+              url,
+              htmlBytes,
+              maxHtmlBytes: config.CRAWL_MAX_HTML_BYTES,
+            },
+            "crawl page exceeds max HTML size; skipping indexing",
+          );
+          await input.onFailed?.({
+            url,
+            status: "fetch_error",
+            errorMessage,
+          });
+          return;
+        }
+
+        const extracted = extractContent(html, url);
         // Enrichers run against the same cheerio Crawlee already loaded —
         // no re-parse, no extra fetch. They pull `<head>` metadata,
         // schema.org JSON-LD, and Sitevision portlets that Readability's
         // main-content pass would otherwise discard.
         const enrichment = runEnrichers({ $, url });
-        const responseHeaders = (response?.headers ?? {}) as Record<string, string | undefined>;
         // Detector pass — same cheerio instance, no extra fetch. Each
         // match becomes a `page_platform` row downstream.
         const detectorHeaders = Object.fromEntries(

@@ -132,9 +132,38 @@ const ConfigSchema = z.object({
   // refreshes use the refresh rate. Lower = more polite, less risk of IP ban.
   CRAWL_RATE_INITIAL: z.coerce.number().int().min(1).default(60),
   CRAWL_RATE_REFRESH: z.coerce.number().int().min(1).default(30),
+  // Concurrent HTTP pages inside one crawl job. Separate from
+  // CRAWL_WORKER_CONCURRENCY, which controls how many BullMQ crawl jobs this
+  // worker process accepts at once.
+  CRAWL_PAGE_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   // Crawlee's internal autoscaled-pool memory budget per crawl runner. This
   // is not a Docker/container limit; set container memory separately.
   CRAWLEE_MEMORY_MBYTES: z.coerce.number().int().min(128).default(1024),
+  // Wall-clock cap for one Crawlee request handler. Ladan indexes pages
+  // inside the handler, so this must cover chunking, embedding, DB writes,
+  // and linked-file discovery for large municipal HTML appendices.
+  CRAWL_REQUEST_HANDLER_TIMEOUT_SECS: z.coerce
+    .number()
+    .int()
+    .min(30)
+    .default(15 * 60),
+  // Max HTML response body size accepted for extraction/indexing. A value
+  // of 0 disables the guard. Huge HTML exports can otherwise force the
+  // worker through expensive DOM/text conversion and trigger container OOMs.
+  CRAWL_MAX_HTML_BYTES: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(8 * 1024 * 1024),
+  // Bun GC cadence during long crawls. 0 disables periodic GC; high RSS still
+  // triggers a forced GC when CRAWL_MEMORY_WARN_RSS_BYTES is set.
+  CRAWL_GC_EVERY_PAGES: z.coerce.number().int().min(0).default(25),
+  // Warn + force a GC when process RSS exceeds this threshold. 0 disables.
+  CRAWL_MEMORY_WARN_RSS_BYTES: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(1536 * 1024 * 1024),
   // Per-page crawl indexing backpressure. Oversized municipal appendices are
   // preserved, but embedded in windows so one page cannot create one huge
   // provider burst.

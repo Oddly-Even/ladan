@@ -16,4 +16,14 @@ describe("crawler URL type filter", () => {
     expect(isNonHtmlUrl("https://example.test/assets/app.js")).toBe(true);
     expect(isNonHtmlUrl("https://example.test/data/feed.json")).toBe(true);
   });
+
+  it("filters WebDAV HTML document exports", () => {
+    expect(
+      isNonHtmlUrl(
+        "https://example.test/webdav/files/DOKUMENT/oversiktsplan/Hallbarhetsbedomning.htm",
+      ),
+    ).toBe(true);
+    expect(isNonHtmlUrl("https://example.test/webdav/files/archive/report.html")).toBe(true);
+    expect(isNonHtmlUrl("https://example.test/regular/page.html")).toBe(false);
+  });
 });

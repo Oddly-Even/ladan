@@ -14,7 +14,11 @@ const EXTENSION_TO_MIME: Record<string, string> = {
   ".md": "text/markdown",
 };
 
-export const FILE_EXCLUDE_GLOBS = Object.keys(EXTENSION_TO_MIME).map((ext) => `**/*${ext}`);
+export const FILE_EXCLUDE_GLOBS = [
+  ...Object.keys(EXTENSION_TO_MIME).map((ext) => `**/*${ext}`),
+  "**/webdav/files/**/*.htm",
+  "**/webdav/files/**/*.html",
+];
 
 const NON_HTML_EXTENSIONS = new Set([
   ...Object.keys(EXTENSION_TO_MIME),
@@ -91,12 +95,20 @@ const NON_HTML_EXTENSIONS = new Set([
 export function isNonHtmlUrl(url: string): boolean {
   try {
     const pathname = new URL(url).pathname.toLowerCase();
+    if (isWebdavDocumentExportPath(pathname)) return true;
     const ext = pathname.match(/\.[a-z0-9]+$/)?.[0];
     if (!ext) return false;
     return NON_HTML_EXTENSIONS.has(ext);
   } catch {
     return false;
   }
+}
+
+function isWebdavDocumentExportPath(pathname: string): boolean {
+  return (
+    pathname.startsWith("/webdav/files/") &&
+    (pathname.endsWith(".htm") || pathname.endsWith(".html"))
+  );
 }
 
 /**

@@ -64,6 +64,36 @@ import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-
 import { isCancelRequested, clearCancelKey } from "@/lib/queue/cancel";
 import { isNonHtmlUrl, type FileLink } from "@/lib/crawler/file-links";
 
+type MemorySnapshot = {
+  rssMb: number;
+  heapTotalMb: number;
+  heapUsedMb: number;
+  externalMb: number;
+  arrayBuffersMb: number;
+};
+
+function bytesToMb(bytes: number): number {
+  return Math.round(bytes / 1024 / 1024);
+}
+
+function memorySnapshot(): MemorySnapshot {
+  const memory = process.memoryUsage();
+  return {
+    rssMb: bytesToMb(memory.rss),
+    heapTotalMb: bytesToMb(memory.heapTotal),
+    heapUsedMb: bytesToMb(memory.heapUsed),
+    externalMb: bytesToMb(memory.external),
+    arrayBuffersMb: bytesToMb(memory.arrayBuffers),
+  };
+}
+
+function runBunGc(force: boolean): boolean {
+  const bun = (globalThis as typeof globalThis & { Bun?: { gc?: (force?: boolean) => void } }).Bun;
+  if (typeof bun?.gc !== "function") return false;
+  bun.gc(force);
+  return true;
+}
+
 /**
  * Optional dep injection for tests. In prod, all defaults are used.
  */
@@ -169,7 +199,6 @@ type ExistingPageState = {
   id: string;
   contentHash: Buffer;
   title: string | null;
-  rawText: string;
 };
 
 async function loadExistingPageState(url: string): Promise<ExistingPageState | null> {
@@ -178,7 +207,6 @@ async function loadExistingPageState(url: string): Promise<ExistingPageState | n
       id: page.id,
       contentHash: page.contentHash,
       title: page.title,
-      rawText: page.rawText,
     })
     .from(page)
     .where(eq(page.url, url))
@@ -390,6 +418,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       .limit(1);
     if (latestRunState?.status === "cancelled") {
       log.info("crawl run already cancelled; skipping");
+      return;
+    }
+    if (latestRunState?.status === "completed" || latestRunState?.status === "failed") {
+      log.info({ status: latestRunState.status }, "crawl run already terminal; skipping stale job");
       return;
     }
     throw new Error(`crawl_run ${run.id} is not queued or running`);
@@ -805,6 +837,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
       async onPage(p) {
         if (abortController.signal.aborted) return;
+        const pageStartedAt = Date.now();
+        let pageStatus: "indexed" | "unchanged" | "indexing_error" = "unchanged";
         log.info({ url: p.url }, "processing page");
         try {
           touchedHtmlUrls.add(p.url);
@@ -882,8 +916,13 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             .onConflictDoNothing({
               target: [crawlRunPage.crawlRunId, crawlRunPage.url],
             });
-          if (anyChanged) indexedCount += 1;
-          else unchangedCount += 1;
+          if (anyChanged) {
+            indexedCount += 1;
+            pageStatus = "indexed";
+          } else {
+            unchangedCount += 1;
+            pageStatus = "unchanged";
+          }
         } catch (err) {
           if (abortController.signal.aborted || isAbortError(err)) return;
           const message = err instanceof Error ? err.message : String(err);
@@ -899,6 +938,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               target: [crawlRunPage.crawlRunId, crawlRunPage.url],
             });
           indexingErrorCount += 1;
+          pageStatus = "indexing_error";
           log.error({ err, url: p.url }, "page indexing failed; continuing");
         }
         for (const link of p.fileLinks) {
@@ -911,9 +951,44 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           }
         }
         processedCount += 1;
+        const memory = memorySnapshot();
+        log.info(
+          {
+            url: p.url,
+            status: pageStatus,
+            pageMs: Date.now() - pageStartedAt,
+            processedCount,
+            indexedCount,
+            unchangedCount,
+            indexingErrorCount,
+            memory,
+          },
+          "page processed",
+        );
+        const warnRssMb = bytesToMb(config.CRAWL_MEMORY_WARN_RSS_BYTES);
+        const shouldForceGc = config.CRAWL_MEMORY_WARN_RSS_BYTES > 0 && memory.rssMb >= warnRssMb;
+        const shouldPeriodicGc =
+          config.CRAWL_GC_EVERY_PAGES > 0 && processedCount % config.CRAWL_GC_EVERY_PAGES === 0;
+        if (shouldForceGc || shouldPeriodicGc) {
+          const beforeGc = memory;
+          const forced = shouldForceGc;
+          const gcTriggered = runBunGc(forced);
+          const afterGc = memorySnapshot();
+          log[shouldForceGc ? "warn" : "info"](
+            {
+              processedCount,
+              forced,
+              gcTriggered,
+              beforeGc,
+              afterGc,
+              warnRssMb,
+            },
+            shouldForceGc ? "crawler memory high; gc attempted" : "crawler periodic gc attempted",
+          );
+        }
         if (processedCount % 25 === 0) {
           log.info(
-            { processedCount, indexedCount, unchangedCount, indexingErrorCount },
+            { processedCount, indexedCount, unchangedCount, indexingErrorCount, memory },
             "progress",
           );
         }
