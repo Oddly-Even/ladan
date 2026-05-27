@@ -511,10 +511,17 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       log.info({ url, chunks: chunks.length, model: rm.model.modelName }, "embedding");
       const embedStart = Date.now();
       const embedResult = await withLlmSpan("crawl-embed", async () => {
-        const r = await embedAll(chunks, rm.embedder, rm.model.passagePrefix, "crawl-embed", {
-          crawlRunId: run.id,
-          collectionId: rm.collectionId,
-        });
+        const r = await embedAll(
+          chunks,
+          rm.embedder,
+          rm.model.passagePrefix,
+          "crawl-embed",
+          {
+            crawlRunId: run.id,
+            collectionId: rm.collectionId,
+          },
+          { abortSignal: abortController.signal },
+        );
         await recordLlmUsage({
           kind: "embed",
           provider: rm.providerKind,
@@ -665,6 +672,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           if (anyChanged) indexedCount += 1;
           else unchangedCount += 1;
         } catch (err) {
+          if (abortController.signal.aborted || isAbortError(err)) return;
           const message = err instanceof Error ? err.message : String(err);
           await db
             .insert(crawlRunPage)
@@ -721,6 +729,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           if (missingModels.length > 0) {
             const contentHash = createHash("sha256").update(existingPage.rawText).digest();
             for (const rm of missingModels) {
+              if (abortController.signal.aborted) break;
               try {
                 const result = await embedPageForModel(
                   u.url,
@@ -734,10 +743,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
                 );
                 if (result.chunksWritten > 0 || result.contentChanged) anyIndexed = true;
               } catch (err) {
+                if (abortController.signal.aborted || isAbortError(err)) break;
                 log.error({ err, url: u.url, modelId: rm.model.id }, "backfill embedding failed");
               }
             }
           }
+          if (abortController.signal.aborted) return;
 
           if (source.indexLinkedFiles) {
             const linkedRows = await db
@@ -832,7 +843,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     // ---- 5. Linked-file discovery + orphan cleanup + enqueue ---------------
     let filesEnqueued = 0;
     let filesOrphaned = 0;
-    if (source.indexLinkedFiles && touchedHtmlUrls.size > 0) {
+    if (!abortController.signal.aborted && source.indexLinkedFiles && touchedHtmlUrls.size > 0) {
       const discovered = Array.from(discoveredFiles.values());
       const discoveredUrls = new Set(discovered.map((f) => f.url));
       const touchedUrls = Array.from(touchedHtmlUrls);
@@ -1028,6 +1039,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     clearInterval(cancelPoll);
     await clearCancelKey(runId);
   }
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
 }
 
 async function defaultEmbedderFactory(
