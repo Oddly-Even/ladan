@@ -63,9 +63,14 @@ describe("head-meta enricher", () => {
     );
   });
 
-  it("treats malformed canonical hrefs as opaque strings rather than dropping them", () => {
-    const html = `<html><head><link rel="canonical" href="://broken"></head></html>`;
+  it("falls back to the raw href when the URL constructor rejects it", () => {
+    // `://broken` and similar inputs the WHATWG URL parser is lenient
+    // about would be silently resolved against the page URL — that's
+    // fine, not a malformation. To exercise the catch branch we need
+    // an input the parser actually rejects (unmatched IPv6 bracket
+    // qualifies in Node).
+    const html = `<html><head><link rel="canonical" href="http://[::1"></head></html>`;
     const out = run(html);
-    expect(out?.metadata.canonicalUrl).toBe("://broken");
+    expect(out?.metadata.canonicalUrl).toBe("http://[::1");
   });
 });
