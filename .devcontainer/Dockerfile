@@ -18,6 +18,17 @@ RUN apt-get update \
         zsh \
     && rm -rf /var/lib/apt/lists/*
 
+# Real Node 24 (NodeSource). The Bun base image ships a `node` shim at
+# /usr/local/bun-node-fallback-bin/node that re-execs as Bun — fine for
+# most CLIs but Next 16's Turbopack needs worker_threads features Bun
+# hasn't implemented, so it silently falls back to webpack and dev route
+# compiles balloon from ~1s to ~8s. Installing real Node into /usr/bin
+# wins the PATH lookup against the shim and lets `next dev` use Turbopack.
+RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/* \
+    && node --version
+
 # The oven/bun image ships a `bun` user (uid 1000). Give it sudo so devs can
 # `apt-get install` ad-hoc inside the container without rebuilding.
 RUN echo "bun ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/bun \
