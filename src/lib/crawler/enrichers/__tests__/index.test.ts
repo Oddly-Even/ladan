@@ -55,9 +55,15 @@ describe("runEnrichers", () => {
   });
 
   it("caps metadata bytes by dropping the largest top-level key first", () => {
-    // Make sitevision.relatedUrls huge so it gets dropped before the small
-    // canonicalUrl + article fields.
-    const links = Array.from({ length: 500 }, (_, i) => `<a href="/p${i}">link${i}</a>`).join("");
+    // Make sitevision.relatedUrls comfortably exceed the 16 KB cap so it
+    // gets dropped before the small canonicalUrl + article fields. URLs
+    // use a long deterministic path so we don't have to count bytes
+    // precisely — 1000 × ~50-char URLs serialise to ~50 KB.
+    const longPath = "long-related-content-path-segment-for-cap-test";
+    const links = Array.from(
+      { length: 1000 },
+      (_, i) => `<a href="/${longPath}/${i}">link${i}</a>`,
+    ).join("");
     const html = `
       <html><head>
         <link rel="canonical" href="https://x.test/canonical">
