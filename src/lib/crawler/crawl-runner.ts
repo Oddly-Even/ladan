@@ -148,6 +148,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   const config = new Configuration({
     persistStorage: false,
     storageClientOptions: { localDataDirectory: storageDir },
+    memoryMbytes: 512,
   });
 
   const basicAuthHeader = input.httpAuth
