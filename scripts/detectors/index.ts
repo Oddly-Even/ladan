@@ -18,7 +18,6 @@ import netpublicator from "./netpublicator";
 import infracontrol from "./infracontrol";
 import jobPlatforms from "./job-platforms";
 import library from "./library";
-import booking from "./booking";
 
 export const detectors: ScriptDetector[] = [
   openEplatform,
@@ -28,7 +27,6 @@ export const detectors: ScriptDetector[] = [
   infracontrol,
   jobPlatforms,
   library,
-  booking,
 ];
 
 export const detectorIds = new Set(detectors.map((d) => d.id));

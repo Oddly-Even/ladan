@@ -28,20 +28,21 @@ import netpublicator from "./netpublicator";
 import infracontrol from "./infracontrol";
 import jobPlatforms from "./job-platforms";
 import library from "./library";
-import booking from "./booking";
 import type { Detector, DetectorInput, DetectorMatch } from "./types";
 
 export type { Detector, DetectorInput, DetectorMatch } from "./types";
 
-// Shelved detectors (previously had zero findings across the SKL corpus):
-//   - meetings-plus / OpenGov / Ciceron Meeting Plus — none of the four
-//     vendor host strings (opengov.cloudapp.net, opengov.se,
-//     meetingsplus.se, ciceronmeetingplus) appeared on any of the 290
-//     muni domains we probed. MeetingPlus deployments DO exist (Hylte's
-//     `meetings.hylte.se` surfaced in the meta-detector report) but
-//     under a different fingerprint — when one of those needs catching,
-//     write a fresh detector against that fingerprint rather than
-//     resurrecting the vendor-string approach.
+// Shelved detectors (had near-zero findings across the SKL corpus):
+//   - meetings-plus / OpenGov / Ciceron Meeting Plus — 0 of 290 munis.
+//     None of the four vendor host strings (opengov.cloudapp.net,
+//     opengov.se, meetingsplus.se, ciceronmeetingplus) appeared
+//     anywhere. MeetingPlus deployments DO exist (Hylte's
+//     `meetings.hylte.se` surfaced in the meta-detector report) under
+//     a different fingerprint — write a fresh detector against that
+//     fingerprint rather than resurrecting the vendor-string approach.
+//   - facility-booking (Interbook GO / Bokningar.se / RBOK) — 1 of 290
+//     munis. The single hit isn't enough signal to maintain a detector;
+//     bring it back when there's an actual consumer for the data.
 export const DETECTORS: Detector[] = [
   openEplatform,
   sitevision,
@@ -50,7 +51,6 @@ export const DETECTORS: Detector[] = [
   infracontrol,
   jobPlatforms,
   library,
-  booking,
 ];
 
 const MAX_MATCHES = 20;
