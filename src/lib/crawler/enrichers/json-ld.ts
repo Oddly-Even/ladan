@@ -55,6 +55,12 @@ const enricher: Enricher = {
     const faqChunks: string[] = [];
     const personMetadata: Bag[] = [];
 
+    // Track visited objects so the recursion doesn't process the same
+    // node twice. Without this, a typed node reached both via an explicit
+    // mainEntity / @graph loop AND via the generic "walk all properties"
+    // recursion would emit duplicates — observed in CI as duplicate
+    // FAQPage Q/A chunks and double-counted ContactPoint entries.
+    const visited = new WeakSet<object>();
     const visit = (node: unknown) => {
       if (!node) return;
       if (Array.isArray(node)) {
@@ -63,17 +69,14 @@ const enricher: Enricher = {
       }
       if (typeof node !== "object") return;
       const obj = node as Bag;
-
-      // Walk into common JSON-LD container keys first — the @graph node
-      // itself usually has no @type, so we'd miss its members otherwise.
-      const graph = obj["@graph"];
-      if (graph) visit(graph);
+      if (visited.has(obj)) return;
+      visited.add(obj);
 
       const typeField = obj["@type"];
       const types = typesOf(typeField);
       if (types.length === 0) {
-        // Still recurse into properties — JSON-LD often inlines typed
-        // nodes one level deep under property keys.
+        // Container node (@graph wrapper, untyped intermediate) — recurse
+        // into its properties so we find typed children.
         for (const v of Object.values(obj)) visit(v);
         return;
       }
@@ -158,7 +161,12 @@ const enricher: Enricher = {
             break;
           }
           case "Question": {
-            // Standalone Question (some sites omit the FAQPage wrapper).
+            // Each Question emits one Q/A chunk — works whether it's a
+            // standalone node or nested inside a FAQPage's mainEntity.
+            // We DON'T have a separate FAQPage handler that loops over
+            // mainEntity itself; the recursion below walks into mainEntity
+            // and lands here for each Question, and `visited` ensures
+            // each Question is processed once.
             const q = stringOf(obj["name"]);
             const a =
               stringOf((obj["acceptedAnswer"] as Bag)?.["text"]) ??
@@ -166,18 +174,10 @@ const enricher: Enricher = {
             if (q && a) faqChunks.push(`Q: ${q}\nA: ${stripTags(a)}`);
             break;
           }
-          case "FAQPage": {
-            const mainEntity = arrayOf(obj["mainEntity"]);
-            for (const item of mainEntity) {
-              const i = item as Bag;
-              const q = stringOf(i["name"]);
-              const a =
-                stringOf((i["acceptedAnswer"] as Bag)?.["text"]) ??
-                stringOf((i["suggestedAnswer"] as Bag)?.["text"]);
-              if (q && a) faqChunks.push(`Q: ${q}\nA: ${stripTags(a)}`);
-            }
+          case "FAQPage":
+            // FAQPage itself carries no field-level data beyond `mainEntity`;
+            // Questions inside are handled when the recursion visits them.
             break;
-          }
         }
       }
 
