@@ -18,36 +18,22 @@ export const FILE_EXCLUDE_GLOBS = Object.keys(EXTENSION_TO_MIME).map((ext) => `*
 
 const NON_HTML_EXTENSIONS = new Set([
   ...Object.keys(EXTENSION_TO_MIME),
-  ".7z",
-  ".avif",
-  ".bmp",
-  ".bz2",
-  ".csv",
-  ".gif",
-  ".gz",
-  ".ico",
-  ".jpeg",
-  ".jpg",
-  ".json",
-  ".mp3",
-  ".mp4",
-  ".odp",
-  ".ods",
-  ".odt",
-  ".png",
-  ".ppt",
-  ".pptx",
-  ".rar",
-  ".rtf",
-  ".svg",
-  ".tar",
-  ".tsv",
-  ".webm",
-  ".webp",
-  ".xls",
-  ".xlsx",
-  ".xml",
-  ".zip",
+  // Images
+  ".avif", ".bmp", ".gif", ".ico", ".jfif", ".jpeg", ".jpg", ".png", ".svg", ".tif", ".tiff", ".webp",
+  // Video
+  ".avi", ".flv", ".mkv", ".mov", ".mp4", ".webm", ".wmv",
+  // Audio
+  ".aac", ".flac", ".mp3", ".ogg", ".wav", ".wma",
+  // Archives
+  ".7z", ".bz2", ".gz", ".rar", ".tar", ".zip",
+  // Data / config
+  ".csv", ".json", ".tsv", ".xml",
+  // Documents (beyond EXTENSION_TO_MIME)
+  ".odp", ".ods", ".odt", ".ppt", ".pptx", ".rtf", ".xls", ".xlsx",
+  // Fonts
+  ".eot", ".otf", ".ttf", ".woff", ".woff2",
+  // Binaries
+  ".deb", ".dmg", ".exe", ".iso", ".msi", ".rpm",
 ]);
 
 export function isNonHtmlUrl(url: string): boolean {
