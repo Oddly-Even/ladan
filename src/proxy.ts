@@ -67,6 +67,22 @@ function isPublicApiPath(pathname: string): boolean {
   return false;
 }
 
+// Expire the session cookie on a response. Used when a cookie is present
+// but doesn't decode — typically because APP_ENCRYPTION_KEY rotated, the
+// cookie expired, or the JSON shape changed across versions. Clearing here
+// stops the browser from re-sending the stale value on every navigation.
+function clearSessionCookie(response: NextResponse): void {
+  response.cookies.set({
+    name: SESSION_COOKIE,
+    value: "",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
+}
+
 const intlMiddleware = createMiddleware(routing);
 
 export const proxy = async (request: NextRequest) => {
@@ -93,7 +109,9 @@ export const proxy = async (request: NextRequest) => {
     const cookie = request.cookies.get(SESSION_COOKIE)?.value;
     const session = cookie ? decodeSession(cookie) : null;
     if (!session) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+      const denied = NextResponse.json({ error: "unauthorized" }, { status: 401 });
+      if (cookie) clearSessionCookie(denied);
+      return denied;
     }
     if (session.mustChangeCredentials && !CHANGE_CREDENTIALS_API_PATHS.includes(pathname)) {
       return NextResponse.json(
@@ -133,7 +151,9 @@ export const proxy = async (request: NextRequest) => {
     const url = request.nextUrl.clone();
     url.pathname = `/${locale}/login`;
     url.searchParams.set("next", pathname);
-    return NextResponse.redirect(url);
+    const bounce = NextResponse.redirect(url);
+    if (sessionCookie) clearSessionCookie(bounce);
+    return bounce;
   }
   if (session.mustChangeCredentials && stripped !== CHANGE_CREDENTIALS_UI_PATH) {
     const match = LOCALE_PREFIX_RE.exec(pathname);
