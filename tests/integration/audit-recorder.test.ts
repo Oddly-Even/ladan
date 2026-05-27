@@ -9,6 +9,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
 import { recordAudit, verifyChain } from "@/lib/audit/recorder";
+import { logger } from "@/lib/logger";
 
 beforeAll(async () => {
   await db.execute(sql`TRUNCATE audit_log RESTART IDENTITY`);
@@ -127,14 +128,22 @@ describe("recordAudit — fail-open", () => {
   it("does not throw when params contain a circular reference", async () => {
     const circular: Record<string, unknown> = { ok: 1 };
     circular.self = circular;
-    // structuredClone (used by redactor) rejects cycles; recorder swallows.
-    await recordAudit({
-      action: "mcp.tool.call",
-      actorKind: "api-key",
-      toolName: "search_knowledge",
-      params: circular,
-      result: "ok",
-    });
+    // structuredClone (used by redactor) rejects cycles; recorder swallows
+    // and logs at ERROR. Mute the logger for the duration of this test so
+    // the expected log line doesn't pollute CI output.
+    const prevLevel = logger.level;
+    logger.level = "silent";
+    try {
+      await recordAudit({
+        action: "mcp.tool.call",
+        actorKind: "api-key",
+        toolName: "search_knowledge",
+        params: circular,
+        result: "ok",
+      });
+    } finally {
+      logger.level = prevLevel;
+    }
     // No row inserted (recorder failed open), no exception propagated.
     const rows = await db.select().from(auditLog);
     expect(rows).toHaveLength(0);

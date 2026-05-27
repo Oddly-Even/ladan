@@ -10,6 +10,14 @@ const queryClient = postgres(config.DATABASE_URL, {
   // handlers + the worker each get their own. Tune if we ever need to.
   max: 10,
   idle_timeout: 20,
+  // Drop NOTICE-level messages on the floor — `TRUNCATE ... CASCADE` (used
+  // heavily by test fixtures) emits one per cascaded table, swamping CI logs.
+  // WARNING and EXCEPTION still propagate (the latter as a rejected query).
+  onnotice: (notice) => {
+    if (notice.severity !== "NOTICE" && notice.severity_local !== "NOTICE") {
+      console.warn(notice);
+    }
+  },
 });
 
 export const db = drizzle({ client: queryClient, schema, casing: "snake_case" });

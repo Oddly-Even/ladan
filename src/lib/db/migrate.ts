@@ -18,7 +18,16 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const client = postgres(databaseUrl, { max: 1 });
+const client = postgres(databaseUrl, {
+  max: 1,
+  // `CREATE EXTENSION IF NOT EXISTS` and similar emit NOTICEs on every run;
+  // they're noise in CI logs. Keep WARNING and above.
+  onnotice: (notice) => {
+    if (notice.severity !== "NOTICE" && notice.severity_local !== "NOTICE") {
+      console.warn(notice);
+    }
+  },
+});
 const db = drizzle({ client });
 
 try {
