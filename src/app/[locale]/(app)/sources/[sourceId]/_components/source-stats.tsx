@@ -51,7 +51,11 @@ export async function SourceStatsTiles({
   return (
     <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <Tile label={t("pagesIndexed")} value={format.number(stats.totalPagesIndexed)}>
-        <span className="text-muted-foreground text-[11px]">{t("acrossAllRuns")}</span>
+        <span className="text-muted-foreground text-[11px]">
+          {stats.sitemapUrlCount != null
+            ? t("ofSitemapTotal", { total: format.number(stats.sitemapUrlCount) })
+            : t("acrossAllRuns")}
+        </span>
       </Tile>
       <Tile label={t("lastRun")} value={renderLastRun(stats, t)}>
         {lastRunSubtitle}

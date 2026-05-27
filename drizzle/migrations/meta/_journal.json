@@ -246,6 +246,20 @@
       "when": 1779866917269,
       "tag": "0034_chunky_spiral",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1779871599928,
+      "tag": "0035_odd_pyro",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1779871805779,
+      "tag": "0036_aberrant_colleen_wing",
+      "breakpoints": true
     }
   ]
 }

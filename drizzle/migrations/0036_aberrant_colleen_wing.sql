@@ -1,0 +1,1 @@
+ALTER TABLE "crawl_run" ADD COLUMN "pages_to_crawl" integer;

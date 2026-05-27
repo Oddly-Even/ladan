@@ -252,6 +252,7 @@ export async function collectionHealthSummaries(
       error: crawlRun.error,
       createdAt: crawlRun.createdAt,
       pagesCount: crawlRun.pagesCount,
+      pagesToCrawl: crawlRun.pagesToCrawl,
       filesEnqueued: crawlRun.filesEnqueued,
     })
     .from(crawlRun)
@@ -290,6 +291,7 @@ export async function collectionHealthSummaries(
           crawlSourceId: link.sourceId,
           status: last.status,
           pagesCount: last.pagesCount,
+          pagesToCrawl: last.pagesToCrawl ?? null,
           filesEnqueued: last.filesEnqueued ?? 0,
           startedAt: last.startedAt,
           finishedAt: last.finishedAt,

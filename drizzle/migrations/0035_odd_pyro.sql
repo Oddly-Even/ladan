@@ -1,0 +1,1 @@
+ALTER TABLE "crawl_source" ADD COLUMN "sitemap_url_count" integer;

@@ -1063,7 +1063,8 @@
       "statusQueued": "queued",
       "statusFailed": "failed",
       "statusCancelled": "cancelled",
-      "embedCostCurrent": "current run: {amount}"
+      "embedCostCurrent": "current run: {amount}",
+      "ofSitemapTotal": "of {total} in sitemap"
     },
     "indexedPages": {
       "empty": "No pages indexed yet. Trigger a run to start ingesting.",

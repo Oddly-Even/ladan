@@ -509,6 +509,8 @@ export async function linkedFilesForSource(
 
 export type SourceStats = {
   totalPagesIndexed: number;
+  /** Total URLs in the sitemap (scoped to seed path). Null for crawl-mode sources or before first run. */
+  sitemapUrlCount: number | null;
   lastRun: CrawlRunRow | null;
   runsTotal: number;
   runsFailed: number;
@@ -526,11 +528,18 @@ export type SourceStats = {
  * cost rollups join usage_event by run id. All small queries.
  */
 export async function sourceStats(sourceId: string): Promise<SourceStats> {
-  const [pageCountRow] = await db
-    .select({ count: sql<number>`COUNT(*)::int` })
-    .from(sourcePage)
-    .innerJoin(page, eq(page.id, sourcePage.pageId))
-    .where(and(eq(sourcePage.crawlSourceId, sourceId), eq(page.mimeType, "text/html")));
+  const [[pageCountRow], [sourceRow]] = await Promise.all([
+    db
+      .select({ count: sql<number>`COUNT(*)::int` })
+      .from(sourcePage)
+      .innerJoin(page, eq(page.id, sourcePage.pageId))
+      .where(and(eq(sourcePage.crawlSourceId, sourceId), eq(page.mimeType, "text/html"))),
+    db
+      .select({ sitemapUrlCount: crawlSource.sitemapUrlCount })
+      .from(crawlSource)
+      .where(eq(crawlSource.id, sourceId))
+      .limit(1),
+  ]);
   const totalPagesIndexed = pageCountRow?.count ?? 0;
 
   const [runAggRow] = await db
@@ -591,6 +600,7 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
 
   return {
     totalPagesIndexed,
+    sitemapUrlCount: sourceRow?.sitemapUrlCount ?? null,
     lastRun: lastRun ?? null,
     runsTotal: runAggRow?.total ?? 0,
     runsFailed: runAggRow?.failed ?? 0,

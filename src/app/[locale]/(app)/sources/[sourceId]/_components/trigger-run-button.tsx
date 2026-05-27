@@ -477,7 +477,15 @@ export function TriggerRunSection({
                 return (
                   <TableRow key={r.id} className="hover:bg-surface-2">
                     <TableCell className="px-4 py-2">
-                      <RunStatusPill status={r.status} terminationReason={r.terminationReason} />
+                      <div className="flex items-center gap-2">
+                        <RunStatusPill status={r.status} terminationReason={r.terminationReason} />
+                        {r.status === "running" && r.pagesToCrawl ? (
+                          <span className="text-muted-foreground font-mono text-[11px]">
+                            {format.number(newPages + updated + unchanged + errors)}/
+                            {format.number(r.pagesToCrawl)}
+                          </span>
+                        ) : null}
+                      </div>
                     </TableCell>
                     <TableCell className="py-2 text-right font-mono text-[12px]">
                       <CountCell value={newPages} runId={r.id} filter="new" onShowUrls={showUrls} />

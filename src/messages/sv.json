@@ -1038,7 +1038,8 @@
       "statusQueued": "köad",
       "statusFailed": "misslyckad",
       "statusCancelled": "avbruten",
-      "embedCostCurrent": "pågående körning: {amount}"
+      "embedCostCurrent": "pågående körning: {amount}",
+      "ofSitemapTotal": "av {total} i sitemap"
     },
     "indexedPages": {
       "empty": "Inga sidor indexerade än. Starta en körning för att börja indexera.",
