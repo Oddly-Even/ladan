@@ -9,6 +9,9 @@ import { crawlRun, crawlRunPage, usageEvent } from "@/lib/db/schema";
 import { crawlQueue, enqueueRunOnce } from "@/lib/queue/queues";
 import { requestCancel } from "@/lib/queue/cancel";
 import type { CrawlRunRow } from "@/lib/providers/types";
+import { logger } from "@/lib/logger";
+
+const log = logger.child({ component: "crawl-runs" });
 
 export type CrawlRunPageRow = typeof crawlRunPage.$inferSelect;
 export type CrawlRunPageStatus = CrawlRunPageRow["status"];
@@ -225,9 +228,16 @@ export async function cancelRun(
       .update(crawlRun)
       .set({ status: "cancelled", finishedAt: new Date(), terminationReason: "cancelled" })
       .where(eq(crawlRun.id, runId));
+    log.info({ runId, markedCancelled: true }, "crawl run cancel requested");
     return "cancelled";
   }
 
   await requestCancel(runId);
+  const [updated] = await db
+    .update(crawlRun)
+    .set({ status: "cancelled", finishedAt: new Date(), terminationReason: "cancelled" })
+    .where(and(eq(crawlRun.id, runId), eq(crawlRun.status, "running")))
+    .returning({ id: crawlRun.id });
+  log.info({ runId, markedCancelled: Boolean(updated) }, "crawl run cancel requested");
   return "cancelled";
 }

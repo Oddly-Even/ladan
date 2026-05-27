@@ -17,7 +17,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
+import { cancelRun, enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { runRefreshSweep } from "@/lib/queue/refresh-sweep";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
@@ -206,5 +206,36 @@ describe("orphan recovery", () => {
 
     const [runRow] = await db.select().from(crawlRun).where(eq(crawlRun.id, run.id));
     expect(runRow?.status).toBe("running");
+  });
+
+  it("marks running cancellations terminal so a replacement run can be queued", async () => {
+    const { collectionSlug } = await bootstrap();
+    const { source } = await createCrawlSourceForCollection(collectionSlug, {
+      url: "https://example.com/cancel-running",
+      crawlType: "crawl",
+      depth: 0,
+    });
+
+    const run = await enqueueRun(source.id);
+    await db.update(crawlRun).set({ status: "running" }).where(eq(crawlRun.id, run.id));
+
+    await expect(cancelRun(run.id)).resolves.toBe("cancelled");
+
+    const [cancelledRun] = await db.select().from(crawlRun).where(eq(crawlRun.id, run.id));
+    expect(cancelledRun?.status).toBe("cancelled");
+    expect(cancelledRun?.terminationReason).toBe("cancelled");
+
+    let crawlerCalled = false;
+    await processCrawlRun(run.id, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM),
+      runCrawl: async () => {
+        crawlerCalled = true;
+        return { okCount: 0, unchangedCount: 0, failedCount: 0, skippedCount: 0 };
+      },
+    });
+    expect(crawlerCalled).toBe(false);
+
+    const replacement = await enqueueRun(source.id);
+    expect(replacement.id).not.toBe(run.id);
   });
 });

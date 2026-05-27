@@ -58,6 +58,10 @@ const NON_HTML_EXTENSIONS = new Set([
   ".json",
   ".tsv",
   ".xml",
+  // Scripts / stylesheets
+  ".css",
+  ".js",
+  ".mjs",
   // Documents (beyond EXTENSION_TO_MIME)
   ".odp",
   ".ods",

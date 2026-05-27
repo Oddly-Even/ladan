@@ -260,8 +260,9 @@ Schedulers (`registerRefreshSweep`, `scheduleMcpCleanup`, `scheduleStagedCleanup
 
 Each worker runs multiple jobs in parallel inside one process. The defaults are tuned for the bundled extractors and embedding round-trips:
 
-- `CRAWL_WORKER_CONCURRENCY` — default `2`. Crawl jobs are mostly I/O-bound; bump to `4`–`8` for high-throughput crawling.
+- `CRAWL_WORKER_CONCURRENCY` — default `2`. Prefer horizontal replicas with low per-process concurrency for production crawls; use `1` when embedding providers are slow or memory is tight.
 - `FILE_INGEST_WORKER_CONCURRENCY` — default `1`. PDF extraction + embedding round-trips are CPU- and network-heavy; keep low unless you swap in a network-bound cloud parser.
+- `CRAWLEE_MEMORY_MBYTES` — default `1024`. Crawlee's internal autoscaled-pool budget per crawl runner; this is not a container limit, so still set Docker/Dokploy memory limits separately.
 
 Setting both lower than the number of replicas gives finer-grained backpressure (more replicas, less per-replica concurrency); setting them higher amortizes the per-process boot cost (fewer replicas, more parallelism per replica).
 

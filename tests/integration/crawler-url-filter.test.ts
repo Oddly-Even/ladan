@@ -12,6 +12,8 @@ describe("crawler URL type filter", () => {
     expect(isNonHtmlUrl("https://example.test/files/report.pdf")).toBe(true);
     expect(isNonHtmlUrl("https://example.test/files/minutes.docx")).toBe(true);
     expect(isNonHtmlUrl("https://example.test/assets/logo.svg")).toBe(true);
+    expect(isNonHtmlUrl("https://example.test/assets/app.css")).toBe(true);
+    expect(isNonHtmlUrl("https://example.test/assets/app.js")).toBe(true);
     expect(isNonHtmlUrl("https://example.test/data/feed.json")).toBe(true);
   });
 });

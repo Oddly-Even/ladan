@@ -262,6 +262,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   // ---- 1. Load context ----------------------------------------------------
   const [runRow] = await db.select().from(crawlRun).where(eq(crawlRun.id, runId)).limit(1);
   if (!runRow) throw new Error(`crawl_run ${runId} not found`);
+  if (runRow.status === "cancelled") {
+    log.info("crawl run already cancelled; skipping");
+    return;
+  }
 
   const [sourceRow] = await db
     .select()
@@ -318,10 +322,23 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
   // ---- 2. Mark running ---------------------------------------------------
   const startedAt = Date.now();
-  await db
+  const [startedRun] = await db
     .update(crawlRun)
     .set({ status: "running", ...(isResume ? {} : { startedAt: new Date() }) })
-    .where(eq(crawlRun.id, run.id));
+    .where(and(eq(crawlRun.id, run.id), inArray(crawlRun.status, ["queued", "running"])))
+    .returning({ id: crawlRun.id });
+  if (!startedRun) {
+    const [latestRunState] = await db
+      .select({ status: crawlRun.status })
+      .from(crawlRun)
+      .where(eq(crawlRun.id, run.id))
+      .limit(1);
+    if (latestRunState?.status === "cancelled") {
+      log.info("crawl run already cancelled; skipping");
+      return;
+    }
+    throw new Error(`crawl_run ${run.id} is not queued or running`);
+  }
 
   await recordAudit({
     action: "crawl.run.start",
@@ -342,12 +359,22 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   // ---- Cancel support ---------------------------------------------------
   const abortController = new AbortController();
   if (await isCancelRequested(runId)) {
-    abortController.abort();
+    log.info("crawl run cancel observed before start");
+    abortController.abort(new Error("crawl run cancel requested"));
   }
   const cancelPoll = setInterval(async () => {
-    if (await isCancelRequested(runId)) {
-      abortController.abort();
-      clearInterval(cancelPoll);
+    try {
+      if (abortController.signal.aborted) {
+        clearInterval(cancelPoll);
+        return;
+      }
+      if (await isCancelRequested(runId)) {
+        log.info("crawl run cancel observed; aborting");
+        abortController.abort(new Error("crawl run cancel requested"));
+        clearInterval(cancelPoll);
+      }
+    } catch (err) {
+      log.error({ err }, "crawl run cancel poll failed");
     }
   }, 5_000);
 
@@ -907,7 +934,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     }
 
     // ---- 6. Finalize ----------------------------------------------------
-    const wasCancelled = abortController.signal.aborted;
+    const [latestRunState] = await db
+      .select({ status: crawlRun.status })
+      .from(crawlRun)
+      .where(eq(crawlRun.id, run.id))
+      .limit(1);
+    const wasCancelled = abortController.signal.aborted || latestRunState?.status === "cancelled";
 
     if (wasCancelled) {
       await db
@@ -965,7 +997,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           filesEnqueued,
           terminationReason: hasErrors ? "partial" : "ok",
         })
-        .where(eq(crawlRun.id, run.id));
+        .where(and(eq(crawlRun.id, run.id), eq(crawlRun.status, "running")));
       await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
       if (newSitemapHash) {
         await db
@@ -1015,7 +1047,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         finishedAt: new Date(),
         error: message.slice(0, 4000),
       })
-      .where(eq(crawlRun.id, run.id));
+      .where(and(eq(crawlRun.id, run.id), eq(crawlRun.status, "running")));
     await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
     if (newSitemapHash) {
       await db

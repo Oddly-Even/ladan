@@ -30,6 +30,7 @@ import { isInSeedScope, pathPrefixGlobs } from "./scope";
 import { loadSitemapUrls } from "./sitemap";
 import { extractContent } from "./extract";
 import { extractFileLinks, FILE_EXCLUDE_GLOBS, isNonHtmlUrl, type FileLink } from "./file-links";
+import { loadConfig } from "@/lib/config";
 
 export type CrawlPage = {
   url: string;
@@ -141,14 +142,15 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   let failedCount = 0;
   let skippedCount = 0;
   const skipUrls = input.skipUrls;
+  const config = loadConfig();
 
   // Isolated per-call storage so concurrent runs (or test re-runs) don't
   // share Crawlee's request-queue/dataset state.
   const storageDir = mkdtempSync(join(tmpdir(), "crawlee-"));
-  const config = new Configuration({
+  const crawleeConfig = new Configuration({
     persistStorage: false,
     storageClientOptions: { localDataDirectory: storageDir },
-    memoryMbytes: 512,
+    memoryMbytes: config.CRAWLEE_MEMORY_MBYTES,
   });
 
   const basicAuthHeader = input.httpAuth
@@ -272,7 +274,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
         });
       },
     },
-    config,
+    crawleeConfig,
   );
 
   const onAbort = () => crawler.autoscaledPool?.abort();

@@ -132,6 +132,9 @@ const ConfigSchema = z.object({
   // refreshes use the refresh rate. Lower = more polite, less risk of IP ban.
   CRAWL_RATE_INITIAL: z.coerce.number().int().min(1).default(60),
   CRAWL_RATE_REFRESH: z.coerce.number().int().min(1).default(30),
+  // Crawlee's internal autoscaled-pool memory budget per crawl runner. This
+  // is not a Docker/container limit; set container memory separately.
+  CRAWLEE_MEMORY_MBYTES: z.coerce.number().int().min(128).default(1024),
 
   // ---- Health classification ----
   // Fallback ceiling (minutes) for the "stuck" detector when no p95 run
