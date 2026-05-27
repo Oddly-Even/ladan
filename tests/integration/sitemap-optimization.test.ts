@@ -127,7 +127,10 @@ describe("sitemap hash short-circuit", () => {
 
     const [runRow2] = await db.select().from(crawlRun).where(eq(crawlRun.id, run2.id));
     expect(runRow2?.status).toBe("completed");
-    expect(runRow2?.terminationReason).toBe("ok");
+    // Whole-index hash matches across runs → terminationReason is the
+    // dedicated `sitemap_unchanged` marker (not the generic "ok"), so
+    // operators can tell at a glance that the run was a no-op skip.
+    expect(runRow2?.terminationReason).toBe("sitemap_unchanged");
     expect(runRow2?.pagesCount).toBe(0);
 
     const counts2 = await runPageCountsByStatus(run2.id);

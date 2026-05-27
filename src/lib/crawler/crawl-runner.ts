@@ -123,15 +123,6 @@ export type CrawlRunnerInput = {
   cacheHints?: Map<string, CacheHint>;
   /** Pre-resolved URLs for sitemap mode. Bypasses sitemap fetch when provided. */
   sitemapUrls?: string[];
-  /**
-   * In `crawl` mode, additional depth-0 seeds to enqueue alongside
-   * `seedUrl`. Used by the indexer to seed a depth crawl with the
-   * sitemap URLs it loaded — catches orphan pages that aren't reachable
-   * via link traversal from the seed. Ignored in sitemap mode (where
-   * `sitemapUrls` is the exclusive request queue) and in
-   * open_eplatform mode.
-   */
-  crawlExtraSeeds?: string[];
   /** URLs already processed in a prior attempt. Skipped to avoid re-embedding. */
   skipUrls?: Set<string>;
   onPage?: (page: CrawlPage) => Promise<void>;
@@ -332,22 +323,9 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       const toQueue = skipUrls?.size ? scopedUrls.filter((u) => !skipUrls.has(u)) : scopedUrls;
       await crawler.addRequests(toQueue);
     } else {
-      // Crawl mode: seed + optional sitemap-augmented extra seeds. All
-      // start at depth=0 so Crawlee enqueues their out-links subject to
-      // the source's depth setting. Crawlee dedupes against URLs it
-      // reaches via link traversal, so the seed + extras don't double-
-      // crawl.
-      const seedReqs = [{ url: input.seedUrl, userData: { depth: 0 } }];
-      const extraSeeds = input.crawlExtraSeeds ?? [];
-      const scopedExtras = extraSeeds.filter(
-        (u) =>
-          u !== input.seedUrl &&
-          isInSeedScope(input.seedUrl, u) &&
-          !isNonHtmlUrl(u) &&
-          !skipUrls?.has(u),
-      );
-      for (const u of scopedExtras) seedReqs.push({ url: u, userData: { depth: 0 } });
-      await crawler.addRequests(seedReqs);
+      // Crawl mode: just the seed URL at depth=0. Crawlee enqueues its
+      // out-links subject to the source's depth setting.
+      await crawler.addRequests([{ url: input.seedUrl, userData: { depth: 0 } }]);
     }
 
     await crawler.run();

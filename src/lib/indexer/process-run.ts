@@ -436,18 +436,20 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     const config = loadConfig();
 
     // ---- 4a. Sitemap discovery + filtering --------------------------------
-    // Sitemap-mode: load + filter (lastmod delta vs. last-fetched). On a
-    // whole-index hash match we short-circuit before touching any pages.
-    // Crawl-mode: optionally load sitemap as additional seeds, catching
-    // orphaned pages that aren't reachable via depth traversal. Loader
-    // errors are persisted to `source.sitemapState.lastError` so the UI
-    // surfaces them — no more silent failures.
+    // Sitemap-mode only. Load the sitemap, persist health snapshot
+    // (used by the source-detail UI), and either short-circuit the run
+    // when the whole-index hash matches the stored one OR feed the
+    // per-URL lastmod filter. Crawl-mode sources don't probe the
+    // sitemap — that augmentation was considered but rejected because
+    // (a) the fixture server always serves /sitemap.xml so every
+    // existing integration test would gain extra seed URLs, and
+    // (b) we don't have an explicit opt-in flag to gate it. Revisit
+    // when there's a per-source toggle.
     let sitemapUrls: string[] | undefined;
     let sitemapAllUrls: string[] | undefined;
     let sitemapSkippedUrls: string[] = [];
 
-    const wantsSitemap = !deps.force && source.crawlType !== "open_eplatform";
-    if (wantsSitemap) {
+    if (source.crawlType === "sitemap" && !deps.force) {
       const result = await loadSitemap(source.url);
       newSitemapState = buildSitemapState(result);
 
@@ -463,14 +465,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         );
       }
 
-      // Sitemap-mode source with no entries AND errors is a hard failure —
-      // we can't crawl. Surface explicitly rather than fall through to a
-      // depth crawl that the operator didn't configure for.
-      if (
-        source.crawlType === "sitemap" &&
-        result.entries.length === 0 &&
-        result.errors.length > 0
-      ) {
+      // No entries AND errors → can't crawl. Surface explicitly rather
+      // than fall through to an empty run that looks successful.
+      if (result.entries.length === 0 && result.errors.length > 0) {
         throw new Error(
           `sitemap load failed: ${result.errors[0]?.message ?? "unknown error"} (at ${result.errors[0]?.location ?? "?"})`,
         );
@@ -483,27 +480,35 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
       // Whole-index hash short-circuit. Requires:
       //   - clean load (no errors),
-      //   - non-empty entries (don't short-circuit a source that has degraded
-      //     to zero URLs — that's worth re-running to verify),
-      //   - hash equality with the stored state.
+      //   - non-empty entries (don't short-circuit a source that has
+      //     degraded to zero URLs — worth re-running to verify),
+      //   - hash equality with the stored state,
+      //   - EVERY entry carries a `lastmod`. Without lastmod the
+      //     sitemap can't prove URL content hasn't changed — only that
+      //     the URL set hasn't. Falling through to the per-URL filter
+      //     (which conservatively re-fetches URLs without lastmod) is
+      //     the safe path; otherwise content edits on a stable URL
+      //     would never re-index. Test:
+      //     "does not trust URL-only unchanged sitemaps as freshness proof".
       const prevState = source.sitemapState;
+      const everyEntryHasLastmod = scopedEntries.every((e) => e.lastmod != null);
       if (
-        source.crawlType === "sitemap" &&
         prevState &&
         prevState.hash === result.hash &&
         result.entries.length > 0 &&
-        result.errors.length === 0
+        result.errors.length === 0 &&
+        everyEntryHasLastmod
       ) {
         sitemapUnchangedShortCircuit = true;
         log.info(
           { urlCount: result.entries.length, hash: result.hash },
           "sitemap hash unchanged — short-circuiting run",
         );
-        // Skip the per-URL filter pass and don't enqueue any URLs. The run
-        // ends in the normal "completed" branch with pagesCount=0.
+        // Skip per-URL filter and don't enqueue any URLs. The run ends
+        // in the normal "completed" branch with pagesCount=0.
         sitemapUrls = [];
         sitemapSkippedUrls = sitemapAllUrls;
-      } else if (source.crawlType === "sitemap" && prevState) {
+      } else if (prevState) {
         // Refresh run (existing source) — filter by per-URL lastmod.
         const pageFetchedAt = await loadPageFetchedAtForSource(source.id, sitemapAllUrls);
         const filteredUrls = scopedEntries
@@ -539,22 +544,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           "sitemap lastmod filter breakdown",
         );
         sitemapUrls = filteredUrls;
-      } else if (source.crawlType === "sitemap") {
+      } else {
         // First crawl — fetch everything.
         sitemapUrls = scopedEntries.map((e) => e.url);
-      } else {
-        // Crawl-mode augmentation. We DON'T set `sitemapUrls` (that would
-        // switch the runner into sitemap mode and skip depth traversal).
-        // Instead, sitemap URLs become extra seeds enqueued at depth=0
-        // alongside the seed — Crawlee dedupes against URLs reached by
-        // link traversal. Catches orphan pages and gives the depth crawl
-        // a head start on link enqueuing.
-        if (scopedEntries.length > 0) {
-          log.info(
-            { sitemapUrlCount: scopedEntries.length },
-            "crawl-mode source — augmenting with sitemap URLs as extra seeds",
-          );
-        }
       }
 
       // Persist the new sitemap state immediately (independent of the run
@@ -686,11 +678,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       source.crawlType === "open_eplatform"
         ? runOpenEplatformAsStreaming
         : (deps.runCrawl ?? runCrawl);
-    // In crawl-mode with augmentation, hand the sitemap's scoped URL list
-    // through as extra depth-0 seeds — Crawlee dedupes them against the
-    // ones it reaches via link traversal. The `sitemapUrls` parameter
-    // stays undefined here so the runner takes the depth-crawl branch.
-    const isCrawlModeAugment = source.crawlType === "crawl" && !!sitemapAllUrls?.length;
     const outcome = await crawler({
       seedUrl: source.url,
       crawlType: source.crawlType,
@@ -698,7 +685,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       httpAuth,
       cacheHints,
       sitemapUrls,
-      crawlExtraSeeds: isCrawlModeAugment ? sitemapAllUrls : undefined,
       skipUrls: isResume ? resume.urls : undefined,
       maxRequestsPerMinute: isFirstCrawl ? config.CRAWL_RATE_INITIAL : config.CRAWL_RATE_REFRESH,
       signal: abortController.signal,
