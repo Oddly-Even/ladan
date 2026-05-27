@@ -25,7 +25,6 @@ import openEplatform from "./open-eplatform";
 import sitevision from "./sitevision";
 import episerver from "./episerver";
 import netpublicator from "./netpublicator";
-import meetingsPlus from "./meetings-plus";
 import infracontrol from "./infracontrol";
 import jobPlatforms from "./job-platforms";
 import library from "./library";
@@ -34,12 +33,20 @@ import type { Detector, DetectorInput, DetectorMatch } from "./types";
 
 export type { Detector, DetectorInput, DetectorMatch } from "./types";
 
+// Shelved detectors (previously had zero findings across the SKL corpus):
+//   - meetings-plus / OpenGov / Ciceron Meeting Plus — none of the four
+//     vendor host strings (opengov.cloudapp.net, opengov.se,
+//     meetingsplus.se, ciceronmeetingplus) appeared on any of the 290
+//     muni domains we probed. MeetingPlus deployments DO exist (Hylte's
+//     `meetings.hylte.se` surfaced in the meta-detector report) but
+//     under a different fingerprint — when one of those needs catching,
+//     write a fresh detector against that fingerprint rather than
+//     resurrecting the vendor-string approach.
 export const DETECTORS: Detector[] = [
   openEplatform,
   sitevision,
   episerver,
   netpublicator,
-  meetingsPlus,
   infracontrol,
   jobPlatforms,
   library,

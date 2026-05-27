@@ -15,7 +15,6 @@ import openEplatform from "./open-eplatform";
 import sitevision from "./sitevision";
 import episerver from "./episerver";
 import netpublicator from "./netpublicator";
-import meetingsPlus from "./meetings-plus";
 import infracontrol from "./infracontrol";
 import jobPlatforms from "./job-platforms";
 import library from "./library";
@@ -26,7 +25,6 @@ export const detectors: ScriptDetector[] = [
   sitevision,
   episerver,
   netpublicator,
-  meetingsPlus,
   infracontrol,
   jobPlatforms,
   library,
