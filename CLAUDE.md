@@ -37,6 +37,14 @@ aws --endpoint-url http://localhost:9000 s3 mb s3://ladan
 
 Then export the same env vars CI uses (`DATABASE_URL`, `ADMIN_DATABASE_URL`, `TEST_DATABASE_URL`, `REDIS_URL`, `TEST_REDIS_URL`, `S3_ENDPOINT`, `APP_ENCRYPTION_KEY`, `ADMIN_SECRET`) — point everything at `localhost` — and run `bun install --frozen-lockfile && bun run db:migrate && bun run test` on the host. `ci.yml` is the canonical reference; keep it and this section in sync.
 
+**`APP_ENCRYPTION_KEY` format.** Must be **32 raw bytes, base64-encoded** (typically a 44-character string ending in `=`). The config validator in `src/lib/config.ts` decodes it with `Buffer.from(v, "base64")` and rejects anything that isn't exactly 32 bytes — so `openssl rand -hex 32` (64 hex chars → decodes to 48 bytes), a 32-character ASCII passphrase (decodes to ~3 bytes), and a 32-char hex string (decodes to 24 bytes) all fail with `APP_ENCRYPTION_KEY must decode to exactly 32 bytes`. Generate one with:
+
+```sh
+export APP_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr -d '\n')
+```
+
+For local sandboxes where the key is throwaway, you can reuse the deterministic CI key: `APP_ENCRYPTION_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=`. Never reuse it in a real deployment — encrypted secrets in `secret_value` rows are unrecoverable if the key is lost or leaked.
+
 ## Stack
 
 All-TypeScript single Next.js App Router app. Do not suggest Python sidecars; if a feature seems to need Python, raise it explicitly.
