@@ -10,7 +10,7 @@
     "saving": "Sparar…"
   },
   "Auth": {
-    "metaTitle": "Logga in · Ladan",
+    "metaTitle": "Logga in",
     "title": "Logga in",
     "description": "Logga in med ditt operatörskonto för att hantera referenser, samlingar och MCP-servrar.",
     "usernameLabel": "Användarnamn",
@@ -21,7 +21,7 @@
     "idpDescription": "Autentisera mot distributionens konfigurerade IdP. Kontot måste bära behörigheten {scope}.",
     "bootstrapNote": "Första uppsättningen? Standarduppgifterna är <code>admin</code> / <code>admin</code>. Du ombeds byta dem vid första inloggningen.",
     "changeCredentials": {
-      "metaTitle": "Byt inloggningsuppgifter · Ladan",
+      "metaTitle": "Byt inloggningsuppgifter",
       "title": "Byt inloggningsuppgifter",
       "description": "Du är inloggad med standarduppgifterna. Välj ett nytt användarnamn och lösenord innan du fortsätter.",
       "newUsernameLabel": "Nytt användarnamn",
@@ -106,6 +106,7 @@
   },
   "McpServers": {
     "list": {
+      "metaTitle": "MCP-servrar",
       "header": {
         "title": "MCP-servrar",
         "subtitle": "Varje server är en fristående endpoint med egen bearer-token. Klicka in på en server för att koppla samlingar och hantera dess verktyg."
@@ -146,6 +147,7 @@
       }
     },
     "detail": {
+      "metaTitle": "MCP-server",
       "backLabel": "MCP-servrar",
       "templateLabel": "mall: {templateId}",
       "toolSurfaceTitle": "Verktygsyta",
@@ -351,6 +353,7 @@
     }
   },
   "Collections": {
+    "metaTitle": "Samlingar",
     "header": {
       "title": "Samlingar",
       "subtitle": "Indexerade webbkällor grupperade i sökbara, MCP-adresserbara utrymmen."
@@ -387,6 +390,7 @@
       "attention": "{count, plural, one {# källa behöver uppmärksamhet} other {# källor behöver uppmärksamhet}}"
     },
     "detail": {
+      "metaTitle": "Samling",
       "backLabel": "Samlingar",
       "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
       "dim": "{dim}d",
@@ -613,7 +617,7 @@
   },
   "Users": {
     "page": {
-      "metaTitle": "Användare · Ladan",
+      "metaTitle": "Användare",
       "title": "Operatörsanvändare",
       "subtitle": "Konton som kan logga in i den här Ladan-installationen. Lokala användare loggar in med användarnamn och lösenord; IdP-provisionerade användare skapas automatiskt vid första OIDC-inloggning.",
       "newButton": "+ Ny användare"
@@ -684,7 +688,7 @@
   },
   "ApiKeys": {
     "page": {
-      "metaTitle": "API-nycklar · Ladan",
+      "metaTitle": "API-nycklar",
       "title": "API-nycklar",
       "subtitle": "Bearer-uppgifter som integrationer använder för att anropa MCP-servrar. En nyckel kan gälla alla MCP-servrar i api_key-läge eller begränsas till specifika servrar. Tokens visas exakt en gång vid skapandet — förvara dem lika noga som vilken produktionshemlighet som helst.",
       "newButton": "+ Ny API-nyckel"
@@ -777,6 +781,7 @@
   },
   "Providers": {
     "page": {
+      "metaTitle": "Leverantörer",
       "title": "Leverantörer, embedding- & chattmodeller",
       "subtitle": "API-nycklar krypteras i vila med AES-256-GCM. Varje leverantör kan ha ett valfritt antal embedding-modeller (används av samlingar) och chattmodeller (används av file-workbench's qa & summarize).",
       "emptyTitle": "Inga leverantörsuppgifter än",
@@ -928,6 +933,7 @@
   },
   "Sources": {
     "index": {
+      "metaTitle": "Källor",
       "title": "Källor",
       "subtitle": "Alla indexkällor i deployen. Varje källa delas mellan de samlingar den är kopplad till.",
       "emptyTitle": "Inga källor än",
@@ -959,6 +965,7 @@
       }
     },
     "detail": {
+      "metaTitle": "Källa",
       "notLinked": "ej kopplad till någon samling",
       "inCollections": "i {count, plural, one {# samling} other {# samlingar}}",
       "embeddedWith": "Embeddad med",
@@ -1195,6 +1202,7 @@
   },
   "Health": {
     "page": {
+      "metaTitle": "Indexeringshälsa",
       "title": "Indexeringshälsa",
       "subtitle": "Prestanda och färskhet för alla indexeringar i deployen ({window})."
     },

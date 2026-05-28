@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { eq } from "drizzle-orm";
@@ -27,6 +28,11 @@ import { UploadedFilesPanel } from "./uploaded-files-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Collections.detail");
+  return { title: t("metaTitle") };
+}
 
 export default async function CollectionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

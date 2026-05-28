@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +25,11 @@ import { TriggerRunSection } from "./_components/trigger-run-button";
 export const dynamic = "force-dynamic";
 
 const PAGES_PER_PAGE = 50;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Sources.detail");
+  return { title: t("metaTitle") };
+}
 
 export default async function SourceDetailPage({
   params,

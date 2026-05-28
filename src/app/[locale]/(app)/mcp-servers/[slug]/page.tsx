@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
@@ -29,6 +30,11 @@ import { ToolSpecDisclosure } from "./_components/tool-spec-disclosure";
 import "@/mcp-templates";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("McpServers.detail");
+  return { title: t("metaTitle") };
+}
 
 export default async function McpServerDetailPage({
   params,

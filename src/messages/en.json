@@ -10,7 +10,7 @@
     "saving": "Saving…"
   },
   "Auth": {
-    "metaTitle": "Sign in · Ladan",
+    "metaTitle": "Sign in",
     "title": "Sign in",
     "description": "Sign in with your operator account to manage credentials, collections, and MCP servers.",
     "usernameLabel": "Username",
@@ -21,7 +21,7 @@
     "idpDescription": "Authenticate against the deployment's configured IdP. Your account must carry the {scope} scope.",
     "bootstrapNote": "First-time setup? The default credentials are <code>admin</code> / <code>admin</code>. You'll be prompted to change them on first sign-in.",
     "changeCredentials": {
-      "metaTitle": "Change credentials · Ladan",
+      "metaTitle": "Change credentials",
       "title": "Change your credentials",
       "description": "You're signed in with the default credentials. Pick a new username and password before continuing.",
       "newUsernameLabel": "New username",
@@ -106,6 +106,7 @@
   },
   "McpServers": {
     "list": {
+      "metaTitle": "MCP servers",
       "header": {
         "title": "MCP servers",
         "subtitle": "Each server is an independent endpoint with its own bearer token. Click into a server to attach Collections and manage its tools."
@@ -146,6 +147,7 @@
       }
     },
     "detail": {
+      "metaTitle": "MCP server",
       "backLabel": "MCP servers",
       "templateLabel": "template: {templateId}",
       "toolSurfaceTitle": "Tool surface",
@@ -376,6 +378,7 @@
     }
   },
   "Collections": {
+    "metaTitle": "Collections",
     "header": {
       "title": "Collections",
       "subtitle": "Crawled web sources grouped into searchable, MCP-addressable spaces."
@@ -412,6 +415,7 @@
       "attention": "{count, plural, one {# source needs attention} other {# sources need attention}}"
     },
     "detail": {
+      "metaTitle": "Collection",
       "backLabel": "Collections",
       "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
       "dim": "{dim}d",
@@ -638,7 +642,7 @@
   },
   "Users": {
     "page": {
-      "metaTitle": "Users · Ladan",
+      "metaTitle": "Users",
       "title": "Operator users",
       "subtitle": "Accounts that can sign in to this Ladan deployment. Local users authenticate with a username and password; IdP-provisioned users are created automatically on first OIDC sign-in.",
       "newButton": "+ New user"
@@ -709,7 +713,7 @@
   },
   "ApiKeys": {
     "page": {
-      "metaTitle": "API keys · Ladan",
+      "metaTitle": "API keys",
       "title": "API keys",
       "subtitle": "Bearer credentials used by integrations to call MCP server endpoints. A key can be global (any api_key-mode server) or restricted to specific MCP servers. Tokens are shown exactly once at creation — store them with the same hygiene you'd give a production secret.",
       "newButton": "+ New API key"
@@ -802,6 +806,7 @@
   },
   "Providers": {
     "page": {
+      "metaTitle": "Providers",
       "title": "Providers, embedding & chat models",
       "subtitle": "API keys are encrypted at rest with AES-256-GCM. Each provider can host any number of embedding models (used by Collections) and chat models (used by file-workbench's qa & summarize).",
       "emptyTitle": "No provider credentials yet",
@@ -953,6 +958,7 @@
   },
   "Sources": {
     "index": {
+      "metaTitle": "Sources",
       "title": "Sources",
       "subtitle": "Every crawl source registered in the deployment. Each is shared across the collections it's linked to.",
       "emptyTitle": "No sources yet",
@@ -984,6 +990,7 @@
       }
     },
     "detail": {
+      "metaTitle": "Source",
       "notLinked": "not linked to any collection",
       "inCollections": "in {count, plural, one {# collection} other {# collections}}",
       "embeddedWith": "Embedded with",
@@ -1195,6 +1202,7 @@
   },
   "Health": {
     "page": {
+      "metaTitle": "Crawl health",
       "title": "Crawl health",
       "subtitle": "Performance and freshness of every crawl across the deployment ({window})."
     },

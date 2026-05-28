@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { ArrowRight, Server } from "lucide-react";
 import {
@@ -22,6 +23,11 @@ import { ExternallyManagedSection } from "../_components/externally-managed-sect
 export const dynamic = "force-dynamic";
 
 const SUMMARY_MAX_CHARS = 40;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("McpServers.list");
+  return { title: t("metaTitle") };
+}
 
 export default async function McpServersPage() {
   const [servers, templates, collectionRows, models, completionModels, t, tCard] =

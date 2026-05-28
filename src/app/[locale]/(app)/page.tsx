@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Library } from "lucide-react";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
@@ -12,6 +13,11 @@ import { CollectionCard } from "./_components/collection-card";
 import { ExternallyManagedSection } from "./_components/externally-managed-section";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Collections");
+  return { title: t("metaTitle") };
+}
 
 export default async function CollectionsPage() {
   const [collections, models, credentials, t] = await Promise.all([

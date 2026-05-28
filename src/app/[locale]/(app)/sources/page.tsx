@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Globe } from "lucide-react";
 import { and, desc, inArray } from "drizzle-orm";
 import { getFormatter, getNow, getTranslations } from "next-intl/server";
@@ -25,6 +26,11 @@ import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-sou
 import { SourceRowActions } from "./source-row-actions";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Sources.index");
+  return { title: t("metaTitle") };
+}
 
 /**
  * Normalize an interval-in-minutes to a compact human-readable form.

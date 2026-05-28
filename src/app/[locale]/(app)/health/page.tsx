@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { Activity, Clock, Coins, FileCheck, RefreshCcw } from "lucide-react";
 
@@ -21,6 +22,11 @@ import { HealthTabs } from "./_components/health-tabs";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 30;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Health.page");
+  return { title: t("metaTitle") };
+}
 
 export default async function HealthPage() {
   const [t, format, aggregates, liveInitial] = await Promise.all([

@@ -1,4 +1,5 @@
 import "./globals.css";
+import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { getLocale } from "next-intl/server";
 import { cn } from "@/lib/utils";
@@ -7,9 +8,14 @@ import { ThemeProvider } from "@/components/theme-provider";
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
-// The static `metadata` export is intentionally absent — page-level titles
-// are produced by `generateMetadata` in each route so they can be localized.
+// Per-page titles come from each route's `generateMetadata` (so they can be
+// localized); the template here appends " · Ladan" so the tab reads e.g.
+// "Källor · Ladan", and unset routes fall back to the bare "Ladan" default
+// instead of a blank tab. "Ladan" is a product name and stays untranslated.
 // `/api-docs` (the one non-locale UI route) sets its own title.
+export const metadata: Metadata = {
+  title: { default: "Ladan", template: "%s · Ladan" },
+};
 
 export default async function RootLayout({
   children,

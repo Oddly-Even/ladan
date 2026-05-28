@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { KeyRound } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
@@ -17,6 +18,11 @@ import { CompletionModelRow } from "./completion-model-row";
 import { DeleteProviderButton } from "./delete-provider-button";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Providers.page");
+  return { title: t("metaTitle") };
+}
 
 export default async function ProvidersPage() {
   const t = await getTranslations("Providers.page");
