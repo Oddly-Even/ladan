@@ -443,7 +443,7 @@ function ModelSelectEdit({
 }) {
   const t = useTranslations("McpServers.templateConfig");
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2">
       <Label htmlFor={paramKey}>
         {decl.label}
         {decl.required ? <span className="text-destructive"> *</span> : null}
@@ -459,7 +459,7 @@ function ModelSelectEdit({
           required={decl.required ?? false}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="border-border bg-background h-9 rounded-md border px-3 text-sm"
+          className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
         >
           <option value="">{t("selectPlaceholder")}</option>
           {options.map((o) => (
@@ -485,7 +485,7 @@ function StringEdit({
   onChange: (next: string) => void;
 }) {
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2">
       <Label htmlFor={paramKey}>
         {decl.label}
         {decl.required ? <span className="text-destructive"> *</span> : null}
@@ -517,7 +517,7 @@ function NumberEdit({
   onChange: (next: number | undefined) => void;
 }) {
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2">
       <Label htmlFor={paramKey}>
         {decl.label}
         {decl.required ? <span className="text-destructive"> *</span> : null}
@@ -626,7 +626,7 @@ function CollectionListEdit({
   }
 
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2">
       <Label htmlFor={paramKey}>
         {decl.label}
         {decl.required ? <span className="text-destructive"> *</span> : null}
@@ -699,7 +699,7 @@ function CollectionSingleEdit({
   onChange: (next: unknown) => void;
 }) {
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2">
       <Label htmlFor={paramKey}>
         {decl.label}
         {decl.required ? <span className="text-destructive"> *</span> : null}
@@ -758,7 +758,7 @@ function MunicipalityEdit({
   onChange: (next: unknown) => void;
 }) {
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2">
       <Label htmlFor={paramKey}>
         {decl.label}
         {decl.required ? <span className="text-destructive"> *</span> : null}
