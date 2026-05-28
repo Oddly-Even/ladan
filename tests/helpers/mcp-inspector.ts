@@ -14,7 +14,12 @@ import path from "node:path";
 
 const INSPECTOR_BIN = path.join(process.cwd(), "node_modules", ".bin", "mcp-inspector");
 
-export type InspectorMethod = "tools/list" | "tools/call" | "resources/list" | "prompts/list";
+export type InspectorMethod =
+  | "tools/list"
+  | "tools/call"
+  | "resources/list"
+  | "resources/read"
+  | "prompts/list";
 
 export type RunInspectorOptions = {
   /** Full endpoint URL of the MCP server, e.g. `http://127.0.0.1:PORT/mcp/slug`. */
@@ -22,19 +27,41 @@ export type RunInspectorOptions = {
   method: InspectorMethod;
   toolName?: string;
   toolArgs?: Record<string, string | number | boolean>;
+  /** Resource URI for `resources/read` (maps to `--uri`). */
+  resourceUri?: string;
   /** Extra HTTP headers, e.g. `{ Authorization: "Bearer …" }`. */
   headers?: Record<string, string>;
   timeoutMs?: number;
 };
 
-export type ToolSummary = { name: string; title?: string; description?: string };
+export type ToolMeta = { ui?: { resourceUri?: string; visibility?: string[] } };
+export type ToolSummary = {
+  name: string;
+  title?: string;
+  description?: string;
+  _meta?: ToolMeta;
+};
 export type ToolsListResult = { tools: ToolSummary[] };
 export type ContentBlock = { type: string; text?: string; [k: string]: unknown };
-export type ToolCallResult = { content: ContentBlock[]; isError?: boolean };
+export type ToolCallResult = {
+  content: ContentBlock[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+};
+export type ResourceContents = {
+  uri: string;
+  mimeType?: string;
+  text?: string;
+  blob?: string;
+};
+export type ResourceReadResult = { contents: ResourceContents[] };
+export type ResourceSummary = { uri: string; name?: string; mimeType?: string };
+export type ResourcesListResult = { resources: ResourceSummary[] };
 
 export async function runInspector(opts: RunInspectorOptions): Promise<unknown> {
   const args = ["--cli", opts.url, "--transport", "http", "--method", opts.method];
   if (opts.toolName) args.push("--tool-name", opts.toolName);
+  if (opts.resourceUri) args.push("--uri", opts.resourceUri);
   for (const [key, value] of Object.entries(opts.toolArgs ?? {})) {
     args.push("--tool-arg", `${key}=${value}`);
   }
