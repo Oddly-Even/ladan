@@ -34,6 +34,7 @@ import "@/mcp-templates";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { startFixtureServer, type FixtureServer } from "../helpers/fixture-server";
+import { reconcileCollection } from "../helpers/reconcile";
 
 const DIM = 1536;
 
@@ -78,7 +79,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -155,6 +156,7 @@ describe("template-backed MCP server (open-eplatform template)", () => {
     await processCrawlRun(run.id, {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
+    await reconcileCollection(col.id);
 
     const server = await createMcpServerFromTemplate({
       slug: "sundsvall-eservices-mcp",
@@ -217,7 +219,7 @@ describe("template-backed MCP server (open-eplatform template)", () => {
     expect(distinctNames.size).toBeGreaterThanOrEqual(1);
   });
 
-  it("refuses to project when the collection is wired to a generic web source", async () => {
+  it("returns no e-service results when the collection is wired to a generic web source", async () => {
     knowledgeServer = await startFixtureServer([
       { path: "/", title: "Plain page", bodyHtml: "<p>just some text</p>" },
     ]);
@@ -247,6 +249,7 @@ describe("template-backed MCP server (open-eplatform template)", () => {
     await processCrawlRun(run.id, {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
+    await reconcileCollection(col.id);
 
     const server = await createMcpServerFromTemplate({
       slug: "mixed-eservices-mcp",
@@ -264,7 +267,10 @@ describe("template-backed MCP server (open-eplatform template)", () => {
       arguments: { query: "anything", top_k: 5 },
     })) as CallToolText;
 
-    expect(result.isError).toBe(true);
-    expect(textPayload(result)).toMatch(/Open ePlatform metadata/i);
+    // The pages are type `web_page`, so there is no `e_service` derived table
+    // to search — the tool returns an empty result set rather than erroring.
+    expect(result.isError).toBeFalsy();
+    const payload = JSON.parse(textPayload(result)) as { results: unknown[] };
+    expect(payload.results).toEqual([]);
   });
 });

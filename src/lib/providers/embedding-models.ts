@@ -1,10 +1,11 @@
 /**
  * Service layer for embedding_model rows.
  *
- * Registering a model lazily creates the matching `chunk_embedding_{dim}`
- * table — that's how a new dim ever appears in the schema. Multiple models
- * sharing a dim reuse the same table (rows are filtered by
- * `embedding_model_id` at query time).
+ * Embeddings are stored in two tiers (`chunk-embedding-tables.ts`): a global
+ * content-addressed cache and per-(collection,type,model,dim) derived search
+ * tables. Neither is provisioned at model-registration time — the cache is a
+ * static table and derived tables are created lazily by the reconcile worker
+ * when a tuple first has data. So creating a model is a plain row insert.
  */
 import { count, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -15,7 +16,6 @@ import {
   providerCredential,
   uploadedFile,
 } from "@/lib/db/schema";
-import { ensureChunkEmbeddingTable } from "@/lib/db/chunk-embedding-tables";
 import type { EmbeddingModelRow } from "./types";
 
 export type CreateEmbeddingModelInput = {
@@ -43,8 +43,6 @@ export async function createEmbeddingModel(
   if (!cred) {
     throw new Error(`provider_credential ${input.providerCredentialId} not found`);
   }
-
-  await ensureChunkEmbeddingTable(input.dim);
 
   // Auto-default-when-empty: if no embedding model is currently marked as
   // default, the new row claims that slot. Subsequent creates stay

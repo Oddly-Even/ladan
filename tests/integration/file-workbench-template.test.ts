@@ -60,7 +60,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, completion_model, provider_credential, crawl_source, crawl_run, page, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, page, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -364,11 +364,13 @@ describe("file-workbench Phase 1", () => {
     expect(chunks.length).toBeGreaterThan(0);
     expect(chunks.every((c) => c.pageId === null && c.uploadedFileId === uuid)).toBe(true);
 
-    // The chunk_embedding_{dim} table got populated.
-    const embRows = await db.execute(
-      sql`SELECT chunk_id FROM ${sql.raw(`chunk_embedding_${model.dim}`)} WHERE embedding_model_id = ${model.id}`,
+    // Vectors land in the Tier-1 content-addressed cache (one row per distinct
+    // chunk text). Session files have no collection, so there is no Tier-2
+    // derived table; QA over them reads the cache directly.
+    const cacheRows = await db.execute(
+      sql`SELECT content_hash FROM embedding_cache WHERE model_key = ${model.seq}`,
     );
-    expect(embRows.length).toBe(chunks.length);
+    expect(cacheRows.length).toBe(chunks.length);
   });
 
   // Host-scoped uploads + the /api/files self-URL short-circuit are both

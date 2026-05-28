@@ -69,9 +69,16 @@ Binary columns: use the `bytea` `customType` already declared at the top of `sch
 
 Encrypted blobs (provider API keys, audit `row_hash`, AES-GCM ciphertext): all `bytea`. Crypto is centralized in `src/lib/crypto/encryption.ts`.
 
-## pgvector
+## pgvector + the two-tier embedding store
 
-There is **no global vector dimension**. Each `embedding_model.dim` is fixed at registration and each collection's vector table is sized to its embedding model. When adding a new vector column, the dim must reference the model row's `dim`, not a hardcoded literal.
+There is **no global vector dimension**. Each `embedding_model.dim` is fixed at registration.
+
+Embeddings live in **two tiers**, both managed in `src/lib/db/chunk-embedding-tables.ts` — not in `schema.ts` beyond the static cache:
+
+- **Tier 1 — `embedding_cache`** (a static Drizzle table in `schema.ts`): content-addressed, keyed by `(model_key, content_hash)` where `model_key = embedding_model.seq` and `content_hash = sha256(passagePrefix ‖ chunk.text)`. Stores the model's native vector as portable `real[]` — **no `vector(dim)` column, no HNSW**. Compute-once dedup: an identical string is embedded by the API at most once.
+- **Tier 2 — `ce_<coll12hex>_<modelKey>_<dim>_<typeCode>`** derived tables, created at **runtime** by the reconcile worker (not migrations), one per `(collection, model, dim, page-type)`. Each is `(chunk_id, vector(dim))` + an HNSW `vector_cosine_ops` index. The async reconcile worker (`src/lib/reconcile/**`, queue `reconcile`, worker `bun run worker:reconcile:start`) copies vectors from Tier 1, truncating to `dim`. These are the only tables a kNN touches; collection/model/type scope is the table identity (no `WHERE embedding_model_id`/membership join).
+
+`page.type` (enum `e_service | web_page | file`) is set at write time and partitions Tier 2. The legacy per-dim `chunk_embedding_{dim}` tables are gone — a new dim no longer provisions a table at model registration. When adding a new vector column elsewhere, the dim must reference the model row's `dim`, not a hardcoded literal.
 
 ## audit_log is append-only
 

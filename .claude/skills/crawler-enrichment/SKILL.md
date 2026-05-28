@@ -25,6 +25,8 @@ The loop: meta-detector clusters (from the discovery script) expose unknown shar
 - **`metadata: Record<string, unknown> | null`** — persisted verbatim into the `page.metadata` jsonb column. The search service exposes it via `RawSearchHit.page_metadata`, so any new MCP tool can project richer responses without re-fetching.
 - **`extraChunks?: string[]`** — each string goes through `splitText` and is embedded alongside `rawText`. Use for short per-field views (contact line, FAQ Q/A, "category: name") that improve recall on short queries.
 
+Embedding is now two-tier (see the drizzle-migrations skill): `persistPage` writes the `page`/`chunk` rows + `page.type`; the cache-aware embedder (`src/lib/indexer/embed-cached.ts`) fills the Tier-1 `embedding_cache`; an async reconcile worker copies vectors into per-(collection,type) Tier-2 tables. `persistPage` no longer takes or writes embeddings.
+
 ### Namespacing rule (non-negotiable)
 
 Each enricher owns one top-level metadata key. Flat collisions are not handled; the merge is shallow.
@@ -40,7 +42,7 @@ If two enrichers can produce overlapping data (e.g. `head-meta.article.published
 
 ### Provider tagging (`metadata.provider`) is reserved
 
-Open ePlatform sets `metadata.provider = "open_eplatform"` and `isOpenEplatformMetadata` in `src/lib/crawler/open-eplatform/types.ts` guards on it. The `search_eservices` tool refuses pages that don't match. **Generic enrichers must NEVER set `metadata.provider`** — they'd false-positive the guard and corrupt the e-services tool. New specialized runners that want their own structured search tool should pick a distinct `provider` value AND ship a matching `isXMetadata` guard alongside their tool.
+Open ePlatform sets `metadata.provider = "open_eplatform"`. This drives `page.type = "e_service"` in `persistPage` (vs `web_page` for generic HTML), which routes the page's chunks into the collection's `e_service` Tier-2 table. `search_eservices` queries only that table (via `kNNOverCollections(..., ["e_service"])`), so a generic-web collection simply returns no e-service results — it no longer hard-errors. `isOpenEplatformMetadata` in `src/lib/crawler/open-eplatform/types.ts` still guards the projection defensively. **Generic enrichers must NEVER set `metadata.provider`** — they'd mistype the page as `e_service` and pollute the e-services tool. New specialized runners that want their own structured search tool should pick a distinct `provider` value, map it to a `page.type` in `persistPage`, AND ship a matching `isXMetadata` guard alongside their tool.
 
 ---
 

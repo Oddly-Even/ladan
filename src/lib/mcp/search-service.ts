@@ -23,23 +23,33 @@
  *  page-only variant keeps the universal `SearchHit` clean and gives
  *  structured-projection tools an honest, narrow API.
  *
+ * Both read from the Tier-2 derived tables (`src/lib/db/chunk-embedding-tables.ts`):
+ * one HNSW-indexed table per `(collection, model, dim, page-type)`. A kNN hits
+ * exactly the tables for the requested (collection × type), UNION ALL'd — so
+ * collection / model / type scope is the table identity, NOT a runtime join or
+ * `embedding_model_id` filter. The legacy per-dim `chunk_embedding_{dim}`
+ * tables are gone.
+ *
  * Read-path invariants (apply to both functions):
- *   1. Collection scope: results join through `collection_source`, so a
- *      Collection only sees chunks from sources it explicitly references.
- *   2. Embedding-model scope: `chunk_embedding.embedding_model_id` must
- *      equal `collection.embedding_model_id` — different models can share
- *      `chunk_embedding_{dim}` tables (same dim), and the FK filter is what
- *      keeps their vectors from cross-contaminating search results.
- *   3. Multi-collection: a tool may search across N collections, but they
- *      must all share the same `embedding_model_id` (enforced at write
- *      time, re-verified here as defense in depth). One kNN query, one
- *      ranked list — no cross-model score merging.
+ *   1. Collection + type scope is encoded in which derived table is queried;
+ *      a table only contains chunks of that type owned by that collection.
+ *   2. Multi-collection / multi-table: same `(modelKey, dim)` ⇒ same vector
+ *      space ⇒ results are merged + re-ranked across tables. All collections
+ *      in one call must share the embedding model (enforced at write time,
+ *      re-verified here as defense in depth) — no cross-model score merging.
+ *   3. Explicit `uploadedFileIds` with no collection (file-workbench session
+ *      QA) have no derived table; they kNN directly over the Tier-1 cache.
  */
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import { embed } from "ai";
 import { db } from "@/lib/db/client";
 import { collection, embeddingModel, providerCredential } from "@/lib/db/schema";
-import { tableNameForDim } from "@/lib/db/chunk-embedding-tables";
+import {
+  derivedTableName,
+  tableExists,
+  PAGE_TYPES,
+  type PageType,
+} from "@/lib/db/chunk-embedding-tables";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
@@ -136,6 +146,11 @@ export type SearchKnowledgeOptions = {
   query: string;
   topK: number;
   /**
+   * Restrict the search to these page types (which Tier-2 derived tables to
+   * query). Omit to search every type present in the collection(s).
+   */
+  types?: PageType[];
+  /**
    * Required when `collectionIds` is empty. When `collectionIds` is set the
    * embedding model is derived from those rows and this field, if supplied,
    * must match — caught as defense in depth.
@@ -173,7 +188,9 @@ export async function searchKnowledge(
     modelName: string;
     providerCredentialId: string;
     dim: number;
+    modelKey: number;
     queryPrefix: string | null;
+    passagePrefix: string;
     providerKind: ProviderKind;
     pricing: ModelPricing;
   };
@@ -187,7 +204,9 @@ export async function searchKnowledge(
         modelName: embeddingModel.modelName,
         providerCredentialId: embeddingModel.providerCredentialId,
         dim: embeddingModel.dim,
+        modelKey: embeddingModel.seq,
         queryPrefix: embeddingModel.queryPrefix,
+        passagePrefix: embeddingModel.passagePrefix,
         pricingCurrency: embeddingModel.pricingCurrency,
         inputPricePerMillion: embeddingModel.inputPricePerMillion,
         providerKind: providerCredential.kind,
@@ -209,7 +228,9 @@ export async function searchKnowledge(
       modelName: firstRow.modelName,
       providerCredentialId: firstRow.providerCredentialId,
       dim: firstRow.dim,
+      modelKey: firstRow.modelKey,
       queryPrefix: firstRow.queryPrefix,
+      passagePrefix: firstRow.passagePrefix,
       providerKind: firstRow.providerKind,
       pricing: rowToEmbeddingPricing(firstRow),
     };
@@ -236,7 +257,9 @@ export async function searchKnowledge(
         modelName: embeddingModel.modelName,
         providerCredentialId: embeddingModel.providerCredentialId,
         dim: embeddingModel.dim,
+        modelKey: embeddingModel.seq,
         queryPrefix: embeddingModel.queryPrefix,
+        passagePrefix: embeddingModel.passagePrefix,
         pricingCurrency: embeddingModel.pricingCurrency,
         inputPricePerMillion: embeddingModel.inputPricePerMillion,
         providerKind: providerCredential.kind,
@@ -254,7 +277,9 @@ export async function searchKnowledge(
       modelName: firstFile.modelName,
       providerCredentialId: firstFile.providerCredentialId,
       dim: firstFile.dim,
+      modelKey: firstFile.modelKey,
       queryPrefix: firstFile.queryPrefix,
+      passagePrefix: firstFile.passagePrefix,
       providerKind: firstFile.providerKind,
       pricing: rowToEmbeddingPricing(firstFile),
     };
@@ -308,7 +333,6 @@ export async function searchKnowledge(
     throw new Error(`query vector dim ${queryVec.length} != embedding model dim ${meta.dim}`);
   }
 
-  const tableName = tableNameForDim(meta.dim);
   const literal = "[" + queryVec.join(",") + "]";
 
   // Validate UUID inputs before string interpolation (defense in depth — the
@@ -319,144 +343,61 @@ export async function searchKnowledge(
   for (const id of uploadedFileIds) {
     if (!UUID_RE.test(id)) throw new Error(`malformed uploadedFileId: ${id}`);
   }
-  const collectionIdArrayLiteral = idArrayLiteralFor(collectionIds);
-  const fileIdArrayLiteral = idArrayLiteralFor(uploadedFileIds);
 
-  // kNN over the union of requested Collection-backed pages and uploaded
-  // files. Page-bound chunks are first ranked by page and collapsed to the
-  // best chunk per page, so a single long page cannot consume the whole
-  // raw-hit budget before `topK` distinct pages are considered.
-  const innerLimit = topK * 2;
+  // Over-fetch chunk-level hits; `expandPageHits` collapses to one row per
+  // page and trims to topK. No per-page SQL collapse needed.
+  const innerLimit = topK * 4;
 
-  // Empty-set short-circuits: when a branch's id array is empty,
-  // `WHERE ... = ANY(ARRAY[]::uuid[])` is always false, so the branch
-  // contributes zero rows. No special-casing needed.
-  const hits = await db.execute(sql`
-    WITH page_ranked AS (
-      SELECT
-        c.text                                              AS text,
-        p.url                                               AS source_url,
-        p.title                                             AS title,
-        c.page_range                                        AS page_range,
-        c.section                                           AS section,
-        (1 - (e.embedding <=> ${literal}::vector))::float8  AS score,
-        CASE WHEN p.mime_type = 'text/html' THEN 'crawl-page' ELSE 'crawl-file' END::text AS source_type,
-        src.crawl_source_id                                 AS source_id,
-        c.id                                                AS chunk_id,
-        p.id                                                AS page_id,
-        p.mime_type                                         AS mime_type,
-        p.fetched_at                                        AS crawled_at,
-        p.metadata                                          AS page_metadata,
-        NULL::text                                          AS collection_slug,
-        p.linked_from_url                                   AS linked_from_url,
-        p.linked_from_title                                 AS linked_from_title,
-        COUNT(*) OVER (PARTITION BY p.id)::int              AS matched_chunks,
-        ROW_NUMBER() OVER (
-          PARTITION BY p.id
-          ORDER BY e.embedding <=> ${literal}::vector ASC
-        )                                                   AS page_rank
-      FROM ${sql.raw(`"${tableName}"`)} e
-      INNER JOIN chunk c             ON c.id = e.chunk_id AND c.page_id IS NOT NULL
-      INNER JOIN page p              ON p.id = c.page_id
-      INNER JOIN LATERAL (
-        SELECT sp.crawl_source_id
-        FROM source_page sp
-        INNER JOIN collection_source x ON x.crawl_source_id = sp.crawl_source_id
-        WHERE sp.page_id = p.id
-          AND x.collection_id = ANY(${sql.raw(collectionIdArrayLiteral)})
-        ORDER BY sp.last_seen_at DESC
-        LIMIT 1
-      ) src ON true
-      WHERE e.embedding_model_id   = ${meta.embeddingModelId}::uuid
-    )
-    SELECT * FROM (
-      -- One best-scoring chunk per crawled page/file, expanded below to full page text.
-      SELECT
-        text,
-        source_url,
-        title,
-        page_range,
-        section,
-        score,
-        source_type,
-        source_id,
-        chunk_id,
-        page_id,
-        mime_type,
-        crawled_at,
-        page_metadata,
-        collection_slug,
-        linked_from_url,
-        linked_from_title,
-        matched_chunks
-      FROM page_ranked
-      WHERE page_rank = 1
+  // Resolve which Tier-2 derived tables to query: (collection × type), keeping
+  // only those that physically exist. Collection / model / type scope is
+  // encoded in the table identity, so each per-table kNN needs no membership
+  // join and no embedding_model_id filter.
+  const requestedTypes = options.types ?? PAGE_TYPES;
+  const parts: SQL[] = [];
+  for (const collectionId of collectionIds) {
+    for (const type of requestedTypes) {
+      const name = derivedTableName({
+        collectionId,
+        modelKey: meta.modelKey,
+        dim: meta.dim,
+        type,
+      });
+      if (!(await tableExists(name))) continue;
+      parts.push(
+        type === "file"
+          ? fileTableSelect(name, collectionId, literal, innerLimit)
+          : pageTableSelect(name, collectionId, literal, innerLimit),
+      );
+    }
+  }
+
+  // Explicit uploaded-file ids (file-workbench QA over session/host files that
+  // have no collection and thus no Tier-2 table) — kNN directly over Tier-1.
+  if (uploadedFileIds.length > 0) {
+    parts.push(
+      cacheFileSelect(
+        uploadedFileIds,
+        meta.modelKey,
+        meta.passagePrefix,
+        meta.embeddingModelId,
+        literal,
+        innerLimit,
+      ),
+    );
+  }
+
+  let rawRows: SearchRow[] = [];
+  if (parts.length > 0) {
+    const unioned = sql.join(parts, sql` UNION ALL `);
+    const hits = await db.execute(sql`
+      SELECT * FROM (${unioned}) AS u
       ORDER BY score DESC
-      LIMIT ${topK}
-    )
-    UNION ALL
-    SELECT * FROM (
-      -- File-bound chunks (uploaded files, scoped to either a Collection or
-      -- explicitly via uploadedFileIds for file-workbench QA).
-      SELECT
-        c.text                                              AS text,
-        CASE
-          WHEN col.slug IS NOT NULL THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
-          ELSE '/api/mcp/' || (SELECT slug FROM mcp_server WHERE id = uf.mcp_server_id) || '/files/' || uf.id
-        END                                                 AS source_url,
-        uf.name                                             AS title,
-        c.page_range                                        AS page_range,
-        c.section                                           AS section,
-        (1 - (e.embedding <=> ${literal}::vector))::float8  AS score,
-        'file'::text                                        AS source_type,
-        uf.id                                               AS source_id,
-        c.id                                                AS chunk_id,
-        NULL::uuid                                          AS page_id,
-        uf.mime_type                                        AS mime_type,
-        NULL::timestamptz                                   AS crawled_at,
-        NULL::jsonb                                         AS page_metadata,
-        col.slug                                            AS collection_slug,
-        NULL::text                                          AS linked_from_url,
-        NULL::text                                          AS linked_from_title,
-        NULL::int                                           AS matched_chunks
-      FROM ${sql.raw(`"${tableName}"`)} e
-      INNER JOIN chunk c            ON c.id = e.chunk_id AND c.uploaded_file_id IS NOT NULL
-      INNER JOIN uploaded_file uf   ON uf.id = c.uploaded_file_id
-      LEFT  JOIN collection col     ON col.id = uf.collection_id
-      WHERE (
-              uf.collection_id = ANY(${sql.raw(collectionIdArrayLiteral)})
-              OR uf.id          = ANY(${sql.raw(fileIdArrayLiteral)})
-            )
-        AND uf.status              = 'ready'
-        AND e.embedding_model_id   = ${meta.embeddingModelId}::uuid
-      ORDER BY e.embedding <=> ${literal}::vector ASC
       LIMIT ${innerLimit}
-    )
-    ORDER BY score DESC
-    LIMIT ${topK}
-  `);
+    `);
+    rawRows = hits as unknown as SearchRow[];
+  }
 
-  type Row = {
-    text: string;
-    source_url: string;
-    title: string | null;
-    page_range: string | null;
-    section: string | null;
-    score: number;
-    source_type: "crawl-page" | "crawl-file" | "file";
-    source_id: string;
-    chunk_id: string;
-    page_id: string | null;
-    mime_type: string;
-    crawled_at: string | null;
-    page_metadata: Record<string, unknown> | null;
-    collection_slug: string | null;
-    linked_from_url: string | null;
-    linked_from_title: string | null;
-    matched_chunks: number | null;
-  };
-
-  const rawHits: SearchHit[] = (hits as unknown as Row[]).map((r) => {
+  const rawHits: SearchHit[] = rawRows.map((r) => {
     const dates = extractPageDates(r.page_metadata);
     return {
       text: r.text,
@@ -476,11 +417,169 @@ export async function searchKnowledge(
       collectionSlug: r.collection_slug,
       linkedFromUrl: r.linked_from_url,
       linkedFromTitle: r.linked_from_title,
-      matchedChunks: r.matched_chunks ?? undefined,
+      // Per-page match counts are computed in expandPageHits from the
+      // chunk-level rows; not pre-aggregated in SQL anymore.
     };
   });
 
   return expandPageHits(rawHits, topK);
+}
+
+/** Raw row shape returned by the derived-table / cache kNN union. */
+type SearchRow = {
+  text: string;
+  source_url: string;
+  title: string | null;
+  page_range: string | null;
+  section: string | null;
+  score: number;
+  source_type: "crawl-page" | "crawl-file" | "file";
+  source_id: string;
+  chunk_id: string;
+  page_id: string | null;
+  mime_type: string;
+  crawled_at: string | null;
+  page_metadata: Record<string, unknown> | null;
+  collection_slug: string | null;
+  linked_from_url: string | null;
+  linked_from_title: string | null;
+};
+
+/**
+ * One best-distance-ordered kNN over a page-type derived table (e_service /
+ * web_page — always crawled HTML). The LATERAL picks one owning crawl_source
+ * within this collection for the `ladan.sourceId` telemetry attribute.
+ */
+function pageTableSelect(name: string, collectionId: string, literal: string, limit: number): SQL {
+  return sql`(
+    SELECT
+      c.text AS text,
+      p.url AS source_url,
+      p.title AS title,
+      c.page_range AS page_range,
+      c.section AS section,
+      (1 - (d.embedding <=> ${literal}::vector))::float8 AS score,
+      'crawl-page'::text AS source_type,
+      src.crawl_source_id::text AS source_id,
+      c.id::text AS chunk_id,
+      p.id::text AS page_id,
+      p.mime_type AS mime_type,
+      p.fetched_at AS crawled_at,
+      p.metadata AS page_metadata,
+      NULL::text AS collection_slug,
+      p.linked_from_url AS linked_from_url,
+      p.linked_from_title AS linked_from_title
+    FROM ${sql.raw(`"${name}"`)} d
+    INNER JOIN chunk c ON c.id = d.chunk_id
+    INNER JOIN page p ON p.id = c.page_id
+    LEFT JOIN LATERAL (
+      SELECT sp.crawl_source_id
+      FROM source_page sp
+      INNER JOIN collection_source x ON x.crawl_source_id = sp.crawl_source_id
+      WHERE sp.page_id = p.id AND x.collection_id = ${collectionId}::uuid
+      ORDER BY sp.last_seen_at DESC
+      LIMIT 1
+    ) src ON true
+    ORDER BY d.embedding <=> ${literal}::vector ASC
+    LIMIT ${limit}
+  )`;
+}
+
+/**
+ * kNN over a `file`-type derived table. This table mixes crawled-file pages
+ * (chunk→page, mime≠html) and uploaded files (chunk→uploaded_file), so we
+ * LEFT JOIN both parents and branch on the non-null one for the citation
+ * fields — merging what used to be two separate SELECT branches.
+ */
+function fileTableSelect(name: string, collectionId: string, literal: string, limit: number): SQL {
+  return sql`(
+    SELECT
+      c.text AS text,
+      CASE
+        WHEN p.id IS NOT NULL THEN p.url
+        WHEN col.slug IS NOT NULL THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
+        ELSE '/api/mcp/' || (SELECT slug FROM mcp_server WHERE id = uf.mcp_server_id) || '/files/' || uf.id
+      END AS source_url,
+      COALESCE(p.title, uf.name) AS title,
+      c.page_range AS page_range,
+      c.section AS section,
+      (1 - (d.embedding <=> ${literal}::vector))::float8 AS score,
+      CASE WHEN p.id IS NOT NULL THEN 'crawl-file' ELSE 'file' END::text AS source_type,
+      COALESCE(src.crawl_source_id::text, uf.id::text) AS source_id,
+      c.id::text AS chunk_id,
+      p.id::text AS page_id,
+      COALESCE(p.mime_type, uf.mime_type) AS mime_type,
+      p.fetched_at AS crawled_at,
+      p.metadata AS page_metadata,
+      col.slug AS collection_slug,
+      p.linked_from_url AS linked_from_url,
+      p.linked_from_title AS linked_from_title
+    FROM ${sql.raw(`"${name}"`)} d
+    INNER JOIN chunk c ON c.id = d.chunk_id
+    LEFT JOIN page p ON p.id = c.page_id
+    LEFT JOIN uploaded_file uf ON uf.id = c.uploaded_file_id
+    LEFT JOIN collection col ON col.id = uf.collection_id
+    LEFT JOIN LATERAL (
+      SELECT sp.crawl_source_id
+      FROM source_page sp
+      INNER JOIN collection_source x ON x.crawl_source_id = sp.crawl_source_id
+      WHERE sp.page_id = p.id AND x.collection_id = ${collectionId}::uuid
+      ORDER BY sp.last_seen_at DESC
+      LIMIT 1
+    ) src ON true
+    ORDER BY d.embedding <=> ${literal}::vector ASC
+    LIMIT ${limit}
+  )`;
+}
+
+/**
+ * kNN over Tier-1 for explicit uploaded-file ids that have no derived table
+ * (session/host MCP files). Distance is computed against the cached `real[]`
+ * vector rebuilt into a `vector` literal; the cache row is matched by the same
+ * `(modelKey, sha256(passagePrefix ‖ text))` key the embedder wrote.
+ */
+function cacheFileSelect(
+  fileIds: string[],
+  modelKey: number,
+  passagePrefix: string,
+  embeddingModelId: string,
+  literal: string,
+  limit: number,
+): SQL {
+  const dist = sql`(('[' || array_to_string(ec.embedding, ',') || ']')::vector <=> ${literal}::vector)`;
+  return sql`(
+    SELECT
+      c.text AS text,
+      CASE
+        WHEN col.slug IS NOT NULL THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
+        ELSE '/api/mcp/' || (SELECT slug FROM mcp_server WHERE id = uf.mcp_server_id) || '/files/' || uf.id
+      END AS source_url,
+      uf.name AS title,
+      c.page_range AS page_range,
+      c.section AS section,
+      (1 - ${dist})::float8 AS score,
+      'file'::text AS source_type,
+      uf.id::text AS source_id,
+      c.id::text AS chunk_id,
+      NULL::text AS page_id,
+      uf.mime_type AS mime_type,
+      NULL::timestamptz AS crawled_at,
+      NULL::jsonb AS page_metadata,
+      col.slug AS collection_slug,
+      NULL::text AS linked_from_url,
+      NULL::text AS linked_from_title
+    FROM chunk c
+    INNER JOIN uploaded_file uf ON uf.id = c.uploaded_file_id
+    LEFT JOIN collection col ON col.id = uf.collection_id
+    INNER JOIN embedding_cache ec
+      ON ec.model_key = ${modelKey}
+      AND ec.content_hash = digest(${passagePrefix} || c.text, 'sha256')
+    WHERE c.uploaded_file_id = ANY(${sql.raw(idArrayLiteralFor(fileIds))})
+      AND c.embedding_model_id = ${embeddingModelId}::uuid
+      AND uf.status = 'ready'
+    ORDER BY ${dist} ASC
+    LIMIT ${limit}
+  )`;
 }
 
 const PAGE_TEXT_CEILING_CHARS = 12_000;
@@ -572,6 +671,7 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
       modelName: embeddingModel.modelName,
       providerCredentialId: embeddingModel.providerCredentialId,
       dim: embeddingModel.dim,
+      modelKey: embeddingModel.seq,
       queryPrefix: embeddingModel.queryPrefix,
     })
     .from(collection)
@@ -590,6 +690,7 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
     modelName: firstRow.modelName,
     providerCredentialId: firstRow.providerCredentialId,
     dim: firstRow.dim,
+    modelKey: firstRow.modelKey,
     queryPrefix: firstRow.queryPrefix,
   };
   for (const r of rows) {
@@ -619,6 +720,7 @@ export async function kNNOverCollections(
   query: string,
   topK: number,
   deps: SearchDeps = {},
+  types: PageType[] = [...PAGE_TYPES],
 ): Promise<RawSearchHit[]> {
   const { meta, firstCollectionId } = await resolveCollectionsEmbeddingModel(collectionIds);
 
@@ -634,30 +736,44 @@ export async function kNNOverCollections(
     );
   }
 
-  const tableName = tableNameForDim(meta.dim);
   const literal = "[" + queryVec.join(",") + "]";
-  const idArrayLiteral = idArrayLiteralFor(collectionIds);
 
-  // Page→source attribution went through `page.source_crawl_source_id` in
-  // the original design; upstream's `source_page` junction (one page can
-  // belong to multiple sources within a deployment) replaced it. Join
-  // through `source_page` here too so a Collection only ever sees chunks
-  // from sources it explicitly references.
+  // Select the existing (collection × type) derived tables. Each table's
+  // identity encodes collection + model + type, so the kNN needs no scoping
+  // join. Page-bound only (`page_metadata` is what callers project), so the
+  // `file` type's uploaded-file rows are skipped via the INNER JOIN to page.
+  const parts: SQL[] = [];
+  for (const collectionId of collectionIds) {
+    for (const type of types) {
+      const name = derivedTableName({
+        collectionId,
+        modelKey: meta.modelKey,
+        dim: meta.dim,
+        type,
+      });
+      if (!(await tableExists(name))) continue;
+      parts.push(sql`(
+        SELECT
+          c.text AS text,
+          p.url AS source_url,
+          p.title AS title,
+          p.metadata AS page_metadata,
+          (1 - (d.embedding <=> ${literal}::vector))::float8 AS score
+        FROM ${sql.raw(`"${name}"`)} d
+        INNER JOIN chunk c ON c.id = d.chunk_id
+        INNER JOIN page p ON p.id = c.page_id
+        ORDER BY d.embedding <=> ${literal}::vector ASC
+        LIMIT ${topK}
+      )`);
+    }
+  }
+
+  if (parts.length === 0) return [];
+
+  const unioned = sql.join(parts, sql` UNION ALL `);
   const hits = await db.execute(sql`
-    SELECT
-      c.text                                              AS text,
-      p.url                                               AS source_url,
-      p.title                                             AS title,
-      p.metadata                                          AS page_metadata,
-      (1 - (e.embedding <=> ${literal}::vector))::float8  AS score
-    FROM ${sql.raw(`"${tableName}"`)} e
-    INNER JOIN chunk c             ON c.id = e.chunk_id AND c.page_id IS NOT NULL
-    INNER JOIN page p              ON p.id = c.page_id
-    INNER JOIN source_page sp      ON sp.page_id = p.id
-    INNER JOIN collection_source x ON x.crawl_source_id = sp.crawl_source_id
-    WHERE x.collection_id        = ANY(${sql.raw(idArrayLiteral)})
-      AND e.embedding_model_id   = ${meta.embeddingModelId}::uuid
-    ORDER BY e.embedding <=> ${literal}::vector ASC
+    SELECT * FROM (${unioned}) AS u
+    ORDER BY score DESC
     LIMIT ${topK}
   `);
 

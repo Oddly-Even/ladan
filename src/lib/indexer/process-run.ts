@@ -43,8 +43,9 @@ import type { SitemapLoadResult } from "@/lib/crawler/sitemap";
 import { isInSeedScope } from "@/lib/crawler/scope";
 import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/streaming";
 import { splitText } from "@/lib/indexer/chunking";
-import { embedAll } from "@/lib/indexer/embedding";
+import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { persistPage, upsertPagePlatforms } from "@/lib/indexer/persistence";
+import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import {
   deleteOrphanPages,
   markSourcePage,
@@ -687,10 +688,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       );
       const embedStart = Date.now();
       const embedResult = await withLlmSpan("crawl-embed", async () => {
-        const result = await embedAll(
+        const result = await embedAllCached(
           chunks,
           rm.embedder,
-          rm.model.passagePrefix,
+          { modelKey: rm.model.seq, passagePrefix: rm.model.passagePrefix },
           "crawl-embed",
           {
             crawlRunId: run.id,
@@ -719,6 +720,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         return result;
       });
       log.info({ url, embedMs: Date.now() - embedStart }, "embed done");
+      // embedResult populated the Tier-1 cache; vectors land in Tier-2 via the
+      // reconcile enqueued at run completion. persistPage writes text + type.
+      void embedResult;
       return persistPage({
         page: {
           url,
@@ -730,9 +734,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           metadata: metadata ?? null,
         },
         chunks,
-        embeddings: embedResult.embeddings,
         embeddingModelId: rm.model.id,
-        dim: rm.model.dim,
         force,
       });
     }
@@ -1100,6 +1102,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               crawlSourceId: source.id,
               crawlRunId: run.id,
               embeddingModelId: rm.model.id,
+              modelKey: rm.model.seq,
               providerCredentialId: rm.model.providerCredentialId,
               providerKind: rm.providerKind,
               modelName: rm.model.modelName,
@@ -1279,6 +1282,17 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   } finally {
     clearInterval(cancelPoll);
     await clearCancelKey(runId);
+    // Sync Tier-2 derived tables for every collection this source feeds.
+    // Runs on completed / cancelled / failed alike (partial writes still need
+    // reconciling); wrapped so a queue hiccup can't mask the run's outcome.
+    try {
+      await enqueueReconcileForCollections(linkRows.map((r) => r.collectionId));
+    } catch (enqueueErr) {
+      log.error(
+        { err: enqueueErr instanceof Error ? enqueueErr.message : enqueueErr },
+        "failed to enqueue derived-table reconcile",
+      );
+    }
   }
 }
 

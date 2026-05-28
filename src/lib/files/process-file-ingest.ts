@@ -21,8 +21,8 @@ import { eq } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
 import { embeddingModel, providerCredential } from "@/lib/db/schema";
-import { ensureChunkEmbeddingTable } from "@/lib/db/chunk-embedding-tables";
-import { embedAll } from "@/lib/indexer/embedding";
+import { embedAllCached } from "@/lib/indexer/embed-cached";
+import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { logger } from "@/lib/logger";
@@ -144,10 +144,10 @@ export async function processFileIngest(
 
     // ---- 6. Embed --------------------------------------------------------
     const embedResult = await withLlmSpan("file-ingest-embed", async () => {
-      const r = await embedAll(
+      const r = await embedAllCached(
         chunks.map((c) => c.text),
         embedder,
-        model.passagePrefix,
+        { modelKey: model.seq, passagePrefix: model.passagePrefix },
         "file-ingest-embed",
         {
           uploadedFileId: file.id,
@@ -177,13 +177,12 @@ export async function processFileIngest(
     });
 
     // ---- 7. Persist ------------------------------------------------------
-    await ensureChunkEmbeddingTable(model.dim);
+    // embedResult populated the Tier-1 cache; vectors reach Tier-2 via reconcile.
+    void embedResult;
     await persistFileChunks({
       uploadedFileId: file.id,
       chunks,
-      embeddings: embedResult.embeddings,
       embeddingModelId: model.id,
-      dim: model.dim,
     });
 
     // ---- 8. Finalize -----------------------------------------------------
@@ -192,6 +191,12 @@ export async function processFileIngest(
       extractedMarkdown: extraction.fullMarkdown,
       pageCount: extraction.pageCount,
     });
+
+    // Collection-owned files feed Tier-2; session/host MCP files have no
+    // collection and are searched directly over Tier-1, so skip reconcile.
+    if (file.collectionId) {
+      await enqueueReconcileForCollections([file.collectionId]);
+    }
 
     log.info({ chunks: chunks.length, pageCount: extraction.pageCount }, "file ingest completed");
 

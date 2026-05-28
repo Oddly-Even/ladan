@@ -1266,9 +1266,32 @@
     },
     "tabs": {
       "overview": "Overview",
+      "crawl": "Crawl health",
+      "index": "Index health",
       "workers": "Workers",
       "queueStatusTitle": "Queue status",
       "queueStatusHint": "Refreshes every 5 s"
+    },
+    "index": {
+      "title": "Search indexes",
+      "subtitle": "Per-collection derived vector tables that back MCP search.",
+      "empty": "No collections yet.",
+      "notIndexed": "Not indexed",
+      "sync": "Sync",
+      "syncAll": "Sync all",
+      "syncOneDone": "Index reconcile enqueued.",
+      "syncAllDone": "Index reconcile enqueued for all collections.",
+      "columns": {
+        "collection": "Collection",
+        "model": "Model",
+        "indexes": "Indexes",
+        "actions": "Actions"
+      },
+      "types": {
+        "e_service": "E-services",
+        "web_page": "Web pages",
+        "file": "Files"
+      }
     },
     "workers": {
       "queue": {

@@ -83,6 +83,16 @@ export { SEARCH_KNOWLEDGE_KIND, SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES };
 
 export const SearchKnowledgeConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
+  /**
+   * Operator-fixed page-type filter. Omit to search every type in the
+   * collection(s); set e.g. `["file"]` to restrict the tool to documents.
+   * A deployment decision, not an LLM per-call one — so it lives in config,
+   * not the pinned input schema.
+   */
+  types: z
+    .array(z.enum(["e_service", "web_page", "file"]))
+    .min(1)
+    .optional(),
 });
 export type SearchKnowledgeConfig = z.infer<typeof SearchKnowledgeConfigSchema>;
 
@@ -162,6 +172,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
               collectionIds: args.config.collectionIds,
               query,
               topK: top_k,
+              types: args.config.types,
               attribution: args.ctx
                 ? {
                     mcpServerId: args.ctx.mcpServerId,

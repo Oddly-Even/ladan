@@ -58,7 +58,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, provider_credential, crawl_source, crawl_run, page, chunk, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk, audit_log RESTART IDENTITY CASCADE`,
   );
   // Redis state survives DB truncate — drop any stale schedulers from prior tests.
   const schedulers = await crawlQueue().getJobSchedulers();
@@ -120,6 +120,7 @@ describe("source page listing", () => {
           contentHash: Buffer.from("with-file"),
           title: "With file",
           rawText: "page with file",
+          type: "web_page",
           fetchedAt: new Date("2026-01-01T00:00:00Z"),
         },
         {
@@ -127,6 +128,7 @@ describe("source page listing", () => {
           contentHash: Buffer.from("without-file"),
           title: "Without file",
           rawText: "plain page",
+          type: "web_page",
           fetchedAt: new Date("2026-01-02T00:00:00Z"),
         },
         {
@@ -134,6 +136,7 @@ describe("source page listing", () => {
           contentHash: Buffer.from("linked-file"),
           title: "Linked file",
           rawText: "file content",
+          type: "file",
           mimeType: "application/pdf",
           linkedFromUrl: withFileUrl,
           fetchedAt: new Date("2026-01-03T00:00:00Z"),

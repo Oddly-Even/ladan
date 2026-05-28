@@ -50,7 +50,7 @@ For local sandboxes where the key is throwaway, you can reuse the deterministic 
 All-TypeScript single Next.js App Router app. Do not suggest Python sidecars; if a feature seems to need Python, raise it explicitly.
 
 - Next.js App Router hosts UI + REST API + MCP route handlers
-- BullMQ worker as sibling Node process (`src/workers/`)
+- BullMQ workers as sibling Node processes (`src/workers/`): `crawl`, `file-ingest`, and `reconcile` (`bun run worker:reconcile:start`)
 - Drizzle ORM + `postgres` (postgres.js) + pgvector
 - Crawlee `CheerioCrawler` (HTTP-only)
 - `@modelcontextprotocol/sdk` with `WebStandardStreamableHTTPServerTransport`
@@ -59,6 +59,15 @@ All-TypeScript single Next.js App Router app. Do not suggest Python sidecars; if
 - shadcn/ui + Tailwind + **bun** (package manager and runner) + Vitest
 
 Package manager is **bun**, not pnpm or npm. Use `bun add`, `bun install`, `bun run`, `bunx`.
+
+### Embeddings (two-tier store)
+
+Vectors live in two tiers, managed in `src/lib/db/chunk-embedding-tables.ts`:
+
+- **Tier 1 — `embedding_cache`**: a global, content-addressed cache keyed by `(model_key, sha256(passagePrefix ‖ chunk.text))` holding the model's native vector as portable `real[]`. Compute-once: an identical string is never re-embedded. Filled synchronously at ingest by `src/lib/indexer/embed-cached.ts` (`embedAllCached`). `model_key` is `embedding_model.seq` (a short stable handle).
+- **Tier 2 — `ce_*` derived tables**: one per `(collection, model, dim, page.type)`, each `(chunk_id, vector(dim))` + HNSW. Built by the async **reconcile worker** (`src/lib/reconcile/**`, queue `reconcile`) by copying vectors out of Tier 1. A kNN hits exactly one table per (collection, type) — scope is the table identity, so search needs no membership join or model filter.
+
+`page.type` (`e_service | web_page | file`) is set at write time and partitions Tier 2. Write paths fill Tier 1 then call `enqueueReconcileForCollections(...)`; membership changes (link/unlink/delete) do the same. `search_knowledge` takes an optional `types` config filter; `search_eservices` queries only `e_service` tables. Operators can re-sync from the **Index health** tab on `/health`. There are no legacy `chunk_embedding_{dim}` tables.
 
 ## Verification
 

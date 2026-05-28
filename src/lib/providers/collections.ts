@@ -17,6 +17,7 @@ import {
   mcpServer,
   uploadedFile,
 } from "@/lib/db/schema";
+import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { type Executor, provisionKnowledgeMcpForCollection } from "@/lib/mcp/provisioning";
 import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
@@ -209,15 +210,21 @@ export async function updateCollection(
  * absent (legacy collections, or already deleted).
  */
 export async function deleteCollectionBySlug(slug: string): Promise<string | null> {
-  return db.transaction(async (tx) => {
+  const id = await db.transaction(async (tx) => {
     const deleted = await tx
       .delete(collection)
       .where(eq(collection.slug, slug))
       .returning({ id: collection.id });
-    const id = deleted[0]?.id ?? null;
-    if (id) {
+    const deletedId = deleted[0]?.id ?? null;
+    if (deletedId) {
       await tx.delete(mcpServer).where(eq(mcpServer.slug, slug));
     }
-    return id;
+    return deletedId;
   });
+  // Drop the collection's Tier-2 derived search tables (no reconcile needed —
+  // the collection is gone, so the desired set is empty by definition).
+  if (id) {
+    await dropDerivedTablesForCollection(id);
+  }
+  return id;
 }

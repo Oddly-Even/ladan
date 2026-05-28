@@ -65,6 +65,14 @@ The canonical reference test is `tests/integration/mcp-inspector.test.ts`
   `runInspector` rejects in that case.
 - **Pick a backend-free tool** for protocol tests. `grounding`
   (`get_chat_grounding`) needs no crawl, embeddings, models, or S3.
+- **Search tools need a reconcile step before they return hits.** Embeddings
+  are two-tier: crawl/ingest fills the Tier-1 cache, but `search_knowledge` /
+  `search_eservices` read per-(collection,type) Tier-2 tables built by the
+  async reconcile worker — which tests don't run. After `processCrawlRun` /
+  `processFileIngest`, call `reconcileCollection(collectionId)` from
+  `tests/helpers/reconcile.ts` (synchronous) before searching, or the tool
+  returns empty. Session-scoped file QA (explicit `uploadedFileIds`, no
+  collection) is the exception — it reads Tier-1 directly, no reconcile needed.
 
 ## Running locally
 

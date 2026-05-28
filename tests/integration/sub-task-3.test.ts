@@ -17,7 +17,9 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun, loadRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
+import { derivedTableName } from "@/lib/db/chunk-embedding-tables";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
+import { reconcileCollection } from "../helpers/reconcile";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { startFixtureServer, type FixtureServer } from "../helpers/fixture-server";
@@ -48,7 +50,7 @@ beforeEach(async () => {
   // means the test file works in isolation (when no embedding-model has
   // yet been registered and chunk_embedding_{dim} doesn't exist).
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
   );
   // Redis state survives DB truncate — drop any stale schedulers from prior tests.
   const schedulers = await crawlQueue().getJobSchedulers();
@@ -57,7 +59,11 @@ beforeEach(async () => {
   }
 });
 
-async function bootstrap(): Promise<{ collectionSlug: string; embeddingModelId: string }> {
+async function bootstrap(): Promise<{
+  collectionSlug: string;
+  collectionId: string;
+  embeddingModelId: string;
+}> {
   const cred = await createProviderCredential({
     kind: "openai",
     label: "Test",
@@ -74,12 +80,12 @@ async function bootstrap(): Promise<{ collectionSlug: string; embeddingModelId: 
     name: "Sundsvall public (test)",
     embeddingModelId: model.id,
   });
-  return { collectionSlug: c.slug, embeddingModelId: model.id };
+  return { collectionSlug: c.slug, collectionId: c.id, embeddingModelId: model.id };
 }
 
 describe("sub-task 3: crawl ingestion pipeline", () => {
-  it("crawls one URL → chunks → embeds → persists page + chunk + chunk_embedding rows", async () => {
-    const { collectionSlug } = await bootstrap();
+  it("crawls one URL → chunks → embeds → persists page + chunk + Tier-1 cache, then reconciles into a derived table", async () => {
+    const { collectionSlug, collectionId } = await bootstrap();
 
     const { source } = await createCrawlSourceForCollection(collectionSlug, {
       url: `${fixtureServer.url}/sundsvall-public`,
@@ -98,17 +104,27 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
     expect(completed?.status).toBe("completed");
     expect(completed?.pagesCount).toBeGreaterThanOrEqual(1);
 
-    const pageRows = await db.execute(sql`SELECT id, url, title FROM page`);
+    const pageRows = await db.execute(sql`SELECT id, url, title, type FROM page`);
     expect(pageRows.length).toBe(1);
     expect((pageRows[0] as { url: string }).url).toBe(`${fixtureServer.url}/sundsvall-public`);
+    expect((pageRows[0] as { type: string }).type).toBe("web_page");
 
     const chunkRows = await db.execute(sql`SELECT id, chunk_no FROM chunk ORDER BY chunk_no`);
     expect(chunkRows.length).toBeGreaterThan(0);
 
-    const embRows = await db.execute(
-      sql`SELECT chunk_id, embedding_model_id FROM ${sql.raw(`chunk_embedding_${DIM}`)}`,
-    );
-    expect(embRows.length).toBe(chunkRows.length);
+    // Crawl populates the Tier-1 cache (one row per distinct chunk string).
+    const cacheRows = await db.execute(sql`SELECT content_hash FROM embedding_cache`);
+    expect(cacheRows.length).toBe(chunkRows.length);
+
+    // Reconcile copies vectors into the per-(collection,type) derived table.
+    await reconcileCollection(collectionId);
+    const seqRows = (await db.execute(
+      sql`SELECT seq::int AS seq FROM embedding_model LIMIT 1`,
+    )) as unknown as { seq: number }[];
+    const seq = seqRows[0]!.seq;
+    const table = derivedTableName({ collectionId, modelKey: seq, dim: DIM, type: "web_page" });
+    const derived = await db.execute(sql`SELECT chunk_id FROM ${sql.raw(`"${table}"`)}`);
+    expect(derived.length).toBe(chunkRows.length);
   });
 
   it("prepends the page-title heading to every chunk for entity-anchor retrieval", async () => {

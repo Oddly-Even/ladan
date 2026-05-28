@@ -27,6 +27,19 @@ const bytea = customType<{ data: Buffer; notNull: false; default: false }>({
   },
 });
 
+/**
+ * `real[]` column type — a Postgres float4 array. Used by `embedding_cache`
+ * to store a model's native embedding in a portable, dim-agnostic form (no
+ * `vector(N)` type, no index). float4 matches pgvector's internal precision,
+ * so copying a cached vector into a `vector(dim)` Tier-2 column is lossless.
+ * postgres.js maps `real[] <-> number[]` natively.
+ */
+const realArray = customType<{ data: number[]; driverData: number[] }>({
+  dataType() {
+    return "real[]";
+  },
+});
+
 // ---------------------------------------------------------------------------
 // Provider credentials & embedding models
 // ---------------------------------------------------------------------------
@@ -57,6 +70,15 @@ export const embeddingModel = pgTable(
       .notNull(),
     modelName: text("model_name").notNull(),
     dim: integer("dim").notNull(),
+    /**
+     * Short, stable, identifier-safe handle for this model. Used as the
+     * `model_key` in `embedding_cache` rows and baked into the dynamic
+     * Tier-2 derived-table names (`chunk-embedding-tables.ts`). A bigserial
+     * because the UUID `id` is too long for the 63-char identifier budget
+     * and `(provider_credential_id, model_name)` is operator-mutable; `seq`
+     * never changes after insert.
+     */
+    seq: bigserial("seq", { mode: "number" }).notNull(),
     /**
      * Operator-entered pricing. Both columns either set together or both
      * NULL — enforced by the CHECK below. Embeddings bill on input tokens
@@ -98,6 +120,7 @@ export const embeddingModel = pgTable(
   },
   (t) => [
     uniqueIndex("embedding_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+    uniqueIndex("embedding_model_seq_uq").on(t.seq),
     uniqueIndex("embedding_model_one_default")
       .on(t.isDefault)
       .where(sql`${t.isDefault} = true`),
@@ -110,6 +133,36 @@ export const embeddingModel = pgTable(
       sql`(${t.pricingCurrency} IS NULL) = (${t.inputPricePerMillion} IS NULL)`,
     ),
   ],
+);
+
+/**
+ * Tier-1 global embedding cache — compute-once, content-addressed store. A
+ * row caches the model's NATIVE full-length vector for one exact input
+ * string, so an identical string is never sent to the embedding API twice.
+ *
+ *  - `modelKey` is `embedding_model.seq` (a stable handle, NOT a Drizzle FK:
+ *    the cache deliberately outlives model-row churn — orphaned rows are
+ *    harmless, never matched once nothing references that key).
+ *  - `contentHash` = sha256(passagePrefix ‖ text), the EXACT bytes sent to
+ *    the API. Because `passagePrefix` is operator-editable, hashing the real
+ *    input gives automatic invalidation on a prefix edit (the hash changes →
+ *    cache miss → re-embed).
+ *  - `embedding` is stored as `real[]` (portable, dim-agnostic, no index).
+ *    Tier-2 derived tables copy from here and truncate to their `dim`.
+ *
+ * Lookups are exact-match by the PK; there is intentionally no vector index.
+ */
+export const embeddingCache = pgTable(
+  "embedding_cache",
+  {
+    modelKey: integer("model_key").notNull(),
+    contentHash: bytea("content_hash").notNull(),
+    embedding: realArray("embedding").notNull(),
+    /** Native length of `embedding` (the model's full output dimensionality). */
+    dim: integer("dim").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.modelKey, t.contentHash] })],
 );
 
 /**
@@ -503,38 +556,52 @@ export const crawlRun = pgTable(
 // Crawled content (text only — embeddings live in per-dim tables)
 // ---------------------------------------------------------------------------
 
-export const page = pgTable("page", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  url: text("url").notNull().unique(),
-  contentHash: bytea("content_hash").notNull(),
-  title: text("title"),
-  rawText: text("raw_text").notNull(),
-  mimeType: text("mime_type").notNull().default("text/html"),
-  linkedFromUrl: text("linked_from_url"),
-  linkedFromTitle: text("linked_from_title"),
-  /**
-   * Crawler-supplied structured metadata for the page. Null for the generic
-   * Crawlee runner (`crawlType` ∈ {crawl, sitemap}); populated by specialised
-   * crawlers like Open ePlatform with a `provider`-tagged record carrying the
-   * domain-specific fields (category, requires_login, login_url, …). The
-   * shape is validated by the crawler at write time, not at the schema layer,
-   * because each provider has its own record type — search-side code reads
-   * `metadata.provider` first and narrows from there.
-   */
-  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
-  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
-  /**
-   * Last response `ETag` header, stored verbatim. When set, the next refresh
-   * sends `If-None-Match: <etag>` so the server can reply 304 to skip the
-   * body. Nullable because not every server supports ETag.
-   */
-  etag: text("etag"),
-  /**
-   * Last response `Last-Modified` header, stored as the raw HTTP-date string
-   * (we just echo it back as `If-Modified-Since` — no need to parse).
-   */
-  lastModified: text("last_modified"),
-});
+export const page = pgTable(
+  "page",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    url: text("url").notNull().unique(),
+    contentHash: bytea("content_hash").notNull(),
+    title: text("title"),
+    rawText: text("raw_text").notNull(),
+    mimeType: text("mime_type").notNull().default("text/html"),
+    linkedFromUrl: text("linked_from_url"),
+    linkedFromTitle: text("linked_from_title"),
+    /**
+     * Content type, fixed at write time and used to partition Tier-2 derived
+     * search tables (one per collection × model × dim × type). Single-valued
+     * because all chunks of a page share its type. `e_service` = an HTML page
+     * carrying `metadata.provider='open_eplatform'`; `web_page` = generic HTML;
+     * `file` = a crawled non-HTML document (PDF/DOCX — also stored as `page`
+     * rows via `persistFilePage`). Uploaded files are typed `file` by
+     * construction (their chunks reference `uploaded_file`, not `page`).
+     */
+    type: text("type", { enum: ["e_service", "web_page", "file"] }).notNull(),
+    /**
+     * Crawler-supplied structured metadata for the page. Null for the generic
+     * Crawlee runner (`crawlType` ∈ {crawl, sitemap}); populated by specialised
+     * crawlers like Open ePlatform with a `provider`-tagged record carrying the
+     * domain-specific fields (category, requires_login, login_url, …). The
+     * shape is validated by the crawler at write time, not at the schema layer,
+     * because each provider has its own record type — search-side code reads
+     * `metadata.provider` first and narrows from there.
+     */
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    /**
+     * Last response `ETag` header, stored verbatim. When set, the next refresh
+     * sends `If-None-Match: <etag>` so the server can reply 304 to skip the
+     * body. Nullable because not every server supports ETag.
+     */
+    etag: text("etag"),
+    /**
+     * Last response `Last-Modified` header, stored as the raw HTTP-date string
+     * (we just echo it back as `If-Modified-Since` — no need to parse).
+     */
+    lastModified: text("last_modified"),
+  },
+  (t) => [index("page_type_idx").on(t.type)],
+);
 
 /**
  * Source membership for canonical page rows. A page URL is stored once in

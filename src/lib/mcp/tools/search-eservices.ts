@@ -106,16 +106,10 @@ export function buildSearchEservicesTool(args: BuildSearchEservicesArgs): ToolDe
             query,
             Math.min(top_k * 4, 100),
             args.searchDeps,
+            ["e_service"],
           );
 
           const projected = projectToEservices(raw);
-          if ("error" in projected) {
-            return {
-              isError: true,
-              content: [{ type: "text", text: projected.error }],
-            };
-          }
-
           const limited = projected.hits.slice(0, top_k);
           const text = capJson(JSON.stringify({ results: limited }), RESPONSE_CAP_BYTES, limited);
           return { content: [{ type: "text", text }] };
@@ -125,7 +119,7 @@ export function buildSearchEservicesTool(args: BuildSearchEservicesArgs): ToolDe
   };
 }
 
-type Projection = { hits: EserviceHit[] } | { error: string };
+type Projection = { hits: EserviceHit[] };
 
 function projectToEservices(raw: RawSearchHit[]): Projection {
   // Multiple chunks (name, name+category, body) may share one page —
@@ -144,17 +138,10 @@ function projectToEservices(raw: RawSearchHit[]): Projection {
   const ranked = [...bestByUrl.values()].sort((a, b) => b.score - a.score);
 
   for (const r of ranked) {
-    if (!isOpenEplatformMetadata(r.page_metadata)) {
-      // Hard fail — surfacing a half-empty hit would confuse the LLM and
-      // hide the real config issue from the operator.
-      return {
-        error:
-          `search_eservices refuses to return results because at least one page in this ` +
-          `collection is missing Open ePlatform metadata. URL: ${r.source_url}. ` +
-          `Likely cause: the collection is wired to a generic web source. Use ` +
-          `search_knowledge for those, or rebuild the collection from an Open ePlatform source.`,
-      };
-    }
+    // The query is scoped to the `e_service` derived table, so every hit is an
+    // Open ePlatform page. Skip defensively if a row somehow lacks the
+    // provider tag rather than emitting a half-empty record.
+    if (!isOpenEplatformMetadata(r.page_metadata)) continue;
     // Re-parse defensively — the metadata blob is operator-supplied at
     // crawl time and the runner already validates, but a column write
     // could in theory bypass it; cheap re-check at read time keeps the

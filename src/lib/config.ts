@@ -125,6 +125,9 @@ const ConfigSchema = z.object({
   // file-ingest is CPU+network-heavy (PDF extraction + embedding round-trips).
   CRAWL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
   FILE_INGEST_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+  // Reconcile rebuilds per-(collection,type) HNSW-indexed derived tables.
+  // Distinct tuples never contend (separate tables), so >1 is safe.
+  RECONCILE_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
 
   // ---- Crawl rate limiting ----
   // Max HTTP requests per minute the crawler makes against a single source.

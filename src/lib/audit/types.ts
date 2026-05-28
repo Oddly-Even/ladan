@@ -64,7 +64,8 @@ export type AuditAction =
   | "admin.crawl_source.delete"
   | "admin.crawl_source.pause"
   | "admin.crawl_source.resume"
-  | "admin.crawl_run.cancel";
+  | "admin.crawl_run.cancel"
+  | "admin.index.reconcile";
 
 export type AuditResult = "ok" | "error";
 

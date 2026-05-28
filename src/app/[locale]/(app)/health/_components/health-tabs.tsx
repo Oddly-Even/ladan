@@ -15,17 +15,26 @@ const HealthCharts = dynamic(
   { ssr: false },
 );
 
-export function HealthTabs({ overview }: { overview: React.ReactNode }) {
+export function HealthTabs({
+  overview,
+  index,
+}: {
+  overview: React.ReactNode;
+  index: React.ReactNode;
+}) {
   const t = useTranslations("Health.tabs");
 
   return (
     <Tabs defaultValue="overview">
       <TabsList variant="line">
-        <TabsTrigger value="overview">{t("overview")}</TabsTrigger>
+        <TabsTrigger value="overview">{t("crawl")}</TabsTrigger>
+        <TabsTrigger value="index">{t("index")}</TabsTrigger>
         <TabsTrigger value="workers">{t("workers")}</TabsTrigger>
       </TabsList>
 
       <TabsContent value="overview">{overview}</TabsContent>
+
+      <TabsContent value="index">{index}</TabsContent>
 
       <TabsContent value="workers">
         <div className="grid gap-6 pt-1">

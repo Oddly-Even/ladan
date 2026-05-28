@@ -30,6 +30,7 @@ import "@/mcp-templates";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { startFixtureServer, type FixtureServer } from "../helpers/fixture-server";
+import { reconcileCollection } from "../helpers/reconcile";
 
 const DIM = 1536;
 let fixtureServer: FixtureServer;
@@ -41,7 +42,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -88,6 +89,7 @@ async function setupCollection(slug: string, bodyHtml: string) {
   await processCrawlRun(run.id, {
     embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
   });
+  await reconcileCollection(c.id);
   return c;
 }
 

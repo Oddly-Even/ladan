@@ -33,6 +33,8 @@ import { sourcePage } from "@/lib/db/schema";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
 import { searchKnowledge } from "@/lib/mcp/search-service";
+import { embeddingInputHash, putCachedEmbeddings } from "@/lib/db/chunk-embedding-tables";
+import { reconcileCollection } from "../helpers/reconcile";
 import {
   SEARCH_KNOWLEDGE_KIND,
   SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
@@ -52,7 +54,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -118,6 +120,7 @@ async function ingestFixture(
   await processCrawlRun(run.id, {
     embeddingModelFactory: async () => deterministicEmbedder(DIM, `provider-${modelLabel}`),
   });
+  await reconcileCollection(c.id);
 
   return {
     collectionId: c.id,
@@ -480,10 +483,18 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
           lastModified: null,
         },
         chunks,
-        embeddings,
         embeddingModelId: model.id,
-        dim: model.dim,
       });
+      // Seed Tier-1 directly (no real embedder here): key by the same hash the
+      // reconcile worker recomputes — sha256(passagePrefix ‖ chunk.text).
+      await putCachedEmbeddings(
+        model.seq,
+        chunks.map((text, i) => ({
+          contentHash: embeddingInputHash(model.passagePrefix, text),
+          embedding: embeddings[i]!,
+          dim: embeddings[i]!.length,
+        })),
+      );
       await db.insert(sourcePage).values({
         crawlSourceId: source.id,
         pageId: result.pageId,
@@ -498,6 +509,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     );
     await addPage("https://example.test/b", "Page B", ["B relevant chunk"], [[0.9, 0.1, 0]]);
     await addPage("https://example.test/c", "Page C", ["C relevant chunk"], [[0.8, 0.2, 0]]);
+    await reconcileCollection(collection.id);
 
     const hits = await searchKnowledge(
       {

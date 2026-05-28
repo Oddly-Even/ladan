@@ -88,7 +88,7 @@ describe("knowledge result_ui — MCP App over the Inspector", () => {
   });
   beforeEach(async () => {
     await db.execute(
-      sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
     );
   });
 

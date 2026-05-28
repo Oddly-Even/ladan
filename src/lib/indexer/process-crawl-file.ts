@@ -3,12 +3,12 @@ import { eq } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { loadConfig } from "@/lib/config";
 import { db } from "@/lib/db/client";
-import { page } from "@/lib/db/schema";
-import { ensureChunkEmbeddingTable } from "@/lib/db/chunk-embedding-tables";
+import { collectionSource, page } from "@/lib/db/schema";
 import { getExtractor } from "@/lib/files/extractors";
 import { chunkWithLocators } from "@/lib/files/chunk-with-locators";
-import { embedAll } from "@/lib/indexer/embedding";
+import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { persistFilePage } from "@/lib/indexer/persistence";
+import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { markSourcePage } from "@/lib/indexer/source-pages";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
@@ -121,13 +121,11 @@ export async function processCrawlFile(
     ? await deps.embeddingModelFactory(data.providerCredentialId, data.modelName)
     : await defaultEmbedderFactory(data.providerCredentialId, data.modelName);
 
-  await ensureChunkEmbeddingTable(data.dim);
-
   const embedResult = await withLlmSpan("crawl-file-embed", async () => {
-    const r = await embedAll(
+    const r = await embedAllCached(
       enrichedChunks.map((c) => c.text),
       embedder,
-      data.passagePrefix,
+      { modelKey: data.modelKey, passagePrefix: data.passagePrefix },
       "crawl-file-embed",
       { crawlRunId: data.crawlRunId },
     );
@@ -167,12 +165,20 @@ export async function processCrawlFile(
       lastModified,
     },
     chunks: enrichedChunks,
-    embeddings: embedResult.embeddings,
     embeddingModelId: data.embeddingModelId,
-    dim: data.dim,
   });
+  // embedResult populated the Tier-1 cache; vectors reach Tier-2 via reconcile.
+  void embedResult;
 
   await markSourcePage(data.crawlSourceId, result.pageId, data.crawlRunId);
+
+  // Crawl-file ingest is async and can finish after the crawl run's own
+  // reconcile fired, so reconcile this source's collections again here.
+  const linkedCollections = await db
+    .select({ collectionId: collectionSource.collectionId })
+    .from(collectionSource)
+    .where(eq(collectionSource.crawlSourceId, data.crawlSourceId));
+  await enqueueReconcileForCollections(linkedCollections.map((r) => r.collectionId));
 
   log.info(
     {

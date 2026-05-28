@@ -23,6 +23,7 @@ import {
   usageEvent,
 } from "@/lib/db/schema";
 import { deleteOrphanPages } from "@/lib/indexer/source-pages";
+import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
 import { normalizeExcludeUrlPatterns } from "@/lib/crawler/url-exclusions";
@@ -94,7 +95,7 @@ export async function createCrawlSourceForCollection(
   const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
   const canonicalUrl = await canonicalizeSourceUrl(input.url);
 
-  const { row, reused } = await db.transaction(async (tx) => {
+  const { row, reused, collectionId } = await db.transaction(async (tx) => {
     const [c] = await tx
       .select({ id: collection.id })
       .from(collection)
@@ -115,7 +116,7 @@ export async function createCrawlSourceForCollection(
         .insert(collectionSource)
         .values({ collectionId: c.id, crawlSourceId: existing.id })
         .onConflictDoNothing();
-      return { row: existing, reused: true };
+      return { row: existing, reused: true, collectionId: c.id };
     }
 
     const [inserted] = await tx
@@ -142,8 +143,13 @@ export async function createCrawlSourceForCollection(
       crawlSourceId: inserted.id,
     });
 
-    return { row: inserted, reused: false };
+    return { row: inserted, reused: false, collectionId: c.id };
   });
+
+  // A reused source may already have indexed pages — reconcile them into this
+  // collection's derived tables. A brand-new source is empty (no-op until its
+  // first crawl, which reconciles on completion).
+  await enqueueReconcileForCollections([collectionId]);
 
   return { source: toPublic(row), reused };
 }
@@ -397,6 +403,10 @@ export async function unlinkSourceFromCollection(
     .select({ id: collectionSource.crawlSourceId })
     .from(collectionSource)
     .where(eq(collectionSource.crawlSourceId, sourceId));
+
+  // The source's pages are no longer members of this collection — reconcile
+  // drops their rows from its derived tables.
+  await enqueueReconcileForCollections([c.id]);
 
   if (remaining.length === 0) {
     await db.delete(crawlSource).where(eq(crawlSource.id, sourceId));

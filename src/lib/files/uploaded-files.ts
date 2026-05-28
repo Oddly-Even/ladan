@@ -7,6 +7,7 @@
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, uploadedFile } from "@/lib/db/schema";
+import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { buildFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
 import { s3Storage } from "./storage";
 
@@ -414,7 +415,7 @@ export async function deleteUploadedFile(id: string): Promise<{ deleted: boolean
   const [row] = await db
     .delete(uploadedFile)
     .where(eq(uploadedFile.id, id))
-    .returning({ storageKey: uploadedFile.storageKey });
+    .returning({ storageKey: uploadedFile.storageKey, collectionId: uploadedFile.collectionId });
   if (!row) return { deleted: false };
   try {
     await s3Storage().delete(row.storageKey);
@@ -425,6 +426,12 @@ export async function deleteUploadedFile(id: string): Promise<{ deleted: boolean
       storageKey: row.storageKey,
       err: err instanceof Error ? err.message : String(err),
     });
+  }
+  // Collection-owned file: its chunks cascade-deleted; reconcile drops their
+  // rows from the collection's derived tables. Session/host files have no
+  // collection and never reached Tier-2.
+  if (row.collectionId) {
+    await enqueueReconcileForCollections([row.collectionId]);
   }
   return { deleted: true };
 }

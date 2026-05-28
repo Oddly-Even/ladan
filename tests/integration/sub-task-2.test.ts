@@ -26,7 +26,7 @@ import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 beforeAll(async () => {
   // Sanity: globalSetup should have left us with empty tables.
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -55,7 +55,7 @@ describe("sub-task 2: bootstrap pipeline", () => {
     expect(decryptString(full!.apiKeyEncrypted)).toBe(cleartext);
   });
 
-  it("lazily creates chunk_embedding_{dim} + HNSW index on embedding-model registration", async () => {
+  it("assigns a stable seq and does NOT provision per-dim tables on registration", async () => {
     const cred = await createProviderCredential({
       kind: "openai",
       label: "Embedding Provider",
@@ -69,19 +69,17 @@ describe("sub-task 2: bootstrap pipeline", () => {
       dim,
     });
     expect(model.dim).toBe(dim);
+    // `seq` is the short, stable Tier-1/Tier-2 partition key.
+    expect(Number.isInteger(model.seq)).toBe(true);
 
-    const tableRows = await db.execute(
-      sql`SELECT to_regclass(${`chunk_embedding_${dim}`}) AS exists`,
-    );
-    expect(tableRows[0]).toBeDefined();
-    expect((tableRows[0] as { exists: string | null }).exists).toBe(`chunk_embedding_${dim}`);
+    // Two-tier store: no `chunk_embedding_{dim}` table is created at
+    // registration anymore (derived tables are made lazily by the reconcile
+    // worker once a tuple has data). The Tier-1 cache is a static table.
+    const legacy = await db.execute(sql`SELECT to_regclass(${`chunk_embedding_${dim}`}) AS exists`);
+    expect((legacy[0] as { exists: string | null }).exists).toBeNull();
 
-    // HNSW index is the cosine-ops kind.
-    const indexRows = await db.execute(sql`
-      SELECT indexname FROM pg_indexes
-      WHERE tablename = ${`chunk_embedding_${dim}`} AND indexname LIKE '%hnsw%'
-    `);
-    expect(indexRows.length).toBeGreaterThanOrEqual(1);
+    const cache = await db.execute(sql`SELECT to_regclass('embedding_cache') AS exists`);
+    expect((cache[0] as { exists: string | null }).exists).toBe("embedding_cache");
   });
 
   it("issues an MCP-server bearer, returns it once, persists only the hash + preview, and verifies the right token (rejects wrong ones)", async () => {
