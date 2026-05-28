@@ -28,7 +28,7 @@ vi.mock("@/lib/auth/session", async (importOriginal) => {
 });
 
 import { db } from "@/lib/db/client";
-import { collection, collectionSource, crawlSource } from "@/lib/db/schema";
+import { collection, collectionSource, crawlSource, page, sourcePage } from "@/lib/db/schema";
 import {
   DELETE as routeDelete,
   PATCH as routePatch,
@@ -36,7 +36,11 @@ import {
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
+import {
+  countPagesForSource,
+  createCrawlSourceForCollection,
+  listPagesForSource,
+} from "@/lib/sources/crawl-sources";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
 const DIM = 1536;
@@ -89,6 +93,61 @@ function deleteRequest(slug: string, sourceId: string): Request {
     method: "DELETE",
   });
 }
+
+describe("source page listing", () => {
+  it("can restrict indexed pages to pages that have linked files", async () => {
+    const { slug } = await bootstrapCollection("pages-with-files");
+    const { source } = await createCrawlSourceForCollection(slug, {
+      url: "https://example.com/root",
+      crawlType: "crawl",
+      depth: 1,
+    });
+
+    const withFileUrl = "https://example.com/with-file";
+    const withoutFileUrl = "https://example.com/without-file";
+    const [withFile, withoutFile, linkedFile] = await db
+      .insert(page)
+      .values([
+        {
+          url: withFileUrl,
+          contentHash: Buffer.from("with-file"),
+          title: "With file",
+          rawText: "page with file",
+          fetchedAt: new Date("2026-01-01T00:00:00Z"),
+        },
+        {
+          url: withoutFileUrl,
+          contentHash: Buffer.from("without-file"),
+          title: "Without file",
+          rawText: "plain page",
+          fetchedAt: new Date("2026-01-02T00:00:00Z"),
+        },
+        {
+          url: "https://example.com/file.pdf",
+          contentHash: Buffer.from("linked-file"),
+          title: "Linked file",
+          rawText: "file content",
+          mimeType: "application/pdf",
+          linkedFromUrl: withFileUrl,
+          fetchedAt: new Date("2026-01-03T00:00:00Z"),
+        },
+      ])
+      .returning();
+    if (!withFile || !withoutFile || !linkedFile) throw new Error("test setup failed");
+
+    await db.insert(sourcePage).values([
+      { crawlSourceId: source.id, pageId: withFile.id },
+      { crawlSourceId: source.id, pageId: withoutFile.id },
+      { crawlSourceId: source.id, pageId: linkedFile.id },
+    ]);
+
+    await expect(countPagesForSource(source.id)).resolves.toBe(2);
+    await expect(countPagesForSource(source.id, { withLinkedFiles: true })).resolves.toBe(1);
+    await expect(listPagesForSource(source.id, { withLinkedFiles: true })).resolves.toMatchObject([
+      { url: withFileUrl },
+    ]);
+  });
+});
 
 describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
   it("updates the url and returns the public row", async () => {

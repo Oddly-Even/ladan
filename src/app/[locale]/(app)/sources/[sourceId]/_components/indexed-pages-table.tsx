@@ -9,6 +9,7 @@ export async function IndexedPagesTable({
   pageSize,
   paginationHrefBase,
   paginationExtraParams,
+  fileFilter,
   linkedFiles,
   pageStatuses,
 }: {
@@ -18,6 +19,7 @@ export async function IndexedPagesTable({
   pageSize: number;
   paginationHrefBase: string;
   paginationExtraParams?: Record<string, string | undefined>;
+  fileFilter?: { active: boolean; clearHref: string };
   linkedFiles?: Record<string, SerializedLinkedFile[]>;
   pageStatuses?: Record<string, string>;
 }) {
@@ -80,6 +82,9 @@ export async function IndexedPagesTable({
       fileCountLabels={fileCountLabels}
       labels={{
         empty: t("empty"),
+        emptyWithFiles: t("emptyWithFiles"),
+        fileFilterActive: t("fileFilterActive"),
+        clearFileFilter: t("clearFileFilter"),
         columnTitle: t("columnTitle"),
         columnUrl: t("columnUrl"),
         columnFetched: t("columnFetched"),
@@ -130,6 +135,7 @@ export async function IndexedPagesTable({
         prevHref: hrefFor(page - 1),
         nextHref: hrefFor(page + 1),
       }}
+      fileFilter={fileFilter}
     />
   );
 }

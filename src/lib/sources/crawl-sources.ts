@@ -455,19 +455,47 @@ export async function loadCrawlSource(id: string): Promise<CrawlSourceWithCollec
  */
 export async function listPagesForSource(
   sourceId: string,
-  opts: { limit?: number; offset?: number } = {},
+  opts: { limit?: number; offset?: number; withLinkedFiles?: boolean } = {},
 ): Promise<PageRow[]> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
+  const filters = pageListFilters(sourceId, opts.withLinkedFiles ?? false);
   return db
     .select()
     .from(sourcePage)
     .innerJoin(page, eq(page.id, sourcePage.pageId))
-    .where(and(eq(sourcePage.crawlSourceId, sourceId), eq(page.mimeType, "text/html")))
+    .where(and(...filters))
     .orderBy(desc(page.fetchedAt))
     .limit(limit)
     .offset(offset)
     .then((rows) => rows.map((r) => r.page));
+}
+
+export async function countPagesForSource(
+  sourceId: string,
+  opts: { withLinkedFiles?: boolean } = {},
+): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`COUNT(*)::int` })
+    .from(sourcePage)
+    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .where(and(...pageListFilters(sourceId, opts.withLinkedFiles ?? false)));
+  return row?.count ?? 0;
+}
+
+function pageListFilters(sourceId: string, withLinkedFiles: boolean) {
+  const filters = [eq(sourcePage.crawlSourceId, sourceId), eq(page.mimeType, "text/html")];
+  if (withLinkedFiles) {
+    filters.push(sql`EXISTS (
+      SELECT 1
+      FROM source_page linked_source_page
+      JOIN page linked_page ON linked_page.id = linked_source_page.page_id
+      WHERE linked_source_page.crawl_source_id = ${sourceId}
+        AND linked_page.linked_from_url = ${page.url}
+        AND linked_page.mime_type != 'text/html'
+    )`);
+  }
+  return filters;
 }
 
 export type LinkedFileSummary = {

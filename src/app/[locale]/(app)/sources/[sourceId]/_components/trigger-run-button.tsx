@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { ChevronDown, ExternalLink, FileText, Loader2, Pause, Play, Square, X } from "lucide-react";
 import { toast } from "sonner";
@@ -516,8 +516,18 @@ export function TriggerRunSection({
                         onShowUrls={showUrls}
                       />
                     </TableCell>
-                    <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px]">
-                      {files > 0 ? files : <span className="text-muted-foreground">0</span>}
+                    <TableCell className="py-2 text-right font-mono text-[12px]">
+                      {files > 0 ? (
+                        <Link
+                          href={`/sources/${sourceId}?files=1`}
+                          className="hover:text-brand transition-colors hover:underline"
+                          title={t("runCol.viewFiles")}
+                        >
+                          {files}
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground">0</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2 text-right font-mono text-[12px]">
                       {r.cost ? formatCost(r.cost.costTotal, r.cost.currency, format) : "—"}

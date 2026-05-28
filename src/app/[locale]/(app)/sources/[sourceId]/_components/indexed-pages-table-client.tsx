@@ -70,6 +70,9 @@ type PreviewLabels = {
 
 type Labels = {
   empty: string;
+  emptyWithFiles: string;
+  fileFilterActive: string;
+  clearFileFilter: string;
   columnTitle: string;
   columnUrl: string;
   columnFetched: string;
@@ -92,6 +95,7 @@ export function IndexedPagesTableClient({
   fileCountLabels,
   labels,
   pagination,
+  fileFilter,
 }: {
   pages: SerializedPage[];
   linkedFiles: Record<string, (SerializedLinkedFile & { fetchedAtFormatted: string })[]>;
@@ -103,6 +107,7 @@ export function IndexedPagesTableClient({
     prevHref: string;
     nextHref: string;
   };
+  fileFilter?: { active: boolean; clearHref: string };
 }) {
   const [dialogPageUrl, setDialogPageUrl] = useState<string | null>(null);
   const [dialogPageTitle, setDialogPageTitle] = useState<string | null>(null);
@@ -119,10 +124,25 @@ export function IndexedPagesTableClient({
     });
   }
 
+  const filterBar = fileFilter?.active ? (
+    <div className="border-border-subtle bg-surface-2/60 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-[12px]">
+      <span className="text-muted-foreground">{labels.fileFilterActive}</span>
+      <Link
+        href={fileFilter.clearHref}
+        className="hover:text-brand shrink-0 font-medium transition-colors hover:underline"
+      >
+        {labels.clearFileFilter}
+      </Link>
+    </div>
+  ) : null;
+
   if (pages.length === 0) {
     return (
-      <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-[12px]">
-        {labels.empty}
+      <div className="grid gap-2">
+        {filterBar}
+        <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-[12px]">
+          {fileFilter?.active ? labels.emptyWithFiles : labels.empty}
+        </div>
       </div>
     );
   }
@@ -131,6 +151,7 @@ export function IndexedPagesTableClient({
 
   return (
     <>
+      {filterBar}
       <div className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1">
         <Table className="table-fixed">
           <colgroup>

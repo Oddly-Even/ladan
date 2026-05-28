@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { HealthBadge } from "@/components/health-badge";
 import { computeSourceHealth } from "@/lib/health/source-health";
 import {
+  countPagesForSource,
   linkedFilesForSource,
   listEmbeddingModelsForSource,
   listPagesForSource,
@@ -29,29 +30,45 @@ export default async function SourceDetailPage({
   searchParams,
 }: {
   params: Promise<{ sourceId: string }>;
-  searchParams: Promise<{ from?: string; page?: string }>;
+  searchParams: Promise<{ files?: string; from?: string; page?: string }>;
 }) {
   const { sourceId } = await params;
-  const { from, page: pageParam } = await searchParams;
+  const { files, from, page: pageParam } = await searchParams;
 
   const source = await loadCrawlSource(sourceId);
   if (!source) notFound();
 
+  const showFilePagesOnly = files === "1";
   const pageNum = Math.max(parseInt(pageParam ?? "1", 10) || 1, 1);
   const offset = (pageNum - 1) * PAGES_PER_PAGE;
 
-  const [stats, runs, pages, embeddingModels, linkedFiles, pageStatuses, t, tSidebar, format] =
-    await Promise.all([
-      sourceStats(sourceId),
-      listRunsForSource(sourceId),
-      listPagesForSource(sourceId, { limit: PAGES_PER_PAGE, offset }),
-      listEmbeddingModelsForSource(sourceId),
-      linkedFilesForSource(sourceId),
-      lastRunStatusByUrl(sourceId),
-      getTranslations("Sources.detail"),
-      getTranslations("Sidebar.nav"),
-      getFormatter(),
-    ]);
+  const [
+    stats,
+    runs,
+    pages,
+    indexedPagesTotal,
+    embeddingModels,
+    linkedFiles,
+    pageStatuses,
+    t,
+    tSidebar,
+    format,
+  ] = await Promise.all([
+    sourceStats(sourceId),
+    listRunsForSource(sourceId),
+    listPagesForSource(sourceId, {
+      limit: PAGES_PER_PAGE,
+      offset,
+      withLinkedFiles: showFilePagesOnly,
+    }),
+    countPagesForSource(sourceId, { withLinkedFiles: showFilePagesOnly }),
+    listEmbeddingModelsForSource(sourceId),
+    linkedFilesForSource(sourceId),
+    lastRunStatusByUrl(sourceId),
+    getTranslations("Sources.detail"),
+    getTranslations("Sidebar.nav"),
+    getFormatter(),
+  ]);
 
   // Health badge: derive last-terminal + in-flight from the already-loaded
   // run history so we don't pay extra round-trips.
@@ -80,6 +97,12 @@ export default async function SourceDetailPage({
   const fromCollection = from ? source.collections.find((c) => c.slug === from) : undefined;
   const backHref = fromCollection ? `/collections/${fromCollection.slug}` : "/sources";
   const backLabel = fromCollection?.name ?? tSidebar("sources");
+  const clearFileFilterParams = new URLSearchParams();
+  if (from) clearFileFilterParams.set("from", from);
+  const clearFileFilterQuery = clearFileFilterParams.toString();
+  const clearFileFilterHref = clearFileFilterQuery
+    ? `/sources/${sourceId}?${clearFileFilterQuery}`
+    : `/sources/${sourceId}`;
   // For mutating actions (cadence/url/etc) the audit log + revalidate need
   // a collection scope. Use the explicit `from` slug when present, else
   // any linked collection. If the source has zero links the settings card
@@ -149,15 +172,20 @@ export default async function SourceDetailPage({
 
       <section className="grid gap-3">
         <h2 className="text-base font-medium tracking-[-0.01em]">
-          {t("indexedPagesTitle", { count: format.number(stats.totalPagesIndexed) })}
+          {showFilePagesOnly
+            ? t("indexedFilePagesTitle", { count: format.number(indexedPagesTotal) })
+            : t("indexedPagesTitle", { count: format.number(stats.totalPagesIndexed) })}
         </h2>
         <IndexedPagesTable
           pages={pages}
-          total={stats.totalPagesIndexed}
+          total={indexedPagesTotal}
           page={pageNum}
           pageSize={PAGES_PER_PAGE}
           paginationHrefBase={`/sources/${sourceId}`}
-          paginationExtraParams={{ from }}
+          paginationExtraParams={{ files: showFilePagesOnly ? "1" : undefined, from }}
+          fileFilter={
+            showFilePagesOnly ? { active: true, clearHref: clearFileFilterHref } : undefined
+          }
           linkedFiles={Object.fromEntries(
             Array.from(linkedFiles.entries()).map(([k, v]) => [
               k,
