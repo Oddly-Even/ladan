@@ -63,6 +63,7 @@ import { loadConfig } from "@/lib/config";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
 import { isCancelRequested, clearCancelKey } from "@/lib/queue/cancel";
 import { isNonHtmlUrl, type FileLink } from "@/lib/crawler/file-links";
+import { isOpenEplatformMetadata } from "@/lib/crawler/open-eplatform/types";
 
 /**
  * Optional dep injection for tests. In prod, all defaults are used.
@@ -201,6 +202,21 @@ async function modelsWithChunksForPage(pageId: string, modelIds: string[]): Prom
     .where(and(eq(chunk.pageId, pageId), inArray(chunk.embeddingModelId, modelIds)))
     .groupBy(chunk.embeddingModelId);
   return new Set(rows.map((r) => r.modelId));
+}
+
+function buildIndexContentHashInput(
+  rawText: string,
+  metadata: Record<string, unknown> | null | undefined,
+  extraChunks: string[] | undefined,
+): string {
+  const parts = [rawText];
+  if (extraChunks && extraChunks.length > 0) {
+    parts.push("---extra-chunks---", ...extraChunks);
+  }
+  if (isOpenEplatformMetadata(metadata)) {
+    parts.push("---metadata---", JSON.stringify(metadata));
+  }
+  return parts.join("\n");
 }
 
 /**
@@ -757,15 +773,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         log.info({ url: p.url }, "processing page");
         try {
           touchedHtmlUrls.add(p.url);
-          // Fold structured metadata into the hash so a metadata-only edit
-          // (e.g. an Open ePlatform category rename) re-triggers chunk
-          // replacement — the indexed text doesn't change but the search
-          // index needs to see the new category, requires_login flag, etc.
-          // Generic crawls leave `metadata` undefined and hash on rawText
-          // alone, matching the legacy behaviour byte-for-byte.
-          const hashInput = p.metadata
-            ? `${p.rawText}\n---metadata---\n${JSON.stringify(p.metadata)}`
-            : p.rawText;
+          // Hash the text that affects embedding output. Generic metadata is
+          // persisted for display/filtering, but metadata-only enrichments
+          // must not make legacy pages look content-changed after deploy.
+          const hashInput = buildIndexContentHashInput(p.rawText, p.metadata, p.extraChunks);
           const contentHash = createHash("sha256").update(hashInput).digest();
           const existingPage = await loadExistingPageState(p.url);
           const pageContentChanged =
@@ -809,6 +820,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
                 fetchedAt: new Date(),
                 etag: p.etag,
                 lastModified: p.lastModified,
+                metadata: p.metadata ?? null,
               })
               .where(eq(page.id, pageId));
           }

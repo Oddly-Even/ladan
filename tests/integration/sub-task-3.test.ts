@@ -194,6 +194,72 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
     expect(secondChunkIds).toEqual(firstChunkIds);
   });
 
+  it("persists generic metadata without replacing chunks for unchanged text", async () => {
+    const { collectionSlug } = await bootstrap();
+    const url = `${fixtureServer.url}/sundsvall-public`;
+    const { source } = await createCrawlSourceForCollection(collectionSlug, {
+      url,
+      crawlType: "crawl",
+      depth: 0,
+    });
+
+    const run1 = await enqueueRun(source.id);
+    await processCrawlRun(run1.id, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM),
+      runCrawl: async (input) => {
+        await input.onPage?.({
+          url,
+          title: "Stable title",
+          rawText: "Stable text",
+          etag: null,
+          lastModified: null,
+          fileLinks: [],
+        });
+        return {
+          okCount: 1,
+          unchangedCount: 0,
+          failedCount: 0,
+          skippedCount: 0,
+          skippedByContentType: 0,
+        };
+      },
+    });
+    const chunkRowsAfter1 = await db.execute(sql`SELECT id FROM chunk ORDER BY id`);
+    const firstChunkIds = (chunkRowsAfter1 as unknown as { id: string }[]).map((r) => r.id);
+
+    const run2 = await enqueueRun(source.id);
+    await processCrawlRun(run2.id, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM),
+      runCrawl: async (input) => {
+        await input.onPage?.({
+          url,
+          title: "Stable title",
+          rawText: "Stable text",
+          etag: null,
+          lastModified: null,
+          fileLinks: [],
+          metadata: { og: { title: "Stable title" } },
+        });
+        return {
+          okCount: 1,
+          unchangedCount: 0,
+          failedCount: 0,
+          skippedCount: 0,
+          skippedByContentType: 0,
+        };
+      },
+    });
+
+    const chunkRowsAfter2 = await db.execute(sql`SELECT id FROM chunk ORDER BY id`);
+    const secondChunkIds = (chunkRowsAfter2 as unknown as { id: string }[]).map((r) => r.id);
+    expect(secondChunkIds).toEqual(firstChunkIds);
+
+    const [pageRow] = (await db.execute(sql`SELECT metadata FROM page WHERE url = ${url}`)) as {
+      metadata: unknown;
+    }[];
+    expect(pageRow?.metadata).toEqual({ og: { title: "Stable title" } });
+  });
+
   it("sets next_refresh_at within the next 30 minutes on insert so the sweep picks it up promptly", async () => {
     const { collectionSlug } = await bootstrap();
 
