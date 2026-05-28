@@ -103,7 +103,7 @@ export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
                 </TableCell>
                 <TableCell className="py-2 font-mono text-[12px]">
                   <Link
-                    href={`/sources/${r.crawlSourceId}`}
+                    href={`/crawls/${r.crawlSourceId}`}
                     className="text-foreground hover:text-brand truncate underline-offset-4 hover:underline"
                   >
                     {r.sourceUrl}

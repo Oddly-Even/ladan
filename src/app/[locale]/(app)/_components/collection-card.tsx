@@ -22,9 +22,11 @@ import type { CollectionWithStats } from "@/lib/providers/collections";
 export async function CollectionCard({
   collection,
   needAttention = 0,
+  mcpServerCount = 0,
 }: {
   collection: CollectionWithStats;
   needAttention?: number;
+  mcpServerCount?: number;
 }) {
   const {
     name,
@@ -83,9 +85,11 @@ export async function CollectionCard({
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden className={cn("size-1.5 rounded-full", statusDotClass(status))} />
-            <span>{t("sources", { count: sourceCount })}</span>
+            <span>{t("content", { count: sourceCount + fileCount })}</span>
           </span>
+          <span>{t("sources", { count: sourceCount })}</span>
           {fileCount > 0 ? <span>{t("files", { count: fileCount })}</span> : null}
+          <span>{t("mcpEndpoints", { count: mcpServerCount })}</span>
           <span>
             {lastCrawlStartedAt
               ? t("lastCrawl", { when: format.relativeTime(new Date(lastCrawlStartedAt), now) })

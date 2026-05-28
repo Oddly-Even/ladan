@@ -1,12 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { MoreHorizontal, Play, RefreshCw, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 
 import {
   Dialog,
@@ -18,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HealthBadge } from "@/components/health-badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,19 +26,31 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { triggerRunAction, unlinkSourceAction } from "@/app/actions/sources";
+import { RunStatusPill, type RunStatus } from "@/app/[locale]/(app)/_components/run-status-pill";
+import {
+  pauseSourceAction,
+  resumeSourceAction,
+  triggerRunAction,
+  unlinkSourceAction,
+} from "@/app/actions/sources";
+import type { SourceHealth } from "@/lib/health/source-health";
 import type { CrawlSourceRow } from "@/lib/providers/types";
 
 type SourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
+type SourceRunStatus = { status: RunStatus; terminationReason: string | null } | null;
 
 export function SourceRow({
   source,
   collectionSlug,
+  health,
+  statusRun,
   hasEmbeddings,
   lastFetchedAt,
 }: {
   source: SourcePublic;
   collectionSlug: string;
+  health: SourceHealth;
+  statusRun: SourceRunStatus;
   hasEmbeddings: boolean;
   lastFetchedAt: string | null;
 }) {
@@ -57,6 +69,23 @@ export function SourceRow({
         router.refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("toastRunFailed"));
+      }
+    });
+  }
+
+  function onTogglePaused() {
+    startTransition(async () => {
+      try {
+        if (source.paused) {
+          await resumeSourceAction(source.id);
+          toast.success(t("toastResumed"));
+        } else {
+          await pauseSourceAction(source.id);
+          toast.success(t("toastPaused"));
+        }
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("toastPauseToggleFailed"));
       }
     });
   }
@@ -85,7 +114,7 @@ export function SourceRow({
     }
   }
 
-  const detailHref = `/sources/${source.id}?from=${encodeURIComponent(collectionSlug)}`;
+  const detailHref = `/crawls/${source.id}?from=${encodeURIComponent(collectionSlug)}`;
 
   return (
     <>
@@ -97,6 +126,20 @@ export function SourceRow({
           >
             {source.url}
           </Link>
+        </TableCell>
+        <TableCell className="py-2">
+          {health.kind === "paused" ? (
+            <HealthBadge kind={health.kind} reason={health.reason} />
+          ) : statusRun ? (
+            <RunStatusPill
+              status={statusRun.status}
+              terminationReason={statusRun.terminationReason}
+            />
+          ) : health.kind === "ok" ? (
+            <span className="text-muted-foreground text-[12px]">{t("healthy")}</span>
+          ) : (
+            <HealthBadge kind={health.kind} reason={health.reason} />
+          )}
         </TableCell>
         <TableCell className="py-2">
           {!hasEmbeddings ? (
@@ -122,13 +165,17 @@ export function SourceRow({
               }
             />
             <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
-              <DropdownMenuItem onClick={() => onTrigger()}>
+              <DropdownMenuItem disabled={source.paused} onClick={() => onTrigger()}>
                 <Play />
                 {t("runNow")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onTrigger({ force: true })}>
+              <DropdownMenuItem disabled={source.paused} onClick={() => onTrigger({ force: true })}>
                 <RefreshCw />
                 {t("forceRecrawl")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onTogglePaused}>
+                {source.paused ? <Play /> : <Pause />}
+                {source.paused ? t("resume") : t("pause")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>

@@ -26,7 +26,9 @@ type Crumb = {
 };
 
 const SECTION_HREF: Record<string, string> = {
-  collections: "/",
+  collections: "/collections",
+  crawls: "/crawls",
+  health: "/health",
   "mcp-servers": "/mcp-servers",
   users: "/users",
   "api-keys": "/api-keys",
@@ -40,6 +42,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const SECTION_NAV_KEY: Record<string, string> = {
   collections: "collections",
+  crawls: "crawls",
+  health: "health",
   "mcp-servers": "mcpServers",
   users: "users",
   "api-keys": "apiKeys",
@@ -54,7 +58,7 @@ const getMacServerSnapshot = () => true;
 function buildCrumbs(pathname: string): Crumb[] {
   // pathname comes from @/i18n/navigation — locale-stripped (e.g. "/users/abc").
   if (pathname === "/" || pathname === "") {
-    return [{ navKey: "collections" }];
+    return [{ navKey: "dashboard" }];
   }
   const segments = pathname.split("/").filter(Boolean);
   const top = segments[0]!;

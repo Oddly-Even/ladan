@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { ArrowRight, Server } from "lucide-react";
 import {
   listMcpServers,
+  listMcpServersForCollection,
   listToolNamesForMcpServer,
   type McpServerPublic,
 } from "@/lib/mcp/mcp-servers";
@@ -16,20 +17,38 @@ import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
+import { ListFilterControls } from "../_components/list-filter-controls";
+import { ListPagination } from "../_components/list-pagination";
 import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerActions } from "./mcp-server-actions";
-import { ExternallyManagedSection } from "../_components/externally-managed-section";
 
 export const dynamic = "force-dynamic";
 
 const SUMMARY_MAX_CHARS = 40;
+const PAGE_SIZE = 10;
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+function firstParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
+function positiveInt(value: string, fallback = 1): number {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function option(value: string, allowed: Set<string>): string {
+  return allowed.has(value) ? value : "all";
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("McpServers.list");
   return { title: t("metaTitle") };
 }
 
-export default async function McpServersPage() {
+export default async function McpServersPage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
   const [servers, templates, collectionRows, models, completionModels, t, tCard] =
     await Promise.all([
       listMcpServers(),
@@ -82,7 +101,69 @@ export default async function McpServersPage() {
     }),
   );
 
-  const externallyManagedCount = servers.filter((s) => s.externallyManaged).length;
+  const collectionRefsByServer = new Map<string, Array<{ slug: string; name: string }>>();
+  await Promise.all(
+    collectionRows.map(async (collection) => {
+      const exposingServers = await listMcpServersForCollection(collection.id, collection.slug);
+      for (const server of exposingServers) {
+        const refs = collectionRefsByServer.get(server.id) ?? [];
+        refs.push({ slug: collection.slug, name: collection.name });
+        collectionRefsByServer.set(server.id, refs);
+      }
+    }),
+  );
+
+  const collectionSlugs = new Set(["all", ...collectionRows.map((collection) => collection.slug)]);
+  const templateIds = new Set(["all", "freeform", ...templates.map((template) => template.id)]);
+  const query = firstParam(params.q);
+  const collectionFilter = option(firstParam(params.collection), collectionSlugs);
+  const authFilter = option(firstParam(params.auth), new Set(["all", "api_key", "oauth", "none"]));
+  const templateFilter = option(firstParam(params.template), templateIds);
+  const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator", "external"]));
+  const requestedPage = positiveInt(firstParam(params.page));
+  const normalizedQuery = query.trim().toLowerCase();
+  const rows = servers.map((server) => ({
+    server,
+    toolNames: toolNamesByServer[server.id] ?? [],
+    collections: collectionRefsByServer.get(server.id) ?? [],
+  }));
+  const filteredRows = rows.filter(({ server, toolNames, collections }) => {
+    if (normalizedQuery) {
+      const haystack = [
+        server.name,
+        server.slug,
+        server.templateId ?? "",
+        ...toolNames,
+        ...collections.flatMap((collection) => [collection.name, collection.slug]),
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(normalizedQuery)) return false;
+    }
+    if (collectionFilter !== "all" && !collections.some((c) => c.slug === collectionFilter)) {
+      return false;
+    }
+    if (authFilter !== "all" && server.authMode !== authFilter) return false;
+    if (templateFilter === "freeform" && server.templateId) return false;
+    if (
+      templateFilter !== "all" &&
+      templateFilter !== "freeform" &&
+      server.templateId !== templateFilter
+    ) {
+      return false;
+    }
+    if (ownerFilter === "operator" && server.externallyManaged) return false;
+    if (ownerFilter === "external" && !server.externallyManaged) return false;
+    return true;
+  });
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const currentPage = Math.min(requestedPage, pageCount);
+  const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const paginationParams = new URLSearchParams();
+  for (const key of ["q", "collection", "auth", "template", "owner"] as const) {
+    const value = firstParam(params[key]);
+    if (value && value !== "all") paginationParams.set(key, value);
+  }
 
   return (
     <div>
@@ -119,39 +200,99 @@ export default async function McpServersPage() {
         />
       ) : (
         <>
-          {servers.some((s) => !s.externallyManaged) ? (
-            <div className="grid gap-3">
-              {servers
-                .filter((s) => !s.externallyManaged)
-                .map((s) => (
-                  <ServerCard
-                    key={s.id}
-                    server={s}
-                    toolNames={toolNamesByServer[s.id] ?? []}
-                    baseUrl={baseUrl}
-                    t={tCard}
-                  />
-                ))}
-            </div>
-          ) : null}
+          <ListFilterControls
+            key={`${query}|${collectionFilter}|${authFilter}|${templateFilter}|${ownerFilter}`}
+            query={query}
+            searchLabel={t("filters.searchLabel")}
+            searchPlaceholder={t("filters.searchPlaceholder")}
+            submitLabel={t("filters.apply")}
+            resetLabel={t("filters.reset")}
+            resultSummary={t("filters.results", {
+              count: filteredRows.length,
+              total: servers.length,
+            })}
+            filters={[
+              {
+                name: "collection",
+                label: t("filters.collectionLabel"),
+                value: collectionFilter,
+                options: [
+                  { value: "all", label: t("filters.allCollections") },
+                  ...collectionRows.map((collection) => ({
+                    value: collection.slug,
+                    label: collection.name,
+                  })),
+                ],
+              },
+              {
+                name: "auth",
+                label: t("filters.authLabel"),
+                value: authFilter,
+                options: [
+                  { value: "all", label: t("filters.allAuth") },
+                  { value: "api_key", label: t("filters.apiKey") },
+                  { value: "oauth", label: t("filters.oauth") },
+                  { value: "none", label: t("filters.none") },
+                ],
+              },
+              {
+                name: "template",
+                label: t("filters.templateLabel"),
+                value: templateFilter,
+                options: [
+                  { value: "all", label: t("filters.allTemplates") },
+                  { value: "freeform", label: t("filters.freeform") },
+                  ...templates.map((template) => ({
+                    value: template.id,
+                    label: template.name,
+                  })),
+                ],
+              },
+              {
+                name: "owner",
+                label: t("filters.ownerLabel"),
+                value: ownerFilter,
+                options: [
+                  { value: "all", label: t("filters.allOwners") },
+                  { value: "operator", label: t("filters.operatorOwned") },
+                  { value: "external", label: t("filters.externallyManaged") },
+                ],
+              },
+            ]}
+          />
 
-          <ExternallyManagedSection
-            count={externallyManagedCount}
-            header={t("externallyManaged.header", { count: externallyManagedCount })}
-            ariaLabel={t("externallyManaged.ariaLabel", { count: externallyManagedCount })}
-          >
-            {servers
-              .filter((s) => s.externallyManaged)
-              .map((s) => (
+          {pageRows.length > 0 ? (
+            <div className="grid gap-3">
+              {pageRows.map(({ server, toolNames, collections }) => (
                 <ServerCard
-                  key={s.id}
-                  server={s}
-                  toolNames={toolNamesByServer[s.id] ?? []}
+                  key={server.id}
+                  server={server}
+                  toolNames={toolNames}
+                  collections={collections}
                   baseUrl={baseUrl}
                   t={tCard}
                 />
               ))}
-          </ExternallyManagedSection>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Server className="size-5" strokeWidth={1.5} />}
+              title={t("filters.emptyTitle")}
+              description={t("filters.emptyDescription")}
+            />
+          )}
+
+          <ListPagination
+            pathname="/mcp-servers"
+            searchParams={paginationParams}
+            currentPage={currentPage}
+            pageCount={pageCount}
+            labels={{
+              previous: t("pagination.previous"),
+              next: t("pagination.next"),
+              page: (page) => t("pagination.page", { page }),
+            }}
+          />
         </>
       )}
     </div>
@@ -161,11 +302,13 @@ export default async function McpServersPage() {
 function ServerCard({
   server: s,
   toolNames,
+  collections,
   baseUrl,
   t,
 }: {
   server: McpServerPublic;
   toolNames: string[];
+  collections: Array<{ slug: string; name: string }>;
   baseUrl: string;
   t: Awaited<ReturnType<typeof getTranslations<"McpServers.card">>>;
 }) {
@@ -210,6 +353,15 @@ function ServerCard({
             {baseUrl}/mcp/{s.slug}
           </span>
         </div>
+        {collections.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {collections.map((collection) => (
+              <Badge key={collection.slug} variant="soft" className="max-w-52 truncate">
+                {collection.name}
+              </Badge>
+            ))}
+          </div>
+        ) : null}
         <div className="text-muted-foreground flex items-center justify-between gap-2 text-[12px]">
           <span>
             {toolNames.length === 0 ? (

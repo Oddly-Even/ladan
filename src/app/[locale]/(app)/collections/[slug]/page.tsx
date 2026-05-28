@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { eq } from "drizzle-orm";
-import { sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, embeddingModel } from "@/lib/db/schema";
+import { collection, crawlRun, embeddingModel } from "@/lib/db/schema";
 import {
   listCrawlSourcesForCollection,
   sourceIdsWithEmbeddings,
 } from "@/lib/sources/crawl-sources";
+import { computeSourceHealth } from "@/lib/health/source-health";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
@@ -19,7 +19,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Globe } from "lucide-react";
+import { Link } from "@/i18n/navigation";
+import { Globe, Plug, RefreshCw } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NewSourceDialog } from "./new-source-dialog";
 import { SourceRow } from "./source-card";
 import { CollectionActions } from "./collection-actions";
@@ -72,11 +74,51 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       `)
       : [];
   const lastFetchedBySource = new Map(lastFetchedRows.map((r) => [r.source_id, r.last_fetched]));
+  const mostRecentFetched =
+    lastFetchedRows.length > 0
+      ? lastFetchedRows.reduce<Date | null>(
+          (latest, row) =>
+            !latest || new Date(row.last_fetched).getTime() > latest.getTime()
+              ? new Date(row.last_fetched)
+              : latest,
+          null,
+        )
+      : null;
 
   const embeddedSourceIds = await sourceIdsWithEmbeddings(
     sources.map((s) => s.id),
     model.id,
   );
+  const sourceIds = sources.map((s) => s.id);
+  const [lastTerminalRuns, inflightRuns] = sourceIds.length
+    ? await Promise.all([
+        db
+          .select()
+          .from(crawlRun)
+          .where(
+            and(
+              inArray(crawlRun.crawlSourceId, sourceIds),
+              inArray(crawlRun.status, ["completed", "failed", "cancelled"]),
+            ),
+          )
+          .orderBy(crawlRun.crawlSourceId, desc(crawlRun.createdAt)),
+        db
+          .select()
+          .from(crawlRun)
+          .where(
+            and(
+              inArray(crawlRun.crawlSourceId, sourceIds),
+              inArray(crawlRun.status, ["queued", "running"]),
+            ),
+          ),
+      ])
+    : [[], []];
+  const lastRunBySource = new Map<string, (typeof lastTerminalRuns)[number]>();
+  for (const run of lastTerminalRuns) {
+    if (!lastRunBySource.has(run.crawlSourceId)) lastRunBySource.set(run.crawlSourceId, run);
+  }
+  const inflightRunBySource = new Map<string, (typeof inflightRuns)[number]>();
+  for (const run of inflightRuns) inflightRunBySource.set(run.crawlSourceId, run);
 
   const modelById = new Map(models.map((m) => [m.id, m]));
   const allCollections = allCollectionRows.map((col) => {
@@ -94,7 +136,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   return (
     <div>
       <PageHeader
-        backHref="/"
+        backHref="/collections"
         backLabel={t("backLabel")}
         title={c.name}
         subtitle={
@@ -111,8 +153,65 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         action={<CollectionActions slug={c.slug} name={c.name} />}
       />
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_320px] lg:gap-10">
-        <div className="grid gap-8">
+      <Tabs defaultValue="overview" className="mt-8">
+        <TabsList variant="line">
+          <TabsTrigger value="overview">{t("tabs.overview")}</TabsTrigger>
+          <TabsTrigger value="content">{t("tabs.content")}</TabsTrigger>
+          <TabsTrigger value="crawls">{t("tabs.crawls")}</TabsTrigger>
+          <TabsTrigger value="mcp">{t("tabs.mcp")}</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview">
+          <section className="mb-8 grid gap-3 sm:grid-cols-3">
+            <Card className="grid gap-1 px-4 py-3">
+              <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
+                <Globe className="size-4" strokeWidth={1.5} />
+                <span>{t("overview.sources")}</span>
+              </div>
+              <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
+                {format.number(sources.length)}
+              </div>
+              <div className="text-muted-foreground text-[11px]">{t("overview.sourcesHint")}</div>
+            </Card>
+            <Card className="grid gap-1 px-4 py-3">
+              <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
+                <RefreshCw className="size-4" strokeWidth={1.5} />
+                <span>{t("overview.lastCrawl")}</span>
+              </div>
+              <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
+                {mostRecentFetched
+                  ? format.dateTime(mostRecentFetched, {
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })
+                  : t("overview.never")}
+              </div>
+              <div className="text-muted-foreground text-[11px]">{t("overview.lastCrawlHint")}</div>
+            </Card>
+            <Link href={`/mcp-servers?collection=${c.slug}`} className="block">
+              <Card interactive className="grid gap-1 px-4 py-3">
+                <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
+                  <Plug className="size-4" strokeWidth={1.5} />
+                  <span>{t("overview.mcp")}</span>
+                </div>
+                <div className="text-foreground text-[20px] leading-7 font-semibold tracking-[-0.015em]">
+                  {format.number(mcpServers.length)}
+                </div>
+                <div className="text-muted-foreground text-[11px]">{t("overview.mcpHint")}</div>
+              </Card>
+            </Link>
+          </section>
+
+          <UsageSummarySection summary={usage} />
+        </TabsContent>
+
+        <TabsContent value="content">
+          <UploadedFilesPanel collectionSlug={c.slug} initialFiles={files} />
+        </TabsContent>
+
+        <TabsContent value="crawls">
           <section className="grid gap-3">
             <div className="flex items-baseline justify-between">
               <h2 className="text-base font-medium tracking-[-0.01em]">
@@ -136,6 +235,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                 <Table className="table-fixed">
                   <colgroup>
                     <col />
+                    <col className="w-28" />
                     <col className="w-32" />
                     <col className="w-36" />
                     <col className="w-12" />
@@ -146,7 +246,10 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                         {t("sourceCol.url")}
                       </TableHead>
                       <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                        {t("sourceCol.status")}
+                        {t("sourceCol.crawlState")}
+                      </TableHead>
+                      <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                        {t("sourceCol.embeddings")}
                       </TableHead>
                       <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
                         {t("sourceCol.lastUpdated")}
@@ -157,11 +260,34 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                   <TableBody>
                     {sources.map((s) => {
                       const fetched = lastFetchedBySource.get(s.id);
+                      const lastRun = lastRunBySource.get(s.id) ?? null;
+                      const inflightRun = inflightRunBySource.get(s.id) ?? null;
+                      const statusRun = inflightRun ?? lastRun;
+                      const health = s.paused
+                        ? ({ kind: "paused", reason: "" } as const)
+                        : computeSourceHealth({
+                            source: {
+                              refreshIntervalMinutes: s.refreshIntervalMinutes,
+                              nextRefreshAt: s.nextRefreshAt,
+                            },
+                            lastRun,
+                            runningRun: inflightRun,
+                            p95DurationMs: null,
+                          });
                       return (
                         <SourceRow
                           key={s.id}
                           source={s}
                           collectionSlug={c.slug}
+                          health={health}
+                          statusRun={
+                            statusRun
+                              ? {
+                                  status: statusRun.status,
+                                  terminationReason: statusRun.terminationReason,
+                                }
+                              : null
+                          }
                           hasEmbeddings={embeddedSourceIds.has(s.id)}
                           lastFetchedAt={
                             fetched
@@ -181,19 +307,17 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               </div>
             )}
           </section>
+        </TabsContent>
 
-          <UploadedFilesPanel collectionSlug={c.slug} initialFiles={files} />
-
-          <UsageSummarySection summary={usage} />
-        </div>
-
-        <McpExposurePanel
-          collectionSlug={c.slug}
-          servers={mcpServers}
-          templates={templates}
-          collections={allCollections}
-        />
-      </div>
+        <TabsContent value="mcp">
+          <McpExposurePanel
+            collectionSlug={c.slug}
+            servers={mcpServers}
+            templates={templates}
+            collections={allCollections}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

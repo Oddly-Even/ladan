@@ -153,7 +153,7 @@ export default async function HealthPage() {
                         <TableRow key={s.crawlSourceId}>
                           <TableCell className="overflow-hidden px-4 py-2 font-mono text-[12px]">
                             <Link
-                              href={`/sources/${s.crawlSourceId}`}
+                              href={`/crawls/${s.crawlSourceId}`}
                               className="text-foreground hover:text-brand block truncate underline-offset-4 hover:underline"
                             >
                               {s.url}

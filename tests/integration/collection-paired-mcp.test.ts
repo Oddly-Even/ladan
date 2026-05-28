@@ -20,7 +20,11 @@ import { db } from "@/lib/db/client";
 import { collection, mcpServer } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import { createCollectionWithPairedMcp, deleteCollectionBySlug } from "@/lib/providers/collections";
+import {
+  createCollectionWithOptionalMcp,
+  createCollectionWithPairedMcp,
+  deleteCollectionBySlug,
+} from "@/lib/providers/collections";
 import { createMcpServer } from "@/lib/mcp/mcp-servers";
 import { apiKeyHasAccessToMcp, createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
 import { createMcpServerInstance } from "@/lib/mcp/server";
@@ -136,6 +140,44 @@ describe("POST /api/collections paired MCP provisioning", () => {
     const client = await connectedClientFor(result.mcpServer.id, result.mcpServer.slug);
     const tools = await client.listTools();
     expect(tools.tools.map((t) => t.name)).toContain("search_knowledge");
+  });
+
+  it("operator create can leave a collection private", async () => {
+    const model = await makeEmbeddingModel();
+    const result = await createCollectionWithOptionalMcp({
+      slug: "private-space",
+      name: "Private space",
+      embeddingModelId: model.id,
+      mcpExposure: { enabled: false },
+    });
+
+    expect(result.collection.slug).toBe("private-space");
+    expect(result.mcpServer).toBeNull();
+
+    const mcpRows = await db.select().from(mcpServer).where(eq(mcpServer.slug, "private-space"));
+    expect(mcpRows.length).toBe(0);
+  });
+
+  it("operator create can provision a custom paired knowledge MCP", async () => {
+    const model = await makeEmbeddingModel();
+    const result = await createCollectionWithOptionalMcp({
+      slug: "permits",
+      name: "Permits",
+      embeddingModelId: model.id,
+      mcpExposure: {
+        enabled: true,
+        slug: "permits-knowledge",
+        name: "Permits MCP endpoint",
+        auth: { mode: "none" },
+      },
+    });
+
+    expect(result.collection.slug).toBe("permits");
+    expect(result.mcpServer?.slug).toBe("permits-knowledge");
+    expect(result.mcpServer?.name).toBe("Permits MCP endpoint");
+    expect(result.mcpServer?.templateId).toBe("knowledge");
+    expect(result.mcpServer?.authMode).toBe("none");
+    expect(result.mcpServer?.parameterValues).toEqual({ collections: ["permits"] });
   });
 
   it("rolls back the collection insert when MCP provisioning fails (slug already used by a legacy MCP)", async () => {

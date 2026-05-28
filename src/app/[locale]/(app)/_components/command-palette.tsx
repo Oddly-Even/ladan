@@ -2,7 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { BookText, Cpu, KeyRound, Library, Server, Users } from "lucide-react";
+import {
+  BookText,
+  Cpu,
+  Globe,
+  HeartPulse,
+  KeyRound,
+  Library,
+  LayoutDashboard,
+  Server,
+  Users,
+} from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
 import {
@@ -18,18 +28,30 @@ import {
 
 type Entry = {
   /** Translation key under `Sidebar.nav`. */
-  labelKey: "collections" | "mcpServers" | "users" | "apiKeys" | "providers" | "apiDocs";
+  labelKey:
+    | "dashboard"
+    | "collections"
+    | "crawls"
+    | "health"
+    | "mcpServers"
+    | "users"
+    | "apiKeys"
+    | "providers"
+    | "apiDocs";
   href: string;
   /** External (non-localized) target. Used for /api-docs. */
   external?: boolean;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   /** Section heading: which CommandGroup the entry belongs in. */
-  section: "workspace" | "administration" | "reference";
+  section: "knowledge" | "operations" | "administration" | "reference";
 };
 
 const ENTRIES: Entry[] = [
-  { labelKey: "collections", href: "/", icon: Library, section: "workspace" },
-  { labelKey: "mcpServers", href: "/mcp-servers", icon: Server, section: "workspace" },
+  { labelKey: "dashboard", href: "/", icon: LayoutDashboard, section: "knowledge" },
+  { labelKey: "collections", href: "/collections", icon: Library, section: "knowledge" },
+  { labelKey: "mcpServers", href: "/mcp-servers", icon: Server, section: "knowledge" },
+  { labelKey: "crawls", href: "/crawls", icon: Globe, section: "operations" },
+  { labelKey: "health", href: "/health", icon: HeartPulse, section: "operations" },
   { labelKey: "users", href: "/users", icon: Users, section: "administration" },
   { labelKey: "apiKeys", href: "/api-keys", icon: KeyRound, section: "administration" },
   { labelKey: "providers", href: "/providers", icon: Cpu, section: "administration" },
@@ -68,7 +90,8 @@ export function CommandPalette() {
     }
   }
 
-  const workspace = ENTRIES.filter((e) => e.section === "workspace");
+  const knowledge = ENTRIES.filter((e) => e.section === "knowledge");
+  const operations = ENTRIES.filter((e) => e.section === "operations");
   const administration = ENTRIES.filter((e) => e.section === "administration");
   const reference = ENTRIES.filter((e) => e.section === "reference");
 
@@ -94,7 +117,9 @@ export function CommandPalette() {
         <CommandInput placeholder={t("placeholder")} />
         <CommandList>
           <CommandEmpty>{t("noMatches")}</CommandEmpty>
-          <CommandGroup heading={tGroups("workspace")}>{workspace.map(renderItem)}</CommandGroup>
+          <CommandGroup heading={tGroups("knowledge")}>{knowledge.map(renderItem)}</CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading={tGroups("operations")}>{operations.map(renderItem)}</CommandGroup>
           <CommandSeparator />
           <CommandGroup heading={tGroups("administration")}>
             {administration.map(renderItem)}

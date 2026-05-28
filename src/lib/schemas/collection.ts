@@ -21,6 +21,29 @@ export const CollectionCreateSchema = z
   })
   .openapi("CollectionCreate");
 
+const CollectionMcpAuthSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("api_key") }),
+  z.object({
+    mode: z.literal("oauth"),
+    requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
+  }),
+  z.object({ mode: z.literal("none") }),
+]);
+
+export const CollectionMcpExposureSchema = z.discriminatedUnion("enabled", [
+  z.object({ enabled: z.literal(false) }),
+  z.object({
+    enabled: z.literal(true),
+    slug: CollectionSlugSchema.optional(),
+    name: z.string().min(1).max(200).optional(),
+    auth: CollectionMcpAuthSchema.optional(),
+  }),
+]);
+
+export const CollectionCreateWithMcpSchema = CollectionCreateSchema.extend({
+  mcpExposure: CollectionMcpExposureSchema.optional(),
+}).openapi("CollectionCreateWithMcp");
+
 export const CollectionPublicSchema = z
   .object({
     id: z.uuid(),
@@ -50,5 +73,6 @@ export const CollectionUpdateSchema = z
   .openapi("CollectionUpdate");
 
 export type CollectionCreate = z.infer<typeof CollectionCreateSchema>;
+export type CollectionCreateWithMcp = z.infer<typeof CollectionCreateWithMcpSchema>;
 export type CollectionUpdate = z.infer<typeof CollectionUpdateSchema>;
 export type CollectionPublicSerialized = z.infer<typeof CollectionPublicSchema>;

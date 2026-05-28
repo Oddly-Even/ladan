@@ -55,7 +55,7 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
     async () => {
       const { source } = await createCrawlSourceForCollection(collectionSlug, parsed);
       revalidatePath(`/collections/${collectionSlug}`);
-      revalidatePath("/sources");
+      revalidatePath("/crawls");
       return source;
     },
   );
@@ -63,7 +63,7 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
 
 /**
  * Create a CrawlSource without a collection link — inert until linked.
- * Used from the "Add source" dialog on `/sources` when the operator picks
+ * Used from the "Add source" dialog on `/crawls` when the operator picks
  * "Ingen samling" / "No collection" to set up a crawl for future use.
  */
 export async function createOrphanSourceAction(input: unknown) {
@@ -77,7 +77,7 @@ export async function createOrphanSourceAction(input: unknown) {
     },
     async () => {
       const { source } = await createOrphanCrawlSource(parsed);
-      revalidatePath("/sources");
+      revalidatePath("/crawls");
       return source;
     },
   );
@@ -111,7 +111,7 @@ export async function deleteSourceStandaloneAction(sourceId: string) {
     },
     async () => {
       const result = await deleteCrawlSource(sourceId);
-      revalidatePath("/sources");
+      revalidatePath("/crawls");
       return result;
     },
   );
@@ -263,7 +263,7 @@ export async function cancelRunAction(runId: string) {
       const result = await cancelRun(runId);
       if (result === "not-found") throw new Error("Run not found");
       if (result === "not-cancellable") throw new Error("Run is not queued or running");
-      revalidatePath("/sources");
+      revalidatePath("/crawls");
       return result;
     },
   );
@@ -281,7 +281,7 @@ export async function pauseSourceAction(sourceId: string) {
     async () => {
       const result = await pauseSource(sourceId);
       if (!result) throw new Error("Source not found");
-      revalidatePath("/sources");
+      revalidatePath("/crawls");
       return result;
     },
   );
@@ -299,7 +299,7 @@ export async function resumeSourceAction(sourceId: string) {
     async () => {
       const result = await resumeSource(sourceId);
       if (!result) throw new Error("Source not found");
-      revalidatePath("/sources");
+      revalidatePath("/crawls");
       return result;
     },
   );

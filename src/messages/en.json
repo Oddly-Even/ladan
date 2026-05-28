@@ -48,14 +48,18 @@
   },
   "Sidebar": {
     "groups": {
-      "workspace": "Workspace",
-      "administration": "Administration"
+      "knowledge": "Knowledge",
+      "operations": "Web pages",
+      "administration": "Administration",
+      "reference": "Reference"
     },
     "nav": {
-      "collections": "Collections",
+      "dashboard": "Dashboard",
+      "collections": "Knowledge spaces",
       "sources": "Sources",
-      "mcpServers": "MCP servers",
-      "health": "Crawl health",
+      "crawls": "All web pages",
+      "mcpServers": "MCP endpoints",
+      "health": "Web page health",
       "users": "Users",
       "apiKeys": "API keys",
       "providers": "Providers & models",
@@ -96,20 +100,63 @@
     "openPalette": "Open command menu",
     "searchPlaceholder": "Search…",
     "sections": {
-      "collections": "Collections",
-      "mcpServers": "MCP servers",
+      "dashboard": "Dashboard",
+      "collections": "Knowledge spaces",
+      "crawls": "Web pages",
+      "health": "Web page health",
+      "mcpServers": "MCP endpoints",
       "users": "Users",
       "apiKeys": "API keys",
       "providers": "Providers & models",
       "sources": "Sources"
     }
   },
+  "Dashboard": {
+    "metaTitle": "Dashboard",
+    "header": {
+      "title": "Dashboard",
+      "subtitle": "Operational snapshot across knowledge spaces, web page updates, and MCP exposure."
+    },
+    "metrics": {
+      "collections": "Knowledge spaces",
+      "collectionsDetail": "{count, plural, one {# content item} other {# content items}} indexed or attached",
+      "crawlSources": "Web pages",
+      "crawlSourcesDetail": "{paused} paused · {orphaned} unlinked",
+      "successRate": "Run success",
+      "successRateDetail": "{count, plural, one {# terminal run} other {# terminal runs}} in 24 h",
+      "mcpEndpoints": "MCP endpoints",
+      "mcpEndpointsDetail": "Exposure layer over collections"
+    },
+    "attention": {
+      "title": "Needs attention",
+      "subtitle": "Collections with sources that are failed, overdue, or stuck.",
+      "openCrawls": "Open web pages",
+      "emptyTitle": "No web page attention signals",
+      "emptyBody": "Recent pages look healthy. Failed or stale updates will surface here.",
+      "never": "Never indexed"
+    },
+    "shortcuts": {
+      "title": "Shortcuts",
+      "subtitle": "Common operator paths.",
+      "newCollection": "New knowledge space",
+      "collections": "All knowledge spaces",
+      "crawls": "Web pages",
+      "mcp": "MCP endpoints"
+    },
+    "activity": {
+      "title": "Last 24 h",
+      "pagesPerHour": "Pages indexed per hour",
+      "cacheHitRatio": "Cache hit ratio",
+      "cost": "Embedding cost",
+      "lastIndexed": "Last indexed"
+    }
+  },
   "McpServers": {
     "list": {
-      "metaTitle": "MCP servers",
+      "metaTitle": "MCP endpoints",
       "header": {
-        "title": "MCP servers",
-        "subtitle": "Each server is an independent endpoint with its own bearer token. Click into a server to attach Collections and manage its tools."
+        "title": "MCP endpoints",
+        "subtitle": "Endpoints expose one or more knowledge spaces to MCP clients. Click into an endpoint to manage tools, templates, and access."
       },
       "empty": {
         "title": "No MCP servers yet",
@@ -119,6 +166,34 @@
       "externallyManaged": {
         "header": "{count, plural, one {# externally-managed MCP server} other {# externally-managed MCP servers}}",
         "ariaLabel": "Show {count, plural, one {# externally-managed MCP server} other {# externally-managed MCP servers}}"
+      },
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Name, slug, tool, or collection",
+        "apply": "Apply",
+        "reset": "Reset",
+        "results": "{count, plural, one {# endpoint} other {# endpoints}} shown of {total}",
+        "collectionLabel": "Knowledge space",
+        "allCollections": "All knowledge spaces",
+        "authLabel": "Auth",
+        "allAuth": "All auth modes",
+        "apiKey": "API key",
+        "oauth": "OAuth",
+        "none": "No auth",
+        "templateLabel": "Template",
+        "allTemplates": "All templates",
+        "freeform": "Freeform",
+        "ownerLabel": "Owner",
+        "allOwners": "All owners",
+        "operatorOwned": "Operator-owned",
+        "externallyManaged": "Externally managed",
+        "emptyTitle": "No MCP endpoints match",
+        "emptyDescription": "Adjust the filters or clear them to see every endpoint again."
+      },
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Go to page {page}"
       }
     },
     "card": {
@@ -368,7 +443,7 @@
     "header": "Usage (last {days} days)",
     "calls": "{count, plural, one {# call} other {# calls}}",
     "emptyTitle": "No LLM calls yet",
-    "emptyDescription": "Token usage and cost will show here once this entity drives a crawl, search, or tool call.",
+    "emptyDescription": "Token usage and cost will show here once this entity drives indexing, search, or a tool call.",
     "columns": {
       "phase": "Phase",
       "calls": "Calls",
@@ -378,55 +453,123 @@
     }
   },
   "Collections": {
-    "metaTitle": "Collections",
+    "metaTitle": "Knowledge spaces",
     "header": {
-      "title": "Collections",
-      "subtitle": "Crawled web sources grouped into searchable, MCP-addressable spaces."
+      "title": "Knowledge spaces",
+      "subtitle": "Collections are the operator-facing spaces where web pages, files, and MCP exposure come together."
     },
     "empty": {
       "title": "No collections yet",
-      "description": "Collections group crawled sources under a single embedding model. Create one to start ingesting.",
+      "description": "Collections group web pages and files under a single embedding model. Create one to start ingesting.",
       "setUpEmbeddingModel": "Set up an embedding model"
     },
     "externallyManaged": {
       "header": "{count, plural, one {# externally-managed collection} other {# externally-managed collections}}",
       "ariaLabel": "Show {count, plural, one {# externally-managed collection} other {# externally-managed collections}}"
     },
+    "filters": {
+      "searchLabel": "Search",
+      "searchPlaceholder": "Name, slug, or model",
+      "apply": "Apply",
+      "reset": "Reset",
+      "results": "{count, plural, one {# knowledge space} other {# knowledge spaces}} shown of {total}",
+      "modelLabel": "Model",
+      "allModels": "All models",
+      "exposureLabel": "MCP",
+      "allExposure": "All exposure",
+      "exposed": "Exposed",
+      "private": "Private",
+      "statusLabel": "Status",
+      "allStatus": "All statuses",
+      "needsAttention": "Needs attention",
+      "empty": "Empty",
+      "ownerLabel": "Owner",
+      "allOwners": "All owners",
+      "operatorOwned": "Operator-owned",
+      "externallyManaged": "Externally managed",
+      "emptyTitle": "No knowledge spaces match",
+      "emptyDescription": "Adjust the filters or clear them to see every knowledge space again."
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Go to page {page}"
+    },
     "newDialog": {
-      "openButton": "+ New collection",
-      "title": "New collection",
-      "description": "The slug is the Collection's stable identifier. MCP exposure happens separately under <strong>MCP servers</strong>.",
+      "openButton": "+ New knowledge space",
+      "steps": {
+        "1": {
+          "title": "Name the knowledge space",
+          "description": "Pick the stable identity and embedding model for this collection."
+        },
+        "2": {
+          "title": "Add a first web page",
+          "description": "Start with one URL now, or skip and add sources later from the Sources tab."
+        },
+        "3": {
+          "title": "Expose it through MCP",
+          "description": "Create a knowledge endpoint now, or keep the space private until you are ready."
+        }
+      },
+      "stepIndicator": "Step {current} of {total}",
       "slugLabel": "Slug",
       "nameLabel": "Name",
       "modelLabel": "Embedding model",
       "modelPlaceholder": "Choose a model",
       "dim": "dim {dim}",
+      "addSourceLabel": "Add an initial web page",
+      "exposeMcpLabel": "Create an MCP endpoint for this space",
+      "mcpSlugLabel": "Endpoint slug",
+      "mcpNameLabel": "Endpoint name",
+      "defaultMcpName": "{name} knowledge endpoint",
+      "back": "Back",
+      "next": "Next",
       "create": "Create",
       "creating": "Creating…",
-      "toastSuccess": "Collection created. To expose it via MCP, attach a search_knowledge tool to an MCP server.",
+      "toastSuccessWithMcp": "Knowledge space created with an MCP endpoint.",
+      "toastSuccessWithoutMcp": "Knowledge space created.",
       "toastErrorFallback": "Failed to create collection"
     },
     "card": {
+      "content": "{count, plural, one {# content item} other {# content items}}",
       "sources": "{count, plural, one {# source} other {# sources}}",
       "files": "{count, plural, one {# file} other {# files}}",
-      "lastCrawl": "Last crawl {when}",
-      "neverCrawled": "Never crawled",
+      "mcpEndpoints": "{count, plural, =0 {not exposed to MCP} one {# MCP endpoint} other {# MCP endpoints}}",
+      "lastCrawl": "Last indexed {when}",
+      "neverCrawled": "Never indexed",
       "created": "Created {when}",
       "attention": "{count, plural, one {# source needs attention} other {# sources need attention}}"
     },
     "detail": {
       "metaTitle": "Collection",
-      "backLabel": "Collections",
+      "backLabel": "Knowledge spaces",
       "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
       "dim": "{dim}d",
-      "crawlSourcesHeading": "Crawl sources ({count})",
+      "tabs": {
+        "overview": "Overview",
+        "content": "Files",
+        "crawls": "Sources",
+        "mcp": "MCP"
+      },
+      "overview": {
+        "sources": "Sources",
+        "sourcesHint": "Web page sources linked to this space.",
+        "lastCrawl": "Last indexed",
+        "lastCrawlHint": "Most recent page update across all sources.",
+        "mcp": "MCP endpoints",
+        "mcpHint": "Endpoints currently exposing this space.",
+        "never": "Never"
+      },
+      "crawlSourcesHeading": "Sources ({count})",
       "sourceCol": {
         "url": "URL",
         "status": "Status",
+        "crawlState": "Status",
+        "embeddings": "Embeddings",
         "lastUpdated": "Last updated"
       },
       "noSourcesTitle": "No sources yet",
-      "noSourcesDescription": "Add a URL above to start crawling. Each source can be scheduled for periodic re-crawls.",
+      "noSourcesDescription": "Add a URL above to start indexing. Each source can be scheduled for periodic updates.",
       "uploadedFilesHeading": "Uploaded files ({count})"
     },
     "actions": {
@@ -454,22 +597,22 @@
     "sources": {
       "new": {
         "openButton": "+ Add source",
-        "title": "Add crawl source",
-        "description": "Link-following is scoped to the URL's path prefix. To crawl a whole site, use the root.",
+        "title": "Add web page",
+        "description": "Link-following is scoped to the URL's path prefix. To index a whole site, use the root.",
         "descriptionEplatform": "Nordic Peak / Open ePlatform portal. Pick a municipality or paste the portal URL — the other field auto-fills when there's a match.",
         "urlLabel": "URL",
         "urlPlaceholder": "example.com/docs",
         "previewButton": "Preview",
         "previewing": "Probing…",
         "previewFailed": "Preview failed",
-        "crawlTypeLabel": "Crawl type",
+        "crawlTypeLabel": "Source type",
         "crawlTypeFollowLinks": "Follow links",
         "crawlTypeSitemap": "Sitemap-driven",
         "crawlTypeOpenEplatform": "Nordic Peak / Open ePlatform e-services",
         "crawlScopeLabel": "Link scope",
         "crawlScopeDepthLimited": "Limit by depth",
         "crawlScopePathPrefix": "Everything under this URL",
-        "crawlScopeHelp": "Everything under this URL follows same-host links whose path stays below the start URL. Use a root URL to crawl the whole site.",
+        "crawlScopeHelp": "Everything under this URL follows same-host links whose path stays below the start URL. Use a root URL to index the whole site.",
         "excludeUrlPatternsLabel": "Excluded URL patterns",
         "excludeUrlPatternsPlaceholder": "/search?**\n/calendar/**\n**utm_*",
         "excludeUrlPatternsHelp": "One glob per line. Patterns match the URL path and query; built-in login/logout exclusions always apply.",
@@ -491,7 +634,7 @@
         "collectionNoneLabel": "No collection",
         "noCollectionSelected": "Pick a collection first",
         "indexLinkedFilesLabel": "Index linked files (PDF, DOCX, etc.)",
-        "orphanHelp": "Source will be created but not crawled. Link it to a collection later to start indexing.",
+        "orphanHelp": "Source will be created but not indexed. Link it to a collection later to start indexing.",
         "runNowLabel": "Index immediately after adding",
         "submit": "Add source",
         "submitAddExisting": "Add existing source",
@@ -512,7 +655,7 @@
           "sitemapLabel": "Sitemap",
           "sitemapFound": "{inScope} URL(s) in scope (of {total} total)",
           "sitemapNotFound": "not found",
-          "sampleLabel": "Sample crawl",
+          "sampleLabel": "Sample page update",
           "sampleResult": "{discovered} URL(s) discovered in {fetched} fetch(es)",
           "sampleCapHit": " (cap hit — actual count likely higher)",
           "warningsLabel": "Warnings"
@@ -537,26 +680,32 @@
           },
           "otherModel": {
             "title": "This URL is already indexed with embedding model {models}. Your collection uses {targetModel}.",
-            "body": "Crawled content will be reused, but new embeddings will be generated for your model."
+            "body": "Indexed content will be reused, but new embeddings will be generated for your model."
           }
         }
       },
       "card": {
         "depthBadge": "depth {depth}",
         "basicAuthBadge": "basic auth: {user}",
-        "notEmbeddedYet": "not embedded yet",
-        "embedded": "embedded",
+        "notEmbeddedYet": "pending",
+        "embedded": "ok",
         "recentRunsLabel": "Recent runs",
         "runNow": "Run now",
         "actionsAriaLabel": "Source actions",
-        "forceRecrawl": "Force re-crawl (bypass cache)",
+        "forceRecrawl": "Force re-index (bypass cache)",
+        "pause": "Pause",
+        "resume": "Resume",
         "remove": "Remove",
+        "healthy": "healthy",
         "loadingRuns": "Loading…",
         "noRuns": "No runs yet.",
         "pages": "{count} page(s)",
         "toastRunQueued": "Run queued",
-        "toastForceQueued": "Forced re-crawl queued (cache bypassed)",
+        "toastForceQueued": "Forced re-index queued (cache bypassed)",
         "toastRunFailed": "Failed to queue run",
+        "toastPaused": "Source paused",
+        "toastResumed": "Source resumed",
+        "toastPauseToggleFailed": "Failed to update source state",
         "toastUnlinked": "Removed from this collection. Source is still used by {count} other collection(s).",
         "toastUnlinkedAndDeleted": "Source removed (was only used here; pages + runs cascaded out).",
         "toastNotLinked": "Source was already unlinked.",
@@ -572,7 +721,7 @@
     "files": {
       "panel": {
         "emptyTitle": "No files yet",
-        "emptyDescription": "Upload a PDF, DOCX, Markdown, or plain text file. It gets chunked, embedded, and surfaces through search_knowledge alongside crawled pages."
+        "emptyDescription": "Upload a PDF, DOCX, Markdown, or plain text file. It gets chunked, embedded, and surfaces through search_knowledge alongside web pages."
       },
       "item": {
         "actionsAriaLabel": "File actions",
@@ -607,7 +756,7 @@
       "upload": {
         "openButton": "+ Upload file",
         "title": "Upload file",
-        "description": "PDF, DOCX, Markdown, or plain text. The file is chunked + embedded against the Collection's pinned embedding model and becomes searchable through <code>search_knowledge</code> alongside crawled pages.",
+        "description": "PDF, DOCX, Markdown, or plain text. The file is chunked + embedded against the Collection's pinned embedding model and becomes searchable through <code>search_knowledge</code> alongside web pages.",
         "dropPrompt": "Drop a file here or click to choose",
         "acceptedTypes": "PDF · DOCX · MD · TXT",
         "unsupportedType": "Unsupported file type: {mime}. Supported: PDF, DOCX, MD, TXT.",
@@ -890,9 +1039,9 @@
       "toastRegistered": "Embedding model registered",
       "toastRegisterFailed": "Failed to register model",
       "editTitle": "Edit embedding model",
-      "editDescription": "The wire-level model id (<code>{modelName}</code>), the dimension ({dim}), and the credential link are immutable — changing them would orphan existing embeddings. To change them, register a new model and re-crawl. Edits here only affect future ingestion + queries.",
+      "editDescription": "The wire-level model id (<code>{modelName}</code>), the dimension ({dim}), and the credential link are immutable — changing them would orphan existing embeddings. To change them, register a new model and re-index. Edits here only affect future ingestion + queries.",
       "editPricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Pick the currency your provider invoices you in — Ladan does not convert between currencies. Leave the price blank to record tokens without cost.",
-      "editFootnote": "Existing chunks + embeddings keep the chunk-size / overlap they were created with until the source is re-crawled. Prefix changes apply on the next query and next ingest.",
+      "editFootnote": "Existing chunks + embeddings keep the chunk-size / overlap they were created with until the source is re-indexed. Prefix changes apply on the next query and next ingest.",
       "toastNothingChanged": "Nothing changed",
       "toastUpdated": "Model updated",
       "toastUpdateFailed": "Failed to update model",
@@ -961,17 +1110,27 @@
   },
   "Sources": {
     "index": {
-      "metaTitle": "Sources",
-      "title": "Sources",
-      "subtitle": "Every crawl source registered in the deployment. Each is shared across the collections it's linked to.",
-      "emptyTitle": "No sources yet",
-      "emptyDescription": "Add a URL to a collection and it'll appear here.",
+      "metaTitle": "Web pages",
+      "title": "Web pages",
+      "subtitle": "Monitor every web page source, start or pause indexing, and drill into failed or stale updates.",
+      "emptyTitle": "No web pages yet",
+      "emptyDescription": "Add a URL to a knowledge space and its indexing state will appear here.",
       "ok": "ok",
       "runInFlight": "run in flight",
       "neverRun": "never run",
       "noCollections": "unlinked",
       "actionsAriaLabel": "Source actions",
       "delete": "Delete",
+      "summary": {
+        "inFlight": "In flight",
+        "inFlightDetail": "Queued or running right now",
+        "paused": "Paused",
+        "pausedDetail": "Automatic indexing stopped",
+        "stale": "Stale",
+        "staleDetail": "Past scheduled refresh",
+        "failed": "Failed",
+        "failedDetail": "{count, plural, one {# source needs attention} other {# sources need attention}}"
+      },
       "deleteDialog": {
         "title": "Delete this source?",
         "bodyOrphan": "The source {url} and all its indexed pages, runs, and embeddings will be permanently removed.",
@@ -1072,23 +1231,23 @@
       "settings": {
         "title": "Settings",
         "urlLabel": "URL",
-        "crawlTypeLabel": "Crawl type",
+        "crawlTypeLabel": "Source type",
         "crawlTypeFollowLinks": "Follow links",
         "crawlTypeSitemap": "Sitemap-driven",
         "crawlScopeLabel": "Link scope",
         "crawlScopeDepthLimited": "Limit by depth",
         "crawlScopePathPrefix": "Everything under this URL",
-        "crawlScopeHelp": "Everything under this URL follows same-host links whose path stays below the source URL. Use a root URL to crawl the whole site.",
+        "crawlScopeHelp": "Everything under this URL follows same-host links whose path stays below the source URL. Use a root URL to index the whole site.",
         "depthLabel": "Link depth",
         "depth0": "Seed page only",
         "depth1": "Seed page + directly linked pages",
         "depth2": "Two levels out",
-        "eplatformLocked": "Source type: Open ePlatform e-services. Locked — create a new source to switch to a generic crawler.",
+        "eplatformLocked": "Source type: Open ePlatform e-services. Locked — create a new source to switch to generic web indexing.",
         "cadenceLabel": "Refresh cadence (minutes)",
         "cadenceHelp": "How often the sweep re-runs this source. Lower means fresher data but more embedding spend. Five minutes is the floor; one day is typical.",
         "cadenceOutOfRange": "Must be between {min} and {max} minutes",
         "indexLinkedFilesLabel": "Index linked files (PDF, DOCX, etc.)",
-        "indexLinkedFilesHelp": "Download and index documents linked from crawled pages. File content becomes searchable with a reference to where the file was found.",
+        "indexLinkedFilesHelp": "Download and index documents linked from web pages. File content becomes searchable with a reference to where the file was found.",
         "excludeUrlPatternsLabel": "Excluded URL patterns",
         "excludeUrlPatternsPlaceholder": "/search?**\n/calendar/**\n**utm_*",
         "excludeUrlPatternsHelp": "One glob per line. Patterns match the URL path and query; built-in login/logout exclusions always apply.",
@@ -1105,10 +1264,10 @@
         "saved": "Settings saved",
         "saveFailed": "Could not save settings",
         "noCollection": "This source is not linked to a collection",
-        "savedHint": "Changes take effect on the next crawl run.",
-        "recrawlNow": "Re-crawl now",
-        "recrawlQueued": "New crawl run queued",
-        "recrawlFailed": "Could not start a new crawl run"
+        "savedHint": "Changes take effect on the next indexing run.",
+        "recrawlNow": "Re-index now",
+        "recrawlQueued": "New indexing run queued",
+        "recrawlFailed": "Could not start a new indexing run"
       }
     },
     "stats": {
@@ -1212,9 +1371,9 @@
   },
   "Health": {
     "page": {
-      "metaTitle": "Crawl health",
-      "title": "Crawl health",
-      "subtitle": "Performance and freshness of every crawl across the deployment ({window})."
+      "metaTitle": "Web page health",
+      "title": "Web page health",
+      "subtitle": "Performance and freshness of every web page source across the deployment ({window})."
     },
     "windows": {
       "24h": "last 24 hours",
@@ -1232,7 +1391,7 @@
       "meanLag": "Mean source lag",
       "meanLagHint": "Time since each source's last successful run.",
       "embedCost": "Embedding cost",
-      "embedCostHint": "Sum of crawl-embed usage in the dominant currency."
+      "embedCostHint": "Sum of web page embedding usage in the dominant currency."
     },
     "liveRuns": {
       "title": "Live runs",
@@ -1295,7 +1454,7 @@
     },
     "workers": {
       "queue": {
-        "crawl": "Crawl queue",
+        "crawl": "Indexing queue",
         "fileIngest": "File ingest queue"
       },
       "metrics": {
@@ -1325,7 +1484,7 @@
       },
       "embedCost": {
         "title": "Embedding cost",
-        "subtitle": "Hourly crawl-embed cost"
+        "subtitle": "Hourly web page embedding cost"
       },
       "noData": "Not enough data to render this chart"
     }

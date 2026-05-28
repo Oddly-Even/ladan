@@ -19,7 +19,7 @@ import {
 } from "@/lib/db/schema";
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { type Executor, provisionKnowledgeMcpForCollection } from "@/lib/mcp/provisioning";
-import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
+import type { McpServerAuthInput, McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
 
 export type CreateCollectionInput = {
@@ -90,6 +90,20 @@ export type CollectionWithPairedMcp = {
   mcpServer: McpServerPublic;
 };
 
+export type CollectionMcpExposureInput =
+  | { enabled: false }
+  | {
+      enabled: true;
+      slug?: string;
+      name?: string;
+      auth?: McpServerAuthInput;
+    };
+
+export type CollectionWithOptionalMcp = {
+  collection: CollectionPublic;
+  mcpServer: McpServerPublic | null;
+};
+
 /**
  * Atomic create: collection row + paired `knowledge` MCP server. Used by
  * `POST /api/collections`. If MCP provisioning fails (template missing or
@@ -115,6 +129,50 @@ export async function createCollectionWithPairedMcp(
       {
         collectionSlug: row.slug,
         collectionName: row.name,
+        externallyManaged: row.externallyManaged,
+      },
+      tx,
+    );
+
+    return { collection: row, mcpServer: mcp };
+  });
+}
+
+/**
+ * Operator-facing create flow: a Collection can be born private or with a
+ * paired knowledge MCP endpoint. When exposure is enabled the two rows are
+ * inserted in one transaction so the UI never observes half-created state.
+ */
+export async function createCollectionWithOptionalMcp(
+  input: CreateCollectionInput & { mcpExposure?: CollectionMcpExposureInput },
+): Promise<CollectionWithOptionalMcp> {
+  const exposure = input.mcpExposure;
+  if (exposure?.enabled !== true) {
+    const { mcpExposure: _mcpExposure, ...collectionInput } = input;
+    return { collection: await createCollection(collectionInput), mcpServer: null };
+  }
+
+  return db.transaction(async (tx) => {
+    const embeddingModelId = await resolveEmbeddingModelId(tx, input.embeddingModelId);
+
+    const [row] = await tx
+      .insert(collection)
+      .values({
+        slug: input.slug,
+        name: input.name,
+        embeddingModelId,
+        externallyManaged: input.externallyManaged,
+      })
+      .returning();
+    if (!row) throw new Error("insert returned no row");
+
+    const mcp = await provisionKnowledgeMcpForCollection(
+      {
+        collectionSlug: row.slug,
+        collectionName: row.name,
+        mcpSlug: exposure.slug,
+        mcpName: exposure.name,
+        auth: exposure.auth,
         externallyManaged: row.externallyManaged,
       },
       tx,
@@ -217,7 +275,14 @@ export async function deleteCollectionBySlug(slug: string): Promise<string | nul
       .returning({ id: collection.id });
     const deletedId = deleted[0]?.id ?? null;
     if (deletedId) {
-      await tx.delete(mcpServer).where(eq(mcpServer.slug, slug));
+      await tx.delete(mcpServer).where(sql`
+        ${mcpServer.slug} = ${slug}
+        OR (
+          ${mcpServer.templateId} = 'knowledge'
+          AND ${mcpServer.parameterValues}->'collections' @> ${JSON.stringify([slug])}::jsonb
+          AND jsonb_array_length(${mcpServer.parameterValues}->'collections') = 1
+        )
+      `);
     }
     return deletedId;
   });

@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
-import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
+import { CollectionCreateWithMcpSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
 import {
-  createCollection,
+  createCollectionWithOptionalMcp,
   deleteCollectionBySlug,
   listCollections,
   updateCollection,
@@ -18,12 +18,14 @@ export async function listCollectionsAction() {
 
 export async function createCollectionAction(input: unknown) {
   await requireSession();
-  const parsed = CollectionCreateSchema.parse(input);
+  const parsed = CollectionCreateWithMcpSchema.parse(input);
   return withAudit(
     { action: "admin.collection.create", targetType: "collection", params: parsed },
     async () => {
-      const created = await createCollection(parsed);
+      const created = await createCollectionWithOptionalMcp(parsed);
       revalidatePath("/");
+      revalidatePath("/collections");
+      revalidatePath("/mcp-servers");
       return created;
     },
   );
@@ -43,6 +45,7 @@ export async function updateCollectionAction(slug: string, input: unknown) {
       const updated = await updateCollection(slug, parsed);
       if (!updated) throw new Error(`collection ${slug} not found`);
       revalidatePath("/");
+      revalidatePath("/collections");
       revalidatePath(`/collections/${slug}`);
       return updated;
     },
@@ -61,6 +64,7 @@ export async function deleteCollectionAction(slug: string) {
     async () => {
       const id = await deleteCollectionBySlug(slug);
       revalidatePath("/");
+      revalidatePath("/collections");
       return { found: id !== null };
     },
   );

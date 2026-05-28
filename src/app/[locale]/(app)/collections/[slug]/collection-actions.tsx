@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { useRouter as useLocaleRouter } from "@/i18n/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
@@ -29,7 +28,6 @@ type Props = { slug: string; name: string };
 
 export function CollectionActions({ slug, name }: Props) {
   const router = useRouter();
-  const localeRouter = useLocaleRouter();
   const t = useTranslations("Collections.actions");
   const tCommon = useTranslations("Common");
   const [editing, setEditing] = useState(false);
@@ -45,7 +43,7 @@ export function CollectionActions({ slug, name }: Props) {
       } else {
         toast.success(t("toastDeleted"));
       }
-      localeRouter.replace("/");
+      router.replace("/collections");
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastDeleteFailed"));

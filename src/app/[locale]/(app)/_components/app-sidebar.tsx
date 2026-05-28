@@ -11,6 +11,7 @@ import {
   HeartPulse,
   KeyRound,
   Library,
+  LayoutDashboard,
   LogOut,
   Monitor,
   Moon,
@@ -56,17 +57,22 @@ type NavEntry = {
   external?: boolean;
 };
 
-const WORKSPACE: NavEntry[] = [
-  { href: "/", labelKey: "nav.collections", icon: Library },
-  { href: "/sources", labelKey: "nav.sources", icon: Globe },
+const TOP_LEVEL: NavEntry[] = [{ href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard }];
+
+const KNOWLEDGE: NavEntry[] = [
+  { href: "/collections", labelKey: "nav.collections", icon: Library },
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server },
+];
+
+const OPERATIONS: NavEntry[] = [
+  { href: "/crawls", labelKey: "nav.crawls", icon: Globe },
+  { href: "/health", labelKey: "nav.health", icon: HeartPulse },
 ];
 
 const ADMIN: NavEntry[] = [
   { href: "/users", labelKey: "nav.users", icon: Users },
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu },
-  { href: "/health", labelKey: "nav.health", icon: HeartPulse },
 ];
 
 const REFERENCE: NavEntry[] = [
@@ -130,9 +136,20 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>{t("groups.workspace")}</SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>{WORKSPACE.map(renderItem)}</SidebarMenu>
+            <SidebarMenu>{TOP_LEVEL.map(renderItem)}</SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>{t("groups.knowledge")}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>{KNOWLEDGE.map(renderItem)}</SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>{t("groups.operations")}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>{OPERATIONS.map(renderItem)}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>
@@ -142,6 +159,7 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup className="mt-auto">
+          <SidebarGroupLabel>{t("groups.reference")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>{REFERENCE.map(renderItem)}</SidebarMenu>
           </SidebarGroupContent>

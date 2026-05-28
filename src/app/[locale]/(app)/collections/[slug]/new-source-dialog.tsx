@@ -767,7 +767,7 @@ function ScopeBanner({
               </Badge>
             </div>
             <Link
-              href={`/sources/${sameModel.ancestor.id}`}
+              href={`/crawls/${sameModel.ancestor.id}`}
               className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
             >
               {tScope("ancestor.openSource")}

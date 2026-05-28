@@ -18,7 +18,7 @@ import { buildParameterSchema } from "@/lib/mcp/templates/schema";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
 import type { McpTemplate } from "./templates/types";
-import type { McpServerPublic } from "./mcp-servers";
+import type { McpServerAuthInput, McpServerPublic } from "./mcp-servers";
 import "@/mcp-templates"; // side-effect: register built-in templates
 
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -60,12 +60,26 @@ export type ProvisionTemplateArgs = {
   name: string;
   templateId: string;
   parameterValues: Record<string, unknown>;
+  auth?: McpServerAuthInput;
   /**
    * Lifecycle hint. `true` ⇒ provisioned by an upstream integration; the
    * operator UI collapses such rows. Defaults to `false` (operator owns).
    */
   externallyManaged?: boolean;
 };
+
+function buildAuthColumns(auth: McpServerAuthInput | undefined): {
+  authMode: "api_key" | "oauth" | "none";
+  requiredScopes: string[] | null;
+} {
+  const mode = auth?.mode ?? "api_key";
+  if (mode === "api_key") return { authMode: "api_key", requiredScopes: null };
+  if (mode === "none") return { authMode: "none", requiredScopes: null };
+  return {
+    authMode: "oauth",
+    requiredScopes: auth && auth.mode === "oauth" ? (auth.requiredScopes ?? null) : null,
+  };
+}
 
 /**
  * Validate `parameterValues` against the template's parameter schema and
@@ -103,6 +117,7 @@ export async function provisionMcpFromTemplate(
     .values({
       slug: args.slug,
       name: args.name,
+      ...buildAuthColumns(args.auth),
       templateId: args.templateId,
       parameterValues: parsed.data,
       externallyManaged: args.externallyManaged ?? false,
@@ -120,15 +135,23 @@ export async function provisionMcpFromTemplate(
  * `externallyManaged` flag.
  */
 export async function provisionKnowledgeMcpForCollection(
-  args: { collectionSlug: string; collectionName: string; externallyManaged?: boolean },
+  args: {
+    collectionSlug: string;
+    collectionName: string;
+    mcpSlug?: string;
+    mcpName?: string;
+    auth?: McpServerAuthInput;
+    externallyManaged?: boolean;
+  },
   executor: Executor = db,
 ): Promise<McpServerPublic> {
   return provisionMcpFromTemplate(
     {
-      slug: args.collectionSlug,
-      name: `${args.collectionName} (knowledge)`,
+      slug: args.mcpSlug ?? args.collectionSlug,
+      name: args.mcpName ?? `${args.collectionName} (knowledge)`,
       templateId: "knowledge",
       parameterValues: { collections: [args.collectionSlug] },
+      auth: args.auth,
       externallyManaged: args.externallyManaged,
     },
     executor,

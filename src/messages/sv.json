@@ -48,14 +48,18 @@
   },
   "Sidebar": {
     "groups": {
-      "workspace": "Arbetsyta",
-      "administration": "Administration"
+      "knowledge": "Kunskap",
+      "operations": "Webbsidor",
+      "administration": "Administration",
+      "reference": "Referens"
     },
     "nav": {
-      "collections": "Samlingar",
+      "dashboard": "Översikt",
+      "collections": "Kunskapsytor",
       "sources": "Källor",
-      "mcpServers": "MCP-servrar",
-      "health": "Indexeringshälsa",
+      "crawls": "Alla webbsidor",
+      "mcpServers": "MCP:s",
+      "health": "Webbsidornas hälsa",
       "users": "Användare",
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
@@ -96,20 +100,63 @@
     "openPalette": "Öppna kommandomeny",
     "searchPlaceholder": "Sök…",
     "sections": {
-      "collections": "Samlingar",
-      "mcpServers": "MCP-servrar",
+      "dashboard": "Översikt",
+      "collections": "Kunskapsytor",
+      "crawls": "Webbsidor",
+      "health": "Webbsidornas hälsa",
+      "mcpServers": "MCP:s",
       "users": "Användare",
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
       "sources": "Källor"
     }
   },
+  "Dashboard": {
+    "metaTitle": "Översikt",
+    "header": {
+      "title": "Översikt",
+      "subtitle": "Översikt över kunskapsytor, webbsidor och MCP-exponering."
+    },
+    "metrics": {
+      "collections": "Kunskapsytor",
+      "collectionsDetail": "{count, plural, one {# innehållsobjekt} other {# innehållsobjekt}} indexerat eller uppladdat",
+      "crawlSources": "Webbsidor",
+      "crawlSourcesDetail": "{paused} pausade · {orphaned} okopplade",
+      "successRate": "Körningar ok",
+      "successRateDetail": "{count, plural, one {# avslutad körning} other {# avslutade körningar}} på 24 h",
+      "mcpEndpoints": "MCP:s",
+      "mcpEndpointsDetail": "Exponeringslager över samlingar"
+    },
+    "attention": {
+      "title": "Behöver åtgärd",
+      "subtitle": "Samlingar med källor som misslyckats, är försenade eller har fastnat.",
+      "openCrawls": "Öppna webbsidor",
+      "emptyTitle": "Inga webbsidor kräver åtgärd",
+      "emptyBody": "De senaste webbsidorna ser friska ut. Misslyckade eller försenade uppdateringar visas här.",
+      "never": "Aldrig indexerad"
+    },
+    "shortcuts": {
+      "title": "Genvägar",
+      "subtitle": "Vanliga operatörsflöden.",
+      "newCollection": "Ny kunskapsyta",
+      "collections": "Alla kunskapsytor",
+      "crawls": "Webbsidor",
+      "mcp": "MCP:s"
+    },
+    "activity": {
+      "title": "Senaste 24 h",
+      "pagesPerHour": "Sidor indexerade per timme",
+      "cacheHitRatio": "Cacheträffar",
+      "cost": "Embedding-kostnad",
+      "lastIndexed": "Senast indexerad"
+    }
+  },
   "McpServers": {
     "list": {
-      "metaTitle": "MCP-servrar",
+      "metaTitle": "MCP:s",
       "header": {
-        "title": "MCP-servrar",
-        "subtitle": "Varje server är en fristående endpoint med egen bearer-token. Klicka in på en server för att koppla samlingar och hantera dess verktyg."
+        "title": "MCP:s",
+        "subtitle": "MCP:s exponerar en eller flera kunskapsytor för MCP-klienter. Klicka in på en MCP för att hantera verktyg, mallar och åtkomst."
       },
       "empty": {
         "title": "Inga MCP-servrar än",
@@ -119,6 +166,34 @@
       "externallyManaged": {
         "header": "{count, plural, one {# externt hanterad MCP-server} other {# externt hanterade MCP-servrar}}",
         "ariaLabel": "Visa {count, plural, one {# externt hanterad MCP-server} other {# externt hanterade MCP-servrar}}"
+      },
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Namn, slug, verktyg eller kunskapsyta",
+        "apply": "Filtrera",
+        "reset": "Rensa",
+        "results": "{count, plural, one {# MCP} other {# MCP:s}} visas av {total}",
+        "collectionLabel": "Kunskapsyta",
+        "allCollections": "Alla kunskapsytor",
+        "authLabel": "Autentisering",
+        "allAuth": "Alla lägen",
+        "apiKey": "API-nyckel",
+        "oauth": "OAuth",
+        "none": "Ingen auth",
+        "templateLabel": "Mall",
+        "allTemplates": "Alla mallar",
+        "freeform": "Fri konfiguration",
+        "ownerLabel": "Ägare",
+        "allOwners": "Alla ägare",
+        "operatorOwned": "Operatörsägd",
+        "externallyManaged": "Externt hanterad",
+        "emptyTitle": "Inga MCP:s matchar",
+        "emptyDescription": "Justera filtren eller rensa dem för att se alla MCP:s igen."
+      },
+      "pagination": {
+        "previous": "Föregående",
+        "next": "Nästa",
+        "page": "Gå till sida {page}"
       }
     },
     "card": {
@@ -353,10 +428,10 @@
     }
   },
   "Collections": {
-    "metaTitle": "Samlingar",
+    "metaTitle": "Kunskapsytor",
     "header": {
-      "title": "Samlingar",
-      "subtitle": "Indexerade webbkällor grupperade i sökbara, MCP-adresserbara utrymmen."
+      "title": "Kunskapsytor",
+      "subtitle": "Samlingar är ytorna där indexerat innehåll, filer och MCP-exponering hålls ihop."
     },
     "empty": {
       "title": "Inga samlingar än",
@@ -367,23 +442,74 @@
       "header": "{count, plural, one {# externt hanterad samling} other {# externt hanterade samlingar}}",
       "ariaLabel": "Visa {count, plural, one {# externt hanterad samling} other {# externt hanterade samlingar}}"
     },
+    "filters": {
+      "searchLabel": "Sök",
+      "searchPlaceholder": "Namn, slug eller modell",
+      "apply": "Filtrera",
+      "reset": "Rensa",
+      "results": "{count, plural, one {# kunskapsyta} other {# kunskapsytor}} visas av {total}",
+      "modelLabel": "Modell",
+      "allModels": "Alla modeller",
+      "exposureLabel": "MCP",
+      "allExposure": "All exponering",
+      "exposed": "Exponerad",
+      "private": "Privat",
+      "statusLabel": "Status",
+      "allStatus": "Alla statusar",
+      "needsAttention": "Behöver åtgärd",
+      "empty": "Tom",
+      "ownerLabel": "Ägare",
+      "allOwners": "Alla ägare",
+      "operatorOwned": "Operatörsägd",
+      "externallyManaged": "Externt hanterad",
+      "emptyTitle": "Inga kunskapsytor matchar",
+      "emptyDescription": "Justera filtren eller rensa dem för att se alla kunskapsytor igen."
+    },
+    "pagination": {
+      "previous": "Föregående",
+      "next": "Nästa",
+      "page": "Gå till sida {page}"
+    },
     "newDialog": {
-      "openButton": "+ Ny samling",
-      "title": "Ny samling",
-      "description": "Slug är samlingens stabila identifierare. MCP-exponering hanteras separat under <strong>MCP-servrar</strong>.",
+      "openButton": "+ Ny kunskapsyta",
+      "steps": {
+        "1": {
+          "title": "Namnge kunskapsytan",
+          "description": "Välj stabil identitet och embedding-modell för samlingen."
+        },
+        "2": {
+          "title": "Lägg till en första webbsida",
+          "description": "Börja med en URL nu, eller hoppa över och lägg till källor senare från fliken Källor."
+        },
+        "3": {
+          "title": "Exponera via MCP",
+          "description": "Skapa en kunskaps-MCP nu, eller håll ytan privat tills den är redo."
+        }
+      },
+      "stepIndicator": "Steg {current} av {total}",
       "slugLabel": "Slug",
       "nameLabel": "Namn",
       "modelLabel": "Embedding-modell",
       "modelPlaceholder": "Välj en modell",
       "dim": "{dim}d",
+      "addSourceLabel": "Lägg till en initial webbsida",
+      "exposeMcpLabel": "Skapa en MCP för ytan",
+      "mcpSlugLabel": "MCP-slug",
+      "mcpNameLabel": "MCP-namn",
+      "defaultMcpName": "{name} kunskaps-MCP",
+      "back": "Tillbaka",
+      "next": "Nästa",
       "create": "Skapa",
       "creating": "Skapar…",
-      "toastSuccess": "Samling skapad. För att exponera den via MCP, koppla ett search_knowledge-verktyg till en MCP-server.",
+      "toastSuccessWithMcp": "Kunskapsyta skapad med MCP.",
+      "toastSuccessWithoutMcp": "Kunskapsyta skapad.",
       "toastErrorFallback": "Kunde inte skapa samling"
     },
     "card": {
+      "content": "{count, plural, one {# innehållsobjekt} other {# innehållsobjekt}}",
       "sources": "{count, plural, one {# källa} other {# källor}}",
       "files": "{count, plural, one {# fil} other {# filer}}",
+      "mcpEndpoints": "{count, plural, =0 {inte exponerad via MCP} one {# MCP} other {# MCP:s}}",
       "lastCrawl": "Senast indexerad {when}",
       "neverCrawled": "Aldrig indexerad",
       "created": "Skapad {when}",
@@ -391,13 +517,30 @@
     },
     "detail": {
       "metaTitle": "Samling",
-      "backLabel": "Samlingar",
+      "backLabel": "Kunskapsytor",
       "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
       "dim": "{dim}d",
-      "crawlSourcesHeading": "Indexkällor ({count})",
+      "tabs": {
+        "overview": "Översikt",
+        "content": "Filer",
+        "crawls": "Källor",
+        "mcp": "MCP"
+      },
+      "overview": {
+        "sources": "Källor",
+        "sourcesHint": "Webbsidor kopplade till den här ytan.",
+        "lastCrawl": "Senast indexerad",
+        "lastCrawlHint": "Senaste siduppdatering över alla källor.",
+        "mcp": "MCP:s",
+        "mcpHint": "MCP:s som exponerar den här ytan.",
+        "never": "Aldrig"
+      },
+      "crawlSourcesHeading": "Källor ({count})",
       "sourceCol": {
         "url": "URL",
         "status": "Status",
+        "crawlState": "Status",
+        "embeddings": "Embeddings",
         "lastUpdated": "Senast uppdaterad"
       },
       "noSourcesTitle": "Inga källor än",
@@ -414,7 +557,7 @@
       "deleteDialog": {
         "title": "Ta bort denna samling?",
         "body": "Samlingen <code>{slug}</code> kommer att tas bort. Källor som är kopplade till den raderas inte — de finns kvar för andra samlingar som refererar till dem.",
-        "warning": "MCP-serververktyg vars <code>config.collectionId</code> pekar hit kommer att börja returnera tomma resultat vid nästa anrop. Uppdatera dessa verktyg (eller ta bort dem) för att hålla MCP-endpointen användbar.",
+        "warning": "MCP-serververktyg vars <code>config.collectionId</code> pekar hit kommer att börja returnera tomma resultat vid nästa anrop. Uppdatera dessa verktyg (eller ta bort dem) för att hålla MCP:n användbar.",
         "deleting": "Tar bort…"
       }
     },
@@ -429,7 +572,7 @@
     "sources": {
       "new": {
         "openButton": "+ Lägg till källa",
-        "title": "Lägg till indexkälla",
+        "title": "Lägg till webbsida",
         "description": "Länkföljning begränsas till URL:ens sökvägsprefix. För att indexera en hel webbplats, använd rotadressen.",
         "descriptionEplatform": "Nordic Peak / Open ePlatform-portal. Välj en kommun eller klistra in portal-URL:en — det andra fältet fylls i automatiskt vid träff.",
         "urlLabel": "URL",
@@ -444,7 +587,7 @@
         "crawlScopeLabel": "Länkomfång",
         "crawlScopeDepthLimited": "Begränsa med djup",
         "crawlScopePathPrefix": "Allt under den här URL:en",
-        "crawlScopeHelp": "Allt under den här URL:en följer länkar på samma värd där sökvägen ligger under start-URL:en. Använd rotadressen för att crawla hela webbplatsen.",
+        "crawlScopeHelp": "Allt under den här URL:en följer länkar på samma värd där sökvägen ligger under start-URL:en. Använd rotadressen för att indexera hela webbplatsen.",
         "excludeUrlPatternsLabel": "Exkluderade URL-mönster",
         "excludeUrlPatternsPlaceholder": "/search?**\n/kalender/**\n**utm_*",
         "excludeUrlPatternsHelp": "Ett globmönster per rad. Mönster matchas mot URL:ens sökväg och query; inbyggda login/logout-exkluderingar gäller alltid.",
@@ -512,26 +655,32 @@
           },
           "otherModel": {
             "title": "Denna URL är redan indexerad med inbäddningsmodellen {models}. Din samling använder {targetModel}.",
-            "body": "Det crawlade innehållet återanvänds, men nya embeddings kommer att genereras för din modell."
+            "body": "Det indexerade innehållet återanvänds, men nya embeddings kommer att genereras för din modell."
           }
         }
       },
       "card": {
         "depthBadge": "djup {depth}",
         "basicAuthBadge": "basic auth: {user}",
-        "notEmbeddedYet": "ej embeddad ännu",
-        "embedded": "embeddad",
+        "notEmbeddedYet": "väntar",
+        "embedded": "ok",
         "recentRunsLabel": "Senaste körningar",
         "runNow": "Kör nu",
         "actionsAriaLabel": "Källåtgärder",
         "forceRecrawl": "Tvinga ny indexering (kringgå cache)",
+        "pause": "Pausa",
+        "resume": "Återuppta",
         "remove": "Ta bort",
+        "healthy": "frisk",
         "loadingRuns": "Laddar…",
         "noRuns": "Inga körningar än.",
         "pages": "{count} sida/sidor",
         "toastRunQueued": "Körning köad",
         "toastForceQueued": "Tvingad ny indexering köad (cache kringgången)",
         "toastRunFailed": "Kunde inte köa körning",
+        "toastPaused": "Källa pausad",
+        "toastResumed": "Källa återaktiverad",
+        "toastPauseToggleFailed": "Kunde inte uppdatera källans läge",
         "toastUnlinked": "Borttagen från denna samling. Källan används fortfarande av {count} annan/andra samling(ar).",
         "toastUnlinkedAndDeleted": "Källa borttagen (användes endast här; sidor + körningar togs bort i kaskad).",
         "toastNotLinked": "Källan var redan frikopplad.",
@@ -936,17 +1085,27 @@
   },
   "Sources": {
     "index": {
-      "metaTitle": "Källor",
-      "title": "Källor",
-      "subtitle": "Alla indexkällor i deployen. Varje källa delas mellan de samlingar den är kopplad till.",
-      "emptyTitle": "Inga källor än",
-      "emptyDescription": "Lägg till en URL i en samling så dyker den upp här.",
+      "metaTitle": "Webbsidor",
+      "title": "Webbsidor",
+      "subtitle": "Övervaka alla webbsidor, starta eller pausa indexering och gå vidare till uppdateringar som misslyckats eller blivit försenade.",
+      "emptyTitle": "Inga webbsidor än",
+      "emptyDescription": "Lägg till en URL i en kunskapsyta så visas dess indexeringsstatus här.",
       "ok": "ok",
       "runInFlight": "körning pågår",
       "neverRun": "aldrig körd",
       "noCollections": "okopplad",
       "actionsAriaLabel": "Källåtgärder",
       "delete": "Ta bort",
+      "summary": {
+        "inFlight": "Pågår",
+        "inFlightDetail": "Köade eller körs just nu",
+        "paused": "Pausade",
+        "pausedDetail": "Automatisk indexering stoppad",
+        "stale": "Försenade",
+        "staleDetail": "Har passerat schemalagd uppdatering",
+        "failed": "Misslyckade",
+        "failedDetail": "{count, plural, one {# källa behöver uppmärksamhet} other {# källor behöver uppmärksamhet}}"
+      },
       "deleteDialog": {
         "title": "Ta bort denna källa?",
         "bodyOrphan": "Källan {url} och alla dess indexerade sidor, körningar och embeddings kommer att tas bort permanent.",
@@ -1053,7 +1212,7 @@
         "crawlScopeLabel": "Länkomfång",
         "crawlScopeDepthLimited": "Begränsa med djup",
         "crawlScopePathPrefix": "Allt under den här URL:en",
-        "crawlScopeHelp": "Allt under den här URL:en följer länkar på samma värd där sökvägen ligger under källans URL. Använd rotadressen för att crawla hela webbplatsen.",
+        "crawlScopeHelp": "Allt under den här URL:en följer länkar på samma värd där sökvägen ligger under källans URL. Använd rotadressen för att indexera hela webbplatsen.",
         "depthLabel": "Länkdjup",
         "depth0": "Bara startsidan",
         "depth1": "Startsidan + direktlänkade sidor",
@@ -1063,7 +1222,7 @@
         "cadenceHelp": "Hur ofta sveptjänsten kör om den här källan. Lägre värde ger färskare data men högre embedding-kostnad. Fem minuter är minimum; ett dygn är typiskt.",
         "cadenceOutOfRange": "Måste vara mellan {min} och {max} minuter",
         "indexLinkedFilesLabel": "Indexera länkade filer (PDF, DOCX m.m.)",
-        "indexLinkedFilesHelp": "Ladda ner och indexera dokument som länkas från crawlade sidor. Filinnehållet blir sökbart med hänvisning till var filen hittades.",
+        "indexLinkedFilesHelp": "Ladda ner och indexera dokument som länkas från webbsidor. Filinnehållet blir sökbart med hänvisning till var filen hittades.",
         "excludeUrlPatternsLabel": "Exkluderade URL-mönster",
         "excludeUrlPatternsPlaceholder": "/search?**\n/kalender/**\n**utm_*",
         "excludeUrlPatternsHelp": "Ett globmönster per rad. Mönster matchas mot URL:ens sökväg och query; inbyggda login/logout-exkluderingar gäller alltid.",
@@ -1212,8 +1371,8 @@
   },
   "Health": {
     "page": {
-      "metaTitle": "Indexeringshälsa",
-      "title": "Indexeringshälsa",
+      "metaTitle": "Webbsidornas hälsa",
+      "title": "Webbsidornas hälsa",
       "subtitle": "Prestanda och färskhet för alla indexeringar i deployen ({window})."
     },
     "windows": {
@@ -1232,7 +1391,7 @@
       "meanLag": "Snittlig källfördröjning",
       "meanLagHint": "Tid sedan varje källas senast lyckade körning.",
       "embedCost": "Embedding-kostnad",
-      "embedCostHint": "Summa av crawl-embed-användning i dominerande valuta."
+      "embedCostHint": "Summa av webbsidornas embedding-användning i dominerande valuta."
     },
     "liveRuns": {
       "title": "Pågående körningar",
@@ -1325,7 +1484,7 @@
       },
       "embedCost": {
         "title": "Embedding-kostnad",
-        "subtitle": "Crawl-embed-kostnad per timme"
+        "subtitle": "Embedding-kostnad för webbsidor per timme"
       },
       "noData": "Otillräckligt med data för att visa detta diagram"
     }

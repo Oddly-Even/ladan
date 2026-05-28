@@ -531,7 +531,7 @@ export function TriggerRunSection({
                     <TableCell className="py-2 text-right font-mono text-[12px]">
                       {files > 0 ? (
                         <Link
-                          href={`/sources/${sourceId}?files=1`}
+                          href={`/crawls/${sourceId}?files=1`}
                           className="hover:text-brand transition-colors hover:underline"
                           title={t("runCol.viewFiles")}
                         >

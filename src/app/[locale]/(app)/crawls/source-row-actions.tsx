@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -19,24 +19,63 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { deleteSourceStandaloneAction } from "@/app/actions/sources";
+import {
+  deleteSourceStandaloneAction,
+  pauseSourceAction,
+  resumeSourceAction,
+  triggerRunAction,
+} from "@/app/actions/sources";
 
 export function SourceRowActions({
   sourceId,
   sourceUrl,
+  paused,
   linkedCollections,
 }: {
   sourceId: string;
   sourceUrl: string;
-  linkedCollections: { name: string }[];
+  paused: boolean;
+  linkedCollections: { slug: string; name: string }[];
 }) {
   const t = useTranslations("Sources.index");
+  const tDetail = useTranslations("Sources.detail");
   const tCommon = useTranslations("Common");
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const actionCollection = linkedCollections[0] ?? null;
+
+  async function trigger(force: boolean) {
+    if (!actionCollection) {
+      toast.error(tDetail("noCollectionForRun"));
+      return;
+    }
+    try {
+      await triggerRunAction(actionCollection.slug, sourceId, { force });
+      toast.success(force ? tDetail("toastForceQueued") : tDetail("toastRunQueued"));
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : tDetail("toastRunFailed"));
+    }
+  }
+
+  async function togglePaused() {
+    try {
+      if (paused) {
+        await resumeSourceAction(sourceId);
+        toast.success(tDetail("toastResumed"));
+      } else {
+        await pauseSourceAction(sourceId);
+        toast.success(tDetail("toastPaused"));
+      }
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }
 
   async function onConfirmDelete() {
     setDeleting(true);
@@ -75,6 +114,19 @@ export function SourceRowActions({
           }
         />
         <DropdownMenuContent align="end">
+          <DropdownMenuItem disabled={paused || !actionCollection} onClick={() => trigger(false)}>
+            <Play />
+            {tDetail("runNow")}
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={paused || !actionCollection} onClick={() => trigger(true)}>
+            <RefreshCw />
+            {tDetail("runForce")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={togglePaused}>
+            {paused ? <Play /> : <Pause />}
+            {paused ? tDetail("resumeSource") : tDetail("pauseSource")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
             <Trash2 />
             {t("delete")}
