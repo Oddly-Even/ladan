@@ -20,6 +20,13 @@ export default defineMcpTemplate({
       required: true,
       minItems: 1,
     },
+    result_ui: {
+      type: "boolean",
+      label: "Interactive result cards",
+      description:
+        "Attach an MCP App that renders results as clickable cards in hosts that support MCP Apps. Other hosts are unaffected.",
+      defaultValue: false,
+    },
   },
   materialize(params) {
     const collections = (params.collections as string[]) ?? [];
@@ -27,6 +34,7 @@ export default defineMcpTemplate({
       {
         kind: "search_knowledge",
         collections,
+        resultUi: params.result_ui === true,
       },
     ];
   },

@@ -14,20 +14,16 @@
  * object storage) so it can exercise the apps flow in isolation. It's wired
  * up only through the dev-only `apps-demo` template.
  */
-import { readFileSync, statSync } from "node:fs";
-import path from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerAppResource, registerAppTool } from "@modelcontextprotocol/ext-apps/server";
-import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
 import { GREETING_TOOL_NAME } from "@/mcp-apps/greeting-card/view";
 
 export const APPS_DEMO_GREETING_KIND = "apps_demo_greeting" as const;
 
-/** MimeType the MCP Apps spec requires for `ui://` HTML resources. */
-export const MCP_APP_MIME_TYPE = RESOURCE_MIME_TYPE;
-
+export { MCP_APP_MIME_TYPE };
 export const GREETING_RESOURCE_URI = "ui://apps-demo/greeting-card";
 export { GREETING_TOOL_NAME };
 
@@ -56,29 +52,8 @@ export function greetingFor(name: string): string {
   return `Hello, ${name}!`;
 }
 
-const BUNDLE_PATH = path.join(process.cwd(), "src/mcp-apps/greeting-card/generated/bundle.js");
-
-let cached: { mtimeMs: number; code: string } | null = null;
-
-/**
- * The compiled View bundle (the `App` client). Cached by file mtime so a dev
- * rebuild (via `scripts/dev.ts`) is picked up on the next call without a
- * server restart, while repeated reads stay cheap. Only reached on dev/test
- * (apps-demo is dev-only). Throws a clear message if the artifact is missing.
- */
 export function loadGreetingAppBundle(): string {
-  let mtimeMs: number;
-  try {
-    mtimeMs = statSync(BUNDLE_PATH).mtimeMs;
-  } catch {
-    throw new Error(
-      `greeting-card app bundle missing at ${BUNDLE_PATH} — run \`bun run build:mcp-apps\``,
-    );
-  }
-  if (cached === null || cached.mtimeMs !== mtimeMs) {
-    cached = { mtimeMs, code: readFileSync(BUNDLE_PATH, "utf8") };
-  }
-  return cached.code;
+  return loadAppBundle("greeting-card");
 }
 
 /** The self-contained HTML the `ui://` resource serves (bundle inlined). */

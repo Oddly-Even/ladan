@@ -126,3 +126,17 @@ the SDK. Don't try to replay the full host protocol against the real SDK in
 jsdom (schema-strict, brittle) — that's the SDK's own upstream coverage. Real
 Chromium downloads are blocked in the cloud sandbox, so Playwright-based pixel
 tests can't run there anyway.
+
+### Adding an app to a production tool (opt-in)
+
+`search_knowledge` is the reference: the `knowledge` template's `result_ui`
+parameter opts a server into the **search-results** app (`src/mcp-apps/search-results/`).
+When set, the tool advertises `_meta.ui.resourceUri` and its result carries
+`structuredContent` (the cards data) — otherwise the wire shape is byte-for-byte
+unchanged, so the pinned golden (`tests/integration/golden/search_knowledge.json`,
+asserted in `sub-task-4.test.ts`) still holds. **Make production-tool apps
+opt-in for exactly this reason** — never unconditionally reshape a tool whose
+output is golden-pinned. The shared `loadAppBundle(appName)`
+(`src/lib/mcp/apps/bundle.ts`) inlines any app's bundle; `structuredContent` is
+built inside the response cap loop so it's truncated in lockstep with the
+content blocks.

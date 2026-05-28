@@ -158,6 +158,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: SearchKnowledgeConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_INGEST_URL_KIND;
@@ -238,6 +239,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         title: toolDef.title,
         config: SearchKnowledgeConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "file_workbench_ingest_url": {
@@ -356,6 +358,7 @@ function toToolDefinition(
         description: mat.description,
         searchDeps: toolDeps.searchDeps,
         ctx,
+        resultUi: mat.resultUi,
       });
     case FILE_WORKBENCH_INGEST_URL_KIND:
       return buildFileWorkbenchIngestUrlTool({

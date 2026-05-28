@@ -125,6 +125,13 @@ export type SearchKnowledgeToolDef = {
   description?: string;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
+  /**
+   * Opt-in: attach the interactive search-results MCP App (cards). When set,
+   * the tool advertises `_meta.ui.resourceUri` and its result carries
+   * `structuredContent` the app renders. Default (unset/false) leaves the
+   * tool's wire shape unchanged.
+   */
+  resultUi?: boolean;
 };
 
 /**

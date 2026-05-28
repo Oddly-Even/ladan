@@ -19,7 +19,9 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { registerAppResource } from "@modelcontextprotocol/ext-apps/server";
 import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
+import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import {
@@ -28,6 +30,48 @@ import {
   SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS,
 } from "./search-knowledge-meta";
 import { TOOL_KIND_METADATA } from "./tool-metadata";
+
+/** `ui://` resource for the opt-in interactive search-results MCP App. */
+export const SEARCH_RESULTS_RESOURCE_URI = "ui://search-results/cards";
+
+function searchResultsAppHtml(): string {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Search results</title>
+  </head>
+  <body>
+    <main id="search-results" data-mcp-app="search-results/cards">
+      <div id="results"></div>
+    </main>
+    <script>${loadAppBundle("search-results")}</script>
+  </body>
+</html>
+`;
+}
+
+/**
+ * Register the shared search-results `ui://` resource. A server may carry
+ * several `search_knowledge` tools that opt into the UI; they share one
+ * resource, so a second registration is a harmless duplicate we swallow.
+ */
+function registerSearchResultsApp(server: McpServer): void {
+  try {
+    registerAppResource(
+      server,
+      "search-results",
+      SEARCH_RESULTS_RESOURCE_URI,
+      { title: "Search results", description: "Interactive cards for search_knowledge hits." },
+      (uri) => ({
+        contents: [{ uri: uri.href, mimeType: MCP_APP_MIME_TYPE, text: searchResultsAppHtml() }],
+      }),
+    );
+  } catch {
+    // Already registered on this server — identical content, ignore.
+  }
+}
 
 // Re-exported so existing server-side imports (`@/lib/mcp/tools/search-knowledge`)
 // keep their surface. Client components should import the pure constants
@@ -79,6 +123,12 @@ export type BuildSearchKnowledgeArgs = {
    * the MCP HTTP context.
    */
   ctx?: ToolContext;
+  /**
+   * Opt-in: advertise the interactive search-results MCP App and emit
+   * `structuredContent` for it. Off by default so the tool's wire shape (and
+   * the pinned golden) are unchanged.
+   */
+  resultUi?: boolean;
 };
 
 export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDefinition {
@@ -94,9 +144,16 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
     annotations,
     inputSchema,
     register(server: McpServer) {
+      if (args.resultUi) registerSearchResultsApp(server);
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema, annotations },
+        {
+          title,
+          description,
+          inputSchema,
+          annotations,
+          ...(args.resultUi ? { _meta: { ui: { resourceUri: SEARCH_RESULTS_RESOURCE_URI } } } : {}),
+        },
         async ({ query, top_k }, extra) => {
           const hits = await searchKnowledge(
             {
@@ -113,7 +170,10 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
             },
             args.searchDeps,
           );
-          return formatSearchKnowledgeResponse(hits);
+          return formatSearchKnowledgeResponse(
+            hits,
+            args.resultUi ? { query, resultUi: true } : undefined,
+          );
         },
       );
     },
@@ -139,13 +199,24 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
  * payload fits. `_meta.ladan.truncated` flips to `true` on the
  * CallToolResult itself when any resource was dropped.
  */
-export function formatSearchKnowledgeResponse(hits: SearchHit[]): CallToolResult {
+export type FormatSearchKnowledgeOptions = {
+  /** The query, echoed into `structuredContent` for the UI. */
+  query?: string;
+  /** Emit `structuredContent` (search-results MCP App). Off by default. */
+  resultUi?: boolean;
+};
+
+export function formatSearchKnowledgeResponse(
+  hits: SearchHit[],
+  options?: FormatSearchKnowledgeOptions,
+): CallToolResult {
   let working = hits;
   let truncated = false;
   // Hits arrive sorted by score desc — popping from the tail drops the
-  // lowest-relevance result first.
+  // lowest-relevance result first. `structuredContent` (when enabled) is part
+  // of `result`, so it's measured by the cap loop and truncated in lockstep.
   while (true) {
-    const result = buildResult(working, truncated);
+    const result = buildResult(working, truncated, options);
     if (Buffer.byteLength(JSON.stringify(result), "utf8") <= SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES) {
       return result;
     }
@@ -155,7 +226,23 @@ export function formatSearchKnowledgeResponse(hits: SearchHit[]): CallToolResult
   }
 }
 
-function buildResult(hits: SearchHit[], truncated: boolean): CallToolResult {
+function structuredContentFor(hits: SearchHit[], query: string): Record<string, unknown> {
+  return {
+    query,
+    hits: hits.map((hit) => ({
+      title: hit.title?.trim().length ? hit.title.trim() : hostnameOf(hit.source_url),
+      uri: citationUriFor(hit),
+      score: hit.score,
+      snippet: truncateSnippet(hit.text, SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS),
+    })),
+  };
+}
+
+function buildResult(
+  hits: SearchHit[],
+  truncated: boolean,
+  options?: FormatSearchKnowledgeOptions,
+): CallToolResult {
   const summary = buildSummaryText(hits);
   const summaryBytes = Buffer.byteLength(JSON.stringify({ type: "text", text: summary }), "utf8");
   const overhead = summaryBytes + 200;
@@ -168,6 +255,9 @@ function buildResult(hits: SearchHit[], truncated: boolean): CallToolResult {
     content: [{ type: "text", text: summary }, ...resources],
     isError: false,
   };
+  if (options?.resultUi) {
+    result.structuredContent = structuredContentFor(hits, options.query ?? "");
+  }
   if (truncated) {
     result._meta = { "ladan.truncated": true };
   }
