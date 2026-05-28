@@ -984,6 +984,7 @@
         "url": "URL",
         "cadence": "Cadence",
         "health": "Health",
+        "lastStatus": "Last status",
         "lastRun": "Last run",
         "cost30d": "Cost (30d)",
         "collections": "Collections"

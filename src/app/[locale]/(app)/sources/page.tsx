@@ -22,6 +22,7 @@ import { crawlRun } from "@/lib/db/schema";
 import { computeSourceHealth } from "@/lib/health/source-health";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
 import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-source-dialog";
 import { SourceRowActions } from "./source-row-actions";
 
@@ -117,6 +118,9 @@ export default async function SourcesIndexPage() {
                 <TableHead className="text-muted-foreground w-16 text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.health")}
                 </TableHead>
+                <TableHead className="text-muted-foreground w-24 text-[11px] font-normal tracking-wide uppercase">
+                  {t("columns.lastStatus")}
+                </TableHead>
                 <TableHead className="text-muted-foreground w-36 text-[11px] font-normal tracking-wide uppercase">
                   {t("columns.lastRun")}
                 </TableHead>
@@ -133,6 +137,7 @@ export default async function SourcesIndexPage() {
               {sources.map((s) => {
                 const last = lastBySource.get(s.id) ?? null;
                 const running = inflightBySource.get(s.id) ?? null;
+                const statusRun = running ?? last;
                 const health = s.paused
                   ? ({ kind: "paused", reason: "" } as const)
                   : computeSourceHealth({
@@ -162,6 +167,16 @@ export default async function SourcesIndexPage() {
                         <span className="text-muted-foreground text-[12px]">{t("ok")}</span>
                       ) : (
                         <HealthBadge kind={health.kind} reason={health.reason} />
+                      )}
+                    </TableCell>
+                    <TableCell className="py-2">
+                      {statusRun ? (
+                        <RunStatusPill
+                          status={statusRun.status}
+                          terminationReason={statusRun.terminationReason}
+                        />
+                      ) : (
+                        <span className="text-muted-foreground text-[12px]">—</span>
                       )}
                     </TableCell>
                     <TableCell className="text-muted-foreground py-2 text-[12px]">

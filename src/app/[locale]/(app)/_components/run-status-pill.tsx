@@ -9,29 +9,19 @@ export type RunStatus = "queued" | "running" | "completed" | "failed" | "cancell
 /**
  * Color-coded status pill for a `crawl_run`. The visual key:
  *
- *   completed + termination=ok  → success (green)
- *   completed + partial / other → warning (amber)
- *   failed                       → destructive (red)
- *   running                      → soft brand (violet)
- *   queued                       → outline muted
+ *   completed → success (green)
+ *   failed    → destructive (red)
+ *   running   → soft brand (violet)
+ *   queued    → outline muted
  *
  * Used on both the Collection-page SourceCard's "Recent runs" inline list
  * AND the Source detail page's full Run history. Shared component keeps
  * the two surfaces visually consistent.
  */
-export function RunStatusPill({
-  status,
-  terminationReason,
-}: {
-  status: RunStatus;
-  terminationReason: string | null;
-}) {
+export function RunStatusPill({ status }: { status: RunStatus; terminationReason: string | null }) {
   const t = useTranslations("RunStatus");
-  if (status === "completed" && terminationReason === "ok") {
-    return <Badge variant="success">{t("ok")}</Badge>;
-  }
   if (status === "completed") {
-    return <Badge variant="warning">{terminationReason ?? t("partial")}</Badge>;
+    return <Badge variant="success">{t("ok")}</Badge>;
   }
   if (status === "failed") return <Badge variant="destructive">{t("failed")}</Badge>;
   if (status === "cancelled") {

@@ -6,7 +6,12 @@ let server: FixtureServer;
 
 beforeAll(async () => {
   server = await startFixtureServer([
-    { path: "/", title: "Root", bodyHtml: '<a href="/a">A</a><a href="/outside">Outside</a>' },
+    {
+      path: "/",
+      title: "Root",
+      bodyHtml:
+        '<a href="/a">A</a><a href="/outside">Outside</a><a href="/login">Login</a><a href="/loggain?redirect=%2Fstatistik%2Ffamily%2F211%3Ftriggerlogin%3D1">Loggain</a>',
+    },
     { path: "/a", title: "A", bodyHtml: '<a href="/a/b">B</a><a href="/outside">Outside</a>' },
     { path: "/a/b", title: "B", bodyHtml: '<a href="/a/b/c">C</a>' },
     { path: "/a/b/c", title: "C", bodyHtml: "<p>C</p>" },
@@ -25,7 +30,7 @@ describe("crawl depth", () => {
     [2, ["/", "/a", "/a/b", "/outside"]],
   ])("limits crawl depth to %i", async (depth, expectedPaths) => {
     const visited: string[] = [];
-    await runCrawl({
+    const outcome = await runCrawl({
       seedUrl: server.url,
       crawlType: "crawl",
       depth,
@@ -36,6 +41,7 @@ describe("crawl depth", () => {
     });
 
     expect(visited.sort()).toEqual(expectedPaths);
+    expect(outcome.failedCount).toBe(0);
   });
 
   it("can crawl the whole URL path prefix without a depth limit", async () => {

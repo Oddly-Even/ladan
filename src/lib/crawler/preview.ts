@@ -25,6 +25,7 @@ import { RobotsTxtFile, Sitemap } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
 import { discoverSitemapLocations } from "./sitemap";
+import { isExcludedCrawlUrl } from "./url-exclusions";
 
 export type BasicAuth = { user: string; password: string };
 
@@ -253,7 +254,9 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
           if (!href) return;
           try {
             const u = new URL(href, here);
-            if (u.host === seedHost) discovered.add(stripFragment(u.toString()));
+            if (u.host === seedHost && !isExcludedCrawlUrl(u.toString())) {
+              discovered.add(stripFragment(u.toString()));
+            }
           } catch {
             /* invalid href */
           }
@@ -267,6 +270,7 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
             strategy: "same-hostname",
             globs: pathPrefixGlobs(input.url),
             transformRequestFunction: (nextRequest) => {
+              if (isExcludedCrawlUrl(nextRequest.url)) return false;
               nextRequest.userData = {
                 ...nextRequest.userData,
                 depth: currentDepth + 1,

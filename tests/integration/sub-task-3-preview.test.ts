@@ -14,7 +14,7 @@ beforeAll(async () => {
         path: "/seed",
         title: "Seed",
         bodyHtml:
-          '<a href="/about">About</a><a href="/contact">Contact</a><a href="/news">News</a>',
+          '<a href="/about">About</a><a href="/contact">Contact</a><a href="/news">News</a><a href="/loggain?redirect=%2Fseed%3Ftriggerlogin%3D1">Login</a>',
       },
       {
         path: "/about",
@@ -65,6 +65,7 @@ describe("sub-task 3.5: dry-run preview", () => {
     // Sample crawl actually fetched the seed + discovered linked URLs
     expect(result.sampleCrawl.pagesFetched).toBeGreaterThanOrEqual(1);
     expect(result.sampleCrawl.urlsDiscovered).toBeGreaterThanOrEqual(3);
+    expect(result.sampleCrawl.sampleUrls.every((url) => !url.includes("/loggain"))).toBe(true);
     expect(result.sampleCrawl.hitCap).toBe(false);
 
     // robots.txt parsed (fixture server allows all + advertises /sitemap.xml)

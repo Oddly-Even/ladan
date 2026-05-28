@@ -31,6 +31,7 @@ import { extractContent } from "./extract";
 import { runEnrichers } from "./enrichers";
 import { runDetectors, type DetectorMatch } from "./detectors";
 import { extractFileLinks, FILE_EXCLUDE_GLOBS, isNonHtmlUrl, type FileLink } from "./file-links";
+import { isExcludedCrawlUrl } from "./url-exclusions";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 
@@ -321,6 +322,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
             globs: pathPrefixGlobs(input.seedUrl),
             exclude: FILE_EXCLUDE_GLOBS,
             transformRequestFunction: (nextRequest) => {
+              if (isExcludedCrawlUrl(nextRequest.url)) return false;
               if (isNonHtmlUrl(nextRequest.url)) return false;
               nextRequest.userData = {
                 ...nextRequest.userData,

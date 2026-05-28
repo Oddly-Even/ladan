@@ -959,6 +959,7 @@
         "url": "URL",
         "cadence": "Intervall",
         "health": "Hälsa",
+        "lastStatus": "Senaste status",
         "lastRun": "Senaste körning",
         "cost30d": "Kostnad (30d)",
         "collections": "Samlingar"

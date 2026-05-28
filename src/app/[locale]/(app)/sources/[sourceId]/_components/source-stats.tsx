@@ -109,13 +109,8 @@ function Tile({
 
 function renderLastRun(stats: SourceStats, t: (key: string) => string): React.ReactNode {
   if (!stats.lastRun) return "—";
-  const { status, terminationReason } = stats.lastRun;
-  const label =
-    status === "completed"
-      ? terminationReason === "ok" || terminationReason === "sitemap_unchanged"
-        ? t("statusOk")
-        : (terminationReason ?? t("statusCompleted"))
-      : statusLabel(status, t);
+  const { status } = stats.lastRun;
+  const label = status === "completed" ? t("statusOk") : statusLabel(status, t);
   return (
     <span
       className={cn("inline-flex items-center gap-2", status === "failed" && "text-destructive")}
