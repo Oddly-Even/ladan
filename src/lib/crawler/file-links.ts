@@ -31,6 +31,7 @@ const NON_HTML_EXTENSIONS = new Set([
   ".jpeg",
   ".jpg",
   ".png",
+  ".psd",
   ".svg",
   ".tif",
   ".tiff",
