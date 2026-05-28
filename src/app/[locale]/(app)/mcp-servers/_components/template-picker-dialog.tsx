@@ -197,13 +197,15 @@ export function TemplatePickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] flex-col overflow-x-hidden sm:max-w-md">
+      <DialogContent className="flex max-h-[85vh] flex-col overflow-x-hidden sm:max-w-lg">
         {step === 1 ? (
           <>
             <DialogHeader>
-              <div className="flex items-baseline justify-between gap-3">
-                <DialogTitle>{triggerLabel ?? t("step1Title")}</DialogTitle>
-                <span className="text-muted-foreground font-mono text-[10px] tracking-wide uppercase">
+              <div className="grid grid-cols-[1fr_auto] items-start gap-3 pr-8">
+                <DialogTitle className="min-w-0 leading-tight">
+                  {triggerLabel ?? t("step1Title")}
+                </DialogTitle>
+                <span className="text-muted-foreground pt-0.5 font-mono text-[10px] tracking-wide whitespace-nowrap uppercase">
                   {t("stepIndicator", { current: 1, total: 2 })}
                 </span>
               </div>
@@ -271,21 +273,21 @@ export function TemplatePickerDialog({
         ) : (
           <>
             <DialogHeader>
-              <div className="flex items-baseline justify-between gap-3">
-                <div className="flex items-center gap-2">
+              <div className="grid grid-cols-[1fr_auto] items-start gap-3 pr-8">
+                <div className="flex min-w-0 items-start gap-2">
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="text-muted-foreground hover:bg-surface-2 hover:text-foreground inline-flex size-6 items-center justify-center rounded-md transition-colors"
+                    className="text-muted-foreground hover:bg-surface-2 hover:text-foreground inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
                     aria-label={t("backToStep1AriaLabel")}
                   >
                     <ChevronLeft className="size-4" />
                   </button>
-                  <DialogTitle>
+                  <DialogTitle className="min-w-0 leading-tight">
                     {t("configureTitle", { templateName: selectedTemplate?.name ?? "" })}
                   </DialogTitle>
                 </div>
-                <span className="text-muted-foreground font-mono text-[10px] tracking-wide uppercase">
+                <span className="text-muted-foreground pt-0.5 font-mono text-[10px] tracking-wide whitespace-nowrap uppercase">
                   {t("stepIndicator", { current: 2, total: 2 })}
                 </span>
               </div>
