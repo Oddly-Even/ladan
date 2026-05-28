@@ -1,0 +1,142 @@
+---
+name: mcp-inspector-testing
+description: Use when writing or changing integration tests that drive the MCP server over real HTTP, when editing tests/helpers/mcp-route-server.ts or tests/helpers/mcp-inspector.ts, or when adding tests that exercise the /mcp/[slug] endpoint with the MCP Inspector CLI (tools/list, tools/call, resources/list, resources/read). Covers the loopback bridge, the Inspector CLI wrapper, the gotchas, and the local services these tests need.
+---
+
+# Testing the MCP server with the Inspector CLI
+
+We exercise the live MCP endpoint with the **canonical** MCP Inspector
+(`@modelcontextprotocol/inspector`, a devDependency) in its non-interactive
+`--cli` mode, out-of-process, over a real loopback socket. This proves the
+real wire path — `initialize` handshake → session reuse → method call —
+against `WebStandardStreamableHTTPServerTransport`, exactly as a real host
+would hit it. It is the foundation for MCP-apps testing.
+
+## The two helpers
+
+| Helper                                                        | What it does                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/helpers/mcp-route-server.ts` → `startMcpRouteServer()` | Bridges Node's `http` server to the Web-fetch route handlers exported from `src/app/mcp/[slug]/route.ts`. Listens on an ephemeral loopback port; `endpoint(slug)` returns the full URL. Runs **in the same process** as the test, so the route's process-local session map is shared (the Inspector's `initialize` session is reused for the follow-up call within one invocation). |
+| `tests/helpers/mcp-inspector.ts` → `runInspector(opts)`       | Spawns the Inspector `--cli` child process at a URL and returns its parsed JSON stdout. Typed helpers: `ToolsListResult`, `ToolCallResult`.                                                                                                                                                                                                                                         |
+
+## Writing a test
+
+```ts
+import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
+import { runInspector, type ToolsListResult } from "../helpers/mcp-inspector";
+
+let httpServer: McpRouteServer;
+beforeAll(async () => { httpServer = await startMcpRouteServer(); });
+afterAll(async () => { await httpServer.close(); await closeQueueConnections(); });
+
+// Create a server row (auth_mode "none" needs no token; "api_key" passes a header).
+const server = await createMcpServerFromTemplate({ /* … */, auth: { mode: "none" } });
+
+const out = (await runInspector({
+  url: httpServer.endpoint(server.slug),
+  method: "tools/list",
+})) as ToolsListResult;
+expect(out.tools.map((t) => t.name)).toContain("…");
+```
+
+`runInspector` options: `method` (`tools/list` | `tools/call` | `resources/list` |
+`resources/read` | `prompts/list`), `toolName`, `toolArgs` (record →
+`--tool-arg k=v`), `resourceUri` (→ `--uri`), `headers` (record →
+`--header "Name: Value"`). For `api_key` servers, mint a token with
+`mintApiKeyForServer()` and pass `headers: { Authorization: \`Bearer ${token}\` }`.
+
+The canonical reference test is `tests/integration/mcp-inspector.test.ts`
+(uses the `grounding` template — one config-only tool, no crawl/embeddings).
+
+## Gotchas (learned the hard way)
+
+- **Use the `mcp-inspector` bin, not `mcp-inspector-cli`.** The standalone
+  `mcp-inspector-cli` binary has a broken self-`package.json` lookup
+  (`Cannot find module .../@modelcontextprotocol/package.json`). The parent
+  `mcp-inspector --cli …` works. `runInspector` already points at the right
+  one (`node_modules/.bin/mcp-inspector`).
+- **The URL is positional**, with `--transport http` — i.e.
+  `mcp-inspector --cli <url> --transport http --method tools/list`. The
+  `--server-url` flag is for UI mode only.
+- **Tool-level errors do NOT exit non-zero.** An unknown tool / bad args
+  returns a normal payload with `isError: true` and exit code 0. Assert on
+  `result.isError` / `content`, never on the exit code. Only
+  connection/protocol failures (e.g. 401 from a missing bearer) exit 1 —
+  `runInspector` rejects in that case.
+- **Pick a backend-free tool** for protocol tests. `grounding`
+  (`get_chat_grounding`) needs no crawl, embeddings, models, or S3.
+
+## Running locally
+
+Tests need Postgres (with **pgvector**) and Redis; the `grounding`-based
+inspector tests do not touch S3/MinIO. The canonical service setup is
+`.github/workflows/ci.yml` and the "Claude Code on the web" section of
+`CLAUDE.md`. If Docker can't pull images, fall back to the apt
+`postgresql-16` + `postgresql-16-pgvector` packages and a local
+`redis-server`, then export the CI env vars (`ADMIN_DATABASE_URL`,
+`TEST_DATABASE_URL`, `REDIS_URL`/`TEST_REDIS_URL`, `APP_ENCRYPTION_KEY`,
+`ADMIN_SECRET`) pointed at `localhost`. Run a single file with
+`bun run test tests/integration/mcp-inspector.test.ts`.
+
+## Scope boundary — UI rendering is a different tool
+
+The standard Inspector CLI covers tools / resources / prompts only. The
+**MCP-apps UI rendering** path (sandboxed iframe for a `ui://` resource,
+`postMessage` bridge) is tested by mcp-ui's `ui-inspector` / `renderTool()`
+→ Playwright `FrameLocator`, not by this CLI. Protocol-level app assertions
+(resource served with mimeType `text/html;profile=mcp-app`, tool
+`_meta.ui.resourceUri`, `structuredContent`) are testable here; pixel-level
+iframe rendering is not. The dev-only `apps-demo` template
+(`src/mcp-templates/apps-demo.ts`) and `tests/integration/mcp-apps.test.ts`
+are the reference for those protocol-level app assertions.
+
+## MCP Apps: how the app is built and tested
+
+The greeting-card app uses the official `@modelcontextprotocol/ext-apps` SDK
+end to end:
+
+- **Server side** — `src/lib/mcp/tools/apps-demo.ts` registers the tool +
+  `ui://` resource with `registerAppTool` / `registerAppResource`. Covered by
+  `mcp-apps.test.ts` over the Inspector (tools/list `_meta`, resources/read,
+  `structuredContent`).
+- **View side** — runs inside the host's iframe. The postMessage protocol is
+  the SDK's `App` (`src/mcp-apps/greeting-card/entry.ts`); our DOM glue
+  (render + button → `callServerTool`) lives in `view.ts`, SDK-free so it can
+  be unit-tested against a fake host.
+- **Build pipeline** — `bun run build:mcp-apps` (esbuild, not Bun.build, so the
+  IIFE's `__require` stub works under jsdom/Node) bundles `entry.ts` into a
+  gitignored `generated/bundle.js` that the `ui://` resource inlines. The shared
+  config lives in `scripts/build-mcp-apps.ts` (`MCP_APPS` + `esbuildOptionsFor`,
+  with an `onEnd` plugin that writes the file + guards against a literal
+  `</script>`). lint/prettier ignore the generated dir.
+  - `bun run dev` runs `scripts/dev.ts`, which `esbuild.context().watch()`es the
+    bundles **and** spawns `next dev` — edits to `entry.ts`/`view.ts` rebuild and
+    show up on the next tool render (no restart). `loadGreetingAppBundle()`
+    re-reads on mtime change so the running server picks up the rebuild.
+  - `bun run build` builds bundles first via the `prebuild` hook (bun honors
+    `pre*`); the test global-setup builds them too, so `bun run test` is
+    self-contained.
+
+Test split in `tests/integration/mcp-apps-bridge.test.ts`: the `view.ts` glue
+is unit-tested deterministically against a fake host; a separate smoke test
+mounts the **real** bundle in jsdom (`runScripts: "outside-only"` + a
+`window.parent` postMessage stub + `window.eval(bundle)` + a `ResizeObserver`
+stub) and asserts it sends `ui/initialize` — proving entry.ts wires + connects
+the SDK. Don't try to replay the full host protocol against the real SDK in
+jsdom (schema-strict, brittle) — that's the SDK's own upstream coverage. Real
+Chromium downloads are blocked in the cloud sandbox, so Playwright-based pixel
+tests can't run there anyway.
+
+### Adding an app to a production tool (opt-in)
+
+`search_knowledge` is the reference: the `knowledge` template's `result_ui`
+parameter opts a server into the **search-results** app (`src/mcp-apps/search-results/`).
+When set, the tool advertises `_meta.ui.resourceUri` and its result carries
+`structuredContent` (the cards data) — otherwise the wire shape is byte-for-byte
+unchanged, so the pinned golden (`tests/integration/golden/search_knowledge.json`,
+asserted in `sub-task-4.test.ts`) still holds. **Make production-tool apps
+opt-in for exactly this reason** — never unconditionally reshape a tool whose
+output is golden-pinned. The shared `loadAppBundle(appName)`
+(`src/lib/mcp/apps/bundle.ts`) inlines any app's bundle; `structuredContent` is
+built inside the response cap loop so it's truncated in lockstep with the
+content blocks.

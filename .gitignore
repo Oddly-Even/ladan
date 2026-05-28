@@ -49,6 +49,9 @@ next-env.d.ts
 .data
 .cache
 
+# Generated MCP App view bundles (rebuilt by `bun run build:mcp-apps`)
+src/mcp-apps/*/generated/
+
 # Claude — ignore local state/settings/plans but keep skills checked in
 .claude/*
 !.claude/skills/

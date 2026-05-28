@@ -69,6 +69,7 @@ import {
   buildSearchEservicesTool,
   type SearchEservicesConfig,
 } from "@/lib/mcp/tools/search-eservices";
+import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { getMcpTemplate } from "./registry";
@@ -157,6 +158,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: SearchKnowledgeConfig;
       description: string | undefined;
+      resultUi: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_INGEST_URL_KIND;
@@ -221,6 +223,12 @@ export type MaterializedToolConfig =
       name: string;
       config: SearchEservicesConfig;
       description: string | undefined;
+    }
+  | {
+      kind: typeof APPS_DEMO_GREETING_KIND;
+      name: string;
+      title: string | undefined;
+      description: string | undefined;
     };
 
 /**
@@ -238,6 +246,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         title: toolDef.title,
         config: SearchKnowledgeConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
+        resultUi: toolDef.resultUi ?? false,
       };
     }
     case "file_workbench_ingest_url": {
@@ -333,6 +342,14 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         description: toolDef.description,
       };
     }
+    case "apps_demo_greeting": {
+      return {
+        kind: APPS_DEMO_GREETING_KIND,
+        name: toolDef.name ?? "show_greeting",
+        title: toolDef.title,
+        description: toolDef.description,
+      };
+    }
   }
 }
 
@@ -355,6 +372,7 @@ function toToolDefinition(
         description: mat.description,
         searchDeps: toolDeps.searchDeps,
         ctx,
+        resultUi: mat.resultUi,
       });
     case FILE_WORKBENCH_INGEST_URL_KIND:
       return buildFileWorkbenchIngestUrlTool({
@@ -437,6 +455,12 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
         searchDeps: toolDeps.searchDeps,
+      });
+    case APPS_DEMO_GREETING_KIND:
+      return buildAppsDemoGreetingTool({
+        toolName: mat.name,
+        title: mat.title,
+        description: mat.description,
       });
   }
 }

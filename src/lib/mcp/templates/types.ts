@@ -125,6 +125,13 @@ export type SearchKnowledgeToolDef = {
   description?: string;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
+  /**
+   * Opt-in: attach the interactive search-results MCP App (cards). When set,
+   * the tool advertises `_meta.ui.resourceUri` and its result carries
+   * `structuredContent` the app renders. Default (unset/false) leaves the
+   * tool's wire shape unchanged.
+   */
+  resultUi?: boolean;
 };
 
 /**
@@ -256,6 +263,19 @@ export type SearchEservicesToolDef = {
   collections: string[];
 };
 
+/**
+ * apps-demo: a dev-only demonstration of the MCP Apps extension. One tool
+ * (`show_greeting`) that declares an associated `ui://` UI resource via
+ * `_meta.ui.resourceUri`. No backend dependencies — see
+ * `tools/apps-demo.ts`.
+ */
+export type AppsDemoGreetingToolDef = {
+  kind: "apps_demo_greeting";
+  name?: string;
+  title?: string;
+  description?: string;
+};
+
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | FileWorkbenchIngestUrlToolDef
@@ -266,7 +286,8 @@ export type TemplateToolDef =
   | FileWorkbenchInspectTableToolDef
   | FileWorkbenchQueryTableToolDef
   | GroundingToolDef
-  | SearchEservicesToolDef;
+  | SearchEservicesToolDef
+  | AppsDemoGreetingToolDef;
 
 // ---------------------------------------------------------------------------
 // Template definition

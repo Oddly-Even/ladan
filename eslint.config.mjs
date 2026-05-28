@@ -13,7 +13,15 @@ const config = [
     },
   },
   {
-    ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts"],
+    ignores: [
+      "node_modules/**",
+      ".next/**",
+      "out/**",
+      "build/**",
+      "next-env.d.ts",
+      // Generated, minified MCP App view bundles — not source.
+      "src/mcp-apps/*/generated/**",
+    ],
   },
 ];
 
