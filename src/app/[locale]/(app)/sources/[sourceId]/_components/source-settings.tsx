@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -38,6 +39,7 @@ type Props = {
     refreshIntervalMinutes: number;
     httpAuthUser: string | null;
     indexLinkedFiles: boolean;
+    excludeUrlPatterns: string[];
   };
 };
 
@@ -63,6 +65,8 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   const [crawlScope, setCrawlScope] = useState<"depth_limited" | "path_prefix">(initial.crawlScope);
   const [cadence, setCadence] = useState(initial.refreshIntervalMinutes);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(initial.indexLinkedFiles);
+  const initialExcludeText = initial.excludeUrlPatterns.join("\n");
+  const [excludePatternsText, setExcludePatternsText] = useState(initialExcludeText);
   const initialHasAuth = !!initial.httpAuthUser;
   const [authMode, setAuthMode] = useState<"keep" | "clear" | "replace">("keep");
   const [authUser, setAuthUser] = useState(initial.httpAuthUser ?? "");
@@ -75,6 +79,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     crawlScope !== initial.crawlScope ||
     cadence !== initial.refreshIntervalMinutes ||
     indexLinkedFiles !== initial.indexLinkedFiles ||
+    excludePatternsText !== initialExcludeText ||
     authMode !== "keep";
 
   function onSubmit(e: React.FormEvent) {
@@ -94,6 +99,9 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     if (crawlScope !== initial.crawlScope) patch.crawlScope = crawlScope;
     if (cadence !== initial.refreshIntervalMinutes) patch.refreshIntervalMinutes = cadence;
     if (indexLinkedFiles !== initial.indexLinkedFiles) patch.indexLinkedFiles = indexLinkedFiles;
+    if (excludePatternsText !== initialExcludeText) {
+      patch.excludeUrlPatterns = parsePatternLines(excludePatternsText);
+    }
     if (authMode === "clear") patch.httpAuth = null;
     if (authMode === "replace") patch.httpAuth = { user: authUser, password: authPassword };
 
@@ -124,6 +132,11 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     });
   }
 
+  function onCrawlTypeChange(next: "crawl" | "sitemap") {
+    setCrawlType(next);
+    if (next === "crawl" && crawlType !== "crawl") setCrawlScope("path_prefix");
+  }
+
   return (
     <Card className="mb-6">
       <form onSubmit={onSubmit} className="grid gap-4 px-4 py-4">
@@ -142,7 +155,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
               <Label htmlFor="src-crawlType">{t("crawlTypeLabel")}</Label>
               <Select
                 value={crawlType}
-                onValueChange={(v) => v && setCrawlType(v as "crawl" | "sitemap")}
+                onValueChange={(v) => v && onCrawlTypeChange(v as "crawl" | "sitemap")}
                 disabled={pending || !collectionSlug}
               >
                 <SelectTrigger id="src-crawlType">
@@ -175,7 +188,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
                       }
                     </SelectValue>
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="w-64 max-w-[calc(100vw-2rem)]">
                     <SelectItem value="depth_limited">{t("crawlScopeDepthLimited")}</SelectItem>
                     <SelectItem value="path_prefix">{t("crawlScopePathPrefix")}</SelectItem>
                   </SelectContent>
@@ -210,6 +223,23 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
 
         {!isEplatform && crawlType === "crawl" ? (
           <p className="text-muted-foreground max-w-md text-[11px]">{t("crawlScopeHelp")}</p>
+        ) : null}
+
+        {!isEplatform && crawlType === "crawl" ? (
+          <div className="grid gap-1.5">
+            <Label htmlFor="src-excludeUrlPatterns">{t("excludeUrlPatternsLabel")}</Label>
+            <Textarea
+              id="src-excludeUrlPatterns"
+              value={excludePatternsText}
+              onChange={(e) => setExcludePatternsText(e.target.value)}
+              placeholder={t("excludeUrlPatternsPlaceholder")}
+              disabled={pending || !collectionSlug}
+              rows={4}
+            />
+            <p className="text-muted-foreground max-w-md text-[11px]">
+              {t("excludeUrlPatternsHelp")}
+            </p>
+          </div>
         ) : null}
 
         <div className="grid gap-1.5">
@@ -302,5 +332,16 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
         </div>
       </form>
     </Card>
+  );
+}
+
+function parsePatternLines(value: string): string[] {
+  return Array.from(
+    new Set(
+      value
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
   );
 }

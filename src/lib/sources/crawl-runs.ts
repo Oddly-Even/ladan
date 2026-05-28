@@ -26,6 +26,7 @@ function emptyCounts(): RunPageCounts {
     timeout: 0,
     fetch_error: 0,
     indexing_error: 0,
+    skipped_robots: 0,
     newPages: 0,
   };
 }
@@ -94,7 +95,7 @@ export async function loadRun(runId: string): Promise<CrawlRunRow | null> {
  * stable by URL alphabetically.
  *
  * Failure-first ordering: indexing_error → fetch_error → timeout →
- * http_error → unchanged → indexed.
+ * http_error → skipped_robots → unchanged → indexed.
  */
 export async function listRunPagesForRun(runId: string): Promise<CrawlRunPageRow[]> {
   return db
@@ -107,9 +108,10 @@ export async function listRunPagesForRun(runId: string): Promise<CrawlRunPageRow
         WHEN 'fetch_error'    THEN 1
         WHEN 'timeout'        THEN 2
         WHEN 'http_error'     THEN 3
-        WHEN 'unchanged'      THEN 4
-        WHEN 'indexed'        THEN 5
-        ELSE 6
+        WHEN 'skipped_robots' THEN 4
+        WHEN 'unchanged'      THEN 5
+        WHEN 'indexed'        THEN 6
+        ELSE 7
       END`,
       crawlRunPage.url,
     );

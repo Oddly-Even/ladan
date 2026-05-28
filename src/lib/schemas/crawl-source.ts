@@ -2,7 +2,7 @@ import { z } from "@/lib/openapi/zod";
 
 export const CrawlTypeSchema = z.enum(["crawl", "sitemap", "open_eplatform"]).openapi("CrawlType", {
   description:
-    "`crawl` follows links from the seed URL (depth-limited). `sitemap` fetches the URL as an XML sitemap and enqueues every listed location. `open_eplatform` is a specialised crawler for Nordic Peak / Open ePlatform municipal e-service portals — it parses one structured record per e-service instead of generic page text.",
+    "`crawl` follows links from the seed URL using the configured crawl scope. `sitemap` fetches the URL as an XML sitemap and enqueues every listed location. `open_eplatform` is a specialised crawler for Nordic Peak / Open ePlatform municipal e-service portals — it parses one structured record per e-service instead of generic page text.",
 });
 
 export const CrawlScopeSchema = z.enum(["depth_limited", "path_prefix"]).openapi("CrawlScope", {
@@ -17,6 +17,14 @@ export const HttpAuthSchema = z
   })
   .openapi("HttpAuth", {
     description: "HTTP Basic Auth credentials. Stored encrypted at rest (AES-256-GCM).",
+  });
+
+export const ExcludeUrlPatternsSchema = z
+  .array(z.string().trim().min(1).max(200))
+  .max(50)
+  .openapi("ExcludeUrlPatterns", {
+    description:
+      "Additive URL exclusion globs matched against pathname + search. `*` matches one segment/search fragment; `**` matches anything.",
   });
 
 /**
@@ -46,6 +54,7 @@ export const CrawlSourceCreateSchema = z
     refreshIntervalMinutes: RefreshIntervalSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
     indexLinkedFiles: z.boolean().optional(),
+    excludeUrlPatterns: ExcludeUrlPatternsSchema.optional(),
   })
   .openapi("CrawlSourceCreate");
 
@@ -59,6 +68,7 @@ export const CrawlSourcePublicSchema = z
     refreshIntervalMinutes: z.number().int(),
     httpAuthUser: z.string().nullable(),
     indexLinkedFiles: z.boolean(),
+    excludeUrlPatterns: ExcludeUrlPatternsSchema,
     createdAt: z.iso.datetime(),
   })
   .openapi("CrawlSourcePublic");
@@ -77,6 +87,7 @@ export const CrawlSourceUpdateSchema = z
     refreshIntervalMinutes: RefreshIntervalSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
     indexLinkedFiles: z.boolean().optional(),
+    excludeUrlPatterns: ExcludeUrlPatternsSchema.optional(),
   })
   .openapi("CrawlSourceUpdate");
 

@@ -84,7 +84,13 @@ export type ProcessRunDeps = {
 
 async function loadResumeSet(runId: string): Promise<{
   urls: Set<string>;
-  counts: { indexed: number; unchanged: number; failed: number; indexingError: number };
+  counts: {
+    indexed: number;
+    unchanged: number;
+    failed: number;
+    indexingError: number;
+    skippedRobots: number;
+  };
 }> {
   const rows = await db
     .select({ url: crawlRunPage.url, status: crawlRunPage.status })
@@ -92,12 +98,13 @@ async function loadResumeSet(runId: string): Promise<{
     .where(eq(crawlRunPage.crawlRunId, runId));
 
   const urls = new Set<string>();
-  const counts = { indexed: 0, unchanged: 0, failed: 0, indexingError: 0 };
+  const counts = { indexed: 0, unchanged: 0, failed: 0, indexingError: 0, skippedRobots: 0 };
   for (const r of rows) {
     urls.add(r.url);
     if (r.status === "indexed") counts.indexed++;
     else if (r.status === "unchanged") counts.unchanged++;
     else if (r.status === "indexing_error") counts.indexingError++;
+    else if (r.status === "skipped_robots") counts.skippedRobots++;
     else counts.failed++;
   }
   return { urls, counts };
@@ -760,6 +767,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       crawlType: source.crawlType,
       depth: source.depth,
       crawlScope: source.crawlScope,
+      excludeUrlPatterns: source.excludeUrlPatterns,
       httpAuth,
       cacheHints,
       sitemapUrls,
@@ -1021,7 +1029,24 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           });
         failedCount += 1;
       },
+
+      async onSkippedRobots(s) {
+        const pageId = await markSourcePageByUrl(source.id, s.url, run.id);
+        await db
+          .insert(crawlRunPage)
+          .values({
+            crawlRunId: run.id,
+            url: s.url,
+            status: "skipped_robots",
+            pageId,
+          })
+          .onConflictDoNothing({
+            target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+          });
+      },
     });
+    const skippedRobotsOutcome = outcome.skippedRobotsCount ?? 0;
+    const robotsBlockedSeed = outcome.robotsBlockedSeed ?? false;
 
     log.info(
       {
@@ -1029,6 +1054,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         unchangedCount: outcome.unchangedCount,
         failedCount: outcome.failedCount,
         skippedCount: outcome.skippedCount,
+        skippedRobotsCount: skippedRobotsOutcome,
         skippedByContentType: outcome.skippedByContentType,
       },
       "crawl finished",
@@ -1117,6 +1143,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           pagesCount: indexedCount,
           filesEnqueued,
           skippedByContentType: outcome.skippedByContentType,
+          skippedByRobots: skippedRobotsOutcome,
           terminationReason: "cancelled",
         })
         .where(eq(crawlRun.id, run.id));
@@ -1151,19 +1178,23 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     } else {
       const hasErrors = nonRemovableFailedCount > 0 || indexingErrorCount > 0;
       let pagesPruned = 0;
-      if (sitemapAllUrls && !sitemapUnchangedShortCircuit) {
+      if (robotsBlockedSeed) {
+        pagesPruned = 0;
+      } else if (sitemapAllUrls && !sitemapUnchangedShortCircuit) {
         // When the sitemap-hash short-circuit fired we KNOW the URL set
         // hasn't changed — skip the prune query (it would touch every row
         // for nothing).
         pagesPruned = await pruneSourcePagesNotInSitemap(source.id, sitemapAllUrls);
-      } else if (!sitemapAllUrls && indexingErrorCount === 0 && nonRemovableFailedCount === 0) {
+      } else if (!sitemapAllUrls && indexingErrorCount === 0) {
         pagesPruned = await pruneSourcePagesNotSeenInRun(source.id, run.id);
       }
-      const terminationReason = sitemapUnchangedShortCircuit
-        ? "sitemap_unchanged"
-        : hasErrors
-          ? "partial"
-          : "ok";
+      const terminationReason = robotsBlockedSeed
+        ? "robots_blocked_seed"
+        : sitemapUnchangedShortCircuit
+          ? "sitemap_unchanged"
+          : hasErrors
+            ? "partial"
+            : "ok";
       await db
         .update(crawlRun)
         .set({
@@ -1172,6 +1203,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           pagesCount: indexedCount,
           filesEnqueued,
           skippedByContentType: outcome.skippedByContentType,
+          skippedByRobots: skippedRobotsOutcome,
           terminationReason,
         })
         .where(and(eq(crawlRun.id, run.id), eq(crawlRun.status, "running")));

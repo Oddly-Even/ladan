@@ -1,5 +1,5 @@
 import { z } from "@/lib/openapi/zod";
-import { CrawlScopeSchema, HttpAuthSchema } from "./crawl-source";
+import { CrawlScopeSchema, ExcludeUrlPatternsSchema, HttpAuthSchema } from "./crawl-source";
 
 /**
  * Preview is only meaningful for the generic Crawlee-backed paths — it
@@ -20,6 +20,7 @@ export const CrawlSourcePreviewInputSchema = z
     depth: z.number().int().min(0).max(10),
     crawlScope: CrawlScopeSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
+    excludeUrlPatterns: ExcludeUrlPatternsSchema.optional(),
     maxSampleFetches: z.number().int().min(1).max(200).optional(),
   })
   .openapi("CrawlSourcePreviewInput");

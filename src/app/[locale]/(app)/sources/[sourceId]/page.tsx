@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { HealthBadge } from "@/components/health-badge";
+import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
 import { computeSourceHealth } from "@/lib/health/source-health";
 import {
   countPagesForSource,
@@ -83,6 +84,7 @@ export default async function SourceDetailPage({
       (r) => r.status === "completed" || r.status === "failed" || r.status === "cancelled",
     ) ?? null;
   const inflightRun = runs.find((r) => r.status === "queued" || r.status === "running") ?? null;
+  const headerRun = inflightRun ?? lastTerminalRun;
   const health = source.paused
     ? ({ kind: "paused", reason: "" } as const)
     : computeSourceHealth({
@@ -123,7 +125,14 @@ export default async function SourceDetailPage({
         title={source.url}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
-            <HealthBadge kind={health.kind} reason={health.reason} />
+            {source.paused || !headerRun ? (
+              <HealthBadge kind={health.kind} reason={health.reason} />
+            ) : (
+              <RunStatusPill
+                status={headerRun.status}
+                terminationReason={headerRun.terminationReason}
+              />
+            )}
           </span>
         }
       />
@@ -168,6 +177,7 @@ export default async function SourceDetailPage({
           refreshIntervalMinutes: source.refreshIntervalMinutes,
           httpAuthUser: source.httpAuthUser,
           indexLinkedFiles: source.indexLinkedFiles,
+          excludeUrlPatterns: source.excludeUrlPatterns,
         }}
       />
 

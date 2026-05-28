@@ -11,6 +11,10 @@ export type Fixture = {
   path: string;
   title: string;
   bodyHtml: string;
+  /** Override the response Content-Type. Defaults to HTML. */
+  contentType?: string;
+  /** Raw response body. When omitted, bodyHtml is wrapped in an HTML shell. */
+  rawBody?: string;
   /** ETag to return in the response header. */
   etag?: string;
 };
@@ -27,6 +31,8 @@ export type FixtureServerOptions = {
   sitemapEntries?: SitemapEntry[];
   /** Additional sitemap URL to advertise in robots.txt (otherwise just the default `/sitemap.xml`). */
   advertiseSitemap?: boolean;
+  /** Override `/robots.txt`; set to null to make the fixture return 404. */
+  robotsTxt?: string | null;
 };
 
 export type FixtureServer = {
@@ -47,6 +53,7 @@ export async function startFixtureServer(
   for (const f of fixtures) map.set(f.path, f);
 
   const advertiseSitemap = options.advertiseSitemap ?? false;
+  const robotsTxt = options.robotsTxt;
   let currentSitemapEntries: SitemapEntry[] | null = options.sitemapEntries ?? null;
   const sitemapPaths = options.sitemapPaths ?? [];
 
@@ -54,10 +61,16 @@ export async function startFixtureServer(
     const path = req.url ?? "/";
 
     if (path === "/robots.txt") {
+      if (robotsTxt === null) {
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("not found");
+        return;
+      }
       res.writeHead(200, { "Content-Type": "text/plain" });
-      let body = "User-agent: *\nAllow: /\n";
+      let body = robotsTxt ?? "User-agent: *\nAllow: /\n";
       if (advertiseSitemap) {
         const port = (server.address() as AddressInfo).port;
+        if (!body.endsWith("\n")) body += "\n";
         body += `Sitemap: http://127.0.0.1:${port}/sitemap.xml\n`;
       }
       res.end(body);
@@ -102,11 +115,14 @@ export async function startFixtureServer(
       return;
     }
 
-    const headers: Record<string, string> = { "Content-Type": "text/html; charset=utf-8" };
+    const headers: Record<string, string> = {
+      "Content-Type": f.contentType ?? "text/html; charset=utf-8",
+    };
     if (f.etag) headers["ETag"] = f.etag;
     res.writeHead(200, headers);
     res.end(
-      `<!doctype html><html><head><title>${f.title}</title></head><body>${f.bodyHtml}</body></html>`,
+      f.rawBody ??
+        `<!doctype html><html><head><title>${f.title}</title></head><body>${f.bodyHtml}</body></html>`,
     );
   });
 

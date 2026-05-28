@@ -28,7 +28,14 @@ vi.mock("@/lib/auth/session", async (importOriginal) => {
 });
 
 import { db } from "@/lib/db/client";
-import { collection, collectionSource, crawlSource, page, sourcePage } from "@/lib/db/schema";
+import {
+  auditLog,
+  collection,
+  collectionSource,
+  crawlSource,
+  page,
+  sourcePage,
+} from "@/lib/db/schema";
 import {
   DELETE as routeDelete,
   PATCH as routePatch,
@@ -174,6 +181,38 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
       .from(crawlSource)
       .where(sql`id = ${source.id}`);
     expect(row?.url).toBe("https://example.com/new");
+  });
+
+  it("updates custom exclude URL patterns and audits the raw patterns", async () => {
+    const { slug } = await bootstrapCollection("patch-excludes");
+    const { source } = await createCrawlSourceForCollection(slug, {
+      url: "https://example.com/excludes",
+      crawlType: "crawl",
+      depth: 1,
+    });
+
+    const patterns = ["/search?**", "/kalender/**"];
+    const res = await routePatch(patchRequest(slug, source.id, { excludeUrlPatterns: patterns }), {
+      params: Promise.resolve({ slug, sourceId: source.id }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { excludeUrlPatterns: string[] };
+    expect(body.excludeUrlPatterns).toEqual(patterns);
+
+    const [row] = await db
+      .select()
+      .from(crawlSource)
+      .where(sql`id = ${source.id}`);
+    expect(row?.excludeUrlPatterns).toEqual(patterns);
+
+    const [audit] = await db
+      .select()
+      .from(auditLog)
+      .where(sql`action = 'admin.crawl_source.update'`)
+      .orderBy(sql`ts DESC`)
+      .limit(1);
+    expect(audit?.params).toMatchObject({ collectionSlug: slug, excludeUrlPatterns: patterns });
   });
 
   it("returns 404 when the source is not linked to the named collection", async () => {

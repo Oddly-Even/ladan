@@ -25,6 +25,7 @@ import {
 import { deleteOrphanPages } from "@/lib/indexer/source-pages";
 
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
+import { normalizeExcludeUrlPatterns } from "@/lib/crawler/url-exclusions";
 import { encryptString } from "@/lib/crypto/encryption";
 import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
 
@@ -36,6 +37,7 @@ import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types
 export const MIN_REFRESH_INTERVAL_MINUTES = 5;
 /** Thirty days. Sources that move less often should be deleted, not idled. */
 export const MAX_REFRESH_INTERVAL_MINUTES = 60 * 24 * 30;
+const DEFAULT_CRAWL_SCOPE = "path_prefix" satisfies CreateCrawlSourceInput["crawlScope"];
 
 function clampRefreshInterval(value: number): number {
   if (!Number.isFinite(value)) return 1440;
@@ -53,6 +55,7 @@ export type CreateCrawlSourceInput = {
   refreshIntervalMinutes?: number;
   httpAuth?: { user: string; password: string } | null;
   indexLinkedFiles?: boolean;
+  excludeUrlPatterns?: string[];
 };
 
 export type CrawlSourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
@@ -121,13 +124,14 @@ export async function createCrawlSourceForCollection(
         url: canonicalUrl,
         crawlType: input.crawlType,
         depth: input.depth,
-        crawlScope: input.crawlScope ?? "depth_limited",
+        crawlScope: input.crawlScope ?? DEFAULT_CRAWL_SCOPE,
         ...(input.refreshIntervalMinutes !== undefined
           ? { refreshIntervalMinutes: clampRefreshInterval(input.refreshIntervalMinutes) }
           : {}),
         httpAuthUser,
         httpAuthPassEncrypted,
         indexLinkedFiles: input.indexLinkedFiles ?? false,
+        excludeUrlPatterns: normalizeExcludeUrlPatterns(input.excludeUrlPatterns),
         nextRefreshAt: sql`NOW() + (random() * interval '30 minutes')`,
       })
       .returning();
@@ -174,13 +178,14 @@ export async function createOrphanCrawlSource(
         url: canonicalUrl,
         crawlType: input.crawlType,
         depth: input.depth,
-        crawlScope: input.crawlScope ?? "depth_limited",
+        crawlScope: input.crawlScope ?? DEFAULT_CRAWL_SCOPE,
         ...(input.refreshIntervalMinutes !== undefined
           ? { refreshIntervalMinutes: clampRefreshInterval(input.refreshIntervalMinutes) }
           : {}),
         httpAuthUser,
         httpAuthPassEncrypted,
         indexLinkedFiles: input.indexLinkedFiles ?? false,
+        excludeUrlPatterns: normalizeExcludeUrlPatterns(input.excludeUrlPatterns),
         nextRefreshAt: sql`NOW() + interval '30 days'`,
       })
       .returning();
@@ -310,6 +315,7 @@ export type UpdateCrawlSourceInput = {
   /** undefined = don't touch; null = clear basic auth; object = replace. */
   httpAuth?: { user: string; password: string } | null;
   indexLinkedFiles?: boolean;
+  excludeUrlPatterns?: string[];
 };
 
 /**
@@ -342,6 +348,9 @@ export async function updateCrawlSource(
   }
   if (input.indexLinkedFiles !== undefined) {
     patch.indexLinkedFiles = input.indexLinkedFiles;
+  }
+  if (input.excludeUrlPatterns !== undefined) {
+    patch.excludeUrlPatterns = normalizeExcludeUrlPatterns(input.excludeUrlPatterns);
   }
 
   const [updated] =

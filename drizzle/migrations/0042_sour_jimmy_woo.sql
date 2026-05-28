@@ -1,0 +1,2 @@
+ALTER TABLE "crawl_run" ADD COLUMN "skipped_by_robots" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "crawl_source" ADD COLUMN "exclude_url_patterns" jsonb DEFAULT '[]'::jsonb NOT NULL;

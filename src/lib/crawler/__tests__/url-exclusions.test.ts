@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isExcludedCrawlUrl } from "../url-exclusions";
+import { isExcludedCrawlUrl, normalizeExcludeUrlPatterns } from "../url-exclusions";
 
 describe("common crawl URL exclusions", () => {
   it.each([
@@ -20,5 +20,18 @@ describe("common crawl URL exclusions", () => {
     "https://example.test/tjanst/login-som-god-man",
   ])("keeps ordinary content URLs: %s", (url) => {
     expect(isExcludedCrawlUrl(url)).toBe(false);
+  });
+
+  it("applies additive operator-provided glob patterns", () => {
+    const patterns = ["/search?**", "/calendar/**", "**utm_*"];
+
+    expect(isExcludedCrawlUrl("https://example.test/search?q=permit", patterns)).toBe(true);
+    expect(isExcludedCrawlUrl("https://example.test/calendar/2026/may", patterns)).toBe(true);
+    expect(isExcludedCrawlUrl("https://example.test/news?utm_source=feed", patterns)).toBe(true);
+    expect(isExcludedCrawlUrl("https://example.test/news/ordinary", patterns)).toBe(false);
+  });
+
+  it("normalizes empty and duplicate operator patterns", () => {
+    expect(normalizeExcludeUrlPatterns(["", " /search?** ", "/search?**"])).toEqual(["/search?**"]);
   });
 });

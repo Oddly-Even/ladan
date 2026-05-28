@@ -1,11 +1,12 @@
 import { z } from "@/lib/openapi/zod";
-import { CrawlTypeSchema } from "./crawl-source";
+import { CrawlScopeSchema, CrawlTypeSchema } from "./crawl-source";
 
 const SourceMatchSchema = z.object({
   id: z.uuid(),
   url: z.string().url(),
   crawlType: CrawlTypeSchema,
   depth: z.number().int(),
+  crawlScope: CrawlScopeSchema,
   pagesIndexed: z.number().int(),
   linkedHere: z.boolean(),
 });

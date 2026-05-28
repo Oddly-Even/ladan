@@ -178,6 +178,36 @@ describe("createCrawlSourceForCollection — source-level dedup", () => {
 });
 
 describe("POST /api/collections/[slug]/sources — status code reflects dedup", () => {
+  it("accepts and returns custom exclude URL patterns on create", async () => {
+    const { id: modelId } = await makeEmbeddingModel("http-excludes");
+    const { slug } = await makeCollection("http-excludes", modelId);
+    const patterns = ["/search?**", "/kalender/**"];
+
+    const res = await createSourceRoute(
+      new Request(`http://localhost:3001/api/collections/${slug}/sources`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          url: "https://example.com/http-excludes",
+          crawlType: "crawl",
+          depth: 1,
+          excludeUrlPatterns: patterns,
+        }),
+      }),
+      { params: Promise.resolve({ slug }) },
+    );
+
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { id: string; excludeUrlPatterns: string[] };
+    expect(body.excludeUrlPatterns).toEqual(patterns);
+
+    const [row] = await db
+      .select()
+      .from(crawlSource)
+      .where(sql`id = ${body.id}`);
+    expect(row?.excludeUrlPatterns).toEqual(patterns);
+  });
+
   it("returns 200 (not 201) when an existing source is reused", async () => {
     const { id: modelId } = await makeEmbeddingModel("http");
     const { slug: a } = await makeCollection("http-a", modelId);

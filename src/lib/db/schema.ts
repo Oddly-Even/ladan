@@ -377,7 +377,7 @@ export const crawlSource = pgTable(
     depth: integer("depth").notNull(),
     crawlScope: text("crawl_scope", { enum: ["depth_limited", "path_prefix"] })
       .notNull()
-      .default("depth_limited"),
+      .default("path_prefix"),
     httpAuthUser: text("http_auth_user"),
     httpAuthPassEncrypted: bytea("http_auth_pass_encrypted"),
     /**
@@ -394,6 +394,7 @@ export const crawlSource = pgTable(
      */
     nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }).notNull(),
     indexLinkedFiles: boolean("index_linked_files").notNull().default(false),
+    excludeUrlPatterns: jsonb("exclude_url_patterns").$type<string[]>().notNull().default([]),
     paused: boolean("paused").notNull().default(false),
     /**
      * Cached state from the most recent sitemap fetch — null before the
@@ -483,6 +484,7 @@ export const crawlRun = pgTable(
      * factored into `termination_reason`.
      */
     skippedByContentType: integer("skipped_by_content_type").notNull().default(0),
+    skippedByRobots: integer("skipped_by_robots").notNull().default(0),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     terminationReason: text("termination_reason"),
@@ -787,7 +789,15 @@ export const crawlRunPage = pgTable(
       .notNull(),
     url: text("url").notNull(),
     status: text("status", {
-      enum: ["indexed", "unchanged", "http_error", "timeout", "fetch_error", "indexing_error"],
+      enum: [
+        "indexed",
+        "unchanged",
+        "http_error",
+        "timeout",
+        "fetch_error",
+        "indexing_error",
+        "skipped_robots",
+      ],
     }).notNull(),
     httpStatus: integer("http_status"),
     errorMessage: text("error_message"),

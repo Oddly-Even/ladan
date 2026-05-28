@@ -10,6 +10,7 @@ export const CrawlRunPublicSchema = z
     crawlSourceId: z.uuid(),
     status: CrawlRunStatusSchema,
     pagesCount: z.number().int(),
+    skippedByRobots: z.number().int(),
     startedAt: z.iso.datetime().nullable(),
     finishedAt: z.iso.datetime().nullable(),
     terminationReason: z.string().nullable(),

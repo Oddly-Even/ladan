@@ -30,7 +30,24 @@ export const COMMON_CRAWL_EXCLUDE_GLOBS = [
 
 const COMMON_CRAWL_EXCLUDE_REGEXES = COMMON_CRAWL_EXCLUDE_GLOBS.map(globToRegExp);
 
-export function isExcludedCrawlUrl(url: string): boolean {
+export function normalizeExcludeUrlPatterns(
+  patterns: readonly string[] | null | undefined,
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of patterns ?? []) {
+    const pattern = raw.trim();
+    if (!pattern || seen.has(pattern)) continue;
+    seen.add(pattern);
+    out.push(pattern);
+  }
+  return out;
+}
+
+export function isExcludedCrawlUrl(
+  url: string,
+  extraPatterns: readonly string[] | null | undefined = [],
+): boolean {
   let pathAndSearch: string;
   try {
     const parsed = new URL(url);
@@ -39,7 +56,10 @@ export function isExcludedCrawlUrl(url: string): boolean {
     return false;
   }
 
-  return COMMON_CRAWL_EXCLUDE_REGEXES.some((pattern) => pattern.test(pathAndSearch));
+  if (COMMON_CRAWL_EXCLUDE_REGEXES.some((pattern) => pattern.test(pathAndSearch))) return true;
+  return normalizeExcludeUrlPatterns(extraPatterns).some((pattern) =>
+    globToRegExp(pattern).test(pathAndSearch),
+  );
 }
 
 function globToRegExp(glob: string): RegExp {

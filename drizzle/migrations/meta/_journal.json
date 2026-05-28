@@ -295,6 +295,20 @@
       "when": 1779966809371,
       "tag": "0041_broken_william_stryker",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1779977123702,
+      "tag": "0042_sour_jimmy_woo",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1779978138322,
+      "tag": "0043_cute_may_parker",
+      "breakpoints": true
     }
   ]
 }

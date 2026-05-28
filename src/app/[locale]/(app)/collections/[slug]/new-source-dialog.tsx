@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -98,6 +99,7 @@ export function NewSourceDialog({
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(false);
+  const [excludePatternsText, setExcludePatternsText] = useState("");
   const [scopeState, setScopeState] = useState<ScopeState>({ kind: "idle" });
 
   const isOrphanMode = !collectionSlug && pickedCollectionSlug === NO_COLLECTION_VALUE;
@@ -130,6 +132,7 @@ export function NewSourceDialog({
       setRunNow(true);
       setPickedCollectionSlug(collectionSlug ? "" : NO_COLLECTION_VALUE);
       setIndexLinkedFiles(false);
+      setExcludePatternsText("");
       setPreview(null);
       setSelectedMuni(null);
       setManualUrlEdit(false);
@@ -175,7 +178,7 @@ export function NewSourceDialog({
     setUrlInput(stripProtocol(match.url));
     setCrawlType(match.crawlType);
     setDepth(match.depth);
-    setCrawlScope("depth_limited");
+    setCrawlScope(match.crawlScope);
   }
 
   // Reverse URL → muni lookup so the picker stays in sync when the operator
@@ -226,6 +229,9 @@ export function NewSourceDialog({
     if (next === "open_eplatform") {
       setDepth(0);
       setPreview(null);
+    } else if (next === "crawl") {
+      setCrawlScope("path_prefix");
+      if (depth === 0) setDepth(1);
     } else if (depth === 0) {
       setDepth(1);
     }
@@ -241,6 +247,7 @@ export function NewSourceDialog({
         crawlType,
         depth,
         crawlScope,
+        excludeUrlPatterns: parsePatternLines(excludePatternsText),
         maxSampleFetches: 30,
       });
       setPreview(result);
@@ -268,6 +275,8 @@ export function NewSourceDialog({
         depth: isEplatform ? 0 : depth,
         crawlScope: crawlType === "crawl" && !isEplatform ? crawlScope : "depth_limited",
         indexLinkedFiles,
+        excludeUrlPatterns:
+          crawlType === "crawl" && !isEplatform ? parsePatternLines(excludePatternsText) : [],
       };
       let sourceId: string | null = null;
       if (effectiveSlug) {
@@ -569,7 +578,7 @@ export function NewSourceDialog({
                         }
                       </SelectValue>
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="w-64 max-w-[calc(100vw-2rem)]">
                       <SelectItem value="depth_limited">{t("crawlScopeDepthLimited")}</SelectItem>
                       <SelectItem value="path_prefix">{t("crawlScopePathPrefix")}</SelectItem>
                     </SelectContent>
@@ -599,6 +608,20 @@ export function NewSourceDialog({
 
             {!isEplatform && crawlType === "crawl" ? (
               <p className="text-muted-foreground max-w-md text-[11px]">{t("crawlScopeHelp")}</p>
+            ) : null}
+
+            {!isEplatform && crawlType === "crawl" ? (
+              <div className="grid gap-2">
+                <Label htmlFor="excludeUrlPatterns">{t("excludeUrlPatternsLabel")}</Label>
+                <Textarea
+                  id="excludeUrlPatterns"
+                  value={excludePatternsText}
+                  onChange={(e) => setExcludePatternsText(e.target.value)}
+                  placeholder={t("excludeUrlPatternsPlaceholder")}
+                  rows={3}
+                />
+                <p className="text-muted-foreground text-[11px]">{t("excludeUrlPatternsHelp")}</p>
+              </div>
             ) : null}
 
             <div className="flex items-center gap-2">
@@ -802,5 +825,16 @@ function ScopeBanner({
         </Alert>
       ) : null}
     </div>
+  );
+}
+
+function parsePatternLines(value: string): string[] {
+  return Array.from(
+    new Set(
+      value
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
   );
 }

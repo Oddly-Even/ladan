@@ -21,11 +21,12 @@ import { join } from "node:path";
 // that statically and fails the build even though we never run that path.
 import { CheerioCrawler } from "@crawlee/cheerio";
 import { Configuration, LogLevel, log as crawleeLog } from "@crawlee/core";
-import { RobotsTxtFile, Sitemap } from "@crawlee/utils";
+import { Sitemap } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
 import { discoverSitemapLocations } from "./sitemap";
 import { isExcludedCrawlUrl } from "./url-exclusions";
+import { loadRobotsPolicyForUrl } from "./robots";
 
 export type BasicAuth = { user: string; password: string };
 
@@ -35,6 +36,7 @@ export type PreviewInput = {
   depth: number;
   crawlScope?: "depth_limited" | "path_prefix";
   httpAuth?: BasicAuth | null;
+  excludeUrlPatterns?: string[];
   maxSampleFetches?: number;
 };
 
@@ -205,6 +207,12 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
     ? "Basic " + Buffer.from(`${input.httpAuth.user}:${input.httpAuth.password}`).toString("base64")
     : null;
 
+  const robots = await loadRobotsPolicyForUrl(input.url);
+  if (!robots.allows(input.url)) {
+    rmSync(storageDir, { recursive: true, force: true });
+    return { pagesFetched: 0, urlsDiscovered: 0, sampleUrls: [], hitCap: false };
+  }
+
   const seedHost = new URL(input.url).host;
   const crawlFullPath = input.crawlType === "crawl" && input.crawlScope === "path_prefix";
   const previewCrawlerLog = crawleeLog.child({ prefix: "PreviewCrawler" });
@@ -254,7 +262,11 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
           if (!href) return;
           try {
             const u = new URL(href, here);
-            if (u.host === seedHost && !isExcludedCrawlUrl(u.toString())) {
+            if (
+              u.host === seedHost &&
+              robots.allows(u.toString()) &&
+              !isExcludedCrawlUrl(u.toString(), input.excludeUrlPatterns)
+            ) {
               discovered.add(stripFragment(u.toString()));
             }
           } catch {
@@ -270,7 +282,8 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
             strategy: "same-hostname",
             globs: pathPrefixGlobs(input.url),
             transformRequestFunction: (nextRequest) => {
-              if (isExcludedCrawlUrl(nextRequest.url)) return false;
+              if (isExcludedCrawlUrl(nextRequest.url, input.excludeUrlPatterns)) return false;
+              if (!robots.allows(nextRequest.url)) return false;
               nextRequest.userData = {
                 ...nextRequest.userData,
                 depth: currentDepth + 1,
@@ -322,29 +335,14 @@ function stripFragment(url: string): string {
 // ---------------------------------------------------------------------------
 
 async function probeRobots(seedUrl: string): Promise<RobotsResult> {
-  try {
-    const robots = await RobotsTxtFile.find(seedUrl);
-    const r = robots as {
-      isAllowed?: (u: string) => boolean;
-      getCrawlDelay?: (userAgent?: string) => number | undefined;
-      getSitemaps?: () => string[];
-    };
-    return {
-      found: true,
-      fetched: true,
-      allowsSeed: typeof r.isAllowed === "function" ? r.isAllowed(seedUrl) : true,
-      crawlDelaySeconds: typeof r.getCrawlDelay === "function" ? (r.getCrawlDelay() ?? null) : null,
-      declaredSitemaps: typeof r.getSitemaps === "function" ? r.getSitemaps() : [],
-    };
-  } catch {
-    return {
-      found: false,
-      fetched: false,
-      allowsSeed: true,
-      crawlDelaySeconds: null,
-      declaredSitemaps: [],
-    };
-  }
+  const robots = await loadRobotsPolicyForUrl(seedUrl);
+  return {
+    found: robots.found,
+    fetched: robots.fetched,
+    allowsSeed: robots.allows(seedUrl),
+    crawlDelaySeconds: robots.crawlDelaySeconds,
+    declaredSitemaps: robots.declaredSitemaps,
+  };
 }
 
 // ---------------------------------------------------------------------------

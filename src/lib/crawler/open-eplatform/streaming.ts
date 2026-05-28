@@ -68,6 +68,8 @@ export async function runOpenEplatformAsStreaming(input: CrawlRunnerInput): Prom
       unchangedCount: 0,
       failedCount: 0,
       skippedCount: 0,
+      skippedRobotsCount: 0,
+      robotsBlockedSeed: false,
       skippedByContentType: 0,
     };
   }
@@ -93,6 +95,8 @@ export async function runOpenEplatformAsStreaming(input: CrawlRunnerInput): Prom
     unchangedCount: 0,
     failedCount,
     skippedCount: 0,
+    skippedRobotsCount: 0,
+    robotsBlockedSeed: false,
     skippedByContentType: 0,
   };
 }

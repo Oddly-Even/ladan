@@ -59,4 +59,82 @@ describe("crawl depth", () => {
 
     expect(visited.sort()).toEqual(["/a", "/a/b", "/a/b/c"]);
   });
+
+  it("skips robots-blocked discovered URLs visibly", async () => {
+    const robotsServer = await startFixtureServer(
+      [
+        {
+          path: "/",
+          title: "Root",
+          bodyHtml: '<a href="/allowed">Allowed</a><a href="/blocked">Blocked</a>',
+        },
+        { path: "/allowed", title: "Allowed", bodyHtml: "<p>Allowed</p>" },
+        { path: "/blocked", title: "Blocked", bodyHtml: "<p>Blocked</p>" },
+      ],
+      { robotsTxt: "User-agent: *\nDisallow: /blocked\n" },
+    );
+    try {
+      const visited: string[] = [];
+      const skipped: string[] = [];
+      const outcome = await runCrawl({
+        seedUrl: robotsServer.url,
+        crawlType: "crawl",
+        depth: 1,
+        maxRequestsPerMinute: 600,
+        onPage: async (page) => {
+          visited.push(new URL(page.url).pathname);
+        },
+        onSkippedRobots: async (page) => {
+          skipped.push(new URL(page.url).pathname);
+        },
+      });
+
+      expect(visited.sort()).toEqual(["/", "/allowed"]);
+      expect(skipped).toEqual(["/blocked"]);
+      expect(outcome.skippedRobotsCount).toBe(1);
+      expect(outcome.failedCount).toBe(0);
+    } finally {
+      await robotsServer.close();
+    }
+  });
+
+  it("treats no-extension CSV responses as skipped content, not failed retries", async () => {
+    const csvServer = await startFixtureServer([
+      {
+        path: "/",
+        title: "Root",
+        bodyHtml: '<a href="/statistik/ratings/136">CSV</a>',
+      },
+      {
+        path: "/statistik/ratings/136",
+        title: "CSV",
+        bodyHtml: "",
+        contentType: "text/csv; charset=utf-8",
+        rawBody: "name,count\nstarted,12\n",
+      },
+    ]);
+    try {
+      const visited: string[] = [];
+      const failed: string[] = [];
+      const outcome = await runCrawl({
+        seedUrl: csvServer.url,
+        crawlType: "crawl",
+        depth: 1,
+        maxRequestsPerMinute: 600,
+        onPage: async (page) => {
+          visited.push(new URL(page.url).pathname);
+        },
+        onFailed: async (failure) => {
+          failed.push(new URL(failure.url).pathname);
+        },
+      });
+
+      expect(visited).toEqual(["/"]);
+      expect(failed).toEqual([]);
+      expect(outcome.failedCount).toBe(0);
+      expect(outcome.skippedByContentType).toBe(1);
+    } finally {
+      await csvServer.close();
+    }
+  });
 });

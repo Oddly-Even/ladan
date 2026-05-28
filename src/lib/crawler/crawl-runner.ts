@@ -2,7 +2,7 @@
  * Thin wrapper around Crawlee `CheerioCrawler` for Phase 1.
  *
  * - HTTP only (no headless browser).
- * - Respects robots.txt.
+ * - Respects robots.txt via a native-fetch preflight/filter.
  * - Same-hostname depth-limited link enqueuing.
  * - Optional HTTP basic-auth via a pre-navigation hook.
  * - Optional conditional-GET via `cacheHints` — when supplied, each request
@@ -31,6 +31,7 @@ import { extractContent } from "./extract";
 import { runEnrichers } from "./enrichers";
 import { runDetectors, type DetectorMatch } from "./detectors";
 import { extractFileLinks, FILE_EXCLUDE_GLOBS, isNonHtmlUrl, type FileLink } from "./file-links";
+import { loadRobotsPolicyForUrl, effectiveMaxRequestsPerMinute } from "./robots";
 import { isExcludedCrawlUrl } from "./url-exclusions";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
@@ -92,11 +93,17 @@ export type FailedUrl = {
   errorMessage: string;
 };
 
+export type SkippedRobotsUrl = {
+  url: string;
+};
+
 export type CrawlOutcome = {
   okCount: number;
   unchangedCount: number;
   failedCount: number;
   skippedCount: number;
+  skippedRobotsCount?: number;
+  robotsBlockedSeed?: boolean;
   /**
    * URLs we declined to ingest because the response Content-Type didn't
    * match what the URL implied. Today: HTML-positioned URLs that served
@@ -126,6 +133,7 @@ export type CrawlRunnerInput = {
   httpAuth?: { user: string; password: string } | null;
   maxRequestsPerCrawl?: number;
   maxRequestsPerMinute?: number;
+  excludeUrlPatterns?: string[];
   /**
    * Conditional-GET hints keyed by URL. When set, the preNavigationHook
    * sends `If-None-Match` / `If-Modified-Since` for matching URLs. Caller
@@ -140,6 +148,7 @@ export type CrawlRunnerInput = {
   onPage?: (page: CrawlPage) => Promise<void>;
   onUnchanged?: (url: UnchangedUrl) => Promise<void>;
   onFailed?: (failure: FailedUrl) => Promise<void>;
+  onSkippedRobots?: (skipped: SkippedRobotsUrl) => Promise<void>;
   signal?: AbortSignal;
 };
 
@@ -194,6 +203,8 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       unchangedCount: 0,
       failedCount: 0,
       skippedCount: 0,
+      skippedRobotsCount: 0,
+      robotsBlockedSeed: false,
       skippedByContentType: 0,
     };
   }
@@ -203,8 +214,29 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   let failedCount = 0;
   let skippedByContentType = 0;
   let skippedCount = 0;
+  let skippedRobotsCount = 0;
+  const skippedRobotsUrls = new Set<string>();
+  const notifiedSkippedRobotsUrls = new Set<string>();
   const skipUrls = input.skipUrls;
   const config = loadConfig();
+  const robots =
+    input.crawlType === "crawl" || input.crawlType === "sitemap"
+      ? await loadRobotsPolicyForUrl(input.seedUrl)
+      : null;
+
+  if (input.crawlType === "crawl" && robots && !robots.allows(input.seedUrl)) {
+    noteSkippedRobots(input.seedUrl);
+    await notifySkippedRobots(input.seedUrl);
+    return {
+      okCount: 0,
+      unchangedCount: 0,
+      failedCount: 0,
+      skippedCount: 0,
+      skippedRobotsCount,
+      robotsBlockedSeed: true,
+      skippedByContentType: 0,
+    };
+  }
 
   // Isolated per-call storage so concurrent runs (or test re-runs) don't
   // share Crawlee's request-queue/dataset state.
@@ -223,10 +255,26 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   const log = logger.child({ component: "crawl-runner" });
   const crawlFullPath = input.crawlType === "crawl" && input.crawlScope === "path_prefix";
 
+  function noteSkippedRobots(url: string): void {
+    if (skippedRobotsUrls.has(url)) return;
+    skippedRobotsUrls.add(url);
+    skippedRobotsCount += 1;
+  }
+
+  async function notifySkippedRobots(url: string): Promise<void> {
+    if (notifiedSkippedRobotsUrls.has(url)) return;
+    notifiedSkippedRobotsUrls.add(url);
+    await input.onSkippedRobots?.({ url });
+  }
+
   const crawler = new CheerioCrawler(
     {
       maxConcurrency: config.CRAWL_PAGE_CONCURRENCY,
-      maxRequestsPerMinute: input.maxRequestsPerMinute ?? 60,
+      maxRequestsPerMinute:
+        effectiveMaxRequestsPerMinute(
+          input.maxRequestsPerMinute ?? 60,
+          robots?.crawlDelaySeconds ?? null,
+        ) ?? 60,
       maxRequestRetries: 3,
       requestHandlerTimeoutSecs: config.CRAWL_REQUEST_HANDLER_TIMEOUT_SECS,
       navigationTimeoutSecs: 30,
@@ -247,7 +295,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       // Crawlee infers bodyless 304 responses as application/octet-stream and
       // aborts before requestHandler. Let them through, then enforce the
       // document MIME allow-list below for non-304 responses.
-      additionalMimeTypes: ["application/octet-stream"],
+      additionalMimeTypes: ["application/octet-stream", "text/csv", "application/csv"],
       preNavigationHooks: [
         // Disable HTTP/2 — `got` + `http2-wrapper` has a strict origin-vs-server
         // check that rejects responses where the server's `:authority` includes
@@ -293,6 +341,11 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
         if (input.signal?.aborted) return;
 
         const url = request.loadedUrl ?? request.url;
+        if (robots && !robots.allows(url)) {
+          noteSkippedRobots(url);
+          await notifySkippedRobots(url);
+          return;
+        }
         const isSkipped = skipUrls?.has(url) ?? false;
         const currentDepth =
           typeof request.userData.depth === "number" ? request.userData.depth : 0;
@@ -322,7 +375,11 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
             globs: pathPrefixGlobs(input.seedUrl),
             exclude: FILE_EXCLUDE_GLOBS,
             transformRequestFunction: (nextRequest) => {
-              if (isExcludedCrawlUrl(nextRequest.url)) return false;
+              if (isExcludedCrawlUrl(nextRequest.url, input.excludeUrlPatterns)) return false;
+              if (robots && !robots.allows(nextRequest.url)) {
+                noteSkippedRobots(nextRequest.url);
+                return false;
+              }
               if (isNonHtmlUrl(nextRequest.url)) return false;
               nextRequest.userData = {
                 ...nextRequest.userData,
@@ -435,7 +492,18 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       // silently absorbed by the worker.
       const urls = input.sitemapUrls ?? [];
       const scopedUrls = urls.filter((u) => isInSeedScope(input.seedUrl, u) && !isNonHtmlUrl(u));
-      const toQueue = skipUrls?.size ? scopedUrls.filter((u) => !skipUrls.has(u)) : scopedUrls;
+      const robotAllowedUrls: string[] = [];
+      for (const u of scopedUrls) {
+        if (robots && !robots.allows(u)) {
+          noteSkippedRobots(u);
+          await notifySkippedRobots(u);
+        } else {
+          robotAllowedUrls.push(u);
+        }
+      }
+      const toQueue = skipUrls?.size
+        ? robotAllowedUrls.filter((u) => !skipUrls.has(u))
+        : robotAllowedUrls;
       await crawler.addRequests(toQueue);
     } else {
       // Crawl mode: just the seed URL at depth=0. Crawlee enqueues its
@@ -444,11 +512,22 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     }
 
     await crawler.run();
+    for (const url of skippedRobotsUrls) {
+      await notifySkippedRobots(url);
+    }
   } finally {
     input.signal?.removeEventListener("abort", onAbort);
     await crawler.teardown();
     rmSync(storageDir, { recursive: true, force: true });
   }
 
-  return { okCount, unchangedCount, failedCount, skippedCount, skippedByContentType };
+  return {
+    okCount,
+    unchangedCount,
+    failedCount,
+    skippedCount,
+    skippedRobotsCount,
+    robotsBlockedSeed: false,
+    skippedByContentType,
+  };
 }

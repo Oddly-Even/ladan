@@ -1,0 +1,1 @@
+ALTER TABLE "crawl_source" ALTER COLUMN "crawl_scope" SET DEFAULT 'path_prefix';

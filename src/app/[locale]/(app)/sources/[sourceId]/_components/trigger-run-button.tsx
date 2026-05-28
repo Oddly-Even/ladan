@@ -75,7 +75,7 @@ function RunDuration({ run }: { run: CrawlRunRow }) {
   return <span className="text-muted-foreground">—</span>;
 }
 
-type UrlFilter = "indexed" | "unchanged" | "errors" | "new";
+type UrlFilter = "indexed" | "unchanged" | "errors" | "new" | "skipped";
 
 function CountCell({
   value,
@@ -126,6 +126,7 @@ function RunUrlsDialog({
     if (filter === "new") return p.isNewPage;
     if (filter === "indexed") return p.status === "indexed" && !p.isNewPage;
     if (filter === "unchanged") return p.status === "unchanged";
+    if (filter === "skipped") return p.status === "skipped_robots";
     return ["http_error", "timeout", "fetch_error", "indexing_error"].includes(p.status);
   });
 
@@ -457,6 +458,7 @@ export function TriggerRunSection({
                 <TableHead className={colClass}>{t("runCol.new")}</TableHead>
                 <TableHead className={colClass}>{t("runCol.updated")}</TableHead>
                 <TableHead className={colClass}>{t("runCol.unchanged")}</TableHead>
+                <TableHead className={colClass}>{t("runCol.skipped")}</TableHead>
                 <TableHead className={colClass}>{t("runCol.errors")}</TableHead>
                 <TableHead className={colClass}>{t("runCol.files")}</TableHead>
                 <TableHead className={colClass}>{t("runCol.cost")}</TableHead>
@@ -471,6 +473,7 @@ export function TriggerRunSection({
                 const newPages = c?.newPages ?? 0;
                 const updated = c ? c.indexed - newPages : 0;
                 const unchanged = c?.unchanged ?? 0;
+                const skipped = c?.skipped_robots ?? 0;
                 const errors = c ? c.http_error + c.timeout + c.fetch_error + c.indexing_error : 0;
                 const files = r.filesEnqueued ?? 0;
                 const isCancellable = r.status === "queued" || r.status === "running";
@@ -481,7 +484,7 @@ export function TriggerRunSection({
                         <RunStatusPill status={r.status} terminationReason={r.terminationReason} />
                         {r.status === "running" && r.pagesToCrawl ? (
                           <span className="text-muted-foreground font-mono text-[11px]">
-                            {format.number(newPages + updated + unchanged + errors)}/
+                            {format.number(newPages + updated + unchanged + skipped + errors)}/
                             {format.number(r.pagesToCrawl)}
                           </span>
                         ) : null}
@@ -503,6 +506,15 @@ export function TriggerRunSection({
                         value={unchanged}
                         runId={r.id}
                         filter="unchanged"
+                        className="text-muted-foreground"
+                        onShowUrls={showUrls}
+                      />
+                    </TableCell>
+                    <TableCell className="py-2 text-right font-mono text-[12px]">
+                      <CountCell
+                        value={skipped}
+                        runId={r.id}
+                        filter="skipped"
                         className="text-muted-foreground"
                         onShowUrls={showUrls}
                       />

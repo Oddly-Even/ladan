@@ -19,7 +19,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { chunk, page } from "@/lib/db/schema";
+import { chunk, crawlRun, crawlRunPage, page } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -132,6 +132,71 @@ async function chunkCount(sourceId: string): Promise<number> {
 }
 
 describe("processCrawlRun stale-page pruning", () => {
+  it("records robots-skipped URLs without failing the run", async () => {
+    const { source } = await setupSource();
+    const run = await enqueueRunOrThrow(source.id);
+
+    await processCrawlRun(run.id, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+      runCrawl: async (input) => {
+        await input.onSkippedRobots?.({ url: `${source.url}/blocked` });
+        return {
+          okCount: 0,
+          unchangedCount: 0,
+          failedCount: 0,
+          skippedCount: 0,
+          skippedRobotsCount: 1,
+          robotsBlockedSeed: false,
+          skippedByContentType: 0,
+        };
+      },
+    });
+
+    const [runRow] = await db
+      .select()
+      .from(crawlRun)
+      .where(sql`id = ${run.id}`);
+    expect(runRow?.status).toBe("completed");
+    expect(runRow?.terminationReason).toBe("ok");
+    expect(runRow?.skippedByRobots).toBe(1);
+
+    const [pageRow] = await db
+      .select()
+      .from(crawlRunPage)
+      .where(sql`crawl_run_id = ${run.id}`);
+    expect(pageRow?.url).toBe(`${source.url}/blocked`);
+    expect(pageRow?.status).toBe("skipped_robots");
+  });
+
+  it("uses a dedicated termination reason when robots blocks the seed", async () => {
+    const { source } = await setupSource();
+    const run = await enqueueRunOrThrow(source.id);
+
+    await processCrawlRun(run.id, {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+      runCrawl: async (input) => {
+        await input.onSkippedRobots?.({ url: source.url });
+        return {
+          okCount: 0,
+          unchangedCount: 0,
+          failedCount: 0,
+          skippedCount: 0,
+          skippedRobotsCount: 1,
+          robotsBlockedSeed: true,
+          skippedByContentType: 0,
+        };
+      },
+    });
+
+    const [runRow] = await db
+      .select()
+      .from(crawlRun)
+      .where(sql`id = ${run.id}`);
+    expect(runRow?.status).toBe("completed");
+    expect(runRow?.terminationReason).toBe("robots_blocked_seed");
+    expect(runRow?.skippedByRobots).toBe(1);
+  });
+
   it("deletes pages that weren't seen in a subsequent clean crawl", async () => {
     const { source } = await setupSource();
 
@@ -172,20 +237,21 @@ describe("processCrawlRun stale-page pruning", () => {
     expect(remainingChunks).toBeGreaterThan(0);
   });
 
-  it("does NOT prune when the run had fetch failures (partial view)", async () => {
+  it("preserves failed pages but prunes unseen pages from a partial crawl", async () => {
     const { source } = await setupSource();
 
     await runWith(source.id, {
       ok: [
         fakePage("http://prune.example.test/a", "A", "alpha"),
         fakePage("http://prune.example.test/b", "B", "beta"),
+        fakePage("http://prune.example.test/c", "C", "gamma"),
       ],
       failed: [],
     });
 
     // Second crawl: A still there, plus one fetch failure for B. C absent.
-    // Without B in the outcome, prune-by-omission would wrongly delete B.
-    // The cleanRun gate prevents that.
+    // B should be kept because the failed callback marks existing pages as
+    // seen for this run; C should be pruned because it was not explored.
     await runWith(source.id, {
       ok: [fakePage("http://prune.example.test/a", "A", "alpha")],
       failed: [

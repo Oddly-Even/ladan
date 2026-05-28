@@ -108,6 +108,7 @@ export async function IndexedPagesTable({
           timeout: t("status.timeout"),
           fetch_error: t("status.fetch_error"),
           indexing_error: t("status.indexing_error"),
+          skipped_robots: t("status.skipped_robots"),
           unknown: t("status.unknown"),
         },
         preview: {
