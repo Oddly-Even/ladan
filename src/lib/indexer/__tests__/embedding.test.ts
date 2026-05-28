@@ -39,7 +39,6 @@ function countingEmbedder(dim = 1): EmbeddingModelV3 & { calls: string[][] } {
 describe("embedAll", () => {
   it("embeds in serial batches and preserves embedding order", async () => {
     const embedder = countingEmbedder();
-    const events: string[] = [];
 
     const result = await embedAll(
       ["a", "bb", "ccc", "dddd", "eeeee"],
@@ -49,21 +48,10 @@ describe("embedAll", () => {
       undefined,
       {
         batchSize: 2,
-        onBatch: (event) => {
-          events.push(`${event.status}:${event.index}/${event.total}:${event.size}`);
-        },
       },
     );
 
     expect(embedder.calls).toEqual([["a", "bb"], ["ccc", "dddd"], ["eeeee"]]);
-    expect(events).toEqual([
-      "start:1/3:2",
-      "done:1/3:2",
-      "start:2/3:2",
-      "done:2/3:2",
-      "start:3/3:1",
-      "done:3/3:1",
-    ]);
     expect(result.embeddings).toEqual([[1], [2], [3], [4], [5]]);
     expect(result.inputTokens).toBe(5);
   });

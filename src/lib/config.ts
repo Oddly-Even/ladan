@@ -155,20 +155,9 @@ const ConfigSchema = z.object({
     .int()
     .min(0)
     .default(8 * 1024 * 1024),
-  // Bun GC cadence during long crawls. 0 disables periodic GC; high RSS still
-  // triggers a forced GC when CRAWL_MEMORY_WARN_RSS_BYTES is set.
-  CRAWL_GC_EVERY_PAGES: z.coerce.number().int().min(0).default(25),
-  // Warn + force a GC when process RSS exceeds this threshold. 0 disables.
-  CRAWL_MEMORY_WARN_RSS_BYTES: z.coerce
-    .number()
-    .int()
-    .min(0)
-    .default(1536 * 1024 * 1024),
-  // Per-page crawl indexing backpressure. Oversized municipal appendices are
-  // preserved, but embedded in windows so one page cannot create one huge
-  // provider burst.
+  // Large-page visibility + provider backpressure. Oversized municipal
+  // appendices are preserved, but embedding provider calls stay batched.
   CRAWL_LARGE_PAGE_TEXT_WARN_CHARS: z.coerce.number().int().min(10_000).default(300_000),
-  CRAWL_EMBED_CHUNK_WINDOW_SIZE: z.coerce.number().int().min(1).default(64),
   CRAWL_EMBED_BATCH_SIZE: z.coerce.number().int().min(1).default(4),
 
   // ---- Health classification ----

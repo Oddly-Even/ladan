@@ -64,36 +64,6 @@ import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-
 import { isCancelRequested, clearCancelKey } from "@/lib/queue/cancel";
 import { isNonHtmlUrl, type FileLink } from "@/lib/crawler/file-links";
 
-type MemorySnapshot = {
-  rssMb: number;
-  heapTotalMb: number;
-  heapUsedMb: number;
-  externalMb: number;
-  arrayBuffersMb: number;
-};
-
-function bytesToMb(bytes: number): number {
-  return Math.round(bytes / 1024 / 1024);
-}
-
-function memorySnapshot(): MemorySnapshot {
-  const memory = process.memoryUsage();
-  return {
-    rssMb: bytesToMb(memory.rss),
-    heapTotalMb: bytesToMb(memory.heapTotal),
-    heapUsedMb: bytesToMb(memory.heapUsed),
-    externalMb: bytesToMb(memory.external),
-    arrayBuffersMb: bytesToMb(memory.arrayBuffers),
-  };
-}
-
-function runBunGc(force: boolean): boolean {
-  const bun = (globalThis as typeof globalThis & { Bun?: { gc?: (force?: boolean) => void } }).Bun;
-  if (typeof bun?.gc !== "function") return false;
-  bun.gc(force);
-  return true;
-}
-
 /**
  * Optional dep injection for tests. In prod, all defaults are used.
  */
@@ -683,14 +653,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       );
       const rawChunks = chunkLists.flat();
       const chunks = rawChunks.map((c) => chunkHeader + c);
-      const chunkWindowSize = config.CRAWL_EMBED_CHUNK_WINDOW_SIZE;
-      const chunkWindows = Math.max(1, Math.ceil(chunks.length / chunkWindowSize));
       log.info(
         {
           url,
           chunks: chunks.length,
-          chunkWindows,
-          chunkWindowSize,
           model: rm.model.modelName,
           embedBatchSize: config.CRAWL_EMBED_BATCH_SIZE,
         },
@@ -698,67 +664,20 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       );
       const embedStart = Date.now();
       const embedResult = await withLlmSpan("crawl-embed", async () => {
-        const embeddings: number[][] = [];
-        let inputTokens = 0;
-        let embedLatencyMs = 0;
-
-        for (let offset = 0; offset < chunks.length; offset += chunkWindowSize) {
-          const windowChunks = chunks.slice(offset, offset + chunkWindowSize);
-          const windowIndex = Math.floor(offset / chunkWindowSize) + 1;
-          log.info(
-            {
-              url,
-              model: rm.model.modelName,
-              chunkWindow: windowIndex,
-              chunkWindows,
-              chunks: windowChunks.length,
-            },
-            "embedding chunk window start",
-          );
-          const r = await embedAll(
-            windowChunks,
-            rm.embedder,
-            rm.model.passagePrefix,
-            "crawl-embed",
-            {
-              crawlRunId: run.id,
-              collectionId: rm.collectionId,
-            },
-            {
-              abortSignal: abortController.signal,
-              batchSize: config.CRAWL_EMBED_BATCH_SIZE,
-              onBatch: (event) => {
-                log.info(
-                  {
-                    url,
-                    model: rm.model.modelName,
-                    chunkWindow: windowIndex,
-                    chunkWindows,
-                    batch: event.index,
-                    batches: event.total,
-                    batchSize: event.size,
-                    batchMs: event.latencyMs,
-                  },
-                  event.status === "start" ? "embedding batch start" : "embedding batch done",
-                );
-              },
-            },
-          );
-          embeddings.push(...r.embeddings);
-          inputTokens += r.inputTokens;
-          embedLatencyMs += r.latencyMs;
-          log.info(
-            {
-              url,
-              model: rm.model.modelName,
-              chunkWindow: windowIndex,
-              chunkWindows,
-              chunks: windowChunks.length,
-              embedMs: r.latencyMs,
-            },
-            "embedding chunk window done",
-          );
-        }
+        const result = await embedAll(
+          chunks,
+          rm.embedder,
+          rm.model.passagePrefix,
+          "crawl-embed",
+          {
+            crawlRunId: run.id,
+            collectionId: rm.collectionId,
+          },
+          {
+            abortSignal: abortController.signal,
+            batchSize: config.CRAWL_EMBED_BATCH_SIZE,
+          },
+        );
         await recordLlmUsage({
           kind: "embed",
           provider: rm.providerKind,
@@ -766,19 +685,15 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           modelId: rm.model.id,
           modelName: rm.model.modelName,
           pricing: rowToEmbeddingPricing(rm.model),
-          tokens: { inputTokens },
-          latencyMs: embedLatencyMs,
+          tokens: { inputTokens: result.inputTokens },
+          latencyMs: result.latencyMs,
           attribution: {
             phase: "crawl-embed",
             crawlRunId: run.id,
             collectionId: rm.collectionId,
           },
         });
-        return {
-          embeddings,
-          inputTokens,
-          latencyMs: embedLatencyMs,
-        };
+        return result;
       });
       log.info({ url, embedMs: Date.now() - embedStart }, "embed done");
       return persistPage({
@@ -951,7 +866,6 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           }
         }
         processedCount += 1;
-        const memory = memorySnapshot();
         log.info(
           {
             url: p.url,
@@ -961,34 +875,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             indexedCount,
             unchangedCount,
             indexingErrorCount,
-            memory,
           },
           "page processed",
         );
-        const warnRssMb = bytesToMb(config.CRAWL_MEMORY_WARN_RSS_BYTES);
-        const shouldForceGc = config.CRAWL_MEMORY_WARN_RSS_BYTES > 0 && memory.rssMb >= warnRssMb;
-        const shouldPeriodicGc =
-          config.CRAWL_GC_EVERY_PAGES > 0 && processedCount % config.CRAWL_GC_EVERY_PAGES === 0;
-        if (shouldForceGc || shouldPeriodicGc) {
-          const beforeGc = memory;
-          const forced = shouldForceGc;
-          const gcTriggered = runBunGc(forced);
-          const afterGc = memorySnapshot();
-          log[shouldForceGc ? "warn" : "info"](
-            {
-              processedCount,
-              forced,
-              gcTriggered,
-              beforeGc,
-              afterGc,
-              warnRssMb,
-            },
-            shouldForceGc ? "crawler memory high; gc attempted" : "crawler periodic gc attempted",
-          );
-        }
         if (processedCount % 25 === 0) {
           log.info(
-            { processedCount, indexedCount, unchangedCount, indexingErrorCount, memory },
+            { processedCount, indexedCount, unchangedCount, indexingErrorCount },
             "progress",
           );
         }

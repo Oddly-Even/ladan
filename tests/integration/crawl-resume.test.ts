@@ -63,14 +63,12 @@ async function bootstrap() {
 }
 
 describe("crawl resume", () => {
-  it("preserves oversized page text and embeds all chunks through bounded windows", async () => {
+  it("preserves oversized page text and embeds all chunks through bounded batches", async () => {
     const previousEnv = {
       CRAWL_LARGE_PAGE_TEXT_WARN_CHARS: process.env.CRAWL_LARGE_PAGE_TEXT_WARN_CHARS,
-      CRAWL_EMBED_CHUNK_WINDOW_SIZE: process.env.CRAWL_EMBED_CHUNK_WINDOW_SIZE,
       CRAWL_EMBED_BATCH_SIZE: process.env.CRAWL_EMBED_BATCH_SIZE,
     };
     process.env.CRAWL_LARGE_PAGE_TEXT_WARN_CHARS = "10000";
-    process.env.CRAWL_EMBED_CHUNK_WINDOW_SIZE = "3";
     process.env.CRAWL_EMBED_BATCH_SIZE = "2";
     _resetConfigCache();
 
