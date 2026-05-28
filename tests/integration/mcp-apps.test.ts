@@ -100,6 +100,9 @@ describe("MCP Apps — protocol contract over the Inspector", () => {
     expect(contents!.mimeType).toBe(MCP_APP_MIME_TYPE);
     expect(contents!.text).toContain("<!doctype html>");
     expect(contents!.text).toContain("apps-demo/greeting-card");
+    // The view adopts the host's look via the documented ext-apps style vars.
+    expect(contents!.text).toContain("<style>");
+    expect(contents!.text).toContain("var(--color-text-primary");
   });
 
   it("tools/call returns content + structuredContent for the UI to render", async () => {

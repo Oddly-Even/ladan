@@ -22,6 +22,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { registerAppResource } from "@modelcontextprotocol/ext-apps/server";
 import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
 import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
+import { SEARCH_RESULTS_APP_CSS } from "@/lib/mcp/apps/host-css";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import {
@@ -41,6 +42,7 @@ function searchResultsAppHtml(): string {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Search results</title>
+    <style>${SEARCH_RESULTS_APP_CSS}</style>
   </head>
   <body>
     <main id="search-results" data-mcp-app="search-results/cards">

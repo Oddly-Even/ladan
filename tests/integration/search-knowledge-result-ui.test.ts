@@ -153,5 +153,7 @@ describe("knowledge result_ui — MCP App over the Inspector", () => {
     expect(contents?.mimeType).toBe("text/html;profile=mcp-app");
     expect(contents?.text).toContain("<!doctype html>");
     expect(contents?.text).toContain("search-results/cards");
+    expect(contents?.text).toContain("<style>");
+    expect(contents?.text).toContain(".result-card");
   });
 });

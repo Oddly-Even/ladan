@@ -7,7 +7,10 @@
  */
 import { App, PostMessageTransport } from "@modelcontextprotocol/ext-apps";
 import { attachSearchResults, type SearchHostApp } from "./view";
+import { syncHostStyles } from "../shared/host-styles";
 
 const app = new App({ name: "search-results", version: "0.1.0" });
 attachSearchResults(app as unknown as SearchHostApp, document);
-void app.connect(new PostMessageTransport(window.parent, window.parent));
+void app.connect(new PostMessageTransport(window.parent, window.parent)).then(() => {
+  syncHostStyles(app);
+});

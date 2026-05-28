@@ -19,6 +19,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerAppResource, registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
+import { GREETING_APP_CSS } from "@/lib/mcp/apps/host-css";
 import { GREETING_TOOL_NAME } from "@/mcp-apps/greeting-card/view";
 
 export const APPS_DEMO_GREETING_KIND = "apps_demo_greeting" as const;
@@ -64,12 +65,15 @@ export function greetingAppHtml(): string {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Greeting card</title>
+    <style>${GREETING_APP_CSS}</style>
   </head>
   <body>
     <main id="greeting-card" data-mcp-app="apps-demo/greeting-card">
       <p id="message">Waiting for greeting…</p>
-      <input id="name" type="text" placeholder="Name" />
-      <button id="greet" type="button">Greet</button>
+      <div class="greeting-card__row">
+        <input id="name" type="text" placeholder="Name" />
+        <button id="greet" type="button">Greet</button>
+      </div>
     </main>
     <script>${loadGreetingAppBundle()}</script>
   </body>
