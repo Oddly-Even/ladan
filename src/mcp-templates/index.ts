@@ -12,8 +12,15 @@ import knowledge from "./knowledge";
 import fileWorkbench from "./file-workbench";
 import grounding from "./grounding";
 import openEplatform from "./open-eplatform";
+import appsDemo from "./apps-demo";
 
 registerMcpTemplate(knowledge);
 registerMcpTemplate(fileWorkbench);
 registerMcpTemplate(grounding);
 registerMcpTemplate(openEplatform);
+
+// apps-demo is a development aid for exercising the MCP Apps flow; keep it
+// out of production so it never appears in the operator's template list.
+if (process.env.NODE_ENV !== "production") {
+  registerMcpTemplate(appsDemo);
+}

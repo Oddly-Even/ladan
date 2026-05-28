@@ -242,6 +242,19 @@ export type SearchEservicesToolDef = {
   collections: string[];
 };
 
+/**
+ * apps-demo: a dev-only demonstration of the MCP Apps extension. One tool
+ * (`show_greeting`) that declares an associated `ui://` UI resource via
+ * `_meta.ui.resourceUri`. No backend dependencies — see
+ * `tools/apps-demo.ts`.
+ */
+export type AppsDemoGreetingToolDef = {
+  kind: "apps_demo_greeting";
+  name?: string;
+  title?: string;
+  description?: string;
+};
+
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | FileWorkbenchIngestUrlToolDef
@@ -252,7 +265,8 @@ export type TemplateToolDef =
   | FileWorkbenchInspectTableToolDef
   | FileWorkbenchQueryTableToolDef
   | GroundingToolDef
-  | SearchEservicesToolDef;
+  | SearchEservicesToolDef
+  | AppsDemoGreetingToolDef;
 
 // ---------------------------------------------------------------------------
 // Template definition

@@ -14,10 +14,10 @@ would hit it. It is the foundation for MCP-apps testing.
 
 ## The two helpers
 
-| Helper | What it does |
-| --- | --- |
+| Helper                                                        | What it does                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `tests/helpers/mcp-route-server.ts` → `startMcpRouteServer()` | Bridges Node's `http` server to the Web-fetch route handlers exported from `src/app/mcp/[slug]/route.ts`. Listens on an ephemeral loopback port; `endpoint(slug)` returns the full URL. Runs **in the same process** as the test, so the route's process-local session map is shared (the Inspector's `initialize` session is reused for the follow-up call within one invocation). |
-| `tests/helpers/mcp-inspector.ts` → `runInspector(opts)` | Spawns the Inspector `--cli` child process at a URL and returns its parsed JSON stdout. Typed helpers: `ToolsListResult`, `ToolCallResult`. |
+| `tests/helpers/mcp-inspector.ts` → `runInspector(opts)`       | Spawns the Inspector `--cli` child process at a URL and returns its parsed JSON stdout. Typed helpers: `ToolsListResult`, `ToolCallResult`.                                                                                                                                                                                                                                         |
 
 ## Writing a test
 
@@ -86,4 +86,6 @@ The standard Inspector CLI covers tools / resources / prompts only. The
 → Playwright `FrameLocator`, not by this CLI. Protocol-level app assertions
 (resource served with mimeType `text/html;profile=mcp-app`, tool
 `_meta.ui.resourceUri`, `structuredContent`) are testable here; pixel-level
-iframe rendering is not.
+iframe rendering is not. The dev-only `apps-demo` template
+(`src/mcp-templates/apps-demo.ts`) and `tests/integration/mcp-apps.test.ts`
+are the reference for those protocol-level app assertions.
