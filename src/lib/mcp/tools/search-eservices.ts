@@ -83,39 +83,44 @@ export type BuildSearchEservicesArgs = {
 };
 
 export function buildSearchEservicesTool(args: BuildSearchEservicesArgs): ToolDefinition {
+  const title = args.title ?? args.toolName;
   const description = args.description ?? DEFAULT_DESCRIPTION;
   return {
     name: args.toolName,
     // Operators set the user-facing title via the templates / mcp_server_tool
     // row; fall back to the tool name so the MCP `tools/list` response always
     // surfaces something readable.
-    title: args.title ?? args.toolName,
+    title,
     description,
     inputSchema,
     register(server: McpServer) {
-      server.registerTool(args.toolName, { description, inputSchema }, async ({ query, top_k }) => {
-        // Over-fetch raw chunk hits because we dedupe by page below
-        // (multi-chunk per service emits 2-3 chunks per e-service — the
-        // first 5 chunk hits often map to 2 services).
-        const raw = await kNNOverCollections(
-          args.config.collectionIds,
-          query,
-          Math.min(top_k * 4, 100),
-          args.searchDeps,
-        );
+      server.registerTool(
+        args.toolName,
+        { title, description, inputSchema },
+        async ({ query, top_k }) => {
+          // Over-fetch raw chunk hits because we dedupe by page below
+          // (multi-chunk per service emits 2-3 chunks per e-service — the
+          // first 5 chunk hits often map to 2 services).
+          const raw = await kNNOverCollections(
+            args.config.collectionIds,
+            query,
+            Math.min(top_k * 4, 100),
+            args.searchDeps,
+          );
 
-        const projected = projectToEservices(raw);
-        if ("error" in projected) {
-          return {
-            isError: true,
-            content: [{ type: "text", text: projected.error }],
-          };
-        }
+          const projected = projectToEservices(raw);
+          if ("error" in projected) {
+            return {
+              isError: true,
+              content: [{ type: "text", text: projected.error }],
+            };
+          }
 
-        const limited = projected.hits.slice(0, top_k);
-        const text = capJson(JSON.stringify({ results: limited }), RESPONSE_CAP_BYTES, limited);
-        return { content: [{ type: "text", text }] };
-      });
+          const limited = projected.hits.slice(0, top_k);
+          const text = capJson(JSON.stringify({ results: limited }), RESPONSE_CAP_BYTES, limited);
+          return { content: [{ type: "text", text }] };
+        },
+      );
     },
   };
 }

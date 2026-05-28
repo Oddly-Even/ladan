@@ -4,9 +4,10 @@
  * Materializes a single `search_eservices` tool scoped to one Open
  * ePlatform Collection. Each search hit already carries
  * `municipality_name` (resolved per-page from the source URL → SKL
- * registry at crawl time), so the template doesn't need a separate
- * operator-supplied display name — it would only restate what the
- * data already says.
+ * registry at crawl time). The operator-supplied municipality name is still
+ * kept on the server template so the UI and tool description can identify
+ * which municipality this MCP server represents before any search result is
+ * returned.
  *
  * One Collection per server by design — multi-Collection search across
  * different municipalities would force us to rank across embedding-model
@@ -21,6 +22,12 @@ export default defineMcpTemplate({
   description:
     "Search a municipality's Open ePlatform e-service catalog. Returns structured records per service (name, description, category, login flag, click-through URL).",
   parameters: {
+    municipalityName: {
+      type: "municipality",
+      label: "Municipality",
+      description: "Municipality this Open ePlatform MCP server represents.",
+      required: true,
+    },
     collection: {
       type: "collection_single",
       label: "Collection",
@@ -30,10 +37,16 @@ export default defineMcpTemplate({
     },
   },
   materialize(params) {
+    const municipalityName =
+      typeof params.municipalityName === "string" ? params.municipalityName.trim() : "";
     const collection = params.collection as string;
     return [
       {
         kind: "search_eservices",
+        title: municipalityName ? `Search ${municipalityName} e-services` : undefined,
+        description: municipalityName
+          ? `Search ${municipalityName}'s Open ePlatform e-service catalog. Returns structured records per service (name, description, category, login flag, click-through URL).`
+          : undefined,
         collections: [collection],
       },
     ];

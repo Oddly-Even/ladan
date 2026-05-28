@@ -161,6 +161,7 @@ describe("template-backed MCP server (open-eplatform template)", () => {
       name: "Sundsvall e-services MCP",
       templateId: "open-eplatform",
       parameterValues: {
+        municipalityName: "Sundsvall",
         collection: col.slug,
       },
     });
@@ -170,9 +171,8 @@ describe("template-backed MCP server (open-eplatform template)", () => {
     const tools = await client.listTools();
     expect(tools.tools.length).toBe(1);
     expect(tools.tools[0]!.name).toBe("search_eservices");
-    // Tool description is generic — each hit carries `municipality_name`
-    // directly, so the description doesn't need per-server interpolation.
-    expect(tools.tools[0]!.description).toMatch(/Open ePlatform/i);
+    expect(tools.tools[0]!.title).toBe("Search Sundsvall e-services");
+    expect(tools.tools[0]!.description).toMatch(/Sundsvall's Open ePlatform/i);
 
     const result = await client.callTool({
       name: "search_eservices",
@@ -253,6 +253,7 @@ describe("template-backed MCP server (open-eplatform template)", () => {
       name: "Mixed MCP",
       templateId: "open-eplatform",
       parameterValues: {
+        municipalityName: "Sundsvall",
         collection: col.slug,
       },
     });

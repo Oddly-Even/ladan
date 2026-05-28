@@ -32,6 +32,7 @@ export type PreviewInput = {
   url: string;
   crawlType: "crawl" | "sitemap";
   depth: number;
+  crawlScope?: "depth_limited" | "path_prefix";
   httpAuth?: BasicAuth | null;
   maxSampleFetches?: number;
 };
@@ -204,6 +205,7 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
     : null;
 
   const seedHost = new URL(input.url).host;
+  const crawlFullPath = input.crawlType === "crawl" && input.crawlScope === "path_prefix";
   const previewCrawlerLog = crawleeLog.child({ prefix: "PreviewCrawler" });
   previewCrawlerLog.setLevel(LogLevel.OFF);
 
@@ -222,7 +224,7 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
       requestHandlerTimeoutSecs: 10,
       respectRobotsTxtFile: false,
       maxRequestsPerCrawl: maxFetches,
-      maxCrawlDepth: input.crawlType === "crawl" ? input.depth : undefined,
+      maxCrawlDepth: input.crawlType === "crawl" && !crawlFullPath ? input.depth : undefined,
       preNavigationHooks: [
         // See crawl-runner.ts for the HTTP/2 disable rationale. The preview's
         // sample crawl hits arbitrary operator-provided sites and must
@@ -260,7 +262,7 @@ async function runSampleCrawl(input: PreviewInput, maxFetches: number): Promise<
         // Drive further fetches when depth allows. Path-scoped so the
         // sample count reflects what the real crawl would do — matching
         // crawl-runner.ts's `pathPrefixGlobs` behavior.
-        if (input.crawlType === "crawl" && currentDepth < input.depth) {
+        if (input.crawlType === "crawl" && (crawlFullPath || currentDepth < input.depth)) {
           await enqueueLinks({
             strategy: "same-hostname",
             globs: pathPrefixGlobs(input.url),

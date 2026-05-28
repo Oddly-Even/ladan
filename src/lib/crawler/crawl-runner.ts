@@ -121,6 +121,7 @@ export type CrawlRunnerInput = {
   // gate on `=== "crawl"` / `=== "sitemap"` leave `open_eplatform` as a no-op.
   crawlType: "crawl" | "sitemap" | "open_eplatform";
   depth: number;
+  crawlScope?: "depth_limited" | "path_prefix";
   httpAuth?: { user: string; password: string } | null;
   maxRequestsPerCrawl?: number;
   maxRequestsPerMinute?: number;
@@ -219,6 +220,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
 
   const cacheHints = input.cacheHints;
   const log = logger.child({ component: "crawl-runner" });
+  const crawlFullPath = input.crawlType === "crawl" && input.crawlScope === "path_prefix";
 
   const crawler = new CheerioCrawler(
     {
@@ -238,7 +240,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       // it via a native-fetch robots parse here — not by re-enabling this flag.
       respectRobotsTxtFile: false,
       maxRequestsPerCrawl: input.maxRequestsPerCrawl,
-      maxCrawlDepth: input.crawlType === "crawl" ? input.depth : undefined,
+      maxCrawlDepth: input.crawlType === "crawl" && !crawlFullPath ? input.depth : undefined,
       // Treat 304 as success so it reaches the requestHandler (default
       // Got behavior throws on non-2xx). Crawlee passes this through.
       // Crawlee infers bodyless 304 responses as application/octet-stream and
@@ -313,7 +315,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
 
         // Crawl mode: enqueue outgoing links BEFORE the skip check so
         // already-processed pages still contribute to link discovery.
-        if (input.crawlType === "crawl" && currentDepth < input.depth) {
+        if (input.crawlType === "crawl" && (crawlFullPath || currentDepth < input.depth)) {
           await enqueueLinks({
             strategy: "same-hostname",
             globs: pathPrefixGlobs(input.seedUrl),

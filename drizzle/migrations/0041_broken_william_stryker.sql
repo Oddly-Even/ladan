@@ -1,0 +1,1 @@
+ALTER TABLE "crawl_source" ADD COLUMN "crawl_scope" text DEFAULT 'depth_limited' NOT NULL;

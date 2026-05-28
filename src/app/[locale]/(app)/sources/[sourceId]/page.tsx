@@ -158,6 +158,7 @@ export default async function SourceDetailPage({
           url: source.url,
           crawlType: source.crawlType,
           depth: source.depth,
+          crawlScope: source.crawlScope,
           refreshIntervalMinutes: source.refreshIntervalMinutes,
           httpAuthUser: source.httpAuthUser,
           indexLinkedFiles: source.indexLinkedFiles,

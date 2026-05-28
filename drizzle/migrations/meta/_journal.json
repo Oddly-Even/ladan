@@ -288,6 +288,13 @@
       "when": 1779923358717,
       "tag": "0040_medical_mad_thinker",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1779966809371,
+      "tag": "0041_broken_william_stryker",
+      "breakpoints": true
     }
   ]
 }

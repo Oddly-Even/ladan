@@ -46,6 +46,7 @@ import {
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
 type CrawlType = "crawl" | "sitemap" | "open_eplatform";
+type CrawlScope = "depth_limited" | "path_prefix";
 
 function muniKey(m: MunicipalityClient): string {
   return m.orgNumber ?? m.name;
@@ -80,6 +81,7 @@ export function NewSourceDialog({
   const [urlInput, setUrlInput] = useState("");
   const [crawlType, setCrawlType] = useState<CrawlType>("crawl");
   const [depth, setDepth] = useState(1);
+  const [crawlScope, setCrawlScope] = useState<CrawlScope>("path_prefix");
   const [runNow, setRunNow] = useState(true);
   // Open-ePlatform-only state: registry-backed muni picker + URL ↔ muni
   // coupling guard. The static SKL registry is bundled, so we resolve once.
@@ -124,6 +126,7 @@ export function NewSourceDialog({
       setUrlInput("");
       setCrawlType("crawl");
       setDepth(1);
+      setCrawlScope("path_prefix");
       setRunNow(true);
       setPickedCollectionSlug(collectionSlug ? "" : NO_COLLECTION_VALUE);
       setIndexLinkedFiles(false);
@@ -172,6 +175,7 @@ export function NewSourceDialog({
     setUrlInput(stripProtocol(match.url));
     setCrawlType(match.crawlType);
     setDepth(match.depth);
+    setCrawlScope("depth_limited");
   }
 
   // Reverse URL → muni lookup so the picker stays in sync when the operator
@@ -236,6 +240,7 @@ export function NewSourceDialog({
         url: fullUrl,
         crawlType,
         depth,
+        crawlScope,
         maxSampleFetches: 30,
       });
       setPreview(result);
@@ -261,6 +266,7 @@ export function NewSourceDialog({
         // schema's non-negative bound is satisfied and the value carries
         // no UI-driven meaning.
         depth: isEplatform ? 0 : depth,
+        crawlScope: crawlType === "crawl" && !isEplatform ? crawlScope : "depth_limited",
         indexLinkedFiles,
       };
       let sourceId: string | null = null;
@@ -547,14 +553,33 @@ export function NewSourceDialog({
                   </SelectContent>
                 </Select>
               </div>
-              {!isEplatform ? (
+              {!isEplatform && crawlType === "crawl" ? (
+                <div className="grid gap-2">
+                  <Label htmlFor="crawlScope">{t("crawlScopeLabel")}</Label>
+                  <Select
+                    value={crawlScope}
+                    onValueChange={(v) => v && setCrawlScope(v as CrawlScope)}
+                  >
+                    <SelectTrigger id="crawlScope">
+                      <SelectValue>
+                        {(value: unknown) =>
+                          value === "path_prefix"
+                            ? t("crawlScopePathPrefix")
+                            : t("crawlScopeDepthLimited")
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="depth_limited">{t("crawlScopeDepthLimited")}</SelectItem>
+                      <SelectItem value="path_prefix">{t("crawlScopePathPrefix")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+              {!isEplatform && crawlType === "crawl" && crawlScope === "depth_limited" ? (
                 <div className="grid gap-2">
                   <Label htmlFor="depth">{t("depthLabel")}</Label>
-                  <Select
-                    value={String(depth)}
-                    onValueChange={(v) => setDepth(Number(v))}
-                    disabled={crawlType === "sitemap"}
-                  >
+                  <Select value={String(depth)} onValueChange={(v) => setDepth(Number(v))}>
                     <SelectTrigger id="depth">
                       <SelectValue>
                         {(value: unknown) =>
@@ -571,6 +596,10 @@ export function NewSourceDialog({
                 </div>
               ) : null}
             </div>
+
+            {!isEplatform && crawlType === "crawl" ? (
+              <p className="text-muted-foreground max-w-md text-[11px]">{t("crawlScopeHelp")}</p>
+            ) : null}
 
             <div className="flex items-center gap-2">
               <Checkbox

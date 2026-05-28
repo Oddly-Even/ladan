@@ -34,6 +34,7 @@ type Props = {
     url: string;
     crawlType: "crawl" | "sitemap" | "open_eplatform";
     depth: number;
+    crawlScope: "depth_limited" | "path_prefix";
     refreshIntervalMinutes: number;
     httpAuthUser: string | null;
     indexLinkedFiles: boolean;
@@ -59,6 +60,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     initial.crawlType,
   );
   const [depth, setDepth] = useState(initial.depth);
+  const [crawlScope, setCrawlScope] = useState<"depth_limited" | "path_prefix">(initial.crawlScope);
   const [cadence, setCadence] = useState(initial.refreshIntervalMinutes);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(initial.indexLinkedFiles);
   const initialHasAuth = !!initial.httpAuthUser;
@@ -70,6 +72,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   const dirty =
     crawlType !== initial.crawlType ||
     depth !== initial.depth ||
+    crawlScope !== initial.crawlScope ||
     cadence !== initial.refreshIntervalMinutes ||
     indexLinkedFiles !== initial.indexLinkedFiles ||
     authMode !== "keep";
@@ -88,6 +91,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     const patch: Record<string, unknown> = {};
     if (crawlType !== initial.crawlType) patch.crawlType = crawlType;
     if (depth !== initial.depth) patch.depth = depth;
+    if (crawlScope !== initial.crawlScope) patch.crawlScope = crawlScope;
     if (cadence !== initial.refreshIntervalMinutes) patch.refreshIntervalMinutes = cadence;
     if (indexLinkedFiles !== initial.indexLinkedFiles) patch.indexLinkedFiles = indexLinkedFiles;
     if (authMode === "clear") patch.httpAuth = null;
@@ -133,7 +137,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
         {isEplatform ? (
           <div className="text-muted-foreground text-xs">{t("eplatformLocked")}</div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="grid gap-1.5">
               <Label htmlFor="src-crawlType">{t("crawlTypeLabel")}</Label>
               <Select
@@ -154,29 +158,59 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="src-depth">{t("depthLabel")}</Label>
-              <Select
-                value={String(depth)}
-                onValueChange={(v) => setDepth(Number(v))}
-                disabled={pending || !collectionSlug || crawlType === "sitemap"}
-              >
-                <SelectTrigger id="src-depth">
-                  <SelectValue>
-                    {(value: unknown) =>
-                      value === "0" ? t("depth0") : value === "1" ? t("depth1") : t("depth2")
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="w-auto min-w-[--anchor-width]">
-                  <SelectItem value="0">{t("depth0")}</SelectItem>
-                  <SelectItem value="1">{t("depth1")}</SelectItem>
-                  <SelectItem value="2">{t("depth2")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            {crawlType === "crawl" ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="src-crawlScope">{t("crawlScopeLabel")}</Label>
+                <Select
+                  value={crawlScope}
+                  onValueChange={(v) => v && setCrawlScope(v as "depth_limited" | "path_prefix")}
+                  disabled={pending || !collectionSlug}
+                >
+                  <SelectTrigger id="src-crawlScope">
+                    <SelectValue>
+                      {(value: unknown) =>
+                        value === "path_prefix"
+                          ? t("crawlScopePathPrefix")
+                          : t("crawlScopeDepthLimited")
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="depth_limited">{t("crawlScopeDepthLimited")}</SelectItem>
+                    <SelectItem value="path_prefix">{t("crawlScopePathPrefix")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+            {crawlType === "crawl" && crawlScope === "depth_limited" ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="src-depth">{t("depthLabel")}</Label>
+                <Select
+                  value={String(depth)}
+                  onValueChange={(v) => setDepth(Number(v))}
+                  disabled={pending || !collectionSlug}
+                >
+                  <SelectTrigger id="src-depth">
+                    <SelectValue>
+                      {(value: unknown) =>
+                        value === "0" ? t("depth0") : value === "1" ? t("depth1") : t("depth2")
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="w-auto min-w-[--anchor-width]">
+                    <SelectItem value="0">{t("depth0")}</SelectItem>
+                    <SelectItem value="1">{t("depth1")}</SelectItem>
+                    <SelectItem value="2">{t("depth2")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
           </div>
         )}
+
+        {!isEplatform && crawlType === "crawl" ? (
+          <p className="text-muted-foreground max-w-md text-[11px]">{t("crawlScopeHelp")}</p>
+        ) : null}
 
         <div className="grid gap-1.5">
           <Label htmlFor="src-cadence">{t("cadenceLabel")}</Label>

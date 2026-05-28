@@ -6,10 +6,11 @@ let server: FixtureServer;
 
 beforeAll(async () => {
   server = await startFixtureServer([
-    { path: "/", title: "Root", bodyHtml: '<a href="/a">A</a>' },
-    { path: "/a", title: "A", bodyHtml: '<a href="/b">B</a>' },
-    { path: "/b", title: "B", bodyHtml: '<a href="/c">C</a>' },
-    { path: "/c", title: "C", bodyHtml: "<p>C</p>" },
+    { path: "/", title: "Root", bodyHtml: '<a href="/a">A</a><a href="/outside">Outside</a>' },
+    { path: "/a", title: "A", bodyHtml: '<a href="/a/b">B</a><a href="/outside">Outside</a>' },
+    { path: "/a/b", title: "B", bodyHtml: '<a href="/a/b/c">C</a>' },
+    { path: "/a/b/c", title: "C", bodyHtml: "<p>C</p>" },
+    { path: "/outside", title: "Outside", bodyHtml: "<p>Outside</p>" },
   ]);
 });
 
@@ -20,8 +21,8 @@ afterAll(async () => {
 describe("crawl depth", () => {
   it.each([
     [0, ["/"]],
-    [1, ["/", "/a"]],
-    [2, ["/", "/a", "/b"]],
+    [1, ["/", "/a", "/outside"]],
+    [2, ["/", "/a", "/a/b", "/outside"]],
   ])("limits crawl depth to %i", async (depth, expectedPaths) => {
     const visited: string[] = [];
     await runCrawl({
@@ -35,5 +36,21 @@ describe("crawl depth", () => {
     });
 
     expect(visited.sort()).toEqual(expectedPaths);
+  });
+
+  it("can crawl the whole URL path prefix without a depth limit", async () => {
+    const visited: string[] = [];
+    await runCrawl({
+      seedUrl: `${server.url}/a`,
+      crawlType: "crawl",
+      depth: 0,
+      crawlScope: "path_prefix",
+      maxRequestsPerMinute: 600,
+      onPage: async (page) => {
+        visited.push(new URL(page.url).pathname);
+      },
+    });
+
+    expect(visited.sort()).toEqual(["/a", "/a/b", "/a/b/c"]);
   });
 });

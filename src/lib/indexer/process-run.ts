@@ -759,6 +759,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       seedUrl: source.url,
       crawlType: source.crawlType,
       depth: source.depth,
+      crawlScope: source.crawlScope,
       httpAuth,
       cacheHints,
       sitemapUrls,

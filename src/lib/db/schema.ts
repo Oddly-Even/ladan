@@ -375,6 +375,9 @@ export const crawlSource = pgTable(
     url: text("url").notNull().unique(),
     crawlType: text("crawl_type", { enum: ["crawl", "sitemap", "open_eplatform"] }).notNull(),
     depth: integer("depth").notNull(),
+    crawlScope: text("crawl_scope", { enum: ["depth_limited", "path_prefix"] })
+      .notNull()
+      .default("depth_limited"),
     httpAuthUser: text("http_auth_user"),
     httpAuthPassEncrypted: bytea("http_auth_pass_encrypted"),
     /**

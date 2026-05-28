@@ -49,6 +49,7 @@ export type CreateCrawlSourceInput = {
   url: string;
   crawlType: "crawl" | "sitemap" | "open_eplatform";
   depth: number;
+  crawlScope?: "depth_limited" | "path_prefix";
   refreshIntervalMinutes?: number;
   httpAuth?: { user: string; password: string } | null;
   indexLinkedFiles?: boolean;
@@ -120,6 +121,7 @@ export async function createCrawlSourceForCollection(
         url: canonicalUrl,
         crawlType: input.crawlType,
         depth: input.depth,
+        crawlScope: input.crawlScope ?? "depth_limited",
         ...(input.refreshIntervalMinutes !== undefined
           ? { refreshIntervalMinutes: clampRefreshInterval(input.refreshIntervalMinutes) }
           : {}),
@@ -172,6 +174,7 @@ export async function createOrphanCrawlSource(
         url: canonicalUrl,
         crawlType: input.crawlType,
         depth: input.depth,
+        crawlScope: input.crawlScope ?? "depth_limited",
         ...(input.refreshIntervalMinutes !== undefined
           ? { refreshIntervalMinutes: clampRefreshInterval(input.refreshIntervalMinutes) }
           : {}),
@@ -302,6 +305,7 @@ export type UpdateCrawlSourceInput = {
   url?: string;
   crawlType?: "crawl" | "sitemap" | "open_eplatform";
   depth?: number;
+  crawlScope?: "depth_limited" | "path_prefix";
   refreshIntervalMinutes?: number;
   /** undefined = don't touch; null = clear basic auth; object = replace. */
   httpAuth?: { user: string; password: string } | null;
@@ -323,6 +327,7 @@ export async function updateCrawlSource(
   if (input.url !== undefined) patch.url = input.url;
   if (input.crawlType !== undefined) patch.crawlType = input.crawlType;
   if (input.depth !== undefined) patch.depth = input.depth;
+  if (input.crawlScope !== undefined) patch.crawlScope = input.crawlScope;
   if (input.refreshIntervalMinutes !== undefined) {
     patch.refreshIntervalMinutes = clampRefreshInterval(input.refreshIntervalMinutes);
   }

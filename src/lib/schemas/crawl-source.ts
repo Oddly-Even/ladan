@@ -5,6 +5,11 @@ export const CrawlTypeSchema = z.enum(["crawl", "sitemap", "open_eplatform"]).op
     "`crawl` follows links from the seed URL (depth-limited). `sitemap` fetches the URL as an XML sitemap and enqueues every listed location. `open_eplatform` is a specialised crawler for Nordic Peak / Open ePlatform municipal e-service portals — it parses one structured record per e-service instead of generic page text.",
 });
 
+export const CrawlScopeSchema = z.enum(["depth_limited", "path_prefix"]).openapi("CrawlScope", {
+  description:
+    "`depth_limited` follows links up to the configured depth. `path_prefix` follows all discovered same-host links under the seed URL path prefix.",
+});
+
 export const HttpAuthSchema = z
   .object({
     user: z.string().min(1),
@@ -37,6 +42,7 @@ export const CrawlSourceCreateSchema = z
     url: z.string().url(),
     crawlType: CrawlTypeSchema,
     depth: z.number().int().min(0).max(10),
+    crawlScope: CrawlScopeSchema.optional(),
     refreshIntervalMinutes: RefreshIntervalSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
     indexLinkedFiles: z.boolean().optional(),
@@ -49,6 +55,7 @@ export const CrawlSourcePublicSchema = z
     url: z.string().url(),
     crawlType: CrawlTypeSchema,
     depth: z.number().int(),
+    crawlScope: CrawlScopeSchema,
     refreshIntervalMinutes: z.number().int(),
     httpAuthUser: z.string().nullable(),
     indexLinkedFiles: z.boolean(),
@@ -66,6 +73,7 @@ export const CrawlSourceUpdateSchema = z
     url: z.string().url().optional(),
     crawlType: CrawlTypeSchema.optional(),
     depth: z.number().int().min(0).max(10).optional(),
+    crawlScope: CrawlScopeSchema.optional(),
     refreshIntervalMinutes: RefreshIntervalSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
     indexLinkedFiles: z.boolean().optional(),

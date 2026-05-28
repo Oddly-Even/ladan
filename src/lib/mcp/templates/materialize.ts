@@ -221,6 +221,7 @@ export type MaterializedToolConfig =
   | {
       kind: typeof SEARCH_ESERVICES_KIND;
       name: string;
+      title: string | undefined;
       config: SearchEservicesConfig;
       description: string | undefined;
     }
@@ -338,6 +339,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: SEARCH_ESERVICES_KIND,
         name: toolDef.name ?? SEARCH_ESERVICES_KIND,
+        title: toolDef.title,
         config: SearchEservicesConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
       };
@@ -452,6 +454,7 @@ function toToolDefinition(
     case SEARCH_ESERVICES_KIND:
       return buildSearchEservicesTool({
         toolName: mat.name,
+        title: mat.title,
         config: mat.config,
         description: mat.description,
         searchDeps: toolDeps.searchDeps,

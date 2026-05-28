@@ -71,11 +71,8 @@ export function buildParameterSchema(template: McpTemplate): z.ZodType<Parameter
   }
 
   // `.strip()` (Zod default) silently drops keys the template no longer
-  // declares — important for template evolution: when a parameter is
-  // removed (see open-eplatform dropping `municipalityName`), existing
-  // `mcp_server.parameter_values` rows still validate without an explicit
-  // backfill migration. The materialize step only reads keys the template
-  // names, so leftover values are inert until the next operator save
-  // strips them off.
+  // declares — important for template evolution. The materialize step only
+  // reads keys the template names, so leftover values are inert until the
+  // next operator save strips them off.
   return z.object(shape).strip() as unknown as z.ZodType<ParameterValueMap>;
 }
