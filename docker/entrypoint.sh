@@ -1,12 +1,13 @@
 #!/bin/sh
-# Ladan container entrypoint — dispatches the four runtime roles.
+# Ladan container entrypoint — dispatches the runtime roles.
 #
-#   app           Next.js server (UI + REST + MCP) on $PORT (default 3001)
-#   worker-crawl  BullMQ worker for the `crawl` queue
-#   worker-files  BullMQ worker for the `file-ingest` queue
-#   migrate       Run pending drizzle migrations; exits 0 on success, 1 on failure
-#   cli ...       Invoke src/cli/bootstrap.ts with the remaining args
-#   <anything>    Exec the args as-is (useful for `docker run … sh`)
+#   app              Next.js server (UI + REST + MCP) on $PORT (default 3001)
+#   worker-crawl     BullMQ worker for the `crawl` queue
+#   worker-files     BullMQ worker for the `file-ingest` queue
+#   worker-reconcile BullMQ worker for derived search-index reconciliation
+#   migrate          Run pending drizzle migrations; exits 0 on success, 1 on failure
+#   cli ...          Invoke src/cli/bootstrap.ts with the remaining args
+#   <anything>       Exec the args as-is (useful for `docker run … sh`)
 #
 # `exec` is used everywhere so PID 1 is the actual process and signals
 # (SIGTERM from compose / k8s) propagate to graceful shutdown handlers.
@@ -25,6 +26,9 @@ case "$1" in
     ;;
   worker-files)
     exec bun src/workers/file-ingest.ts
+    ;;
+  worker-reconcile)
+    exec bun src/workers/reconcile.ts
     ;;
   migrate)
     exec bun src/lib/db/migrate.ts

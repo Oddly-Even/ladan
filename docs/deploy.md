@@ -1,14 +1,15 @@
 # Deploy Ladan in production
 
-Ladan ships as a single Docker image (`ghcr.io/oddly-even/ladan`) that runs in four roles depending on its `CMD`:
+Ladan ships as a single Docker image (`ghcr.io/oddly-even/ladan`) that runs in five roles depending on its `CMD`:
 
-| Role           | Command         | What it does                                  |
-| -------------- | --------------- | --------------------------------------------- |
-| `app`          | `app` (default) | Next.js server — UI, REST API, MCP transports |
-| `worker-crawl` | `worker-crawl`  | BullMQ worker for the `crawl` queue           |
-| `worker-files` | `worker-files`  | BullMQ worker for the `file-ingest` queue     |
-| `migrate`      | `migrate`       | Apply pending drizzle migrations and exit     |
-| CLI            | `cli <args>`    | Operator CLI inside the running image         |
+| Role               | Command            | What it does                                  |
+| ------------------ | ------------------ | --------------------------------------------- |
+| `app`              | `app` (default)    | Next.js server — UI, REST API, MCP transports |
+| `worker-crawl`     | `worker-crawl`     | BullMQ worker for the `crawl` queue           |
+| `worker-files`     | `worker-files`     | BullMQ worker for the `file-ingest` queue     |
+| `worker-reconcile` | `worker-reconcile` | BullMQ worker for the `reconcile` queue       |
+| `migrate`          | `migrate`          | Apply pending drizzle migrations and exit     |
+| CLI                | `cli <args>`       | Operator CLI inside the running image         |
 
 Same image for all roles — orchestrators (compose, k8s, Fly, Railway) just pick the command.
 
@@ -34,7 +35,7 @@ cp .env.example .env
 # Generate the encryption key (required, not rotatable):
 echo "APP_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
 
-# Boot the stack — app + both workers + postgres + redis + minio
+# Boot the stack — app + workers + postgres + redis + minio
 docker compose --env-file .env -f deploy/compose.yml up -d
 ```
 
@@ -45,7 +46,7 @@ The MinIO admin UI runs at <http://localhost:9001> (credentials come from `S3_AC
 **Tail logs:**
 
 ```sh
-docker compose -f deploy/compose.yml logs -f app worker-crawl worker-files
+docker compose -f deploy/compose.yml logs -f app worker-crawl worker-files worker-reconcile
 ```
 
 **Stop / restart:**
@@ -96,7 +97,7 @@ The Postgres must support the `pgvector` extension. Managed options that ship it
 
 ## 3. Kubernetes
 
-Same image, four roles → one Deployment per long-running role + one Job for `migrate`.
+Same image, four long-running roles → one Deployment per role + one Job for `migrate`.
 
 Minimum manifest sketch (adjust to your conventions):
 
@@ -179,6 +180,14 @@ metadata:
 spec:
   replicas: 1 # file-ingest default; bump alongside cloud parsers
   # … as above, args: ["worker-files"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ladan-worker-reconcile
+spec:
+  replicas: 1 # derived index reconciliation; scale if index lag grows
+  # … as above, args: ["worker-reconcile"]
 ```
 
 Wrap a `Service` + `Ingress` around `ladan-app` only — the workers never receive inbound traffic.
@@ -206,6 +215,7 @@ primary_region = "arn"
   app          = "app"
   worker_crawl = "worker-crawl"
   worker_files = "worker-files"
+  worker_reconcile = "worker-reconcile"
 
 [http_service]
   internal_port = 3001
@@ -222,17 +232,18 @@ primary_region = "arn"
 
 Set secrets via `fly secrets set DATABASE_URL=... APP_ENCRYPTION_KEY=...`. Use Fly Postgres / Upstash Redis / R2 for managed backing services, or run them in separate Fly apps.
 
-Scale workers with `fly scale count worker_crawl=3` / `fly scale count worker_files=2`.
+Scale workers with `fly scale count worker_crawl=3` / `fly scale count worker_files=2` / `fly scale count worker_reconcile=2`.
 
 ### Railway / Render
 
-Both expect a Dockerfile (we have one) and a start command per service. Define three services pointing at the same Dockerfile:
+Both expect a Dockerfile (we have one) and a start command per service. Define four services pointing at the same Dockerfile:
 
-| Service        | Start command  |
-| -------------- | -------------- |
-| `app`          | `app`          |
-| `worker-crawl` | `worker-crawl` |
-| `worker-files` | `worker-files` |
+| Service            | Start command      |
+| ------------------ | ------------------ |
+| `app`              | `app`              |
+| `worker-crawl`     | `worker-crawl`     |
+| `worker-files`     | `worker-files`     |
+| `worker-reconcile` | `worker-reconcile` |
 
 Wire a "pre-deploy" or "release" hook to run the `migrate` command before each rollout. Add managed Postgres + Redis add-ons, configure S3 via env vars.
 
@@ -247,7 +258,7 @@ Workers are stateless. Multiple instances connecting to the same Redis queue com
 **Compose:**
 
 ```sh
-docker compose -f deploy/compose.yml up -d --scale worker-crawl=3 --scale worker-files=2
+docker compose -f deploy/compose.yml up -d --scale worker-crawl=3 --scale worker-files=2 --scale worker-reconcile=2
 ```
 
 **Kubernetes:** bump `spec.replicas` on the worker Deployments. Add an HPA keyed on CPU or BullMQ queue depth (via a custom metric or KEDA's BullMQ scaler) if traffic is bursty.
@@ -262,6 +273,7 @@ Each worker runs multiple jobs in parallel inside one process. The defaults are 
 
 - `CRAWL_WORKER_CONCURRENCY` — default `2`. Prefer horizontal replicas with low per-process concurrency for production crawls; use `1` when embedding providers are slow or memory is tight.
 - `FILE_INGEST_WORKER_CONCURRENCY` — default `1`. PDF extraction + embedding round-trips are CPU- and network-heavy; keep low unless you swap in a network-bound cloud parser.
+- `RECONCILE_WORKER_CONCURRENCY` — default `2`. Derived index reconciliation is database-heavy; scale gradually if the Index health tab shows persistent lag.
 - `CRAWLEE_MEMORY_MBYTES` — default `1024`. Crawlee's internal autoscaled-pool budget per crawl runner; this is not a container limit, so still set Docker/Dokploy memory limits separately.
 - `CRAWL_LARGE_PAGE_TEXT_WARN_CHARS` — default `300000`. Logs a warning when an HTML page is large enough to deserve attention; content is still preserved.
 - `CRAWL_EMBED_BATCH_SIZE` — default `4`. Number of chunks per embedding provider request during crawl indexing.

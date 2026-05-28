@@ -63,7 +63,7 @@ All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelc
 
 ## Production install
 
-One image, four roles (`app`, `worker-crawl`, `worker-files`, `migrate`) — published to GHCR on each tagged release. The same image runs everywhere: Docker Compose on a VPS, Kubernetes, Fly.io / Railway / Render.
+One image, five roles (`app`, `worker-crawl`, `worker-files`, `worker-reconcile`, `migrate`) — published to GHCR on each tagged release. The same image runs everywhere: Docker Compose on a VPS, Kubernetes, Fly.io / Railway / Render.
 
 The fastest path from clone to running install:
 
@@ -133,12 +133,13 @@ bun run db:migrate
 
 ### 4. Run the app + workers
 
-Three terminals (or two backgrounded). Crawl and file-ingest run on separate BullMQ queues so neither pipeline blocks the other:
+Four terminals (or backgrounded processes). Crawl, file-ingest, and index reconciliation run on separate BullMQ queues so no pipeline blocks the others:
 
 ```bash
-bun run dev                  # Next.js on http://localhost:3001
-bun run worker:crawl:dev     # BullMQ worker — crawl jobs (fetch + chunk + embed pages)
-bun run worker:files:dev     # BullMQ worker — file-ingest jobs (extract + chunk + embed uploaded files)
+bun run dev                    # Next.js on http://localhost:3001
+bun run worker:crawl:dev       # BullMQ worker — crawl jobs (fetch + chunk + embed pages)
+bun run worker:files:dev       # BullMQ worker — file-ingest jobs (extract + chunk + embed uploaded files)
+bun run worker:reconcile:dev   # BullMQ worker — derived search-index reconciliation
 ```
 
 Log in to the operator UI at <http://localhost:3001/login> with `admin` / `admin` — the deployment ships seeded with that bootstrap account (flagged `must_change_credentials=true`), so first login redirects to `/login/change-credentials` to force a rotation. Override the seed via `LADAN_BOOTSTRAP_USERNAME` / `LADAN_BOOTSTRAP_PASSWORD` if you want a less-guessable starting point.
@@ -153,21 +154,23 @@ Or use the operator UI under `/providers` and `/`.
 
 ### Day-to-day commands
 
-| Command                      | What it does                                                               |
-| ---------------------------- | -------------------------------------------------------------------------- |
-| `bun run dev`                | Next.js dev server on `:3001`                                              |
-| `bun run worker:crawl:dev`   | Crawl worker with `--watch` (Crawlee, page chunking + embedding)           |
-| `bun run worker:crawl:start` | Crawl worker without watch (production / smoke)                            |
-| `bun run worker:files:dev`   | File-ingest worker with `--watch` (PDF/DOCX/MD/TXT extraction + embedding) |
-| `bun run worker:files:start` | File-ingest worker without watch                                           |
-| `bun run test`               | Vitest (serial — see note below)                                           |
-| `bun run lint`               | ESLint                                                                     |
-| `bun run typecheck`          | `tsc --noEmit`                                                             |
-| `bun run format`             | Prettier write                                                             |
-| `bun run db:generate`        | Drizzle Kit — diff schema, emit SQL migration                              |
-| `bun run db:migrate`         | Apply pending migrations                                                   |
-| `bun run db:studio`          | Drizzle Studio at <https://local.drizzle.studio>                           |
-| `bun run cli`                | Operator CLI (`bootstrap`, provider/collection management)                 |
+| Command                          | What it does                                                               |
+| -------------------------------- | -------------------------------------------------------------------------- |
+| `bun run dev`                    | Next.js dev server on `:3001`                                              |
+| `bun run worker:crawl:dev`       | Crawl worker with `--watch` (Crawlee, page chunking + embedding)           |
+| `bun run worker:crawl:start`     | Crawl worker without watch (production / smoke)                            |
+| `bun run worker:files:dev`       | File-ingest worker with `--watch` (PDF/DOCX/MD/TXT extraction + embedding) |
+| `bun run worker:files:start`     | File-ingest worker without watch                                           |
+| `bun run worker:reconcile:dev`   | Reconcile worker with `--watch` (derived search-index tables)              |
+| `bun run worker:reconcile:start` | Reconcile worker without watch                                             |
+| `bun run test`                   | Vitest (serial — see note below)                                           |
+| `bun run lint`                   | ESLint                                                                     |
+| `bun run typecheck`              | `tsc --noEmit`                                                             |
+| `bun run format`                 | Prettier write                                                             |
+| `bun run db:generate`            | Drizzle Kit — diff schema, emit SQL migration                              |
+| `bun run db:migrate`             | Apply pending migrations                                                   |
+| `bun run db:studio`              | Drizzle Studio at <https://local.drizzle.studio>                           |
+| `bun run cli`                    | Operator CLI (`bootstrap`, provider/collection management)                 |
 
 Tests are serial by design (`pool: forks` + `singleFork: true`) — they share the devcontainer's Postgres and Redis. Don't try to parallelize them; the suite TRUNCATEs between files.
 
@@ -247,7 +250,7 @@ Every Collection accepts file uploads alongside crawled pages. The two content s
 
 **Citations in search results**: file-bound hits in `search_knowledge` carry an additional `pageRange` or `section` field plus a `source_url` pointing at `/api/collections/{slug}/files/{fileId}/download`. LLMs can cite "page 5 of contract.pdf" or "the 'Background' section of report.docx" with a working link.
 
-**Two workers, two queues**: crawl jobs and file-ingest jobs run on separate BullMQ queues (`crawl` and `file-ingest`) with separate worker processes (`worker:crawl:*` and `worker:files:*` scripts). Neither pipeline blocks the other — a long-running site crawl won't delay file-ingestion, and vice versa.
+**Three workers, three queues**: crawl jobs, file-ingest jobs, and derived-index reconciliation run on separate BullMQ queues (`crawl`, `file-ingest`, and `reconcile`) with separate worker processes (`worker:crawl:*`, `worker:files:*`, and `worker:reconcile:*` scripts). A long-running site crawl won't delay file-ingestion, and index-table reconciliation can catch up independently after content changes.
 
 ## file-workbench template
 

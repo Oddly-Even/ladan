@@ -64,7 +64,7 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the backend's OTLP/HTTP receiver. Examples:
 
 ### Workers
 
-`src/workers/crawl.ts` and `src/workers/file-ingest.ts` import the bootstrap on line 1, so worker processes register their own SDK instance and export their own traces under the same `service.name`. Producer→worker trace continuity (the parent trace from an HTTP enqueue carries into the worker job) is **not** auto-instrumented today. If dashboards want that, wire a manual `context.inject` / `context.extract` around the `Queue.add` / worker processor call.
+`src/workers/crawl.ts`, `src/workers/file-ingest.ts`, and `src/workers/reconcile.ts` import the bootstrap on line 1, so worker processes register their own SDK instance and export their own traces under the same `service.name`. Producer→worker trace continuity (the parent trace from an HTTP enqueue carries into the worker job) is **not** auto-instrumented today. If dashboards want that, wire a manual `context.inject` / `context.extract` around the `Queue.add` / worker processor call.
 
 ---
 
