@@ -105,9 +105,17 @@ end to end:
   be unit-tested against a fake host.
 - **Build pipeline** — `bun run build:mcp-apps` (esbuild, not Bun.build, so the
   IIFE's `__require` stub works under jsdom/Node) bundles `entry.ts` into a
-  gitignored `generated/bundle.js` that the `ui://` resource inlines. The test
-  global-setup rebuilds it, so `bun run test` is self-contained; lint/prettier
-  ignore the generated dir.
+  gitignored `generated/bundle.js` that the `ui://` resource inlines. The shared
+  config lives in `scripts/build-mcp-apps.ts` (`MCP_APPS` + `esbuildOptionsFor`,
+  with an `onEnd` plugin that writes the file + guards against a literal
+  `</script>`). lint/prettier ignore the generated dir.
+  - `bun run dev` runs `scripts/dev.ts`, which `esbuild.context().watch()`es the
+    bundles **and** spawns `next dev` — edits to `entry.ts`/`view.ts` rebuild and
+    show up on the next tool render (no restart). `loadGreetingAppBundle()`
+    re-reads on mtime change so the running server picks up the rebuild.
+  - `bun run build` builds bundles first via the `prebuild` hook (bun honors
+    `pre*`); the test global-setup builds them too, so `bun run test` is
+    self-contained.
 
 Test split in `tests/integration/mcp-apps-bridge.test.ts`: the `view.ts` glue
 is unit-tested deterministically against a fake host; a separate smoke test

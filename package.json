@@ -5,7 +5,8 @@
   "license": "Elastic-2.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev --turbo -p 3001 -H 0.0.0.0",
+    "dev": "bun scripts/dev.ts",
+    "prebuild": "bun run build:mcp-apps",
     "build": "next build",
     "start": "next start -p 3001 -H 0.0.0.0",
     "lint": "eslint .",
@@ -23,6 +24,7 @@
     "db:check": "drizzle-kit check",
     "db:studio": "drizzle-kit studio",
     "build:mcp-apps": "bun scripts/build-mcp-apps.ts",
+    "build:mcp-apps:watch": "bun scripts/build-mcp-apps.ts --watch",
     "cli": "bun src/cli/bootstrap.ts",
     "update:municipalities": "bun scripts/update-swedish-municipalities.ts",
     "detect:municipal-services": "bun scripts/detect-municipal-services.ts",

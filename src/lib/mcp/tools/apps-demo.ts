@@ -14,7 +14,7 @@
  * object storage) so it can exercise the apps flow in isolation. It's wired
  * up only through the dev-only `apps-demo` template.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -58,24 +58,27 @@ export function greetingFor(name: string): string {
 
 const BUNDLE_PATH = path.join(process.cwd(), "src/mcp-apps/greeting-card/generated/bundle.js");
 
-let cachedBundle: string | null = null;
+let cached: { mtimeMs: number; code: string } | null = null;
 
 /**
- * The compiled View bundle (the `App` client). Read lazily and cached. Only
- * reached on dev/test (apps-demo is dev-only). Throws a clear message if the
- * artifact hasn't been built yet.
+ * The compiled View bundle (the `App` client). Cached by file mtime so a dev
+ * rebuild (via `scripts/dev.ts`) is picked up on the next call without a
+ * server restart, while repeated reads stay cheap. Only reached on dev/test
+ * (apps-demo is dev-only). Throws a clear message if the artifact is missing.
  */
 export function loadGreetingAppBundle(): string {
-  if (cachedBundle === null) {
-    try {
-      cachedBundle = readFileSync(BUNDLE_PATH, "utf8");
-    } catch {
-      throw new Error(
-        `greeting-card app bundle missing at ${BUNDLE_PATH} — run \`bun run build:mcp-apps\``,
-      );
-    }
+  let mtimeMs: number;
+  try {
+    mtimeMs = statSync(BUNDLE_PATH).mtimeMs;
+  } catch {
+    throw new Error(
+      `greeting-card app bundle missing at ${BUNDLE_PATH} — run \`bun run build:mcp-apps\``,
+    );
   }
-  return cachedBundle;
+  if (cached === null || cached.mtimeMs !== mtimeMs) {
+    cached = { mtimeMs, code: readFileSync(BUNDLE_PATH, "utf8") };
+  }
+  return cached.code;
 }
 
 /** The self-contained HTML the `ui://` resource serves (bundle inlined). */
