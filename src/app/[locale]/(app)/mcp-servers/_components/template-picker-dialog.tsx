@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { Check, ChevronLeft } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -15,10 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { MunicipalityCombobox } from "@/components/ui/municipality-combobox";
 import { cn } from "@/lib/utils";
@@ -337,6 +338,7 @@ export function TemplatePickerDialog({
                   ? Object.entries(selectedTemplate.parameters).map(([key, decl]) => (
                       <ParameterField
                         key={key}
+                        paramKey={key}
                         decl={decl}
                         value={effectiveParamValues[key]}
                         collections={collections}
@@ -448,6 +450,7 @@ function AuthSection({
 // ---------------------------------------------------------------------------
 
 function ParameterField({
+  paramKey,
   decl,
   value,
   collections,
@@ -455,6 +458,7 @@ function ParameterField({
   embeddingModels,
   onChange,
 }: {
+  paramKey: string;
   decl: McpTemplateParameter;
   value: unknown;
   collections: CollectionOption[];
@@ -526,6 +530,7 @@ function ParameterField({
     case "boolean":
       return (
         <BooleanField
+          paramKey={paramKey}
           decl={decl}
           value={typeof value === "boolean" ? value : (decl.defaultValue ?? false)}
           onChange={onChange}
@@ -536,6 +541,60 @@ function ParameterField({
       return <UnsupportedTypeMessage type={(decl as { type: string }).type} />;
   }
 }
+
+function BooleanField({
+  paramKey,
+  decl,
+  value,
+  onChange,
+}: {
+  paramKey: string;
+  decl: Extract<McpTemplateParameter, { type: "boolean" }>;
+  value: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  const tWarn = useTranslations("McpServers.templateConfig.warnings");
+  const warningKey = BOOLEAN_PARAM_WARNINGS[paramKey];
+  return (
+    <div className="grid min-w-0 gap-2">
+      <div className="flex min-w-0 items-start gap-2">
+        <Checkbox
+          id={paramKey}
+          checked={value}
+          onCheckedChange={(next) => onChange(next === true)}
+          className="mt-0.5"
+        />
+        <div className="grid min-w-0 gap-0.5">
+          <Label htmlFor={paramKey} className="cursor-pointer">
+            {decl.label}
+          </Label>
+          {decl.description ? (
+            <p className="text-muted-foreground text-[11px] [overflow-wrap:anywhere]">
+              {decl.description}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      {warningKey && value ? (
+        <Alert variant="destructive" className="mt-1 min-w-0">
+          <AlertTriangle />
+          <AlertDescription className="[overflow-wrap:anywhere]">
+            {tWarn(warningKey)}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Boolean parameter keys whose enabled state surfaces a security warning.
+ * Value is the i18n key under `McpServers.templateConfig.warnings`. Mirror
+ * of the table in template-config-panel.tsx — keep them in sync.
+ */
+const BOOLEAN_PARAM_WARNINGS: Record<string, string> = {
+  skip_session_check: "skipSessionCheck",
+};
 
 function UnsupportedTypeMessage({ type }: { type: string }) {
   const t = useTranslations("McpServers.templatePicker.params");
@@ -658,32 +717,6 @@ function StringField({
         onChange={(e) => onChange(e.target.value)}
         placeholder={decl.defaultValue ?? ""}
       />
-    </div>
-  );
-}
-
-function BooleanField({
-  decl,
-  value,
-  onChange,
-}: {
-  decl: Extract<McpTemplateParameter, { type: "boolean" }>;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <div className="grid gap-2">
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={`param-${decl.label}`}
-          checked={value}
-          onCheckedChange={(checked) => onChange(checked === true)}
-        />
-        <Label htmlFor={`param-${decl.label}`}>{decl.label}</Label>
-      </div>
-      {decl.description ? (
-        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
-      ) : null}
     </div>
   );
 }

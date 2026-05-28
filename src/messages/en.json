@@ -335,7 +335,10 @@
       "noCompletionModels": "No chat models registered yet — add one under Providers.",
       "unsupportedType": "Unsupported parameter type:",
       "toastUpdated": "Configuration updated",
-      "toastUpdateFailed": "Failed to update configuration"
+      "toastUpdateFailed": "Failed to update configuration",
+      "warnings": {
+        "skipSessionCheck": "Disables per-session file isolation. Any caller holding the bearer token can list, read, and delete every file on this server. Only enable for MCP clients that cannot send a stable Mcp-Session-Id header, and pair with a trusted bearer (auth_mode=api_key)."
+      }
     },
     "keysWithAccess": {
       "title": "Keys with access",

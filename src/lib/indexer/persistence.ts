@@ -25,11 +25,7 @@ export type PersistInput = {
     etag: string | null;
     /** Last response Last-Modified header (raw HTTP-date string). */
     lastModified: string | null;
-    /**
-     * Structured per-page record from a specialised crawler. The caller must
-     * fold this into `contentHash` so a metadata-only change (e.g. a category
-     * rename in Open ePlatform) re-triggers chunk replacement.
-     */
+    /** Structured per-page record persisted alongside the extracted text. */
     metadata?: Record<string, unknown> | null;
   };
   chunks: string[];

@@ -33,7 +33,11 @@ import { logger } from "@/lib/logger";
 const FETCH_TIMEOUT_MS = 15_000;
 const HEAD_PROBE_TIMEOUT_MS = 4_000;
 const USER_AGENT = "ladan/sitemap-loader (+https://github.com/Oddly-Even/ladan)";
-const MAX_SUB_SITEMAPS = 100;
+// Cap on sub-sitemaps fetched per index. Liferay/Axiell Arena inverts
+// the usual "few subs × many URLs" shape — it emits one sub-sitemap per
+// layout (≈1 page each), so a single site can list hundreds. Keep this
+// generous; truncation past it is logged (see parseOneSitemap).
+const MAX_SUB_SITEMAPS = 1000;
 
 /** One URL entry from a sub-sitemap. */
 export type SitemapEntry = {
@@ -77,8 +81,8 @@ export type SitemapLoadResult = {
 
 /**
  * Discover sitemap URLs for a seed. Robots.txt first, then HEAD-probe
- * `/sitemap.xml` and `/sitemap_index.xml`. Returns the resolved sitemap
- * URLs (not the page URLs within them).
+ * `/sitemap.xml`, `/sitemap_index.xml`, and `/wp-sitemap.xml`. Returns
+ * the resolved sitemap URLs (not the page URLs within them).
  */
 export async function discoverSitemapLocations(seedUrl: string): Promise<string[]> {
   const seedOrigin = new URL(seedUrl).origin;
@@ -93,7 +97,13 @@ export async function discoverSitemapLocations(seedUrl: string): Promise<string[
   }
 
   if (candidates.length === 0) {
-    const defaults = [`${seedOrigin}/sitemap.xml`, `${seedOrigin}/sitemap_index.xml`];
+    // `/wp-sitemap.xml` is WordPress core's default; it isn't always
+    // advertised in robots.txt and doesn't live at `/sitemap.xml`.
+    const defaults = [
+      `${seedOrigin}/sitemap.xml`,
+      `${seedOrigin}/sitemap_index.xml`,
+      `${seedOrigin}/wp-sitemap.xml`,
+    ];
     candidates = (await Promise.all(defaults.map(headExists))).flatMap((ok, i) =>
       ok && defaults[i] ? [defaults[i]] : [],
     );
@@ -178,13 +188,24 @@ async function parseOneSitemap(
     // — we need that for the sub-sitemap-level skip. Walk the index
     // manually instead.
     const subs: { loc: string; lastmod: string | null }[] = [];
+    let truncated = false;
     for (const m of xml.matchAll(/<sitemap\b[\s\S]*?<\/sitemap>/gi)) {
+      if (subs.length >= MAX_SUB_SITEMAPS) {
+        truncated = true;
+        break;
+      }
       const block = m[0];
-      const loc = block.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1];
-      if (!loc) continue;
+      const rawLoc = block.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1];
+      if (!rawLoc) continue;
+      const loc = decodeXmlEntities(rawLoc);
       const lm = block.match(/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i)?.[1] ?? null;
       subs.push({ loc, lastmod: lm });
-      if (subs.length >= MAX_SUB_SITEMAPS) break;
+    }
+    if (truncated) {
+      logger.warn(
+        { url, kept: subs.length, cap: MAX_SUB_SITEMAPS },
+        "sitemap index exceeds MAX_SUB_SITEMAPS — remaining sub-sitemaps ignored",
+      );
     }
     return { kind: "index", subs };
   }
@@ -200,8 +221,9 @@ async function parseOneSitemap(
     // our needs even if Crawlee's parser stumbled on namespace quirks.
     for (const m of xml.matchAll(/<url\b[\s\S]*?<\/url>/gi)) {
       const block = m[0];
-      const loc = block.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1];
-      if (!loc) continue;
+      const rawLoc = block.match(/<loc>\s*([^<\s]+)\s*<\/loc>/i)?.[1];
+      if (!rawLoc) continue;
+      const loc = decodeXmlEntities(rawLoc);
       const lmStr = block.match(/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i)?.[1] ?? null;
       const lm = lmStr ? safeDate(lmStr) : null;
       entries.push({ url: loc, lastmod: lm });
@@ -217,6 +239,51 @@ async function parseOneSitemap(
 function safeDate(s: string): Date | null {
   const d = new Date(s);
   return isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Decode XML entities in text we extract with regex rather than a real
+ * parser. `<loc>` values in the wild are entity-encoded — Liferay/Axiell
+ * Arena sitemap-index URLs carry query strings as
+ * `?p_l_id=74&amp;layoutUuid=…`. Without decoding, the literal `&amp;`
+ * survives into the fetch URL, the server drops the mangled params, and
+ * an Arena layout-index re-serves its root index → a spurious "nested
+ * sitemap index". (The flat-urlset path is immune because it routes
+ * through Crawlee's `parseSitemap`, which decodes for us.)
+ *
+ * Single replace pass so we never double-decode (`&amp;lt;`, the encoded
+ * text "&lt;", must stay "&lt;", not collapse to "<"). Unknown or
+ * out-of-range entities are left verbatim.
+ */
+function decodeXmlEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);/g, (match, body: string) => {
+    if (body[0] === "#") {
+      const code =
+        body[1] === "x" || body[1] === "X"
+          ? parseInt(body.slice(2), 16)
+          : parseInt(body.slice(1), 10);
+      if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return match;
+      try {
+        return String.fromCodePoint(code);
+      } catch {
+        return match;
+      }
+    }
+    switch (body) {
+      case "amp":
+        return "&";
+      case "lt":
+        return "<";
+      case "gt":
+        return ">";
+      case "quot":
+        return '"';
+      case "apos":
+        return "'";
+      default:
+        return match;
+    }
+  });
 }
 
 function hashEntries(entries: SitemapEntry[]): string {
@@ -252,6 +319,14 @@ export async function loadSitemap(seedUrl: string): Promise<SitemapLoadResult> {
         message: err instanceof Error ? err.message : String(err),
       });
       return;
+    }
+
+    // Dedupe by post-redirect URL. `/sitemap.xml` commonly 301s to
+    // `/wp-sitemap.xml`, so both can surface as discovered candidates and
+    // resolve to the same document — process it only once.
+    if (fetched.finalUrl !== url) {
+      if (visited.has(fetched.finalUrl)) return;
+      visited.add(fetched.finalUrl);
     }
 
     let parsed: Awaited<ReturnType<typeof parseOneSitemap>>;

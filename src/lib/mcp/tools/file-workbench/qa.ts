@@ -53,6 +53,8 @@ export type BuildFileWorkbenchQaArgs = {
   description?: string;
   ctx: ToolContext;
   graphDeps?: QaGraphDeps;
+  /** When true, qa over host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
 };
 
 export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDefinition {
@@ -73,7 +75,7 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
         { title, description, inputSchema, annotations },
         async (input, extra) => {
           try {
-            const sessionId = assertSessionId(extra?.sessionId);
+            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
             const refs = input.file_ids.map(parseFileRef);
             await assertSessionOwnsFiles(refs, args.ctx.mcpServerId, sessionId);
             await assertNoTabularFiles(refs, args.ctx.mcpServerId, sessionId);

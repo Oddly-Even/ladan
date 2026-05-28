@@ -313,10 +313,46 @@ export async function listMcpFilesForSession(
 }
 
 /**
+ * Files visible at the server level alone: host-scoped rows only
+ * (`mcpSessionId IS NULL`). Used by file-workbench tools when the operator
+ * has enabled `skip_session_check` — files are stored host-scoped under
+ * that config so this is the only pool to surface.
+ */
+export async function listMcpFilesForServer(mcpServerId: string): Promise<McpFilePublic[]> {
+  const rows = await db
+    .select({
+      id: uploadedFile.id,
+      name: uploadedFile.name,
+      mimeType: uploadedFile.mimeType,
+      sizeBytes: uploadedFile.sizeBytes,
+      status: uploadedFile.status,
+      mcpSessionId: uploadedFile.mcpSessionId,
+      expiresAt: uploadedFile.expiresAt,
+      createdAt: uploadedFile.createdAt,
+    })
+    .from(uploadedFile)
+    .where(and(eq(uploadedFile.mcpServerId, mcpServerId), isNull(uploadedFile.mcpSessionId)))
+    .orderBy(desc(uploadedFile.createdAt));
+  return rows.map((r) => ({
+    file_id: buildFileRef(r.id, r.name),
+    name: r.name,
+    mime_type: r.mimeType,
+    size_bytes: r.sizeBytes,
+    status: r.status,
+    expires_at: r.expiresAt,
+    scope: r.mcpSessionId === null ? "host" : "session",
+    created_at: r.createdAt,
+  }));
+}
+
+/**
  * Delete an MCP-owned file iff visible from the (server, session) pair:
  *   - session-scoped rows owned by `mcpSessionId`, OR
  *   - host-scoped rows under `mcpServerId` (any session can delete; they're
  *     long-lived storage the operator/host manages).
+ *
+ * When `mcpSessionId` is undefined (skip_session_check mode), only host-scoped
+ * rows are matched.
  *
  * When `expectedName` is supplied (called from the file-workbench
  * `delete_file` tool with a composite file_id), the stored name must match
@@ -330,9 +366,12 @@ export async function listMcpFilesForSession(
 export async function deleteMcpFileScopedToSession(
   fileId: string,
   mcpServerId: string,
-  mcpSessionId: string,
+  mcpSessionId: string | undefined,
   expectedName?: string,
 ): Promise<{ deleted: boolean }> {
+  const scopeFilter = mcpSessionId
+    ? or(eq(uploadedFile.mcpSessionId, mcpSessionId), isNull(uploadedFile.mcpSessionId))
+    : isNull(uploadedFile.mcpSessionId);
   if (expectedName !== undefined) {
     // Pre-flight name match: pull the row's name (still gated by server +
     // session scoping) and bail if it doesn't match. No row → silent miss.
@@ -340,11 +379,7 @@ export async function deleteMcpFileScopedToSession(
       .select({ name: uploadedFile.name })
       .from(uploadedFile)
       .where(
-        and(
-          eq(uploadedFile.id, fileId),
-          eq(uploadedFile.mcpServerId, mcpServerId),
-          or(eq(uploadedFile.mcpSessionId, mcpSessionId), isNull(uploadedFile.mcpSessionId)),
-        ),
+        and(eq(uploadedFile.id, fileId), eq(uploadedFile.mcpServerId, mcpServerId), scopeFilter),
       )
       .limit(1);
     if (!scoped) return { deleted: false };
@@ -354,13 +389,7 @@ export async function deleteMcpFileScopedToSession(
   }
   const [row] = await db
     .delete(uploadedFile)
-    .where(
-      and(
-        eq(uploadedFile.id, fileId),
-        eq(uploadedFile.mcpServerId, mcpServerId),
-        or(eq(uploadedFile.mcpSessionId, mcpSessionId), isNull(uploadedFile.mcpSessionId)),
-      ),
-    )
+    .where(and(eq(uploadedFile.id, fileId), eq(uploadedFile.mcpServerId, mcpServerId), scopeFilter))
     .returning({ storageKey: uploadedFile.storageKey });
   if (!row) return { deleted: false };
   try {

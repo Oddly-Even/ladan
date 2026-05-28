@@ -3,16 +3,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Pencil } from "lucide-react";
+import { AlertTriangle, Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -229,7 +230,7 @@ function EditDialog(props: {
   // parameterValues prop — no Effect-driven reset needed.
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-md">
+      <DialogContent className="flex max-h-[85vh] flex-col overflow-x-hidden sm:max-w-md">
         {props.open ? <EditDialogForm {...props} /> : null}
       </DialogContent>
     </Dialog>
@@ -282,7 +283,7 @@ function EditDialogForm({
         <DialogDescription>{t("dialogDescription")}</DialogDescription>
       </DialogHeader>
       <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="-mr-2 grid min-h-0 flex-1 gap-4 overflow-y-auto pr-2">
+        <div className="-mr-2 grid min-h-0 min-w-0 flex-1 gap-4 overflow-x-hidden overflow-y-auto pr-2">
           {Object.entries(template.parameters).map(([key, decl]) => (
             <EditField
               key={key}
@@ -504,34 +505,6 @@ function StringEdit({
   );
 }
 
-function BooleanEdit({
-  paramKey,
-  decl,
-  value,
-  onChange,
-}: {
-  paramKey: string;
-  decl: Extract<McpTemplateParameter, { type: "boolean" }>;
-  value: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <div className="grid gap-2">
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={paramKey}
-          checked={value}
-          onCheckedChange={(checked) => onChange(checked === true)}
-        />
-        <Label htmlFor={paramKey}>{decl.label}</Label>
-      </div>
-      {decl.description ? (
-        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
-      ) : null}
-    </div>
-  );
-}
-
 function NumberEdit({
   paramKey,
   decl,
@@ -570,6 +543,61 @@ function NumberEdit({
     </div>
   );
 }
+
+function BooleanEdit({
+  paramKey,
+  decl,
+  value,
+  onChange,
+}: {
+  paramKey: string;
+  decl: Extract<McpTemplateParameter, { type: "boolean" }>;
+  value: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  const tWarn = useTranslations("McpServers.templateConfig.warnings");
+  // Some boolean params (e.g. `skip_session_check`) loosen security guarantees;
+  // surface a dedicated warning so operators can't miss the tradeoff.
+  const warningKey = BOOLEAN_PARAM_WARNINGS[paramKey];
+  return (
+    <div className="grid min-w-0 gap-2">
+      <div className="flex min-w-0 items-start gap-2">
+        <Checkbox
+          id={paramKey}
+          checked={value}
+          onCheckedChange={(next) => onChange(next === true)}
+          className="mt-0.5"
+        />
+        <div className="grid min-w-0 gap-0.5">
+          <Label htmlFor={paramKey} className="cursor-pointer">
+            {decl.label}
+          </Label>
+          {decl.description ? (
+            <p className="text-muted-foreground text-[11px] [overflow-wrap:anywhere]">
+              {decl.description}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      {warningKey && value ? (
+        <Alert variant="destructive" className="mt-1 min-w-0">
+          <AlertTriangle />
+          <AlertDescription className="[overflow-wrap:anywhere]">
+            {tWarn(warningKey)}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Boolean parameter keys that warrant a security warning when enabled. The
+ * value is the i18n key under `McpServers.templateConfig.warnings`.
+ */
+const BOOLEAN_PARAM_WARNINGS: Record<string, string> = {
+  skip_session_check: "skipSessionCheck",
+};
 
 function CollectionListEdit({
   paramKey,

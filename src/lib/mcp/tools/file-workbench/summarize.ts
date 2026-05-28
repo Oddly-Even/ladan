@@ -46,6 +46,8 @@ export type BuildFileWorkbenchSummarizeArgs = {
   description?: string;
   ctx: ToolContext;
   graphDeps?: SummarizeGraphDeps;
+  /** When true, summarize host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
 };
 
 export function buildFileWorkbenchSummarizeTool(
@@ -68,7 +70,7 @@ export function buildFileWorkbenchSummarizeTool(
         { title, description, inputSchema, annotations },
         async (input, extra) => {
           try {
-            const sessionId = assertSessionId(extra?.sessionId);
+            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
             const ref = parseFileRef(input.file_id);
             await assertSessionOwnsFiles([ref], args.ctx.mcpServerId, sessionId);
             await assertNoTabularFiles([ref], args.ctx.mcpServerId, sessionId);

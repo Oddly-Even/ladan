@@ -62,6 +62,13 @@ export default defineMcpTemplate({
       min: 1,
       max: 200,
     },
+    skip_session_check: {
+      type: "boolean",
+      label: "Skip session check (unsafe)",
+      description:
+        "For MCP clients that cannot send a stable session header. Files become host-scoped and permanent; TTL and per-session cap are ignored.",
+      defaultValue: false,
+    },
   },
   materialize(params) {
     // After parameter resolution, `pinned_collections` is an array of
@@ -73,25 +80,28 @@ export default defineMcpTemplate({
       typeof params.embedding_model_id === "string" ? params.embedding_model_id : "";
     const completion_model_id =
       typeof params.completion_model_id === "string" ? params.completion_model_id : "";
+    const skipSessionCheck = params.skip_session_check === true;
 
     return [
-      { kind: "file_workbench_ingest_url", name: "ingest_urls" },
-      { kind: "file_workbench_list_files", name: "list_files" },
-      { kind: "file_workbench_delete_file", name: "delete_file" },
+      { kind: "file_workbench_ingest_url", name: "ingest_urls", skipSessionCheck },
+      { kind: "file_workbench_list_files", name: "list_files", skipSessionCheck },
+      { kind: "file_workbench_delete_file", name: "delete_file", skipSessionCheck },
       {
         kind: "file_workbench_qa",
         name: "qa",
         pinnedCollectionIds,
         embeddingModelId: embedding_model_id,
         completionModelId: completion_model_id,
+        skipSessionCheck,
       },
       {
         kind: "file_workbench_summarize",
         name: "summarize",
         completionModelId: completion_model_id,
+        skipSessionCheck,
       },
-      { kind: "file_workbench_inspect_table", name: "inspect_table" },
-      { kind: "file_workbench_query_table", name: "query_table" },
+      { kind: "file_workbench_inspect_table", name: "inspect_table", skipSessionCheck },
+      { kind: "file_workbench_query_table", name: "query_table", skipSessionCheck },
     ];
   },
 });
