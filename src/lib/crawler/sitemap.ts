@@ -27,7 +27,6 @@
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { parseSitemap } from "@crawlee/utils";
-import { RobotsTxtFile } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
 
 const FETCH_TIMEOUT_MS = 15_000;
@@ -87,14 +86,7 @@ export type SitemapLoadResult = {
 export async function discoverSitemapLocations(seedUrl: string): Promise<string[]> {
   const seedOrigin = new URL(seedUrl).origin;
 
-  let candidates: string[] = [];
-  try {
-    const robots = await RobotsTxtFile.find(seedUrl);
-    const fromRobots = robots.getSitemaps?.() ?? [];
-    if (fromRobots.length > 0) candidates = fromRobots;
-  } catch (err) {
-    logger.debug({ err: String(err) }, "robots.txt unreachable during sitemap probe");
-  }
+  let candidates = await sitemapsFromRobots(seedOrigin);
 
   if (candidates.length === 0) {
     // `/wp-sitemap.xml` is WordPress core's default; it isn't always
@@ -110,6 +102,40 @@ export async function discoverSitemapLocations(seedUrl: string): Promise<string[
   }
 
   return candidates;
+}
+
+/**
+ * Read `Sitemap:` directives from `/robots.txt` with native `fetch`.
+ * Deliberately NOT Crawlee's `RobotsTxtFile.find`: that routes through
+ * got-scraping, whose HTTP/2 layer hangs indefinitely on some hosts
+ * (e.g. sundsvallsminnen.se) with no timeout — stalling the whole crawl
+ * run before a single page is fetched. Same trap the sitemap-fetch path
+ * already sidesteps. Returns [] on any failure; the caller then falls
+ * back to well-known sitemap paths.
+ */
+async function sitemapsFromRobots(origin: string): Promise<string[]> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), HEAD_PROBE_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${origin}/robots.txt`, {
+      signal: ac.signal,
+      headers: { "user-agent": USER_AGENT, accept: "text/plain,*/*;q=0.5" },
+      redirect: "follow",
+    });
+    if (!res.ok) return [];
+    const body = await res.text();
+    const out: string[] = [];
+    for (const line of body.split(/\r?\n/)) {
+      const m = line.match(/^\s*sitemap\s*:\s*(\S+)/i);
+      if (m?.[1]) out.push(m[1].trim());
+    }
+    return out;
+  } catch (err) {
+    logger.debug({ err: String(err) }, "robots.txt unreachable during sitemap probe");
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function headExists(url: string): Promise<boolean> {
