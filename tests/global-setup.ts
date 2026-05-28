@@ -37,6 +37,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     env: { ...process.env, DATABASE_URL: TEST_DB },
   });
 
+  // Build the MCP App view bundles (gitignored) so tests that serve a `ui://`
+  // resource or mount its bundle have a fresh artifact.
+  execSync("bun scripts/build-mcp-apps.ts", { stdio: "inherit" });
+
   // Teardown
   return async () => {
     const a = postgres(ADMIN_DB, { max: 1, ...silentNotices });

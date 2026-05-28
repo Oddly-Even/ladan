@@ -90,11 +90,31 @@ iframe rendering is not. The dev-only `apps-demo` template
 (`src/mcp-templates/apps-demo.ts`) and `tests/integration/mcp-apps.test.ts`
 are the reference for those protocol-level app assertions.
 
-The **View-side app-bridge** (the `ui/initialize` handshake, inbound
-`ui/notifications/tool-result` rendering, outbound `tools/call`) is the JS
-embedded in the served `ui://` HTML. Test it without a browser by mounting
-the exact bridge script in a jsdom window and playing the Host — see
-`tests/integration/mcp-apps-bridge.test.ts` (`runScripts: "outside-only"` +
-a `window.parent` postMessage stub + `window.eval(BRIDGE_SCRIPT)`). Real
-Chromium downloads are blocked in the cloud sandbox, so Playwright-based
-pixel tests can't run there anyway.
+## MCP Apps: how the app is built and tested
+
+The greeting-card app uses the official `@modelcontextprotocol/ext-apps` SDK
+end to end:
+
+- **Server side** — `src/lib/mcp/tools/apps-demo.ts` registers the tool +
+  `ui://` resource with `registerAppTool` / `registerAppResource`. Covered by
+  `mcp-apps.test.ts` over the Inspector (tools/list `_meta`, resources/read,
+  `structuredContent`).
+- **View side** — runs inside the host's iframe. The postMessage protocol is
+  the SDK's `App` (`src/mcp-apps/greeting-card/entry.ts`); our DOM glue
+  (render + button → `callServerTool`) lives in `view.ts`, SDK-free so it can
+  be unit-tested against a fake host.
+- **Build pipeline** — `bun run build:mcp-apps` (esbuild, not Bun.build, so the
+  IIFE's `__require` stub works under jsdom/Node) bundles `entry.ts` into a
+  gitignored `generated/bundle.js` that the `ui://` resource inlines. The test
+  global-setup rebuilds it, so `bun run test` is self-contained; lint/prettier
+  ignore the generated dir.
+
+Test split in `tests/integration/mcp-apps-bridge.test.ts`: the `view.ts` glue
+is unit-tested deterministically against a fake host; a separate smoke test
+mounts the **real** bundle in jsdom (`runScripts: "outside-only"` + a
+`window.parent` postMessage stub + `window.eval(bundle)` + a `ResizeObserver`
+stub) and asserts it sends `ui/initialize` — proving entry.ts wires + connects
+the SDK. Don't try to replay the full host protocol against the real SDK in
+jsdom (schema-strict, brittle) — that's the SDK's own upstream coverage. Real
+Chromium downloads are blocked in the cloud sandbox, so Playwright-based pixel
+tests can't run there anyway.
