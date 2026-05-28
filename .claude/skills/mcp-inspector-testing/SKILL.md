@@ -89,3 +89,12 @@ The standard Inspector CLI covers tools / resources / prompts only. The
 iframe rendering is not. The dev-only `apps-demo` template
 (`src/mcp-templates/apps-demo.ts`) and `tests/integration/mcp-apps.test.ts`
 are the reference for those protocol-level app assertions.
+
+The **View-side app-bridge** (the `ui/initialize` handshake, inbound
+`ui/notifications/tool-result` rendering, outbound `tools/call`) is the JS
+embedded in the served `ui://` HTML. Test it without a browser by mounting
+the exact bridge script in a jsdom window and playing the Host — see
+`tests/integration/mcp-apps-bridge.test.ts` (`runScripts: "outside-only"` +
+a `window.parent` postMessage stub + `window.eval(BRIDGE_SCRIPT)`). Real
+Chromium downloads are blocked in the cloud sandbox, so Playwright-based
+pixel tests can't run there anyway.
