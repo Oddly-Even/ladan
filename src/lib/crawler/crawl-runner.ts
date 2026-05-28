@@ -227,7 +227,16 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       maxRequestRetries: 3,
       requestHandlerTimeoutSecs: config.CRAWL_REQUEST_HANDLER_TIMEOUT_SECS,
       navigationTimeoutSecs: 30,
-      respectRobotsTxtFile: true,
+      // Must stay false: Crawlee's robots support calls `RobotsTxtFile.find()`,
+      // which fetches robots.txt through got-scraping over HTTP/2 and bypasses
+      // our `http2: false` preNavigationHook. On hosts that reject got's HTTP/2
+      // (CDN-fronted .se hosts that trip the `:authority` / cipher check — e.g.
+      // sundsvallsminnen.se) that fetch hangs with no timeout, and because it
+      // runs on the first request it blocks the entire crawl at 0 pages (and
+      // churns CPU on got's retries). Same got-scraping trap the sitemap loader
+      // avoids with native fetch. If we want to honor robots Disallow rules, do
+      // it via a native-fetch robots parse here — not by re-enabling this flag.
+      respectRobotsTxtFile: false,
       maxRequestsPerCrawl: input.maxRequestsPerCrawl,
       maxCrawlDepth: input.crawlType === "crawl" ? input.depth : undefined,
       // Treat 304 as success so it reaches the requestHandler (default
