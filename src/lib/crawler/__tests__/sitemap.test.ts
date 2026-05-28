@@ -25,7 +25,12 @@ import { gzipSync } from "node:zlib";
 import { createServer, type Server } from "node:http";
 import { loadSitemap } from "../sitemap";
 
-type Route = { status: number; body: Buffer | string; contentType: string };
+type Route = {
+  status: number;
+  body: Buffer | string;
+  contentType: string;
+  headers?: Record<string, string>;
+};
 
 let server: Server | null = null;
 let port = 0;
@@ -51,6 +56,7 @@ beforeEach(async () => {
       }
       res.statusCode = route.status;
       res.setHeader("content-type", route.contentType);
+      for (const [k, v] of Object.entries(route.headers ?? {})) res.setHeader(k, v);
       res.end(route.body);
     });
     s.listen(0, "127.0.0.1", () => {
@@ -88,6 +94,13 @@ const xmlRoute = (body: string): Route => ({
   status: 200,
   contentType: "application/xml",
   body,
+});
+
+const redirectRoute = (location: string): Route => ({
+  status: 301,
+  contentType: "text/plain",
+  body: "",
+  headers: { location },
 });
 
 describe("loadSitemap", () => {
@@ -128,6 +141,51 @@ describe("loadSitemap", () => {
     expect(subKey).toContain("/sub.xml");
     expect(result.subStates[subKey]?.lastmod).toBe("2025-05-25T00:00:00Z");
     expect(result.subStates[subKey]?.urlCount).toBe(2);
+  });
+
+  it("decodes entity-encoded sub URLs in a sitemap index (Axiell Arena / Liferay)", async () => {
+    // Liferay/Arena layout indices reference each sub-sitemap with a
+    // query string entity-encoded in the XML: `?p_l_id=74&amp;layoutUuid=…`.
+    // The loader must decode before fetching, or the server sees mangled
+    // params and re-serves its root index → spurious "nested index".
+    // The encoded loc below mixes named (&amp;), decimal (&#38;) and hex
+    // (&#x26;) ampersands; all three must resolve to the one real path.
+    const encodedSub = `${base()}/sitemap.xml?p_l_id=74&amp;layoutUuid=abc&#38;groupId=233841&#x26;privateLayout=false`;
+    const decodedSub = "/sitemap.xml?p_l_id=74&layoutUuid=abc&groupId=233841&privateLayout=false";
+    setRoutes({
+      "/sitemap.xml": xmlRoute(indexXml([{ loc: encodedSub, lastmod: "2025-05-25T00:00:00Z" }])),
+      [decodedSub]: xmlRoute(urlsetXml([{ loc: "/amsele", lastmod: "2025-05-20T00:00:00Z" }])),
+    });
+
+    const result = await loadSitemap(base());
+    expect(result.entries.map((e) => e.url)).toEqual(["/amsele"]);
+    expect(result.errors).toEqual([]);
+    expect(Object.keys(result.subStates)).toEqual([`${base()}${decodedSub}`]);
+  });
+
+  it("dedupes when /sitemap.xml redirects to /wp-sitemap.xml (no double-count)", async () => {
+    // No robots.txt → default HEAD probes discover both `/sitemap.xml`
+    // (which 301s to `/wp-sitemap.xml`) and `/wp-sitemap.xml` directly.
+    // Both resolve to the same index; entries must not be counted twice.
+    setRoutes({
+      "/sitemap.xml": redirectRoute(`${base()}/wp-sitemap.xml`),
+      "/wp-sitemap.xml": xmlRoute(indexXml([{ loc: `${base()}/sub.xml` }])),
+      "/sub.xml": xmlRoute(
+        urlsetXml([
+          { loc: "/x", lastmod: "2025-05-20T00:00:00Z" },
+          { loc: "/y", lastmod: "2025-05-21T00:00:00Z" },
+        ]),
+      ),
+    });
+
+    const result = await loadSitemap(base());
+    expect(result.discoveredLocations).toEqual([
+      `${base()}/sitemap.xml`,
+      `${base()}/wp-sitemap.xml`,
+    ]);
+    expect(result.entries.map((e) => e.url)).toEqual(["/x", "/y"]);
+    expect(result.errors).toEqual([]);
+    expect(Object.keys(result.subStates)).toEqual([`${base()}/sub.xml`]);
   });
 
   it("decompresses a gzipped sub-sitemap (.xml.gz)", async () => {
