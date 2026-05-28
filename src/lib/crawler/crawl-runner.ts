@@ -251,6 +251,20 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
         // an explicit `:443` and the request URL didn't (some CDN/origin combos
         // do this, e.g. `oddlyeven.se`). Falling back to HTTP/1.1 sidesteps
         // the bug; perf cost is irrelevant for polite crawls.
+        //
+        // This got-scraping HTTP/2 trap (`:authority`/cipher rejection on many
+        // CDN-fronted .se hosts) reaches Crawlee through THREE independent HTTP
+        // entry points, each needing its own opt-out — there is no single global
+        // toggle because got-scraping bakes `http2: true` into an immutable
+        // instance and robots bypasses the pluggable client:
+        //   1. Page fetches    — this hook (or a custom `httpClient`).
+        //   2. Robots          — `respectRobotsTxtFile: false` above (Crawlee's
+        //                          `RobotsTxtFile.find` hardcodes got-scraping,
+        //                          ignores `httpClient`, has no timeout).
+        //   3. Sitemap loader  — `loadSitemap` uses native `fetch`, not Crawlee.
+        // The only fix that covers all three at once is monkeypatching the shared
+        // got-scraping export to `.extend({ http2: false })` at startup —
+        // deliberately rejected as too brittle across upstream bumps.
         async (_ctx, gotOptions) => {
           (gotOptions as { http2?: boolean }).http2 = false;
         },
