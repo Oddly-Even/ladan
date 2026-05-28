@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -401,6 +402,15 @@ function EditField({
           onChange={onChange}
         />
       );
+    case "boolean":
+      return (
+        <BooleanEdit
+          paramKey={paramKey}
+          decl={decl}
+          value={typeof value === "boolean" ? value : (decl.defaultValue ?? false)}
+          onChange={onChange}
+        />
+      );
     default:
       return <UnsupportedParam type={(decl as { type: string }).type} />;
   }
@@ -490,6 +500,34 @@ function StringEdit({
         onChange={(e) => onChange(e.target.value)}
         placeholder={decl.defaultValue ?? ""}
       />
+    </div>
+  );
+}
+
+function BooleanEdit({
+  paramKey,
+  decl,
+  value,
+  onChange,
+}: {
+  paramKey: string;
+  decl: Extract<McpTemplateParameter, { type: "boolean" }>;
+  value: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={paramKey}
+          checked={value}
+          onCheckedChange={(checked) => onChange(checked === true)}
+        />
+        <Label htmlFor={paramKey}>{decl.label}</Label>
+      </div>
+      {decl.description ? (
+        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
+      ) : null}
     </div>
   );
 }

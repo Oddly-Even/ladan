@@ -11,7 +11,18 @@ export type SearchCard = { title: string; uri: string; score?: number; snippet?:
 export type SearchHostApp = {
   ontoolresult?: (params: { structuredContent?: unknown }) => void;
   openLink: (params: { url: string }) => Promise<unknown>;
+  /** Host context (theme, locale, …) captured during the handshake. */
+  getHostContext?: () => { locale?: string } | undefined;
 };
+
+/**
+ * Chrome strings adapt to the host's locale (BCP-47). Card content is source
+ * material, not chrome — left untouched. Mirrors the grounding tool's `sv`
+ * prefix check.
+ */
+function emptyLabel(locale: string | undefined): string {
+  return locale?.toLowerCase().startsWith("sv") ? "Inga resultat." : "No results.";
+}
 
 export function cardsFrom(structuredContent: unknown): SearchCard[] {
   const sc = structuredContent as { hits?: unknown } | undefined;
@@ -40,7 +51,7 @@ export function attachSearchResults(app: SearchHostApp, doc: Document): void {
     if (cards.length === 0) {
       const empty = doc.createElement("p");
       empty.id = "empty";
-      empty.textContent = "No results.";
+      empty.textContent = emptyLabel(app.getHostContext?.()?.locale);
       container.appendChild(empty);
       return;
     }

@@ -50,6 +50,17 @@ describe("search-results view glue (attachSearchResults)", () => {
     expect(doc.getElementById("empty")?.textContent).toBe("No results.");
   });
 
+  it("localizes the empty state from the host locale", () => {
+    const doc = new JSDOM(`<!doctype html><body><div id="results"></div></body>`).window.document;
+    const host: SearchHostApp = {
+      openLink: vi.fn().mockResolvedValue({}),
+      getHostContext: () => ({ locale: "sv-SE" }),
+    };
+    attachSearchResults(host, doc);
+    host.ontoolresult!({ structuredContent: { hits: [] } });
+    expect(doc.getElementById("empty")?.textContent).toBe("Inga resultat.");
+  });
+
   it("re-renders (clears prior cards) on a new tool result", () => {
     const { host, cards } = setup();
     host.ontoolresult!({ structuredContent: { hits: HITS } });
