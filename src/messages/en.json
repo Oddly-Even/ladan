@@ -1150,6 +1150,36 @@
         "lastRun": "Last run",
         "cost30d": "Cost (30d)",
         "collections": "Collections"
+      },
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Search URL or knowledge space",
+        "collectionLabel": "Knowledge space",
+        "allCollections": "All knowledge spaces",
+        "statusLabel": "Status",
+        "allStatus": "All statuses",
+        "needsAttention": "Needs attention",
+        "ok": "ok",
+        "running": "In flight",
+        "paused": "Paused",
+        "stale": "Stale",
+        "failed": "Failed",
+        "unlinked": "Unlinked",
+        "cadenceLabel": "Cadence",
+        "allCadence": "All cadences",
+        "frequentCadence": "More often than daily",
+        "dailyCadence": "Daily",
+        "slowCadence": "Less often than daily",
+        "apply": "Filter",
+        "reset": "Clear",
+        "results": "{count} web pages shown of {total}",
+        "emptyTitle": "No web pages match",
+        "emptyDescription": "Adjust the filters or clear them to see every web page again."
+      },
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page}"
       }
     },
     "detail": {

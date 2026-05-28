@@ -1125,6 +1125,36 @@
         "lastRun": "Senaste körning",
         "cost30d": "Kostnad (30d)",
         "collections": "Samlingar"
+      },
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Sök URL eller kunskapsyta",
+        "collectionLabel": "Kunskapsyta",
+        "allCollections": "Alla kunskapsytor",
+        "statusLabel": "Status",
+        "allStatus": "Alla statusar",
+        "needsAttention": "Behöver åtgärd",
+        "ok": "ok",
+        "running": "Pågår",
+        "paused": "Pausad",
+        "stale": "Försenad",
+        "failed": "Misslyckad",
+        "unlinked": "Okopplad",
+        "cadenceLabel": "Intervall",
+        "allCadence": "Alla intervall",
+        "frequentCadence": "Oftare än dagligen",
+        "dailyCadence": "Dagligen",
+        "slowCadence": "Mer sällan än dagligen",
+        "apply": "Filtrera",
+        "reset": "Rensa",
+        "results": "{count} webbsidor visas av {total}",
+        "emptyTitle": "Inga webbsidor matchar",
+        "emptyDescription": "Justera filtren eller rensa dem för att se alla webbsidor igen."
+      },
+      "pagination": {
+        "previous": "Föregående",
+        "next": "Nästa",
+        "page": "Sida {page}"
       }
     },
     "detail": {
