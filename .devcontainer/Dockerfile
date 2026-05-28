@@ -13,6 +13,7 @@ RUN apt-get update \
         openssh-client \
         postgresql-client \
         procps \
+        ripgrep \
         sudo \
         unzip \
         zsh \
