@@ -1,6 +1,6 @@
 ---
 name: mcp-inspector-testing
-description: Use when writing or changing integration tests that drive the MCP server over real HTTP, when editing tests/helpers/mcp-route-server.ts or tests/helpers/mcp-inspector.ts, or when adding tests that exercise the /mcp/[slug] endpoint with the MCP Inspector CLI (tools/list, tools/call, resources/list, resources/read). Covers the loopback bridge, the Inspector CLI wrapper, the gotchas, and the local services these tests need.
+description: Use when writing or changing integration tests that drive the MCP server over real HTTP, when editing tests/helpers/mcp-route-server.ts or tests/helpers/mcp-inspector.ts, when adding tests that exercise the /mcp/[slug] endpoint with the MCP Inspector CLI (tools/list, tools/call, resources/list, resources/read), when manually inspecting/rendering an MCP server or its ui:// App widgets (the `bun run mcp:inspect` wrapper), or when editing MCP App styling/theming under src/mcp-apps/** or src/lib/mcp/apps/**. Covers the loopback bridge, the Inspector CLI wrapper, the host-theme styling path, the gotchas, and the local services these tests need.
 ---
 
 # Testing the MCP server with the Inspector CLI
@@ -90,6 +90,40 @@ iframe rendering is not. The dev-only `apps-demo` template
 (`src/mcp-templates/apps-demo.ts`) and `tests/integration/mcp-apps.test.ts`
 are the reference for those protocol-level app assertions.
 
+### Rendering the app visually (Inspector UI, manual)
+
+For an eyeball check of the actual widget, the canonical Inspector's **web UI**
+(0.21+) does render `ui://` apps. `bun run mcp:inspect [slug]`
+(`scripts/mcp-inspect.ts`) wraps it, resolving the URL + bearer from `.mcp.json`
+so you don't retype them. Run the **UI on the host** (not the container) so the
+browser can reach it; it reaches the dev server via the host-mapped `:3001`, so
+no extra port mapping is needed. `node_modules` is a container-only volume, so
+the Inspector bin isn't on the host — the wrapper falls back to `bunx` (pinned
+to the devDependency range) automatically. The `--cli` mode has no browser and
+runs either place.
+
+```bash
+bun run mcp:inspect demo                             # UI prefilled to apps-demo (auth none), host
+bun run mcp:inspect demo --cli --method tools/list   # --cli passthrough, runs in-container too
+```
+
+The wrapper exists because the Inspector can't consume `.mcp.json` directly: its
+`--config` loader only accepts `type` `stdio`/`sse`/`streamable-http` (ours is
+`"http"`) and ignores per-server `headers`. UI mode prefills via `--server-url`
+but takes no headers on the CLI (paste those into the browser's Authentication
+panel — the wrapper prints them); `--cli` mode takes the URL positionally and
+honors `--header`. Call `show_greeting` to render the greeting card; the
+Inspector's light/dark toggle forwards a `prefers-color-scheme`-derived host
+context, so it's the fastest way to confirm host-theme adaptation (see below)
+without a Claude Desktop round-trip.
+
+**Stale-resource gotcha.** A host caches a tool's `ui://` resource for the life
+of the connection. After editing an app's HTML/CSS/bundle, you must **reconnect**
+(Inspector) or **restart** (Claude Desktop) to re-fetch — `bun run dev` rebuilds
+the bundle live and `loadAppBundle()` re-reads it on mtime change, but an
+already-connected host keeps serving the resource it fetched at connect time.
+"My change isn't showing" is almost always this, not a code problem.
+
 ## MCP Apps: how the app is built and tested
 
 The greeting-card app uses the official `@modelcontextprotocol/ext-apps` SDK
@@ -103,6 +137,15 @@ end to end:
   the SDK's `App` (`src/mcp-apps/greeting-card/entry.ts`); our DOM glue
   (render + button → `callServerTool`) lives in `view.ts`, SDK-free so it can
   be unit-tested against a fake host.
+- **Theming** — widgets adopt the _host's_ look, not a Ladan palette.
+  `syncHostStyles` (`src/mcp-apps/shared/host-styles.ts`, called from each
+  `entry.ts` after connect) applies the host's theme + CSS variables + fonts via
+  the official ext-apps helpers, on connect and on `hostcontextchanged`. The app
+  CSS (`src/lib/mcp/apps/host-css.ts`, inlined as a `<style>` block) keys colors/
+  fonts/borders off the documented `--color-*` / `--font-*` vars with
+  `currentColor`/`transparent`/system fallbacks, and fixes only layout chrome
+  (the spec defines no spacing/radius scale). Covered by
+  `tests/integration/mcp-apps-host-styles.test.ts`.
 - **Build pipeline** — `bun run build:mcp-apps` (esbuild, not Bun.build, so the
   IIFE's `__require` stub works under jsdom/Node) bundles `entry.ts` into a
   gitignored `generated/bundle.js` that the `ui://` resource inlines. The shared

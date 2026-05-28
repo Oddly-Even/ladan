@@ -171,6 +171,26 @@ Or use the operator UI under `/providers` and `/`.
 
 Tests are serial by design (`pool: forks` + `singleFork: true`) — they share the devcontainer's Postgres and Redis. Don't try to parallelize them; the suite TRUNCATEs between files.
 
+### Inspecting the MCP server
+
+The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) drives a running server interactively — list tools, call them, read resources, and (in its web UI) render the MCP Apps widgets a host like Claude Desktop would show.
+
+`bun run mcp:inspect [slug]` wraps it, resolving the server URL (and any bearer) from `.mcp.json` so you don't retype them:
+
+```bash
+bun run mcp:inspect                                  # bare UI — pick a server in-browser
+bun run mcp:inspect demo                             # UI prefilled to the apps-demo server
+bun run mcp:inspect demo --cli --method tools/list   # non-interactive CLI call
+```
+
+Run the UI on the **host**, not inside the container, so your browser can reach it; it reaches the dev server through the host-mapped `:3001`, so no extra ports are needed. `node_modules` is a container-only volume, so the Inspector binary isn't on the host — the wrapper falls back to `bunx` (pinned to the devDependency range) automatically, which downloads it on first run. (The `--cli` mode has no browser and runs either place, e.g. `docker exec ladan-dev bun run mcp:inspect demo --cli --method tools/list`.)
+
+In the UI, call `show_greeting` to render the greeting-card app; use the Inspector's light/dark toggle to verify the widget adopts the host theme. The slug must exist in `.mcp.json` — run `bun run mcp:sync` to populate it. For api_key servers, UI mode can't be prefilled with the header; the wrapper prints it for you to paste into the Authentication panel, while `--cli` mode wires it automatically.
+
+One gotcha: hosts cache a tool's `ui://` resource for the life of the connection. After changing an app's HTML/CSS/bundle, **reconnect** (Inspector) or **restart** (Claude Desktop) to re-fetch — `bun run dev` rebuilds the bundle live, but an already-connected host keeps serving the old resource.
+
+For the scripted, in-process variant used by tests, see the `mcp-inspector-testing` skill and `tests/integration/mcp-apps.test.ts`.
+
 ### Working from the host
 
 The global rule of thumb: commands run inside the container. From the host, use `docker exec`:
