@@ -130,9 +130,11 @@ export function CompletionModelRow({
                   className="text-muted-foreground size-3 shrink-0 opacity-0 transition-opacity duration-150 group-hover/row:opacity-100"
                 />
               </div>
-              <div className="text-muted-foreground truncate font-mono text-[11px]">
-                {model.modelName}
-              </div>
+              {model.modelName !== model.name ? (
+                <div className="text-muted-foreground truncate font-mono text-[11px]">
+                  {model.modelName}
+                </div>
+              ) : null}
             </div>
           </div>
         </TableCell>

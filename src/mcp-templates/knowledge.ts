@@ -12,6 +12,7 @@ export default defineMcpTemplate({
   id: "knowledge",
   name: "Knowledge search",
   description: "Standard semantic search over a set of Collections. Exposes search_knowledge.",
+  tags: [{ key: "template:knowledge", label: "Knowledge search", kind: "system" }],
   parameters: {
     collections: {
       type: "collection_list",
@@ -27,6 +28,9 @@ export default defineMcpTemplate({
         "Attach an MCP App that renders results as clickable cards in hosts that support MCP Apps. Other hosts are unaffected.",
       defaultValue: false,
     },
+  },
+  setup: {
+    kind: "parameter_form",
   },
   materialize(params) {
     const collections = (params.collections as string[]) ?? [];

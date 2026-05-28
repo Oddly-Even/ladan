@@ -29,6 +29,7 @@ import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
 import { normalizeExcludeUrlPatterns } from "@/lib/crawler/url-exclusions";
 import { encryptString } from "@/lib/crypto/encryption";
 import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
+import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 
 /**
  * Minimum cadence we accept from the API/UI. Five minutes is the floor —
@@ -209,6 +210,7 @@ export async function createOrphanCrawlSource(
  */
 export type CrawlSourceWithCollectionRefs = CrawlSourcePublic & {
   collections: { id: string; slug: string; name: string }[];
+  tags: ResourceTagRow[];
   /** Sum of usage_event.cost_total in the past 30 days, dominant currency. */
   embedCost30d: number;
   /** ISO-4217 of the dominant currency, or null when nothing was billed. */
@@ -266,12 +268,19 @@ export async function listAllCrawlSources(): Promise<CrawlSourceWithCollectionRe
       costBySource.set(r.sourceId, { currency: r.currency, total: r.total });
     }
   }
+  const tagsBySource = groupTagsByResourceId(
+    await listResourceTags(
+      "crawl_source",
+      rows.map((row) => row.id),
+    ),
+  );
 
   return rows.map((row) => {
     const cost = costBySource.get(row.id);
     return {
       ...toPublic(row),
       collections: linksBySource.get(row.id) ?? [],
+      tags: tagsBySource.get(row.id) ?? [],
       embedCost30d: cost?.total ?? 0,
       embedCostCurrency: cost?.currency ?? null,
     };

@@ -166,9 +166,14 @@ function renderValue(
       if (!slug) return <span className="text-muted-foreground text-[12px] italic">(not set)</span>;
       const c = collections.find((x) => x.slug === slug);
       return (
-        <Badge variant="soft" className="font-mono text-[11px]">
-          {c?.name ?? slug}
-        </Badge>
+        <Link href={`/collections/${slug}`}>
+          <Badge
+            variant="soft"
+            className="hover:bg-brand-muted/80 font-mono text-[11px] hover:underline"
+          >
+            {c?.name ?? slug}
+          </Badge>
+        </Link>
       );
     }
     case "embedding_model_single": {
@@ -177,9 +182,7 @@ function renderValue(
       return m ? (
         <span className="text-[12px]">
           <span className="font-medium">{m.name}</span>{" "}
-          <span className="text-muted-foreground font-mono text-[11px]">
-            ({m.modelName}, {m.dim}d)
-          </span>
+          <span className="text-muted-foreground font-mono text-[11px]">({m.dim}d)</span>
         </span>
       ) : (
         <span className="text-destructive font-mono text-[11px]">{t("unknownId", { id })}</span>
@@ -189,10 +192,7 @@ function renderValue(
       const id = typeof value === "string" ? value : "";
       const m = completionModels.find((x) => x.id === id);
       return m ? (
-        <span className="text-[12px]">
-          <span className="font-medium">{m.name}</span>{" "}
-          <span className="text-muted-foreground font-mono text-[11px]">({m.modelName})</span>
-        </span>
+        <span className="text-[12px] font-medium">{m.name}</span>
       ) : (
         <span className="text-destructive font-mono text-[11px]">{t("unknownId", { id })}</span>
       );
@@ -356,7 +356,7 @@ function EditField({
           value={typeof value === "string" ? value : ""}
           options={embeddingModels.map((m) => ({
             id: m.id,
-            label: `${m.name} (${m.modelName}, ${m.dim}d)`,
+            label: `${m.name} (${m.dim}d)`,
           }))}
           emptyMessageKey="noEmbeddingModels"
           onChange={onChange}
@@ -370,7 +370,7 @@ function EditField({
           value={typeof value === "string" ? value : ""}
           options={completionModels.map((m) => ({
             id: m.id,
-            label: `${m.name} (${m.modelName})`,
+            label: m.name,
           }))}
           emptyMessageKey="noCompletionModels"
           onChange={onChange}

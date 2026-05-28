@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import {
   Dialog,
@@ -25,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { deleteMcpServerAction, updateMcpServerAction } from "@/app/actions/mcp-servers";
+import { AuthModeBadge } from "./auth-mode-badge";
 
 type Props = {
   slug: string;
@@ -162,13 +162,17 @@ export function McpServerActions({ slug, name, toolCount, authMode, requiredScop
             <div className="grid gap-2">
               <div className="flex items-center justify-between">
                 <Label>{tAuth("label")}</Label>
-                <Badge variant="outline" className="font-mono text-[10px]">
-                  {authMode === "oauth"
-                    ? tAuth("oauth")
-                    : authMode === "none"
-                      ? tAuth("none")
-                      : tAuth("apiKey")}
-                </Badge>
+                <AuthModeBadge
+                  mode={authMode}
+                  label={
+                    authMode === "oauth"
+                      ? tAuth("oauth")
+                      : authMode === "none"
+                        ? tAuth("none")
+                        : tAuth("apiKey")
+                  }
+                  className="text-[10px]"
+                />
               </div>
               <p className="text-muted-foreground text-[11px]">{tAuth("immutableHelp")}</p>
             </div>

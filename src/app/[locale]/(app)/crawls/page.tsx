@@ -26,6 +26,10 @@ import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
+import {
+  ResourceTagBadges,
+  resourceTagFilterOptions,
+} from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-source-dialog";
 import { SourceRowActions } from "./source-row-actions";
 
@@ -68,10 +72,11 @@ function formatCadence(minutes: number): string {
 
 export default async function SourcesIndexPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, t, format, now] = await Promise.all([
+  const [sources, collections, t, tTags, format, now] = await Promise.all([
     listAllCrawlSources(),
     listCollectionsWithStats(),
     getTranslations("Sources.index"),
+    getTranslations("ResourceTags"),
     getFormatter(),
     getNow(),
   ]);
@@ -145,6 +150,15 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     firstParam(params.cadence),
     new Set(["all", "frequent", "daily", "slow"]),
   );
+  const tagOptions = resourceTagFilterOptions(
+    sources.flatMap((source) => source.tags),
+    t("filters.allTags"),
+    tTags,
+  );
+  const tagFilter = option(
+    firstParam(params.tag),
+    new Set(tagOptions.map((tagOption) => tagOption.value)),
+  );
   const requestedPage = positiveInt(firstParam(params.page));
 
   const runningCount = sourceRows.filter(
@@ -185,13 +199,14 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     if (cadenceFilter === "frequent" && s.refreshIntervalMinutes >= 24 * 60) return false;
     if (cadenceFilter === "daily" && s.refreshIntervalMinutes !== 24 * 60) return false;
     if (cadenceFilter === "slow" && s.refreshIntervalMinutes <= 24 * 60) return false;
+    if (tagFilter !== "all" && !s.tags.some((tag) => tag.key === tagFilter)) return false;
     return true;
   });
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "collection", "status", "cadence"] as const) {
+  for (const key of ["q", "collection", "status", "cadence", "tag"] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
@@ -240,7 +255,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
           </section>
 
           <ListFilterControls
-            key={`${query}|${collectionFilter}|${statusFilter}|${cadenceFilter}`}
+            key={`${query}|${collectionFilter}|${statusFilter}|${cadenceFilter}|${tagFilter}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
@@ -289,6 +304,12 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
                   { value: "slow", label: t("filters.slowCadence") },
                 ],
               },
+              {
+                name: "tag",
+                label: t("filters.tagLabel"),
+                value: tagFilter,
+                options: tagOptions,
+              },
             ]}
           />
 
@@ -324,13 +345,16 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
                 <TableBody>
                   {pageRows.map(({ source: s, last, running, statusRun, health }) => (
                     <TableRow key={s.id}>
-                      <TableCell className="px-4 py-2 font-mono text-[12px]">
-                        <Link
-                          href={`/crawls/${s.id}`}
-                          className="text-foreground hover:text-brand block truncate underline-offset-4 hover:underline"
-                        >
-                          {s.url}
-                        </Link>
+                      <TableCell className="px-4 py-2">
+                        <div className="grid min-w-0 gap-1">
+                          <Link
+                            href={`/crawls/${s.id}`}
+                            className="text-foreground hover:text-brand block truncate font-mono text-[12px] underline-offset-4 hover:underline"
+                          >
+                            {s.url}
+                          </Link>
+                          <ResourceTagBadges tags={s.tags} compact />
+                        </div>
                       </TableCell>
                       <TableCell className="py-2 font-mono text-[12px]">
                         {formatCadence(s.refreshIntervalMinutes)}

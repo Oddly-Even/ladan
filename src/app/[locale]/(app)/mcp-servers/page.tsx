@@ -7,9 +7,13 @@ import {
   listToolNamesForMcpServer,
   type McpServerPublic,
 } from "@/lib/mcp/mcp-servers";
+import { db } from "@/lib/db/client";
+import { collectionSource, crawlSource } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModels } from "@/lib/providers/completion-models";
+import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { loadConfig } from "@/lib/config";
 import { Card } from "@/components/ui/card";
@@ -19,8 +23,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
 import { ListFilterControls } from "../_components/list-filter-controls";
 import { ListPagination } from "../_components/list-pagination";
+import { ResourceTagBadges, resourceTagFilterOptions } from "../_components/resource-tag-badges";
 import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerActions } from "./mcp-server-actions";
+import { AuthModeBadge } from "./auth-mode-badge";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +55,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function McpServersPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [servers, templates, collectionRows, models, completionModels, t, tCard] =
+  const [servers, templates, collectionRows, models, completionModels, t, tCard, tTags] =
     await Promise.all([
       listMcpServers(),
       listTemplatesAction(),
@@ -58,12 +64,23 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
       listCompletionModels(),
       getTranslations("McpServers.list"),
       getTranslations("McpServers.card"),
+      getTranslations("ResourceTags"),
     ]);
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
 
   // Resolve Collections with their embedding-model metadata so the template
   // picker's multi-select can enforce the same-model invariant client-side.
   const modelById = new Map(models.map((m) => [m.id, m]));
+  const sourceTypeRows = await db
+    .select({ collectionId: collectionSource.collectionId, crawlType: crawlSource.crawlType })
+    .from(collectionSource)
+    .innerJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId));
+  const sourceTypesByCollection = new Map<string, string[]>();
+  for (const row of sourceTypeRows) {
+    const list = sourceTypesByCollection.get(row.collectionId) ?? [];
+    if (!list.includes(row.crawlType)) list.push(row.crawlType);
+    sourceTypesByCollection.set(row.collectionId, list);
+  }
   const collections = collectionRows.map((c) => {
     const m = modelById.get(c.embeddingModelId);
     return {
@@ -71,8 +88,9 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
       slug: c.slug,
       name: c.name,
       embeddingModelId: c.embeddingModelId,
-      modelName: m?.modelName ?? t("unknownModel"),
+      modelName: m?.name ?? t("unknownModel"),
       dim: m?.dim ?? 0,
+      sourceCrawlTypes: sourceTypesByCollection.get(c.id) ?? [],
     };
   });
 
@@ -126,8 +144,27 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     server,
     toolNames: toolNamesByServer[server.id] ?? [],
     collections: collectionRefsByServer.get(server.id) ?? [],
+    tags: [] as ResourceTagRow[],
   }));
-  const filteredRows = rows.filter(({ server, toolNames, collections }) => {
+  const tagsByServer = groupTagsByResourceId(
+    await listResourceTags(
+      "mcp_server",
+      rows.map((row) => row.server.id),
+    ),
+  );
+  for (const row of rows) {
+    row.tags = tagsByServer.get(row.server.id) ?? [];
+  }
+  const tagOptions = resourceTagFilterOptions(
+    rows.flatMap((row) => row.tags),
+    t("filters.allTags"),
+    tTags,
+  );
+  const tagFilter = option(
+    firstParam(params.tag),
+    new Set(tagOptions.map((tagOption) => tagOption.value)),
+  );
+  const filteredRows = rows.filter(({ server, toolNames, collections, tags }) => {
     if (normalizedQuery) {
       const haystack = [
         server.name,
@@ -154,13 +191,14 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     }
     if (ownerFilter === "operator" && server.externallyManaged) return false;
     if (ownerFilter === "external" && !server.externallyManaged) return false;
+    if (tagFilter !== "all" && !tags.some((tag) => tag.key === tagFilter)) return false;
     return true;
   });
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "collection", "auth", "template", "owner"] as const) {
+  for (const key of ["q", "collection", "auth", "template", "owner", "tag"] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
@@ -201,7 +239,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
       ) : (
         <>
           <ListFilterControls
-            key={`${query}|${collectionFilter}|${authFilter}|${templateFilter}|${ownerFilter}`}
+            key={`${query}|${collectionFilter}|${authFilter}|${templateFilter}|${ownerFilter}|${tagFilter}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
@@ -258,17 +296,24 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
                   { value: "external", label: t("filters.externallyManaged") },
                 ],
               },
+              {
+                name: "tag",
+                label: t("filters.tagLabel"),
+                value: tagFilter,
+                options: tagOptions,
+              },
             ]}
           />
 
           {pageRows.length > 0 ? (
             <div className="grid gap-3">
-              {pageRows.map(({ server, toolNames, collections }) => (
+              {pageRows.map(({ server, toolNames, collections, tags }) => (
                 <ServerCard
                   key={server.id}
                   server={server}
                   toolNames={toolNames}
                   collections={collections}
+                  tags={tags}
                   baseUrl={baseUrl}
                   t={tCard}
                 />
@@ -303,12 +348,14 @@ function ServerCard({
   server: s,
   toolNames,
   collections,
+  tags,
   baseUrl,
   t,
 }: {
   server: McpServerPublic;
   toolNames: string[];
   collections: Array<{ slug: string; name: string }>;
+  tags: ResourceTagRow[];
   baseUrl: string;
   t: Awaited<ReturnType<typeof getTranslations<"McpServers.card">>>;
 }) {
@@ -327,6 +374,7 @@ function ServerCard({
                   {s.templateId}
                 </Badge>
               ) : null}
+              <ResourceTagBadges tags={tags} />
               <ArrowRight
                 aria-hidden
                 className="text-muted-foreground size-4 opacity-0 transition-opacity duration-150 group-hover/title:opacity-100"
@@ -345,9 +393,7 @@ function ServerCard({
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
           <span>{s.slug}</span>
           <span aria-hidden>·</span>
-          <Badge variant="outline" className="font-mono">
-            {s.authMode === "oauth" ? "oauth" : s.authMode === "none" ? "no auth" : "api-key"}
-          </Badge>
+          <AuthModeBadge mode={s.authMode} />
           <span aria-hidden>·</span>
           <span className="truncate">
             {baseUrl}/mcp/{s.slug}
@@ -356,9 +402,18 @@ function ServerCard({
         {collections.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {collections.map((collection) => (
-              <Badge key={collection.slug} variant="soft" className="max-w-52 truncate">
-                {collection.name}
-              </Badge>
+              <Link
+                key={collection.slug}
+                href={`/collections/${collection.slug}`}
+                className="focus-visible:ring-ring/50 min-w-0 rounded-full outline-none focus-visible:ring-[3px]"
+              >
+                <Badge
+                  variant="soft"
+                  className="hover:bg-brand-muted/80 max-w-52 truncate hover:underline"
+                >
+                  {collection.name}
+                </Badge>
+              </Link>
             ))}
           </div>
         ) : null}

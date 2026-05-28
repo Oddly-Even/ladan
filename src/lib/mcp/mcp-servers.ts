@@ -16,6 +16,8 @@ import { db } from "@/lib/db/client";
 import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import { apiKeyHasAccessToMcp, resolveApiKey } from "@/lib/auth/api-keys";
 import { loadConfig } from "@/lib/config";
+import { getMcpTemplate } from "@/lib/mcp/templates/registry";
+import { addResourceTags } from "@/lib/resource-tags";
 import { logger } from "@/lib/logger";
 import { verifyJwt } from "@/lib/auth/oauth/verify";
 import { resolveEffectiveScopes } from "@/lib/auth/oauth/resolve-scopes";
@@ -25,6 +27,7 @@ import {
   type DeploymentOAuthConfig,
   type OAuthVerificationErrorCode,
 } from "@/lib/auth/oauth/types";
+import "@/mcp-templates";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
 export type McpServerToolRow = typeof mcpServerTool.$inferSelect;
@@ -120,6 +123,16 @@ export async function createMcpServerFromTemplate(
     })
     .returning();
   if (!row) throw new Error("insert returned no row");
+  const template = getMcpTemplate(input.templateId);
+  if (template?.tags?.length) {
+    await addResourceTags(
+      template.tags.map((tag) => ({
+        resourceType: "mcp_server",
+        resourceId: row.id,
+        ...tag,
+      })),
+    );
+  }
   return publicShape(row);
 }
 

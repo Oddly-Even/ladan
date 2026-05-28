@@ -98,8 +98,8 @@ export function ListFilterControls({
         apply(draftQuery, values);
       }}
     >
-      <div className="grid gap-3 lg:grid-cols-[minmax(14rem,1fr)_auto] lg:items-end">
-        <label className="grid gap-1.5">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid min-w-60 flex-[2_1_20rem] gap-1.5 xl:max-w-md">
           <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
             {searchLabel}
           </span>
@@ -115,32 +115,30 @@ export function ListFilterControls({
           </div>
         </label>
 
-        <div className="flex flex-wrap gap-2">
-          {filters.map((filter) => (
-            <label key={filter.name} className="grid min-w-0 gap-1.5">
-              <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
-                {filter.label}
-              </span>
-              <Select
-                value={values[filter.name] ?? "all"}
-                onValueChange={(value) => {
-                  if (value) onSelect(filter.name, value);
-                }}
-              >
-                <SelectTrigger className="max-w-[min(18rem,calc(100vw-2rem))] min-w-36">
-                  <SelectValue>{(value: unknown) => selectedLabel(filter, value)}</SelectValue>
-                </SelectTrigger>
-                <SelectContent align="start" className="max-w-[min(22rem,calc(100vw-2rem))]">
-                  {filter.options.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-          ))}
-        </div>
+        {filters.map((filter) => (
+          <label key={filter.name} className="grid min-w-44 flex-[1_1_12rem] gap-1.5 xl:max-w-72">
+            <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
+              {filter.label}
+            </span>
+            <Select
+              value={values[filter.name] ?? "all"}
+              onValueChange={(value) => {
+                if (value) onSelect(filter.name, value);
+              }}
+            >
+              <SelectTrigger className="w-full min-w-0">
+                <SelectValue>{(value: unknown) => selectedLabel(filter, value)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent align="start" className="max-w-[min(22rem,calc(100vw-2rem))]">
+                {filter.options.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+        ))}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

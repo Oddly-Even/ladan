@@ -9,6 +9,15 @@
     "loading": "Loading…",
     "saving": "Saving…"
   },
+  "ResourceTags": {
+    "mcpGenerated": "MCP generated",
+    "openEplatform": "Open ePlatform",
+    "dedicated": "Dedicated",
+    "templateKnowledge": "Knowledge search",
+    "templateFileWorkbench": "File workbench",
+    "templateGrounding": "Chat grounding",
+    "templateAppsDemo": "MCP Apps demo"
+  },
   "Auth": {
     "metaTitle": "Sign in",
     "title": "Sign in",
@@ -187,6 +196,8 @@
         "allOwners": "All owners",
         "operatorOwned": "Operator-owned",
         "externallyManaged": "Externally managed",
+        "tagLabel": "Tag",
+        "allTags": "All tags",
         "emptyTitle": "No MCP endpoints match",
         "emptyDescription": "Adjust the filters or clear them to see every endpoint again."
       },
@@ -272,11 +283,15 @@
     },
     "templatePicker": {
       "step1Title": "New MCP server",
+      "wizardDescription": "Create a server from a template and confirm the data backing before it goes live.",
       "stepIndicator": "Step {current} / {total}",
+      "chooseTemplateTitle": "Choose what this MCP should do",
       "step1Description": "Templates are pre-built server types that define which tools the MCP exposes (semantic search, document retrieval, custom integrations). Pick one — the next step asks for its parameters.",
       "availableTemplates": "Available templates ({count})",
       "noTemplates": "No templates match this context.",
+      "selectedTemplate": "Selected template",
       "next": "Next",
+      "review": "Review",
       "backToStep1AriaLabel": "Back to template selection",
       "configureTitle": "Configure {templateName}",
       "templateBadge": "template: {templateId}",
@@ -289,6 +304,69 @@
       "creating": "Creating…",
       "create": "Create",
       "toastCreateFailed": "Failed to create MCP server",
+      "setupReview": "This template will create or attach a {crawlType} source, create the MCP server, and queue the first crawl immediately.",
+      "reviewTitle": "Review and create",
+      "reviewDescription": "Check the server endpoint, data setup, and parameters before creating the MCP server.",
+      "reviewServerTitle": "MCP server",
+      "reviewTemplate": "Template",
+      "reviewAuth": "Authentication",
+      "reviewDataTitle": "Data setup",
+      "reviewCollection": "Collection",
+      "reviewParameterOnly": "This template only needs the configured parameters. No collection or crawl source will be provisioned.",
+      "reviewParametersTitle": "Template parameters",
+      "reviewInheritsScopes": "Uses deployment-default scopes",
+      "reviewNoScopes": "No scope check",
+      "steps": {
+        "template": "Template",
+        "templateDescription": "Choose the task and tool surface.",
+        "configure": "Configure",
+        "configureDescription": "Fill in auth, parameters, and data setup.",
+        "review": "Review",
+        "reviewDescription": "Confirm what will be created."
+      },
+      "templates": {
+        "knowledge": {
+          "name": "Knowledge search",
+          "description": "Expose semantic search over one or more collections. Use this when a client should answer from already indexed websites, files, or other knowledge sources."
+        },
+        "file-workbench": {
+          "name": "File workbench",
+          "description": "Let MCP clients ingest files or URLs during a chat and ask questions, summarize documents, inspect tables, and optionally blend answers with pinned collections."
+        },
+        "grounding": {
+          "name": "Chat grounding",
+          "description": "Give the chat model today's date, timezone, language, organization name, and standing context. Use it as a lightweight context tool for assistants."
+        },
+        "open-eplatform": {
+          "name": "Municipal e-services",
+          "description": "Create a searchable MCP endpoint for a municipality's Open ePlatform e-service catalog. The wizard can prepare the collection, source, and first crawl."
+        },
+        "apps-demo": {
+          "name": "MCP Apps demo",
+          "description": "Development-only template for testing MCP Apps UI resources with a simple greeting tool. It does not need collections or indexed data."
+        }
+      },
+      "setup": {
+        "title": "Back the server with indexed data",
+        "description": "This template needs a dedicated {crawlType} source before its MCP tools are useful.",
+        "sourceUrlLabel": "Source URL",
+        "sourceUrlPlaceholder": "https://sjalvservice.example.se",
+        "collectionModeLabel": "Collection",
+        "createCollection": "Create new collection",
+        "createCollectionHelp": "Best for a fresh MCP server.",
+        "reuseCollection": "Reuse collection",
+        "reuseCollectionHelp": "Only dedicated collections are available.",
+        "collectionNameLabel": "Collection name",
+        "collectionNamePlaceholder": "Municipal e-services",
+        "collectionSlugLabel": "Collection slug",
+        "collectionSlugPlaceholder": "municipal-e-services",
+        "collectionSlugTaken": "A collection with this slug already exists. Choose another slug or reuse the existing collection.",
+        "embeddingModelLabel": "Embedding model",
+        "embeddingModelPlaceholder": "Select an embedding model…",
+        "existingCollectionLabel": "Existing collection",
+        "existingCollectionPlaceholder": "Select a dedicated collection…",
+        "dedicatedHelp": "Reusable collections must be empty or contain only {crawlType} sources."
+      },
       "params": {
         "noEmbeddingModels": "No embedding models registered yet — add one under Providers first.",
         "noCompletionModels": "No chat models registered yet — add one under Providers first.",
@@ -417,6 +495,26 @@
         "skipSessionCheck": "Disables per-session file isolation. Any caller holding the bearer token can list, read, and delete every file on this server. Only enable for MCP clients that cannot send a stable Mcp-Session-Id header, and pair with a trusted bearer (auth_mode=api_key)."
       }
     },
+    "setupReadiness": {
+      "title": "Data readiness",
+      "readyHint": "Indexed data is ready. The MCP tool can return real results.",
+      "pendingHint": "The MCP server exists, but the first crawl still needs to finish before results appear.",
+      "collectionLabel": "Collection",
+      "sourceLabel": "Source",
+      "indexedLabel": "Indexed",
+      "indexedCount": "{count} records",
+      "latestRunLabel": "Latest run",
+      "noRun": "No run yet",
+      "missing": "Missing",
+      "state": {
+        "misconfigured": "needs attention",
+        "not_started": "not started",
+        "queued": "queued",
+        "running": "running",
+        "failed": "failed",
+        "ready": "ready"
+      }
+    },
     "keysWithAccess": {
       "title": "Keys with access",
       "subtitle": "API keys that can authorize requests to this server — global keys plus any restricted keys scoped to this slug.",
@@ -487,6 +585,8 @@
       "allOwners": "All owners",
       "operatorOwned": "Operator-owned",
       "externallyManaged": "Externally managed",
+      "tagLabel": "Tag",
+      "allTags": "All tags",
       "emptyTitle": "No knowledge spaces match",
       "emptyDescription": "Adjust the filters or clear them to see every knowledge space again."
     },
@@ -1170,6 +1270,8 @@
         "frequentCadence": "More often than daily",
         "dailyCadence": "Daily",
         "slowCadence": "Less often than daily",
+        "tagLabel": "Tag",
+        "allTags": "All tags",
         "apply": "Filter",
         "reset": "Clear",
         "results": "{count} web pages shown of {total}",
@@ -1518,5 +1620,15 @@
       },
       "noData": "Not enough data to render this chart"
     }
+  },
+  "Errors": {
+    "templateNotFound": "Template not found.",
+    "templateSetupUnsupported": "This template does not support guided setup.",
+    "templateSetupCollectionRequired": "Choose or create a collection for this template.",
+    "templateSetupSourceRequired": "Enter the source URL for this template.",
+    "templateSetupCollectionNotFound": "Collection not found.",
+    "templateSetupCollectionMixedSources": "Choose an empty collection or a collection dedicated to this template's source type.",
+    "templateSetupSourceTypeConflict": "A source with this URL already exists with another indexing type. Create a new source URL or remove the existing source first.",
+    "embeddingModelNotFound": "Embedding model not found."
   }
 }

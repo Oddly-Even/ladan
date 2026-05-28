@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { requireSession } from "@/lib/auth/session";
 import { z } from "@/lib/openapi/zod";
 import { CollectionSlugSchema } from "@/lib/schemas/collection";
@@ -12,6 +13,8 @@ import {
   updateMcpServerParameters,
 } from "@/lib/mcp/mcp-servers";
 import { McpServerAuthSchema } from "@/lib/schemas/mcp-server";
+import { createTemplateBackedMcpSetup, TemplateSetupError } from "@/lib/mcp/template-setup";
+import { withAudit } from "@/lib/audit/audited";
 // Side-effect: register templates so listMcpTemplates returns them.
 import "@/mcp-templates";
 
@@ -20,6 +23,7 @@ export type TemplateForUi = {
   name: string;
   description: string;
   parameters: Record<string, McpTemplateParameter>;
+  setup: McpTemplate["setup"];
 };
 
 function toUi(t: McpTemplate): TemplateForUi {
@@ -28,6 +32,7 @@ function toUi(t: McpTemplate): TemplateForUi {
     name: t.name,
     description: t.description,
     parameters: t.parameters,
+    setup: t.setup,
   };
 }
 
@@ -55,16 +60,25 @@ export async function createServerFromTemplateAction(input: unknown) {
   const paramSchema = buildParameterSchema(template);
   const validatedParams = paramSchema.parse(parsed.parameterValues);
 
-  const created = await createMcpServerFromTemplate({
-    slug: parsed.slug,
-    name: parsed.name,
-    templateId: parsed.templateId,
-    parameterValues: validatedParams,
-    auth: parsed.auth,
-  });
-  revalidatePath("/mcp-servers");
-  revalidatePath(`/mcp-servers/${created.slug}`);
-  return created;
+  return withAudit(
+    {
+      action: "admin.mcp_server.create",
+      targetType: "mcp_server",
+      params: { subtype: "template.direct", ...parsed, parameterValues: validatedParams },
+    },
+    async () => {
+      const created = await createMcpServerFromTemplate({
+        slug: parsed.slug,
+        name: parsed.name,
+        templateId: parsed.templateId,
+        parameterValues: validatedParams,
+        auth: parsed.auth,
+      });
+      revalidatePath("/mcp-servers");
+      revalidatePath(`/mcp-servers/${created.slug}`);
+      return created;
+    },
+  );
 }
 
 const UpdateInputSchema = z.object({
@@ -84,9 +98,97 @@ export async function updateServerParametersAction(slug: string, input: unknown)
   const template = getMcpTemplate(server.templateId);
   if (!template) throw new Error(`template ${server.templateId} not registered`);
   const validated = buildParameterSchema(template).parse(parsed.parameterValues);
-  const updated = await updateMcpServerParameters(slug, validated);
-  if (!updated) throw new Error(`mcp_server ${slug} not found`);
+  return withAudit(
+    {
+      action: "admin.mcp_server.update",
+      targetType: "mcp_server",
+      targetId: server.id,
+      params: { slug, parameterValues: validated },
+    },
+    async () => {
+      const updated = await updateMcpServerParameters(slug, validated);
+      if (!updated) throw new Error(`mcp_server ${slug} not found`);
+      revalidatePath("/mcp-servers");
+      revalidatePath(`/mcp-servers/${slug}`);
+      return updated;
+    },
+  );
+}
+
+const TemplateSetupCreateInputSchema = z.object({
+  templateId: z.string().min(1).max(120),
+  parameterValues: z.record(z.string(), z.unknown()),
+  source: z.object({ url: z.url() }).optional(),
+  collection: z
+    .discriminatedUnion("mode", [
+      z.object({
+        mode: z.literal("create"),
+        slug: CollectionSlugSchema,
+        name: z.string().min(1).max(200),
+        embeddingModelId: z.uuid(),
+      }),
+      z.object({
+        mode: z.literal("reuse"),
+        slug: CollectionSlugSchema,
+      }),
+    ])
+    .optional(),
+  runOnCreate: z.boolean().optional(),
+  mcp: z.object({
+    slug: CollectionSlugSchema,
+    name: z.string().min(1).max(200),
+    auth: McpServerAuthSchema.optional(),
+  }),
+});
+
+function revalidateTemplateSetupPaths(collectionSlug: string | null, serverSlug: string): void {
+  revalidatePath("/");
+  revalidatePath("/collections");
+  if (collectionSlug) revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/crawls");
   revalidatePath("/mcp-servers");
-  revalidatePath(`/mcp-servers/${slug}`);
-  return updated;
+  revalidatePath(`/mcp-servers/${serverSlug}`);
+}
+
+export async function createTemplateBackedMcpSetupAction(input: unknown) {
+  await requireSession();
+  const parsed = TemplateSetupCreateInputSchema.parse(input);
+  const t = await getTranslations("Errors");
+
+  try {
+    return await withAudit(
+      {
+        action: "admin.mcp_server.create",
+        targetType: "mcp_server",
+        params: { subtype: "template.setup", ...parsed },
+      },
+      async () => {
+        const result = await createTemplateBackedMcpSetup(parsed);
+        revalidateTemplateSetupPaths(result.collection?.slug ?? null, result.mcpServer.slug);
+        return result;
+      },
+    );
+  } catch (err) {
+    if (err instanceof TemplateSetupError) {
+      switch (err.code) {
+        case "template_not_found":
+          throw new Error(t("templateNotFound"));
+        case "template_has_no_setup":
+          throw new Error(t("templateSetupUnsupported"));
+        case "collection_required":
+          throw new Error(t("templateSetupCollectionRequired"));
+        case "source_required":
+          throw new Error(t("templateSetupSourceRequired"));
+        case "collection_not_found":
+          throw new Error(t("templateSetupCollectionNotFound"));
+        case "collection_mixed_sources":
+          throw new Error(t("templateSetupCollectionMixedSources"));
+        case "source_type_conflict":
+          throw new Error(t("templateSetupSourceTypeConflict"));
+        case "embedding_model_not_found":
+          throw new Error(t("embeddingModelNotFound"));
+      }
+    }
+    throw err;
+  }
 }

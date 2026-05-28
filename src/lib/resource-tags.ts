@@ -1,0 +1,77 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { db, type DB } from "@/lib/db/client";
+import { resourceTag } from "@/lib/db/schema";
+
+export type ResourceTagRow = typeof resourceTag.$inferSelect;
+export type ResourceType = ResourceTagRow["resourceType"];
+export type ResourceTagKind = ResourceTagRow["kind"];
+
+type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
+type Executor = DB | Tx;
+
+export const SYSTEM_RESOURCE_TAGS = {
+  mcpGenerated: {
+    key: "mcp_generated",
+    label: "MCP generated",
+    kind: "system",
+  },
+  dedicated: {
+    key: "dedicated",
+    label: "Dedicated",
+    kind: "system",
+  },
+} as const;
+
+export type SystemResourceTagKey =
+  (typeof SYSTEM_RESOURCE_TAGS)[keyof typeof SYSTEM_RESOURCE_TAGS]["key"];
+
+export type ResourceTagInput = {
+  resourceType: ResourceType;
+  resourceId: string;
+  key: string;
+  label: string;
+  kind?: ResourceTagKind;
+};
+
+export type ResourceTagDefinition = Pick<ResourceTagInput, "key" | "label" | "kind">;
+
+export async function addResourceTags(
+  tags: ResourceTagInput[],
+  executor: Executor = db,
+): Promise<void> {
+  if (tags.length === 0) return;
+  await executor
+    .insert(resourceTag)
+    .values(tags.map((tag) => ({ ...tag, kind: tag.kind ?? ("user" as const) })))
+    .onConflictDoNothing();
+}
+
+export async function listResourceTags(
+  resourceType: ResourceType,
+  resourceIds: string[],
+): Promise<ResourceTagRow[]> {
+  if (resourceIds.length === 0) return [];
+  return db
+    .select()
+    .from(resourceTag)
+    .where(
+      and(eq(resourceTag.resourceType, resourceType), inArray(resourceTag.resourceId, resourceIds)),
+    );
+}
+
+export async function listResourceTagsById(
+  resourceType: ResourceType,
+  resourceId: string,
+): Promise<ResourceTagRow[]> {
+  return listResourceTags(resourceType, [resourceId]);
+}
+
+export function groupTagsByResourceId(tags: ResourceTagRow[]): Map<string, ResourceTagRow[]> {
+  const grouped = new Map<string, ResourceTagRow[]>();
+  for (const tag of tags) {
+    const current = grouped.get(tag.resourceId) ?? [];
+    current.push(tag);
+    grouped.set(tag.resourceId, current);
+  }
+  return grouped;
+}

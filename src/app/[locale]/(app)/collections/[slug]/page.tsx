@@ -3,7 +3,13 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, crawlRun, embeddingModel } from "@/lib/db/schema";
+import {
+  collection,
+  collectionSource,
+  crawlRun,
+  crawlSource,
+  embeddingModel,
+} from "@/lib/db/schema";
 import {
   listCrawlSourcesForCollection,
   sourceIdsWithEmbeddings,
@@ -12,6 +18,7 @@ import { computeSourceHealth } from "@/lib/health/source-health";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listResourceTagsById } from "@/lib/resource-tags";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { collectionUsageSummary } from "@/lib/usage/summary";
@@ -28,6 +35,7 @@ import { CollectionActions } from "./collection-actions";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { UploadedFilesPanel } from "./uploaded-files-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
+import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +57,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   if (!row) notFound();
   const { collection: c, model } = row;
 
-  const [sources, files, mcpServers, templates, allCollectionRows, models, usage] =
+  const [sources, files, mcpServers, templates, allCollectionRows, models, usage, tags] =
     await Promise.all([
       listCrawlSourcesForCollection(slug),
       listUploadedFilesForCollection(slug),
@@ -58,6 +66,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       listCollections(),
       listEmbeddingModels(),
       collectionUsageSummary(c.id),
+      listResourceTagsById("collection", c.id),
     ]);
 
   const lastFetchedRows =
@@ -121,6 +130,16 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   for (const run of inflightRuns) inflightRunBySource.set(run.crawlSourceId, run);
 
   const modelById = new Map(models.map((m) => [m.id, m]));
+  const sourceTypeRows = await db
+    .select({ collectionId: collectionSource.collectionId, crawlType: crawlSource.crawlType })
+    .from(collectionSource)
+    .innerJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId));
+  const sourceTypesByCollection = new Map<string, string[]>();
+  for (const row of sourceTypeRows) {
+    const list = sourceTypesByCollection.get(row.collectionId) ?? [];
+    if (!list.includes(row.crawlType)) list.push(row.crawlType);
+    sourceTypesByCollection.set(row.collectionId, list);
+  }
   const allCollections = allCollectionRows.map((col) => {
     const m = modelById.get(col.embeddingModelId);
     return {
@@ -128,8 +147,9 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       slug: col.slug,
       name: col.name,
       embeddingModelId: col.embeddingModelId,
-      modelName: m?.modelName ?? "(unknown)",
+      modelName: m?.name ?? "(unknown)",
       dim: m?.dim ?? 0,
+      sourceCrawlTypes: sourceTypesByCollection.get(col.id) ?? [],
     };
   });
 
@@ -140,14 +160,15 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         backLabel={t("backLabel")}
         title={c.name}
         subtitle={
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
-            <span>{c.slug}</span>
-            <span aria-hidden>·</span>
-            <span title={t("modelTooltip", { dim: model.dim })}>{model.name}</span>
-            <span aria-hidden>·</span>
-            <span>{model.modelName}</span>
-            <span aria-hidden>·</span>
-            <span>{t("dim", { dim: model.dim })}</span>
+          <span className="grid gap-2">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
+              <span>{c.slug}</span>
+              <span aria-hidden>·</span>
+              <span title={t("modelTooltip", { dim: model.dim })}>{model.name}</span>
+              <span aria-hidden>·</span>
+              <span>{t("dim", { dim: model.dim })}</span>
+            </span>
+            <ResourceTagBadges tags={tags} />
           </span>
         }
         action={<CollectionActions slug={c.slug} name={c.name} />}

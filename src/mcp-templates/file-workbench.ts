@@ -23,6 +23,7 @@ export default defineMcpTemplate({
     "(1) **MCP-protocol path** — the LLM calls `ingest_urls(urls)` with one or more URLs the host minted (Claude Workspace, Cursor, any spec-compliant host). " +
     "(2) **Service-to-service path** — hosts without file storage POST bytes to `/api/files` and persist the returned `url`; pass those URLs to the LLM later; `ingest_urls` short-circuits since they're our own URLs. " +
     "Optional `Mcp-Session-Id` header on upload chooses session-scoped (ephemeral, TTL) vs host-scoped (permanent, accessible across sessions).",
+  tags: [{ key: "template:file-workbench", label: "File workbench", kind: "system" }],
   parameters: {
     pinned_collections: {
       type: "collection_list",
@@ -69,6 +70,9 @@ export default defineMcpTemplate({
         "For MCP clients that cannot send a stable session header. Files become host-scoped and permanent; TTL and per-session cap are ignored.",
       defaultValue: false,
     },
+  },
+  setup: {
+    kind: "parameter_form",
   },
   materialize(params) {
     // After parameter resolution, `pinned_collections` is an array of

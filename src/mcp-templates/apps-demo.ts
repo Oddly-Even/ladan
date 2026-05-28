@@ -16,7 +16,11 @@ export default defineMcpTemplate({
   name: "MCP Apps demo (dev)",
   description:
     "Dev-only demo of the MCP Apps extension. Exposes show_greeting — a tool with an associated interactive ui:// resource — so the apps flow can be tested without backend data.",
+  tags: [{ key: "template:apps-demo", label: "MCP Apps demo", kind: "system" }],
   parameters: {},
+  setup: {
+    kind: "parameter_form",
+  },
   materialize() {
     return [{ kind: "apps_demo_greeting" }];
   },

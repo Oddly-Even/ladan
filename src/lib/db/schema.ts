@@ -516,6 +516,36 @@ export const collectionSource = pgTable(
   (t) => [primaryKey({ columns: [t.collectionId, t.crawlSourceId] })],
 );
 
+/**
+ * Generic operator/system tags for first-class resources. `resourceId` is a
+ * polymorphic UUID pointing at the row named by `resourceType`; we deliberately
+ * avoid FKs so the same table can tag collections, sources, MCP servers, and
+ * future resources without one nullable FK column per resource kind. Cleanup
+ * can happen opportunistically in service-layer deletes; orphan rows are
+ * harmless if a new resource kind is added before its cleanup path exists.
+ */
+export const resourceTag = pgTable(
+  "resource_tag",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    resourceType: text("resource_type", {
+      enum: ["collection", "crawl_source", "mcp_server"],
+    }).notNull(),
+    resourceId: uuid("resource_id").notNull(),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    kind: text("kind", { enum: ["system", "user"] })
+      .notNull()
+      .default("user"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("resource_tag_resource_key_uq").on(t.resourceType, t.resourceId, t.key),
+    index("resource_tag_resource_idx").on(t.resourceType, t.resourceId),
+    index("resource_tag_key_idx").on(t.key),
+  ],
+);
+
 export const crawlRun = pgTable(
   "crawl_run",
   {

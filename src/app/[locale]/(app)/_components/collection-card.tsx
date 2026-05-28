@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { CollectionWithStats } from "@/lib/providers/collections";
+import { ResourceTagBadges } from "./resource-tag-badges";
 
 /**
  * Wide single-column collection row used on the Collections home page.
@@ -28,17 +29,8 @@ export async function CollectionCard({
   needAttention?: number;
   mcpServerCount?: number;
 }) {
-  const {
-    name,
-    slug,
-    modelName,
-    modelId,
-    dim,
-    sourceCount,
-    fileCount,
-    lastCrawlStartedAt,
-    createdAt,
-  } = collection;
+  const { name, slug, modelName, dim, sourceCount, fileCount, lastCrawlStartedAt, createdAt } =
+    collection;
   const status = computeStatus(sourceCount + fileCount, lastCrawlStartedAt);
   const [t, format, now] = await Promise.all([
     getTranslations("Collections.card"),
@@ -60,6 +52,7 @@ export async function CollectionCard({
                 <span>{t("attention", { count: needAttention })}</span>
               </Badge>
             ) : null}
+            <ResourceTagBadges tags={collection.tags} />
           </div>
           <ArrowRight
             aria-hidden
@@ -72,7 +65,7 @@ export async function CollectionCard({
           {modelName ? (
             <>
               <span aria-hidden>·</span>
-              <span>{modelId ?? modelName}</span>
+              <span>{modelName}</span>
             </>
           ) : null}
           {dim ? (

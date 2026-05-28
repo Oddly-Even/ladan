@@ -1,0 +1,83 @@
+import { getTranslations } from "next-intl/server";
+import { Badge } from "@/components/ui/badge";
+import type { ResourceTagRow } from "@/lib/resource-tags";
+
+type ResourceTagTranslationKey =
+  | "mcpGenerated"
+  | "openEplatform"
+  | "dedicated"
+  | "templateKnowledge"
+  | "templateFileWorkbench"
+  | "templateGrounding"
+  | "templateAppsDemo";
+
+export type ResourceTagTranslator = (key: ResourceTagTranslationKey) => string;
+
+export async function ResourceTagBadges({
+  tags,
+  compact = false,
+}: {
+  tags: ResourceTagRow[];
+  compact?: boolean;
+}) {
+  if (tags.length === 0) return null;
+  const t = await getTranslations("ResourceTags");
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-1">
+      {tags.map((tag) => (
+        <Badge
+          key={tag.id}
+          variant={compact ? "outline" : "tag"}
+          className={
+            compact
+              ? "border-tag/25 bg-tag-muted text-tag h-4 px-1.5 font-mono text-[10px] font-medium"
+              : undefined
+          }
+        >
+          {resourceTagLabel(tag, t)}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+export function resourceTagLabel(
+  tag: Pick<ResourceTagRow, "key" | "label">,
+  t: ResourceTagTranslator,
+): string {
+  switch (tag.key) {
+    case "mcp_generated":
+      return t("mcpGenerated");
+    case "open_eplatform":
+      return t("openEplatform");
+    case "dedicated":
+      return t("dedicated");
+    case "template:knowledge":
+      return t("templateKnowledge");
+    case "template:file-workbench":
+      return t("templateFileWorkbench");
+    case "template:grounding":
+      return t("templateGrounding");
+    case "template:apps-demo":
+      return t("templateAppsDemo");
+    default:
+      return tag.label;
+  }
+}
+
+export function resourceTagFilterOptions(
+  tags: Pick<ResourceTagRow, "key" | "label">[],
+  allLabel: string,
+  t: ResourceTagTranslator,
+) {
+  const byKey = new Map<string, string>();
+  for (const tag of tags) {
+    if (!byKey.has(tag.key)) byKey.set(tag.key, resourceTagLabel(tag, t));
+  }
+  return [
+    { value: "all", label: allLabel },
+    ...[...byKey.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  ];
+}

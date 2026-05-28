@@ -21,6 +21,7 @@ export default defineMcpTemplate({
   name: "Municipal e-services (Open ePlatform)",
   description:
     "Search a municipality's Open ePlatform e-service catalog. Returns structured records per service (name, description, category, login flag, click-through URL).",
+  tags: [{ key: "open_eplatform", label: "Open ePlatform", kind: "system" }],
   parameters: {
     municipalityName: {
       type: "municipality",
@@ -34,6 +35,24 @@ export default defineMcpTemplate({
       description:
         "Collection that holds the Open ePlatform crawl for this municipality. The collection's sources must all use crawlType=open_eplatform.",
       required: true,
+    },
+  },
+  setup: {
+    kind: "collection_source",
+    collectionParam: "collection",
+    requiredCrawlType: "open_eplatform",
+    sourceDefaults: {
+      depth: 0,
+      crawlScope: "depth_limited",
+      indexLinkedFiles: false,
+      excludeUrlPatterns: [],
+    },
+    readiness: {
+      pageType: "e_service",
+    },
+    resourceTags: {
+      collection: [{ key: "open_eplatform", label: "Open ePlatform", kind: "system" }],
+      source: [{ key: "open_eplatform", label: "Open ePlatform", kind: "system" }],
     },
   },
   materialize(params) {

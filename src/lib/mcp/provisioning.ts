@@ -17,6 +17,7 @@ import { getMcpTemplate } from "@/lib/mcp/templates";
 import { buildParameterSchema } from "@/lib/mcp/templates/schema";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
+import { addResourceTags } from "@/lib/resource-tags";
 import type { McpTemplate } from "./templates/types";
 import type { McpServerAuthInput, McpServerPublic } from "./mcp-servers";
 import "@/mcp-templates"; // side-effect: register built-in templates
@@ -124,6 +125,17 @@ export async function provisionMcpFromTemplate(
     })
     .returning();
   if (!row) throw new Error("insert returned no row");
+
+  if (template.tags?.length) {
+    await addResourceTags(
+      template.tags.map((tag) => ({
+        resourceType: "mcp_server",
+        resourceId: row.id,
+        ...tag,
+      })),
+      executor,
+    );
+  }
 
   return { ...row, mcpEndpoint: mcpEndpointFor(row.slug) };
 }

@@ -9,6 +9,15 @@
     "loading": "Laddar…",
     "saving": "Sparar…"
   },
+  "ResourceTags": {
+    "mcpGenerated": "MCP-genererad",
+    "openEplatform": "Open ePlatform",
+    "dedicated": "Dedikerad",
+    "templateKnowledge": "Kunskapssök",
+    "templateFileWorkbench": "Filverktyg",
+    "templateGrounding": "Chattgrundning",
+    "templateAppsDemo": "MCP Apps-demo"
+  },
   "Auth": {
     "metaTitle": "Logga in",
     "title": "Logga in",
@@ -187,6 +196,8 @@
         "allOwners": "Alla ägare",
         "operatorOwned": "Operatörsägd",
         "externallyManaged": "Externt hanterad",
+        "tagLabel": "Tagg",
+        "allTags": "Alla taggar",
         "emptyTitle": "Inga MCP:s matchar",
         "emptyDescription": "Justera filtren eller rensa dem för att se alla MCP:s igen."
       },
@@ -272,11 +283,15 @@
     },
     "templatePicker": {
       "step1Title": "Ny MCP-server",
+      "wizardDescription": "Skapa en server från en mall och bekräfta datastödet innan den aktiveras.",
       "stepIndicator": "Steg {current} / {total}",
+      "chooseTemplateTitle": "Välj vad MCP:n ska göra",
       "step1Description": "Mallar är förbyggda servertyper som definierar vilka verktyg MCP exponerar (semantisk sökning, dokumenthämtning, anpassade integrationer). Välj en — nästa steg frågar efter dess parametrar.",
       "availableTemplates": "Tillgängliga mallar ({count})",
       "noTemplates": "Inga mallar matchar denna kontext.",
+      "selectedTemplate": "Vald mall",
       "next": "Nästa",
+      "review": "Granska",
       "backToStep1AriaLabel": "Tillbaka till mallval",
       "configureTitle": "Konfigurera {templateName}",
       "templateBadge": "mall: {templateId}",
@@ -289,6 +304,69 @@
       "creating": "Skapar…",
       "create": "Skapa",
       "toastCreateFailed": "Kunde inte skapa MCP-server",
+      "setupReview": "Den här mallen skapar eller kopplar en {crawlType}-källa, skapar MCP-servern och köar första crawlningen direkt.",
+      "reviewTitle": "Granska och skapa",
+      "reviewDescription": "Kontrollera serverns endpoint, datastöd och parametrar innan MCP-servern skapas.",
+      "reviewServerTitle": "MCP-server",
+      "reviewTemplate": "Mall",
+      "reviewAuth": "Autentisering",
+      "reviewDataTitle": "Datastöd",
+      "reviewCollection": "Samling",
+      "reviewParameterOnly": "Den här mallen behöver bara de konfigurerade parametrarna. Ingen samling eller crawl-källa skapas.",
+      "reviewParametersTitle": "Mallparametrar",
+      "reviewInheritsScopes": "Använder standardomfattningar",
+      "reviewNoScopes": "Ingen kontroll av omfattning",
+      "steps": {
+        "template": "Mall",
+        "templateDescription": "Välj uppgift och verktygsyta.",
+        "configure": "Konfigurera",
+        "configureDescription": "Fyll i autentisering, parametrar och datastöd.",
+        "review": "Granska",
+        "reviewDescription": "Bekräfta vad som ska skapas."
+      },
+      "templates": {
+        "knowledge": {
+          "name": "Kunskapssökning",
+          "description": "Exponera semantisk sökning över en eller flera samlingar. Använd när en MCP-klient ska svara utifrån redan indexerade webbplatser, filer eller andra kunskapskällor."
+        },
+        "file-workbench": {
+          "name": "Fil- och dokumentverktyg",
+          "description": "Låt MCP-klienter läsa in filer eller URL:er under en chatt och ställa frågor, sammanfatta dokument, inspektera tabeller och vid behov blanda in valda samlingar."
+        },
+        "grounding": {
+          "name": "Chattkontext",
+          "description": "Ger chattmodellen dagens datum, tidszon, språk, organisationsnamn och fast kontext. Använd som ett lätt kontextverktyg för assistenter."
+        },
+        "open-eplatform": {
+          "name": "Kommunala e-tjänster",
+          "description": "Skapa en sökbar MCP-endpoint för en kommuns e-tjänstekatalog i Open ePlatform. Guiden kan förbereda samling, källa och första crawlning."
+        },
+        "apps-demo": {
+          "name": "MCP Apps-demo",
+          "description": "Utvecklingsmall för att testa MCP Apps och UI-resurser med ett enkelt hälsningsverktyg. Den behöver inga samlingar eller indexerad data."
+        }
+      },
+      "setup": {
+        "title": "Koppla servern till indexerad data",
+        "description": "Den här mallen behöver en dedikerad {crawlType}-källa innan MCP-verktygen är användbara.",
+        "sourceUrlLabel": "Käll-URL",
+        "sourceUrlPlaceholder": "https://sjalvservice.example.se",
+        "collectionModeLabel": "Samling",
+        "createCollection": "Skapa ny samling",
+        "createCollectionHelp": "Bäst för en ny MCP-server.",
+        "reuseCollection": "Återanvänd samling",
+        "reuseCollectionHelp": "Endast dedikerade samlingar visas.",
+        "collectionNameLabel": "Samlingsnamn",
+        "collectionNamePlaceholder": "Kommunala e-tjänster",
+        "collectionSlugLabel": "Samlings-slug",
+        "collectionSlugPlaceholder": "kommunala-e-tjanster",
+        "collectionSlugTaken": "Det finns redan en samling med den här sluggen. Välj en annan slug eller återanvänd den befintliga samlingen.",
+        "embeddingModelLabel": "Embedding-modell",
+        "embeddingModelPlaceholder": "Välj en embedding-modell…",
+        "existingCollectionLabel": "Befintlig samling",
+        "existingCollectionPlaceholder": "Välj en dedikerad samling…",
+        "dedicatedHelp": "Återanvända samlingar måste vara tomma eller bara innehålla {crawlType}-källor."
+      },
       "params": {
         "noEmbeddingModels": "Inga embedding-modeller registrerade än — lägg till en under Leverantörer först.",
         "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer först.",
@@ -417,6 +495,26 @@
         "skipSessionCheck": "Stänger av per-session-isolering av filer. Alla anropare som har bearer-token kan se, läsa och radera alla filer på den här servern. Använd bara om din MCP-klient inte kan skicka en stabil Mcp-Session-Id, och para gärna med en betrodd bearer (auth_mode=api_key)."
       }
     },
+    "setupReadiness": {
+      "title": "Datastatus",
+      "readyHint": "Indexerad data är klar. MCP-verktyget kan returnera riktiga resultat.",
+      "pendingHint": "MCP-servern finns, men första crawlningen behöver bli klar innan resultat visas.",
+      "collectionLabel": "Samling",
+      "sourceLabel": "Källa",
+      "indexedLabel": "Indexerade",
+      "indexedCount": "{count} poster",
+      "latestRunLabel": "Senaste körning",
+      "noRun": "Ingen körning än",
+      "missing": "Saknas",
+      "state": {
+        "misconfigured": "behöver åtgärd",
+        "not_started": "inte startad",
+        "queued": "köad",
+        "running": "kör",
+        "failed": "misslyckad",
+        "ready": "klar"
+      }
+    },
     "keysWithAccess": {
       "title": "Nycklar med åtkomst",
       "subtitle": "API-nycklar som får anropa den här servern — globala nycklar plus eventuella begränsade nycklar som listar den här sluggen.",
@@ -462,6 +560,8 @@
       "allOwners": "Alla ägare",
       "operatorOwned": "Operatörsägd",
       "externallyManaged": "Externt hanterad",
+      "tagLabel": "Tagg",
+      "allTags": "Alla taggar",
       "emptyTitle": "Inga kunskapsytor matchar",
       "emptyDescription": "Justera filtren eller rensa dem för att se alla kunskapsytor igen."
     },
@@ -1145,6 +1245,8 @@
         "frequentCadence": "Oftare än dagligen",
         "dailyCadence": "Dagligen",
         "slowCadence": "Mer sällan än dagligen",
+        "tagLabel": "Tagg",
+        "allTags": "Alla taggar",
         "apply": "Filtrera",
         "reset": "Rensa",
         "results": "{count} webbsidor visas av {total}",
@@ -1518,5 +1620,15 @@
       },
       "noData": "Otillräckligt med data för att visa detta diagram"
     }
+  },
+  "Errors": {
+    "templateNotFound": "Mallen hittades inte.",
+    "templateSetupUnsupported": "Den här mallen stöder inte guidat upplägg.",
+    "templateSetupCollectionRequired": "Välj eller skapa en samling för den här mallen.",
+    "templateSetupSourceRequired": "Ange käll-URL för den här mallen.",
+    "templateSetupCollectionNotFound": "Samlingen hittades inte.",
+    "templateSetupCollectionMixedSources": "Välj en tom samling eller en samling som är dedikerad till mallens källtyp.",
+    "templateSetupSourceTypeConflict": "En källa med den här URL:en finns redan med en annan indexeringstyp. Skapa en ny käll-URL eller ta bort den befintliga källan först.",
+    "embeddingModelNotFound": "Embedding-modellen hittades inte."
   }
 }

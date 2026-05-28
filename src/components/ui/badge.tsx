@@ -12,6 +12,7 @@ const badgeVariants = cva(
         default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
         secondary: "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
         soft: "bg-brand-muted text-brand border-transparent [a]:hover:bg-brand-muted/80",
+        tag: "bg-tag text-tag-foreground border-tag/20 focus-visible:ring-tag-ring [a]:hover:bg-tag/90",
         success: "bg-success-muted text-success border-transparent",
         warning: "bg-warning-muted text-warning border-transparent",
         destructive:

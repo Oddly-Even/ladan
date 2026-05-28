@@ -11,6 +11,7 @@ import {
   embeddingModel,
   page,
   providerCredential,
+  resourceTag,
 } from "@/lib/db/schema";
 
 export type ProviderCredentialRow = InferSelectModel<typeof providerCredential>;
@@ -20,5 +21,6 @@ export type CollectionRow = InferSelectModel<typeof collection>;
 export type CrawlSourceRow = InferSelectModel<typeof crawlSource>;
 export type CrawlRunRow = InferSelectModel<typeof crawlRun>;
 export type PageRow = InferSelectModel<typeof page>;
+export type ResourceTagRow = InferSelectModel<typeof resourceTag>;
 
 export type ProviderKind = ProviderCredentialRow["kind"];

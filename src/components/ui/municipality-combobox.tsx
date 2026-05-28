@@ -13,18 +13,57 @@
  * if the registry doesn't know the name, the input still shows it and
  * `onChange` still fires.
  */
-import { useMemo } from "react";
-import { Combobox } from "@base-ui/react/combobox";
-import { Check } from "lucide-react";
+import { useMemo, useState } from "react";
+import { MapPin } from "lucide-react";
 import {
   allMunicipalities,
   isRegistryEmpty,
   preferredPortalFor,
   type MunicipalityClient,
 } from "@/lib/crawler/open-eplatform/municipalities.client";
+import { Button } from "@/components/ui/button";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+  useComboboxAnchor,
+} from "@/components/ui/combobox";
+import { cn } from "@/lib/utils";
 
 function muniKey(m: MunicipalityClient): string {
   return m.orgNumber ?? m.name;
+}
+
+function municipalityDisplayName(m: MunicipalityClient): string {
+  if (/\b(kommun|stad|region)\b/i.test(m.name)) return m.name;
+  return `${m.name} kommun`;
+}
+
+function normalizeMunicipalitySearch(value: string): string {
+  return value
+    .trim()
+    .replace(/\s+(kommun|stad|region)$/i, "")
+    .toLowerCase();
+}
+
+function findMunicipalityByInput(
+  munis: MunicipalityClient[],
+  value: string,
+): MunicipalityClient | null {
+  if (!value) return null;
+  const normalized = normalizeMunicipalitySearch(value);
+  return (
+    munis.find(
+      (m) =>
+        normalizeMunicipalitySearch(m.name) === normalized ||
+        normalizeMunicipalitySearch(m.city) === normalized ||
+        normalizeMunicipalitySearch(municipalityDisplayName(m)) === normalized,
+    ) ?? null
+  );
 }
 
 export type MunicipalityComboboxProps = {
@@ -54,107 +93,133 @@ export function MunicipalityCombobox({
 }: MunicipalityComboboxProps) {
   const munis = useMemo(() => allMunicipalities(), []);
   const registryEmpty = useMemo(() => isRegistryEmpty(), []);
+  const anchorRef = useComboboxAnchor();
+  const [query, setQuery] = useState("");
 
   // Resolve the parent's name string back to a muni row so the combobox's
   // checked-indicator and input value stay in sync after external updates
   // (initial load of an existing server's parameter values, etc.).
   const selected = useMemo<MunicipalityClient | null>(() => {
-    if (!value) return null;
-    const lower = value.toLowerCase();
-    return (
-      munis.find((m) => m.name.toLowerCase() === lower || m.city.toLowerCase() === lower) ?? null
-    );
+    return findMunicipalityByInput(munis, value);
   }, [munis, value]);
+  const selectedPortal = selected ? preferredPortalFor(selected) : null;
+  const isDisabled = disabled || registryEmpty;
+  const emptyLabel = registryEmpty ? "(registry empty — run update:municipalities)" : "No matches.";
 
   return (
-    <Combobox.Root
+    <Combobox
       items={munis}
       value={selected}
-      inputValue={value}
+      inputValue={query}
       onValueChange={(v) => {
         const m = (v ?? null) as MunicipalityClient | null;
         if (m) {
           onChange(m.name);
           onPick?.(m);
-        } else {
+          setQuery("");
+        } else if (selected) {
           onChange("");
         }
       }}
-      onInputValueChange={(text) => {
-        // Mirror typed text into the parent's stored name so the bare-string
-        // form value stays in sync — even when the operator types something
-        // the registry doesn't recognise (custom subdomain, name drift, …).
-        // The selected-row indicator is driven by `value` independently.
-        onChange(text);
-      }}
-      itemToStringLabel={(m) => (m as MunicipalityClient).name}
+      onInputValueChange={setQuery}
+      itemToStringLabel={(m) => municipalityDisplayName(m as MunicipalityClient)}
+      itemToStringValue={(m) => (m as MunicipalityClient).name}
       isItemEqualToValue={(a, b) =>
         muniKey(a as MunicipalityClient) === muniKey(b as MunicipalityClient)
       }
+      disabled={isDisabled}
     >
-      <Combobox.Input
-        id={id}
-        placeholder={
-          registryEmpty
-            ? "(registry empty — run update:municipalities)"
-            : (placeholder ?? "Start typing… e.g. Sundsvall")
-        }
-        autoComplete="off"
-        required={required}
-        disabled={disabled || registryEmpty}
-        className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-      />
-      <Combobox.Portal>
-        <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">
-          <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
-            <Combobox.List className="grid">
-              {(item: unknown) => {
-                const m = item as MunicipalityClient;
-                const portal = preferredPortalFor(m);
-                const verified = m.verifiedPortals.length > 0;
-                return (
-                  <Combobox.Item
-                    key={muniKey(m)}
-                    value={m}
-                    className="data-highlighted:bg-muted flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 outline-none"
-                  >
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <span className="font-medium">{m.name}</span>
-                      <Combobox.ItemIndicator>
-                        <Check className="size-3" />
-                      </Combobox.ItemIndicator>
-                    </div>
-                    {portal ? (
-                      <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-xs">
-                        {portal}
-                        {verified ? (
-                          <span
-                            className="bg-success/15 text-success rounded px-1 py-0.5 text-[10px] font-medium tracking-wide uppercase"
-                            title="Confirmed Open ePlatform portal at script run time"
-                          >
-                            verified
-                          </span>
-                        ) : (
-                          <span
-                            className="bg-muted text-muted-foreground rounded px-1 py-0.5 text-[10px] font-medium tracking-wide uppercase"
-                            title="No Open ePlatform portal confirmed for this municipality"
-                          >
-                            unverified
-                          </span>
-                        )}
+      <div ref={anchorRef} className="w-full min-w-0">
+        <ComboboxTrigger
+          disabled={isDisabled}
+          render={
+            <Button
+              type="button"
+              id={id}
+              variant="outline"
+              size="lg"
+              className="h-auto min-h-9 w-full justify-between gap-2 px-3 py-2 text-left font-normal"
+            />
+          }
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            {selected ? (
+              <span className="border-border bg-surface-2 text-foreground inline-flex max-w-full min-w-0 items-center gap-2 rounded-md border px-2 py-1 text-xs">
+                <MapPin className="text-brand size-3.5 shrink-0" />
+                <span className="truncate font-medium">{municipalityDisplayName(selected)}</span>
+                {selectedPortal ? (
+                  <span className="text-muted-foreground hidden truncate font-mono sm:inline">
+                    {selectedPortal}
+                  </span>
+                ) : null}
+              </span>
+            ) : value ? (
+              <span className="truncate">{value}</span>
+            ) : (
+              <span className="text-muted-foreground truncate">
+                {registryEmpty
+                  ? "(registry empty — run update:municipalities)"
+                  : (placeholder ?? "Start typing… e.g. Sundsvall")}
+              </span>
+            )}
+          </span>
+        </ComboboxTrigger>
+      </div>
+      <ComboboxContent
+        anchor={anchorRef}
+        side="bottom"
+        align="start"
+        sideOffset={4}
+        collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
+        className="w-(--anchor-width) min-w-(--anchor-width)"
+      >
+        <ComboboxInput
+          placeholder={placeholder ?? "Start typing… e.g. Sundsvall"}
+          autoComplete="off"
+          required={required}
+          disabled={isDisabled}
+          showTrigger={false}
+          showClear
+        />
+        <ComboboxEmpty className="px-3 py-2 text-xs">{emptyLabel}</ComboboxEmpty>
+        <ComboboxList>
+          {(item: unknown) => {
+            const m = item as MunicipalityClient;
+            const portal = preferredPortalFor(m);
+            const verified = m.verifiedPortals.length > 0;
+            return (
+              <ComboboxItem
+                key={muniKey(m)}
+                value={m}
+                className={cn("items-start py-2 pr-8 pl-2", portal ? "flex-col" : "flex-row")}
+              >
+                <span className="font-medium">{municipalityDisplayName(m)}</span>
+                {portal ? (
+                  <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-xs">
+                    {portal}
+                    {verified ? (
+                      <span
+                        className="bg-success/15 text-success rounded px-1 py-0.5 text-[10px] font-medium tracking-wide uppercase"
+                        title="Confirmed Open ePlatform portal at script run time"
+                      >
+                        verified
                       </span>
-                    ) : null}
-                  </Combobox.Item>
-                );
-              }}
-            </Combobox.List>
-            <Combobox.Empty className="text-muted-foreground px-3 py-2 text-xs">
-              No matches.
-            </Combobox.Empty>
-          </Combobox.Popup>
-        </Combobox.Positioner>
-      </Combobox.Portal>
-    </Combobox.Root>
+                    ) : (
+                      <span
+                        className="bg-muted text-muted-foreground rounded px-1 py-0.5 text-[10px] font-medium tracking-wide uppercase"
+                        title="No Open ePlatform portal confirmed for this municipality"
+                      >
+                        unverified
+                      </span>
+                    )}
+                  </span>
+                ) : null}
+              </ComboboxItem>
+            );
+          }}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }
 

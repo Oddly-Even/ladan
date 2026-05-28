@@ -13,6 +13,7 @@ import { NewCollectionDialog } from "../new-collection-dialog";
 import { CollectionCard } from "../_components/collection-card";
 import { ListFilterControls } from "../_components/list-filter-controls";
 import { ListPagination } from "../_components/list-pagination";
+import { resourceTagFilterOptions } from "../_components/resource-tag-badges";
 
 export const dynamic = "force-dynamic";
 
@@ -40,11 +41,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CollectionsPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [collections, models, credentials, t] = await Promise.all([
+  const [collections, models, credentials, t, tTags] = await Promise.all([
     listCollectionsWithStats(),
     listEmbeddingModels(),
     listProviderCredentials(),
     getTranslations("Collections"),
+    getTranslations("ResourceTags"),
   ]);
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
@@ -71,6 +73,15 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   );
   const statusFilter = option(firstParam(params.status), new Set(["all", "attention", "empty"]));
   const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator", "external"]));
+  const tagOptions = resourceTagFilterOptions(
+    collections.flatMap((collection) => collection.tags),
+    t("filters.allTags"),
+    tTags,
+  );
+  const tagFilter = option(
+    firstParam(params.tag),
+    new Set(tagOptions.map((tagOption) => tagOption.value)),
+  );
   const requestedPage = positiveInt(firstParam(params.page));
 
   const rows = collections.map((collection) => ({
@@ -94,13 +105,14 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
     if (statusFilter === "empty" && collection.sourceCount + collection.fileCount > 0) return false;
     if (ownerFilter === "operator" && collection.externallyManaged) return false;
     if (ownerFilter === "external" && !collection.externallyManaged) return false;
+    if (tagFilter !== "all" && !collection.tags.some((tag) => tag.key === tagFilter)) return false;
     return true;
   });
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "model", "exposure", "status", "owner"] as const) {
+  for (const key of ["q", "model", "exposure", "status", "owner", "tag"] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
@@ -143,7 +155,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       ) : (
         <>
           <ListFilterControls
-            key={`${query}|${modelFilter}|${exposureFilter}|${statusFilter}|${ownerFilter}`}
+            key={`${query}|${modelFilter}|${exposureFilter}|${statusFilter}|${ownerFilter}|${tagFilter}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
@@ -192,6 +204,12 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
                   { value: "operator", label: t("filters.operatorOwned") },
                   { value: "external", label: t("filters.externallyManaged") },
                 ],
+              },
+              {
+                name: "tag",
+                label: t("filters.tagLabel"),
+                value: tagFilter,
+                options: tagOptions,
               },
             ]}
           />

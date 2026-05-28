@@ -21,6 +21,7 @@ export default defineMcpTemplate({
   name: "Chat grounding",
   description:
     "Exposes get_chat_grounding — returns today's date and operator-configured organization context (name, language, timezone, free-form extras) so the chat LLM can answer date- and org-sensitive questions correctly.",
+  tags: [{ key: "template:grounding", label: "Chat grounding", kind: "system" }],
   parameters: {
     organization_name: {
       type: "string",
@@ -47,6 +48,9 @@ export default defineMcpTemplate({
       description:
         "Free-form markdown appended to the response. Use for deployment-specific terminology, fiscal year, primary website, or anything else the LLM should always know.",
     },
+  },
+  setup: {
+    kind: "parameter_form",
   },
   materialize(params) {
     const organizationName = String(params.organization_name ?? "");

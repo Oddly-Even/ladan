@@ -13,6 +13,10 @@ export { buildParameterSchema } from "./schema";
 export { materializeServerTools, invalidateResolutionCache } from "./materialize";
 export type {
   McpTemplate,
+  McpTemplateResourceTag,
+  McpTemplateSetupResourceTags,
+  McpTemplateSetup,
+  CollectionSourceTemplateSetup,
   McpTemplateParameter,
   CollectionListParam,
   CollectionSingleParam,

@@ -19,6 +19,7 @@ import {
 } from "@/lib/db/schema";
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { type Executor, provisionKnowledgeMcpForCollection } from "@/lib/mcp/provisioning";
+import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import type { McpServerAuthInput, McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
 
@@ -193,6 +194,7 @@ export type CollectionWithStats = CollectionRow & {
   sourceCount: number;
   fileCount: number;
   lastCrawlStartedAt: Date | null;
+  tags: ResourceTagRow[];
 };
 
 /**
@@ -231,7 +233,16 @@ export async function listCollectionsWithStats(): Promise<CollectionWithStats[]>
     .leftJoin(uploadedFile, eq(uploadedFile.collectionId, collection.id))
     .groupBy(collection.id, embeddingModel.id)
     .orderBy(sql`${collection.createdAt} DESC`);
-  return rows as CollectionWithStats[];
+  const tagsByCollection = groupTagsByResourceId(
+    await listResourceTags(
+      "collection",
+      rows.map((row) => row.id),
+    ),
+  );
+  return rows.map((row) => ({
+    ...(row as Omit<CollectionWithStats, "tags">),
+    tags: tagsByCollection.get(row.id) ?? [],
+  }));
 }
 
 export async function loadCollectionBySlug(slug: string): Promise<CollectionRow | null> {

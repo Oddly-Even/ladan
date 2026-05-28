@@ -34,7 +34,7 @@ export async function loadIndexHealth(): Promise<IndexHealthRow[]> {
       name: collection.name,
       modelKey: embeddingModel.seq,
       dim: embeddingModel.dim,
-      modelName: embeddingModel.modelName,
+      modelName: embeddingModel.name,
     })
     .from(collection)
     .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))

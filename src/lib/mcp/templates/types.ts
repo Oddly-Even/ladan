@@ -103,6 +103,54 @@ export type MunicipalityParam = {
   required?: boolean;
 };
 
+export type McpTemplateResourceTag = {
+  key: string;
+  label: string;
+  kind?: "system" | "user";
+};
+
+export type McpTemplateSetupResourceTags = {
+  collection?: McpTemplateResourceTag[];
+  source?: McpTemplateResourceTag[];
+  mcpServer?: McpTemplateResourceTag[];
+};
+
+export type CollectionSourceTemplateSetup = {
+  kind: "collection_source";
+  /**
+   * Template parameter that receives the resolved collection slug before the
+   * MCP server row is inserted. Keeps setup-created data wired through the
+   * same `parameterValues` shape as manually configured servers.
+   */
+  collectionParam: string;
+  /**
+   * A dedicated collection may be empty or contain only this crawl type.
+   * This prevents a specialised tool from silently searching unrelated data.
+   */
+  requiredCrawlType: "crawl" | "sitemap" | "open_eplatform";
+  sourceDefaults: {
+    depth: number;
+    crawlScope: "depth_limited" | "path_prefix";
+    indexLinkedFiles: boolean;
+    excludeUrlPatterns?: string[];
+  };
+  readiness: {
+    pageType: "e_service" | "web_page" | "file";
+  };
+  /**
+   * Tags applied to concrete resources that this setup creates or wires.
+   * The provisioning service owns generic tags such as "MCP generated";
+   * templates use this for domain/task tags like "Open ePlatform".
+   */
+  resourceTags?: McpTemplateSetupResourceTags;
+};
+
+export type ParameterFormTemplateSetup = {
+  kind: "parameter_form";
+};
+
+export type McpTemplateSetup = CollectionSourceTemplateSetup | ParameterFormTemplateSetup;
+
 export type McpTemplateParameter =
   | CollectionListParam
   | CollectionSingleParam
@@ -297,7 +345,18 @@ export type McpTemplate = {
   id: string;
   name: string;
   description: string;
+  /**
+   * Tags applied to MCP server rows created from this template. These are
+   * operator-facing resource tags, not LLM-facing tool descriptions.
+   */
+  tags?: McpTemplateResourceTag[];
   parameters: Record<string, McpTemplateParameter>;
+  /**
+   * Optional operator-provisioning contract. Templates that require backing
+   * data can declare the generic setup shape here; the wizard/action executes
+   * the setup without hardcoding a template id in the provisioning service.
+   */
+  setup?: McpTemplateSetup;
   /**
    * Pure function — called at every /mcp/{slug} request with resolved
    * parameter values. Must be cheap (no I/O); the runtime caches `collections`

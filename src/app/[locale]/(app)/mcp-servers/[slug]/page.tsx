@@ -7,9 +7,11 @@ import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listToolsForMcpServer, loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { getMcpTemplate } from "@/lib/mcp/templates";
+import { listResourceTagsById } from "@/lib/resource-tags";
 import { loadConfig } from "@/lib/config";
 import { mcpServerUsageSummary } from "@/lib/usage/summary";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
+import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -21,11 +23,14 @@ import { AddSearchToolButton } from "./_components/search-tool-dialog";
 import { TemplateConfigPanel } from "./_components/template-config-panel";
 import { PlaygroundSessionBar } from "./_components/playground-session-bar";
 import { PlaygroundFilesPanel } from "./_components/playground-files-panel";
+import { AuthModeBadge } from "../auth-mode-badge";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { isSessionScopedToolKind } from "@/lib/mcp/tools/playground-config";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import { ToolSpecDisclosure } from "./_components/tool-spec-disclosure";
+import { loadTemplateSetupReadinessForServer } from "@/lib/mcp/template-setup";
+import { TemplateSetupReadinessPanel } from "./_components/template-setup-readiness-panel";
 // Side-effect: register templates so getMcpTemplate resolves them.
 import "@/mcp-templates";
 
@@ -48,13 +53,15 @@ export default async function McpServerDetailPage({
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [collectionRows, models, completionModelRows, usage, keysWithAccess] = await Promise.all([
-    listCollections(),
-    listEmbeddingModels(),
-    listCompletionModels(),
-    mcpServerUsageSummary(server.id),
-    server.authMode === "api_key" ? listApiKeysForMcpServer(server.id) : Promise.resolve([]),
-  ]);
+  const [collectionRows, models, completionModelRows, usage, keysWithAccess, tags] =
+    await Promise.all([
+      listCollections(),
+      listEmbeddingModels(),
+      listCompletionModels(),
+      mcpServerUsageSummary(server.id),
+      server.authMode === "api_key" ? listApiKeysForMcpServer(server.id) : Promise.resolve([]),
+      listResourceTagsById("mcp_server", server.id),
+    ]);
 
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;
@@ -67,7 +74,7 @@ export default async function McpServerDetailPage({
       slug: c.slug,
       name: c.name,
       embeddingModelId: c.embeddingModelId,
-      modelName: m?.modelName ?? tList("unknownModel"),
+      modelName: m?.name ?? tList("unknownModel"),
       dim: m?.dim ?? 0,
     };
   });
@@ -88,6 +95,7 @@ export default async function McpServerDetailPage({
 
   const isTemplateBacked = server.templateId !== null;
   const template = server.templateId ? getMcpTemplate(server.templateId) : null;
+  const setupReadiness = await loadTemplateSetupReadinessForServer(server);
 
   // Tool surface preview for template-backed servers: call `materialize`
   // with the raw parameter values (slugs, not ids — pure function; display
@@ -118,26 +126,23 @@ export default async function McpServerDetailPage({
         backLabel={t("backLabel")}
         title={server.name}
         subtitle={
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
-            <span>{server.slug}</span>
-            {server.templateId ? (
-              <>
-                <span aria-hidden>·</span>
+          <span className="grid min-w-0 gap-2">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
+              <span>{server.slug}</span>
+              <span aria-hidden>·</span>
+              <span className="min-w-0 truncate" title={endpoint}>
+                {endpoint}
+              </span>
+            </span>
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              {server.templateId ? (
                 <Badge variant="soft" className="font-mono">
                   {t("templateLabel", { templateId: server.templateId })}
                 </Badge>
-              </>
-            ) : null}
-            <span aria-hidden>·</span>
-            <Badge variant="outline" className="font-mono">
-              {server.authMode === "oauth"
-                ? "oauth"
-                : server.authMode === "none"
-                  ? "no auth"
-                  : "api-key"}
-            </Badge>
-            <span aria-hidden>·</span>
-            <span className="truncate">{endpoint}</span>
+              ) : null}
+              <AuthModeBadge mode={server.authMode} />
+              <ResourceTagBadges tags={tags} />
+            </span>
           </span>
         }
         action={
@@ -221,12 +226,16 @@ export default async function McpServerDetailPage({
                       name: template.name,
                       description: template.description,
                       parameters: template.parameters,
+                      setup: template.setup,
                     }}
                     parameterValues={server.parameterValues ?? {}}
                     collections={collections}
                     embeddingModels={embeddingModelOptions}
                     completionModels={completionModelOptions}
                   />
+                  {setupReadiness ? (
+                    <TemplateSetupReadinessPanel readiness={setupReadiness} />
+                  ) : null}
                   {hasPlayground ? (
                     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
                       {toolSurface}
