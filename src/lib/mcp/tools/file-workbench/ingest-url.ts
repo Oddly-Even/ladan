@@ -78,6 +78,8 @@ export type BuildFileWorkbenchIngestUrlArgs = {
   description?: string;
   ctx: ToolContext;
   deps?: IngestUrlDeps;
+  /** When true, store uploaded files as host-scoped (no session binding). */
+  skipSessionCheck?: boolean;
 };
 
 type FileResultOk = {
@@ -126,7 +128,7 @@ function resolveStagedUrlId(rawUrl: string, ctx: ToolContext): string | null {
 async function ingestOne(
   rawUrl: string,
   ctx: ToolContext,
-  sessionId: string,
+  sessionId: string | undefined,
   waitForFileReady: typeof defaultWaitForFileReady,
   waitTimeoutMs: number | undefined,
 ): Promise<FileResult> {
@@ -233,7 +235,7 @@ export function buildFileWorkbenchIngestUrlTool(
         { title, description, inputSchema, annotations },
         async (input, extra) => {
           try {
-            const sessionId = assertSessionId(extra?.sessionId);
+            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
             const results = await runWithConcurrency(input.urls, concurrency, (rawUrl) =>
               ingestOne(rawUrl, args.ctx, sessionId, waitForFileReady, waitTimeoutMs),
             );

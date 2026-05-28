@@ -43,6 +43,8 @@ export type BuildInspectTableArgs = {
   title?: string;
   description?: string;
   ctx: ToolContext;
+  /** When true, operate on host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
 };
 
 export function buildInspectTableTool(args: BuildInspectTableArgs): ToolDefinition {
@@ -63,7 +65,7 @@ export function buildInspectTableTool(args: BuildInspectTableArgs): ToolDefiniti
         { title, description, inputSchema, annotations },
         async (input, extra) => {
           try {
-            const sessionId = assertSessionId(extra?.sessionId);
+            const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
             const ref = parseFileRef(input.file_id);
             const file = await loadAuthorizedTabularFile(ref, args.ctx.mcpServerId, sessionId);
 

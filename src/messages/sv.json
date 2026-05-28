@@ -335,7 +335,10 @@
       "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer.",
       "unsupportedType": "Parametertyp stöds inte:",
       "toastUpdated": "Konfiguration uppdaterad",
-      "toastUpdateFailed": "Kunde inte uppdatera konfiguration"
+      "toastUpdateFailed": "Kunde inte uppdatera konfiguration",
+      "warnings": {
+        "skipSessionCheck": "Stänger av per-session-isolering av filer. Alla anropare som har bearer-token kan se, läsa och radera alla filer på den här servern. Använd bara om din MCP-klient inte kan skicka en stabil Mcp-Session-Id, och para gärna med en betrodd bearer (auth_mode=api_key)."
+      }
     },
     "keysWithAccess": {
       "title": "Nycklar med åtkomst",

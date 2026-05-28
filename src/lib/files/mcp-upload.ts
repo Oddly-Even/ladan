@@ -113,7 +113,7 @@ export async function performMcpUpload(
  */
 export async function performMcpUploadFromStaging(
   slug: string,
-  sessionId: string,
+  sessionId: string | undefined,
   stagedId: string,
 ): Promise<McpUploadResult> {
   const staged = await loadStagedFile(stagedId);
@@ -149,12 +149,12 @@ export async function performMcpUploadFromStaging(
  * URL-driven sibling of `performMcpUpload`. The MCP `ingest_urls` tool
  * goes through here for *external* URLs. Fetch + SSRF live in
  * `fetchFileFromUrl`; this function shares the validation + persistence
- * tail with `performMcpUpload`. Always session-scoped — the LLM driving
- * `ingest_urls` is already in a session and the file lifetime should match.
+ * tail with `performMcpUpload`. `sessionId` is undefined when the template
+ * has `skip_session_check` enabled — files persist as host-scoped.
  */
 export async function performMcpUploadFromUrl(
   slug: string,
-  sessionId: string,
+  sessionId: string | undefined,
   url: string,
   opts: { filename?: string } = {},
 ): Promise<McpUploadResult> {

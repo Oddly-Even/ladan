@@ -163,6 +163,7 @@ export type MaterializedToolConfig =
       name: string;
       title: string | undefined;
       description: string | undefined;
+      skipSessionCheck: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_QA_KIND;
@@ -170,6 +171,7 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: QaConfig;
       description: string | undefined;
+      skipSessionCheck: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_SUMMARIZE_KIND;
@@ -177,30 +179,35 @@ export type MaterializedToolConfig =
       title: string | undefined;
       config: SummarizeConfig;
       description: string | undefined;
+      skipSessionCheck: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_LIST_FILES_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
+      skipSessionCheck: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_DELETE_FILE_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
+      skipSessionCheck: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_INSPECT_TABLE_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
+      skipSessionCheck: boolean;
     }
   | {
       kind: typeof FILE_WORKBENCH_QUERY_TABLE_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
+      skipSessionCheck: boolean;
     }
   | {
       kind: typeof GROUNDING_KIND;
@@ -239,6 +246,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         name: toolDef.name ?? "ingest_urls",
         title: toolDef.title,
         description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
     case "file_workbench_qa": {
@@ -252,6 +260,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
           completionModelId: toolDef.completionModelId,
         }),
         description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
     case "file_workbench_summarize": {
@@ -263,6 +272,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
           completionModelId: toolDef.completionModelId,
         }),
         description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
     case "file_workbench_list_files": {
@@ -271,6 +281,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         name: toolDef.name ?? "list_files",
         title: toolDef.title,
         description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
     case "file_workbench_delete_file": {
@@ -279,6 +290,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         name: toolDef.name ?? "delete_file",
         title: toolDef.title,
         description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
     case "file_workbench_inspect_table": {
@@ -287,6 +299,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         name: toolDef.name ?? "inspect_table",
         title: toolDef.title,
         description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
     case "file_workbench_query_table": {
@@ -295,6 +308,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         name: toolDef.name ?? "query_table",
         title: toolDef.title,
         description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
     case "grounding": {
@@ -349,6 +363,7 @@ function toToolDefinition(
         description: mat.description,
         ctx,
         deps: toolDeps.ingestUrlDeps,
+        skipSessionCheck: mat.skipSessionCheck,
       });
     case FILE_WORKBENCH_QA_KIND: {
       const mergedGraphDeps = toolDeps.qaGraphDeps ?? {};
@@ -363,6 +378,7 @@ function toToolDefinition(
         description: mat.description,
         ctx,
         graphDeps,
+        skipSessionCheck: mat.skipSessionCheck,
       });
     }
     case FILE_WORKBENCH_SUMMARIZE_KIND:
@@ -373,6 +389,7 @@ function toToolDefinition(
         description: mat.description,
         ctx,
         graphDeps: toolDeps.summarizeGraphDeps,
+        skipSessionCheck: mat.skipSessionCheck,
       });
     case FILE_WORKBENCH_LIST_FILES_KIND:
       return buildFileWorkbenchListFilesTool({
@@ -380,6 +397,7 @@ function toToolDefinition(
         title: mat.title,
         description: mat.description,
         ctx,
+        skipSessionCheck: mat.skipSessionCheck,
       });
     case FILE_WORKBENCH_DELETE_FILE_KIND:
       return buildFileWorkbenchDeleteFileTool({
@@ -387,6 +405,7 @@ function toToolDefinition(
         title: mat.title,
         description: mat.description,
         ctx,
+        skipSessionCheck: mat.skipSessionCheck,
       });
     case FILE_WORKBENCH_INSPECT_TABLE_KIND:
       return buildInspectTableTool({
@@ -394,6 +413,7 @@ function toToolDefinition(
         title: mat.title,
         description: mat.description,
         ctx,
+        skipSessionCheck: mat.skipSessionCheck,
       });
     case FILE_WORKBENCH_QUERY_TABLE_KIND:
       return buildQueryTableTool({
@@ -401,6 +421,7 @@ function toToolDefinition(
         title: mat.title,
         description: mat.description,
         ctx,
+        skipSessionCheck: mat.skipSessionCheck,
       });
     case GROUNDING_KIND:
       return buildGroundingTool({

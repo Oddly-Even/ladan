@@ -38,9 +38,17 @@ export type AuthorizedTabularFile = {
 export async function loadAuthorizedTabularFile(
   ref: FileRef,
   mcpServerId: string,
-  sessionId: string,
+  sessionId: string | undefined,
 ): Promise<AuthorizedTabularFile> {
   const now = new Date();
+  // When sessionId is undefined (skip_session_check mode), only host-scoped
+  // files are visible.
+  const scopeFilter = sessionId
+    ? or(
+        and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
+        isNull(uploadedFile.mcpSessionId),
+      )
+    : isNull(uploadedFile.mcpSessionId);
   const [row] = await db
     .select({
       id: uploadedFile.id,
@@ -56,10 +64,7 @@ export async function loadAuthorizedTabularFile(
         eq(uploadedFile.mcpServerId, mcpServerId),
         eq(uploadedFile.status, "ready"),
         isNotNull(uploadedFile.tabularMetadata),
-        or(
-          and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
-          isNull(uploadedFile.mcpSessionId),
-        ),
+        scopeFilter,
       ),
     )
     .limit(1);
@@ -73,10 +78,7 @@ export async function loadAuthorizedTabularFile(
           eq(uploadedFile.mcpServerId, mcpServerId),
           eq(uploadedFile.status, "ready"),
           isNull(uploadedFile.tabularMetadata),
-          or(
-            and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
-            isNull(uploadedFile.mcpSessionId),
-          ),
+          scopeFilter,
         ),
       )
       .limit(1);
@@ -151,10 +153,16 @@ export async function loadAuthorizedTabularFile(
 export async function assertNoTabularFiles(
   refs: FileRef[],
   mcpServerId: string,
-  sessionId: string,
+  sessionId: string | undefined,
 ): Promise<void> {
   if (refs.length === 0) return;
   const now = new Date();
+  const scopeFilter = sessionId
+    ? or(
+        and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
+        isNull(uploadedFile.mcpSessionId),
+      )
+    : isNull(uploadedFile.mcpSessionId);
   const rows = await db
     .select({ id: uploadedFile.id, name: uploadedFile.name })
     .from(uploadedFile)
@@ -166,10 +174,7 @@ export async function assertNoTabularFiles(
         ),
         eq(uploadedFile.mcpServerId, mcpServerId),
         isNotNull(uploadedFile.tabularMetadata),
-        or(
-          and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
-          isNull(uploadedFile.mcpSessionId),
-        ),
+        scopeFilter,
       ),
     );
   if (rows.length > 0) {

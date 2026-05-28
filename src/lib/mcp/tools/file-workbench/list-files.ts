@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
-import { listMcpFilesForSession } from "@/lib/files/uploaded-files";
+import { listMcpFilesForServer, listMcpFilesForSession } from "@/lib/files/uploaded-files";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
@@ -24,6 +24,8 @@ export type BuildFileWorkbenchListFilesArgs = {
   title?: string;
   description?: string;
   ctx: ToolContext;
+  /** When true, list all host-scoped files for the server (no session filter). */
+  skipSessionCheck?: boolean;
 };
 
 export function buildFileWorkbenchListFilesTool(
@@ -45,8 +47,12 @@ export function buildFileWorkbenchListFilesTool(
         { title, description, inputSchema: InputSchema.shape, annotations },
         async (_input, extra) => {
           try {
-            const sessionId = assertSessionId(extra?.sessionId);
-            const files = await listMcpFilesForSession(args.ctx.mcpServerId, sessionId);
+            const files = args.skipSessionCheck
+              ? await listMcpFilesForServer(args.ctx.mcpServerId)
+              : await listMcpFilesForSession(
+                  args.ctx.mcpServerId,
+                  assertSessionId(extra?.sessionId),
+                );
             return {
               content: [{ type: "text", text: JSON.stringify({ files }) }],
             };

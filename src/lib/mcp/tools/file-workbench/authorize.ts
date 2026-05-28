@@ -56,11 +56,20 @@ export function assertSessionId(sessionId: string | undefined): string {
 export async function assertSessionOwnsFiles(
   refs: FileRef[],
   mcpServerId: string,
-  sessionId: string,
+  sessionId: string | undefined,
 ): Promise<void> {
   if (refs.length === 0) return;
   const uuids = refs.map((r) => r.uuid);
   const now = new Date();
+  // When sessionId is undefined (skip_session_check mode), only host-scoped
+  // files (mcp_session_id IS NULL) are visible — session-scoped rows are
+  // never matched in that mode.
+  const scopeFilter = sessionId
+    ? or(
+        and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
+        isNull(uploadedFile.mcpSessionId),
+      )
+    : isNull(uploadedFile.mcpSessionId);
   const rows = await db
     .select({ id: uploadedFile.id, name: uploadedFile.name })
     .from(uploadedFile)
@@ -69,12 +78,7 @@ export async function assertSessionOwnsFiles(
         inArray(uploadedFile.id, uuids),
         eq(uploadedFile.mcpServerId, mcpServerId),
         eq(uploadedFile.status, "ready"),
-        or(
-          // session-scoped: must match the calling session AND not be expired
-          and(eq(uploadedFile.mcpSessionId, sessionId), gt(uploadedFile.expiresAt, now)),
-          // host-scoped: visible from any session under the same server, no expiry
-          isNull(uploadedFile.mcpSessionId),
-        ),
+        scopeFilter,
       ),
     );
   const found = new Map(rows.map((r) => [r.id, r.name]));

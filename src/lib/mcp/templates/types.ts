@@ -139,6 +139,8 @@ export type FileWorkbenchIngestUrlToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  /** When true, session ID is not required and files are stored host-scoped. */
+  skipSessionCheck?: boolean;
 };
 
 /**
@@ -155,6 +157,8 @@ export type FileWorkbenchQaToolDef = {
   embeddingModelId: string;
   /** completion_model.id — resolved at call time to (provider credential, model name). */
   completionModelId: string;
+  /** When true, session ID is not required and files are scoped to the server (host-scoped only). */
+  skipSessionCheck?: boolean;
 };
 
 /**
@@ -168,6 +172,8 @@ export type FileWorkbenchSummarizeToolDef = {
   description?: string;
   /** completion_model.id — resolved at call time. */
   completionModelId: string;
+  /** When true, session ID is not required and files are scoped to the server (host-scoped only). */
+  skipSessionCheck?: boolean;
 };
 
 /** file-workbench: list the calling session's uploaded files. */
@@ -176,6 +182,8 @@ export type FileWorkbenchListFilesToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  /** When true, lists all host-scoped files for the server (no session filter). */
+  skipSessionCheck?: boolean;
 };
 
 /** file-workbench: delete a single file from the calling session. */
@@ -184,6 +192,8 @@ export type FileWorkbenchDeleteFileToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  /** When true, operates on host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
 };
 
 /**
@@ -196,6 +206,8 @@ export type FileWorkbenchInspectTableToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  /** When true, operates on host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
 };
 
 /**
@@ -208,6 +220,8 @@ export type FileWorkbenchQueryTableToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  /** When true, operates on host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
 };
 
 /**
