@@ -40,15 +40,13 @@ import { generateToolDescriptionDraftAction } from "@/app/actions/ai-helpers";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
 import {
+  getTemplateOperatorCopy,
   getTemplateParameterOperatorCopy,
   withTemplateParameterOperatorCopy,
+  type TemplateOperatorCopy,
 } from "./template-operator-copy";
 
 type WizardStep = 1 | 2 | 3;
-type TemplateOperatorCopy = {
-  name: string;
-  description: string;
-};
 
 type GeneratedToolDescriptionDraft = {
   toolName: string;
@@ -58,14 +56,6 @@ type GeneratedToolDescriptionDraft = {
 };
 
 const TOTAL_WIZARD_STEPS = 3;
-const TEMPLATE_OPERATOR_COPY_IDS = new Set([
-  "knowledge",
-  "file-workbench",
-  "grounding",
-  "open-eplatform",
-  "apps-demo",
-]);
-
 export type CollectionOption = {
   id: string;
   slug: string;
@@ -764,19 +754,6 @@ export function TemplatePickerDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-function getTemplateOperatorCopy(
-  t: ReturnType<typeof useTranslations<"McpServers.templatePicker">>,
-  template: TemplateForUi,
-): TemplateOperatorCopy {
-  if (!TEMPLATE_OPERATOR_COPY_IDS.has(template.id)) {
-    return { name: template.name, description: template.description };
-  }
-  return {
-    name: t(`templates.${template.id}.name`),
-    description: t(`templates.${template.id}.description`),
-  };
 }
 
 function WizardRail({

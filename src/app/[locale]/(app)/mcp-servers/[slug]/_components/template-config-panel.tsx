@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Pencil } from "lucide-react";
+import { AlertTriangle, Database, Pencil, Server, Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Link, useRouter } from "@/i18n/navigation";
@@ -17,7 +17,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -33,7 +32,12 @@ import type {
   CompletionModelOption,
   EmbeddingModelOption,
 } from "../../_components/template-picker-dialog";
-import { withTemplateParameterOperatorCopy } from "../../_components/template-operator-copy";
+import {
+  getTemplateOperatorCopy,
+  withTemplateParameterOperatorCopy,
+} from "../../_components/template-operator-copy";
+
+type EditConfigSection = "collections" | "settings";
 
 /**
  * Read-only view of a template-backed server's configuration, with an
@@ -237,7 +241,7 @@ function EditDialog(props: {
   // parameterValues prop — no Effect-driven reset needed.
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] flex-col overflow-x-hidden sm:max-w-md">
+      <DialogContent className="flex h-[min(90vh,780px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-5xl">
         {props.open ? <EditDialogForm {...props} /> : null}
       </DialogContent>
     </Dialog>
@@ -264,9 +268,35 @@ function EditDialogForm({
 }) {
   const t = useTranslations("McpServers.templateConfig");
   const tCommon = useTranslations("Common");
+  const tParameter = useTranslations("McpServers.templateParameters");
+  const tPicker = useTranslations("McpServers.templatePicker");
   const router = useRouter();
   const [values, setValues] = useState<Record<string, unknown>>(parameterValues);
   const [submitting, setSubmitting] = useState(false);
+  const parameterEntries = Object.entries(template.parameters).map(([key, decl]) => ({
+    key,
+    decl,
+    operatorDecl: withTemplateParameterOperatorCopy(tParameter, template.id, key, decl),
+  }));
+  const collectionEntries = parameterEntries.filter(({ operatorDecl }) => {
+    return operatorDecl.type === "collection_list";
+  });
+  const settingsEntries = parameterEntries.filter(({ operatorDecl }) => {
+    return operatorDecl.type !== "collection_list";
+  });
+  const [activeSection, setActiveSection] = useState<EditConfigSection>(() =>
+    collectionEntries.length > 0 ? "collections" : "settings",
+  );
+  const templateCopy = getTemplateOperatorCopy(tPicker, template);
+  const collectionNavTitle = collectionEntries[0]?.operatorDecl.label ?? t("collectionsNavTitle");
+  const selectedCollectionCount = collectionEntries.reduce((count, { key }) => {
+    const value = values[key];
+    return count + (Array.isArray(value) ? value.length : 0);
+  }, 0);
+
+  function setParamValue(paramKey: string, value: unknown) {
+    setValues((prev) => ({ ...prev, [paramKey]: value }));
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -284,37 +314,184 @@ function EditDialogForm({
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{t("dialogTitle")}</DialogTitle>
-        <DialogDescription>{t("dialogDescription")}</DialogDescription>
-      </DialogHeader>
-      <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="-mr-2 grid min-h-0 min-w-0 flex-1 gap-4 overflow-x-hidden overflow-y-auto pr-2">
-          {Object.entries(template.parameters).map(([key, decl]) => (
-            <EditField
-              key={key}
-              templateId={template.id}
-              paramKey={key}
-              decl={decl}
-              value={values[key]}
-              collections={collections}
-              embeddingModels={embeddingModels}
-              completionModels={completionModels}
-              onChange={(v) => setValues((prev) => ({ ...prev, [key]: v }))}
-            />
-          ))}
+    <div className="grid min-h-0 flex-1 md:grid-cols-[260px_minmax(0,1fr)]">
+      <aside className="bg-surface-2/55 border-border flex min-h-0 flex-col gap-5 border-b p-5 md:border-r md:border-b-0">
+        <div className="grid gap-2 pr-8 md:pr-0">
+          <div className="bg-background ring-border flex size-9 items-center justify-center rounded-lg ring-1">
+            <Server className="text-brand size-4" />
+          </div>
+          <div className="grid gap-1">
+            <div className="font-heading text-base leading-tight font-medium">
+              {templateCopy.name}
+            </div>
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              {templateCopy.description}
+            </p>
+          </div>
         </div>
-        <DialogFooter>
+
+        <EditConfigRail
+          activeSection={activeSection}
+          onSectionSelect={setActiveSection}
+          collectionTitle={collectionNavTitle}
+          collectionCount={selectedCollectionCount}
+          showCollections={collectionEntries.length > 0}
+        />
+
+        <div className="border-border bg-background/70 mt-auto hidden rounded-lg border p-3 md:grid md:gap-2">
+          <div className="text-muted-foreground font-mono text-[10px] tracking-wide uppercase">
+            {t("title")}
+          </div>
+          <div className="grid min-w-0 gap-1">
+            <div className="truncate text-sm font-medium">{serverSlug}</div>
+            <code className="text-muted-foreground truncate font-mono text-[11px]">
+              {template.id}
+            </code>
+          </div>
+        </div>
+      </aside>
+
+      <form onSubmit={onSubmit} className="grid min-h-0 grid-rows-[1fr_auto]">
+        <div
+          className={cn(
+            "min-h-0 px-5 py-5 md:px-7 md:py-6",
+            activeSection === "collections" ? "overflow-hidden" : "overflow-y-auto",
+          )}
+        >
+          <div
+            className={cn(
+              "grid h-full min-h-0 gap-6",
+              activeSection === "collections" && "grid-rows-[auto_minmax(0,1fr)]",
+            )}
+          >
+            <DialogHeader className="pr-8 md:pr-0">
+              <DialogTitle>{t("dialogTitle")}</DialogTitle>
+              <DialogDescription>{t("dialogDescription")}</DialogDescription>
+            </DialogHeader>
+
+            {activeSection === "collections" && collectionEntries.length > 0 ? (
+              <section className="grid min-h-0 gap-4">
+                {collectionEntries.map(({ key, decl }) => (
+                  <EditField
+                    key={key}
+                    templateId={template.id}
+                    paramKey={key}
+                    decl={decl}
+                    value={values[key]}
+                    collections={collections}
+                    embeddingModels={embeddingModels}
+                    completionModels={completionModels}
+                    fillAvailable
+                    onChange={(v) => setParamValue(key, v)}
+                  />
+                ))}
+              </section>
+            ) : (
+              <section className="grid gap-4">
+                {settingsEntries.map(({ key, decl }) => (
+                  <EditField
+                    key={key}
+                    templateId={template.id}
+                    paramKey={key}
+                    decl={decl}
+                    value={values[key]}
+                    collections={collections}
+                    embeddingModels={embeddingModels}
+                    completionModels={completionModels}
+                    onChange={(v) => setParamValue(key, v)}
+                  />
+                ))}
+              </section>
+            )}
+          </div>
+        </div>
+
+        <div className="bg-muted/50 border-border flex flex-col-reverse gap-2 border-t p-4 sm:flex-row sm:justify-end">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {tCommon("cancel")}
           </Button>
           <Button type="submit" disabled={submitting}>
             {submitting ? tCommon("saving") : tCommon("save")}
           </Button>
-        </DialogFooter>
+        </div>
       </form>
-    </>
+    </div>
+  );
+}
+
+function EditConfigRail({
+  activeSection,
+  onSectionSelect,
+  collectionTitle,
+  collectionCount,
+  showCollections,
+}: {
+  activeSection: EditConfigSection;
+  onSectionSelect: (section: EditConfigSection) => void;
+  collectionTitle: string;
+  collectionCount: number;
+  showCollections: boolean;
+}) {
+  const t = useTranslations("McpServers.templateConfig");
+  const items: Array<{
+    value: EditConfigSection;
+    title: string;
+    description: string;
+    icon: typeof Database;
+  }> = [
+    ...(showCollections
+      ? [
+          {
+            value: "collections" as const,
+            title: collectionTitle,
+            description: t("collectionsNavDescription", { count: collectionCount }),
+            icon: Database,
+          },
+        ]
+      : []),
+    {
+      value: "settings",
+      title: t("settingsNavTitle"),
+      description: t("settingsNavDescription"),
+      icon: Settings2,
+    },
+  ];
+
+  return (
+    <nav aria-label={t("dialogSectionsAriaLabel")} className="grid gap-2">
+      {items.map((item) => {
+        const isActive = item.value === activeSection;
+        const Icon = item.icon;
+        return (
+          <button
+            key={item.value}
+            type="button"
+            onClick={() => onSectionSelect(item.value)}
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
+              "grid w-full grid-cols-[auto_1fr] gap-3 rounded-lg px-2 py-2 text-left transition-colors",
+              "focus-visible:ring-brand-ring focus-visible:ring-[3px] focus-visible:outline-none",
+              isActive ? "bg-background ring-border ring-1" : "hover:bg-background/70",
+            )}
+          >
+            <span
+              className={cn(
+                "mt-0.5 flex size-6 items-center justify-center rounded-full border",
+                isActive ? "border-brand text-brand" : "border-border-strong text-muted-foreground",
+              )}
+            >
+              <Icon className="size-3.5" />
+            </span>
+            <span className="grid min-w-0 gap-0.5">
+              <span className="text-sm font-medium">{item.title}</span>
+              <span className="text-muted-foreground text-[11px] leading-snug">
+                {item.description}
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -326,6 +503,7 @@ function EditField({
   collections,
   embeddingModels,
   completionModels,
+  fillAvailable = false,
   onChange,
 }: {
   templateId: string;
@@ -335,6 +513,7 @@ function EditField({
   collections: CollectionOption[];
   embeddingModels: EmbeddingModelOption[];
   completionModels: CompletionModelOption[];
+  fillAvailable?: boolean;
   onChange: (next: unknown) => void;
 }) {
   const tParameter = useTranslations("McpServers.templateParameters");
@@ -348,6 +527,7 @@ function EditField({
           decl={operatorDecl}
           value={Array.isArray(value) ? (value as string[]) : []}
           collections={collections}
+          fillAvailable={fillAvailable}
           onChange={onChange}
         />
       );
@@ -617,14 +797,17 @@ function CollectionListEdit({
   decl,
   value,
   collections,
+  fillAvailable = false,
   onChange,
 }: {
   paramKey: string;
   decl: Extract<McpTemplateParameter, { type: "collection_list" }>;
   value: string[];
   collections: CollectionOption[];
+  fillAvailable?: boolean;
   onChange: (next: string[]) => void;
 }) {
+  const t = useTranslations("McpServers.templatePicker.params");
   const selected = new Set(value);
   const pinnedModelId =
     selected.size === 0
@@ -639,61 +822,91 @@ function CollectionListEdit({
   }
 
   return (
-    <div className="grid min-w-0 gap-2">
-      <Label htmlFor={paramKey}>
-        {decl.label}
-        {decl.required ? <span className="text-destructive"> *</span> : null}
-      </Label>
+    <div
+      className={cn(
+        "grid min-w-0 gap-2",
+        fillAvailable && "min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto]",
+      )}
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <Label htmlFor={paramKey}>
+          {decl.label}
+          {decl.required ? <span className="text-destructive"> *</span> : null}
+        </Label>
+        {pinnedModelId ? (
+          <span className="text-muted-foreground text-right text-[11px]">
+            {t("pinnedTo")}{" "}
+            <span className="font-mono">
+              {collections.find((c) => c.embeddingModelId === pinnedModelId)?.modelName ?? ""}
+            </span>
+          </span>
+        ) : null}
+      </div>
       {decl.description ? (
         <p className="text-muted-foreground text-[11px]">{decl.description}</p>
       ) : null}
-      <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
-        {collections.map((c) => {
-          const isChecked = selected.has(c.slug);
-          const incompatible =
-            pinnedModelId !== null && c.embeddingModelId !== pinnedModelId && !isChecked;
-          return (
-            <label
-              key={c.id}
-              className={cn(
-                "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-                incompatible
-                  ? "cursor-not-allowed opacity-50"
-                  : "hover:bg-surface-2 cursor-pointer",
-              )}
-            >
-              <CheckboxPrimitive.Root
-                checked={isChecked}
-                disabled={incompatible}
-                onCheckedChange={() => toggle(c.slug)}
+      <div
+        className={cn(
+          "border-border grid gap-1 overflow-y-auto rounded-md border p-1",
+          fillAvailable ? "min-h-0" : "max-h-60",
+        )}
+      >
+        {collections.length === 0 ? (
+          <div className="text-muted-foreground py-6 text-center text-xs">{t("noCollections")}</div>
+        ) : (
+          collections.map((c) => {
+            const isChecked = selected.has(c.slug);
+            const incompatible =
+              pinnedModelId !== null && c.embeddingModelId !== pinnedModelId && !isChecked;
+            return (
+              <label
+                key={c.id}
                 className={cn(
-                  "border-border bg-background mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
-                  "data-checked:border-brand data-checked:bg-brand",
-                  "focus-visible:ring-brand-ring focus-visible:ring-[3px] focus-visible:outline-none",
-                  incompatible && "pointer-events-none",
+                  "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                  incompatible
+                    ? "cursor-not-allowed opacity-50"
+                    : "hover:bg-surface-2 cursor-pointer",
                 )}
+                title={incompatible ? t("incompatibleCollectionTitle") : undefined}
               >
-                <CheckboxPrimitive.Indicator className="text-brand-foreground">
-                  <Check className="size-3" strokeWidth={3} />
-                </CheckboxPrimitive.Indicator>
-              </CheckboxPrimitive.Root>
-              <div className="grid min-w-0 gap-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-medium">{c.name}</span>
-                  <Badge variant="outline" className="font-mono text-[10px]">
-                    {c.dim}d
-                  </Badge>
+                <CheckboxPrimitive.Root
+                  checked={isChecked}
+                  disabled={incompatible}
+                  onCheckedChange={() => toggle(c.slug)}
+                  className={cn(
+                    "border-border bg-background mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
+                    "data-checked:border-brand data-checked:bg-brand",
+                    "focus-visible:ring-brand-ring focus-visible:ring-[3px] focus-visible:outline-none",
+                    incompatible && "pointer-events-none",
+                  )}
+                >
+                  <CheckboxPrimitive.Indicator className="text-brand-foreground">
+                    <Check className="size-3" strokeWidth={3} />
+                  </CheckboxPrimitive.Indicator>
+                </CheckboxPrimitive.Root>
+                <div className="grid min-w-0 gap-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-medium">{c.name}</span>
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {c.dim}d
+                    </Badge>
+                  </div>
+                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
+                    <span>{c.slug}</span>
+                    <span aria-hidden>·</span>
+                    <span>{c.modelName}</span>
+                  </div>
                 </div>
-                <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
-                  <span>{c.slug}</span>
-                  <span aria-hidden>·</span>
-                  <span>{c.modelName}</span>
-                </div>
-              </div>
-            </label>
-          );
-        })}
+              </label>
+            );
+          })
+        )}
       </div>
+      <p className="text-muted-foreground text-[11px]">
+        {decl.minItems
+          ? t("selectedCountMin", { count: selected.size, minItems: decl.minItems })
+          : t("selectedCount", { count: selected.size })}
+      </p>
     </div>
   );
 }
@@ -745,10 +958,10 @@ function CollectionSingleEdit({
                     {c.dim}d
                   </Badge>
                 </div>
-                <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
-                  <span>{c.slug}</span>
+                <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px] leading-relaxed">
+                  <span className="break-all">{c.slug}</span>
                   <span aria-hidden>·</span>
-                  <span>{c.modelName}</span>
+                  <span className="break-all">{c.modelName}</span>
                 </div>
               </div>
             </label>

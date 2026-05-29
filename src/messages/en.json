@@ -368,7 +368,7 @@
         },
         "file-workbench": {
           "name": "File workbench",
-          "description": "Let MCP clients ingest files or URLs during a chat and ask questions, summarize documents, inspect tables, and optionally blend answers with pinned collections."
+          "description": "Upload files or URLs during a chat, then ask questions, summarize documents, and inspect tables."
         },
         "grounding": {
           "name": "Chat grounding",
@@ -526,6 +526,11 @@
       "noEmbeddingModels": "No embedding models registered yet — add one under Providers.",
       "noCompletionModels": "No chat models registered yet — add one under Providers.",
       "unsupportedType": "Unsupported parameter type:",
+      "dialogSectionsAriaLabel": "Configuration sections",
+      "collectionsNavTitle": "Collections",
+      "collectionsNavDescription": "{count} selected",
+      "settingsNavTitle": "Settings",
+      "settingsNavDescription": "Models, lifetimes, and session behavior.",
       "toastUpdated": "Configuration updated",
       "toastUpdateFailed": "Failed to update configuration",
       "warnings": {

@@ -368,7 +368,7 @@
         },
         "file-workbench": {
           "name": "Fil- och dokumentverktyg",
-          "description": "Låt MCP-klienter läsa in filer eller URL:er under en chatt och ställa frågor, sammanfatta dokument, inspektera tabeller och vid behov blanda in valda samlingar."
+          "description": "Ladda upp filer eller URL:er i en chatt, ställ frågor, sammanfatta dokument och inspektera tabeller."
         },
         "grounding": {
           "name": "Chattkontext",
@@ -526,6 +526,11 @@
       "noEmbeddingModels": "Inga embedding-modeller registrerade än — lägg till en under Leverantörer.",
       "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer.",
       "unsupportedType": "Parametertyp stöds inte:",
+      "dialogSectionsAriaLabel": "Konfigurationssektioner",
+      "collectionsNavTitle": "Samlingar",
+      "collectionsNavDescription": "{count} valda",
+      "settingsNavTitle": "Inställningar",
+      "settingsNavDescription": "Modeller, livslängder och sessionsbeteende.",
       "toastUpdated": "Konfiguration uppdaterad",
       "toastUpdateFailed": "Kunde inte uppdatera konfiguration",
       "warnings": {
