@@ -26,6 +26,11 @@ import { deleteOrphanPages } from "@/lib/indexer/source-pages";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
+import {
+  buildRobotsSnapshot,
+  loadRobotsPolicyForUrl,
+  type RobotsSnapshot,
+} from "@/lib/crawler/robots";
 import { normalizeExcludeUrlPatterns } from "@/lib/crawler/url-exclusions";
 import { encryptString } from "@/lib/crypto/encryption";
 import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
@@ -58,6 +63,8 @@ export type CreateCrawlSourceInput = {
   httpAuth?: { user: string; password: string } | null;
   indexLinkedFiles?: boolean;
   excludeUrlPatterns?: string[];
+  maxRequestsPerMinute?: number | null;
+  requestDelaySeconds?: number | null;
 };
 
 export type CrawlSourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
@@ -134,6 +141,8 @@ export async function createCrawlSourceForCollection(
         httpAuthPassEncrypted,
         indexLinkedFiles: input.indexLinkedFiles ?? false,
         excludeUrlPatterns: normalizeExcludeUrlPatterns(input.excludeUrlPatterns),
+        maxRequestsPerMinute: input.maxRequestsPerMinute ?? null,
+        requestDelaySeconds: input.requestDelaySeconds ?? null,
         nextRefreshAt: sql`NOW() + (random() * interval '30 minutes')`,
       })
       .returning();
@@ -193,6 +202,8 @@ export async function createOrphanCrawlSource(
         httpAuthPassEncrypted,
         indexLinkedFiles: input.indexLinkedFiles ?? false,
         excludeUrlPatterns: normalizeExcludeUrlPatterns(input.excludeUrlPatterns),
+        maxRequestsPerMinute: input.maxRequestsPerMinute ?? null,
+        requestDelaySeconds: input.requestDelaySeconds ?? null,
         nextRefreshAt: sql`NOW() + interval '30 days'`,
       })
       .returning();
@@ -331,6 +342,10 @@ export type UpdateCrawlSourceInput = {
   httpAuth?: { user: string; password: string } | null;
   indexLinkedFiles?: boolean;
   excludeUrlPatterns?: string[];
+  /** undefined = don't touch; null = reset to deployment default. */
+  maxRequestsPerMinute?: number | null;
+  /** undefined = don't touch; null = no enforced gap. */
+  requestDelaySeconds?: number | null;
 };
 
 /**
@@ -366,6 +381,12 @@ export async function updateCrawlSource(
   }
   if (input.excludeUrlPatterns !== undefined) {
     patch.excludeUrlPatterns = normalizeExcludeUrlPatterns(input.excludeUrlPatterns);
+  }
+  if (input.maxRequestsPerMinute !== undefined) {
+    patch.maxRequestsPerMinute = input.maxRequestsPerMinute;
+  }
+  if (input.requestDelaySeconds !== undefined) {
+    patch.requestDelaySeconds = input.requestDelaySeconds;
   }
 
   const [updated] =
@@ -480,6 +501,26 @@ export async function loadCrawlSource(id: string): Promise<CrawlSourceWithCollec
     .where(eq(collectionSource.crawlSourceId, id));
 
   return { ...toPublic(row), collections: linkedRows };
+}
+
+/**
+ * Fetch the source's robots.txt now and persist a fresh snapshot to
+ * `robots_state`, without running a crawl. Backs the manual "sync robots.txt"
+ * button on the Source detail page. Returns null when the source doesn't
+ * exist. The robots fetch is fail-open (see `loadRobotsPolicyForUrl`), so the
+ * snapshot may record `fetched: false` with an error rather than throwing.
+ */
+export async function syncRobotsForSource(sourceId: string): Promise<RobotsSnapshot | null> {
+  const [row] = await db
+    .select({ id: crawlSource.id, url: crawlSource.url })
+    .from(crawlSource)
+    .where(eq(crawlSource.id, sourceId))
+    .limit(1);
+  if (!row) return null;
+  const policy = await loadRobotsPolicyForUrl(row.url);
+  const snapshot = buildRobotsSnapshot(policy, row.url);
+  await db.update(crawlSource).set({ robotsState: snapshot }).where(eq(crawlSource.id, sourceId));
+  return snapshot;
 }
 
 /**

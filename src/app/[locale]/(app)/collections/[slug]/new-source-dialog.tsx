@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -100,6 +101,8 @@ export function NewSourceDialog({
   const [submitting, setSubmitting] = useState(false);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(false);
   const [excludePatternsText, setExcludePatternsText] = useState("");
+  const [maxRpmText, setMaxRpmText] = useState("");
+  const [requestDelayText, setRequestDelayText] = useState("");
   const [scopeState, setScopeState] = useState<ScopeState>({ kind: "idle" });
 
   const isOrphanMode = !collectionSlug && pickedCollectionSlug === NO_COLLECTION_VALUE;
@@ -277,6 +280,8 @@ export function NewSourceDialog({
         indexLinkedFiles,
         excludeUrlPatterns:
           crawlType === "crawl" && !isEplatform ? parsePatternLines(excludePatternsText) : [],
+        maxRequestsPerMinute: isEplatform ? null : parseOptionalRate(maxRpmText, 1, 600),
+        requestDelaySeconds: isEplatform ? null : parseOptionalRate(requestDelayText, 0, 300),
       };
       let sourceId: string | null = null;
       if (effectiveSlug) {
@@ -632,6 +637,39 @@ export function NewSourceDialog({
               </div>
             ) : null}
 
+            {!isEplatform ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="maxRpm">{t("rateLimitLabel")}</Label>
+                  <Input
+                    id="maxRpm"
+                    type="number"
+                    min={1}
+                    max={600}
+                    step={1}
+                    value={maxRpmText}
+                    onChange={(e) => setMaxRpmText(e.target.value)}
+                    placeholder={t("rateLimitPlaceholder")}
+                  />
+                  <p className="text-muted-foreground text-[11px]">{t("rateLimitHelp")}</p>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="requestDelay">{t("requestDelayLabel")}</Label>
+                  <Input
+                    id="requestDelay"
+                    type="number"
+                    min={0}
+                    max={300}
+                    step={1}
+                    value={requestDelayText}
+                    onChange={(e) => setRequestDelayText(e.target.value)}
+                    placeholder={t("requestDelayPlaceholder")}
+                  />
+                  <p className="text-muted-foreground text-[11px]">{t("requestDelayHelp")}</p>
+                </div>
+              </div>
+            ) : null}
+
             <div className="flex items-center gap-2">
               <Checkbox
                 id="indexLinkedFiles"
@@ -845,4 +883,13 @@ function parsePatternLines(value: string): string[] {
         .filter(Boolean),
     ),
   );
+}
+
+/** Empty input → null ("use default"); otherwise a bounded integer. */
+function parseOptionalRate(value: string, min: number, max: number): number | null {
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  const n = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(Math.max(n, min), max);
 }

@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { RobotsSnapshot } from "@/lib/crawler/robots";
 import {
   bigserial,
   boolean,
@@ -455,6 +456,28 @@ export const crawlSource = pgTable(
      * Clamped at the service layer to [5, 43200] — five minutes to thirty days.
      */
     refreshIntervalMinutes: integer("refresh_interval_minutes").notNull().default(1440),
+    /**
+     * Per-source crawl rate cap, in requests per minute. NULL means "use the
+     * deployment default" (`CRAWL_RATE_INITIAL` on the first crawl,
+     * `CRAWL_RATE_REFRESH` thereafter). Set a low value for hosts that lock
+     * out aggressive clients. A robots.txt `Crawl-delay` still applies on top
+     * (the effective rate is the lower of the two).
+     */
+    maxRequestsPerMinute: integer("max_requests_per_minute"),
+    /**
+     * Minimum gap between two requests to this host, in seconds. Maps to
+     * Crawlee's `sameDomainDelaySecs`. NULL/0 means no enforced gap (spacing
+     * then comes only from the rate cap). The politeness knob for touchy sites.
+     */
+    requestDelaySeconds: integer("request_delay_seconds"),
+    /**
+     * Snapshot of the most recent robots.txt evaluation — null before the
+     * first crawl or manual sync. Written on every run and by the manual
+     * "sync robots.txt" action. Lets the Source detail page show what
+     * robots.txt declares (Crawl-delay, declared sitemaps, whether the seed
+     * is allowed) and how we act on it, without re-fetching on each view.
+     */
+    robotsState: jsonb("robots_state").$type<RobotsSnapshot>(),
     /**
      * When the sweep should pick this source up next. Updated on every terminal
      * `crawl_run` outcome (success OR exhausted-failure) to

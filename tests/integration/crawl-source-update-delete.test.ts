@@ -218,6 +218,50 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
     expect(audit?.params).toMatchObject({ collectionSlug: slug, excludeUrlPatterns: patterns });
   });
 
+  it("persists per-source rate limits and clears them with null", async () => {
+    const { slug } = await bootstrapCollection("patch-rate");
+    const { source } = await createCrawlSourceForCollection(slug, {
+      url: "https://example.com/rate",
+      crawlType: "crawl",
+      depth: 1,
+    });
+
+    const setRes = await routePatch(
+      patchRequest(slug, source.id, { maxRequestsPerMinute: 12, requestDelaySeconds: 3 }),
+      { params: Promise.resolve({ slug, sourceId: source.id }) },
+    );
+    expect(setRes.status).toBe(200);
+    const setBody = (await setRes.json()) as {
+      maxRequestsPerMinute: number | null;
+      requestDelaySeconds: number | null;
+    };
+    expect(setBody.maxRequestsPerMinute).toBe(12);
+    expect(setBody.requestDelaySeconds).toBe(3);
+
+    const [afterSet] = await db
+      .select()
+      .from(crawlSource)
+      .where(sql`id = ${source.id}`);
+    expect(afterSet?.maxRequestsPerMinute).toBe(12);
+    expect(afterSet?.requestDelaySeconds).toBe(3);
+
+    // null resets a field to the deployment default without touching the other.
+    const clearRes = await routePatch(
+      patchRequest(slug, source.id, { requestDelaySeconds: null }),
+      {
+        params: Promise.resolve({ slug, sourceId: source.id }),
+      },
+    );
+    expect(clearRes.status).toBe(200);
+
+    const [afterClear] = await db
+      .select()
+      .from(crawlSource)
+      .where(sql`id = ${source.id}`);
+    expect(afterClear?.requestDelaySeconds).toBeNull();
+    expect(afterClear?.maxRequestsPerMinute).toBe(12);
+  });
+
   it("returns 404 when the source is not linked to the named collection", async () => {
     const { slug: slugA } = await bootstrapCollection("patch-a");
     const { slug: slugB } = await bootstrapCollection("patch-b");

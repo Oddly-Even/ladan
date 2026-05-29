@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { effectiveMaxRequestsPerMinute, loadRobotsPolicyForUrl } from "../robots";
+import {
+  buildRobotsSnapshot,
+  effectiveMaxRequestsPerMinute,
+  loadRobotsPolicyForUrl,
+} from "../robots";
 
 describe("robots policy", () => {
   it("allows crawling when robots.txt is missing", async () => {
@@ -39,5 +43,28 @@ describe("robots policy", () => {
     expect(effectiveMaxRequestsPerMinute(5, 10)).toBe(5);
     expect(effectiveMaxRequestsPerMinute(60, 120)).toBe(1);
     expect(effectiveMaxRequestsPerMinute(60, null)).toBe(60);
+  });
+
+  it("builds a serializable snapshot collapsing allows() to the seed", async () => {
+    const body = [
+      "User-agent: *",
+      "Disallow: /private",
+      "Crawl-delay: 3",
+      "Sitemap: https://example.test/sitemap.xml",
+      "",
+    ].join("\n");
+    const policy = await loadRobotsPolicyForUrl(
+      "https://example.test/private/page",
+      async () => new Response(body, { status: 200 }),
+    );
+
+    const snapshot = buildRobotsSnapshot(policy, "https://example.test/private/page");
+    expect(snapshot.found).toBe(true);
+    expect(snapshot.fetched).toBe(true);
+    expect(snapshot.seedAllowed).toBe(false);
+    expect(snapshot.crawlDelaySeconds).toBe(3);
+    expect(snapshot.declaredSitemaps).toEqual(["https://example.test/sitemap.xml"]);
+    expect(typeof snapshot.fetchedAt).toBe("string");
+    expect(Number.isNaN(Date.parse(snapshot.fetchedAt))).toBe(false);
   });
 });

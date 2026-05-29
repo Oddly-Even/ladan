@@ -13,6 +13,35 @@ export type RobotsPolicy = {
   error: string | null;
 };
 
+/**
+ * Serializable snapshot of a robots.txt evaluation, persisted on
+ * `crawl_source.robots_state`. Written on every crawl run and by the manual
+ * "sync robots.txt" action so the Source detail page can show what robots.txt
+ * says and how we act on it without re-fetching on each view. `allows()` is
+ * collapsed to `seedAllowed` (the only URL we evaluate at snapshot time).
+ */
+export type RobotsSnapshot = {
+  fetchedAt: string;
+  found: boolean;
+  fetched: boolean;
+  crawlDelaySeconds: number | null;
+  declaredSitemaps: string[];
+  seedAllowed: boolean;
+  error: string | null;
+};
+
+export function buildRobotsSnapshot(policy: RobotsPolicy, seedUrl: string): RobotsSnapshot {
+  return {
+    fetchedAt: new Date().toISOString(),
+    found: policy.found,
+    fetched: policy.fetched,
+    crawlDelaySeconds: policy.crawlDelaySeconds,
+    declaredSitemaps: policy.declaredSitemaps,
+    seedAllowed: policy.allows(seedUrl),
+    error: policy.error,
+  };
+}
+
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 export function effectiveMaxRequestsPerMinute(

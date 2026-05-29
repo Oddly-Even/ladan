@@ -20,6 +20,7 @@ import { SourceStatsTiles } from "./_components/source-stats";
 import { SourceSettings } from "./_components/source-settings";
 import { SitemapHealthCard } from "./_components/sitemap-health";
 import { SitemapBreakdownCard } from "./_components/sitemap-breakdown";
+import { RobotsHealthCard } from "./_components/robots-health";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
 import { TriggerRunSection } from "./_components/trigger-run-button";
 
@@ -142,6 +143,15 @@ export default async function SourceDetailPage({
       <SitemapHealthCard stats={stats} />
       <SitemapBreakdownCard stats={stats} indexLinkedFiles={source.indexLinkedFiles} />
 
+      {source.crawlType !== "open_eplatform" ? (
+        <RobotsHealthCard
+          sourceId={sourceId}
+          robots={source.robotsState}
+          configuredDelaySeconds={source.requestDelaySeconds}
+          skippedByRobotsLastRun={lastTerminalRun?.skippedByRobots ?? null}
+        />
+      ) : null}
+
       <Card className="mb-6 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
@@ -178,6 +188,8 @@ export default async function SourceDetailPage({
           httpAuthUser: source.httpAuthUser,
           indexLinkedFiles: source.indexLinkedFiles,
           excludeUrlPatterns: source.excludeUrlPatterns,
+          maxRequestsPerMinute: source.maxRequestsPerMinute,
+          requestDelaySeconds: source.requestDelaySeconds,
         }}
       />
 

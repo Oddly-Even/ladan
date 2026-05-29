@@ -31,7 +31,12 @@ import { extractContent } from "./extract";
 import { runEnrichers } from "./enrichers";
 import { runDetectors, type DetectorMatch } from "./detectors";
 import { extractFileLinks, FILE_EXCLUDE_GLOBS, isNonHtmlUrl, type FileLink } from "./file-links";
-import { loadRobotsPolicyForUrl, effectiveMaxRequestsPerMinute } from "./robots";
+import {
+  loadRobotsPolicyForUrl,
+  effectiveMaxRequestsPerMinute,
+  buildRobotsSnapshot,
+  type RobotsSnapshot,
+} from "./robots";
 import { isExcludedCrawlUrl } from "./url-exclusions";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
@@ -114,6 +119,12 @@ export type CrawlOutcome = {
    * into `termination_reason`.
    */
   skippedByContentType: number;
+  /**
+   * Snapshot of the robots.txt evaluation for this run, persisted to
+   * `crawl_source.robots_state`. Null for `open_eplatform` (no robots fetch)
+   * and undefined when the run aborted before robots was loaded.
+   */
+  robots?: RobotsSnapshot | null;
 };
 
 export type CacheHint = {
@@ -133,6 +144,12 @@ export type CrawlRunnerInput = {
   httpAuth?: { user: string; password: string } | null;
   maxRequestsPerCrawl?: number;
   maxRequestsPerMinute?: number;
+  /**
+   * Minimum gap between two requests to the same host, in seconds. Maps to
+   * Crawlee's `sameDomainDelaySecs`. A robots.txt `Crawl-delay` is folded in —
+   * the effective gap is the larger of the two.
+   */
+  requestDelaySeconds?: number;
   excludeUrlPatterns?: string[];
   /**
    * Conditional-GET hints keyed by URL. When set, the preNavigationHook
@@ -164,6 +181,24 @@ const DOCUMENT_MIME_TYPES = new Set([
   "application/xml",
   "application/json",
 ]);
+
+// Statuses where the server is explicitly asking us to slow down. On these we
+// honor `Retry-After` before Crawlee's retry instead of hammering through the
+// remaining `maxRequestRetries` back-to-back.
+const RATE_LIMIT_STATUSES = new Set([429, 503]);
+const DEFAULT_RATE_LIMIT_BACKOFF_MS = 10_000;
+const MAX_RATE_LIMIT_BACKOFF_MS = 120_000;
+
+/** Parse a `Retry-After` header (delta-seconds or HTTP-date) into ms, or null. */
+function parseRetryAfterMs(value: string | string[] | undefined): number | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw) return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const dateMs = Date.parse(raw);
+  if (Number.isFinite(dateMs)) return Math.max(0, dateMs - Date.now());
+  return null;
+}
 
 function classifyError(
   error: unknown,
@@ -223,6 +258,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     input.crawlType === "crawl" || input.crawlType === "sitemap"
       ? await loadRobotsPolicyForUrl(input.seedUrl)
       : null;
+  const robotsSnapshot = robots ? buildRobotsSnapshot(robots, input.seedUrl) : null;
 
   if (input.crawlType === "crawl" && robots && !robots.allows(input.seedUrl)) {
     noteSkippedRobots(input.seedUrl);
@@ -235,6 +271,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       skippedRobotsCount,
       robotsBlockedSeed: true,
       skippedByContentType: 0,
+      robots: robotsSnapshot,
     };
   }
 
@@ -275,6 +312,14 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           input.maxRequestsPerMinute ?? 60,
           robots?.crawlDelaySeconds ?? null,
         ) ?? 60,
+      // Hard minimum gap between same-host requests. The robots.txt
+      // `Crawl-delay` is enforced as a strict gap here (not just folded into
+      // the per-minute average above), taking the larger of it and the
+      // operator-configured delay. 0 → Crawlee's default (no gap).
+      sameDomainDelaySecs: Math.max(
+        input.requestDelaySeconds ?? 0,
+        robots?.crawlDelaySeconds && robots.crawlDelaySeconds > 0 ? robots.crawlDelaySeconds : 0,
+      ),
       maxRequestRetries: 3,
       requestHandlerTimeoutSecs: config.CRAWL_REQUEST_HANDLER_TIMEOUT_SECS,
       navigationTimeoutSecs: 30,
@@ -446,6 +491,28 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           detectedPlatforms: detectedPlatforms.length > 0 ? detectedPlatforms : undefined,
         });
       },
+      // Fires BEFORE each retry (while retries remain). On a 429/503 we honor
+      // `Retry-After` and pause before Crawlee re-queues the request, so a
+      // rate-limited host isn't hammered through the remaining retries. With
+      // `maxConcurrency: 1` this serializes the whole crawl for the backoff.
+      async errorHandler({ request, response }, error) {
+        if (input.signal?.aborted) return;
+        const errResponse = (
+          error as { response?: { statusCode?: number; headers?: Record<string, unknown> } }
+        )?.response;
+        const status = response?.statusCode ?? errResponse?.statusCode;
+        if (status === undefined || !RATE_LIMIT_STATUSES.has(status)) return;
+        const headers = (response?.headers ?? errResponse?.headers ?? {}) as Record<
+          string,
+          string | string[] | undefined
+        >;
+        const waitMs = Math.min(
+          parseRetryAfterMs(headers["retry-after"]) ?? DEFAULT_RATE_LIMIT_BACKOFF_MS,
+          MAX_RATE_LIMIT_BACKOFF_MS,
+        );
+        log.info({ url: request.url, status, waitMs }, "rate limited; backing off before retry");
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+      },
       // Fires AFTER `maxRequestRetries` is exhausted, so each URL appears
       // at most once. We classify the error into our enum and pass it back
       // to `process-run.ts` for persistence into `crawl_run_page`.
@@ -529,5 +596,6 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     skippedRobotsCount,
     robotsBlockedSeed: false,
     skippedByContentType,
+    robots: robotsSnapshot,
   };
 }

@@ -40,8 +40,22 @@ type Props = {
     httpAuthUser: string | null;
     indexLinkedFiles: boolean;
     excludeUrlPatterns: string[];
+    maxRequestsPerMinute: number | null;
+    requestDelaySeconds: number | null;
   };
 };
+
+const MAX_RPM = 600;
+const MAX_REQUEST_DELAY_SECONDS = 300;
+
+/** Empty input → null ("use default"); otherwise a bounded integer. */
+function parseOptionalRate(value: string, min: number, max: number): number | null {
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  const n = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(Math.max(n, min), max);
+}
 
 /**
  * The full edit surface for a CrawlSource — replaces the old modal dialog.
@@ -67,11 +81,20 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(initial.indexLinkedFiles);
   const initialExcludeText = initial.excludeUrlPatterns.join("\n");
   const [excludePatternsText, setExcludePatternsText] = useState(initialExcludeText);
+  const [maxRpmText, setMaxRpmText] = useState(
+    initial.maxRequestsPerMinute === null ? "" : String(initial.maxRequestsPerMinute),
+  );
+  const [requestDelayText, setRequestDelayText] = useState(
+    initial.requestDelaySeconds === null ? "" : String(initial.requestDelaySeconds),
+  );
   const initialHasAuth = !!initial.httpAuthUser;
   const [authMode, setAuthMode] = useState<"keep" | "clear" | "replace">("keep");
   const [authUser, setAuthUser] = useState(initial.httpAuthUser ?? "");
   const [authPassword, setAuthPassword] = useState("");
   const [pending, startTransition] = useTransition();
+
+  const nextMaxRpm = parseOptionalRate(maxRpmText, 1, MAX_RPM);
+  const nextRequestDelay = parseOptionalRate(requestDelayText, 0, MAX_REQUEST_DELAY_SECONDS);
 
   const dirty =
     crawlType !== initial.crawlType ||
@@ -80,6 +103,8 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     cadence !== initial.refreshIntervalMinutes ||
     indexLinkedFiles !== initial.indexLinkedFiles ||
     excludePatternsText !== initialExcludeText ||
+    nextMaxRpm !== initial.maxRequestsPerMinute ||
+    nextRequestDelay !== initial.requestDelaySeconds ||
     authMode !== "keep";
 
   function onSubmit(e: React.FormEvent) {
@@ -101,6 +126,10 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     if (indexLinkedFiles !== initial.indexLinkedFiles) patch.indexLinkedFiles = indexLinkedFiles;
     if (excludePatternsText !== initialExcludeText) {
       patch.excludeUrlPatterns = parsePatternLines(excludePatternsText);
+    }
+    if (nextMaxRpm !== initial.maxRequestsPerMinute) patch.maxRequestsPerMinute = nextMaxRpm;
+    if (nextRequestDelay !== initial.requestDelaySeconds) {
+      patch.requestDelaySeconds = nextRequestDelay;
     }
     if (authMode === "clear") patch.httpAuth = null;
     if (authMode === "replace") patch.httpAuth = { user: authUser, password: authPassword };
@@ -257,6 +286,41 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
           />
           <p className="text-muted-foreground max-w-md text-[11px]">{t("cadenceHelp")}</p>
         </div>
+
+        {!isEplatform ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="src-maxRpm">{t("rateLimitLabel")}</Label>
+              <Input
+                id="src-maxRpm"
+                type="number"
+                min={1}
+                max={MAX_RPM}
+                step={1}
+                value={maxRpmText}
+                onChange={(e) => setMaxRpmText(e.target.value)}
+                placeholder={t("rateLimitPlaceholder")}
+                disabled={pending || !collectionSlug}
+              />
+              <p className="text-muted-foreground text-[11px]">{t("rateLimitHelp")}</p>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="src-requestDelay">{t("requestDelayLabel")}</Label>
+              <Input
+                id="src-requestDelay"
+                type="number"
+                min={0}
+                max={MAX_REQUEST_DELAY_SECONDS}
+                step={1}
+                value={requestDelayText}
+                onChange={(e) => setRequestDelayText(e.target.value)}
+                placeholder={t("requestDelayPlaceholder")}
+                disabled={pending || !collectionSlug}
+              />
+              <p className="text-muted-foreground text-[11px]">{t("requestDelayHelp")}</p>
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex items-center gap-2">
           <Checkbox
