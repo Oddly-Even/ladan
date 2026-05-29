@@ -37,6 +37,7 @@ export async function SourceStatsTiles({
     ? formatCost(stats.embedCost30d, stats.embedCostCurrency, format)
     : "—";
   const isRunning = stats.lastRun?.status === "running";
+  const fetchableSitemapUrls = stats.sitemapDisposition?.html ?? stats.sitemapUrlCount;
   const costSubtitle =
     stats.embedCostCurrency && stats.embedCostLastRun !== null ? (
       <span className="text-muted-foreground text-[11px]">
@@ -53,7 +54,9 @@ export async function SourceStatsTiles({
       <Tile label={t("pagesIndexed")} value={format.number(stats.totalPagesIndexed)}>
         <span className="text-muted-foreground text-[11px]">
           {stats.sitemapUrlCount != null
-            ? t("ofSitemapTotal", { total: format.number(stats.sitemapUrlCount) })
+            ? t(stats.sitemapDisposition ? "ofFetchableSitemapTotal" : "ofSitemapTotal", {
+                total: format.number(fetchableSitemapUrls ?? stats.sitemapUrlCount),
+              })
             : t("acrossAllRuns")}
         </span>
       </Tile>

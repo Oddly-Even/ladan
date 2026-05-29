@@ -165,6 +165,26 @@ async function loadPageFetchedAtForSource(
   return map;
 }
 
+async function hasSourceDocumentCoverageForUrls(
+  dataSourceIds: string[],
+  urls: string[],
+): Promise<boolean> {
+  if (dataSourceIds.length === 0 || urls.length === 0) return false;
+
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(sourceDocument)
+    .where(
+      and(
+        inArray(sourceDocument.dataSourceId, dataSourceIds),
+        inArray(sourceDocument.externalId, urls),
+        inArray(sourceDocument.kind, ["web_page", "e_service"]),
+      ),
+    );
+
+  return Number(row?.count ?? 0) >= dataSourceIds.length * urls.length;
+}
+
 /**
  * Bump a source's `next_refresh_at` to
  * `NOW() + refresh_interval_minutes + jitter(0, 30min)`.
@@ -609,12 +629,17 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       //     "does not trust URL-only unchanged sitemaps as freshness proof".
       const prevState = source.sitemapState;
       const everyEntryHasLastmod = scopedEntries.every((e) => e.lastmod != null);
+      const hasDocumentCoverage = await hasSourceDocumentCoverageForUrls(
+        sourceTargets.map((target) => target.dataSource.id),
+        sitemapAllUrls,
+      );
       if (
         prevState &&
         prevState.hash === result.hash &&
         result.entries.length > 0 &&
         result.errors.length === 0 &&
-        everyEntryHasLastmod
+        everyEntryHasLastmod &&
+        hasDocumentCoverage
       ) {
         sitemapUnchangedShortCircuit = true;
         log.info(
@@ -836,6 +861,15 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       source.crawlType === "open_eplatform"
         ? runOpenEplatformAsStreaming
         : (deps.runCrawl ?? runCrawl);
+    let robotsSnapshotPersisted = false;
+    async function persistRobotsSnapshot(snapshot: NonNullable<CrawlOutcome["robots"]>) {
+      await db
+        .update(crawlSource)
+        .set({ robotsState: snapshot })
+        .where(eq(crawlSource.id, source.id));
+      robotsSnapshotPersisted = true;
+    }
+
     const outcome = await crawler({
       seedUrl: source.url,
       crawlType: source.crawlType,
@@ -851,6 +885,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         (isFirstCrawl ? config.CRAWL_RATE_INITIAL : config.CRAWL_RATE_REFRESH),
       requestDelaySeconds: source.requestDelaySeconds ?? undefined,
       signal: abortController.signal,
+      onRobotsLoaded: persistRobotsSnapshot,
 
       async onPage(p) {
         if (abortController.signal.aborted) return;
@@ -1156,11 +1191,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
     // Persist the robots.txt snapshot the runner fetched so the Source detail
     // page can show it without re-fetching. `open_eplatform` returns null.
-    if (outcome.robots) {
-      await db
-        .update(crawlSource)
-        .set({ robotsState: outcome.robots })
-        .where(eq(crawlSource.id, source.id));
+    if (outcome.robots && !robotsSnapshotPersisted) {
+      await persistRobotsSnapshot(outcome.robots);
     }
 
     log.info(

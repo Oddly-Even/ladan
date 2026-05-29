@@ -1525,7 +1525,8 @@
         "errorAt": "vid {location} — {when}",
         "lastSuccess": "Sitemap senast inläst {when}",
         "subSitemaps": "{count, plural, =0 {ingen under-sitemap} =1 {1 under-sitemap} other {# under-sitemaps}}",
-        "urlCount": "{count} URL:er"
+        "urlCount": "{count} URL:er",
+        "urlCountFetchable": "{count} URL:er hämtas"
       },
       "robots": {
         "title": "robots.txt",
@@ -1547,6 +1548,7 @@
       "sitemapBreakdown": {
         "title": "Uppdelning av sitemap",
         "total": "{count} URL:er",
+        "fetchableTotal": "{count} URL:er hämtas",
         "indexed": "Indexerade",
         "eligible": "HTML i scope",
         "eligibleHint": "ligger inom scope och hämtas",
@@ -1557,11 +1559,13 @@
         "docs": "Office-dokument",
         "audioVideo": "Ljud / video",
         "other": "Annat icke-HTML",
+        "notFetchedTitle": "Hoppas över från sitemap",
+        "notFetchedHint": "hämtas inte som crawlad sida",
         "outOfScope": "Utanför scope",
         "outOfScopeHint": "annan värd eller utanför seed-sökväg",
         "ingested": "indexeras som länkade filer",
         "notIngested": "indexeras inte — filindexering är av",
-        "enableFileIndexingHint": "Aktivera \"Indexera länkade filer\" i inställningarna nedan för att inkludera PDF:er och Office-dokument."
+        "enableFileIndexingHint": "Aktivera \"Indexera länkade filer\" i inställningarna nedan för att inkludera PDF:er och Office-dokument som länkas från hämtade HTML-sidor."
       },
       "settings": {
         "title": "Inställningar",
@@ -1633,7 +1637,8 @@
       "statusFailed": "misslyckad",
       "statusCancelled": "avbruten",
       "embedCostCurrent": "pågående körning: {amount}",
-      "ofSitemapTotal": "av {total} i sitemap"
+      "ofSitemapTotal": "av {total} i sitemap",
+      "ofFetchableSitemapTotal": "av {total} som hämtas"
     },
     "indexedPages": {
       "empty": "Inga sidor indexerade än. Starta en körning för att börja indexera.",

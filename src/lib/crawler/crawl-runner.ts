@@ -167,6 +167,8 @@ export type CrawlRunnerInput = {
   onUnchanged?: (url: UnchangedUrl) => Promise<void>;
   onFailed?: (failure: FailedUrl) => Promise<void>;
   onSkippedRobots?: (skipped: SkippedRobotsUrl) => Promise<void>;
+  /** Called immediately after robots.txt is loaded, before page crawling starts. */
+  onRobotsLoaded?: (robots: RobotsSnapshot) => Promise<void>;
   signal?: AbortSignal;
 };
 
@@ -260,6 +262,13 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
       ? await loadRobotsPolicyForUrl(input.seedUrl)
       : null;
   const robotsSnapshot = robots ? buildRobotsSnapshot(robots, input.seedUrl) : null;
+  if (robotsSnapshot) {
+    try {
+      await input.onRobotsLoaded?.(robotsSnapshot);
+    } catch (err) {
+      logger.warn({ err }, "failed to persist robots.txt snapshot");
+    }
+  }
 
   if (input.crawlType === "crawl" && robots && !robots.allows(input.seedUrl)) {
     noteSkippedRobots(input.seedUrl);

@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { ChevronDown, ExternalLink, FileText, Loader2, Pause, Play, Square, X } from "lucide-react";
+import { ChevronDown, ExternalLink, FileText, Loader2, Play, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupSeparator } from "@/components/ui/button-group";
@@ -253,22 +253,155 @@ function urlPath(url: string): string {
   }
 }
 
-export function TriggerRunSection({
+export function SourceRunActions({
   collectionSlug,
   sourceId,
   paused,
+  activeRunId,
 }: {
   collectionSlug: string | null;
   sourceId: string;
   paused: boolean;
+  activeRunId: string | null;
 }) {
+  const t = useTranslations("Sources.detail");
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [isPaused, setIsPaused] = useState(paused);
+  const [currentActiveRunId, setCurrentActiveRunId] = useState(activeRunId);
+  const runDisabled = pending || !collectionSlug;
+
+  function trigger(force: boolean) {
+    if (!collectionSlug) {
+      toast.error(t("noCollectionForRun"));
+      return;
+    }
+    if (isPaused) {
+      toast.error(t("pausedCannotRun"));
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const run = await triggerRunAction(collectionSlug, sourceId, { force });
+        setCurrentActiveRunId(run.id);
+        toast.success(force ? t("toastForceQueued") : t("toastRunQueued"));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("toastRunFailed"));
+      }
+    });
+  }
+
+  function handleCancel(runId: string) {
+    startTransition(async () => {
+      try {
+        await cancelRunAction(runId);
+        setCurrentActiveRunId(null);
+        toast.success(t("toastRunCancelled"));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("toastCancelFailed"));
+      }
+    });
+  }
+
+  function handlePause() {
+    startTransition(async () => {
+      try {
+        await pauseSourceAction(sourceId);
+        setIsPaused(true);
+        toast.success(t("toastPaused"));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  function handleResume() {
+    startTransition(async () => {
+      try {
+        await resumeSourceAction(sourceId);
+        setIsPaused(false);
+        toast.success(t("toastResumed"));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
+  if (currentActiveRunId) {
+    return (
+      <div className="flex items-center gap-2">
+        <Loader2 className="text-muted-foreground size-3.5 animate-spin" aria-hidden />
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          onClick={() => handleCancel(currentActiveRunId)}
+        >
+          <Square className="size-3" />
+          {t("cancelRun")}
+        </Button>
+      </div>
+    );
+  }
+
+  if (isPaused) {
+    return (
+      <Button variant="default" size="sm" disabled={pending} onClick={handleResume}>
+        <Play className="size-3" />
+        {t("resumeSource")}
+      </Button>
+    );
+  }
+
+  return (
+    <ButtonGroup className="bg-primary [&:has(:focus-visible)]:ring-brand-ring overflow-hidden rounded-lg [&:has(:focus-visible)]:ring-[3px]">
+      <Button
+        variant="default"
+        size="sm"
+        className="border-0 focus-visible:border-transparent focus-visible:ring-0"
+        disabled={runDisabled}
+        onClick={() => trigger(false)}
+        title={!collectionSlug ? t("noCollectionForRun") : undefined}
+      >
+        <Play className="size-3" />
+        {t("runNow")}
+      </Button>
+      <ButtonGroupSeparator className="bg-primary-foreground/20" />
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="default"
+              size="icon-sm"
+              className="border-0 focus-visible:border-transparent focus-visible:ring-0"
+              disabled={pending}
+            >
+              <ChevronDown className="size-3.5" />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
+          <DropdownMenuItem disabled={!collectionSlug} onClick={() => trigger(true)}>
+            {t("runForce")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={handlePause}>{t("pauseSource")}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </ButtonGroup>
+  );
+}
+
+export function TriggerRunSection({ sourceId }: { sourceId: string }) {
   const t = useTranslations("Sources.detail");
   const format = useFormatter();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [runs, setRuns] = useState<RunWithCounts[]>([]);
-  const [isPaused, setIsPaused] = useState(paused);
-  const disabled = pending || !collectionSlug;
 
   const [urlDialogOpen, setUrlDialogOpen] = useState(false);
   const [urlDialogPages, setUrlDialogPages] = useState<CrawlRunPageRow[]>([]);
@@ -313,28 +446,6 @@ export function TriggerRunSection({
       });
   }
 
-  function trigger(force: boolean) {
-    if (!collectionSlug) {
-      toast.error(t("noCollectionForRun"));
-      return;
-    }
-    if (isPaused) {
-      toast.error(t("pausedCannotRun"));
-      return;
-    }
-    startTransition(async () => {
-      try {
-        await triggerRunAction(collectionSlug, sourceId, { force });
-        toast.success(force ? t("toastForceQueued") : t("toastRunQueued"));
-        const next = await listRunsWithCountsAction(sourceId);
-        setRuns(next);
-        router.refresh();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : t("toastRunFailed"));
-      }
-    });
-  }
-
   function handleCancel(runId: string) {
     startTransition(async () => {
       try {
@@ -349,34 +460,6 @@ export function TriggerRunSection({
     });
   }
 
-  function handlePause() {
-    startTransition(async () => {
-      try {
-        await pauseSourceAction(sourceId);
-        setIsPaused(true);
-        toast.success(t("toastPaused"));
-        router.refresh();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-      }
-    });
-  }
-
-  function handleResume() {
-    startTransition(async () => {
-      try {
-        await resumeSourceAction(sourceId);
-        setIsPaused(false);
-        toast.success(t("toastResumed"));
-        router.refresh();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-      }
-    });
-  }
-
-  const activeRun = runs.find((r) => r.status === "queued" || r.status === "running");
-  const isActive = !!activeRun;
   const recentRuns = runs.slice(0, 5);
 
   const colClass =
@@ -384,68 +467,8 @@ export function TriggerRunSection({
 
   return (
     <section className="mb-6 grid gap-2">
-      {isPaused ? (
-        <div className="bg-muted/50 border-border-subtle mb-1 flex items-center justify-between rounded-lg border px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Pause className="text-muted-foreground size-3.5" />
-            <span className="text-muted-foreground text-[13px]">{t("sourceIsPaused")}</span>
-          </div>
-          <Button variant="outline" size="sm" disabled={pending} onClick={handleResume}>
-            <Play className="size-3" />
-            {t("resumeSource")}
-          </Button>
-        </div>
-      ) : null}
-
-      <div className="flex items-center justify-between">
+      <div>
         <h2 className="text-base font-medium tracking-[-0.01em]">{t("recentRuns")}</h2>
-        <div className="flex items-center gap-2">
-          {isActive ? <Loader2 className="text-muted-foreground size-3.5 animate-spin" /> : null}
-          {isActive ? (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pending}
-              onClick={() => activeRun && handleCancel(activeRun.id)}
-            >
-              <Square className="size-3" />
-              {t("cancelRun")}
-            </Button>
-          ) : null}
-          <ButtonGroup>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={disabled || isPaused}
-              onClick={() => trigger(false)}
-              title={isPaused ? t("pausedCannotRun") : undefined}
-            >
-              <Play className="size-3" />
-              {t("runNow")}
-            </Button>
-            <ButtonGroupSeparator />
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button variant="outline" size="icon-sm" disabled={disabled}>
-                    <ChevronDown className="size-3.5" />
-                  </Button>
-                }
-              />
-              <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
-                <DropdownMenuItem disabled={isPaused} onClick={() => trigger(true)}>
-                  {t("runForce")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                {isPaused ? (
-                  <DropdownMenuItem onClick={handleResume}>{t("resumeSource")}</DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem onClick={handlePause}>{t("pauseSource")}</DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </ButtonGroup>
-        </div>
       </div>
       {recentRuns.length > 0 ? (
         <div className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1">

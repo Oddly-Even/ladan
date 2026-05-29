@@ -307,21 +307,26 @@ export function NewSourceDialog({
         const source = await createOrphanSourceAction(payload);
         sourceId = source.id;
       }
+      let runQueued = false;
       if (effectiveSlug && runNow && sourceId) {
         try {
           await triggerRunAction(effectiveSlug, sourceId);
+          runQueued = true;
         } catch (runErr) {
           toast.error(runErr instanceof Error ? runErr.message : t("toastRunFailed"));
         }
       }
       const toastKey = !effectiveSlug
         ? "toastSuccessOrphan"
-        : runNow
+        : runQueued
           ? "toastSuccessWithRun"
           : "toastSuccess";
+      const detailHref = effectiveSlug
+        ? `/crawls/${sourceId}?from=${encodeURIComponent(effectiveSlug)}`
+        : `/crawls/${sourceId}`;
       toast.success(t(toastKey));
-      router.refresh();
       close();
+      router.push(detailHref);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastErrorFallback"));
     } finally {

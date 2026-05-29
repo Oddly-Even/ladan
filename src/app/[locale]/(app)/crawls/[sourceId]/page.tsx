@@ -18,11 +18,9 @@ import {
 import { lastRunStatusByUrl, listRunsForSource } from "@/lib/sources/crawl-runs";
 import { SourceStatsTiles } from "./_components/source-stats";
 import { SourceSettings } from "./_components/source-settings";
-import { SitemapHealthCard } from "./_components/sitemap-health";
-import { SitemapBreakdownCard } from "./_components/sitemap-breakdown";
-import { RobotsHealthCard } from "./_components/robots-health";
+import { CrawlDiagnosticsCard } from "./_components/crawl-diagnostics";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
-import { TriggerRunSection } from "./_components/trigger-run-button";
+import { SourceRunActions, TriggerRunSection } from "./_components/trigger-run-button";
 
 export const dynamic = "force-dynamic";
 
@@ -136,21 +134,28 @@ export default async function SourceDetailPage({
             )}
           </span>
         }
+        action={
+          <SourceRunActions
+            key={`${source.paused ? "paused" : "active"}:${inflightRun?.id ?? "idle"}`}
+            collectionSlug={actionCollectionSlug}
+            sourceId={sourceId}
+            paused={source.paused}
+            activeRunId={inflightRun?.id ?? null}
+          />
+        }
       />
 
       <SourceStatsTiles stats={stats} collectionsCount={source.collections.length} />
 
-      <SitemapHealthCard stats={stats} />
-      <SitemapBreakdownCard stats={stats} indexLinkedFiles={source.indexLinkedFiles} />
-
-      {source.crawlType !== "open_eplatform" ? (
-        <RobotsHealthCard
-          sourceId={sourceId}
-          robots={source.robotsState}
-          configuredDelaySeconds={source.requestDelaySeconds}
-          skippedByRobotsLastRun={lastTerminalRun?.skippedByRobots ?? null}
-        />
-      ) : null}
+      <CrawlDiagnosticsCard
+        sourceId={sourceId}
+        stats={stats}
+        indexLinkedFiles={source.indexLinkedFiles}
+        robots={source.robotsState}
+        configuredDelaySeconds={source.requestDelaySeconds}
+        skippedByRobotsLastRun={lastTerminalRun?.skippedByRobots ?? null}
+        showRobots={source.crawlType !== "open_eplatform"}
+      />
 
       <Card className="mb-6 px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -193,11 +198,7 @@ export default async function SourceDetailPage({
         }}
       />
 
-      <TriggerRunSection
-        collectionSlug={actionCollectionSlug}
-        sourceId={sourceId}
-        paused={source.paused}
-      />
+      <TriggerRunSection sourceId={sourceId} />
 
       <section className="grid gap-3">
         <h2 className="text-base font-medium tracking-[-0.01em]">

@@ -141,6 +141,43 @@ describe("sitemap hash short-circuit", () => {
     expect(elapsed).toBeLessThan(5000);
   });
 
+  it("rebuilds documents when sitemap state exists but source documents are missing", async () => {
+    const oldDate = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
+    server = await startFixtureServer(
+      [
+        { path: "/a", title: "A", bodyHtml: "<p>A</p>" },
+        { path: "/b", title: "B", bodyHtml: "<p>B</p>" },
+      ],
+      {
+        advertiseSitemap: true,
+        sitemapEntries: [
+          { path: "/a", lastmod: oldDate },
+          { path: "/b", lastmod: oldDate },
+        ],
+      },
+    );
+    const { source } = await bootstrap(server.url);
+
+    const run1 = await enqueueRun(source.id);
+    await processCrawlRun(run1.id, deps());
+    await db.delete(sourceDocument);
+
+    const run2 = await enqueueRun(source.id);
+    await processCrawlRun(run2.id, deps());
+
+    const [runRow2] = await db.select().from(crawlRun).where(eq(crawlRun.id, run2.id));
+    expect(runRow2?.status).toBe("completed");
+    expect(runRow2?.terminationReason).not.toBe("sitemap_unchanged");
+
+    const counts2 = await runPageCountsByStatus(run2.id);
+    expect(counts2.indexed).toBe(2);
+
+    const [docCountRow] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(sourceDocument);
+    expect(Number(docCountRow?.count ?? 0)).toBe(2);
+  });
+
   it("does not trust URL-only unchanged sitemaps as freshness proof", async () => {
     server = await startFixtureServer(
       [{ path: "/a", title: "A", bodyHtml: "<p>A version 1</p>" }],
