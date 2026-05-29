@@ -27,7 +27,11 @@ export default defineMcpTemplate({
       type: "municipality",
       label: "Municipality",
       description: "Municipality this Open ePlatform MCP server represents.",
-      required: true,
+      // Optional: each search hit already carries municipality_name resolved
+      // per-page at crawl time. The operator-supplied name only sets the tool
+      // title/description, and materialize() tolerates its absence — so a
+      // server created before this param existed keeps working.
+      required: false,
     },
     collection: {
       type: "collection_single",
