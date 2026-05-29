@@ -10,8 +10,11 @@ import {
   Loader2,
   MoreHorizontal,
 } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -19,14 +22,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Link } from "@/i18n/navigation";
@@ -149,143 +144,149 @@ export function IndexedPagesTableClient({
 
   const dialogFiles = dialogPageUrl ? (linkedFiles[dialogPageUrl] ?? []) : [];
 
+  const columns: ColumnDef<SerializedPage>[] = [
+    {
+      id: "status",
+      header: "",
+      cell: ({ row }) => <StatusDot status={row.original.status} labels={labels.statusLabels} />,
+      meta: { width: "w-8" },
+    },
+    {
+      id: "title",
+      header: labels.columnTitle,
+      cell: ({ row }) => (
+        <button
+          type="button"
+          onClick={() => openPagePreview(row.original)}
+          className="hover:text-brand block w-full cursor-pointer truncate text-left font-medium tracking-[-0.005em] transition-colors"
+        >
+          {row.original.title ?? (
+            <span className="text-muted-foreground italic">{labels.noTitle}</span>
+          )}
+        </button>
+      ),
+      meta: { width: "w-[35%]", truncate: true },
+    },
+    {
+      id: "url",
+      header: labels.columnUrl,
+      cell: ({ row }) => (
+        <a
+          href={row.original.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-muted-foreground hover:text-brand flex items-center gap-1 font-mono text-[12px] transition-colors"
+          title={row.original.url}
+        >
+          <span className="truncate">{row.original.url}</span>
+          <ExternalLink className="size-3 shrink-0" aria-hidden />
+        </a>
+      ),
+      meta: { width: "w-[35%]", truncate: true },
+    },
+    {
+      id: "fetched",
+      header: labels.columnFetched,
+      cell: ({ row }) => row.original.fetchedAt,
+      meta: {
+        align: "right",
+        cellClassName: "text-muted-foreground text-right font-mono text-[11px]",
+      },
+    },
+    {
+      id: "files",
+      header: labels.columnFiles,
+      cell: ({ row }) => {
+        const files = linkedFiles[row.original.url] ?? [];
+        return files.length > 0 ? (
+          <Badge
+            variant="secondary"
+            className="cursor-pointer text-[10px]"
+            onClick={() => {
+              setDialogPageUrl(row.original.url);
+              setDialogPageTitle(row.original.title);
+            }}
+          >
+            {files.length}
+          </Badge>
+        ) : (
+          <span className="text-muted-foreground text-[11px]">0</span>
+        );
+      },
+      meta: { width: "w-16", align: "right" },
+    },
+    {
+      id: "actions",
+      header: "",
+      cell: ({ row }) => {
+        const fileCount = fileCountLabels[row.original.url];
+        return (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="ghost" size="icon-sm" className="cursor-pointer">
+                  <MoreHorizontal />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => openPagePreview(row.original)}>
+                <Eye />
+                {labels.viewContent}
+              </DropdownMenuItem>
+              {fileCount ? (
+                <DropdownMenuItem
+                  onClick={() => {
+                    setDialogPageUrl(row.original.url);
+                    setDialogPageTitle(row.original.title);
+                  }}
+                >
+                  <FileText />
+                  {fileCount}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        );
+      },
+      meta: { width: "w-12", align: "right" },
+    },
+  ];
+
+  const paginationFooter = (
+    <div className="border-border-subtle text-muted-foreground flex items-center justify-between gap-3 border-t px-4 py-2 text-[11px]">
+      <span>{labels.showingRange}</span>
+      <nav aria-label={labels.paginationLabel} className="flex items-center gap-1">
+        <PaginationButton
+          disabled={!pagination.hasPrev}
+          href={pagination.prevHref}
+          ariaLabel={labels.previousPage}
+        >
+          <ChevronLeft className="size-3.5" />
+          <span className="hidden sm:inline">{labels.previous}</span>
+        </PaginationButton>
+        <PaginationButton
+          disabled={!pagination.hasNext}
+          href={pagination.nextHref}
+          ariaLabel={labels.nextPage}
+        >
+          <span className="hidden sm:inline">{labels.next}</span>
+          <ChevronRight className="size-3.5" />
+        </PaginationButton>
+      </nav>
+    </div>
+  );
+
   return (
     <>
       {filterBar}
-      <div className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1">
-        <Table className="table-fixed">
-          <colgroup>
-            <col className="w-8" />
-            <col className="w-[35%]" />
-            <col className="w-[35%]" />
-            <col />
-            <col className="w-16" />
-            <col className="w-12" />
-          </colgroup>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="pr-0 pl-4" />
-              <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                {labels.columnTitle}
-              </TableHead>
-              <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                {labels.columnUrl}
-              </TableHead>
-              <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                {labels.columnFetched}
-              </TableHead>
-              <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                {labels.columnFiles}
-              </TableHead>
-              <TableHead className="pr-4" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {pages.map((p) => {
-              const files = linkedFiles[p.url] ?? [];
-              const fileCount = fileCountLabels[p.url];
-              return (
-                <TableRow key={p.id} className="hover:bg-surface-2">
-                  <TableCell className="overflow-hidden pr-0 pl-4">
-                    <StatusDot status={p.status} labels={labels.statusLabels} />
-                  </TableCell>
-                  <TableCell className="overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => openPagePreview(p)}
-                      className="hover:text-brand block w-full cursor-pointer truncate text-left font-medium tracking-[-0.005em] transition-colors"
-                    >
-                      {p.title ?? (
-                        <span className="text-muted-foreground italic">{labels.noTitle}</span>
-                      )}
-                    </button>
-                  </TableCell>
-                  <TableCell className="overflow-hidden">
-                    <a
-                      href={p.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-muted-foreground hover:text-brand flex items-center gap-1 font-mono text-[12px] transition-colors"
-                      title={p.url}
-                    >
-                      <span className="truncate">{p.url}</span>
-                      <ExternalLink className="size-3 shrink-0" aria-hidden />
-                    </a>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-right font-mono text-[11px]">
-                    {p.fetchedAt}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {files.length > 0 ? (
-                      <Badge
-                        variant="secondary"
-                        className="cursor-pointer text-[10px]"
-                        onClick={() => {
-                          setDialogPageUrl(p.url);
-                          setDialogPageTitle(p.title);
-                        }}
-                      >
-                        {files.length}
-                      </Badge>
-                    ) : (
-                      <span className="text-muted-foreground text-[11px]">0</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="pr-4">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button variant="ghost" size="icon-sm" className="cursor-pointer">
-                            <MoreHorizontal />
-                          </Button>
-                        }
-                      />
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openPagePreview(p)}>
-                          <Eye />
-                          {labels.viewContent}
-                        </DropdownMenuItem>
-                        {fileCount ? (
-                          <DropdownMenuItem
-                            onClick={() => {
-                              setDialogPageUrl(p.url);
-                              setDialogPageTitle(p.title);
-                            }}
-                          >
-                            <FileText />
-                            {fileCount}
-                          </DropdownMenuItem>
-                        ) : null}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-        <div className="border-border-subtle text-muted-foreground flex items-center justify-between gap-3 border-t px-4 py-2 text-[11px]">
-          <span>{labels.showingRange}</span>
-          <nav aria-label={labels.paginationLabel} className="flex items-center gap-1">
-            <PaginationButton
-              disabled={!pagination.hasPrev}
-              href={pagination.prevHref}
-              ariaLabel={labels.previousPage}
-            >
-              <ChevronLeft className="size-3.5" />
-              <span className="hidden sm:inline">{labels.previous}</span>
-            </PaginationButton>
-            <PaginationButton
-              disabled={!pagination.hasNext}
-              href={pagination.nextHref}
-              ariaLabel={labels.nextPage}
-            >
-              <span className="hidden sm:inline">{labels.next}</span>
-              <ChevronRight className="size-3.5" />
-            </PaginationButton>
-          </nav>
-        </div>
-      </div>
+      <DataTable
+        columns={columns}
+        data={pages}
+        getRowId={(p) => p.id}
+        rowClassName={() => "hover:bg-surface-2"}
+        footer={paginationFooter}
+      />
 
       <LinkedFilesDialog
         open={!!dialogPageUrl}

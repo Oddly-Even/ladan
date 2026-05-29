@@ -1408,8 +1408,8 @@
         "manual_upload": "Manual upload"
       },
       "failedCount": "{count} failed",
-      "openWeb": "Open crawl",
-      "openCollection": "Open space"
+      "goToSource": "Go to source",
+      "rowActions": "Row actions"
     },
     "push": {
       "metaTitle": "Push API",
@@ -1797,32 +1797,9 @@
     "tabs": {
       "overview": "Overview",
       "crawl": "Source runs",
-      "index": "Search indexes",
       "workers": "Workers",
       "queueStatusTitle": "Queue status",
       "queueStatusHint": "Refreshes every 5 s"
-    },
-    "index": {
-      "title": "Search indexes",
-      "subtitle": "Per-collection derived vector tables that back MCP search.",
-      "empty": "No collections yet.",
-      "notIndexed": "Not indexed",
-      "sync": "Sync",
-      "syncAll": "Sync all",
-      "syncOneDone": "Index reconcile enqueued.",
-      "syncAllDone": "Index reconcile enqueued for all collections.",
-      "columns": {
-        "collection": "Collection",
-        "model": "Model",
-        "indexes": "Indexes",
-        "actions": "Actions"
-      },
-      "types": {
-        "e_service": "E-services",
-        "web_page": "Web sources",
-        "file": "Files",
-        "document": "Push documents"
-      }
     },
     "workers": {
       "queue": {

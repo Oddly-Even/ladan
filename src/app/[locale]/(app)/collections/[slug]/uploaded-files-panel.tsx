@@ -9,14 +9,7 @@ import { useTranslations } from "next-intl";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -130,7 +123,6 @@ function UploadedFileItem({
 }) {
   const t = useTranslations("Collections.files.item");
   const tBytes = useTranslations("Collections.files.bytes");
-  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -240,27 +232,20 @@ function UploadedFileItem({
         onOpenChange={setPreviewOpen}
       />
 
-      <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t("deleteDialog.title")}</DialogTitle>
-            <DialogDescription>
-              {t.rich("deleteDialog.body", {
-                name: file.name,
-                code: (chunks) => <code>{chunks}</code>,
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={busy}>
-              {tCommon("cancel")}
-            </Button>
-            <Button variant="destructive" onClick={onDelete} disabled={busy}>
-              {busy ? t("deleteDialog.deleting") : t("delete")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        contentClassName="sm:max-w-sm"
+        title={t("deleteDialog.title")}
+        description={t.rich("deleteDialog.body", {
+          name: file.name,
+          code: (chunks) => <code>{chunks}</code>,
+        })}
+        destructive
+        pending={busy}
+        confirmLabel={busy ? t("deleteDialog.deleting") : t("delete")}
+        onConfirm={onDelete}
+      />
     </li>
   );
 }

@@ -60,6 +60,7 @@
     "@radix-ui/react-label": "^2.1.8",
     "@radix-ui/react-slot": "^1.2.4",
     "@scalar/api-reference-react": "^0.9.34",
+    "@tanstack/react-table": "^8.21.3",
     "ai": "^6.0.180",
     "bullmq": "^5.76.8",
     "class-variance-authority": "^0.7.1",

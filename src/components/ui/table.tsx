@@ -4,6 +4,14 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * Data-table layout convention (so columns can never visually collide):
+ * pass `className="table-fixed"` on <Table>, give each <TableHead> an explicit
+ * width (e.g. `w-40`, `w-[12rem]`), and set `truncate` on any cell whose
+ * content is unbounded (URLs, names, descriptions). The `truncate` prop bundles
+ * the `max-w-0 truncate` combo that actually ellipsizes — plain `truncate` is a
+ * no-op without a bounded width. See `crawls/page.tsx` for the canonical layout.
+ */
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div data-slot="table-container" className="relative w-full overflow-x-auto">
@@ -53,12 +61,17 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   );
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+function TableHead({
+  className,
+  truncate,
+  ...props
+}: React.ComponentProps<"th"> & { truncate?: boolean }) {
   return (
     <th
       data-slot="table-head"
       className={cn(
         "text-foreground h-10 px-2 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        truncate && "max-w-0 truncate",
         className,
       )}
       {...props}
@@ -66,11 +79,22 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   );
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+// `truncate` bundles `max-w-0 truncate` — the reliable combo for ellipsizing a
+// cell whose column has a width (works in both fixed and auto layouts). Pair
+// with a `title` on the cell content so the full value stays discoverable.
+function TableCell({
+  className,
+  truncate,
+  ...props
+}: React.ComponentProps<"td"> & { truncate?: boolean }) {
   return (
     <td
       data-slot="table-cell"
-      className={cn("p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0", className)}
+      className={cn(
+        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        truncate && "max-w-0 truncate",
+        className,
+      )}
       {...props}
     />
   );

@@ -1383,8 +1383,8 @@
         "manual_upload": "Manuell uppladdning"
       },
       "failedCount": "{count} misslyckade",
-      "openWeb": "Öppna webbkälla",
-      "openCollection": "Öppna yta"
+      "goToSource": "Gå till källan",
+      "rowActions": "Radåtgärder"
     },
     "push": {
       "metaTitle": "Push-API",
@@ -1796,33 +1796,10 @@
     },
     "tabs": {
       "overview": "Översikt",
-      "crawl": "Källkörningar",
-      "index": "Sökindex",
+      "crawl": "Indexering",
       "workers": "Workers",
       "queueStatusTitle": "Köstatus",
       "queueStatusHint": "Uppdateras var 5:e sekund"
-    },
-    "index": {
-      "title": "Sökindex",
-      "subtitle": "Härledda vektortabeller per samling som driver MCP-sökningen.",
-      "empty": "Inga samlingar än.",
-      "notIndexed": "Inte indexerad",
-      "sync": "Synka",
-      "syncAll": "Synka alla",
-      "syncOneDone": "Indexsynk köad.",
-      "syncAllDone": "Indexsynk köad för alla samlingar.",
-      "columns": {
-        "collection": "Samling",
-        "model": "Modell",
-        "indexes": "Index",
-        "actions": "Åtgärder"
-      },
-      "types": {
-        "e_service": "E-tjänster",
-        "web_page": "Webbkällor",
-        "file": "Filer",
-        "document": "Push-dokument"
-      }
     },
     "workers": {
       "queue": {

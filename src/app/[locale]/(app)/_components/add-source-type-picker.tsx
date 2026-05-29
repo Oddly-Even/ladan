@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Globe, Webhook } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,12 +19,10 @@ export function AddSourceTypePicker({
   collectionSlug,
   embeddingModelName,
   availableCollections,
-  webHref,
 }: {
   collectionSlug?: string;
   embeddingModelName?: string;
   availableCollections?: AvailableCollection[];
-  webHref?: string;
 }) {
   const t = useTranslations("Sources.create");
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -52,37 +49,20 @@ export function AddSourceTypePicker({
             <DialogDescription>{t("description")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
-            {webHref ? (
-              <Button
-                variant="outline"
-                className="h-auto justify-start gap-3 px-3 py-3 text-left"
-                nativeButton={false}
-                render={<Link href={webHref} />}
-              >
-                <Globe className="size-4 shrink-0" strokeWidth={1.75} />
-                <span className="grid gap-0.5">
-                  <span className="text-sm font-medium">{t("webTitle")}</span>
-                  <span className="text-muted-foreground text-xs font-normal">
-                    {t("webDescription")}
-                  </span>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto justify-start gap-3 px-3 py-3 text-left"
+              onClick={chooseWeb}
+            >
+              <Globe className="size-4 shrink-0" strokeWidth={1.75} />
+              <span className="grid gap-0.5">
+                <span className="text-sm font-medium">{t("webTitle")}</span>
+                <span className="text-muted-foreground text-xs font-normal">
+                  {t("webDescription")}
                 </span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-auto justify-start gap-3 px-3 py-3 text-left"
-                onClick={chooseWeb}
-              >
-                <Globe className="size-4 shrink-0" strokeWidth={1.75} />
-                <span className="grid gap-0.5">
-                  <span className="text-sm font-medium">{t("webTitle")}</span>
-                  <span className="text-muted-foreground text-xs font-normal">
-                    {t("webDescription")}
-                  </span>
-                </span>
-              </Button>
-            )}
+              </span>
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -101,16 +81,14 @@ export function AddSourceTypePicker({
         </DialogContent>
       </Dialog>
 
-      {webHref ? null : (
-        <NewSourceDialog
-          collectionSlug={collectionSlug}
-          embeddingModelName={embeddingModelName}
-          availableCollections={availableCollections}
-          open={webOpen}
-          onOpenChange={setWebOpen}
-          hideTrigger
-        />
-      )}
+      <NewSourceDialog
+        collectionSlug={collectionSlug}
+        embeddingModelName={embeddingModelName}
+        availableCollections={availableCollections}
+        open={webOpen}
+        onOpenChange={setWebOpen}
+        hideTrigger
+      />
       <PushSourceDialog
         collectionSlug={collectionSlug}
         availableCollections={availableCollections}

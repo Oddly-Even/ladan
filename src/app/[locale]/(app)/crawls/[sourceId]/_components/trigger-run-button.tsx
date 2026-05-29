@@ -580,14 +580,16 @@ export function TriggerRunSection({ sourceId }: { sourceId: string }) {
                     </TableCell>
                     <TableCell className="py-2 pr-2">
                       {isCancellable ? (
-                        <button
-                          className="text-muted-foreground hover:text-destructive rounded p-1 transition-colors"
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-muted-foreground hover:text-destructive"
                           onClick={() => handleCancel(r.id)}
                           disabled={pending}
                           title={t("cancelRun")}
                         >
                           <X className="size-3.5" />
-                        </button>
+                        </Button>
                       ) : null}
                     </TableCell>
                   </TableRow>

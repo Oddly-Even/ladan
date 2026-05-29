@@ -7,14 +7,7 @@ import { MoreHorizontal, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,7 +35,6 @@ export function SourceRowActions({
 }) {
   const t = useTranslations("Sources.index");
   const tDetail = useTranslations("Sources.detail");
-  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -134,33 +126,29 @@ export function SourceRowActions({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t("deleteDialog.title")}</DialogTitle>
-            <DialogDescription>
-              {linkedCollections.length > 0
-                ? t("deleteDialog.bodyLinked", { url: sourceUrl, count: linkedCollections.length })
-                : t("deleteDialog.bodyOrphan", { url: sourceUrl })}
-            </DialogDescription>
-            {linkedCollections.length > 0 ? (
-              <ul className="text-destructive mt-2 list-disc pl-5 text-sm">
-                {linkedCollections.map((c) => (
-                  <li key={c.name}>{c.name}</li>
-                ))}
-              </ul>
-            ) : null}
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirmOpen(false)} disabled={deleting}>
-              {tCommon("cancel")}
-            </Button>
-            <Button variant="destructive" onClick={onConfirmDelete} disabled={deleting}>
-              {deleting ? t("deleteDialog.deleting") : t("deleteDialog.confirm")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        contentClassName="sm:max-w-sm"
+        title={t("deleteDialog.title")}
+        description={
+          linkedCollections.length > 0
+            ? t("deleteDialog.bodyLinked", { url: sourceUrl, count: linkedCollections.length })
+            : t("deleteDialog.bodyOrphan", { url: sourceUrl })
+        }
+        destructive
+        pending={deleting}
+        confirmLabel={deleting ? t("deleteDialog.deleting") : t("deleteDialog.confirm")}
+        onConfirm={onConfirmDelete}
+      >
+        {linkedCollections.length > 0 ? (
+          <ul className="text-destructive list-disc pl-5 text-sm">
+            {linkedCollections.map((c) => (
+              <li key={c.name}>{c.name}</li>
+            ))}
+          </ul>
+        ) : null}
+      </ConfirmDialog>
     </>
   );
 }

@@ -17,10 +17,8 @@ import {
 import { loadHealthAggregates } from "@/lib/health/aggregates";
 import { formatCost, formatDuration } from "@/lib/format";
 import { listLiveRuns } from "@/lib/health/live-runs";
-import { loadIndexHealth } from "@/lib/health/index-health";
 import { LiveRunsTable } from "./_components/live-runs-table";
 import { HealthTabs } from "./_components/health-tabs";
-import { IndexHealthPanel } from "./_components/index-health-panel";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 30;
@@ -31,12 +29,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HealthPage() {
-  const [t, format, aggregates, liveInitial, indexHealth] = await Promise.all([
+  const [t, format, aggregates, liveInitial] = await Promise.all([
     getTranslations("Health"),
     getFormatter(),
     loadHealthAggregates("24h"),
     listLiveRuns(),
-    loadIndexHealth(),
   ]);
 
   const pct = (v: number) => format.number(v, { style: "percent", maximumFractionDigits: 1 });
@@ -179,7 +176,6 @@ export default async function HealthPage() {
             </section>
           </>
         }
-        index={<IndexHealthPanel rows={indexHealth} />}
       />
     </div>
   );

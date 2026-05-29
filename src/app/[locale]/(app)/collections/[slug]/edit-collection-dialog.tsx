@@ -4,15 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+
+import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { updateCollectionAction } from "@/app/actions/collections";
@@ -57,32 +50,20 @@ export function EditCollectionDialog({ slug, initialName, open, onOpenChange }: 
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : close())}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>
-            {t.rich("description", {
-              slug,
-              code: (chunks) => <code>{chunks}</code>,
-            })}
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={onSubmit} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="name">{t("nameLabel")}</Label>
-            <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={close}>
-              {tCommon("cancel")}
-            </Button>
-            <Button type="submit" disabled={submitting || !name}>
-              {submitting ? tCommon("saving") : tCommon("save")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <FormDialog
+      open={open}
+      onOpenChange={(o) => (o ? onOpenChange(o) : close())}
+      title={t("title")}
+      description={t.rich("description", { slug, code: (chunks) => <code>{chunks}</code> })}
+      onSubmit={onSubmit}
+      submitLabel={submitting ? tCommon("saving") : tCommon("save")}
+      submitting={submitting}
+      submitDisabled={!name}
+    >
+      <div className="grid gap-2">
+        <Label htmlFor="name">{t("nameLabel")}</Label>
+        <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+    </FormDialog>
   );
 }

@@ -7,14 +7,7 @@ import { useTranslations } from "next-intl";
 
 import { Link, useRouter } from "@/i18n/navigation";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HealthBadge } from "@/components/health-badge";
@@ -187,27 +180,20 @@ export function SourceRow({
         </TableCell>
       </TableRow>
 
-      <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t("removeDialog.title")}</DialogTitle>
-            <DialogDescription>
-              {t.rich("removeDialog.body", {
-                slug: collectionSlug,
-                code: (chunks) => <code>{chunks}</code>,
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirmingDelete(false)}>
-              {tCommon("cancel")}
-            </Button>
-            <Button variant="destructive" onClick={onConfirmDelete} disabled={deleting}>
-              {deleting ? tCommon("loading") : tCommon("delete")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        contentClassName="sm:max-w-sm"
+        title={t("removeDialog.title")}
+        description={t.rich("removeDialog.body", {
+          slug: collectionSlug,
+          code: (chunks) => <code>{chunks}</code>,
+        })}
+        destructive
+        pending={deleting}
+        confirmLabel={deleting ? tCommon("loading") : tCommon("delete")}
+        onConfirm={onConfirmDelete}
+      />
     </>
   );
 }

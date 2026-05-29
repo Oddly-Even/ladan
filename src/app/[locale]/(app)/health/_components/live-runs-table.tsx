@@ -4,18 +4,13 @@ import { useEffect, useState, useTransition } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { toast } from "sonner";
+import type { ColumnDef } from "@tanstack/react-table";
 
 import { Link } from "@/i18n/navigation";
 import { formatDuration } from "@/lib/format";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { DataTable } from "@/components/ui/data-table";
 import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
 import { cancelRunAction } from "@/app/actions/sources";
 
@@ -73,74 +68,80 @@ export function LiveRunsTable({ initial }: { initial: LiveRun[] }) {
     );
   }
 
+  // Columns are rebuilt each render so `now` (1s tick) keeps elapsed live.
+  const columns: ColumnDef<LiveRun>[] = [
+    {
+      id: "status",
+      header: t("columns.status"),
+      cell: ({ row }) => <RunStatusPill status={row.original.status} terminationReason={null} />,
+      meta: { width: "w-28" },
+    },
+    {
+      id: "source",
+      header: t("columns.source"),
+      cell: ({ row }) => (
+        <Link
+          href={`/crawls/${row.original.crawlSourceId}`}
+          title={row.original.sourceUrl}
+          className="text-foreground hover:text-brand font-mono text-[12px] underline-offset-4 hover:underline"
+        >
+          {row.original.sourceUrl}
+        </Link>
+      ),
+      meta: { truncate: true },
+    },
+    {
+      id: "queuedAt",
+      header: t("columns.queuedAt"),
+      cell: ({ row }) => (
+        <span className="text-muted-foreground text-[12px]">
+          {format.relativeTime(new Date(row.original.createdAt), now)}
+        </span>
+      ),
+      meta: { width: "w-40" },
+    },
+    {
+      id: "elapsed",
+      header: t("columns.elapsed"),
+      cell: ({ row }) => {
+        const elapsed = row.original.startedAt
+          ? now.getTime() - new Date(row.original.startedAt).getTime()
+          : null;
+        return (
+          <span className="text-foreground font-mono text-[12px]">{formatDuration(elapsed)}</span>
+        );
+      },
+      meta: { width: "w-28", align: "right" },
+    },
+    {
+      id: "actions",
+      header: "",
+      cell: ({ row }) => (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground hover:text-destructive"
+          disabled={pending}
+          title={tSources("cancelRun")}
+          onClick={() => {
+            startTransition(async () => {
+              try {
+                await cancelRunAction(row.original.runId);
+                toast.success(tSources("toastRunCancelled"));
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : tSources("toastCancelFailed"));
+              }
+            });
+          }}
+        >
+          <X className="size-3.5" />
+        </Button>
+      ),
+      meta: { width: "w-12", align: "right" },
+    },
+  ];
+
   return (
-    <Card className="overflow-hidden p-0">
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
-              {t("columns.status")}
-            </TableHead>
-            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-              {t("columns.source")}
-            </TableHead>
-            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-              {t("columns.queuedAt")}
-            </TableHead>
-            <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-              {t("columns.elapsed")}
-            </TableHead>
-            <TableHead className="w-10 pr-4" />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((r) => {
-            const elapsed = r.startedAt ? now.getTime() - new Date(r.startedAt).getTime() : null;
-            return (
-              <TableRow key={r.runId}>
-                <TableCell className="px-4 py-2">
-                  <RunStatusPill status={r.status} terminationReason={null} />
-                </TableCell>
-                <TableCell className="py-2 font-mono text-[12px]">
-                  <Link
-                    href={`/crawls/${r.crawlSourceId}`}
-                    className="text-foreground hover:text-brand truncate underline-offset-4 hover:underline"
-                  >
-                    {r.sourceUrl}
-                  </Link>
-                </TableCell>
-                <TableCell className="text-muted-foreground py-2 text-[12px]">
-                  {format.relativeTime(new Date(r.createdAt), now)}
-                </TableCell>
-                <TableCell className="text-foreground py-2 text-right font-mono text-[12px]">
-                  {formatDuration(elapsed)}
-                </TableCell>
-                <TableCell className="py-2 pr-4">
-                  <button
-                    className="text-muted-foreground hover:text-destructive rounded p-1 transition-colors"
-                    disabled={pending}
-                    title={tSources("cancelRun")}
-                    onClick={() => {
-                      startTransition(async () => {
-                        try {
-                          await cancelRunAction(r.runId);
-                          toast.success(tSources("toastRunCancelled"));
-                        } catch (err) {
-                          toast.error(
-                            err instanceof Error ? err.message : tSources("toastCancelFailed"),
-                          );
-                        }
-                      });
-                    }}
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </Card>
+    <DataTable columns={columns} data={rows} getRowId={(r) => r.runId} aria-label={t("title")} />
   );
 }

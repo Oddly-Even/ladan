@@ -8,21 +8,13 @@ import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { createLocalUserAction } from "@/app/actions/users";
 
 const MIN_PASSWORD = 12;
 
 export function NewUserDialog() {
   const t = useTranslations("Users");
-  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState("");
@@ -76,61 +68,53 @@ export function NewUserDialog() {
   return (
     <>
       <Button onClick={() => setOpen(true)}>{t("page.newButton")}</Button>
-      <Dialog open={open} onOpenChange={(o) => (o ? setOpen(o) : close())}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("newDialog.title")}</DialogTitle>
-            <DialogDescription>{t("newDialog.description")}</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={onSubmit} className="grid gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="u-username">{t("newDialog.usernameLabel")}</Label>
-              <Input
-                id="u-username"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="u-displayName">{t("newDialog.displayNameLabel")}</Label>
-              <Input
-                id="u-displayName"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="u-email">{t("newDialog.emailLabel")}</Label>
-              <Input
-                id="u-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="u-password">{t("newDialog.passwordLabel")}</Label>
-              <Input
-                id="u-password"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={close} disabled={submitting}>
-                {tCommon("cancel")}
-              </Button>
-              <Button type="submit" disabled={submitting}>
-                {submitting ? t("newDialog.creating") : t("newDialog.create")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <FormDialog
+        open={open}
+        onOpenChange={(o) => (o ? setOpen(o) : close())}
+        title={t("newDialog.title")}
+        description={t("newDialog.description")}
+        onSubmit={onSubmit}
+        submitLabel={submitting ? t("newDialog.creating") : t("newDialog.create")}
+        submitting={submitting}
+      >
+        <div className="grid gap-2">
+          <Label htmlFor="u-username">{t("newDialog.usernameLabel")}</Label>
+          <Input
+            id="u-username"
+            required
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="u-displayName">{t("newDialog.displayNameLabel")}</Label>
+          <Input
+            id="u-displayName"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="u-email">{t("newDialog.emailLabel")}</Label>
+          <Input
+            id="u-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="u-password">{t("newDialog.passwordLabel")}</Label>
+          <Input
+            id="u-password"
+            type="password"
+            autoComplete="new-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
+      </FormDialog>
     </>
   );
 }

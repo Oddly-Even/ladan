@@ -1,18 +1,16 @@
+"use client";
+
 import { Receipt } from "lucide-react";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { useFormatter, useTranslations } from "next-intl";
+import type { ColumnDef } from "@tanstack/react-table";
 
 import { Card, CardContent } from "@/components/ui/card";
+import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { formatCost } from "@/lib/format";
 import type { UsageSummary } from "@/lib/usage/summary";
+
+type UsageRow = UsageSummary["rows"][number];
 
 /**
  * Renders a per-phase + per-currency usage table for one entity
@@ -23,9 +21,50 @@ import type { UsageSummary } from "@/lib/usage/summary";
  * Reads its data shape, not the entity — slotted into both the
  * collection detail page and the MCP-server detail page.
  */
-export async function UsageSummarySection({ summary }: { summary: UsageSummary }) {
-  const [t, format] = await Promise.all([getTranslations("Usage"), getFormatter()]);
+export function UsageSummarySection({ summary }: { summary: UsageSummary }) {
+  const t = useTranslations("Usage");
+  const format = useFormatter();
   const total = summary.rows.reduce((acc, r) => acc + r.calls, 0);
+
+  const numeric = "text-right font-mono text-[12px]";
+  const columns: ColumnDef<UsageRow>[] = [
+    {
+      id: "phase",
+      header: t("columns.phase"),
+      cell: ({ row }) => <span className="font-mono text-[12px]">{row.original.phase}</span>,
+      meta: { truncate: true },
+    },
+    {
+      id: "calls",
+      header: t("columns.calls"),
+      cell: ({ row }) => format.number(row.original.calls),
+      meta: { width: "w-28", align: "right", cellClassName: numeric },
+    },
+    {
+      id: "inputTokens",
+      header: t("columns.inputTokens"),
+      cell: ({ row }) => format.number(row.original.inputTokens),
+      meta: { width: "w-32", align: "right", cellClassName: numeric },
+    },
+    {
+      id: "outputTokens",
+      header: t("columns.outputTokens"),
+      cell: ({ row }) =>
+        row.original.outputTokens == null ? "—" : format.number(row.original.outputTokens),
+      meta: { width: "w-32", align: "right", cellClassName: `${numeric} text-muted-foreground` },
+    },
+    {
+      id: "cost",
+      header: t("columns.cost"),
+      cell: ({ row }) =>
+        row.original.costTotal == null || row.original.currency == null ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          formatCost(Number(row.original.costTotal), row.original.currency, format)
+        ),
+      meta: { width: "w-32", align: "right", cellClassName: numeric },
+    },
+  ];
 
   return (
     <section className="grid gap-3">
@@ -47,55 +86,11 @@ export async function UsageSummarySection({ summary }: { summary: UsageSummary }
           </CardContent>
         </Card>
       ) : (
-        <Card className="overflow-hidden p-0">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
-                  {t("columns.phase")}
-                </TableHead>
-                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                  {t("columns.calls")}
-                </TableHead>
-                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                  {t("columns.inputTokens")}
-                </TableHead>
-                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                  {t("columns.outputTokens")}
-                </TableHead>
-                <TableHead className="text-muted-foreground pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
-                  {t("columns.cost")}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {summary.rows.map((r) => (
-                <TableRow
-                  key={`${r.phase}:${r.currency ?? "none"}`}
-                  className="hover:bg-transparent"
-                >
-                  <TableCell className="px-4 font-mono text-[12px]">{r.phase}</TableCell>
-                  <TableCell className="text-right font-mono text-[12px]">
-                    {r.calls.toLocaleString()}
-                  </TableCell>
-                  <TableCell className="text-right font-mono text-[12px]">
-                    {r.inputTokens.toLocaleString()}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-right font-mono text-[12px]">
-                    {r.outputTokens == null ? "—" : r.outputTokens.toLocaleString()}
-                  </TableCell>
-                  <TableCell className="pr-4 text-right font-mono text-[12px]">
-                    {r.costTotal == null || r.currency == null ? (
-                      <span className="text-muted-foreground">—</span>
-                    ) : (
-                      formatCost(Number(r.costTotal), r.currency, format)
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
+        <DataTable
+          columns={columns}
+          data={summary.rows}
+          getRowId={(r) => `${r.phase}:${r.currency ?? "none"}`}
+        />
       )}
     </section>
   );

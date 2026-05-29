@@ -5,14 +5,7 @@ import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -83,34 +76,26 @@ export function CollectionActions({ slug, name }: Props) {
         onOpenChange={setEditing}
       />
 
-      <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("deleteDialog.title")}</DialogTitle>
-            <DialogDescription className="grid gap-2">
-              <span>
-                {t.rich("deleteDialog.body", {
-                  slug,
-                  code: (chunks) => <code>{chunks}</code>,
-                })}
-              </span>
-              <span className="text-destructive">
-                {t.rich("deleteDialog.warning", {
-                  code: (chunks) => <code>{chunks}</code>,
-                })}
-              </span>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
-              {tCommon("cancel")}
-            </Button>
-            <Button variant="destructive" onClick={onConfirmDelete} disabled={deleting}>
-              {deleting ? t("deleteDialog.deleting") : tCommon("delete")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title={t("deleteDialog.title")}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>
+              {t.rich("deleteDialog.body", { slug, code: (chunks) => <code>{chunks}</code> })}
+            </span>
+            <span className="text-destructive">
+              {t.rich("deleteDialog.warning", { code: (chunks) => <code>{chunks}</code> })}
+            </span>
+          </>
+        }
+        destructive
+        pending={deleting}
+        confirmLabel={deleting ? t("deleteDialog.deleting") : tCommon("delete")}
+        onConfirm={onConfirmDelete}
+      />
     </>
   );
 }

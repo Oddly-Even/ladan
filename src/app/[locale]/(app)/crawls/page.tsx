@@ -2,36 +2,21 @@ import type { Metadata } from "next";
 import type { ComponentType } from "react";
 import { AlertTriangle, Clock, Globe, PauseCircle, RefreshCw } from "lucide-react";
 import { and, desc, inArray } from "drizzle-orm";
-import { getFormatter, getNow, getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 
-import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { HealthBadge } from "@/components/health-badge";
-import { formatCost } from "@/lib/format";
 import { db } from "@/lib/db/client";
 import { crawlRun } from "@/lib/db/schema";
 import { computeSourceHealth, isAttentionKind } from "@/lib/health/source-health";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
-import { RunStatusPill } from "@/app/[locale]/(app)/_components/run-status-pill";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
-import {
-  ResourceTagBadges,
-  resourceTagFilterOptions,
-} from "@/app/[locale]/(app)/_components/resource-tag-badges";
+import { resourceTagFilterOptions } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-source-dialog";
-import { SourceRowActions } from "./source-row-actions";
+import { CrawlsTable, type CrawlRow } from "./crawls-table";
 
 export const dynamic = "force-dynamic";
 
@@ -57,28 +42,14 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
-/**
- * Normalize an interval-in-minutes to a compact human-readable form.
- * Hours is the largest natural unit for refresh cadence — operators set
- * "24 h" much more often than "1 day". Falls back to a hybrid for
- * non-whole-hour values (e.g. 90 → "1 h 30 min").
- */
-function formatCadence(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  return remainder === 0 ? `${hours} h` : `${hours} h ${remainder} min`;
-}
-
 export default async function SourcesIndexPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, t, tTags, format, now] = await Promise.all([
+  const [sources, collections, t, tTags, format] = await Promise.all([
     listAllCrawlSources(),
     listCollectionsWithStats(),
     getTranslations("Sources.index"),
     getTranslations("ResourceTags"),
     getFormatter(),
-    getNow(),
   ]);
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
@@ -206,6 +177,23 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const crawlRows: CrawlRow[] = pageRows.map(({ source: s, last, running, statusRun, health }) => ({
+    id: s.id,
+    url: s.url,
+    tags: s.tags,
+    cadenceMinutes: s.refreshIntervalMinutes,
+    healthKind: health.kind,
+    healthReason: health.reason,
+    runStatus: statusRun?.status ?? null,
+    runTerminationReason: statusRun?.terminationReason ?? null,
+    lastFinishedAt: last?.finishedAt ? new Date(last.finishedAt).toISOString() : null,
+    running: Boolean(running),
+    embedCost30d: s.embedCost30d,
+    embedCostCurrency: s.embedCostCurrency,
+    collectionCount: s.collections.length,
+    paused: s.paused,
+    linkedCollections: s.collections.map((c) => ({ slug: c.slug, name: c.name })),
+  }));
   const paginationParams = new URLSearchParams();
   for (const key of ["q", "collection", "status", "cadence", "tag"] as const) {
     const value = firstParam(params[key]);
@@ -321,103 +309,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
           />
 
           {pageRows.length > 0 ? (
-            <Card className="overflow-hidden p-0">
-              <Table className="table-fixed">
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
-                      {t("columns.url")}
-                    </TableHead>
-                    <TableHead className="text-muted-foreground w-20 text-[11px] font-normal tracking-wide uppercase">
-                      {t("columns.cadence")}
-                    </TableHead>
-                    <TableHead className="text-muted-foreground w-16 text-[11px] font-normal tracking-wide uppercase">
-                      {t("columns.health")}
-                    </TableHead>
-                    <TableHead className="text-muted-foreground w-24 text-[11px] font-normal tracking-wide uppercase">
-                      {t("columns.lastStatus")}
-                    </TableHead>
-                    <TableHead className="text-muted-foreground w-36 text-[11px] font-normal tracking-wide uppercase">
-                      {t("columns.lastRun")}
-                    </TableHead>
-                    <TableHead className="text-muted-foreground w-28 text-[11px] font-normal tracking-wide uppercase">
-                      {t("columns.cost30d")}
-                    </TableHead>
-                    <TableHead className="text-muted-foreground w-24 text-[11px] font-normal tracking-wide uppercase">
-                      {t("columns.collections")}
-                    </TableHead>
-                    <TableHead className="w-10 pr-4" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {pageRows.map(({ source: s, last, running, statusRun, health }) => (
-                    <TableRow key={s.id}>
-                      <TableCell className="px-4 py-2">
-                        <div className="grid min-w-0 gap-1">
-                          <Link
-                            href={`/crawls/${s.id}`}
-                            className="text-foreground hover:text-brand block truncate font-mono text-[12px] underline-offset-4 hover:underline"
-                          >
-                            {s.url}
-                          </Link>
-                          <ResourceTagBadges tags={s.tags} compact />
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-2 font-mono text-[12px]">
-                        {formatCadence(s.refreshIntervalMinutes)}
-                      </TableCell>
-                      <TableCell className="py-2">
-                        {health.kind === "ok" ? (
-                          <span className="text-muted-foreground text-[12px]">{t("ok")}</span>
-                        ) : (
-                          <HealthBadge kind={health.kind} reason={health.reason} />
-                        )}
-                      </TableCell>
-                      <TableCell className="py-2">
-                        {statusRun ? (
-                          <RunStatusPill
-                            status={statusRun.status}
-                            terminationReason={statusRun.terminationReason}
-                          />
-                        ) : (
-                          <span className="text-muted-foreground text-[12px]">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground py-2 text-[12px]">
-                        {last?.finishedAt
-                          ? format.relativeTime(new Date(last.finishedAt), now)
-                          : running
-                            ? t("runInFlight")
-                            : "—"}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground py-2 font-mono text-[12px]">
-                        {s.embedCostCurrency
-                          ? formatCost(s.embedCost30d, s.embedCostCurrency, format)
-                          : "—"}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground py-2 text-[12px]">
-                        {s.collections.length === 0 ? (
-                          <span className="text-warning">{t("noCollections")}</span>
-                        ) : (
-                          format.number(s.collections.length)
-                        )}
-                      </TableCell>
-                      <TableCell className="py-2 pr-4">
-                        <SourceRowActions
-                          sourceId={s.id}
-                          sourceUrl={s.url}
-                          paused={s.paused}
-                          linkedCollections={s.collections.map((c) => ({
-                            slug: c.slug,
-                            name: c.name,
-                          }))}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </Card>
+            <CrawlsTable rows={crawlRows} />
           ) : (
             <EmptyState
               icon={<Globe className="size-5" strokeWidth={1.5} />}

@@ -5,14 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ConfirmDialog, FormDialog } from "@/components/ui/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -137,142 +130,107 @@ export function McpServerActions({ slug, name, toolCount, authMode, requiredScop
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={editing} onOpenChange={setEditing}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("edit.title")}</DialogTitle>
-            <DialogDescription>
-              {t.rich("edit.description", {
-                slug,
-                code: (c) => <code>{c}</code>,
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={onSave} className="grid gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="name">{t("edit.nameLabel")}</Label>
-              <Input
-                id="name"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
+      <FormDialog
+        open={editing}
+        onOpenChange={(o) => {
+          setEditing(o);
+          if (!o) resetForm();
+        }}
+        title={t("edit.title")}
+        description={t.rich("edit.description", { slug, code: (c) => <code>{c}</code> })}
+        onSubmit={onSave}
+        submitLabel={submitting ? tCommon("saving") : tCommon("save")}
+        submitting={submitting}
+        submitDisabled={!newName}
+      >
+        <div className="grid gap-2">
+          <Label htmlFor="name">{t("edit.nameLabel")}</Label>
+          <Input id="name" required value={newName} onChange={(e) => setNewName(e.target.value)} />
+        </div>
+
+        <div className="grid gap-2">
+          <div className="flex items-center justify-between">
+            <Label>{tAuth("label")}</Label>
+            <AuthModeBadge
+              mode={authMode}
+              label={
+                authMode === "oauth"
+                  ? tAuth("oauth")
+                  : authMode === "none"
+                    ? tAuth("none")
+                    : tAuth("apiKey")
+              }
+              className="text-[10px]"
+            />
+          </div>
+          <p className="text-muted-foreground text-[11px]">{tAuth("immutableHelp")}</p>
+        </div>
+
+        {authMode === "oauth" ? (
+          <div className="border-border bg-surface-2/40 grid gap-3 rounded-md border p-3">
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={inheritScopes}
+                onChange={(e) => setInheritScopes(e.target.checked)}
               />
-            </div>
-
-            <div className="grid gap-2">
-              <div className="flex items-center justify-between">
-                <Label>{tAuth("label")}</Label>
-                <AuthModeBadge
-                  mode={authMode}
-                  label={
-                    authMode === "oauth"
-                      ? tAuth("oauth")
-                      : authMode === "none"
-                        ? tAuth("none")
-                        : tAuth("apiKey")
-                  }
-                  className="text-[10px]"
-                />
+              <div className="grid gap-0.5">
+                <span className="font-medium">{tAuth("inheritDefaults")}</span>
+                <span className="text-muted-foreground text-[11px]">
+                  {tAuth("inheritDefaultsHelp")}
+                </span>
               </div>
-              <p className="text-muted-foreground text-[11px]">{tAuth("immutableHelp")}</p>
-            </div>
+            </label>
 
-            {authMode === "oauth" ? (
-              <div className="border-border bg-surface-2/40 grid gap-3 rounded-md border p-3">
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5"
-                    checked={inheritScopes}
-                    onChange={(e) => setInheritScopes(e.target.checked)}
-                  />
-                  <div className="grid gap-0.5">
-                    <span className="font-medium">{tAuth("inheritDefaults")}</span>
-                    <span className="text-muted-foreground text-[11px]">
-                      {tAuth("inheritDefaultsHelp")}
-                    </span>
-                  </div>
-                </label>
-
-                {!inheritScopes ? (
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="edit-scopes-override">{tAuth("overrideLabel")}</Label>
-                    <Input
-                      id="edit-scopes-override"
-                      placeholder="mcp:knowledge.search mcp:admin"
-                      value={scopesOverride.join(" ")}
-                      onChange={(e) =>
-                        setScopesOverride(
-                          e.target.value
-                            .split(/\s+/)
-                            .map((s) => s.trim())
-                            .filter((s) => s.length > 0),
-                        )
-                      }
-                    />
-                    <p className="text-muted-foreground text-[11px]">
-                      {scopesOverride.length === 0
-                        ? tAuth("overrideEmptyHelp")
-                        : tAuth("overrideHelp")}
-                    </p>
-                  </div>
-                ) : null}
+            {!inheritScopes ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="edit-scopes-override">{tAuth("overrideLabel")}</Label>
+                <Input
+                  id="edit-scopes-override"
+                  placeholder="mcp:knowledge.search mcp:admin"
+                  value={scopesOverride.join(" ")}
+                  onChange={(e) =>
+                    setScopesOverride(
+                      e.target.value
+                        .split(/\s+/)
+                        .map((s) => s.trim())
+                        .filter((s) => s.length > 0),
+                    )
+                  }
+                />
+                <p className="text-muted-foreground text-[11px]">
+                  {scopesOverride.length === 0 ? tAuth("overrideEmptyHelp") : tAuth("overrideHelp")}
+                </p>
               </div>
             ) : null}
+          </div>
+        ) : null}
+      </FormDialog>
 
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setEditing(false);
-                  resetForm();
-                }}
-              >
-                {tCommon("cancel")}
-              </Button>
-              <Button type="submit" disabled={submitting || !newName}>
-                {submitting ? tCommon("saving") : tCommon("save")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("delete.title")}</DialogTitle>
-            <DialogDescription className="grid gap-2">
-              <span>
-                {t.rich("delete.body", {
-                  slug,
-                  toolCount,
-                  code: (c) => <code>{c}</code>,
-                  strong: (c) => <strong>{c}</strong>,
-                })}
-              </span>
-              <span>
-                {t.rich("delete.note", {
-                  em: (c) => <em>{c}</em>,
-                })}
-              </span>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => setConfirmingDelete(false)}
-              disabled={submitting}
-            >
-              {tCommon("cancel")}
-            </Button>
-            <Button variant="destructive" onClick={onDelete} disabled={submitting}>
-              {submitting ? t("delete.deleting") : tCommon("delete")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title={t("delete.title")}
+        descriptionClassName="grid gap-2"
+        description={
+          <>
+            <span>
+              {t.rich("delete.body", {
+                slug,
+                toolCount,
+                code: (c) => <code>{c}</code>,
+                strong: (c) => <strong>{c}</strong>,
+              })}
+            </span>
+            <span>{t.rich("delete.note", { em: (c) => <em>{c}</em> })}</span>
+          </>
+        }
+        destructive
+        pending={submitting}
+        confirmLabel={submitting ? t("delete.deleting") : tCommon("delete")}
+        onConfirm={onDelete}
+      />
     </>
   );
 }

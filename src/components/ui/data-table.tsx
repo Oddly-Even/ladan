@@ -1,0 +1,213 @@
+"use client";
+
+/**
+ * Shared TanStack-backed data table. Wraps the `Table` primitives with a
+ * `useReactTable` instance so every list table in the app shares one look and
+ * one column contract instead of re-implementing `<Card><Table>…` markup.
+ *
+ * Column conventions live in `column.meta` (see `DataTableColumnMeta`):
+ *   - `width`    — Tailwind width class (`w-36`, `w-[12rem]`); the table is
+ *                  always `table-fixed`, so widthless columns share the rest.
+ *   - `align`    — header + cell text alignment.
+ *   - `truncate` — ellipsize the cell (pairs with a `title` on the content).
+ *
+ * Sorting is client-side by default (enable per column with `enableSorting`).
+ * Server-paginated lists keep their href-driven `ListPagination` *below* this
+ * component — the table only renders the current page's rows, so we never ship
+ * the whole dataset to the browser.
+ */
+import * as React from "react";
+import {
+  type Column,
+  type ColumnDef,
+  type RowData,
+  type SortingState,
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+} from "@tanstack/react-table";
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+type Align = "left" | "right" | "center";
+
+declare module "@tanstack/react-table" {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- generic params must match the base ColumnMeta signature
+  interface ColumnMeta<TData extends RowData, TValue> {
+    /** Tailwind width class for the column, e.g. `w-36` or `w-[12rem]`. */
+    width?: string;
+    /** Header + cell horizontal alignment. */
+    align?: Align;
+    /** Ellipsize the cell (applies `max-w-0 truncate`). */
+    truncate?: boolean;
+    /** Extra classes for the header cell. */
+    headerClassName?: string;
+    /** Extra classes for the body cells. */
+    cellClassName?: string;
+  }
+}
+
+const alignClass: Record<Align, string> = {
+  left: "text-left",
+  right: "text-right",
+  center: "text-center",
+};
+
+export function DataTable<TData, TValue>({
+  columns,
+  data,
+  getRowId,
+  empty,
+  emptyLabel,
+  initialSorting,
+  rowClassName,
+  footer,
+  className,
+  "aria-label": ariaLabel,
+}: {
+  columns: ColumnDef<TData, TValue>[];
+  data: TData[];
+  getRowId?: (row: TData, index: number) => string;
+  /** Rendered instead of the table when there are zero rows (e.g. <EmptyState />). */
+  empty?: React.ReactNode;
+  /** Fallback in-card message when `empty` isn't provided and there are no rows. */
+  emptyLabel?: string;
+  initialSorting?: SortingState;
+  rowClassName?: (row: TData) => string | undefined;
+  /** Rendered inside the card below the table — e.g. server-pagination controls. */
+  footer?: React.ReactNode;
+  className?: string;
+  "aria-label"?: string;
+}) {
+  const [sorting, setSorting] = React.useState<SortingState>(initialSorting ?? []);
+
+  const table = useReactTable({
+    data,
+    columns,
+    getRowId,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+
+  if (data.length === 0 && empty) {
+    return <>{empty}</>;
+  }
+
+  return (
+    <Card className={cn("overflow-hidden p-0", className)}>
+      <Table
+        aria-label={ariaLabel}
+        className="table-fixed [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4"
+      >
+        <TableHeader>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <TableRow key={headerGroup.id} className="hover:bg-transparent">
+              {headerGroup.headers.map((header) => {
+                const meta = header.column.columnDef.meta;
+                return (
+                  <TableHead
+                    key={header.id}
+                    className={cn(
+                      "text-muted-foreground text-[11px] font-normal tracking-wide uppercase",
+                      meta?.width,
+                      meta?.align && alignClass[meta.align],
+                      meta?.headerClassName,
+                    )}
+                  >
+                    {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                      <DataTableColumnHeader column={header.column} align={meta?.align}>
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                      </DataTableColumnHeader>
+                    ) : (
+                      flexRender(header.column.columnDef.header, header.getContext())
+                    )}
+                  </TableHead>
+                );
+              })}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.length === 0 ? (
+            <TableRow className="hover:bg-transparent">
+              <TableCell
+                colSpan={columns.length}
+                className="text-muted-foreground py-10 text-center text-sm"
+              >
+                {emptyLabel}
+              </TableCell>
+            </TableRow>
+          ) : (
+            table.getRowModel().rows.map((row) => (
+              <TableRow key={row.id} className={rowClassName?.(row.original)}>
+                {row.getVisibleCells().map((cell) => {
+                  const meta = cell.column.columnDef.meta;
+                  return (
+                    <TableCell
+                      key={cell.id}
+                      truncate={meta?.truncate}
+                      className={cn(meta?.align && alignClass[meta.align], meta?.cellClassName)}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
+      {footer}
+    </Card>
+  );
+}
+
+/**
+ * Sortable header trigger. A bare <button> (not <Button>) on purpose — it sits
+ * inline inside the header cell and must inherit the uppercase header type
+ * without the Button component's height/padding. Carries its own focus ring.
+ */
+export function DataTableColumnHeader<TData, TValue>({
+  column,
+  align,
+  children,
+}: {
+  column: Column<TData, TValue>;
+  align?: Align;
+  children: React.ReactNode;
+}) {
+  const sorted = column.getIsSorted();
+  return (
+    <button
+      type="button"
+      onClick={() => column.toggleSorting(sorted === "asc")}
+      className={cn(
+        "text-muted-foreground hover:text-foreground focus-visible:ring-brand-ring inline-flex items-center gap-1 rounded text-[11px] font-normal tracking-wide uppercase transition-colors outline-none focus-visible:ring-2",
+        align === "right" && "flex-row-reverse",
+        align === "center" && "justify-center",
+      )}
+    >
+      {children}
+      {sorted === "asc" ? (
+        <ArrowUp className="size-3" />
+      ) : sorted === "desc" ? (
+        <ArrowDown className="size-3" />
+      ) : (
+        <ChevronsUpDown className="size-3 opacity-50" />
+      )}
+    </button>
+  );
+}

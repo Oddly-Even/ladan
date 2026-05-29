@@ -542,14 +542,16 @@ export function TemplatePickerDialog({
                   <DialogHeader className="pr-8 md:pr-0">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-start gap-2">
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => setStep(1)}
-                          className="text-muted-foreground hover:bg-surface-2 hover:text-foreground inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
+                          className="text-muted-foreground shrink-0"
                           aria-label={t("backToStep1AriaLabel")}
                         >
                           <ChevronLeft className="size-4" />
-                        </button>
+                        </Button>
                         <div className="grid min-w-0 gap-1">
                           <DialogTitle className="min-w-0 leading-tight">
                             {t("configureTitle", {
