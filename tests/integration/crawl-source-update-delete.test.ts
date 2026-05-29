@@ -47,6 +47,7 @@ import { createCollection } from "@/lib/providers/collections";
 import {
   countPagesForSource,
   createCrawlSourceForCollection,
+  linkedFilesForSource,
   listPagesForSource,
 } from "@/lib/sources/crawl-sources";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
@@ -181,6 +182,9 @@ describe("source page listing", () => {
     await expect(listPagesForSource(source.id, { withLinkedFiles: true })).resolves.toMatchObject([
       { url: withFileUrl },
     ]);
+
+    const linkedFiles = await linkedFilesForSource(source.id);
+    expect(linkedFiles.get(withFileUrl)?.[0]?.fetchedAt).toBeInstanceOf(Date);
   });
 });
 

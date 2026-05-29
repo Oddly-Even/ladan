@@ -45,6 +45,10 @@ export const MIN_REFRESH_INTERVAL_MINUTES = 5;
 export const MAX_REFRESH_INTERVAL_MINUTES = 60 * 24 * 30;
 const DEFAULT_CRAWL_SCOPE = "path_prefix" satisfies CreateCrawlSourceInput["crawlScope"];
 
+function coerceDate(value: Date | string): Date {
+  return value instanceof Date ? value : new Date(value);
+}
+
 function clampRefreshInterval(value: number): number {
   if (!Number.isFinite(value)) return 1440;
   const rounded = Math.round(value);
@@ -572,7 +576,10 @@ export async function listPagesForSource(
       status: sourceDocument.status,
       error: sourceDocument.error,
       embeddingModelId: sourceDocument.embeddingModelId,
-      fetchedAt: sql<Date>`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`,
+      fetchedAt:
+        sql<Date>`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`.mapWith(
+          sourceDocument.fetchedAt,
+        ),
       etag: sourceDocument.etag,
       lastModified: sourceDocument.lastModified,
       lastSeenCrawlRunId: sourceDocument.lastSeenCrawlRunId,
@@ -640,7 +647,10 @@ export async function linkedFilesForSource(
       url: sourceDocument.externalId,
       title: sourceDocument.title,
       mimeType: sourceDocument.mimeType,
-      fetchedAt: sql<Date>`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`,
+      fetchedAt:
+        sql<Date>`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`.mapWith(
+          sourceDocument.fetchedAt,
+        ),
       linkedFromUrl: sql<string | null>`${sourceDocument.metadata}->>'linkedFromUrl'`,
     })
     .from(sourceDocument)
@@ -656,7 +666,7 @@ export async function linkedFilesForSource(
       url: r.url,
       title: r.title,
       mimeType: r.mimeType,
-      fetchedAt: r.fetchedAt,
+      fetchedAt: coerceDate(r.fetchedAt),
     });
     map.set(r.linkedFromUrl, list);
   }

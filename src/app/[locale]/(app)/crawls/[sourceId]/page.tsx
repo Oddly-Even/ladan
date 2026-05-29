@@ -219,7 +219,7 @@ export default async function SourceDetailPage({
           linkedFiles={Object.fromEntries(
             Array.from(linkedFiles.entries()).map(([k, v]) => [
               k,
-              v.map((f) => ({ ...f, fetchedAt: f.fetchedAt.toISOString() })),
+              v.map((f) => ({ ...f, fetchedAt: new Date(f.fetchedAt).toISOString() })),
             ]),
           )}
           pageStatuses={Object.fromEntries(pageStatuses)}
