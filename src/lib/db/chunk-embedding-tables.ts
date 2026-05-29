@@ -42,7 +42,7 @@ function assertDim(dim: number): void {
  * unambiguous. Because `passagePrefix` is operator-editable, hashing the real
  * input means a prefix edit changes every hash → cache miss → re-embed, with
  * no explicit invalidation step. Raw 32-byte digest, same scheme as
- * `page.content_hash`, so it round-trips through the `bytea` column.
+ * `source_document.content_hash`, so it round-trips through the `bytea` column.
  */
 export function embeddingInputHash(passagePrefix: string, text: string): Buffer {
   return createHash("sha256").update(passagePrefix).update(text).digest();
@@ -96,8 +96,13 @@ export async function putCachedEmbeddings(
 // Tier 2 — derived per-(collection, model, dim, type) search tables
 // ---------------------------------------------------------------------------
 
-export type PageType = "e_service" | "web_page" | "file";
-export const PAGE_TYPES: readonly PageType[] = ["e_service", "web_page", "file"] as const;
+export type PageType = "e_service" | "web_page" | "file" | "document";
+export const PAGE_TYPES: readonly PageType[] = [
+  "e_service",
+  "web_page",
+  "file",
+  "document",
+] as const;
 
 export type DerivedKey = {
   collectionId: string;
@@ -107,7 +112,12 @@ export type DerivedKey = {
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TYPE_CODE: Record<PageType, string> = { e_service: "e", web_page: "w", file: "f" };
+const TYPE_CODE: Record<PageType, string> = {
+  e_service: "e",
+  web_page: "w",
+  file: "f",
+  document: "d",
+};
 
 function collKey(collectionId: string): string {
   return collectionId.replace(/-/g, "").slice(0, 12);

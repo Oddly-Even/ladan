@@ -5,9 +5,9 @@ import {
   collectionSource,
   crawlRun,
   crawlSource,
+  dataSource,
   embeddingModel,
-  page,
-  sourcePage,
+  sourceDocument,
 } from "@/lib/db/schema";
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
@@ -416,10 +416,13 @@ export async function loadTemplateSetupReadinessForServer(
 
   const [countRow] = await db
     .select({ count: sql<number>`COUNT(*)::int` })
-    .from(sourcePage)
-    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .from(sourceDocument)
+    .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
     .where(
-      and(eq(sourcePage.crawlSourceId, sourceRow.id), eq(page.type, setup.readiness.pageType)),
+      and(
+        eq(dataSource.crawlSourceId, sourceRow.id),
+        eq(sourceDocument.kind, setup.readiness.pageType),
+      ),
     );
   const indexedCount = countRow?.count ?? 0;
 

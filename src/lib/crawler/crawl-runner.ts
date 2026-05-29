@@ -53,8 +53,9 @@ export type CrawlPage = {
   /**
    * Specialised crawlers (Open ePlatform, etc.) attach a structured record
    * describing the page in domain terms. Generic Crawlee crawls leave this
-   * undefined → `page.metadata` is stored as NULL. The shape is opaque here
-   * — readers should narrow on `metadata.provider` before reading further.
+   * undefined → `source_document.metadata` is stored without crawler-specific
+   * fields. The shape is opaque here — readers should narrow on
+   * `metadata.provider` before reading further.
    */
   metadata?: Record<string, unknown> | null;
   /**
@@ -69,9 +70,9 @@ export type CrawlPage = {
   /**
    * Platform-detection results for this page from `runDetectors`. Each
    * match represents a third-party platform we recognised in the markup
-   * (Sitevision, Open ePlatform, Infracontrol, …). The indexer mirrors
-   * these into the `page_platform` table so per-source rollups + the
-   * future "this page runs platform X" badge work without re-fetching.
+   * (Sitevision, Open ePlatform, Infracontrol, …). The indexer stores
+   * these in `source_document.metadata.detectedPlatforms` so later rollups
+   * can work without re-fetching.
    * Specialised crawlers leave this undefined; the generic Crawlee path
    * populates it from the requestHandler hook.
    */
@@ -80,7 +81,7 @@ export type CrawlPage = {
 
 /**
  * Per-URL "server said unchanged" outcome. The body was never downloaded;
- * the caller just bumps `page.fetched_at` and skips re-chunking/embedding.
+ * the caller just bumps `source_document.fetched_at` and skips re-chunking/embedding.
  */
 export type UnchangedUrl = {
   url: string;
@@ -467,8 +468,8 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
         // schema.org JSON-LD, and Sitevision portlets that Readability's
         // main-content pass would otherwise discard.
         const enrichment = runEnrichers({ $, url });
-        // Detector pass — same cheerio instance, no extra fetch. Each
-        // match becomes a `page_platform` row downstream.
+        // Detector pass — same cheerio instance, no extra fetch. Matches are
+        // persisted on source-document metadata downstream.
         const detectorHeaders = Object.fromEntries(
           Object.entries(responseHeaders).filter(
             (entry): entry is [string, string] => typeof entry[1] === "string",

@@ -1,0 +1,145 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { eq, sql } from "drizzle-orm";
+
+vi.mock("@/lib/data-sources/documents", () => ({
+  upsertPushDocument: vi.fn(async (dataSourceId: string, input: { externalId: string }) => ({
+    id: "00000000-0000-0000-0000-000000000123",
+    dataSourceId,
+    collectionId: "00000000-0000-0000-0000-000000000456",
+    externalId: input.externalId,
+    title: null,
+    uri: null,
+    mimeType: "text/plain",
+    status: "ready",
+    createdAt: new Date("2026-01-01T00:00:00Z"),
+    updatedAt: new Date("2026-01-01T00:00:00Z"),
+    indexedAt: new Date("2026-01-01T00:00:00Z"),
+  })),
+  deletePushDocument: vi.fn(async (_dataSourceId: string, externalId: string) =>
+    externalId === "missing" ? { kind: "not-found" } : { kind: "deleted" },
+  ),
+}));
+
+import { POST } from "@/app/api/sources/[id]/documents/route";
+import { DELETE } from "@/app/api/sources/[id]/documents/[externalId]/route";
+import { createApiKey } from "@/lib/auth/api-keys";
+import { db } from "@/lib/db/client";
+import { apiKeyDataSource, auditLog } from "@/lib/db/schema";
+import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
+import { createMcpServer } from "@/lib/mcp/mcp-servers";
+import { createCollection } from "@/lib/providers/collections";
+import { createProviderCredential } from "@/lib/providers/credentials";
+import { createEmbeddingModel } from "@/lib/providers/embedding-models";
+
+const DIM = 32;
+
+beforeEach(async () => {
+  await db.execute(
+    sql`TRUNCATE audit_log, api_key, api_key_data_source, api_key_mcp_server, mcp_server, collection, data_source, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+  );
+});
+
+async function seedScopedKey() {
+  const cred = await createProviderCredential({
+    kind: "openai",
+    label: "Push API test",
+    apiKey: "sk-test-push-api-XXXX",
+  });
+  const model = await createEmbeddingModel({
+    name: "Push API embedding",
+    providerCredentialId: cred.id,
+    modelName: "text-embedding-3-small",
+    dim: DIM,
+  });
+  const collection = await createCollection({
+    slug: "push-api-docs",
+    name: "Push API docs",
+    embeddingModelId: model.id,
+  });
+  const source = await createPushDataSourceForCollection(collection.slug, {
+    name: "Webhook source",
+  });
+  const server = await createMcpServer({ slug: "push-api-mcp", name: "Push API MCP" });
+  const key = await createApiKey({
+    name: "restricted push key",
+    scopeKind: "restricted",
+    mcpServerIds: [server.id],
+  });
+  return { source, key };
+}
+
+describe("push document REST API", () => {
+  it("requires bearer access scoped to the data source", async () => {
+    const { source, key } = await seedScopedKey();
+
+    const outOfScope = await POST(
+      new Request(`http://localhost:3001/api/sources/${source.id}/documents`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${key.cleartext}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ externalId: "doc-1", text: "hello" }),
+      }),
+      { params: Promise.resolve({ id: source.id }) },
+    );
+    expect(outOfScope.status).toBe(401);
+
+    await db.insert(apiKeyDataSource).values({ apiKeyId: key.id, dataSourceId: source.id });
+
+    const accepted = await POST(
+      new Request(`http://localhost:3001/api/sources/${source.id}/documents`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${key.cleartext}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ externalId: "doc-1", text: "hello" }),
+      }),
+      { params: Promise.resolve({ id: source.id }) },
+    );
+    expect(accepted.status).toBe(202);
+
+    const [row] = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "data_source.document.upsert"));
+    expect(row?.actorKind).toBe("api-key");
+    expect(row?.actorRef).toBe(key.id);
+    expect(row?.result).toBe("ok");
+  });
+
+  it("validates payloads and audits deletes", async () => {
+    const { source, key } = await seedScopedKey();
+    await db.insert(apiKeyDataSource).values({ apiKeyId: key.id, dataSourceId: source.id });
+
+    const invalid = await POST(
+      new Request(`http://localhost:3001/api/sources/${source.id}/documents`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${key.cleartext}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ externalId: "doc-1" }),
+      }),
+      { params: Promise.resolve({ id: source.id }) },
+    );
+    expect(invalid.status).toBe(400);
+
+    const deleted = await DELETE(
+      new Request(`http://localhost:3001/api/sources/${source.id}/documents/doc-1`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${key.cleartext}` },
+      }),
+      { params: Promise.resolve({ id: source.id, externalId: "doc-1" }) },
+    );
+    expect(deleted.status).toBe(204);
+
+    const [row] = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "data_source.document.delete"));
+    expect(row?.actorRef).toBe(key.id);
+    expect(row?.result).toBe("ok");
+  });
+});

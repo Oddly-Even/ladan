@@ -134,9 +134,9 @@ function RunUrlsDialog({
     if (pageRow.url === selectedUrl) return;
     setSelectedUrl(pageRow.url);
     setContent(null);
-    if (pageRow.pageId) {
+    if (pageRow.sourceDocumentId) {
       startContentTransition(async () => {
-        const next = await getPageContentAction(pageRow.pageId!);
+        const next = await getPageContentAction(pageRow.sourceDocumentId!);
         setContent(next?.rawText ?? null);
       });
     }
@@ -214,7 +214,7 @@ function RunUrlsDialog({
                     </div>
                   </div>
                   <div className="bg-muted/20 flex-1 overflow-y-auto p-4">
-                    {!selectedPage.pageId ? (
+                    {!selectedPage.sourceDocumentId ? (
                       <p className="text-muted-foreground text-sm italic">
                         {selectedPage.errorMessage ?? "No content"}
                       </p>

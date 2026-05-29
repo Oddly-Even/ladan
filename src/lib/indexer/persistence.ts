@@ -1,216 +1,185 @@
 /**
- * Two-phase persistence: the slow/external work (HTTP fetch, hashing,
- * chunking, embedding) happens *outside* the transaction. This module opens a
- * short transaction to upsert the `page` row and replace its `chunk` rows.
+ * Source-document persistence for crawler output.
  *
- * Embeddings are NOT written here. The cache-aware embedder (`embed-cached.ts`)
- * has already populated the Tier-1 `embedding_cache` for every chunk's text;
- * the async reconcile worker copies those vectors into the per-(collection,
- * type) Tier-2 search tables, keyed by `chunk.id` (cascade-deleted with the
- * chunk). So here we just write text + `page.type`; vectors follow downstream.
+ * Fetching, hashing, chunking, and embedding happen before this module. The
+ * transaction here upserts a normalized `source_document`, refreshes crawl
+ * cache/visibility fields, and replaces chunks for the document/model pair
+ * when the document changed or chunks are missing.
  */
-import { and, eq, notInArray, sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { chunk, page, pagePlatform } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 import { OPEN_EPLATFORM_PROVIDER } from "@/lib/crawler/open-eplatform/types";
 import type { DetectorMatch } from "@/lib/crawler/detectors";
+import { db } from "@/lib/db/client";
+import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
 
 export type PersistInput = {
+  collectionId: string;
+  dataSourceId: string;
+  crawlRunId?: string;
   page: {
     url: string;
     title: string | null;
     rawText: string;
     contentHash: Buffer;
-    /** Last response ETag; persisted for the next refresh's `If-None-Match`. */
     etag: string | null;
-    /** Last response Last-Modified header (raw HTTP-date string). */
     lastModified: string | null;
-    /** Structured per-page record persisted alongside the extracted text. */
     metadata?: Record<string, unknown> | null;
+    detectedPlatforms?: DetectorMatch[];
   };
   chunks: string[];
   embeddingModelId: string;
-  /**
-   * Skip the content-hash short-circuit and always re-chunk + re-embed,
-   * even when the existing row's hash matches. Set by manual "Tvinga
-   * om-crawl" runs (`force: true` at the run level), the typical use
-   * being to roll forward when the chunking/embedding pipeline itself
-   * changed (e.g. new title prefix, new chunk size) without page text
-   * having changed.
-   */
   force?: boolean;
 };
 
 export type PersistResult = {
-  pageId: string;
+  sourceDocumentId: string;
   contentChanged: boolean;
   isNew: boolean;
   chunksWritten: number;
 };
 
+function detectedPlatformsMetadata(matches: DetectorMatch[] | undefined): Record<string, unknown> {
+  if (!matches || matches.length === 0) return {};
+  return {
+    detectedPlatforms: matches.map((match) => ({
+      detectorId: match.detectorId,
+      confidence: match.confidence,
+      evidence: match.evidence,
+      ...(match.metadata ? { metadata: match.metadata } : {}),
+    })),
+  };
+}
+
 export async function persistPage(input: PersistInput): Promise<PersistResult> {
-  const pageType =
+  const docKind =
     (input.page.metadata?.provider as string | undefined) === OPEN_EPLATFORM_PROVIDER
       ? "e_service"
       : "web_page";
+  const now = new Date();
+  const metadata = {
+    ...(input.page.metadata ?? {}),
+    ...detectedPlatformsMetadata(input.page.detectedPlatforms),
+  };
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
-      .select({ id: page.id, contentHash: page.contentHash })
-      .from(page)
-      .where(eq(page.url, input.page.url))
+      .select({ id: sourceDocument.id, contentHash: sourceDocument.contentHash })
+      .from(sourceDocument)
+      .where(
+        and(
+          eq(sourceDocument.dataSourceId, input.dataSourceId),
+          eq(sourceDocument.externalId, input.page.url),
+        ),
+      )
       .limit(1);
 
-    let pageId: string;
-    let contentChanged: boolean;
+    const isNew = !existing;
+    const contentChanged =
+      input.force || !existing || !existing.contentHash.equals(input.page.contentHash);
 
-    let isNew = false;
-
-    if (!existing) {
-      const [inserted] = await tx
-        .insert(page)
-        .values({
-          url: input.page.url,
+    const [doc] = await tx
+      .insert(sourceDocument)
+      .values({
+        collectionId: input.collectionId,
+        dataSourceId: input.dataSourceId,
+        kind: docKind,
+        externalId: input.page.url,
+        title: input.page.title,
+        uri: input.page.url,
+        mimeType: "text/html",
+        rawText: input.page.rawText,
+        metadata,
+        contentHash: input.page.contentHash,
+        status: "ready",
+        error: null,
+        embeddingModelId: input.embeddingModelId,
+        fetchedAt: now,
+        etag: input.page.etag,
+        lastModified: input.page.lastModified,
+        lastSeenCrawlRunId: input.crawlRunId ?? null,
+        lastSeenAt: now,
+        updatedAt: now,
+        indexedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [sourceDocument.dataSourceId, sourceDocument.externalId],
+        set: {
+          kind: docKind,
           title: input.page.title,
+          uri: input.page.url,
+          mimeType: "text/html",
           rawText: input.page.rawText,
+          metadata,
           contentHash: input.page.contentHash,
-          type: pageType,
-          metadata: input.page.metadata ?? null,
-          fetchedAt: new Date(),
+          status: "ready",
+          error: null,
+          embeddingModelId: input.embeddingModelId,
+          fetchedAt: now,
           etag: input.page.etag,
           lastModified: input.page.lastModified,
-        })
-        .returning({ id: page.id });
-      if (!inserted) throw new Error("insert returned no row");
-      pageId = inserted.id;
-      contentChanged = true;
-      isNew = true;
-    } else if (input.force || !existing.contentHash.equals(input.page.contentHash)) {
-      await tx
-        .update(page)
-        .set({
-          title: input.page.title,
-          rawText: input.page.rawText,
-          contentHash: input.page.contentHash,
-          type: pageType,
-          metadata: input.page.metadata ?? null,
-          fetchedAt: new Date(),
-          etag: input.page.etag,
-          lastModified: input.page.lastModified,
-        })
-        .where(eq(page.id, existing.id));
-      pageId = existing.id;
-      contentChanged = true;
-    } else {
-      // Content unchanged but we still got a 200 — refresh the cache hints
-      // and fetched_at so the next refresh can short-circuit via 304.
-      await tx
-        .update(page)
-        .set({
-          fetchedAt: new Date(),
-          etag: input.page.etag,
-          lastModified: input.page.lastModified,
-        })
-        .where(eq(page.id, existing.id));
-      pageId = existing.id;
-      contentChanged = false;
-    }
+          lastSeenCrawlRunId: input.crawlRunId ?? null,
+          lastSeenAt: now,
+          updatedAt: now,
+          indexedAt: now,
+        },
+      })
+      .returning({ id: sourceDocument.id });
+    if (!doc) throw new Error("source_document upsert returned no row");
 
-    // Each model owns its own chunks. Check if this model already has
-    // chunks for this page — if content is unchanged and chunks exist, skip.
     if (!contentChanged) {
-      const [existing_chunk] = await tx
+      const [existingChunk] = await tx
         .select({ id: chunk.id })
         .from(chunk)
         .where(
-          sql`${chunk.pageId} = ${pageId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+          and(
+            eq(chunk.sourceDocumentId, doc.id),
+            eq(chunk.embeddingModelId, input.embeddingModelId),
+          ),
         )
         .limit(1);
-      if (existing_chunk) {
-        return { pageId, contentChanged: false, isNew, chunksWritten: 0 };
+      if (existingChunk) {
+        return {
+          sourceDocumentId: doc.id,
+          contentChanged: false,
+          isNew,
+          chunksWritten: 0,
+        };
       }
     }
 
-    // Delete this model's old chunks (cascade-deletes its embeddings).
-    // Other models' chunks are untouched.
     await tx
       .delete(chunk)
       .where(
-        sql`${chunk.pageId} = ${pageId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+        and(eq(chunk.sourceDocumentId, doc.id), eq(chunk.embeddingModelId, input.embeddingModelId)),
       );
 
     if (input.chunks.length === 0) {
-      return { pageId, contentChanged, isNew, chunksWritten: 0 };
+      return { sourceDocumentId: doc.id, contentChanged, isNew, chunksWritten: 0 };
     }
 
     const chunkRows = await tx
       .insert(chunk)
       .values(
         input.chunks.map((text, idx) => ({
-          pageId,
+          sourceDocumentId: doc.id,
           embeddingModelId: input.embeddingModelId,
           chunkNo: idx,
           text,
         })),
       )
-      .returning({ id: chunk.id, chunkNo: chunk.chunkNo });
+      .returning({ id: chunk.id });
 
-    return { pageId, contentChanged, isNew, chunksWritten: chunkRows.length };
+    return {
+      sourceDocumentId: doc.id,
+      contentChanged,
+      isNew,
+      chunksWritten: chunkRows.length,
+    };
   });
 }
 
-/**
- * Mirror the per-page detector matches from `runDetectors` into the
- * `page_platform` table. Called by `process-run.ts` once we know the
- * `pageId` for a successfully-processed page.
- *
- * Strategy: upsert all matching rows (preserves `first_seen_at` from
- * the existing row, refreshes `last_seen_at`), then DELETE any rows
- * for this page whose detector_id isn't in the new set. Net effect:
- * the table reflects the platforms detected on the most recent crawl,
- * with stable "first seen" history.
- *
- * Empty `matches` is the common case (most generic pages match no
- * detector). We still issue a single DELETE so rows from a previous
- * crawl that no longer fire get cleaned up.
- */
-export async function upsertPagePlatforms(pageId: string, matches: DetectorMatch[]): Promise<void> {
-  const detectorIds = matches.map((m) => m.detectorId);
-
-  if (matches.length > 0) {
-    await db
-      .insert(pagePlatform)
-      .values(
-        matches.map((m) => ({
-          pageId,
-          detectorId: m.detectorId,
-          confidence: m.confidence,
-          evidence: { evidence: m.evidence, ...(m.metadata ? { metadata: m.metadata } : {}) },
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [pagePlatform.pageId, pagePlatform.detectorId],
-        set: {
-          confidence: sql.raw(`excluded.confidence`),
-          evidence: sql.raw(`excluded.evidence`),
-          lastSeenAt: sql`now()`,
-        },
-      });
-  }
-
-  // Prune stale matches (detectors that fired previously but not this run).
-  await db
-    .delete(pagePlatform)
-    .where(
-      and(
-        eq(pagePlatform.pageId, pageId),
-        detectorIds.length > 0 ? notInArray(pagePlatform.detectorId, detectorIds) : undefined,
-      ),
-    );
-}
-
 // ---------------------------------------------------------------------------
-// File-page persistence (crawled files — PDF, DOCX, etc.)
+// Crawled files — PDF, DOCX, etc.
 // ---------------------------------------------------------------------------
 
 export type LocatedChunk = {
@@ -220,6 +189,9 @@ export type LocatedChunk = {
 };
 
 export type PersistFilePageInput = {
+  collectionId: string;
+  dataSourceId: string;
+  crawlRunId?: string;
   page: {
     url: string;
     title: string | null;
@@ -237,87 +209,152 @@ export type PersistFilePageInput = {
 };
 
 export async function persistFilePage(input: PersistFilePageInput): Promise<PersistResult> {
+  const now = new Date();
+  const metadata = {
+    linkedFromUrl: input.page.linkedFromUrl,
+    linkedFromTitle: input.page.linkedFromTitle,
+  };
+
   return db.transaction(async (tx) => {
     const [existing] = await tx
-      .select({ id: page.id, contentHash: page.contentHash })
-      .from(page)
-      .where(eq(page.url, input.page.url))
+      .select({ id: sourceDocument.id, contentHash: sourceDocument.contentHash })
+      .from(sourceDocument)
+      .where(
+        and(
+          eq(sourceDocument.dataSourceId, input.dataSourceId),
+          eq(sourceDocument.externalId, input.page.url),
+        ),
+      )
       .limit(1);
 
-    let pageId: string;
-    let contentChanged: boolean;
+    const isNew = !existing;
+    const contentChanged =
+      input.force || !existing || !existing.contentHash.equals(input.page.contentHash);
 
-    const pageValues = {
-      title: input.page.title,
-      rawText: input.page.rawText,
-      contentHash: input.page.contentHash,
-      type: "file" as const,
-      mimeType: input.page.mimeType,
-      linkedFromUrl: input.page.linkedFromUrl,
-      linkedFromTitle: input.page.linkedFromTitle,
-      fetchedAt: new Date(),
-      etag: input.page.etag,
-      lastModified: input.page.lastModified,
-    };
-
-    let isNew = false;
-
-    if (!existing) {
-      const [inserted] = await tx
-        .insert(page)
-        .values({ url: input.page.url, ...pageValues })
-        .returning({ id: page.id });
-      if (!inserted) throw new Error("insert returned no row");
-      pageId = inserted.id;
-      contentChanged = true;
-      isNew = true;
-    } else if (input.force || !existing.contentHash.equals(input.page.contentHash)) {
-      await tx.update(page).set(pageValues).where(eq(page.id, existing.id));
-      pageId = existing.id;
-      contentChanged = true;
-    } else {
-      await tx
-        .update(page)
-        .set({
-          fetchedAt: new Date(),
+    const [doc] = await tx
+      .insert(sourceDocument)
+      .values({
+        collectionId: input.collectionId,
+        dataSourceId: input.dataSourceId,
+        kind: "file",
+        externalId: input.page.url,
+        title: input.page.title,
+        uri: input.page.url,
+        mimeType: input.page.mimeType,
+        rawText: input.page.rawText,
+        metadata,
+        contentHash: input.page.contentHash,
+        status: "ready",
+        error: null,
+        embeddingModelId: input.embeddingModelId,
+        fetchedAt: now,
+        etag: input.page.etag,
+        lastModified: input.page.lastModified,
+        lastSeenCrawlRunId: input.crawlRunId ?? null,
+        lastSeenAt: now,
+        updatedAt: now,
+        indexedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [sourceDocument.dataSourceId, sourceDocument.externalId],
+        set: {
+          kind: "file",
+          title: input.page.title,
+          uri: input.page.url,
+          mimeType: input.page.mimeType,
+          rawText: input.page.rawText,
+          metadata,
+          contentHash: input.page.contentHash,
+          status: "ready",
+          error: null,
+          embeddingModelId: input.embeddingModelId,
+          fetchedAt: now,
           etag: input.page.etag,
           lastModified: input.page.lastModified,
-          linkedFromUrl: input.page.linkedFromUrl,
-          linkedFromTitle: input.page.linkedFromTitle,
+          lastSeenCrawlRunId: input.crawlRunId ?? null,
+          lastSeenAt: now,
+          updatedAt: now,
+          indexedAt: now,
+        },
+      })
+      .returning({ id: sourceDocument.id });
+    if (!doc) throw new Error("source_document upsert returned no row");
+
+    const [parent] = await tx
+      .select({ id: sourceDocument.id })
+      .from(sourceDocument)
+      .where(
+        and(
+          eq(sourceDocument.dataSourceId, input.dataSourceId),
+          eq(sourceDocument.externalId, input.page.linkedFromUrl),
+        ),
+      )
+      .limit(1);
+    if (parent) {
+      await tx
+        .insert(sourceDocumentRelation)
+        .values({
+          parentDocumentId: parent.id,
+          childDocumentId: doc.id,
+          relationType: "attachment",
+          metadata: {
+            anchorText: input.page.title,
+            linkedFromUrl: input.page.linkedFromUrl,
+            linkedFromTitle: input.page.linkedFromTitle,
+          },
         })
-        .where(eq(page.id, existing.id));
-      pageId = existing.id;
-      contentChanged = false;
+        .onConflictDoUpdate({
+          target: [
+            sourceDocumentRelation.parentDocumentId,
+            sourceDocumentRelation.childDocumentId,
+            sourceDocumentRelation.relationType,
+          ],
+          set: {
+            metadata: {
+              anchorText: input.page.title,
+              linkedFromUrl: input.page.linkedFromUrl,
+              linkedFromTitle: input.page.linkedFromTitle,
+            },
+          },
+        });
     }
 
     if (!contentChanged) {
-      const [existing_chunk] = await tx
+      const [existingChunk] = await tx
         .select({ id: chunk.id })
         .from(chunk)
         .where(
-          sql`${chunk.pageId} = ${pageId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+          and(
+            eq(chunk.sourceDocumentId, doc.id),
+            eq(chunk.embeddingModelId, input.embeddingModelId),
+          ),
         )
         .limit(1);
-      if (existing_chunk) {
-        return { pageId, contentChanged: false, isNew, chunksWritten: 0 };
+      if (existingChunk) {
+        return {
+          sourceDocumentId: doc.id,
+          contentChanged: false,
+          isNew,
+          chunksWritten: 0,
+        };
       }
     }
 
     await tx
       .delete(chunk)
       .where(
-        sql`${chunk.pageId} = ${pageId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+        and(eq(chunk.sourceDocumentId, doc.id), eq(chunk.embeddingModelId, input.embeddingModelId)),
       );
 
     if (input.chunks.length === 0) {
-      return { pageId, contentChanged, isNew, chunksWritten: 0 };
+      return { sourceDocumentId: doc.id, contentChanged, isNew, chunksWritten: 0 };
     }
 
     const chunkRows = await tx
       .insert(chunk)
       .values(
         input.chunks.map((c, idx) => ({
-          pageId,
+          sourceDocumentId: doc.id,
           embeddingModelId: input.embeddingModelId,
           chunkNo: idx,
           text: c.text,
@@ -325,8 +362,37 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
           section: c.section ?? null,
         })),
       )
-      .returning({ id: chunk.id, chunkNo: chunk.chunkNo });
+      .returning({ id: chunk.id });
 
-    return { pageId, contentChanged, isNew, chunksWritten: chunkRows.length };
+    return {
+      sourceDocumentId: doc.id,
+      contentChanged,
+      isNew,
+      chunksWritten: chunkRows.length,
+    };
   });
+}
+
+export async function markCrawlDocumentSeen(input: {
+  dataSourceId: string;
+  externalId: string;
+  crawlRunId: string;
+  fetchedAt?: Date;
+}): Promise<string | null> {
+  const [row] = await db
+    .update(sourceDocument)
+    .set({
+      fetchedAt: input.fetchedAt ?? new Date(),
+      lastSeenAt: new Date(),
+      lastSeenCrawlRunId: input.crawlRunId,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(sourceDocument.dataSourceId, input.dataSourceId),
+        eq(sourceDocument.externalId, input.externalId),
+      ),
+    )
+    .returning({ id: sourceDocument.id });
+  return row?.id ?? null;
 }

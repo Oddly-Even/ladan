@@ -1,8 +1,7 @@
 /**
  * Detector registry + runner. Called from `crawl-runner.ts`
  * `requestHandler` on every successfully fetched page so the platforms
- * a page touches get recorded in `page_platform` (see
- * `src/lib/indexer/persistence.ts`).
+ * a page touches get recorded in `source_document.metadata.detectedPlatforms`.
  *
  * The runner:
  *   - Iterates every registered detector (order is irrelevant — a page
@@ -13,12 +12,12 @@
  *     when one fires.
  *   - Caps matches per page at `MAX_MATCHES` — a page that somehow
  *     trips every detector is suspicious and we don't want to spam
- *     the table.
+ *     the document metadata.
  *
  * Adding a new detector: drop a `.ts` next to this one that
  * default-exports a `Detector`, then add it to `DETECTORS`. Order
- * inside the array doesn't matter — the per-page write set is keyed
- * by `(page_id, detector_id)`.
+ * inside the array doesn't matter — the persisted set is keyed by detector id
+ * inside each source document.
  */
 import type { Logger } from "pino";
 import openEplatform from "./open-eplatform";

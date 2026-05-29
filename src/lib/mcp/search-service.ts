@@ -4,21 +4,21 @@
  *  - `searchKnowledge` (product surface). What the `search_knowledge` MCP
  *    tool returns to an LLM: text + a citation (`source_url`, `title`,
  *    plus `pageRange` / `section` when the chunk came from a paginated
- *    upload). Unions PAGE-bound and UPLOADED-FILE-bound chunks so a single
+ *    upload). Unions source-document and uploaded-file chunks so a single
  *    Collection can mix crawled pages with uploaded documents. Result
  *    shape is intentionally minimal — "give me a quote I can show".
  *
  *  - `kNNOverCollections` (escape hatch for structured-projection tools).
- *    Page-bound only, and it exposes the joined `page.metadata` jsonb in
- *    each row so the caller can project a domain-specific response shape.
+ *    Crawl-document only, and it exposes the joined `source_document.metadata`
+ *    jsonb in each row so the caller can project a domain-specific response shape.
  *    Used today by `search_eservices`, which turns each hit into an
  *    `EserviceHit` (name, category, requires_login, …) from
- *    `page.metadata.provider === "open_eplatform"`.
+ *    `source_document.metadata.provider === "open_eplatform"`.
  *
  *  Why two functions instead of `searchKnowledge({ includePageMetadata })`?
- *  Because `page.metadata` only exists on page-bound chunks — adding a
+ *  Because crawler metadata only exists on source-document chunks — adding a
  *  `pageMetadata` column to the universal `SearchHit` would forever be
- *  `null` for the file-bound half of the union, which is a misleading
+ *  `null` for the uploaded-file half of the union, which is a misleading
  *  asymmetry on a type whose whole job is "any chunk, any source". The
  *  page-only variant keeps the universal `SearchHit` clean and gives
  *  structured-projection tools an honest, narrow API.
@@ -77,19 +77,19 @@ export type SearchHit = {
   /** Heading path ("Intro > Background") — set for DOCX file chunks. */
   section?: string | null;
   /** Discriminates downstream URI construction + citation rendering. */
-  sourceType: "file" | "crawl-page" | "crawl-file";
-  /** Owning entity id: `crawl_source.id` for crawl-page hits, `uploaded_file.id` for file hits. */
+  sourceType: "file" | "crawl-page" | "crawl-file" | "document";
+  /** Owning entity id: `crawl_source.id`, `uploaded_file.id`, or `source_document.id`. */
   sourceId: string;
   /** `chunk.id` — stable across re-embedding for the same content. */
   chunkId: string;
-  /** `page.id` for crawl-page hits, null for file hits. */
-  pageId: string | null;
+  /** `source_document.id` for crawl-document hits, null for uploaded-file hits. */
+  sourceDocumentId: string | null;
   /** `text/html` for crawl-page hits, `uploaded_file.mime_type` for file hits. */
   mimeType: string;
-  /** `page.fetched_at` for crawl-page hits as an ISO-8601 string, null for file hits. The raw `sql.execute` path returns timestamptz columns as strings. */
+  /** `source_document.fetched_at` for crawl-page hits as an ISO-8601 string, null for file hits. The raw `sql.execute` path returns timestamptz columns as strings. */
   crawledAt: string | null;
   /**
-   * Publish / modify dates projected out of `page.metadata` (enricher
+   * Publish / modify dates projected out of `source_document.metadata` (enricher
    * output) for crawl-page hits. Null for file hits or when the page
    * carried no date signal. See `extractPageDates` for the resolution
    * order. NOT used for ranking — purely surfaced to MCP clients so the
@@ -103,14 +103,14 @@ export type SearchHit = {
   linkedFromUrl?: string | null;
   /** Title of the page where a crawled file was discovered. Set for crawl-file hits only. */
   linkedFromTitle?: string | null;
-  /** True when the hit's text was expanded from the full `page.rawText`. */
+  /** True when the hit's text was expanded from the full source document text. */
   expanded?: boolean;
   /** Number of individual chunks that matched this page (set when expanded). */
   matchedChunks?: number;
 };
 
 /**
- * One row from `kNNOverCollections` — exposes the joined page metadata so
+ * One row from `kNNOverCollections` — exposes the joined source-document metadata so
  * domain-specific tools can project richer responses. `page_metadata` is
  * `null` for generic crawls; `search_knowledge` callers ignore it.
  */
@@ -366,7 +366,9 @@ export async function searchKnowledge(
       parts.push(
         type === "file"
           ? fileTableSelect(name, collectionId, literal, innerLimit)
-          : pageTableSelect(name, collectionId, literal, innerLimit),
+          : type === "document"
+            ? documentTableSelect(name, collectionId, literal, innerLimit)
+            : pageTableSelect(name, collectionId, literal, innerLimit),
       );
     }
   }
@@ -409,7 +411,7 @@ export async function searchKnowledge(
       sourceType: r.source_type,
       sourceId: r.source_id,
       chunkId: r.chunk_id,
-      pageId: r.page_id,
+      sourceDocumentId: r.source_document_id,
       mimeType: r.mime_type,
       crawledAt: normalizeIsoTimestamp(r.crawled_at),
       publishedAt: dates.publishedAt,
@@ -422,7 +424,7 @@ export async function searchKnowledge(
     };
   });
 
-  return expandPageHits(rawHits, topK);
+  return expandSourceDocumentHits(rawHits, topK);
 }
 
 /** Raw row shape returned by the derived-table / cache kNN union. */
@@ -433,10 +435,10 @@ type SearchRow = {
   page_range: string | null;
   section: string | null;
   score: number;
-  source_type: "crawl-page" | "crawl-file" | "file";
+  source_type: "crawl-page" | "crawl-file" | "file" | "document";
   source_id: string;
   chunk_id: string;
-  page_id: string | null;
+  source_document_id: string | null;
   mime_type: string;
   crawled_at: string | null;
   page_metadata: Record<string, unknown> | null;
@@ -454,40 +456,85 @@ function pageTableSelect(name: string, collectionId: string, literal: string, li
   return sql`(
     SELECT
       c.text AS text,
-      p.url AS source_url,
-      p.title AS title,
+      COALESCE(sd.uri, sd.external_id) AS source_url,
+      sd.title AS title,
       c.page_range AS page_range,
       c.section AS section,
       (1 - (d.embedding <=> ${literal}::vector))::float8 AS score,
       'crawl-page'::text AS source_type,
-      src.crawl_source_id::text AS source_id,
+      COALESCE(ds.crawl_source_id::text, sd.id::text) AS source_id,
       c.id::text AS chunk_id,
-      p.id::text AS page_id,
-      p.mime_type AS mime_type,
-      p.fetched_at AS crawled_at,
-      p.metadata AS page_metadata,
+      sd.id::text AS source_document_id,
+      sd.mime_type AS mime_type,
+      COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
+      sd.metadata AS page_metadata,
       NULL::text AS collection_slug,
-      p.linked_from_url AS linked_from_url,
-      p.linked_from_title AS linked_from_title
+      NULL::text AS linked_from_url,
+      NULL::text AS linked_from_title
     FROM ${sql.raw(`"${name}"`)} d
     INNER JOIN chunk c ON c.id = d.chunk_id
-    INNER JOIN page p ON p.id = c.page_id
-    LEFT JOIN LATERAL (
-      SELECT sp.crawl_source_id
-      FROM source_page sp
-      INNER JOIN collection_source x ON x.crawl_source_id = sp.crawl_source_id
-      WHERE sp.page_id = p.id AND x.collection_id = ${collectionId}::uuid
-      ORDER BY sp.last_seen_at DESC
-      LIMIT 1
-    ) src ON true
+    INNER JOIN source_document sd ON sd.id = c.source_document_id
+    LEFT JOIN data_source ds ON ds.id = sd.data_source_id
+    WHERE sd.collection_id = ${collectionId}::uuid
+      AND sd.status = 'ready'
+    ORDER BY d.embedding <=> ${literal}::vector ASC
+    LIMIT ${limit}
+  )`;
+}
+
+function documentTableSelect(
+  name: string,
+  collectionId: string,
+  literal: string,
+  limit: number,
+): SQL {
+  return sql`(
+    SELECT
+      c.text AS text,
+      CASE
+        WHEN sd.kind = 'manual_upload' AND col.slug IS NOT NULL AND uf.id IS NOT NULL
+          THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
+        ELSE COALESCE(sd.uri, 'source-document://' || sd.external_id)
+      END AS source_url,
+      COALESCE(sd.title, uf.name) AS title,
+      c.page_range AS page_range,
+      c.section AS section,
+      (1 - (d.embedding <=> ${literal}::vector))::float8 AS score,
+      CASE
+        WHEN sd.kind = 'web_page' THEN 'crawl-page'
+        WHEN sd.kind = 'file' THEN 'crawl-file'
+        WHEN sd.kind = 'manual_upload' THEN 'file'
+        ELSE 'document'
+      END::text AS source_type,
+      CASE
+        WHEN sd.kind IN ('web_page', 'file') THEN COALESCE(ds.crawl_source_id::text, sd.id::text)
+        WHEN sd.kind = 'manual_upload' THEN COALESCE(uf.id::text, sd.id::text)
+        ELSE sd.id::text
+      END AS source_id,
+      c.id::text AS chunk_id,
+      CASE WHEN sd.kind IN ('web_page', 'e_service') THEN sd.id::text ELSE NULL::text END AS source_document_id,
+      COALESCE(sd.mime_type, uf.mime_type) AS mime_type,
+      COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
+      sd.metadata AS page_metadata,
+      col.slug AS collection_slug,
+      sd.metadata->>'linkedFromUrl' AS linked_from_url,
+      sd.metadata->>'linkedFromTitle' AS linked_from_title
+    FROM ${sql.raw(`"${name}"`)} d
+    INNER JOIN chunk c ON c.id = d.chunk_id
+    INNER JOIN source_document sd ON sd.id = c.source_document_id
+    INNER JOIN collection col ON col.id = sd.collection_id
+    LEFT JOIN uploaded_file uf ON uf.id = NULLIF(sd.metadata #>> '{legacy,uploadedFileId}', '')::uuid
+    LEFT JOIN data_source ds ON ds.id = sd.data_source_id
+    WHERE sd.collection_id = ${collectionId}::uuid
+      AND sd.status = 'ready'
     ORDER BY d.embedding <=> ${literal}::vector ASC
     LIMIT ${limit}
   )`;
 }
 
 /**
- * kNN over a `file`-type derived table. This table mixes crawled-file pages
- * (chunk→page, mime≠html) and uploaded files (chunk→uploaded_file), so we
+ * kNN over a `file`-type derived table. This table mixes crawled-file documents
+ * (chunk→source_document, mime≠html) and uploaded files (chunk→uploaded_file), so we
  * LEFT JOIN both parents and branch on the non-null one for the citation
  * fields — merging what used to be two separate SELECT branches.
  */
@@ -496,37 +543,30 @@ function fileTableSelect(name: string, collectionId: string, literal: string, li
     SELECT
       c.text AS text,
       CASE
-        WHEN p.id IS NOT NULL THEN p.url
+        WHEN sd.uri IS NOT NULL THEN sd.uri
         WHEN col.slug IS NOT NULL THEN '/api/collections/' || col.slug || '/files/' || uf.id || '/download'
         ELSE '/api/mcp/' || (SELECT slug FROM mcp_server WHERE id = uf.mcp_server_id) || '/files/' || uf.id
       END AS source_url,
-      COALESCE(p.title, uf.name) AS title,
+      COALESCE(uf.name, sd.title) AS title,
       c.page_range AS page_range,
       c.section AS section,
       (1 - (d.embedding <=> ${literal}::vector))::float8 AS score,
-      CASE WHEN p.id IS NOT NULL THEN 'crawl-file' ELSE 'file' END::text AS source_type,
-      COALESCE(src.crawl_source_id::text, uf.id::text) AS source_id,
+      CASE WHEN sd.kind = 'file' THEN 'crawl-file' ELSE 'file' END::text AS source_type,
+      COALESCE(ds.crawl_source_id::text, uf.id::text, sd.id::text) AS source_id,
       c.id::text AS chunk_id,
-      p.id::text AS page_id,
-      COALESCE(p.mime_type, uf.mime_type) AS mime_type,
-      p.fetched_at AS crawled_at,
-      p.metadata AS page_metadata,
+      CASE WHEN sd.kind = 'file' THEN sd.id::text ELSE NULL::text END AS source_document_id,
+      COALESCE(uf.mime_type, sd.mime_type) AS mime_type,
+      COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
+      sd.metadata AS page_metadata,
       col.slug AS collection_slug,
-      p.linked_from_url AS linked_from_url,
-      p.linked_from_title AS linked_from_title
+      sd.metadata->>'linkedFromUrl' AS linked_from_url,
+      sd.metadata->>'linkedFromTitle' AS linked_from_title
     FROM ${sql.raw(`"${name}"`)} d
     INNER JOIN chunk c ON c.id = d.chunk_id
-    LEFT JOIN page p ON p.id = c.page_id
-    LEFT JOIN uploaded_file uf ON uf.id = c.uploaded_file_id
-    LEFT JOIN collection col ON col.id = uf.collection_id
-    LEFT JOIN LATERAL (
-      SELECT sp.crawl_source_id
-      FROM source_page sp
-      INNER JOIN collection_source x ON x.crawl_source_id = sp.crawl_source_id
-      WHERE sp.page_id = p.id AND x.collection_id = ${collectionId}::uuid
-      ORDER BY sp.last_seen_at DESC
-      LIMIT 1
-    ) src ON true
+    LEFT JOIN source_document sd ON sd.id = c.source_document_id
+    LEFT JOIN uploaded_file uf ON uf.id = COALESCE(c.uploaded_file_id, NULLIF(sd.metadata #>> '{legacy,uploadedFileId}', '')::uuid)
+    LEFT JOIN collection col ON col.id = COALESCE(uf.collection_id, sd.collection_id)
+    LEFT JOIN data_source ds ON ds.id = sd.data_source_id
     ORDER BY d.embedding <=> ${literal}::vector ASC
     LIMIT ${limit}
   )`;
@@ -561,7 +601,7 @@ function cacheFileSelect(
       'file'::text AS source_type,
       uf.id::text AS source_id,
       c.id::text AS chunk_id,
-      NULL::text AS page_id,
+      NULL::text AS source_document_id,
       uf.mime_type AS mime_type,
       NULL::timestamptz AS crawled_at,
       NULL::jsonb AS page_metadata,
@@ -582,53 +622,54 @@ function cacheFileSelect(
   )`;
 }
 
-const PAGE_TEXT_CEILING_CHARS = 12_000;
+const SOURCE_DOCUMENT_TEXT_CEILING_CHARS = 12_000;
 
-async function expandPageHits(rawHits: SearchHit[], topK: number): Promise<SearchHit[]> {
-  const pageHits: SearchHit[] = [];
+async function expandSourceDocumentHits(rawHits: SearchHit[], topK: number): Promise<SearchHit[]> {
+  const documentHits: SearchHit[] = [];
   const fileHits: SearchHit[] = [];
   for (const hit of rawHits) {
-    if (hit.pageId) {
-      pageHits.push(hit);
+    if (hit.sourceDocumentId) {
+      documentHits.push(hit);
     } else {
       fileHits.push(hit);
     }
   }
 
-  if (pageHits.length === 0) {
+  if (documentHits.length === 0) {
     return rawHits.slice(0, topK);
   }
 
-  // Group page-bound hits by page_id, keeping the best-scoring hit per page.
-  const byPage = new Map<string, { best: SearchHit; count: number }>();
-  for (const hit of pageHits) {
-    const existing = byPage.get(hit.pageId!);
+  // Group crawl-document hits by source_document_id, keeping the best-scoring hit per document.
+  const byDocument = new Map<string, { best: SearchHit; count: number }>();
+  for (const hit of documentHits) {
+    const sourceDocumentId = hit.sourceDocumentId!;
+    const existing = byDocument.get(sourceDocumentId);
     const hitCount = hit.matchedChunks ?? 1;
     if (!existing || hit.score > existing.best.score) {
-      byPage.set(hit.pageId!, { best: hit, count: (existing?.count ?? 0) + hitCount });
+      byDocument.set(sourceDocumentId, { best: hit, count: (existing?.count ?? 0) + hitCount });
     } else {
       existing.count += hitCount;
     }
   }
 
-  // Fetch full page text for all unique pages in one query.
-  const pageIds = [...byPage.keys()];
-  const pages = await db.execute(
-    sql`SELECT id, raw_text FROM page WHERE id = ANY(${sql.raw(idArrayLiteralFor(pageIds))})`,
+  // Fetch full source-document text for all unique crawl documents in one query.
+  const sourceDocumentIds = [...byDocument.keys()];
+  const documents = await db.execute(
+    sql`SELECT id, raw_text FROM source_document WHERE id = ANY(${sql.raw(idArrayLiteralFor(sourceDocumentIds))})`,
   );
-  const pageTextById = new Map<string, string>();
-  for (const row of pages as unknown as { id: string; raw_text: string }[]) {
-    pageTextById.set(row.id, row.raw_text);
+  const textByDocumentId = new Map<string, string>();
+  for (const row of documents as unknown as { id: string; raw_text: string }[]) {
+    textByDocumentId.set(row.id, row.raw_text);
   }
 
-  // Build expanded hits — replace chunk text with full page text.
+  // Build expanded hits — replace chunk text with full document text.
   const expandedHits: SearchHit[] = [];
-  for (const [pageId, { best, count }] of byPage) {
-    const rawText = pageTextById.get(pageId);
+  for (const [sourceDocumentId, { best, count }] of byDocument) {
+    const rawText = textByDocumentId.get(sourceDocumentId);
     if (rawText) {
       const text =
-        rawText.length > PAGE_TEXT_CEILING_CHARS
-          ? rawText.slice(0, PAGE_TEXT_CEILING_CHARS).trimEnd() + "\n\n[...truncated]"
+        rawText.length > SOURCE_DOCUMENT_TEXT_CEILING_CHARS
+          ? rawText.slice(0, SOURCE_DOCUMENT_TEXT_CEILING_CHARS).trimEnd() + "\n\n[...truncated]"
           : rawText;
       expandedHits.push({
         ...best,
@@ -641,7 +682,7 @@ async function expandPageHits(rawHits: SearchHit[], topK: number): Promise<Searc
     }
   }
 
-  // Merge expanded page hits + untouched file hits, sort by score, trim.
+  // Merge expanded source-document hits + untouched file hits, sort by score, trim.
   const merged = [...expandedHits, ...fileHits];
   merged.sort((a, b) => b.score - a.score);
   return merged.slice(0, topK);
@@ -653,7 +694,7 @@ async function expandPageHits(rawHits: SearchHit[], topK: number): Promise<Searc
  * as the probe collection for deps.embedQuery in tests).
  *
  * Surfaced as its own helper because `kNNOverCollections` (and any future
- * page-only tool) needs this preflight; `searchKnowledge` has its own
+ * crawler-document tool) needs this preflight; `searchKnowledge` has its own
  * variant that also supports the uploaded-files-only path.
  */
 async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
@@ -705,9 +746,9 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
 }
 
 /**
- * Run a kNN query over the union of the requested collections' PAGE-bound
+ * Run a kNN query over the union of the requested collections' crawler-document
  * chunks (uploaded files are not included — `search_eservices` only cares
- * about crawled pages that carry `page.metadata`). Returns one row per
+ * about crawled pages that carry `source_document.metadata`). Returns one row per
  * matching chunk, ordered by similarity, with `page_metadata` exposed for
  * the caller to project into a domain-specific shape.
  *
@@ -740,8 +781,8 @@ export async function kNNOverCollections(
 
   // Select the existing (collection × type) derived tables. Each table's
   // identity encodes collection + model + type, so the kNN needs no scoping
-  // join. Page-bound only (`page_metadata` is what callers project), so the
-  // `file` type's uploaded-file rows are skipped via the INNER JOIN to page.
+  // join. Source-document only (`page_metadata` is what callers project), so the
+  // `file` type's uploaded-file rows are skipped via the INNER JOIN to source_document.
   const parts: SQL[] = [];
   for (const collectionId of collectionIds) {
     for (const type of types) {
@@ -755,13 +796,15 @@ export async function kNNOverCollections(
       parts.push(sql`(
         SELECT
           c.text AS text,
-          p.url AS source_url,
-          p.title AS title,
-          p.metadata AS page_metadata,
+          COALESCE(sd.uri, sd.external_id) AS source_url,
+          sd.title AS title,
+          sd.metadata AS page_metadata,
           (1 - (d.embedding <=> ${literal}::vector))::float8 AS score
         FROM ${sql.raw(`"${name}"`)} d
         INNER JOIN chunk c ON c.id = d.chunk_id
-        INNER JOIN page p ON p.id = c.page_id
+        INNER JOIN source_document sd ON sd.id = c.source_document_id
+        WHERE sd.kind IN ('e_service', 'web_page')
+          AND sd.status = 'ready'
         ORDER BY d.embedding <=> ${literal}::vector ASC
         LIMIT ${topK}
       )`);

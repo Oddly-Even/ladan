@@ -39,7 +39,7 @@ function hit(over: Partial<SearchHit> = {}): SearchHit {
     sourceType: "crawl-page",
     sourceId: "src-1",
     chunkId: "chunk-1",
-    pageId: "page-1",
+    sourceDocumentId: "source-document-1",
     mimeType: "text/html",
     crawledAt: null,
     ...over,

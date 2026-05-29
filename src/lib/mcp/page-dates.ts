@@ -1,6 +1,6 @@
 /**
  * Project the `published_at` / `modified_at` signals out of the
- * enricher-built `page.metadata` jsonb. Surfaced to MCP clients via
+ * enricher-built `source_document.metadata` jsonb. Surfaced to MCP clients via
  * `_meta["ladan.publishedAt"]` / `"ladan.modifiedAt"` on each
  * `search_knowledge` resource block — gives the LLM a real publish/modify
  * date instead of having to guess from `ladan.crawledAt` (which is "when

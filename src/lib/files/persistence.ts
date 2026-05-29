@@ -1,8 +1,7 @@
 /**
- * Persist an uploaded file's chunks. Mirrors `persistPage` but writes to the
- * file branch of the polymorphic `chunk` table (`uploadedFileId` set, `pageId`
- * null, plus locator metadata in `pageRange` / `section`). These chunks are
- * type `file` by construction (their owner is an `uploaded_file`, not a page).
+ * Persist an uploaded file's chunks. Writes to the uploaded-file branch of the
+ * polymorphic `chunk` table (`uploadedFileId` set, plus locator metadata in
+ * `pageRange` / `section`). These chunks are type `file` by construction.
  *
  * Embeddings are NOT written here — the cache-aware embedder has populated the
  * Tier-1 `embedding_cache`, and the reconcile worker copies vectors into the
@@ -10,11 +9,17 @@
  */
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { chunk } from "@/lib/db/schema";
+import { chunk, sourceDocument } from "@/lib/db/schema";
 import type { LocatedChunk } from "./chunk-with-locators";
 
 export type PersistFileChunksInput = {
   uploadedFileId: string;
+  collectionId?: string | null;
+  dataSourceId?: string | null;
+  fileName?: string;
+  mimeType?: string;
+  rawText?: string;
+  contentHash?: Buffer;
   chunks: LocatedChunk[];
   embeddingModelId: string;
 };
@@ -27,12 +32,64 @@ export async function persistFileChunks(
   input: PersistFileChunksInput,
 ): Promise<PersistFileChunksResult> {
   return db.transaction(async (tx) => {
+    let sourceDocumentId: string | undefined;
+    if (
+      input.collectionId &&
+      input.dataSourceId &&
+      input.fileName &&
+      input.mimeType &&
+      input.rawText &&
+      input.contentHash
+    ) {
+      const [doc] = await tx
+        .insert(sourceDocument)
+        .values({
+          collectionId: input.collectionId,
+          dataSourceId: input.dataSourceId,
+          kind: "manual_upload",
+          externalId: input.uploadedFileId,
+          title: input.fileName,
+          uri: null,
+          mimeType: input.mimeType,
+          rawText: input.rawText,
+          metadata: { legacy: { uploadedFileId: input.uploadedFileId } },
+          contentHash: input.contentHash,
+          status: "ready",
+          error: null,
+          embeddingModelId: input.embeddingModelId,
+          updatedAt: new Date(),
+          indexedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [sourceDocument.dataSourceId, sourceDocument.externalId],
+          set: {
+            kind: "manual_upload",
+            title: input.fileName,
+            uri: null,
+            mimeType: input.mimeType,
+            rawText: input.rawText,
+            metadata: { legacy: { uploadedFileId: input.uploadedFileId } },
+            contentHash: input.contentHash,
+            status: "ready",
+            error: null,
+            embeddingModelId: input.embeddingModelId,
+            updatedAt: new Date(),
+            indexedAt: new Date(),
+          },
+        })
+        .returning({ id: sourceDocument.id });
+      if (!doc) throw new Error("source_document upsert returned no row");
+      sourceDocumentId = doc.id;
+    }
+
     // Safe re-ingestion: drop any prior chunks for this file (their
     // chunk_embedding rows cascade via the FK).
     await tx
       .delete(chunk)
       .where(
-        sql`${chunk.uploadedFileId} = ${input.uploadedFileId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
+        sourceDocumentId
+          ? sql`${chunk.sourceDocumentId} = ${sourceDocumentId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`
+          : sql`${chunk.uploadedFileId} = ${input.uploadedFileId} AND ${chunk.embeddingModelId} = ${input.embeddingModelId}`,
       );
 
     if (input.chunks.length === 0) {
@@ -43,8 +100,8 @@ export async function persistFileChunks(
       .insert(chunk)
       .values(
         input.chunks.map((c, idx) => ({
-          pageId: null,
-          uploadedFileId: input.uploadedFileId,
+          uploadedFileId: sourceDocumentId ? null : input.uploadedFileId,
+          sourceDocumentId: sourceDocumentId ?? null,
           embeddingModelId: input.embeddingModelId,
           chunkNo: idx,
           text: c.text,

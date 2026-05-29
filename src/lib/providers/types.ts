@@ -9,9 +9,9 @@ import {
   crawlRun,
   crawlSource,
   embeddingModel,
-  page,
   providerCredential,
   resourceTag,
+  sourceDocument,
 } from "@/lib/db/schema";
 
 export type ProviderCredentialRow = InferSelectModel<typeof providerCredential>;
@@ -20,7 +20,10 @@ export type CompletionModelRow = InferSelectModel<typeof completionModel>;
 export type CollectionRow = InferSelectModel<typeof collection>;
 export type CrawlSourceRow = InferSelectModel<typeof crawlSource>;
 export type CrawlRunRow = InferSelectModel<typeof crawlRun>;
-export type PageRow = InferSelectModel<typeof page>;
+export type PageRow = InferSelectModel<typeof sourceDocument> & {
+  url: string;
+  fetchedAt: Date;
+};
 export type ResourceTagRow = InferSelectModel<typeof resourceTag>;
 
 export type ProviderKind = ProviderCredentialRow["kind"];

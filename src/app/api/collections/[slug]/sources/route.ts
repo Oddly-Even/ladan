@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireSessionApi } from "@/lib/auth/session";
 import { withAudit } from "@/lib/audit/audited";
-import { CrawlSourceCreateSchema } from "@/lib/schemas/crawl-source";
+import { CollectionSourceCreateSchema } from "@/lib/schemas/data-source";
 import {
   createCrawlSourceForCollection,
   listCrawlSourcesForCollection,
 } from "@/lib/sources/crawl-sources";
+import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 
 export const dynamic = "force-dynamic";
 
@@ -14,19 +15,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (denied) return denied;
 
   const { slug } = await params;
-  const parsed = CrawlSourceCreateSchema.safeParse(await request.json());
+  const parsed = CollectionSourceCreateSchema.safeParse(await request.json());
   if (!parsed.success) {
     return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
 
   try {
+    if ("name" in parsed.data) {
+      const pushInput = { name: parsed.data.name, slug: parsed.data.slug };
+      const source = await withAudit(
+        {
+          action: "admin.data_source.create",
+          targetType: "data_source",
+          params: { collectionSlug: slug, ...parsed.data },
+        },
+        async () => createPushDataSourceForCollection(slug, pushInput),
+      );
+      return NextResponse.json(source, { status: 201 });
+    }
+    const { kind: _kind, ...webInput } = parsed.data;
     const { source, reused } = await withAudit(
       {
         action: "admin.crawl_source.create",
         targetType: "crawl_source",
-        params: { collectionSlug: slug, ...parsed.data },
+        params: { collectionSlug: slug, ...webInput },
       },
-      async () => createCrawlSourceForCollection(slug, parsed.data),
+      async () => createCrawlSourceForCollection(slug, webInput),
     );
     return NextResponse.json(source, { status: reused ? 200 : 201 });
   } catch (err) {

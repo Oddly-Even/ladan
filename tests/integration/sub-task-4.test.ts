@@ -29,7 +29,7 @@ import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { persistPage } from "@/lib/indexer/persistence";
-import { sourcePage } from "@/lib/db/schema";
+import { dataSource } from "@/lib/db/schema";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
 import { searchKnowledge } from "@/lib/mcp/search-service";
@@ -54,7 +54,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -219,7 +219,6 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     // to identical vectors. Real embedders preserve the semantic match.
     expect(Number.isFinite(first.resource._meta?.["ladan.score"] as number)).toBe(true);
     expect(typeof first.resource._meta?.["ladan.sourceId"]).toBe("string");
-    expect(typeof first.resource._meta?.["ladan.pageId"]).toBe("string");
     expect(typeof first.resource._meta?.["ladan.crawledAt"]).toBe("string");
   });
 
@@ -471,9 +470,18 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       crawlType: "crawl",
       depth: 0,
     });
+    const [ds] = await db
+      .select({ id: dataSource.id })
+      .from(dataSource)
+      .where(sql`${dataSource.crawlSourceId} = ${source.id}::uuid`)
+      .limit(1);
+    if (!ds) throw new Error("expected web data_source");
+    const dataSourceId = ds.id;
 
     async function addPage(url: string, title: string, chunks: string[], embeddings: number[][]) {
       const result = await persistPage({
+        collectionId: collection.id,
+        dataSourceId,
         page: {
           url,
           title,
@@ -495,10 +503,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
           dim: embeddings[i]!.length,
         })),
       );
-      await db.insert(sourcePage).values({
-        crawlSourceId: source.id,
-        pageId: result.pageId,
-      });
+      expect(result.sourceDocumentId).toBeTruthy();
     }
 
     await addPage(
@@ -522,6 +527,6 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
 
     expect(hits.map((h) => h.title)).toEqual(["Page A", "Page B", "Page C"]);
     expect(hits.every((h) => h.expanded)).toBe(true);
-    expect(new Set(hits.map((h) => h.pageId)).size).toBe(3);
+    expect(new Set(hits.map((h) => h.sourceDocumentId)).size).toBe(3);
   });
 });

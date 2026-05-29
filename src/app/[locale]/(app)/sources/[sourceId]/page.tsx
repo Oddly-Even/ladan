@@ -1,5 +1,7 @@
 import { redirect } from "@/i18n/navigation";
 import type { AppLocale } from "@/i18n/routing";
+import { loadDataSource } from "@/lib/data-sources/data-sources";
+import { listCollectionsWithStats } from "@/lib/providers/collections";
 
 export default async function SourceRedirectPage({
   params,
@@ -18,5 +20,24 @@ export default async function SourceRedirectPage({
     }
   }
   const suffix = query.toString();
-  redirect({ href: suffix ? `/crawls/${sourceId}?${suffix}` : `/crawls/${sourceId}`, locale });
+  const source = await loadDataSource(sourceId);
+  if (source?.kind === "web" && source.crawlSourceId) {
+    redirect({
+      href: suffix
+        ? `/crawls/${source.crawlSourceId}?${suffix}`
+        : `/crawls/${source.crawlSourceId}`,
+      locale,
+    });
+  }
+  const collection = source
+    ? (await listCollectionsWithStats()).find((candidate) => candidate.id === source.collectionId)
+    : null;
+  redirect({
+    href: collection
+      ? suffix
+        ? `/collections/${collection.slug}?${suffix}`
+        : `/collections/${collection.slug}`
+      : "/sources",
+    locale,
+  });
 }

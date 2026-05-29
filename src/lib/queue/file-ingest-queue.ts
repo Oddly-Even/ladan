@@ -27,6 +27,8 @@ export type CrawlFileJobData = {
   crawlSourceId: string;
   crawlRunId: string;
   embeddingModelId: string;
+  collectionId: string;
+  dataSourceId: string;
   /** `embedding_model.seq` — Tier-1 cache partition key. */
   modelKey: number;
   providerCredentialId: string;

@@ -15,7 +15,7 @@
  */
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, embeddingModel } from "@/lib/db/schema";
+import { collection, embeddingModel, sourceDocument } from "@/lib/db/schema";
 import {
   deleteDerivedRowsByChunk,
   dropDerivedTable,
@@ -115,24 +115,9 @@ async function loadDesired(
   embeddingModelId: string,
   passagePrefix: string,
 ): Promise<DesiredRow[]> {
-  // Page-bound chunks of this type that are a member of the collection.
-  // EXISTS avoids row fan-out when a page belongs to several of the
-  // collection's sources. `content_hash` is computed exactly as the
-  // cache-aware embedder did: sha256(passagePrefix ‖ chunk.text).
-  const pageBound = sql`
-    SELECT c.id AS chunk_id, digest(${passagePrefix} || c.text, 'sha256') AS content_hash
-    FROM chunk c
-    JOIN page p ON p.id = c.page_id
-    WHERE c.embedding_model_id = ${embeddingModelId}::uuid
-      AND p.type = ${tuple.type}
-      AND EXISTS (
-        SELECT 1 FROM source_page sp
-        JOIN collection_source x ON x.crawl_source_id = sp.crawl_source_id
-        WHERE sp.page_id = p.id AND x.collection_id = ${tuple.collectionId}::uuid
-      )
-  `;
-
-  // Uploaded files are type `file` and own their chunks directly (no page).
+  // Uploaded files are type `file` and own their chunks directly. Collection
+  // uploads are still reconciled from `uploaded_file`; source-backed manual
+  // uploads/crawled files come through `source_document`.
   const fileBound = sql`
     SELECT c.id AS chunk_id, digest(${passagePrefix} || c.text, 'sha256') AS content_hash
     FROM chunk c
@@ -142,7 +127,28 @@ async function loadDesired(
       AND uf.status = 'ready'
   `;
 
-  const query = tuple.type === "file" ? sql`${pageBound} UNION ${fileBound}` : pageBound;
+  const sourceDocumentBound = sql`
+    SELECT c.id AS chunk_id, digest(${passagePrefix} || c.text, 'sha256') AS content_hash
+    FROM chunk c
+    JOIN ${sourceDocument} sd ON sd.id = c.source_document_id
+    WHERE c.embedding_model_id = ${embeddingModelId}::uuid
+      AND sd.collection_id = ${tuple.collectionId}::uuid
+      AND sd.status = 'ready'
+      AND ${
+        tuple.type === "file"
+          ? sql`sd.kind IN ('file', 'manual_upload')`
+          : tuple.type === "document"
+            ? sql`sd.kind = 'push'`
+            : sql`sd.kind = ${tuple.type}`
+      }
+  `;
+
+  const query =
+    tuple.type === "file"
+      ? sql`${fileBound} UNION ${sourceDocumentBound}`
+      : tuple.type === "document"
+        ? sourceDocumentBound
+        : sourceDocumentBound;
 
   const rows = await db.execute(query);
   return rows as unknown as DesiredRow[];

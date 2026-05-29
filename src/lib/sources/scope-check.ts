@@ -4,9 +4,9 @@ import {
   collection,
   collectionSource,
   crawlSource,
+  dataSource,
   embeddingModel,
-  page,
-  sourcePage,
+  sourceDocument,
 } from "@/lib/db/schema";
 import { normalizeForLookup, compareScopes, type ScopeRelationship } from "./normalize-url";
 import type { ScopeCheckResponse, SourceMatch } from "@/lib/schemas/scope-check";
@@ -140,14 +140,15 @@ export async function scopeCheckForUrl(input: {
   if (sourceIds.length > 0) {
     const counts = await db
       .select({
-        sourceId: sourcePage.crawlSourceId,
+        sourceId: dataSource.crawlSourceId,
         count: sql<number>`count(*)::int`,
       })
-      .from(sourcePage)
-      .where(inArray(sourcePage.crawlSourceId, sourceIds))
-      .groupBy(sourcePage.crawlSourceId);
+      .from(sourceDocument)
+      .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+      .where(inArray(dataSource.crawlSourceId, sourceIds))
+      .groupBy(dataSource.crawlSourceId);
     for (const row of counts) {
-      pageCountBySource.set(row.sourceId, row.count);
+      if (row.sourceId) pageCountBySource.set(row.sourceId, row.count);
     }
   }
 
@@ -155,8 +156,10 @@ export async function scopeCheckForUrl(input: {
   const normalizedBase = `${normalized.origin}${normalized.pathname}`;
   const [prefixCount] = await db
     .select({ count: sql<number>`count(*)::int` })
-    .from(page)
-    .where(sql`(${page.url} = ${normalizedBase} OR ${page.url} LIKE ${normalizedBase + "/%"})`);
+    .from(sourceDocument)
+    .where(
+      sql`(${sourceDocument.externalId} = ${normalizedBase} OR ${sourceDocument.externalId} LIKE ${normalizedBase + "/%"})`,
+    );
 
   // Also try with www. prefix and http:// for broader matching
   const wwwBase = `https://www.${normalized.hostname}${normalized.pathname}`;
@@ -165,12 +168,12 @@ export async function scopeCheckForUrl(input: {
 
   const [extraPrefixCount] = await db
     .select({ count: sql<number>`count(*)::int` })
-    .from(page)
+    .from(sourceDocument)
     .where(
       sql`(
-        ${page.url} = ${wwwBase} OR ${page.url} LIKE ${wwwBase + "/%"} OR
-        ${page.url} = ${httpBase} OR ${page.url} LIKE ${httpBase + "/%"} OR
-        ${page.url} = ${httpWwwBase} OR ${page.url} LIKE ${httpWwwBase + "/%"}
+        ${sourceDocument.externalId} = ${wwwBase} OR ${sourceDocument.externalId} LIKE ${wwwBase + "/%"} OR
+        ${sourceDocument.externalId} = ${httpBase} OR ${sourceDocument.externalId} LIKE ${httpBase + "/%"} OR
+        ${sourceDocument.externalId} = ${httpWwwBase} OR ${sourceDocument.externalId} LIKE ${httpWwwBase + "/%"}
       )`,
     );
 
@@ -226,12 +229,12 @@ export async function scopeCheckForUrl(input: {
     const ids = [...sameModelSourceIds];
     const [count] = await db
       .select({ count: sql<number>`count(*)::int` })
-      .from(sourcePage)
-      .innerJoin(page, eq(page.id, sourcePage.pageId))
+      .from(sourceDocument)
+      .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
       .where(
         and(
-          inArray(sourcePage.crawlSourceId, ids),
-          sql`(${page.url} = ${normalizedBase} OR ${page.url} LIKE ${normalizedBase + "/%"})`,
+          inArray(dataSource.crawlSourceId, ids),
+          sql`(${sourceDocument.externalId} = ${normalizedBase} OR ${sourceDocument.externalId} LIKE ${normalizedBase + "/%"})`,
         ),
       );
     sameModelPagesUnderPrefix = count?.count ?? 0;

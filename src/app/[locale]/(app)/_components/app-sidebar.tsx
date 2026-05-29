@@ -1,12 +1,14 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import {
   BookText,
+  ChevronRight,
   ChevronsUpDown,
   Cpu,
+  Database,
   Globe,
   HeartPulse,
   KeyRound,
@@ -18,6 +20,7 @@ import {
   Server,
   Sun,
   Users,
+  Webhook,
 } from "lucide-react";
 
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
@@ -36,7 +39,11 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,6 +62,7 @@ type NavEntry = {
   labelKey: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   external?: boolean;
+  exact?: boolean;
 };
 
 const TOP_LEVEL: NavEntry[] = [{ href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard }];
@@ -65,8 +73,13 @@ const KNOWLEDGE: NavEntry[] = [
 ];
 
 const OPERATIONS: NavEntry[] = [
-  { href: "/crawls", labelKey: "nav.crawls", icon: Globe },
-  { href: "/health", labelKey: "nav.health", icon: HeartPulse },
+  { href: "/sources", labelKey: "nav.sources", icon: Database, exact: true },
+  { href: "/sources/push", labelKey: "nav.pushSources", icon: Webhook },
+];
+
+const WEB_OPERATIONS: NavEntry[] = [
+  { href: "/crawls", labelKey: "nav.webSources", icon: Globe },
+  { href: "/health", labelKey: "nav.webHealth", icon: HeartPulse },
 ];
 
 const ADMIN: NavEntry[] = [
@@ -79,8 +92,8 @@ const REFERENCE: NavEntry[] = [
   { href: "/api-docs", labelKey: "nav.apiDocs", icon: BookText, external: true },
 ];
 
-function isHrefActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+function isHrefActive(pathname: string, href: string, exact = false) {
+  return href === "/" || exact ? pathname === href : pathname.startsWith(href);
 }
 
 function initialsOf(name: string): string {
@@ -99,9 +112,12 @@ export type AppSidebarUser = {
 export function AppSidebar({ user }: { user: AppSidebarUser }) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
+  const webActive = WEB_OPERATIONS.some((entry) => isHrefActive(pathname, entry.href));
+  const [webMenuOpen, setWebMenuOpen] = useState(false);
+  const webMenuVisible = webActive || webMenuOpen;
 
   function renderItem(entry: NavEntry) {
-    const active = isHrefActive(pathname, entry.href);
+    const active = isHrefActive(pathname, entry.href, entry.exact);
     const label = t(entry.labelKey);
     const Icon = entry.icon;
     return (
@@ -121,6 +137,55 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
           <span>{label}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
+    );
+  }
+
+  function renderSubItem(entry: NavEntry) {
+    const active = isHrefActive(pathname, entry.href);
+    const label = t(entry.labelKey);
+
+    return (
+      <SidebarMenuSubItem key={entry.href}>
+        <SidebarMenuSubButton
+          isActive={active}
+          render={<Link href={entry.href} aria-current={active ? "page" : undefined} />}
+        >
+          <span>{label}</span>
+        </SidebarMenuSubButton>
+      </SidebarMenuSubItem>
+    );
+  }
+
+  function renderWebSubmenu() {
+    const label = t("nav.web");
+
+    return (
+      <Collapsible
+        open={webMenuVisible}
+        onOpenChange={setWebMenuOpen}
+        className="group/collapsible"
+      >
+        <SidebarMenuItem>
+          <CollapsibleTrigger
+            render={
+              <SidebarMenuButton
+                tooltip={label}
+                className="[&[data-panel-open]_[data-web-chevron]]:rotate-90"
+              />
+            }
+          >
+            <Globe strokeWidth={1.75} />
+            <span>{label}</span>
+            <ChevronRight
+              data-web-chevron
+              className="ml-auto size-4 transition-transform group-data-[collapsible=icon]:hidden"
+            />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <SidebarMenuSub>{WEB_OPERATIONS.map(renderSubItem)}</SidebarMenuSub>
+          </CollapsibleContent>
+        </SidebarMenuItem>
+      </Collapsible>
     );
   }
 
@@ -149,7 +214,10 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
         <SidebarGroup>
           <SidebarGroupLabel>{t("groups.operations")}</SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu>{OPERATIONS.map(renderItem)}</SidebarMenu>
+            <SidebarMenu>
+              {OPERATIONS.map(renderItem)}
+              {renderWebSubmenu()}
+            </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>

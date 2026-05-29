@@ -50,7 +50,7 @@ beforeEach(async () => {
   // means the test file works in isolation (when no embedding-model has
   // yet been registered and chunk_embedding_{dim} doesn't exist).
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
   // Redis state survives DB truncate — drop any stale schedulers from prior tests.
   const schedulers = await crawlQueue().getJobSchedulers();
@@ -104,7 +104,9 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
     expect(completed?.status).toBe("completed");
     expect(completed?.pagesCount).toBeGreaterThanOrEqual(1);
 
-    const pageRows = await db.execute(sql`SELECT id, url, title, type FROM page`);
+    const pageRows = await db.execute(
+      sql`SELECT id, external_id AS url, title, kind AS type FROM source_document`,
+    );
     expect(pageRows.length).toBe(1);
     expect((pageRows[0] as { url: string }).url).toBe(`${fixtureServer.url}/sundsvall-public`);
     expect((pageRows[0] as { type: string }).type).toBe("web_page");
@@ -270,9 +272,9 @@ describe("sub-task 3: crawl ingestion pipeline", () => {
     const secondChunkIds = (chunkRowsAfter2 as unknown as { id: string }[]).map((r) => r.id);
     expect(secondChunkIds).toEqual(firstChunkIds);
 
-    const [pageRow] = (await db.execute(sql`SELECT metadata FROM page WHERE url = ${url}`)) as {
-      metadata: unknown;
-    }[];
+    const [pageRow] = (await db.execute(
+      sql`SELECT metadata FROM source_document WHERE external_id = ${url}`,
+    )) as { metadata: unknown }[];
     expect(pageRow?.metadata).toEqual({ og: { title: "Stable title" } });
   });
 

@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { chunk, page, sourcePage } from "@/lib/db/schema";
+import { chunk, dataSource, sourceDocument } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -32,7 +32,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -58,22 +58,36 @@ async function seed() {
     crawlType: "crawl",
     depth: 0,
   });
+  const [ds] = await db
+    .select({ id: dataSource.id })
+    .from(dataSource)
+    .where(eq(dataSource.crawlSourceId, source.id))
+    .limit(1);
+  if (!ds) throw new Error("expected web data_source");
 
   const [p] = await db
-    .insert(page)
+    .insert(sourceDocument)
     .values({
-      url: "https://example.test/a",
+      collectionId: col.id,
+      dataSourceId: ds.id,
+      kind: "web_page",
+      externalId: "https://example.test/a",
+      uri: "https://example.test/a",
       title: "A",
       rawText: "hello world",
       contentHash: Buffer.from("a"),
-      type: "web_page",
+      embeddingModelId: model.id,
       fetchedAt: new Date(),
     })
-    .returning({ id: page.id });
-  await db.insert(sourcePage).values({ crawlSourceId: source.id, pageId: p!.id });
+    .returning({ id: sourceDocument.id });
   const [ch] = await db
     .insert(chunk)
-    .values({ pageId: p!.id, embeddingModelId: model.id, chunkNo: 0, text: "hello world" })
+    .values({
+      sourceDocumentId: p!.id,
+      embeddingModelId: model.id,
+      chunkNo: 0,
+      text: "hello world",
+    })
     .returning({ id: chunk.id });
   await putCachedEmbeddings(model.seq, [
     {
@@ -89,7 +103,7 @@ async function seed() {
     dim: DIM,
     type: "web_page",
   };
-  return { col, model, source, chunkId: ch!.id, key };
+  return { col, model, source, dataSourceId: ds.id, chunkId: ch!.id, key };
 }
 
 describe("reconcileTuple", () => {
@@ -109,24 +123,27 @@ describe("reconcileTuple", () => {
     expect(await tableExists(name)).toBe(false);
   });
 
-  it("deletes rows whose page left the collection but keeps the rest", async () => {
-    const { key, model, source } = await seed();
+  it("deletes rows whose document left the collection but keeps the rest", async () => {
+    const { key, model, dataSourceId } = await seed();
     // Add a second page+chunk in the same collection/source.
     const [p2] = await db
-      .insert(page)
+      .insert(sourceDocument)
       .values({
-        url: "https://example.test/b",
+        collectionId: key.collectionId,
+        dataSourceId,
+        kind: "web_page",
+        externalId: "https://example.test/b",
+        uri: "https://example.test/b",
         title: "B",
         rawText: "second",
         contentHash: Buffer.from("b"),
-        type: "web_page",
+        embeddingModelId: model.id,
         fetchedAt: new Date(),
       })
-      .returning({ id: page.id });
-    await db.insert(sourcePage).values({ crawlSourceId: source.id, pageId: p2!.id });
+      .returning({ id: sourceDocument.id });
     const [ch2] = await db
       .insert(chunk)
-      .values({ pageId: p2!.id, embeddingModelId: model.id, chunkNo: 0, text: "second" })
+      .values({ sourceDocumentId: p2!.id, embeddingModelId: model.id, chunkNo: 0, text: "second" })
       .returning({ id: chunk.id });
     await putCachedEmbeddings(model.seq, [
       {
@@ -141,8 +158,8 @@ describe("reconcileTuple", () => {
     let rows = await db.execute(sql`SELECT chunk_id FROM ${sql.raw(`"${name}"`)}`);
     expect(rows.length).toBe(2);
 
-    // Drop page B's membership row → reconcile removes only its chunk.
-    await db.delete(sourcePage).where(eq(sourcePage.pageId, p2!.id));
+    // Delete document B → reconcile removes only its chunk.
+    await db.delete(sourceDocument).where(eq(sourceDocument.id, p2!.id));
     await reconcileTuple(key);
     rows = await db.execute(sql`SELECT chunk_id FROM ${sql.raw(`"${name}"`)}`);
     expect(rows.length).toBe(1);

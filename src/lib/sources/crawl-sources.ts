@@ -10,19 +10,18 @@
  * sources get `next_refresh_at = NOW() + jitter(0, 30min)` so the first
  * sweep tick after insert refreshes them promptly.
  */
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   collection,
   collectionSource,
   crawlRun,
   crawlSource,
+  dataSource,
   embeddingModel,
-  page,
-  sourcePage,
+  sourceDocument,
   usageEvent,
 } from "@/lib/db/schema";
-import { deleteOrphanPages } from "@/lib/indexer/source-pages";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
@@ -124,6 +123,15 @@ export async function createCrawlSourceForCollection(
         .insert(collectionSource)
         .values({ collectionId: c.id, crawlSourceId: existing.id })
         .onConflictDoNothing();
+      await tx
+        .insert(dataSource)
+        .values({
+          collectionId: c.id,
+          kind: "web",
+          name: existing.url,
+          crawlSourceId: existing.id,
+        })
+        .onConflictDoNothing();
       return { row: existing, reused: true, collectionId: c.id };
     }
 
@@ -150,6 +158,12 @@ export async function createCrawlSourceForCollection(
 
     await tx.insert(collectionSource).values({
       collectionId: c.id,
+      crawlSourceId: inserted.id,
+    });
+    await tx.insert(dataSource).values({
+      collectionId: c.id,
+      kind: "web",
+      name: inserted.url,
       crawlSourceId: inserted.id,
     });
 
@@ -429,6 +443,16 @@ export async function unlinkSourceFromCollection(
     .returning({ crawlSourceId: collectionSource.crawlSourceId });
   if (deleted.length === 0) return { kind: "not-linked" };
 
+  await db
+    .delete(dataSource)
+    .where(
+      and(
+        eq(dataSource.collectionId, c.id),
+        eq(dataSource.crawlSourceId, sourceId),
+        eq(dataSource.kind, "web"),
+      ),
+    );
+
   const remaining = await db
     .select({ id: collectionSource.crawlSourceId })
     .from(collectionSource)
@@ -440,7 +464,6 @@ export async function unlinkSourceFromCollection(
 
   if (remaining.length === 0) {
     await db.delete(crawlSource).where(eq(crawlSource.id, sourceId));
-    await deleteOrphanPages();
     return { kind: "unlinked-and-deleted" };
   }
   return { kind: "unlinked", remainingLinkCount: remaining.length };
@@ -452,9 +475,8 @@ export async function unlinkSourceFromCollection(
  * deliberate so a Collection delete never accidentally wipes content that
  * other Collections still rely on.
  *
- * On `deleted`, the source row goes plus everything source-owned that
- * CASCADEs from it. Canonical pages are cleaned up only when no remaining
- * source_page memberships reference them.
+ * On `deleted`, the source row goes plus source-owned documents and chunks
+ * that cascade from it.
  */
 export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceResult> {
   // FK check first — better UX than letting the operator's DELETE fail
@@ -472,7 +494,6 @@ export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceRe
     .where(eq(crawlSource.id, id))
     .returning({ id: crawlSource.id });
   if (deleted.length === 0) return { kind: "not-found" };
-  await deleteOrphanPages();
   return { kind: "deleted" };
 }
 
@@ -535,14 +556,37 @@ export async function listPagesForSource(
   const offset = Math.max(opts.offset ?? 0, 0);
   const filters = pageListFilters(sourceId, opts.withLinkedFiles ?? false);
   return db
-    .select()
-    .from(sourcePage)
-    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .select({
+      id: sourceDocument.id,
+      dataSourceId: sourceDocument.dataSourceId,
+      collectionId: sourceDocument.collectionId,
+      kind: sourceDocument.kind,
+      externalId: sourceDocument.externalId,
+      url: sourceDocument.externalId,
+      title: sourceDocument.title,
+      uri: sourceDocument.uri,
+      mimeType: sourceDocument.mimeType,
+      rawText: sourceDocument.rawText,
+      metadata: sourceDocument.metadata,
+      contentHash: sourceDocument.contentHash,
+      status: sourceDocument.status,
+      error: sourceDocument.error,
+      embeddingModelId: sourceDocument.embeddingModelId,
+      fetchedAt: sql<Date>`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`,
+      etag: sourceDocument.etag,
+      lastModified: sourceDocument.lastModified,
+      lastSeenCrawlRunId: sourceDocument.lastSeenCrawlRunId,
+      lastSeenAt: sourceDocument.lastSeenAt,
+      createdAt: sourceDocument.createdAt,
+      updatedAt: sourceDocument.updatedAt,
+      indexedAt: sourceDocument.indexedAt,
+    })
+    .from(sourceDocument)
+    .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
     .where(and(...filters))
-    .orderBy(desc(page.fetchedAt))
+    .orderBy(desc(sql`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`))
     .limit(limit)
-    .offset(offset)
-    .then((rows) => rows.map((r) => r.page));
+    .offset(offset);
 }
 
 export async function countPagesForSource(
@@ -551,25 +595,32 @@ export async function countPagesForSource(
 ): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`COUNT(*)::int` })
-    .from(sourcePage)
-    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .from(sourceDocument)
+    .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
     .where(and(...pageListFilters(sourceId, opts.withLinkedFiles ?? false)));
   return row?.count ?? 0;
 }
 
 function pageListFilters(sourceId: string, withLinkedFiles: boolean) {
-  const filters = [eq(sourcePage.crawlSourceId, sourceId), eq(page.mimeType, "text/html")];
+  const filters = [
+    eq(dataSource.crawlSourceId, sourceId),
+    inSourceDocumentKinds(["web_page", "e_service"]),
+  ];
   if (withLinkedFiles) {
     filters.push(sql`EXISTS (
       SELECT 1
-      FROM source_page linked_source_page
-      JOIN page linked_page ON linked_page.id = linked_source_page.page_id
-      WHERE linked_source_page.crawl_source_id = ${sourceId}
-        AND linked_page.linked_from_url = ${page.url}
-        AND linked_page.mime_type != 'text/html'
+      FROM source_document_relation rel
+      JOIN source_document linked_document ON linked_document.id = rel.child_document_id
+      WHERE rel.parent_document_id = ${sourceDocument.id}
+        AND rel.relation_type = 'attachment'
+        AND linked_document.kind = 'file'
     )`);
   }
   return filters;
+}
+
+function inSourceDocumentKinds(kinds: Array<"web_page" | "e_service" | "file">) {
+  return inArray(sourceDocument.kind, kinds);
 }
 
 export type LinkedFileSummary = {
@@ -585,17 +636,17 @@ export async function linkedFilesForSource(
 ): Promise<Map<string, LinkedFileSummary[]>> {
   const rows = await db
     .select({
-      id: page.id,
-      url: page.url,
-      title: page.title,
-      mimeType: page.mimeType,
-      fetchedAt: page.fetchedAt,
-      linkedFromUrl: page.linkedFromUrl,
+      id: sourceDocument.id,
+      url: sourceDocument.externalId,
+      title: sourceDocument.title,
+      mimeType: sourceDocument.mimeType,
+      fetchedAt: sql<Date>`COALESCE(${sourceDocument.fetchedAt}, ${sourceDocument.updatedAt})`,
+      linkedFromUrl: sql<string | null>`${sourceDocument.metadata}->>'linkedFromUrl'`,
     })
-    .from(sourcePage)
-    .innerJoin(page, eq(page.id, sourcePage.pageId))
-    .where(and(eq(sourcePage.crawlSourceId, sourceId), sql`${page.mimeType} != 'text/html'`))
-    .orderBy(page.title);
+    .from(sourceDocument)
+    .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+    .where(and(eq(dataSource.crawlSourceId, sourceId), eq(sourceDocument.kind, "file")))
+    .orderBy(sourceDocument.title);
   const map = new Map<string, LinkedFileSummary[]>();
   for (const r of rows) {
     if (!r.linkedFromUrl) continue;
@@ -661,9 +712,14 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
   const [[pageCountRow], [sourceRow]] = await Promise.all([
     db
       .select({ count: sql<number>`COUNT(*)::int` })
-      .from(sourcePage)
-      .innerJoin(page, eq(page.id, sourcePage.pageId))
-      .where(and(eq(sourcePage.crawlSourceId, sourceId), eq(page.mimeType, "text/html"))),
+      .from(sourceDocument)
+      .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+      .where(
+        and(
+          eq(dataSource.crawlSourceId, sourceId),
+          inArray(sourceDocument.kind, ["web_page", "e_service"]),
+        ),
+      ),
     db
       .select({ sitemapState: crawlSource.sitemapState })
       .from(crawlSource)
@@ -794,9 +850,9 @@ export async function listEmbeddingModelsForSource(
   const embeddedRows = await db.execute<{ embedding_model_id: string }>(sql`
     SELECT DISTINCT c.embedding_model_id::text AS embedding_model_id
     FROM chunk c
-    JOIN page p ON p.id = c.page_id
-    JOIN source_page sp ON sp.page_id = p.id
-    WHERE sp.crawl_source_id = ${sourceId}
+    JOIN source_document sd ON sd.id = c.source_document_id
+    JOIN data_source ds ON ds.id = sd.data_source_id
+    WHERE ds.crawl_source_id = ${sourceId}
   `);
   const embeddedIds = new Set(embeddedRows.map((r) => r.embedding_model_id));
 
@@ -838,12 +894,12 @@ export async function sourceIdsWithEmbeddings(
 ): Promise<Set<string>> {
   if (sourceIds.length === 0) return new Set();
   const rows = await db.execute<{ source_id: string }>(sql`
-    SELECT DISTINCT sp.crawl_source_id::text AS source_id
+    SELECT DISTINCT ds.crawl_source_id::text AS source_id
     FROM chunk c
-    JOIN page p ON p.id = c.page_id
-    JOIN source_page sp ON sp.page_id = p.id
+    JOIN source_document sd ON sd.id = c.source_document_id
+    JOIN data_source ds ON ds.id = sd.data_source_id
     WHERE c.embedding_model_id = ${modelId}
-      AND sp.crawl_source_id IN ${sql`(${sql.join(
+      AND ds.crawl_source_id IN ${sql`(${sql.join(
         sourceIds.map((id) => sql`${id}::uuid`),
         sql`, `,
       )})`}

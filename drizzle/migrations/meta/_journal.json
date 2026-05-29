@@ -344,6 +344,13 @@
       "when": 1780056059615,
       "tag": "0048_curvy_archangel",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1780075700455,
+      "tag": "0049_aberrant_the_phantom",
+      "breakpoints": true
     }
   ]
 }

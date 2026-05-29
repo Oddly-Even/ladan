@@ -90,7 +90,7 @@ export const SearchKnowledgeConfigSchema = z.object({
    * not the pinned input schema.
    */
   types: z
-    .array(z.enum(["e_service", "web_page", "file"]))
+    .array(z.enum(["e_service", "web_page", "file", "document"]))
     .min(1)
     .optional(),
 });
@@ -345,17 +345,15 @@ function toResourceBlock(hit: SearchHit, budgetChars: number): CallToolResult["c
     "ladan.sourceId": hit.sourceId,
     "ladan.score": hit.score,
   };
-  if (hit.sourceType === "file") {
+  if (hit.sourceType === "file" || hit.sourceType === "document") {
     meta["ladan.chunkId"] = hit.chunkId;
     if (hit.pageRange) meta["ladan.pageRange"] = hit.pageRange;
   } else if (hit.sourceType === "crawl-file") {
-    if (hit.pageId) meta["ladan.pageId"] = hit.pageId;
     if (hit.crawledAt) meta["ladan.crawledAt"] = hit.crawledAt;
     if (hit.pageRange) meta["ladan.pageRange"] = hit.pageRange;
     if (hit.linkedFromUrl) meta["ladan.linkedFromUrl"] = hit.linkedFromUrl;
     if (hit.linkedFromTitle) meta["ladan.linkedFromTitle"] = hit.linkedFromTitle;
   } else {
-    if (hit.pageId) meta["ladan.pageId"] = hit.pageId;
     if (hit.crawledAt) meta["ladan.crawledAt"] = hit.crawledAt;
     if (hit.publishedAt) meta["ladan.publishedAt"] = hit.publishedAt;
     if (hit.modifiedAt) meta["ladan.modifiedAt"] = hit.modifiedAt;
@@ -388,6 +386,12 @@ function truncateSnippet(text: string, maxChars: number): string {
 
 function citationUriFor(hit: SearchHit): string {
   if (hit.sourceType === "crawl-page") return hit.source_url;
+  if (hit.sourceType === "document") {
+    if (hit.collectionSlug) {
+      return `ladan://collection/${hit.collectionSlug}/document/${hit.sourceId}#chunk-${hit.chunkId}`;
+    }
+    return hit.source_url;
+  }
   // File hits: build the ladan:// scheme using the collection slug
   // when available. Session-scoped files (no collection) fall back to the
   // internal source_url; they shouldn't appear in search_knowledge results

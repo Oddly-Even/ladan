@@ -19,7 +19,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { chunk, crawlRun, crawlRunPage, page } from "@/lib/db/schema";
+import { chunk, crawlRun, crawlRunPage, dataSource, sourceDocument } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -39,7 +39,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -106,16 +106,13 @@ async function runWith(
   });
 }
 
-// Upstream's `source_page` junction (one page can belong to multiple
-// sources) replaced `page.source_crawl_source_id`. These helpers go
-// through the junction so they assert what the runtime actually does on
-// behalf of a given source.
 async function pageUrls(sourceId: string): Promise<string[]> {
   const rows = await db.execute(sql`
-    SELECT p.url
-    FROM page p
-    INNER JOIN source_page sp ON sp.page_id = p.id
-    WHERE sp.crawl_source_id = ${sourceId}
+    SELECT sd.external_id AS url
+    FROM source_document sd
+    INNER JOIN data_source ds ON ds.id = sd.data_source_id
+    WHERE ds.crawl_source_id = ${sourceId}
+      AND sd.kind IN ('web_page', 'e_service')
   `);
   return (rows as unknown as { url: string }[]).map((r) => r.url).sort();
 }
@@ -124,9 +121,9 @@ async function chunkCount(sourceId: string): Promise<number> {
   const rows = await db.execute(sql`
     SELECT COUNT(*)::int AS n
     FROM ${chunk} c
-    INNER JOIN ${page} p ON p.id = c.page_id
-    INNER JOIN source_page sp ON sp.page_id = p.id
-    WHERE sp.crawl_source_id = ${sourceId}
+    INNER JOIN ${sourceDocument} sd ON sd.id = c.source_document_id
+    INNER JOIN ${dataSource} ds ON ds.id = sd.data_source_id
+    WHERE ds.crawl_source_id = ${sourceId}
   `);
   return ((rows as unknown as { n: number }[])[0]?.n ?? 0) as number;
 }

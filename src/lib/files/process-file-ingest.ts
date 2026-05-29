@@ -30,6 +30,7 @@ import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { recordAudit } from "@/lib/audit/recorder";
+import { ensureManualUploadDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { getExtractor } from "./extractors";
 import { getTabularKind } from "./tabular";
 import { processTabularIngest } from "./tabular/process-tabular-ingest";
@@ -179,8 +180,17 @@ export async function processFileIngest(
     // ---- 7. Persist ------------------------------------------------------
     // embedResult populated the Tier-1 cache; vectors reach Tier-2 via reconcile.
     void embedResult;
+    const manualUploadSource = file.collectionId
+      ? await ensureManualUploadDataSourceForCollection({ collectionId: file.collectionId })
+      : null;
     await persistFileChunks({
       uploadedFileId: file.id,
+      collectionId: file.collectionId,
+      dataSourceId: manualUploadSource?.id ?? null,
+      fileName: file.name,
+      mimeType: file.mimeType,
+      rawText: extraction.fullMarkdown,
+      contentHash: createHash("sha256").update(extraction.fullMarkdown).digest(),
       chunks,
       embeddingModelId: model.id,
     });

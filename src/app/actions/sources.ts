@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { CrawlSourceCreateSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
+import { PushSourceCreateSchema } from "@/lib/schemas/data-source";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { page } from "@/lib/db/schema";
+import { sourceDocument } from "@/lib/db/schema";
 import {
   createCrawlSourceForCollection,
   createOrphanCrawlSource,
@@ -19,6 +20,7 @@ import {
   unlinkSourceFromCollection,
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
+import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import {
   cancelRun,
   enqueueRun,
@@ -57,6 +59,23 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
       const { source } = await createCrawlSourceForCollection(collectionSlug, parsed);
       revalidatePath(`/collections/${collectionSlug}`);
       revalidatePath("/crawls");
+      return source;
+    },
+  );
+}
+
+export async function createPushSourceAction(collectionSlug: string, input: unknown) {
+  await requireSession();
+  const parsed = PushSourceCreateSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.data_source.create",
+      targetType: "data_source",
+      params: { collectionSlug, ...parsed },
+    },
+    async () => {
+      const source = await createPushDataSourceForCollection(collectionSlug, parsed);
+      revalidatePath(`/collections/${collectionSlug}`);
       return source;
     },
   );
@@ -250,12 +269,14 @@ export type PagePreviewContent = {
   overview: OpenEplatformOverview | null;
 };
 
-export async function getPageContentAction(pageId: string): Promise<PagePreviewContent | null> {
+export async function getPageContentAction(
+  sourceDocumentId: string,
+): Promise<PagePreviewContent | null> {
   await requireSession();
   const [row] = await db
-    .select({ rawText: page.rawText, metadata: page.metadata })
-    .from(page)
-    .where(eq(page.id, pageId))
+    .select({ rawText: sourceDocument.rawText, metadata: sourceDocument.metadata })
+    .from(sourceDocument)
+    .where(eq(sourceDocument.id, sourceDocumentId))
     .limit(1);
   if (!row) return null;
   // Parse defensively — the jsonb column accepts arbitrary shapes and we

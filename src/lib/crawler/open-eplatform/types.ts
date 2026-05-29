@@ -1,7 +1,7 @@
 /**
  * Structured per-e-service metadata produced by the Open ePlatform crawler.
  *
- * Stored as `page.metadata` (jsonb) alongside `rawText`. The `provider`
+ * Stored as `source_document.metadata` (jsonb) alongside `rawText`. The `provider`
  * discriminator lets the `search_eservices` tool refuse mixed-provider
  * collections — a Collection that mixes Open ePlatform pages with generic
  * web crawls would return half-empty records, so we error early instead.

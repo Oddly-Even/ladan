@@ -15,7 +15,7 @@
  *
  *   1. Runtime (this layer + the `crawl-runner` requestHandler hook).
  *      Each crawled page is fed through `runDetectors`, and matches
- *      land in the `page_platform` table per `process-run.ts`.
+ *      land in `source_document.metadata.detectedPlatforms`.
  *
  *   2. The standalone discovery script in `scripts/detectors/`, which
  *      wraps each runtime detector with a `candidateUrls(muni)`

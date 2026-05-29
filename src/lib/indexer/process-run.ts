@@ -26,9 +26,9 @@ import {
   crawlRunPage,
   crawlSource,
   embeddingModel,
-  page,
   providerCredential,
-  sourcePage,
+  sourceDocument,
+  sourceDocumentRelation,
 } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
 import { logger } from "@/lib/logger";
@@ -44,16 +44,14 @@ import { isInSeedScope } from "@/lib/crawler/scope";
 import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/streaming";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
-import { persistPage, upsertPagePlatforms } from "@/lib/indexer/persistence";
+import { persistPage } from "@/lib/indexer/persistence";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import {
-  deleteOrphanPages,
-  markSourcePage,
-  markSourcePageByUrl,
-  pruneSourcePagesNotInSitemap,
-  pruneSourcePagesNotSeenInRun,
-  removeSourcePageByUrl,
-} from "@/lib/indexer/source-pages";
+  markSourceDocumentSeenByUrl,
+  pruneSourceDocumentsNotInSitemap,
+  pruneSourceDocumentsNotSeenInRun,
+  removeSourceDocumentByUrl,
+} from "@/lib/indexer/source-documents";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
@@ -64,7 +62,9 @@ import { loadConfig } from "@/lib/config";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
 import { isCancelRequested, clearCancelKey } from "@/lib/queue/cancel";
 import { isNonHtmlUrl, type FileLink } from "@/lib/crawler/file-links";
+import type { DetectorMatch } from "@/lib/crawler/detectors";
 import { isOpenEplatformMetadata } from "@/lib/crawler/open-eplatform/types";
+import { ensureWebDataSourceForCollection } from "@/lib/data-sources/data-sources";
 
 /**
  * Optional dep injection for tests. In prod, all defaults are used.
@@ -117,21 +117,27 @@ async function loadResumeSet(runId: string): Promise<{
  * checks for `undefined` (no hint → no conditional header).
  */
 async function loadCacheHintsForSource(
-  crawlSourceId: string,
+  dataSourceIds: string[],
   urls?: string[],
 ): Promise<Map<string, CacheHint>> {
   const map = new Map<string, CacheHint>();
-  if (urls && urls.length === 0) return map;
+  if (dataSourceIds.length === 0 || (urls && urls.length === 0)) return map;
 
   const rows = await db
-    .select({ url: page.url, etag: page.etag, lastModified: page.lastModified })
-    .from(sourcePage)
-    .innerJoin(page, eq(page.id, sourcePage.pageId))
+    .select({
+      url: sourceDocument.externalId,
+      etag: sourceDocument.etag,
+      lastModified: sourceDocument.lastModified,
+    })
+    .from(sourceDocument)
     .where(
-      and(eq(sourcePage.crawlSourceId, crawlSourceId), ...(urls ? [inArray(page.url, urls)] : [])),
+      and(
+        inArray(sourceDocument.dataSourceId, dataSourceIds),
+        ...(urls ? [inArray(sourceDocument.externalId, urls)] : []),
+      ),
     );
   for (const r of rows) {
-    if (r.etag || r.lastModified) {
+    if ((r.etag || r.lastModified) && !map.has(r.url)) {
       map.set(r.url, { etag: r.etag, lastModified: r.lastModified });
     }
   }
@@ -139,18 +145,22 @@ async function loadCacheHintsForSource(
 }
 
 async function loadPageFetchedAtForSource(
-  crawlSourceId: string,
+  dataSourceIds: string[],
   urls: string[],
 ): Promise<Map<string, Date>> {
-  if (urls.length === 0) return new Map();
+  if (dataSourceIds.length === 0 || urls.length === 0) return new Map();
   const rows = await db
-    .select({ url: page.url, fetchedAt: page.fetchedAt })
-    .from(sourcePage)
-    .innerJoin(page, eq(page.id, sourcePage.pageId))
-    .where(and(eq(sourcePage.crawlSourceId, crawlSourceId), inArray(page.url, urls)));
+    .select({ url: sourceDocument.externalId, fetchedAt: sourceDocument.fetchedAt })
+    .from(sourceDocument)
+    .where(
+      and(
+        inArray(sourceDocument.dataSourceId, dataSourceIds),
+        inArray(sourceDocument.externalId, urls),
+      ),
+    );
   const map = new Map<string, Date>();
   for (const r of rows) {
-    map.set(r.url, r.fetchedAt);
+    if (r.fetchedAt && !map.has(r.url)) map.set(r.url, r.fetchedAt);
   }
   return map;
 }
@@ -178,36 +188,69 @@ type ExistingPageState = {
   id: string;
   contentHash: Buffer;
   title: string | null;
+  rawText: string;
+  metadata: Record<string, unknown> | null;
+  etag: string | null;
+  lastModified: string | null;
 };
 
-async function loadExistingPageState(url: string): Promise<ExistingPageState | null> {
+async function loadExistingPageState(
+  dataSourceId: string,
+  url: string,
+): Promise<ExistingPageState | null> {
   const [row] = await db
     .select({
-      id: page.id,
-      contentHash: page.contentHash,
-      title: page.title,
+      id: sourceDocument.id,
+      contentHash: sourceDocument.contentHash,
+      title: sourceDocument.title,
+      rawText: sourceDocument.rawText,
+      metadata: sourceDocument.metadata,
+      etag: sourceDocument.etag,
+      lastModified: sourceDocument.lastModified,
     })
-    .from(page)
-    .where(eq(page.url, url))
+    .from(sourceDocument)
+    .where(and(eq(sourceDocument.dataSourceId, dataSourceId), eq(sourceDocument.externalId, url)))
     .limit(1);
   return row ?? null;
 }
 
-async function pageHasChunksForModel(pageId: string, embeddingModelId: string): Promise<boolean> {
+async function sourceDocumentHasChunksForModel(
+  dataSourceId: string,
+  externalId: string,
+  embeddingModelId: string,
+): Promise<boolean> {
   const [row] = await db
     .select({ id: chunk.id })
     .from(chunk)
-    .where(and(eq(chunk.pageId, pageId), eq(chunk.embeddingModelId, embeddingModelId)))
+    .innerJoin(sourceDocument, eq(sourceDocument.id, chunk.sourceDocumentId))
+    .where(
+      and(
+        eq(sourceDocument.dataSourceId, dataSourceId),
+        eq(sourceDocument.externalId, externalId),
+        eq(chunk.embeddingModelId, embeddingModelId),
+      ),
+    )
     .limit(1);
   return row !== undefined;
 }
 
-async function modelsWithChunksForPage(pageId: string, modelIds: string[]): Promise<Set<string>> {
+async function modelsWithChunksForSourceDocument(
+  dataSourceId: string,
+  externalId: string,
+  modelIds: string[],
+): Promise<Set<string>> {
   if (modelIds.length === 0) return new Set();
   const rows = await db
     .select({ modelId: chunk.embeddingModelId })
     .from(chunk)
-    .where(and(eq(chunk.pageId, pageId), inArray(chunk.embeddingModelId, modelIds)))
+    .innerJoin(sourceDocument, eq(sourceDocument.id, chunk.sourceDocumentId))
+    .where(
+      and(
+        eq(sourceDocument.dataSourceId, dataSourceId),
+        eq(sourceDocument.externalId, externalId),
+        inArray(chunk.embeddingModelId, modelIds),
+      ),
+    )
     .groupBy(chunk.embeddingModelId);
   return new Set(rows.map((r) => r.modelId));
 }
@@ -294,34 +337,43 @@ function computeSitemapDisposition(
 }
 
 async function markKnownUrlsUnchanged(
-  crawlSourceId: string,
+  dataSourceIds: string[],
   crawlRunId: string,
   urls: string[],
 ): Promise<number> {
-  if (urls.length === 0) return 0;
+  if (dataSourceIds.length === 0 || urls.length === 0) return 0;
   const rows = await db
-    .select({ id: page.id, url: page.url })
-    .from(sourcePage)
-    .innerJoin(page, eq(page.id, sourcePage.pageId))
-    .where(and(eq(sourcePage.crawlSourceId, crawlSourceId), inArray(page.url, urls)));
+    .update(sourceDocument)
+    .set({
+      lastSeenAt: new Date(),
+      lastSeenCrawlRunId: crawlRunId,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        inArray(sourceDocument.dataSourceId, dataSourceIds),
+        inArray(sourceDocument.externalId, urls),
+      ),
+    )
+    .returning({ id: sourceDocument.id, url: sourceDocument.externalId });
   if (rows.length === 0) return 0;
 
   const now = new Date();
-  for (const row of rows) {
-    await markSourcePage(crawlSourceId, row.id, crawlRunId);
-  }
+  const uniqueByUrl = new Map<string, string>();
+  for (const row of rows) if (!uniqueByUrl.has(row.url)) uniqueByUrl.set(row.url, row.id);
 
   const batchSize = 500;
-  for (let i = 0; i < rows.length; i += batchSize) {
-    const batch = rows.slice(i, i + batchSize);
+  const uniqueRows = [...uniqueByUrl.entries()];
+  for (let i = 0; i < uniqueRows.length; i += batchSize) {
+    const batch = uniqueRows.slice(i, i + batchSize);
     await db
       .insert(crawlRunPage)
       .values(
-        batch.map((p) => ({
+        batch.map(([url, id]) => ({
           crawlRunId,
-          url: p.url,
+          url,
           status: "unchanged" as const,
-          pageId: p.id,
+          sourceDocumentId: id,
           recordedAt: now,
         })),
       )
@@ -330,7 +382,7 @@ async function markKnownUrlsUnchanged(
       });
   }
 
-  return rows.length;
+  return uniqueRows.length;
 }
 
 export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}): Promise<void> {
@@ -373,16 +425,16 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     );
   }
 
-  // Deduplicate by model ID — two collections can share the same model.
-  const modelTargets = new Map<
-    string,
-    { model: (typeof linkRows)[0]["model"]; collectionId: string; providerKind: string }
-  >();
-  for (const row of linkRows) {
-    if (!modelTargets.has(row.model.id)) {
-      modelTargets.set(row.model.id, row);
-    }
-  }
+  const sourceTargets = await Promise.all(
+    linkRows.map(async (row) => ({
+      ...row,
+      dataSource: await ensureWebDataSourceForCollection({
+        collectionId: row.collectionId,
+        crawlSourceId: sourceRow.id,
+        name: sourceRow.url,
+      }),
+    })),
+  );
 
   const run = runRow;
   const source = sourceRow;
@@ -432,7 +484,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       seedUrl: source.url,
       crawlType: source.crawlType,
       depth: source.depth,
-      modelCount: modelTargets.size,
+      modelCount: sourceTargets.length,
     },
     result: "ok",
   });
@@ -470,11 +522,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     type ResolvedModel = {
       model: (typeof linkRows)[0]["model"];
       collectionId: string;
+      dataSourceId: string;
       providerKind: (typeof linkRows)[0]["providerKind"];
       embedder: EmbeddingModelV3;
     };
     const resolvedModels: ResolvedModel[] = [];
-    for (const target of modelTargets.values()) {
+    for (const target of sourceTargets) {
       const embedder: EmbeddingModelV3 = deps.embeddingModelFactory
         ? await deps.embeddingModelFactory(
             target.model.providerCredentialId,
@@ -484,6 +537,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       resolvedModels.push({
         model: target.model,
         collectionId: target.collectionId,
+        dataSourceId: target.dataSource.id,
         providerKind: target.providerKind as ResolvedModel["providerKind"],
         embedder,
       });
@@ -573,7 +627,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         sitemapSkippedUrls = sitemapAllUrls;
       } else if (prevState) {
         // Refresh run (existing source) — filter by per-URL lastmod.
-        const pageFetchedAt = await loadPageFetchedAtForSource(source.id, sitemapAllUrls);
+        const pageFetchedAt = await loadPageFetchedAtForSource(
+          sourceTargets.map((target) => target.dataSource.id),
+          sitemapAllUrls,
+        );
         const filteredUrls = scopedEntries
           .filter((e) => {
             if (!e.lastmod) return true;
@@ -623,7 +680,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
     const cacheHints = deps.force
       ? undefined
-      : await loadCacheHintsForSource(source.id, sitemapUrls ?? sitemapAllUrls);
+      : await loadCacheHintsForSource(
+          sourceTargets.map((target) => target.dataSource.id),
+          sitemapUrls ?? sitemapAllUrls,
+        );
     const isFirstCrawl = !cacheHints || cacheHints.size === 0;
 
     let indexedCount = resume.counts.indexed;
@@ -652,8 +712,14 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       // name alone) the indexer should embed alongside `rawText` for
       // better recall on short queries.
       metadata?: Record<string, unknown> | null,
+      detectedPlatforms?: DetectorMatch[],
       extraChunks?: string[],
-    ): Promise<{ contentChanged: boolean; isNew: boolean; pageId: string; chunksWritten: number }> {
+    ): Promise<{
+      contentChanged: boolean;
+      isNew: boolean;
+      sourceDocumentId: string;
+      chunksWritten: number;
+    }> {
       const chunkHeader = `# ${chunkHeaderLabel(title, url)}\n\n`;
       if (rawText.length > config.CRAWL_LARGE_PAGE_TEXT_WARN_CHARS) {
         log.warn(
@@ -724,6 +790,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       // reconcile enqueued at run completion. persistPage writes text + type.
       void embedResult;
       return persistPage({
+        collectionId: rm.collectionId,
+        dataSourceId: rm.dataSourceId,
+        crawlRunId: run.id,
         page: {
           url,
           title,
@@ -732,6 +801,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           etag,
           lastModified,
           metadata: metadata ?? null,
+          detectedPlatforms: detectedPlatforms ?? [],
         },
         chunks,
         embeddingModelId: rm.model.id,
@@ -743,8 +813,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       await db.update(crawlRun).set({ pagesCount: indexedCount }).where(eq(crawlRun.id, run.id));
     }
 
+    const dataSourceIds = sourceTargets.map((target) => target.dataSource.id);
+
     if (!isResume && sitemapSkippedUrls.length > 0) {
-      const skippedCount = await markKnownUrlsUnchanged(source.id, run.id, sitemapSkippedUrls);
+      const skippedCount = await markKnownUrlsUnchanged(dataSourceIds, run.id, sitemapSkippedUrls);
       unchangedCount += skippedCount;
       processedCount += skippedCount;
       await updateRunProgress();
@@ -792,22 +864,50 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           // must not make legacy pages look content-changed after deploy.
           const hashInput = buildIndexContentHashInput(p.rawText, p.metadata, p.extraChunks);
           const contentHash = createHash("sha256").update(hashInput).digest();
-          const existingPage = await loadExistingPageState(p.url);
-          const pageContentChanged =
-            deps.force ||
-            !existingPage ||
-            !existingPage.contentHash.equals(contentHash) ||
-            existingPage.title !== p.title;
           let anyChanged = false;
-          let isNewPage = !existingPage;
-          let pageId = existingPage?.id;
+          let isNewPage = true;
+          let sourceDocumentId: string | null = null;
           for (const rm of resolvedModels) {
             if (abortController.signal.aborted) break;
+            const existingPage = await loadExistingPageState(rm.dataSourceId, p.url);
+            const pageContentChanged =
+              deps.force ||
+              !existingPage ||
+              !existingPage.contentHash.equals(contentHash) ||
+              existingPage.title !== p.title;
+            if (existingPage) {
+              isNewPage = false;
+              sourceDocumentId ??= existingPage.id;
+            }
             if (
               !pageContentChanged &&
-              pageId &&
-              (await pageHasChunksForModel(pageId, rm.model.id))
+              (await sourceDocumentHasChunksForModel(rm.dataSourceId, p.url, rm.model.id))
             ) {
+              const metadata = {
+                ...(p.metadata ?? {}),
+                ...(p.detectedPlatforms && p.detectedPlatforms.length > 0
+                  ? {
+                      detectedPlatforms: p.detectedPlatforms.map((match) => ({
+                        detectorId: match.detectorId,
+                        confidence: match.confidence,
+                        evidence: match.evidence,
+                        ...(match.metadata ? { metadata: match.metadata } : {}),
+                      })),
+                    }
+                  : {}),
+              };
+              await db
+                .update(sourceDocument)
+                .set({
+                  fetchedAt: new Date(),
+                  etag: p.etag,
+                  lastModified: p.lastModified,
+                  metadata,
+                  lastSeenAt: new Date(),
+                  lastSeenCrawlRunId: run.id,
+                  updatedAt: new Date(),
+                })
+                .where(eq(sourceDocument.id, existingPage!.id));
               continue;
             }
             const result = await embedPageForModel(
@@ -820,30 +920,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               rm,
               Boolean(pageContentChanged),
               p.metadata,
+              p.detectedPlatforms,
               p.extraChunks,
             );
             if (result.contentChanged || result.chunksWritten > 0) anyChanged = true;
             if (result.isNew) isNewPage = true;
-            pageId = result.pageId;
-          }
-          if (!pageId && existingPage) pageId = existingPage.id;
-          if (!anyChanged && pageId) {
-            await db
-              .update(page)
-              .set({
-                fetchedAt: new Date(),
-                etag: p.etag,
-                lastModified: p.lastModified,
-                metadata: p.metadata ?? null,
-              })
-              .where(eq(page.id, pageId));
-          }
-          if (pageId) {
-            await markSourcePage(source.id, pageId, run.id);
-            // Mirror per-page detector matches into `page_platform`.
-            // Empty matches still call through so stale rows from a
-            // previous crawl that no longer fire get pruned.
-            await upsertPagePlatforms(pageId, p.detectedPlatforms ?? []);
+            sourceDocumentId ??= result.sourceDocumentId;
           }
           await db
             .insert(crawlRunPage)
@@ -852,7 +934,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               url: p.url,
               status: anyChanged ? "indexed" : "unchanged",
               isNewPage,
-              pageId: pageId ?? null,
+              sourceDocumentId,
             })
             .onConflictDoNothing({
               target: [crawlRunPage.crawlRunId, crawlRunPage.url],
@@ -917,61 +999,74 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         if (abortController.signal.aborted) return;
         touchedHtmlUrls.add(u.url);
 
-        const [existingPage] = await db
-          .update(page)
-          .set({ fetchedAt: new Date() })
-          .where(eq(page.url, u.url))
-          .returning({ id: page.id, rawText: page.rawText, title: page.title });
-
         let anyIndexed = false;
+        let sourceDocumentId: string | null = null;
+        let representative: ExistingPageState | null = null;
 
-        if (existingPage) {
-          await markSourcePage(source.id, existingPage.id, run.id);
+        for (const rm of resolvedModels) {
+          const existingPage = await loadExistingPageState(rm.dataSourceId, u.url);
+          if (!existingPage) continue;
+          representative ??= existingPage;
+          sourceDocumentId ??= existingPage.id;
+          await markSourceDocumentSeenByUrl(rm.dataSourceId, u.url, run.id);
 
-          const modelIds = resolvedModels.map((rm) => rm.model.id);
-          const coveredModels = await modelsWithChunksForPage(existingPage.id, modelIds);
-          const missingModels = resolvedModels.filter((rm) => !coveredModels.has(rm.model.id));
-
-          if (missingModels.length > 0) {
-            const contentHash = createHash("sha256").update(existingPage.rawText).digest();
-            for (const rm of missingModels) {
-              if (abortController.signal.aborted) break;
-              try {
-                const result = await embedPageForModel(
-                  u.url,
-                  existingPage.title,
-                  existingPage.rawText,
-                  contentHash,
-                  null,
-                  null,
-                  rm,
-                  false,
-                );
-                if (result.chunksWritten > 0 || result.contentChanged) anyIndexed = true;
-              } catch (err) {
-                if (abortController.signal.aborted || isAbortError(err)) break;
-                log.error({ err, url: u.url, modelId: rm.model.id }, "backfill embedding failed");
-              }
+          const coveredModels = await modelsWithChunksForSourceDocument(rm.dataSourceId, u.url, [
+            rm.model.id,
+          ]);
+          if (!coveredModels.has(rm.model.id)) {
+            try {
+              const result = await embedPageForModel(
+                u.url,
+                existingPage.title,
+                existingPage.rawText,
+                existingPage.contentHash,
+                existingPage.etag,
+                existingPage.lastModified,
+                rm,
+                false,
+                existingPage.metadata,
+                undefined,
+              );
+              if (result.chunksWritten > 0 || result.contentChanged) anyIndexed = true;
+              sourceDocumentId ??= result.sourceDocumentId;
+            } catch (err) {
+              if (abortController.signal.aborted || isAbortError(err)) break;
+              log.error({ err, url: u.url, modelId: rm.model.id }, "backfill embedding failed");
             }
           }
-          if (abortController.signal.aborted) return;
+        }
 
-          if (source.indexLinkedFiles) {
+        if (representative && source.indexLinkedFiles) {
+          const parentIds = await db
+            .select({ id: sourceDocument.id })
+            .from(sourceDocument)
+            .where(
+              and(
+                inArray(sourceDocument.dataSourceId, dataSourceIds),
+                eq(sourceDocument.externalId, u.url),
+              ),
+            );
+          if (parentIds.length > 0) {
             const linkedRows = await db
               .select({
-                url: page.url,
-                title: page.title,
-                mimeType: page.mimeType,
-                linkedFromUrl: page.linkedFromUrl,
-                linkedFromTitle: page.linkedFromTitle,
+                url: sourceDocument.externalId,
+                title: sourceDocument.title,
+                mimeType: sourceDocument.mimeType,
+                linkedFromUrl: sql<string | null>`${sourceDocument.metadata}->>'linkedFromUrl'`,
+                linkedFromTitle: sql<string | null>`${sourceDocument.metadata}->>'linkedFromTitle'`,
               })
-              .from(sourcePage)
-              .innerJoin(page, eq(page.id, sourcePage.pageId))
+              .from(sourceDocumentRelation)
+              .innerJoin(
+                sourceDocument,
+                eq(sourceDocument.id, sourceDocumentRelation.childDocumentId),
+              )
               .where(
                 and(
-                  eq(sourcePage.crawlSourceId, source.id),
-                  eq(page.linkedFromUrl, u.url),
-                  sql`${page.mimeType} != 'text/html'`,
+                  inArray(
+                    sourceDocumentRelation.parentDocumentId,
+                    parentIds.map((row) => row.id),
+                  ),
+                  eq(sourceDocumentRelation.relationType, "attachment"),
                 ),
               );
             for (const linked of linkedRows) {
@@ -997,7 +1092,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             crawlRunId: run.id,
             url: u.url,
             status: anyIndexed ? "indexed" : "unchanged",
-            pageId: existingPage?.id ?? null,
+            sourceDocumentId,
           })
           .onConflictDoNothing({
             target: [crawlRunPage.crawlRunId, crawlRunPage.url],
@@ -1014,11 +1109,14 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
       async onFailed(f) {
         if (f.status === "http_error" && isRemovableHttpFailure(f.httpStatus)) {
-          await removeSourcePageByUrl(source.id, f.url);
-          await deleteOrphanPages();
+          for (const dataSourceId of dataSourceIds) {
+            await removeSourceDocumentByUrl(dataSourceId, f.url);
+          }
         } else {
           nonRemovableFailedCount += 1;
-          await markSourcePageByUrl(source.id, f.url, run.id);
+          for (const dataSourceId of dataSourceIds) {
+            await markSourceDocumentSeenByUrl(dataSourceId, f.url, run.id);
+          }
         }
         await db
           .insert(crawlRunPage)
@@ -1036,14 +1134,17 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       },
 
       async onSkippedRobots(s) {
-        const pageId = await markSourcePageByUrl(source.id, s.url, run.id);
+        let sourceDocumentId: string | null = null;
+        for (const dataSourceId of dataSourceIds) {
+          sourceDocumentId ??= await markSourceDocumentSeenByUrl(dataSourceId, s.url, run.id);
+        }
         await db
           .insert(crawlRunPage)
           .values({
             crawlRunId: run.id,
             url: s.url,
             status: "skipped_robots",
-            pageId,
+            sourceDocumentId,
           })
           .onConflictDoNothing({
             target: [crawlRunPage.crawlRunId, crawlRunPage.url],
@@ -1083,25 +1184,26 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       const touchedUrls = Array.from(touchedHtmlUrls);
 
       const existingFilePages = await db
-        .select({ id: page.id, url: page.url })
-        .from(sourcePage)
-        .innerJoin(page, eq(page.id, sourcePage.pageId))
+        .select({ id: sourceDocument.id, url: sourceDocument.externalId })
+        .from(sourceDocumentRelation)
+        .innerJoin(sourceDocument, eq(sourceDocument.id, sourceDocumentRelation.childDocumentId))
         .where(
           and(
-            eq(sourcePage.crawlSourceId, source.id),
-            sql`${page.mimeType} != 'text/html'`,
-            inArray(page.linkedFromUrl, touchedUrls),
+            inArray(sourceDocument.dataSourceId, dataSourceIds),
+            eq(sourceDocument.kind, "file"),
+            eq(sourceDocumentRelation.relationType, "attachment"),
+            sql`${sourceDocument.metadata}->>'linkedFromUrl' IN ${sql`(${sql.join(
+              touchedUrls.map((url) => sql`${url}`),
+              sql`, `,
+            )})`}`,
           ),
         );
       for (const fp of existingFilePages) {
         if (!discoveredUrls.has(fp.url)) {
-          await db
-            .delete(sourcePage)
-            .where(and(eq(sourcePage.crawlSourceId, source.id), eq(sourcePage.pageId, fp.id)));
+          await db.delete(sourceDocument).where(eq(sourceDocument.id, fp.id));
           filesOrphaned += 1;
         }
       }
-      if (filesOrphaned > 0) await deleteOrphanPages();
 
       const maxFiles = Number(process.env.MAX_LINKED_FILES_PER_RUN ?? "50");
       for (const file of discovered.slice(0, maxFiles)) {
@@ -1114,6 +1216,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               crawlSourceId: source.id,
               crawlRunId: run.id,
               embeddingModelId: rm.model.id,
+              collectionId: rm.collectionId,
+              dataSourceId: rm.dataSourceId,
               modelKey: rm.model.seq,
               providerCredentialId: rm.model.providerCredentialId,
               providerKind: rm.providerKind,
@@ -1199,9 +1303,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         // When the sitemap-hash short-circuit fired we KNOW the URL set
         // hasn't changed — skip the prune query (it would touch every row
         // for nothing).
-        pagesPruned = await pruneSourcePagesNotInSitemap(source.id, sitemapAllUrls);
+        pagesPruned = await pruneSourceDocumentsNotInSitemap(dataSourceIds, sitemapAllUrls);
       } else if (!sitemapAllUrls && indexingErrorCount === 0) {
-        pagesPruned = await pruneSourcePagesNotSeenInRun(source.id, run.id);
+        pagesPruned = await pruneSourceDocumentsNotSeenInRun(dataSourceIds, run.id);
       }
       const terminationReason = robotsBlockedSeed
         ? "robots_blocked_seed"

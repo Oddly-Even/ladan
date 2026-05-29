@@ -67,18 +67,29 @@ export function NewSourceDialog({
   collectionSlug,
   availableCollections,
   embeddingModelName,
+  autoOpen = false,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
+  openButtonLabel,
 }: {
   collectionSlug?: string;
   availableCollections?: AvailableCollection[];
   /** Model name when collectionSlug is fixed (from collection detail page). */
   embeddingModelName?: string;
+  autoOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
+  openButtonLabel?: string;
 }) {
   const t = useTranslations("Collections.sources.new");
   const tScope = useTranslations("Collections.sources.new.scope");
   const tPreview = useTranslations("Collections.sources.new.preview");
   const tCommon = useTranslations("Common");
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(autoOpen);
+  const open = controlledOpen ?? uncontrolledOpen;
   // Stores just the domain+path portion; `https://` is a fixed visual prefix.
   const [urlInput, setUrlInput] = useState("");
   const [crawlType, setCrawlType] = useState<CrawlType>("crawl");
@@ -125,8 +136,13 @@ export function NewSourceDialog({
     return raw.replace(/^https?:\/\//i, "");
   }
 
+  function setDialogOpen(next: boolean) {
+    if (controlledOpen === undefined) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  }
+
   function close() {
-    setOpen(false);
+    setDialogOpen(false);
     setTimeout(() => {
       setUrlInput("");
       setCrawlType("crawl");
@@ -323,11 +339,13 @@ export function NewSourceDialog({
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>{t("openButton")}</Button>
-      <Dialog open={open} onOpenChange={(o) => (o ? setOpen(o) : close())}>
+      {hideTrigger ? null : (
+        <Button onClick={() => setDialogOpen(true)}>{openButtonLabel ?? t("webOpenButton")}</Button>
+      )}
+      <Dialog open={open} onOpenChange={(o) => (o ? setDialogOpen(o) : close())}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{t("title")}</DialogTitle>
+            <DialogTitle>{t("webTitle")}</DialogTitle>
             <DialogDescription>
               {isEplatform ? t("descriptionEplatform") : t("description")}
             </DialogDescription>
@@ -700,7 +718,7 @@ export function NewSourceDialog({
               <Button type="button" variant="ghost" onClick={close}>
                 {tCommon("cancel")}
               </Button>
-              <Button type="submit" disabled={submitting || !urlInput || !collectionDecided}>
+              <Button type="submit" disabled={submitting || !collectionDecided || !urlInput}>
                 {submitting
                   ? t("submitting")
                   : hasExactMatch

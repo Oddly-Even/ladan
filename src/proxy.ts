@@ -149,8 +149,10 @@ export const proxy = async (request: NextRequest) => {
     const match = LOCALE_PREFIX_RE.exec(pathname);
     const locale = match ? pathname.slice(1, match[0].length) : routing.defaultLocale;
     const url = request.nextUrl.clone();
+    const nextPath = `${pathname}${request.nextUrl.search}`;
     url.pathname = `/${locale}/login`;
-    url.searchParams.set("next", pathname);
+    url.search = "";
+    url.searchParams.set("next", nextPath);
     const bounce = NextResponse.redirect(url);
     if (sessionCookie) clearSessionCookie(bounce);
     return bounce;

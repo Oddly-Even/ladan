@@ -8,7 +8,7 @@
  * return `null` and the runner carries on. The shared `Enrichment` shape
  * has two slots:
  *
- *   - `metadata`: shallow-merged into `page.metadata` (jsonb). Namespaced
+ *   - `metadata`: shallow-merged into `source_document.metadata` (jsonb). Namespaced
  *     under enricher-owned keys (`og`, `article`, `jsonLd`, `sitevision`,
  *     …) so two enrichers never collide on the same field.
  *   - `extraChunks`: short strings the indexer embeds alongside `rawText`

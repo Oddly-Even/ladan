@@ -141,6 +141,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
 
   const collectionFilterOptions = new Set(["all", ...collections.map((c) => c.slug)]);
   const query = firstParam(params.q);
+  const openNewWebSource = firstParam(params.new) === "web";
   const collectionFilter = option(firstParam(params.collection), collectionFilterOptions);
   const statusFilter = option(
     firstParam(params.status),
@@ -216,7 +217,13 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
       <PageHeader
         title={t("title")}
         subtitle={t("subtitle")}
-        action={<NewSourceDialog availableCollections={availableCollections} />}
+        action={
+          <NewSourceDialog
+            availableCollections={availableCollections}
+            autoOpen={openNewWebSource}
+            openButtonLabel={t("addWebSource")}
+          />
+        }
       />
 
       {sources.length === 0 ? (

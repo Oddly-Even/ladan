@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { loadConfig } from "@/lib/config";
 import { db } from "@/lib/db/client";
-import { collectionSource, page } from "@/lib/db/schema";
+import { sourceDocument } from "@/lib/db/schema";
 import { getExtractor } from "@/lib/files/extractors";
 import { chunkWithLocators } from "@/lib/files/chunk-with-locators";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { persistFilePage } from "@/lib/indexer/persistence";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
-import { markSourcePage } from "@/lib/indexer/source-pages";
+import { markSourceDocumentSeenByUrl } from "@/lib/indexer/source-documents";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { logger } from "@/lib/logger";
@@ -42,9 +42,14 @@ export async function processCrawlFile(
 
   // ---- 1. Download file bytes (with conditional GET) -------------------------
   const [existingRow] = await db
-    .select({ etag: page.etag, lastModified: page.lastModified })
-    .from(page)
-    .where(eq(page.url, data.fileUrl))
+    .select({ etag: sourceDocument.etag, lastModified: sourceDocument.lastModified })
+    .from(sourceDocument)
+    .where(
+      and(
+        eq(sourceDocument.dataSourceId, data.dataSourceId),
+        eq(sourceDocument.externalId, data.fileUrl),
+      ),
+    )
     .limit(1);
 
   const headers: Record<string, string> = {};
@@ -61,14 +66,7 @@ export async function processCrawlFile(
   }
 
   if (response.status === 304) {
-    const [existingPage] = await db
-      .update(page)
-      .set({ fetchedAt: new Date() })
-      .where(eq(page.url, data.fileUrl))
-      .returning({ id: page.id });
-    if (existingPage) {
-      await markSourcePage(data.crawlSourceId, existingPage.id, data.crawlRunId);
-    }
+    await markSourceDocumentSeenByUrl(data.dataSourceId, data.fileUrl, data.crawlRunId);
     log.info("file unchanged (304); bumped fetchedAt");
     return;
   }
@@ -127,7 +125,7 @@ export async function processCrawlFile(
       embedder,
       { modelKey: data.modelKey, passagePrefix: data.passagePrefix },
       "crawl-file-embed",
-      { crawlRunId: data.crawlRunId },
+      { crawlRunId: data.crawlRunId, collectionId: data.collectionId },
     );
     await recordLlmUsage({
       kind: "embed",
@@ -141,7 +139,11 @@ export async function processCrawlFile(
       }),
       tokens: { inputTokens: r.inputTokens },
       latencyMs: r.latencyMs,
-      attribution: { phase: "crawl-file-embed", crawlRunId: data.crawlRunId },
+      attribution: {
+        phase: "crawl-file-embed",
+        crawlRunId: data.crawlRunId,
+        collectionId: data.collectionId,
+      },
     });
     return r;
   });
@@ -153,6 +155,9 @@ export async function processCrawlFile(
   const lastModified = response.headers.get("last-modified") ?? null;
 
   const result = await persistFilePage({
+    collectionId: data.collectionId,
+    dataSourceId: data.dataSourceId,
+    crawlRunId: data.crawlRunId,
     page: {
       url: data.fileUrl,
       title,
@@ -170,19 +175,13 @@ export async function processCrawlFile(
   // embedResult populated the Tier-1 cache; vectors reach Tier-2 via reconcile.
   void embedResult;
 
-  await markSourcePage(data.crawlSourceId, result.pageId, data.crawlRunId);
-
   // Crawl-file ingest is async and can finish after the crawl run's own
-  // reconcile fired, so reconcile this source's collections again here.
-  const linkedCollections = await db
-    .select({ collectionId: collectionSource.collectionId })
-    .from(collectionSource)
-    .where(eq(collectionSource.crawlSourceId, data.crawlSourceId));
-  await enqueueReconcileForCollections(linkedCollections.map((r) => r.collectionId));
+  // reconcile fired, so reconcile this target collection again here.
+  await enqueueReconcileForCollections([data.collectionId]);
 
   log.info(
     {
-      pageId: result.pageId,
+      sourceDocumentId: result.sourceDocumentId,
       contentChanged: result.contentChanged,
       chunksWritten: result.chunksWritten,
     },
@@ -193,8 +192,8 @@ export async function processCrawlFile(
     action: "crawl.file.indexed",
     actorKind: "worker",
     actorRef: "file-ingest-worker",
-    targetType: "page",
-    targetId: result.pageId,
+    targetType: "source_document",
+    targetId: result.sourceDocumentId,
     params: {
       fileUrl: data.fileUrl,
       mimeType: data.mimeType,

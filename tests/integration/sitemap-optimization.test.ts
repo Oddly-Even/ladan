@@ -8,7 +8,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { crawlRun, crawlSource, page, sourcePage } from "@/lib/db/schema";
+import { crawlRun, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -31,7 +31,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, audit_log RESTART IDENTITY CASCADE`,
   );
   const schedulers = await crawlQueue().getJobSchedulers();
   for (const s of schedulers) await crawlQueue().removeJobScheduler(s.key);
@@ -359,17 +359,12 @@ describe("sitemap deindexing", () => {
     const run3 = await enqueueRun(sitemapSource.id);
     await processCrawlRun(run3.id, deps());
 
-    const [sharedPage] = await db
-      .select({ id: page.id })
-      .from(page)
-      .where(eq(page.url, `${server.url}/shared`));
-    expect(sharedPage).toBeTruthy();
-
-    const memberships = await db
-      .select({ sourceId: sourcePage.crawlSourceId })
-      .from(sourcePage)
-      .where(eq(sourcePage.pageId, sharedPage!.id));
-    expect(memberships.map((m) => m.sourceId).sort()).toEqual([directSource.id].sort());
+    const rows = await db
+      .select({ sourceId: dataSource.crawlSourceId, url: sourceDocument.externalId })
+      .from(sourceDocument)
+      .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+      .where(eq(sourceDocument.externalId, `${server.url}/shared`));
+    expect(rows.map((m) => m.sourceId).sort()).toEqual([directSource.id].sort());
   });
 
   it("prunes pages removed from sitemap even when fetch errors occur", async () => {
@@ -413,10 +408,10 @@ describe("sitemap deindexing", () => {
     });
 
     const rows = await db
-      .select({ url: page.url })
-      .from(sourcePage)
-      .innerJoin(page, eq(page.id, sourcePage.pageId))
-      .where(eq(sourcePage.crawlSourceId, source.id));
+      .select({ url: sourceDocument.externalId })
+      .from(sourceDocument)
+      .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+      .where(eq(dataSource.crawlSourceId, source.id));
     expect(rows.map((r) => r.url).sort()).toEqual([`${server.url}/a`]);
   });
 });

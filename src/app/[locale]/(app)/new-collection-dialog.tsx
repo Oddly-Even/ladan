@@ -159,7 +159,7 @@ export function NewCollectionDialog({
                   <Input
                     id="name"
                     required
-                    placeholder="My website"
+                    placeholder={t("namePlaceholder")}
                     value={name}
                     onChange={(e) => {
                       setName(e.target.value);
@@ -173,7 +173,7 @@ export function NewCollectionDialog({
                     id="slug"
                     required
                     pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
-                    placeholder="my-website"
+                    placeholder={t("slugPlaceholder")}
                     value={slug}
                     onChange={(e) => {
                       setSlug(e.target.value);

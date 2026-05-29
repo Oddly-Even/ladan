@@ -18,7 +18,7 @@ import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries, loadHealthAggregates } from "@/lib/health/aggregates";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
-import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
+import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { formatCost } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -37,7 +37,7 @@ export default async function DashboardPage() {
   const [collections, sources, mcpServers, models, credentials, health, t, format, now] =
     await Promise.all([
       listCollectionsWithStats(),
-      listAllCrawlSources(),
+      listAllDataSources(),
       listMcpServers(),
       listEmbeddingModels(),
       listProviderCredentials(),
@@ -67,8 +67,9 @@ export default async function DashboardPage() {
 
   const operatorCollections = collections.filter((c) => !c.externallyManaged);
   const totalContentItems = collections.reduce((sum, c) => sum + c.sourceCount + c.fileCount, 0);
-  const pausedSources = sources.filter((s) => s.paused).length;
-  const orphanSources = sources.filter((s) => s.collections.length === 0).length;
+  const webSources = sources.filter((s) => s.kind === "web").length;
+  const pushSources = sources.filter((s) => s.kind === "push").length;
+  const manualUploadSources = sources.filter((s) => s.kind === "manual_upload").length;
   const runsWithIssues = health.runsFailed + health.runsPartial;
   const terminalRuns = health.runsCompleted + runsWithIssues;
   const mostRecentCollection = mostRecentByCrawl(operatorCollections);
@@ -99,10 +100,11 @@ export default async function DashboardPage() {
           label={t("metrics.crawlSources")}
           value={format.number(sources.length)}
           detail={t("metrics.crawlSourcesDetail", {
-            paused: pausedSources,
-            orphaned: orphanSources,
+            web: webSources,
+            push: pushSources,
+            manualUpload: manualUploadSources,
           })}
-          href="/crawls"
+          href="/sources"
         />
         <MetricCard
           icon={Gauge}
@@ -136,7 +138,12 @@ export default async function DashboardPage() {
               </h2>
               <p className="text-muted-foreground text-[12px]">{t("attention.subtitle")}</p>
             </div>
-            <Button variant="outline" size="sm" render={<Link href="/crawls" />}>
+            <Button
+              variant="outline"
+              size="sm"
+              nativeButton={false}
+              render={<Link href="/sources" />}
+            >
               <Globe />
               {t("attention.openCrawls")}
             </Button>
@@ -180,7 +187,7 @@ export default async function DashboardPage() {
                 defaultEmbeddingModelId={defaultEmbeddingModelId}
               />
               <ShortcutLink href="/collections" icon={Library} label={t("shortcuts.collections")} />
-              <ShortcutLink href="/crawls" icon={RefreshCw} label={t("shortcuts.crawls")} />
+              <ShortcutLink href="/sources" icon={RefreshCw} label={t("shortcuts.crawls")} />
               <ShortcutLink href="/mcp-servers" icon={Plug} label={t("shortcuts.mcp")} />
             </div>
           </Card>
@@ -316,7 +323,12 @@ function ShortcutLink({
   label: string;
 }) {
   return (
-    <Button variant="outline" className="justify-start" render={<Link href={href} />}>
+    <Button
+      variant="outline"
+      className="justify-start"
+      nativeButton={false}
+      render={<Link href={href} />}
+    >
       <Icon />
       {label}
     </Button>

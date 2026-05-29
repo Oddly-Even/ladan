@@ -22,16 +22,16 @@ import {
   McpServerFromTemplateCreateSchema,
   McpServerPublicSchema,
 } from "@/lib/schemas/mcp-server";
-import {
-  CrawlSourceCreateSchema,
-  CrawlSourcePublicSchema,
-  CrawlSourceUpdateSchema,
-} from "@/lib/schemas/crawl-source";
+import { CrawlSourcePublicSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
 import { CrawlRunPublicSchema } from "@/lib/schemas/crawl-run";
 import {
   CrawlSourcePreviewInputSchema,
   CrawlSourcePreviewSchema,
 } from "@/lib/schemas/crawl-source-preview";
+import {
+  CollectionSourceCreateSchema,
+  SourceDocumentUpsertSchema,
+} from "@/lib/schemas/data-source";
 
 export const registry = new OpenAPIRegistry();
 
@@ -53,9 +53,9 @@ const adminAuth = [{ [sessionCookie.name]: [] }];
 const mcpBearerAuth = registry.registerComponent("securitySchemes", "McpServerBearer", {
   type: "http",
   scheme: "bearer",
-  bearerFormat: "MCP_SERVER_TOKEN",
+  bearerFormat: "LADAN_API_KEY",
   description:
-    "Per-MCP-server bearer minted at server-create time. Used by the MCP wire endpoint at `/mcp/{slug}`.",
+    "Operator-minted API key bearer. Used by api_key-mode MCP servers and service-to-service API routes such as upload/push ingestion.",
 });
 
 // Health
@@ -391,13 +391,13 @@ registry.registerPath({
   method: "post",
   path: "/api/collections/{slug}/sources",
   summary:
-    "Register a crawl source within a Collection. Refresh cadence is deployment-wide (24h floor + conditional-GET caching); no per-source interval knob.",
+    "Register a data source within a Collection. `kind: web` creates a crawl source; `kind: push` creates a webhook/API-fed source.",
   security: adminAuth,
   request: {
     params: z.object({ slug: z.string() }),
     body: {
       required: true,
-      content: { "application/json": { schema: CrawlSourceCreateSchema } },
+      content: { "application/json": { schema: CollectionSourceCreateSchema } },
     },
   },
   responses: {
@@ -619,6 +619,65 @@ registry.registerPath({
     413: { description: "File too large (over `MAX_UPLOAD_BYTES`)." },
     415: { description: "Unsupported MIME type." },
     502: { description: "Storage write failed." },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sources/{id}/documents",
+  summary:
+    "Upsert one document into a push data source. The document is chunked, embedded, reconciled into the owning Collection, and becomes searchable through MCP tools that expose that Collection.",
+  description:
+    "Auth: api_key bearer with API access. Global keys can call any push source; restricted keys need an explicit data-source grant.\n\n" +
+    "Body: send `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Reusing the same `externalId` updates the existing document and replaces its chunks.",
+  security: [{ [mcpBearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.uuid() }),
+    body: {
+      required: true,
+      content: { "application/json": { schema: SourceDocumentUpsertSchema } },
+    },
+  },
+  responses: {
+    202: {
+      description: "Document accepted and indexed.",
+      content: {
+        "application/json": {
+          schema: z.object({
+            id: z.uuid(),
+            dataSourceId: z.uuid(),
+            collectionId: z.uuid(),
+            externalId: z.string(),
+            title: z.string().nullable(),
+            uri: z.string().nullable(),
+            mimeType: z.string(),
+            status: z.enum(["ready", "failed"]),
+            createdAt: z.iso.datetime(),
+            updatedAt: z.iso.datetime(),
+            indexedAt: z.iso.datetime().nullable(),
+          }),
+        },
+      },
+    },
+    400: { description: "Validation or indexing error." },
+    401: { description: "Missing, invalid, or out-of-scope bearer." },
+    404: { description: "Push data source not found." },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/sources/{id}/documents/{externalId}",
+  summary:
+    "Delete one document from a push data source by external id. Chunks and derived search rows are removed through cascade + reconcile.",
+  security: [{ [mcpBearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.uuid(), externalId: z.string() }),
+  },
+  responses: {
+    204: { description: "Deleted." },
+    401: { description: "Missing, invalid, or out-of-scope bearer." },
+    404: { description: "Document not found." },
   },
 });
 

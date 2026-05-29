@@ -11,8 +11,8 @@ import { ResourceTagBadges } from "./resource-tag-badges";
  * Wide single-column collection row used on the Collections home page.
  *
  *  ┌────────────────────────────────────────────────────────────────┐
- *  │  My website                                        → │   name + arrow-on-hover
- *  │  my-website · text-embedding-3-small · 1536d             │   identity (mono)
+ *  │  My knowledge space                                → │   name + arrow-on-hover
+ *  │  my-knowledge-space · text-embedding-3-small · 1536d     │   identity (mono)
  *  │  ●  12 sources    Last crawl 2h ago    Created 14 May          │   status + metadata
  *  └────────────────────────────────────────────────────────────────┘
  *

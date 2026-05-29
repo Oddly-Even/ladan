@@ -58,17 +58,21 @@
   "Sidebar": {
     "groups": {
       "knowledge": "Kunskap",
-      "operations": "Webbsidor",
+      "operations": "Datakällor",
       "administration": "Administration",
       "reference": "Referens"
     },
     "nav": {
       "dashboard": "Översikt",
       "collections": "Kunskapsytor",
-      "sources": "Källor",
-      "crawls": "Alla webbsidor",
+      "sources": "Översikt",
+      "pushSources": "Push-API",
+      "web": "Webb",
+      "webSources": "Källor",
+      "webHealth": "Hälsa",
+      "crawls": "Webbkällor",
       "mcpServers": "MCP:s",
-      "health": "Webbsidornas hälsa",
+      "health": "Hälsa",
       "users": "Användare",
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
@@ -111,26 +115,26 @@
     "sections": {
       "dashboard": "Översikt",
       "collections": "Kunskapsytor",
-      "crawls": "Webbsidor",
-      "health": "Webbsidornas hälsa",
+      "crawls": "Webbkällor",
+      "health": "Hälsa",
       "mcpServers": "MCP:s",
       "users": "Användare",
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
-      "sources": "Källor"
+      "sources": "Översikt"
     }
   },
   "Dashboard": {
     "metaTitle": "Översikt",
     "header": {
       "title": "Översikt",
-      "subtitle": "Översikt över kunskapsytor, webbsidor och MCP-exponering."
+      "subtitle": "Översikt över kunskapsytor, datakällor och MCP-exponering."
     },
     "metrics": {
       "collections": "Kunskapsytor",
       "collectionsDetail": "{count, plural, one {# innehållsobjekt} other {# innehållsobjekt}} indexerat eller uppladdat",
-      "crawlSources": "Webbsidor",
-      "crawlSourcesDetail": "{paused} pausade · {orphaned} okopplade",
+      "crawlSources": "Datakällor",
+      "crawlSourcesDetail": "{web} webb · {push} push · {manualUpload, plural, one {# uppladdning} other {# uppladdningar}}",
       "successRate": "Körningar ok",
       "successRateDetail": "{count, plural, one {# avslutad körning} other {# avslutade körningar}} på 24 h",
       "mcpEndpoints": "MCP:s",
@@ -139,9 +143,9 @@
     "attention": {
       "title": "Behöver åtgärd",
       "subtitle": "Samlingar med källor som misslyckats, är försenade eller har fastnat.",
-      "openCrawls": "Öppna webbsidor",
-      "emptyTitle": "Inga webbsidor kräver åtgärd",
-      "emptyBody": "De senaste webbsidorna ser friska ut. Misslyckade eller försenade uppdateringar visas här.",
+      "openCrawls": "Öppna datakällor",
+      "emptyTitle": "Inga datakällor kräver åtgärd",
+      "emptyBody": "De senaste datakällorna ser friska ut. Misslyckade eller försenade uppdateringar visas här.",
       "never": "Aldrig indexerad"
     },
     "shortcuts": {
@@ -149,7 +153,7 @@
       "subtitle": "Vanliga operatörsflöden.",
       "newCollection": "Ny kunskapsyta",
       "collections": "Alla kunskapsytor",
-      "crawls": "Webbsidor",
+      "crawls": "Alla datakällor",
       "mcp": "MCP:s"
     },
     "activity": {
@@ -696,7 +700,7 @@
           "description": "Välj stabil identitet och embedding-modell för samlingen."
         },
         "2": {
-          "title": "Lägg till en första webbsida",
+          "title": "Lägg till en första datakälla",
           "description": "Börja med en URL nu, eller hoppa över och lägg till källor senare från fliken Källor."
         },
         "3": {
@@ -706,11 +710,13 @@
       },
       "stepIndicator": "Steg {current} av {total}",
       "slugLabel": "Slug",
+      "slugPlaceholder": "min-kunskapsyta",
       "nameLabel": "Namn",
+      "namePlaceholder": "Min kunskapsyta",
       "modelLabel": "Embedding-modell",
       "modelPlaceholder": "Välj en modell",
       "dim": "{dim}d",
-      "addSourceLabel": "Lägg till en initial webbsida",
+      "addSourceLabel": "Lägg till en initial datakälla",
       "exposeMcpLabel": "Skapa en MCP för ytan",
       "mcpSlugLabel": "MCP-slug",
       "mcpNameLabel": "MCP-namn",
@@ -746,7 +752,7 @@
       },
       "overview": {
         "sources": "Källor",
-        "sourcesHint": "Webbsidor kopplade till den här ytan.",
+        "sourcesHint": "Datakällor kopplade till den här ytan.",
         "lastCrawl": "Senast indexerad",
         "lastCrawlHint": "Senaste siduppdatering över alla källor.",
         "mcp": "MCP:s",
@@ -760,6 +766,9 @@
         "crawlState": "Status",
         "embeddings": "Embeddings",
         "lastUpdated": "Senast uppdaterad"
+      },
+      "sourceKind": {
+        "push": "Push-API"
       },
       "noSourcesTitle": "Inga källor än",
       "noSourcesDescription": "Lägg till en URL ovan för att börja indexera. Varje källa kan schemaläggas för återkommande indexering.",
@@ -790,9 +799,26 @@
     "sources": {
       "new": {
         "openButton": "+ Lägg till källa",
-        "title": "Lägg till webbsida",
+        "webOpenButton": "+ Lägg till webbkälla",
+        "title": "Lägg till datakälla",
+        "webTitle": "Lägg till webbkälla",
         "description": "Länkföljning begränsas till URL:ens sökvägsprefix. För att indexera en hel webbplats, använd rotadressen.",
         "descriptionEplatform": "Nordic Peak / Open ePlatform-portal. Välj en kommun eller klistra in portal-URL:en — det andra fältet fylls i automatiskt vid träff.",
+        "pushTitle": "Lägg till push-källa",
+        "pushDescription": "Skapa en källa som externa system kan mata med dokument via API:t för document upsert.",
+        "sourceKindLabel": "Källtyp",
+        "webKind": "Webb",
+        "pushKind": "Push-API",
+        "pushNameLabel": "Källnamn",
+        "pushNamePlaceholder": "Ärendehändelser",
+        "pushSlugLabel": "Käll-slug",
+        "pushSlugPlaceholder": "arendehantering",
+        "pushSlugHelp": "Valfri stabil etikett inom den här samlingen.",
+        "pushSubmit": "Skapa push-källa",
+        "pushToastSuccess": "Push-källa skapad",
+        "pushCollectionRequired": "Push-källor måste tillhöra en samling",
+        "pushCreated": "{name} är redo för dokument-upserts.",
+        "pushApiKeyHelp": "Anropa endpointen med en API-nyckel som har API-åtkomst.",
         "urlLabel": "URL",
         "urlPlaceholder": "example.com/docs",
         "previewButton": "Förhandsgranska",
@@ -1315,12 +1341,62 @@
     }
   },
   "Sources": {
+    "create": {
+      "openButton": "+ Lägg till källa",
+      "title": "Lägg till källa",
+      "description": "Välj källtyp först. Varje typ har sitt eget upplägg.",
+      "webTitle": "Webbkälla",
+      "webDescription": "Crawla en URL, sitemap eller Open ePlatform-portal.",
+      "pushTitle": "Push-API",
+      "pushDescription": "Låt ett externt system uppdatera dokument via REST."
+    },
+    "overview": {
+      "metaTitle": "Datakällor",
+      "title": "Datakällor",
+      "subtitle": "En samlad vy för alla konfigurerade källtyper. Webbcrawls, manuella uppladdningar och push-flöden blir alla källdokument i samlingar.",
+      "emptyTitle": "Inga datakällor än",
+      "emptyDescription": "Lägg till en källa i en kunskapsyta för att börja mata in dokument i samlingar.",
+      "summary": {
+        "total": "Totalt",
+        "totalDetail": "{count, plural, one {# källdokument} other {# källdokument}} indexerade",
+        "web": "Webb",
+        "webDetail": "Crawl- och sitemap-källor",
+        "push": "Push-API",
+        "pushDetail": "Externa system uppdaterar dokument",
+        "manualUpload": "Manuella uppladdningar",
+        "manualUploadDetail": "Filer uppladdade av operatörer"
+      },
+      "columns": {
+        "source": "Källa",
+        "kind": "Typ",
+        "collection": "Kunskapsyta",
+        "documents": "Dokument",
+        "created": "Skapad"
+      },
+      "kind": {
+        "web": "Webb",
+        "push": "Push-API",
+        "manual_upload": "Manuell uppladdning"
+      },
+      "failedCount": "{count} misslyckade",
+      "openWeb": "Öppna webbkälla",
+      "openCollection": "Öppna yta"
+    },
+    "push": {
+      "metaTitle": "Push-API",
+      "title": "Push-API",
+      "subtitle": "En kommande översikt för källor där externa system uppdaterar dokument via REST.",
+      "emptyTitle": "Push-API-vyn är på väg",
+      "emptyDescription": "Push-källor kan redan skapas från Lägg till källa. Den här sidan kommer att samla status, endpoints och dokumentflöden för push-källor.",
+      "backToSources": "Till datakällor"
+    },
     "index": {
-      "metaTitle": "Webbsidor",
-      "title": "Webbsidor",
-      "subtitle": "Övervaka alla webbsidor, starta eller pausa indexering och gå vidare till uppdateringar som misslyckats eller blivit försenade.",
-      "emptyTitle": "Inga webbsidor än",
-      "emptyDescription": "Lägg till en URL i en kunskapsyta så visas dess indexeringsstatus här.",
+      "metaTitle": "Webbkällor",
+      "title": "Webbkällor",
+      "subtitle": "Övervaka webbkällor, starta eller pausa indexering och gå vidare till uppdateringar som misslyckats eller blivit försenade.",
+      "addWebSource": "+ Lägg till webbkälla",
+      "emptyTitle": "Inga webbkällor än",
+      "emptyDescription": "Lägg till en webbkälla i en kunskapsyta så visas dess indexeringsstatus här.",
       "ok": "ok",
       "runInFlight": "körning pågår",
       "neverRun": "aldrig körd",
@@ -1380,9 +1456,9 @@
         "allTags": "Alla taggar",
         "apply": "Filtrera",
         "reset": "Rensa",
-        "results": "{count} webbsidor visas av {total}",
-        "emptyTitle": "Inga webbsidor matchar",
-        "emptyDescription": "Justera filtren eller rensa dem för att se alla webbsidor igen."
+        "results": "{count} webbkällor visas av {total}",
+        "emptyTitle": "Inga webbkällor matchar",
+        "emptyDescription": "Justera filtren eller rensa dem för att se alla webbkällor igen."
       },
       "pagination": {
         "previous": "Föregående",
@@ -1508,7 +1584,7 @@
         "requestDelayPlaceholder": "0",
         "requestDelayHelp": "Minsta paus mellan två hämtningar från samma värd. Lämna tomt eller 0 för ingen påtvingad paus.",
         "indexLinkedFilesLabel": "Indexera länkade filer (PDF, DOCX m.m.)",
-        "indexLinkedFilesHelp": "Ladda ner och indexera dokument som länkas från webbsidor. Filinnehållet blir sökbart med hänvisning till var filen hittades.",
+        "indexLinkedFilesHelp": "Ladda ner och indexera dokument som länkas från webbkällor. Filinnehållet blir sökbart med hänvisning till var filen hittades.",
         "excludeUrlPatternsLabel": "Exkluderade URL-mönster",
         "excludeUrlPatternsPlaceholder": "/search?**\n/kalender/**\n**utm_*",
         "excludeUrlPatternsHelp": "Ett globmönster per rad. Mönster matchas mot URL:ens sökväg och query; inbyggda login/logout-exkluderingar gäller alltid.",
@@ -1657,9 +1733,9 @@
   },
   "Health": {
     "page": {
-      "metaTitle": "Webbsidornas hälsa",
-      "title": "Webbsidornas hälsa",
-      "subtitle": "Prestanda och färskhet för alla indexeringar i deployen ({window})."
+      "metaTitle": "Datakällornas hälsa",
+      "title": "Datakällornas hälsa",
+      "subtitle": "Prestanda och färskhet för alla datakälleindexeringar i deployen ({window})."
     },
     "windows": {
       "24h": "senaste 24 timmarna",
@@ -1677,7 +1753,7 @@
       "meanLag": "Snittlig källfördröjning",
       "meanLagHint": "Tid sedan varje källas senast lyckade körning.",
       "embedCost": "Embedding-kostnad",
-      "embedCostHint": "Summa av webbsidornas embedding-användning i dominerande valuta."
+      "embedCostHint": "Summa av datakällornas embedding-användning i dominerande valuta."
     },
     "liveRuns": {
       "title": "Pågående körningar",
@@ -1711,8 +1787,8 @@
     },
     "tabs": {
       "overview": "Översikt",
-      "crawl": "Crawl-hälsa",
-      "index": "Index-hälsa",
+      "crawl": "Källkörningar",
+      "index": "Sökindex",
       "workers": "Workers",
       "queueStatusTitle": "Köstatus",
       "queueStatusHint": "Uppdateras var 5:e sekund"
@@ -1734,8 +1810,9 @@
       },
       "types": {
         "e_service": "E-tjänster",
-        "web_page": "Webbsidor",
-        "file": "Filer"
+        "web_page": "Webbkällor",
+        "file": "Filer",
+        "document": "Push-dokument"
       }
     },
     "workers": {
@@ -1770,7 +1847,7 @@
       },
       "embedCost": {
         "title": "Embedding-kostnad",
-        "subtitle": "Embedding-kostnad för webbsidor per timme"
+        "subtitle": "Embedding-kostnad för datakällor per timme"
       },
       "noData": "Otillräckligt med data för att visa detta diagram"
     }

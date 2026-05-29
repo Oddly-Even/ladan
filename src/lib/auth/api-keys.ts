@@ -17,7 +17,7 @@
  */
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { apiKey, apiKeyMcpServer } from "@/lib/db/schema";
+import { apiKey, apiKeyDataSource, apiKeyMcpServer } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
 
 export type ApiKeyRow = typeof apiKey.$inferSelect;
@@ -308,6 +308,27 @@ export async function apiKeyHasAccessToMcp(
     .from(apiKeyMcpServer)
     .where(
       and(eq(apiKeyMcpServer.apiKeyId, apiKeyId), eq(apiKeyMcpServer.mcpServerId, mcpServerId)),
+    )
+    .limit(1);
+  return !!join;
+}
+
+export async function apiKeyHasAccessToDataSource(
+  apiKeyId: string,
+  dataSourceId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ scopeKind: apiKey.scopeKind })
+    .from(apiKey)
+    .where(eq(apiKey.id, apiKeyId))
+    .limit(1);
+  if (!row) return false;
+  if (row.scopeKind === "all") return true;
+  const [join] = await db
+    .select({ apiKeyId: apiKeyDataSource.apiKeyId })
+    .from(apiKeyDataSource)
+    .where(
+      and(eq(apiKeyDataSource.apiKeyId, apiKeyId), eq(apiKeyDataSource.dataSourceId, dataSourceId)),
     )
     .limit(1);
   return !!join;

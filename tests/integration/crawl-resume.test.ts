@@ -11,7 +11,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { chunk, crawlRun, crawlRunPage, crawlSource, page as pageTable } from "@/lib/db/schema";
+import { chunk, crawlRun, crawlRunPage, crawlSource, sourceDocument } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -35,7 +35,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, audit_log RESTART IDENTITY CASCADE`,
   );
   const schedulers = await crawlQueue().getJobSchedulers();
   for (const s of schedulers) await crawlQueue().removeJobScheduler(s.key);
@@ -104,9 +104,9 @@ describe("crawl resume", () => {
       });
 
       const [storedPage] = await db
-        .select({ rawText: pageTable.rawText })
-        .from(pageTable)
-        .where(eq(pageTable.url, "https://example.com/oversized"));
+        .select({ rawText: sourceDocument.rawText })
+        .from(sourceDocument)
+        .where(eq(sourceDocument.externalId, "https://example.com/oversized"));
       expect(storedPage?.rawText).toHaveLength(rawText.length);
 
       const [chunkCount] = await db.select({ count: sql<number>`COUNT(*)::int` }).from(chunk);

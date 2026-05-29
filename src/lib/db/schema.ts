@@ -556,6 +556,139 @@ export const collectionSource = pgTable(
 );
 
 /**
+ * First-class source registry for every way content enters a Collection.
+ * Existing crawler sources are still stored in `crawl_source` while the
+ * generic layer lands; push/webhook sources use this table directly. The
+ * optional `crawlSourceId` bridge lets UI/API code describe old web sources
+ * through the same source vocabulary without rewriting the crawler in one
+ * step.
+ */
+export const dataSource = pgTable(
+  "data_source",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    collectionId: uuid("collection_id")
+      .references(() => collection.id, { onDelete: "cascade" })
+      .notNull(),
+    kind: text("kind", { enum: ["web", "manual_upload", "push"] }).notNull(),
+    name: text("name").notNull(),
+    /**
+     * Optional stable identifier within the collection. Push sources use it
+     * for operator-friendly URLs/copy; bridged web/upload sources may leave
+     * it null until they are fully migrated.
+     */
+    slug: text("slug"),
+    crawlSourceId: uuid("crawl_source_id").references(() => crawlSource.id, {
+      onDelete: "cascade",
+    }),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("data_source_collection_slug_uq")
+      .on(t.collectionId, t.slug)
+      .where(sql`${t.slug} IS NOT NULL`),
+    uniqueIndex("data_source_crawl_source_uq")
+      .on(t.collectionId, t.crawlSourceId)
+      .where(sql`${t.crawlSourceId} IS NOT NULL`),
+    index("data_source_collection_idx").on(t.collectionId),
+    index("data_source_kind_idx").on(t.kind),
+  ],
+);
+
+/**
+ * Normalized content item for source-backed documents. Crawler/cache tables
+ * may still own fetch history and storage-specific details, but indexed
+ * collection content is represented here before it becomes chunks/search/MCP
+ * output. Relations between source documents model things like crawled files
+ * attached to a web page.
+ */
+export const sourceDocument = pgTable(
+  "source_document",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    dataSourceId: uuid("data_source_id")
+      .references(() => dataSource.id, { onDelete: "cascade" })
+      .notNull(),
+    collectionId: uuid("collection_id")
+      .references(() => collection.id, { onDelete: "cascade" })
+      .notNull(),
+    kind: text("kind", { enum: ["e_service", "web_page", "file", "manual_upload", "push"] })
+      .notNull()
+      .default("push"),
+    externalId: text("external_id").notNull(),
+    title: text("title"),
+    uri: text("uri"),
+    mimeType: text("mime_type").notNull().default("text/plain"),
+    rawText: text("raw_text").notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    contentHash: bytea("content_hash").notNull(),
+    status: text("status", { enum: ["ready", "failed"] })
+      .notNull()
+      .default("ready"),
+    error: text("error"),
+    embeddingModelId: uuid("embedding_model_id")
+      .references(() => embeddingModel.id)
+      .notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }),
+    etag: text("etag"),
+    lastModified: text("last_modified"),
+    lastSeenCrawlRunId: uuid("last_seen_crawl_run_id"),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    indexedAt: timestamp("indexed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("source_document_source_external_uq").on(t.dataSourceId, t.externalId),
+    index("source_document_collection_status_idx").on(t.collectionId, t.status),
+    index("source_document_data_source_idx").on(t.dataSourceId),
+    index("source_document_seen_run_idx").on(t.dataSourceId, t.lastSeenCrawlRunId),
+  ],
+);
+
+export const sourceDocumentRelation = pgTable(
+  "source_document_relation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    parentDocumentId: uuid("parent_document_id")
+      .references(() => sourceDocument.id, { onDelete: "cascade" })
+      .notNull(),
+    childDocumentId: uuid("child_document_id")
+      .references(() => sourceDocument.id, { onDelete: "cascade" })
+      .notNull(),
+    relationType: text("relation_type", {
+      enum: ["attachment", "linked_from", "derived_from", "canonical_of", "supersedes", "related"],
+    }).notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("source_document_relation_uq").on(
+      t.parentDocumentId,
+      t.childDocumentId,
+      t.relationType,
+    ),
+    index("source_document_relation_parent_idx").on(t.parentDocumentId),
+    index("source_document_relation_child_idx").on(t.childDocumentId),
+    index("source_document_relation_type_idx").on(t.relationType),
+  ],
+);
+
+export const apiKeyDataSource = pgTable(
+  "api_key_data_source",
+  {
+    apiKeyId: uuid("api_key_id")
+      .references(() => apiKey.id, { onDelete: "cascade" })
+      .notNull(),
+    dataSourceId: uuid("data_source_id")
+      .references(() => dataSource.id, { onDelete: "cascade" })
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.apiKeyId, t.dataSourceId] })],
+);
+
+/**
  * Generic operator/system tags for first-class resources. `resourceId` is a
  * polymorphic UUID pointing at the row named by `resourceType`; we deliberately
  * avoid FKs so the same table can tag collections, sources, MCP servers, and
@@ -568,7 +701,7 @@ export const resourceTag = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     resourceType: text("resource_type", {
-      enum: ["collection", "crawl_source", "mcp_server"],
+      enum: ["collection", "crawl_source", "data_source", "mcp_server"],
     }).notNull(),
     resourceId: uuid("resource_id").notNull(),
     key: text("key").notNull(),
@@ -621,133 +754,10 @@ export const crawlRun = pgTable(
   ],
 );
 
-// ---------------------------------------------------------------------------
-// Crawled content (text only — embeddings live in per-dim tables)
-// ---------------------------------------------------------------------------
-
-export const page = pgTable(
-  "page",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    url: text("url").notNull().unique(),
-    contentHash: bytea("content_hash").notNull(),
-    title: text("title"),
-    rawText: text("raw_text").notNull(),
-    mimeType: text("mime_type").notNull().default("text/html"),
-    linkedFromUrl: text("linked_from_url"),
-    linkedFromTitle: text("linked_from_title"),
-    /**
-     * Content type, fixed at write time and used to partition Tier-2 derived
-     * search tables (one per collection × model × dim × type). Single-valued
-     * because all chunks of a page share its type. `e_service` = an HTML page
-     * carrying `metadata.provider='open_eplatform'`; `web_page` = generic HTML;
-     * `file` = a crawled non-HTML document (PDF/DOCX — also stored as `page`
-     * rows via `persistFilePage`). Uploaded files are typed `file` by
-     * construction (their chunks reference `uploaded_file`, not `page`).
-     */
-    type: text("type", { enum: ["e_service", "web_page", "file"] }).notNull(),
-    /**
-     * Crawler-supplied structured metadata for the page. Null for the generic
-     * Crawlee runner (`crawlType` ∈ {crawl, sitemap}); populated by specialised
-     * crawlers like Open ePlatform with a `provider`-tagged record carrying the
-     * domain-specific fields (category, requires_login, login_url, …). The
-     * shape is validated by the crawler at write time, not at the schema layer,
-     * because each provider has its own record type — search-side code reads
-     * `metadata.provider` first and narrows from there.
-     */
-    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
-    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
-    /**
-     * Last response `ETag` header, stored verbatim. When set, the next refresh
-     * sends `If-None-Match: <etag>` so the server can reply 304 to skip the
-     * body. Nullable because not every server supports ETag.
-     */
-    etag: text("etag"),
-    /**
-     * Last response `Last-Modified` header, stored as the raw HTTP-date string
-     * (we just echo it back as `If-Modified-Since` — no need to parse).
-     */
-    lastModified: text("last_modified"),
-  },
-  (t) => [index("page_type_idx").on(t.type)],
-);
-
-/**
- * Source membership for canonical page rows. A page URL is stored once in
- * `page`; this table records which CrawlSources currently include it.
- */
-export const sourcePage = pgTable(
-  "source_page",
-  {
-    crawlSourceId: uuid("crawl_source_id")
-      .references(() => crawlSource.id, { onDelete: "cascade" })
-      .notNull(),
-    pageId: uuid("page_id")
-      .references(() => page.id, { onDelete: "cascade" })
-      .notNull(),
-    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
-    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
-    lastSeenRunId: uuid("last_seen_run_id").references(() => crawlRun.id, {
-      onDelete: "set null",
-    }),
-  },
-  (t) => [
-    primaryKey({ columns: [t.crawlSourceId, t.pageId] }),
-    index("source_page_page_id_idx").on(t.pageId),
-    index("source_page_source_last_seen_idx").on(t.crawlSourceId, t.lastSeenAt),
-  ],
-);
-
-/**
- * Platform detection results per page. Populated by `runDetectors` in
- * `src/lib/crawler/detectors/` each time the generic crawler processes a
- * page. A single page can match several detectors at once (a Sitevision
- * page can iframe Infracontrol AND link to Varbi); composite PK on
- * `(page_id, detector_id)` makes that natural.
- *
- * `evidence` carries the detector's human-readable bullets plus an
- * optional structured `metadata` bag (e.g. the ATS detector lists which
- * vendor(s) matched). Shape:
- *   { evidence: string[]; metadata?: Record<string, unknown> }
- *
- * `first_seen_at` is preserved across re-crawls — the indexer upserts
- * matching rows and only refreshes `last_seen_at`; rows whose detector
- * no longer fires for the page get deleted in the same write. That
- * lets us answer both "when did we first observe platform X on this
- * page" and "is it still there".
- */
-export const pagePlatform = pgTable(
-  "page_platform",
-  {
-    pageId: uuid("page_id")
-      .references(() => page.id, { onDelete: "cascade" })
-      .notNull(),
-    /**
-     * Detector code-level identifier (e.g. "open-eplatform", "sitevision").
-     * Plain text — the detector roster is a TypeScript module, not a DB
-     * table, so we don't FK this anywhere. Reading code is `Detector.id`
-     * in `src/lib/crawler/detectors/`.
-     */
-    detectorId: text("detector_id").notNull(),
-    confidence: text("confidence", { enum: ["high", "low"] }).notNull(),
-    evidence: jsonb("evidence")
-      .$type<{ evidence: string[]; metadata?: Record<string, unknown> }>()
-      .notNull(),
-    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
-    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.pageId, t.detectorId] }),
-    // Powers the "show every page that runs platform X" query for the
-    // future operator-UI badge + per-source rollup.
-    index("page_platform_detector_id_idx").on(t.detectorId),
-  ],
-);
-
 /**
  * Operator-uploaded file persisted to S3-compatible object storage. Metadata
- * + extracted markdown live here; chunks land in `chunk` (with
- * `uploadedFileId` set instead of `pageId`); embeddings reuse the same
+ * + extracted markdown live here; chunks land in `chunk` with
+ * `uploadedFileId` set; embeddings reuse the same
  * `chunk_embedding_{dim}` tables crawl content uses. Search merges both
  * sources in `searchKnowledge`.
  *
@@ -862,21 +872,18 @@ export const stagedFile = pgTable(
 );
 
 /**
- * One chunk of an indexed content unit. Source-polymorphic:
- *   - `pageId` set (and `uploadedFileId` null) → chunk derived from a
- *     crawled page (the original case).
- *   - `uploadedFileId` set (and `pageId` null) → chunk derived from an
- *     operator-uploaded file.
- * The CHECK constraint enforces exactly-one-set. `pageRange` ("5" or "5-7")
- * and `section` ("Heading 1 > Heading 2") carry citation locators for the
- * file path; both are NULL for page-derived chunks.
+ * One chunk of an indexed content unit. Collection-backed content uses
+ * `sourceDocumentId`; MCP-scoped/host-scoped uploads that do not belong to a
+ * collection use `uploadedFileId`. The CHECK constraint enforces exactly-one-set.
  */
 export const chunk = pgTable(
   "chunk",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    pageId: uuid("page_id").references(() => page.id, { onDelete: "cascade" }),
     uploadedFileId: uuid("uploaded_file_id").references(() => uploadedFile.id, {
+      onDelete: "cascade",
+    }),
+    sourceDocumentId: uuid("source_document_id").references(() => sourceDocument.id, {
       onDelete: "cascade",
     }),
     embeddingModelId: uuid("embedding_model_id")
@@ -888,15 +895,20 @@ export const chunk = pgTable(
     section: text("section"),
   },
   (t) => [
-    uniqueIndex("chunk_page_model_chunk_no_uq").on(t.pageId, t.embeddingModelId, t.chunkNo),
     uniqueIndex("chunk_uploaded_file_model_chunk_no_uq").on(
       t.uploadedFileId,
       t.embeddingModelId,
       t.chunkNo,
     ),
+    uniqueIndex("chunk_source_document_model_chunk_no_uq").on(
+      t.sourceDocumentId,
+      t.embeddingModelId,
+      t.chunkNo,
+    ),
     check(
       "chunk_source_xor_check",
-      sql`(${t.pageId} IS NOT NULL) <> (${t.uploadedFileId} IS NOT NULL)`,
+      sql`(CASE WHEN ${t.uploadedFileId} IS NOT NULL THEN 1 ELSE 0 END
+         + CASE WHEN ${t.sourceDocumentId} IS NOT NULL THEN 1 ELSE 0 END) = 1`,
     ),
   ],
 );
@@ -907,15 +919,15 @@ export const chunk = pgTable(
  * answer "which URL failed and why?" on the Source detail page.
  *
  * Statuses:
- *   - `indexed`        — fetched + content changed (or new); page persisted.
- *   - `unchanged`      — fetched; same content_hash as existing page row.
+ *   - `indexed`        — fetched + content changed (or new); document persisted.
+ *   - `unchanged`      — fetched; same content_hash as existing source document.
  *   - `http_error`     — Crawlee got a non-2xx after retries. `http_status` set.
  *   - `timeout`        — request handler timed out.
  *   - `fetch_error`    — other Crawlee-side failure (DNS, malformed, etc).
  *   - `indexing_error` — fetched OK but chunking/embedding/persist failed.
  *
- * `page_id` links to the persisted page row (null for failures). FK uses
- * `SET NULL` so deleting a `page` doesn't blow away historic event rows.
+ * `source_document_id` links to the persisted source document row (null for failures).
+ * FK uses `SET NULL` so pruning documents does not blow away historic event rows.
  */
 export const crawlRunPage = pgTable(
   "crawl_run_page",
@@ -938,7 +950,9 @@ export const crawlRunPage = pgTable(
     httpStatus: integer("http_status"),
     errorMessage: text("error_message"),
     isNewPage: boolean("is_new_page").notNull().default(false),
-    pageId: uuid("page_id").references(() => page.id, { onDelete: "set null" }),
+    sourceDocumentId: uuid("source_document_id").references(() => sourceDocument.id, {
+      onDelete: "set null",
+    }),
     recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.crawlRunId, t.url] })],
@@ -1004,6 +1018,7 @@ export const usageEvent = pgTable(
         "helper-generate",
         "qa-embed",
         "qa-synth",
+        "push-ingest-embed",
         "summarize-map",
         "summarize-reduce",
       ],

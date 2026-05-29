@@ -7,10 +7,10 @@
  * skips chunk/embed entirely.
  *
  * Verifies:
- *  1. First crawl stores etag/last-modified on the page row.
+ *  1. First crawl stores etag/last-modified on the source document row.
  *  2. Second crawl sends If-None-Match; server replies 304; chunk count
  *     unchanged (no re-embed work).
- *  3. Content change: server returns new etag + 200; page row updated +
+ *  3. Content change: server returns new etag + 200; source document updated +
  *     chunks regenerated.
  *  4. `force: true` skips cache hints — If-None-Match NOT sent.
  */
@@ -20,7 +20,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { chunk, page, sourcePage } from "@/lib/db/schema";
+import { chunk, dataSource, sourceDocument } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -97,7 +97,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, audit_log RESTART IDENTITY CASCADE`,
   );
   const schedulers = await crawlQueue().getJobSchedulers();
   for (const s of schedulers) await crawlQueue().removeJobScheduler(s.key);
@@ -143,10 +143,10 @@ describe("conditional GET (ETag) on refresh", () => {
     });
 
     const [row1] = await db
-      .select({ etag: page.etag })
-      .from(sourcePage)
-      .innerJoin(page, eq(page.id, sourcePage.pageId))
-      .where(eq(sourcePage.crawlSourceId, source.id));
+      .select({ etag: sourceDocument.etag })
+      .from(sourceDocument)
+      .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+      .where(eq(dataSource.crawlSourceId, source.id));
     expect(row1?.etag).toBe('"v1"');
 
     const chunksAfter1 = await db.execute(sql`SELECT id FROM chunk`);
@@ -196,10 +196,10 @@ describe("conditional GET (ETag) on refresh", () => {
     });
     // Page row's etag should now be "v2".
     const [row] = await db
-      .select({ etag: page.etag })
-      .from(sourcePage)
-      .innerJoin(page, eq(page.id, sourcePage.pageId))
-      .where(eq(sourcePage.crawlSourceId, source.id));
+      .select({ etag: sourceDocument.etag })
+      .from(sourceDocument)
+      .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+      .where(eq(dataSource.crawlSourceId, source.id));
     expect(row?.etag).toBe('"v2"');
 
     // Chunk rows should have been replaced — different ids.

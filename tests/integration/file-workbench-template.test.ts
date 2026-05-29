@@ -60,7 +60,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, page, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, uploaded_file, staged_file RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -362,7 +362,9 @@ describe("file-workbench Phase 1", () => {
 
     const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, uuid));
     expect(chunks.length).toBeGreaterThan(0);
-    expect(chunks.every((c) => c.pageId === null && c.uploadedFileId === uuid)).toBe(true);
+    expect(chunks.every((c) => c.sourceDocumentId === null && c.uploadedFileId === uuid)).toBe(
+      true,
+    );
 
     // Vectors land in the Tier-1 content-addressed cache (one row per distinct
     // chunk text). Session files have no collection, so there is no Tier-2

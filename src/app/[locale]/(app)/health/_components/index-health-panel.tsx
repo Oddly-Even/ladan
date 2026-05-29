@@ -90,13 +90,15 @@ export function IndexHealthPanel({ rows }: { rows: IndexHealthRow[] }) {
                   </TableCell>
                   <TableCell className="py-2">
                     <div className="flex flex-wrap gap-1">
-                      {row.types
-                        .filter((ty) => ty.exists)
-                        .map((ty) => (
-                          <Badge key={ty.type} variant="secondary">
-                            {t(`types.${ty.type}`)}: {ty.rowCount}
-                          </Badge>
-                        ))}
+                      {row.types.map((ty) => (
+                        <Badge
+                          key={ty.type}
+                          variant={ty.exists ? "secondary" : "outline"}
+                          className={ty.exists ? undefined : "text-muted-foreground"}
+                        >
+                          {t(`types.${ty.type}`)}: {ty.rowCount}
+                        </Badge>
+                      ))}
                       {row.indexedChunks === 0 ? (
                         <Badge variant="warning">{t("notIndexed")}</Badge>
                       ) : null}

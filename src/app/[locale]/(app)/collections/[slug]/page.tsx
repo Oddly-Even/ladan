@@ -20,22 +20,24 @@ import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
+import { listDataSourcesForCollection } from "@/lib/data-sources/data-sources";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { collectionUsageSummary } from "@/lib/usage/summary";
 import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
 import { Globe, Plug, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { NewSourceDialog } from "./new-source-dialog";
 import { SourceRow } from "./source-card";
 import { CollectionActions } from "./collection-actions";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { UploadedFilesPanel } from "./uploaded-files-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
+import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
 
 export const dynamic = "force-dynamic";
 
@@ -57,29 +59,39 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   if (!row) notFound();
   const { collection: c, model } = row;
 
-  const [sources, files, mcpServers, templates, allCollectionRows, models, usage, tags] =
-    await Promise.all([
-      listCrawlSourcesForCollection(slug),
-      listUploadedFilesForCollection(slug),
-      listMcpServersForCollection(c.id, c.slug),
-      listTemplatesAction(),
-      listCollections(),
-      listEmbeddingModels(),
-      collectionUsageSummary(c.id),
-      listResourceTagsById("collection", c.id),
-    ]);
+  const [
+    sources,
+    dataSources,
+    files,
+    mcpServers,
+    templates,
+    allCollectionRows,
+    models,
+    usage,
+    tags,
+  ] = await Promise.all([
+    listCrawlSourcesForCollection(slug),
+    listDataSourcesForCollection(slug),
+    listUploadedFilesForCollection(slug),
+    listMcpServersForCollection(c.id, c.slug),
+    listTemplatesAction(),
+    listCollections(),
+    listEmbeddingModels(),
+    collectionUsageSummary(c.id),
+    listResourceTagsById("collection", c.id),
+  ]);
 
   const lastFetchedRows =
     sources.length > 0
       ? await db.execute<{ source_id: string; last_fetched: Date }>(sql`
-        SELECT sp.crawl_source_id::text AS source_id, MAX(p.fetched_at) AS last_fetched
-        FROM source_page sp
-        JOIN page p ON p.id = sp.page_id
-        WHERE sp.crawl_source_id IN (${sql.join(
+        SELECT ds.crawl_source_id::text AS source_id, MAX(sd.fetched_at) AS last_fetched
+        FROM source_document sd
+        JOIN data_source ds ON ds.id = sd.data_source_id
+        WHERE ds.crawl_source_id IN (${sql.join(
           sources.map((s) => sql`${s.id}::uuid`),
           sql`, `,
         )})
-        GROUP BY sp.crawl_source_id
+        GROUP BY ds.crawl_source_id
       `)
       : [];
   const lastFetchedBySource = new Map(lastFetchedRows.map((r) => [r.source_id, r.last_fetched]));
@@ -93,6 +105,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           null,
         )
       : null;
+  const pushSources = dataSources.filter((source) => source.kind === "push");
 
   const embeddedSourceIds = await sourceIdsWithEmbeddings(
     sources.map((s) => s.id),
@@ -238,93 +251,130 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
               <h2 className="text-base font-medium tracking-[-0.01em]">
                 {t("crawlSourcesHeading", { count: sources.length })}
               </h2>
-              <NewSourceDialog collectionSlug={c.slug} embeddingModelName={model.name} />
+              <AddSourceTypePicker collectionSlug={c.slug} embeddingModelName={model.name} />
             </div>
             {sources.length === 0 ? (
-              <Card>
-                <CardContent>
-                  <EmptyState
-                    size="sm"
-                    icon={<Globe className="size-4" strokeWidth={1.5} />}
-                    title={t("noSourcesTitle")}
-                    description={t("noSourcesDescription")}
-                  />
-                </CardContent>
-              </Card>
+              pushSources.length > 0 ? (
+                <div className="grid gap-2">
+                  {pushSources.map((source) => (
+                    <Card key={source.id} className="grid gap-2 px-4 py-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium">{source.name}</div>
+                          <div className="text-muted-foreground truncate font-mono text-[11px]">
+                            /api/sources/{source.id}/documents
+                          </div>
+                        </div>
+                        <Badge variant="soft">{t("sourceKind.push")}</Badge>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <Card>
+                  <CardContent>
+                    <EmptyState
+                      size="sm"
+                      icon={<Globe className="size-4" strokeWidth={1.5} />}
+                      title={t("noSourcesTitle")}
+                      description={t("noSourcesDescription")}
+                    />
+                  </CardContent>
+                </Card>
+              )
             ) : (
-              <div className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1">
-                <Table className="table-fixed">
-                  <colgroup>
-                    <col />
-                    <col className="w-28" />
-                    <col className="w-32" />
-                    <col className="w-36" />
-                    <col className="w-12" />
-                  </colgroup>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
-                        {t("sourceCol.url")}
-                      </TableHead>
-                      <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                        {t("sourceCol.crawlState")}
-                      </TableHead>
-                      <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                        {t("sourceCol.embeddings")}
-                      </TableHead>
-                      <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                        {t("sourceCol.lastUpdated")}
-                      </TableHead>
-                      <TableHead className="pr-4" />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {sources.map((s) => {
-                      const fetched = lastFetchedBySource.get(s.id);
-                      const lastRun = lastRunBySource.get(s.id) ?? null;
-                      const inflightRun = inflightRunBySource.get(s.id) ?? null;
-                      const statusRun = inflightRun ?? lastRun;
-                      const health = s.paused
-                        ? ({ kind: "paused", reason: "" } as const)
-                        : computeSourceHealth({
-                            source: {
-                              refreshIntervalMinutes: s.refreshIntervalMinutes,
-                              nextRefreshAt: s.nextRefreshAt,
-                            },
-                            lastRun,
-                            runningRun: inflightRun,
-                            p95DurationMs: null,
-                          });
-                      return (
-                        <SourceRow
-                          key={s.id}
-                          source={s}
-                          collectionSlug={c.slug}
-                          health={health}
-                          statusRun={
-                            statusRun
-                              ? {
-                                  status: statusRun.status,
-                                  terminationReason: statusRun.terminationReason,
-                                }
-                              : null
-                          }
-                          hasEmbeddings={embeddedSourceIds.has(s.id)}
-                          lastFetchedAt={
-                            fetched
-                              ? format.dateTime(new Date(fetched), {
-                                  day: "numeric",
-                                  month: "short",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })
-                              : null
-                          }
-                        />
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+              <div className="grid gap-3">
+                {pushSources.length > 0 ? (
+                  <div className="grid gap-2">
+                    {pushSources.map((source) => (
+                      <Card key={source.id} className="grid gap-2 px-4 py-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium">{source.name}</div>
+                            <div className="text-muted-foreground truncate font-mono text-[11px]">
+                              /api/sources/{source.id}/documents
+                            </div>
+                          </div>
+                          <Badge variant="soft">{t("sourceKind.push")}</Badge>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="border-border-subtle bg-card ring-foreground/5 overflow-hidden rounded-lg border ring-1">
+                  <Table className="table-fixed">
+                    <colgroup>
+                      <col />
+                      <col className="w-28" />
+                      <col className="w-32" />
+                      <col className="w-36" />
+                      <col className="w-12" />
+                    </colgroup>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+                          {t("sourceCol.url")}
+                        </TableHead>
+                        <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                          {t("sourceCol.crawlState")}
+                        </TableHead>
+                        <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                          {t("sourceCol.embeddings")}
+                        </TableHead>
+                        <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                          {t("sourceCol.lastUpdated")}
+                        </TableHead>
+                        <TableHead className="pr-4" />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {sources.map((s) => {
+                        const fetched = lastFetchedBySource.get(s.id);
+                        const lastRun = lastRunBySource.get(s.id) ?? null;
+                        const inflightRun = inflightRunBySource.get(s.id) ?? null;
+                        const statusRun = inflightRun ?? lastRun;
+                        const health = s.paused
+                          ? ({ kind: "paused", reason: "" } as const)
+                          : computeSourceHealth({
+                              source: {
+                                refreshIntervalMinutes: s.refreshIntervalMinutes,
+                                nextRefreshAt: s.nextRefreshAt,
+                              },
+                              lastRun,
+                              runningRun: inflightRun,
+                              p95DurationMs: null,
+                            });
+                        return (
+                          <SourceRow
+                            key={s.id}
+                            source={s}
+                            collectionSlug={c.slug}
+                            health={health}
+                            statusRun={
+                              statusRun
+                                ? {
+                                    status: statusRun.status,
+                                    terminationReason: statusRun.terminationReason,
+                                  }
+                                : null
+                            }
+                            hasEmbeddings={embeddedSourceIds.has(s.id)}
+                            lastFetchedAt={
+                              fetched
+                                ? format.dateTime(new Date(fetched), {
+                                    day: "numeric",
+                                    month: "short",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })
+                                : null
+                            }
+                          />
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
             )}
           </section>

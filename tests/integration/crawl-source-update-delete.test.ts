@@ -33,8 +33,9 @@ import {
   collection,
   collectionSource,
   crawlSource,
-  page,
-  sourcePage,
+  dataSource,
+  sourceDocument,
+  sourceDocumentRelation,
 } from "@/lib/db/schema";
 import {
   DELETE as routeDelete,
@@ -58,7 +59,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, page, chunk, audit_log RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE collection, embedding_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, audit_log RESTART IDENTITY CASCADE`,
   );
   // Redis state survives DB truncate — drop any stale schedulers from prior tests.
   const schedulers = await crawlQueue().getJobSchedulers();
@@ -109,47 +110,71 @@ describe("source page listing", () => {
       crawlType: "crawl",
       depth: 1,
     });
+    const [ds] = await db
+      .select({ id: dataSource.id, collectionId: dataSource.collectionId })
+      .from(dataSource)
+      .where(sql`${dataSource.crawlSourceId} = ${source.id}::uuid`)
+      .limit(1);
+    if (!ds) throw new Error("expected web data_source");
+    const [collectionRow] = await db
+      .select({ embeddingModelId: collection.embeddingModelId })
+      .from(collection)
+      .where(sql`${collection.slug} = ${slug}`)
+      .limit(1);
+    if (!collectionRow) throw new Error("expected collection");
 
     const withFileUrl = "https://example.com/with-file";
     const withoutFileUrl = "https://example.com/without-file";
     const [withFile, withoutFile, linkedFile] = await db
-      .insert(page)
+      .insert(sourceDocument)
       .values([
         {
-          url: withFileUrl,
+          collectionId: ds.collectionId,
+          dataSourceId: ds.id,
+          kind: "web_page",
+          externalId: withFileUrl,
+          uri: withFileUrl,
           contentHash: Buffer.from("with-file"),
           title: "With file",
           rawText: "page with file",
-          type: "web_page",
+          embeddingModelId: collectionRow.embeddingModelId,
           fetchedAt: new Date("2026-01-01T00:00:00Z"),
         },
         {
-          url: withoutFileUrl,
+          collectionId: ds.collectionId,
+          dataSourceId: ds.id,
+          kind: "web_page",
+          externalId: withoutFileUrl,
+          uri: withoutFileUrl,
           contentHash: Buffer.from("without-file"),
           title: "Without file",
           rawText: "plain page",
-          type: "web_page",
+          embeddingModelId: collectionRow.embeddingModelId,
           fetchedAt: new Date("2026-01-02T00:00:00Z"),
         },
         {
-          url: "https://example.com/file.pdf",
+          collectionId: ds.collectionId,
+          dataSourceId: ds.id,
+          kind: "file",
+          externalId: "https://example.com/file.pdf",
+          uri: "https://example.com/file.pdf",
           contentHash: Buffer.from("linked-file"),
           title: "Linked file",
           rawText: "file content",
-          type: "file",
           mimeType: "application/pdf",
-          linkedFromUrl: withFileUrl,
+          metadata: { linkedFromUrl: withFileUrl },
+          embeddingModelId: collectionRow.embeddingModelId,
           fetchedAt: new Date("2026-01-03T00:00:00Z"),
         },
       ])
       .returning();
     if (!withFile || !withoutFile || !linkedFile) throw new Error("test setup failed");
 
-    await db.insert(sourcePage).values([
-      { crawlSourceId: source.id, pageId: withFile.id },
-      { crawlSourceId: source.id, pageId: withoutFile.id },
-      { crawlSourceId: source.id, pageId: linkedFile.id },
-    ]);
+    await db.insert(sourceDocumentRelation).values({
+      parentDocumentId: withFile.id,
+      childDocumentId: linkedFile.id,
+      relationType: "attachment",
+    });
 
     await expect(countPagesForSource(source.id)).resolves.toBe(2);
     await expect(countPagesForSource(source.id, { withLinkedFiles: true })).resolves.toBe(1);
