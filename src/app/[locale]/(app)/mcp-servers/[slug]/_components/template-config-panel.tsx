@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AlertTriangle, Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +33,7 @@ import type {
   CompletionModelOption,
   EmbeddingModelOption,
 } from "../../_components/template-picker-dialog";
+import { withTemplateParameterOperatorCopy } from "../../_components/template-operator-copy";
 
 /**
  * Read-only view of a template-backed server's configuration, with an
@@ -74,6 +74,7 @@ export function TemplateConfigPanel({
         {Object.entries(template.parameters).map(([key, decl]) => (
           <ParameterValueDisplay
             key={key}
+            templateId={template.id}
             paramKey={key}
             decl={decl}
             value={parameterValues[key]}
@@ -99,6 +100,7 @@ export function TemplateConfigPanel({
 }
 
 function ParameterValueDisplay({
+  templateId,
   paramKey,
   decl,
   value,
@@ -106,6 +108,7 @@ function ParameterValueDisplay({
   embeddingModels,
   completionModels,
 }: {
+  templateId: string;
   paramKey: string;
   decl: McpTemplateParameter;
   value: unknown;
@@ -114,18 +117,21 @@ function ParameterValueDisplay({
   completionModels: CompletionModelOption[];
 }) {
   const t = useTranslations("McpServers.templateConfig");
+  const tParameter = useTranslations("McpServers.templateParameters");
+  const operatorDecl = withTemplateParameterOperatorCopy(tParameter, templateId, paramKey, decl);
+  const rawLabelMatchesKey = decl.label.toLowerCase().replaceAll(" ", "_") === paramKey;
   return (
     <div className="grid gap-1">
       <div className="flex items-baseline gap-2">
         <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
-          {decl.label}
+          {operatorDecl.label}
         </span>
-        {decl.label.toLowerCase().replaceAll(" ", "_") !== paramKey && (
+        {!rawLabelMatchesKey && (
           <code className="text-muted-foreground font-mono text-[10px]">{paramKey}</code>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        {renderValue(t, decl, value, collections, embeddingModels, completionModels)}
+        {renderValue(t, operatorDecl, value, collections, embeddingModels, completionModels)}
       </div>
     </div>
   );
@@ -163,7 +169,8 @@ function renderValue(
     }
     case "collection_single": {
       const slug = typeof value === "string" ? value : null;
-      if (!slug) return <span className="text-muted-foreground text-[12px] italic">(not set)</span>;
+      if (!slug)
+        return <span className="text-muted-foreground text-[12px] italic">{t("notSet")}</span>;
       const c = collections.find((x) => x.slug === slug);
       return (
         <Link href={`/collections/${slug}`}>
@@ -204,7 +211,7 @@ function renderValue(
           {typeof value === "string" && value.length > 0 ? (
             value
           ) : (
-            <span className="text-muted-foreground italic">(not set)</span>
+            <span className="text-muted-foreground italic">{t("notSet")}</span>
           )}
         </span>
       );
@@ -287,6 +294,7 @@ function EditDialogForm({
           {Object.entries(template.parameters).map(([key, decl]) => (
             <EditField
               key={key}
+              templateId={template.id}
               paramKey={key}
               decl={decl}
               value={values[key]}
@@ -311,6 +319,7 @@ function EditDialogForm({
 }
 
 function EditField({
+  templateId,
   paramKey,
   decl,
   value,
@@ -319,6 +328,7 @@ function EditField({
   completionModels,
   onChange,
 }: {
+  templateId: string;
   paramKey: string;
   decl: McpTemplateParameter;
   value: unknown;
@@ -327,12 +337,15 @@ function EditField({
   completionModels: CompletionModelOption[];
   onChange: (next: unknown) => void;
 }) {
-  switch (decl.type) {
+  const tParameter = useTranslations("McpServers.templateParameters");
+  const operatorDecl = withTemplateParameterOperatorCopy(tParameter, templateId, paramKey, decl);
+
+  switch (operatorDecl.type) {
     case "collection_list":
       return (
         <CollectionListEdit
           paramKey={paramKey}
-          decl={decl}
+          decl={operatorDecl}
           value={Array.isArray(value) ? (value as string[]) : []}
           collections={collections}
           onChange={onChange}
@@ -342,7 +355,7 @@ function EditField({
       return (
         <CollectionSingleEdit
           paramKey={paramKey}
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "string" ? value : null}
           collections={collections}
           onChange={onChange}
@@ -352,7 +365,7 @@ function EditField({
       return (
         <ModelSelectEdit
           paramKey={paramKey}
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "string" ? value : ""}
           options={embeddingModels.map((m) => ({
             id: m.id,
@@ -366,7 +379,7 @@ function EditField({
       return (
         <ModelSelectEdit
           paramKey={paramKey}
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "string" ? value : ""}
           options={completionModels.map((m) => ({
             id: m.id,
@@ -380,8 +393,8 @@ function EditField({
       return (
         <StringEdit
           paramKey={paramKey}
-          decl={decl}
-          value={typeof value === "string" ? value : (decl.defaultValue ?? "")}
+          decl={operatorDecl}
+          value={typeof value === "string" ? value : (operatorDecl.defaultValue ?? "")}
           onChange={onChange}
         />
       );
@@ -389,7 +402,7 @@ function EditField({
       return (
         <MunicipalityEdit
           paramKey={paramKey}
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "string" ? value : ""}
           onChange={onChange}
         />
@@ -398,7 +411,7 @@ function EditField({
       return (
         <NumberEdit
           paramKey={paramKey}
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "number" ? value : undefined}
           onChange={onChange}
         />
@@ -407,8 +420,8 @@ function EditField({
       return (
         <BooleanEdit
           paramKey={paramKey}
-          decl={decl}
-          value={typeof value === "boolean" ? value : (decl.defaultValue ?? false)}
+          decl={operatorDecl}
+          value={typeof value === "boolean" ? value : (operatorDecl.defaultValue ?? false)}
           onChange={onChange}
         />
       );

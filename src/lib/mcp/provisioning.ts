@@ -13,11 +13,12 @@
 import { type DB, db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
-import { getMcpTemplate } from "@/lib/mcp/templates";
+import { getMcpTemplate, validateToolDescriptionOverridesForTemplate } from "@/lib/mcp/templates";
 import { buildParameterSchema } from "@/lib/mcp/templates/schema";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
 import { addResourceTags } from "@/lib/resource-tags";
+import type { McpToolOverrides } from "@/lib/mcp/tool-overrides";
 import type { McpTemplate } from "./templates/types";
 import type { McpServerAuthInput, McpServerPublic } from "./mcp-servers";
 import "@/mcp-templates"; // side-effect: register built-in templates
@@ -61,6 +62,7 @@ export type ProvisionTemplateArgs = {
   name: string;
   templateId: string;
   parameterValues: Record<string, unknown>;
+  toolOverrides?: McpToolOverrides;
   auth?: McpServerAuthInput;
   /**
    * Lifecycle hint. `true` ⇒ provisioned by an upstream integration; the
@@ -112,6 +114,11 @@ export async function provisionMcpFromTemplate(
     const msg = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`invalid parameterValues for template ${args.templateId}: ${msg}`);
   }
+  const toolOverrides = validateToolDescriptionOverridesForTemplate(
+    template,
+    parsed.data,
+    args.toolOverrides,
+  );
 
   const [row] = await executor
     .insert(mcpServer)
@@ -121,6 +128,7 @@ export async function provisionMcpFromTemplate(
       ...buildAuthColumns(args.auth),
       templateId: args.templateId,
       parameterValues: parsed.data,
+      toolOverrides,
       externallyManaged: args.externallyManaged ?? false,
     })
     .returning();
@@ -152,6 +160,7 @@ export async function provisionKnowledgeMcpForCollection(
     collectionName: string;
     mcpSlug?: string;
     mcpName?: string;
+    toolOverrides?: McpToolOverrides;
     auth?: McpServerAuthInput;
     externallyManaged?: boolean;
   },
@@ -163,6 +172,7 @@ export async function provisionKnowledgeMcpForCollection(
       name: args.mcpName ?? `${args.collectionName} (knowledge)`,
       templateId: "knowledge",
       parameterValues: { collections: [args.collectionSlug] },
+      toolOverrides: args.toolOverrides,
       auth: args.auth,
       externallyManaged: args.externallyManaged,
     },

@@ -5,8 +5,17 @@ import { getTranslations } from "next-intl/server";
 import { requireSession } from "@/lib/auth/session";
 import { z } from "@/lib/openapi/zod";
 import { CollectionSlugSchema } from "@/lib/schemas/collection";
-import { buildParameterSchema, getMcpTemplate, listMcpTemplates } from "@/lib/mcp/templates";
+import { McpToolOverridesSchema } from "@/lib/schemas/mcp-server";
+import {
+  buildParameterSchema,
+  getMcpTemplate,
+  listMcpTemplates,
+  resolveToolDescriptionOverridePolicy,
+  toolNameForTemplateTool,
+  type ResolvedToolDescriptionOverridePolicy,
+} from "@/lib/mcp/templates";
 import type { McpTemplate, McpTemplateParameter } from "@/lib/mcp/templates";
+import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import {
   createMcpServerFromTemplate,
   loadMcpServerBySlug,
@@ -24,16 +33,62 @@ export type TemplateForUi = {
   description: string;
   parameters: Record<string, McpTemplateParameter>;
   setup: McpTemplate["setup"];
+  toolDescription: {
+    toolName: string;
+    defaultDescription: string | null;
+    policy: ResolvedToolDescriptionOverridePolicy;
+  } | null;
 };
 
 function toUi(t: McpTemplate): TemplateForUi {
+  const tool = previewTemplateTools(t)[0] ?? null;
   return {
     id: t.id,
     name: t.name,
     description: t.description,
     parameters: t.parameters,
     setup: t.setup,
+    toolDescription: tool
+      ? {
+          toolName: toolNameForTemplateTool(tool),
+          defaultDescription:
+            tool.description ?? TOOL_KIND_METADATA[tool.kind]?.defaultDescription ?? null,
+          policy: resolveToolDescriptionOverridePolicy(tool),
+        }
+      : null,
   };
+}
+
+function previewTemplateTools(template: McpTemplate) {
+  try {
+    return template.materialize(previewParameterValues(template));
+  } catch {
+    return [];
+  }
+}
+
+function previewParameterValues(template: McpTemplate): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(template.parameters).map(([key, param]) => {
+      if ("defaultValue" in param && param.defaultValue !== undefined)
+        return [key, param.defaultValue];
+      switch (param.type) {
+        case "collection_list":
+          return [key, []];
+        case "number":
+          return [key, 0];
+        case "boolean":
+          return [key, false];
+        case "collection_single":
+        case "completion_model_single":
+        case "embedding_model_single":
+        case "municipality":
+        case "secret":
+        case "string":
+          return [key, ""];
+      }
+    }),
+  );
 }
 
 export async function listTemplatesAction(): Promise<TemplateForUi[]> {
@@ -46,6 +101,7 @@ const CreateInputSchema = z.object({
   name: z.string().min(1).max(200),
   templateId: z.string().min(1),
   parameterValues: z.record(z.string(), z.unknown()),
+  toolOverrides: McpToolOverridesSchema.optional(),
   auth: McpServerAuthSchema.optional(),
 });
 
@@ -72,6 +128,7 @@ export async function createServerFromTemplateAction(input: unknown) {
         name: parsed.name,
         templateId: parsed.templateId,
         parameterValues: validatedParams,
+        toolOverrides: parsed.toolOverrides,
         auth: parsed.auth,
       });
       revalidatePath("/mcp-servers");
@@ -83,6 +140,7 @@ export async function createServerFromTemplateAction(input: unknown) {
 
 const UpdateInputSchema = z.object({
   parameterValues: z.record(z.string(), z.unknown()),
+  toolOverrides: McpToolOverridesSchema.optional(),
 });
 
 export async function updateServerParametersAction(slug: string, input: unknown) {
@@ -103,10 +161,10 @@ export async function updateServerParametersAction(slug: string, input: unknown)
       action: "admin.mcp_server.update",
       targetType: "mcp_server",
       targetId: server.id,
-      params: { slug, parameterValues: validated },
+      params: { slug, parameterValues: validated, toolOverrides: parsed.toolOverrides },
     },
     async () => {
-      const updated = await updateMcpServerParameters(slug, validated);
+      const updated = await updateMcpServerParameters(slug, validated, parsed.toolOverrides);
       if (!updated) throw new Error(`mcp_server ${slug} not found`);
       revalidatePath("/mcp-servers");
       revalidatePath(`/mcp-servers/${slug}`);
@@ -137,6 +195,7 @@ const TemplateSetupCreateInputSchema = z.object({
   mcp: z.object({
     slug: CollectionSlugSchema,
     name: z.string().min(1).max(200),
+    toolOverrides: McpToolOverridesSchema.optional(),
     auth: McpServerAuthSchema.optional(),
   }),
 });

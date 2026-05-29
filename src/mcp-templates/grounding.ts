@@ -66,6 +66,7 @@ export default defineMcpTemplate({
         language,
         timezone,
         extraContext,
+        descriptionOverride: { enabled: false, helperGeneration: false },
       },
     ];
   },

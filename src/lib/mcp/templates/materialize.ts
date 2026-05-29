@@ -72,6 +72,11 @@ import {
 import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
+import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
+import {
+  resolveToolDescriptionOverridePolicy,
+  toolNameForTemplateTool,
+} from "./description-policy";
 import { getMcpTemplate } from "./registry";
 import { buildParameterSchema } from "./schema";
 import type { McpTemplate, TemplateToolDef, ToolContext } from "./types";
@@ -473,6 +478,7 @@ export type TemplateBackedServerRow = {
   id: string;
   templateId: string;
   parameterValues: Record<string, unknown> | null;
+  toolOverrides?: Record<string, unknown> | null;
 };
 
 /**
@@ -497,7 +503,14 @@ export async function materializeServerTools(
 
   const resolved = await resolveParameters(server.id, template, server.parameterValues ?? {});
   const toolDefs = template.materialize(resolved);
-  return toolDefs.map((td) => toToolDefinition(td, ctx, toolDeps));
+  return toolDefs.map((td) => {
+    const name = toolNameForTemplateTool(td);
+    const policy = resolveToolDescriptionOverridePolicy(td);
+    const description =
+      (policy.enabled ? descriptionOverrideFor(server.toolOverrides, name) : undefined) ??
+      td.description;
+    return toToolDefinition({ ...td, description } as TemplateToolDef, ctx, toolDeps);
+  });
 }
 
 /**
@@ -514,7 +527,14 @@ export async function materializeServerToolConfigs(
     throw new Error(`template ${server.templateId} is not registered`);
   }
   const resolved = await resolveParameters(server.id, template, server.parameterValues ?? {});
-  return template.materialize(resolved).map(toMaterializedConfig);
+  return template.materialize(resolved).map((td) => {
+    const name = toolNameForTemplateTool(td);
+    const policy = resolveToolDescriptionOverridePolicy(td);
+    const description =
+      (policy.enabled ? descriptionOverrideFor(server.toolOverrides, name) : undefined) ??
+      td.description;
+    return toMaterializedConfig({ ...td, description } as TemplateToolDef);
+  });
 }
 
 /** Drop any cached resolution for a server — call after parameter updates. */

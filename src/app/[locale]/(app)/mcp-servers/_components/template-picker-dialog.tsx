@@ -4,7 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { AlertTriangle, Check, ChevronLeft, ClipboardCheck, Server } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronLeft,
+  ClipboardCheck,
+  Loader2,
+  Server,
+  Sparkles,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -20,6 +28,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
 import { MunicipalityCombobox } from "@/components/ui/municipality-combobox";
 import { cn } from "@/lib/utils";
 import {
@@ -27,13 +36,25 @@ import {
   type MunicipalityClient,
 } from "@/lib/crawler/open-eplatform/municipalities.client";
 import { createTemplateBackedMcpSetupAction } from "@/app/actions/mcp-templates";
+import { generateToolDescriptionDraftAction } from "@/app/actions/ai-helpers";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
+import {
+  getTemplateParameterOperatorCopy,
+  withTemplateParameterOperatorCopy,
+} from "./template-operator-copy";
 
 type WizardStep = 1 | 2 | 3;
 type TemplateOperatorCopy = {
   name: string;
   description: string;
+};
+
+type GeneratedToolDescriptionDraft = {
+  toolName: string;
+  description: string;
+  generatedAt: string;
+  modelId: string;
 };
 
 const TOTAL_WIZARD_STEPS = 3;
@@ -153,6 +174,12 @@ export function TemplatePickerDialog({
     defaultEmbeddingModelId ?? "",
   );
   const [sourceUrl, setSourceUrl] = useState("");
+  const [toolOverrides, setToolOverrides] = useState<Record<string, unknown>>({});
+  const [generatedDescriptionDraft, setGeneratedDescriptionDraft] =
+    useState<GeneratedToolDescriptionDraft | null>(null);
+  const [descriptionTouched, setDescriptionTouched] = useState(false);
+  const [generatingDescription, setGeneratingDescription] = useState(false);
+  const [descriptionError, setDescriptionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -175,6 +202,11 @@ export function TemplatePickerDialog({
         setSetupCollectionNameTouched(false);
         setSetupCollectionModelId(defaultEmbeddingModelId ?? "");
         setSourceUrl("");
+        setToolOverrides({});
+        setGeneratedDescriptionDraft(null);
+        setDescriptionTouched(false);
+        setGeneratingDescription(false);
+        setDescriptionError(null);
         setSubmitting(false);
       }, 200);
     }
@@ -292,7 +324,10 @@ export function TemplatePickerDialog({
         : null;
     const submitIntent = submitter?.dataset.submitIntent;
     if (step !== 3 || submitIntent !== "create") {
-      if (canReview) setStep(3);
+      if (canReview) {
+        setStep(3);
+        void generateDescriptionDraft(false);
+      }
       return;
     }
     setSubmitting(true);
@@ -324,7 +359,7 @@ export function TemplatePickerDialog({
               runOnCreate: true,
             }
           : {}),
-        mcp: { slug, name, auth },
+        mcp: { slug, name, auth, toolOverrides },
       });
       const createdSlug = created.mcpServer.slug;
       onOpenChange(false);
@@ -333,6 +368,67 @@ export function TemplatePickerDialog({
       toast.error(err instanceof Error ? err.message : t("toastCreateFailed"));
       setSubmitting(false);
     }
+  }
+
+  async function generateDescriptionDraft(force = false) {
+    if (!selectedTemplate || !canReview) return;
+    if (!selectedTemplate.toolDescription?.policy.helperGeneration) return;
+    if (!force && descriptionTouched) return;
+    setGeneratingDescription(true);
+    setDescriptionError(null);
+    try {
+      const pendingCollections =
+        collectionSourceSetup && setupCollectionSlug
+          ? [
+              {
+                slug: setupCollectionSlug,
+                name:
+                  setupMode === "create"
+                    ? setupCollectionName || setupCollectionSlug
+                    : (collections.find((c) => c.slug === setupCollectionSlug)?.name ??
+                      setupCollectionSlug),
+                sourceUrl,
+                crawlType: collectionSourceSetup.requiredCrawlType,
+              },
+            ]
+          : [];
+      const draft = await generateToolDescriptionDraftAction({
+        templateId: selectedTemplate.id,
+        serverName: name,
+        serverSlug: slug,
+        parameterValues: generationParameterValues(),
+        pendingCollections,
+      });
+      if (draft.ok) {
+        setGeneratedDescriptionDraft({
+          toolName: draft.toolName,
+          description: draft.description,
+          generatedAt: draft.generatedAt,
+          modelId: draft.modelId,
+        });
+        setToolOverrides((prev) => ({
+          ...prev,
+          [draft.toolName]: {
+            description: draft.description,
+            source: "generated",
+            generatedAt: draft.generatedAt,
+            modelId: draft.modelId,
+          },
+        }));
+      }
+    } catch (err) {
+      setDescriptionError(err instanceof Error ? err.message : t("toolDescriptionGenerateFailed"));
+    } finally {
+      setGeneratingDescription(false);
+    }
+  }
+
+  function generationParameterValues(): Record<string, unknown> {
+    if (!collectionSourceSetup) return effectiveParamValues;
+    return {
+      ...effectiveParamValues,
+      [collectionSourceSetup.collectionParam]: setupCollectionSlug,
+    };
   }
 
   return (
@@ -404,7 +500,13 @@ export function TemplatePickerDialog({
                             <li key={tpl.id} className="min-w-0">
                               <button
                                 type="button"
-                                onClick={() => setTemplateId(tpl.id)}
+                                onClick={() => {
+                                  setTemplateId(tpl.id);
+                                  setToolOverrides({});
+                                  setGeneratedDescriptionDraft(null);
+                                  setDescriptionTouched(false);
+                                  setDescriptionError(null);
+                                }}
                                 aria-pressed={isSelected}
                                 className={cn(
                                   "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 border-l-2 px-3 py-3 text-left transition-colors",
@@ -518,6 +620,7 @@ export function TemplatePickerDialog({
                     {setupDriverParameterEntries.map(([key, decl]) => (
                       <ParameterField
                         key={key}
+                        templateId={selectedTemplate?.id ?? ""}
                         paramKey={key}
                         decl={decl}
                         value={effectiveParamValues[key]}
@@ -558,6 +661,7 @@ export function TemplatePickerDialog({
                     {remainingParameterEntries.map(([key, decl]) => (
                       <ParameterField
                         key={key}
+                        templateId={selectedTemplate?.id ?? ""}
                         paramKey={key}
                         decl={decl}
                         value={effectiveParamValues[key]}
@@ -587,6 +691,28 @@ export function TemplatePickerDialog({
                   collectionName={setupCollectionName}
                   embeddingModelId={setupCollectionModelId}
                   sourceUrl={sourceUrl}
+                  toolOverrides={toolOverrides}
+                  generatedDescriptionDraft={generatedDescriptionDraft}
+                  generatingDescription={generatingDescription}
+                  descriptionError={descriptionError}
+                  onRegenerateDescription={() => generateDescriptionDraft(true)}
+                  onRevertDescription={(toolName) => {
+                    setDescriptionTouched(true);
+                    setGeneratedDescriptionDraft(null);
+                    setToolOverrides((prev) => {
+                      const next = { ...prev };
+                      delete next[toolName];
+                      return next;
+                    });
+                  }}
+                  onDescriptionChange={(toolName, description) => {
+                    setDescriptionTouched(true);
+                    setGeneratedDescriptionDraft(null);
+                    setToolOverrides((prev) => ({
+                      ...prev,
+                      [toolName]: { description, source: "manual" },
+                    }));
+                  }}
                   collections={collections}
                   embeddingModels={embeddingModels}
                   parameterValues={effectiveParamValues}
@@ -614,7 +740,10 @@ export function TemplatePickerDialog({
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (canReview) setStep(3);
+                    if (canReview) {
+                      setStep(3);
+                      void generateDescriptionDraft(false);
+                    }
                   }}
                   disabled={!canReview}
                 >
@@ -733,6 +862,13 @@ function TemplateReview({
   collectionName,
   embeddingModelId,
   sourceUrl,
+  toolOverrides,
+  generatedDescriptionDraft,
+  generatingDescription,
+  descriptionError,
+  onRegenerateDescription,
+  onRevertDescription,
+  onDescriptionChange,
   collections,
   embeddingModels,
   parameterValues,
@@ -750,17 +886,42 @@ function TemplateReview({
   collectionName: string;
   embeddingModelId: string;
   sourceUrl: string;
+  toolOverrides: Record<string, unknown>;
+  generatedDescriptionDraft: GeneratedToolDescriptionDraft | null;
+  generatingDescription: boolean;
+  descriptionError: string | null;
+  onRegenerateDescription: () => void;
+  onRevertDescription: (toolName: string) => void;
+  onDescriptionChange: (toolName: string, description: string) => void;
   collections: CollectionOption[];
   embeddingModels: EmbeddingModelOption[];
   parameterValues: Record<string, unknown>;
 }) {
   const t = useTranslations("McpServers.templatePicker");
   const tAuth = useTranslations("McpServers.authMode");
+  const tParameter = useTranslations("McpServers.templateParameters");
   const visibleParams = Object.entries(template.parameters).filter(
     ([key]) => key !== setup?.collectionParam,
   );
   const reusedCollection = collections.find((c) => c.slug === collectionSlug);
   const selectedModel = embeddingModels.find((m) => m.id === embeddingModelId);
+  const descriptionPolicy = template.toolDescription?.policy ?? {
+    enabled: true,
+    helperGeneration: false,
+  };
+  const toolName =
+    generatedDescriptionDraft?.toolName ??
+    Object.keys(toolOverrides)[0] ??
+    template.toolDescription?.toolName ??
+    defaultToolNameForTemplate(template.id);
+  const toolOverride = toolOverrides[toolName] as { description?: string } | undefined;
+  const defaultDescription = template.toolDescription?.defaultDescription ?? "";
+  const description = toolOverride?.description ?? defaultDescription;
+  const hasDescriptionDiff = defaultDescription.trim() !== description.trim();
+  const diffSegments = useMemo(
+    () => buildDescriptionDiff(defaultDescription, description),
+    [defaultDescription, description],
+  );
   const authLabel =
     authMode === "api_key"
       ? tAuth("apiKey")
@@ -846,10 +1007,115 @@ function TemplateReview({
             {visibleParams.map(([key, decl]) => (
               <ReviewRow
                 key={key}
-                label={decl.label}
+                label={getTemplateParameterOperatorCopy(tParameter, template.id, key, decl).label}
                 value={parameterValueLabel(parameterValues[key])}
               />
             ))}
+          </div>
+        </ReviewCard>
+      ) : null}
+
+      {descriptionPolicy.enabled ? (
+        <ReviewCard title={t("toolDescription.title")}>
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="grid min-w-0 gap-0.5">
+                <Label htmlFor="generated-tool-description">
+                  {t("toolDescription.label", { toolName })}
+                </Label>
+                <p className="text-muted-foreground text-[11px]">{t("toolDescription.help")}</p>
+              </div>
+              {descriptionPolicy.helperGeneration ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={onRegenerateDescription}
+                  disabled={generatingDescription}
+                >
+                  {generatingDescription ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="size-3.5" />
+                  )}
+                  {generatingDescription
+                    ? t("toolDescription.generating")
+                    : t("toolDescription.regenerate")}
+                </Button>
+              ) : null}
+            </div>
+            <Textarea
+              id="generated-tool-description"
+              rows={5}
+              maxLength={1000}
+              value={description}
+              placeholder={t("toolDescription.placeholder")}
+              onChange={(event) => onDescriptionChange(toolName, event.target.value)}
+              disabled={generatingDescription}
+            />
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-muted-foreground text-[11px]">
+                {t("toolDescription.count", { count: description.length })}
+              </p>
+              <div className="flex items-center gap-2">
+                {hasDescriptionDiff ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onRevertDescription(toolName)}
+                    disabled={generatingDescription}
+                  >
+                    {t("toolDescription.revertToTemplate")}
+                  </Button>
+                ) : null}
+                {descriptionError ? (
+                  <p className="text-destructive text-[11px]">{descriptionError}</p>
+                ) : null}
+              </div>
+            </div>
+            {hasDescriptionDiff ? (
+              <div className="border-border bg-muted/30 grid gap-2 rounded-md border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-medium">{t("toolDescription.diffTitle")}</h4>
+                  <div className="text-muted-foreground flex items-center gap-3 text-[11px]">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="size-2 rounded-full bg-emerald-500/20 ring-1 ring-emerald-500/25" />
+                      {t("toolDescription.diffAdded")}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="bg-destructive/20 ring-destructive/25 size-2 rounded-full ring-1" />
+                      {t("toolDescription.diffRemoved")}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-foreground max-h-44 overflow-y-auto text-sm leading-6 whitespace-pre-wrap">
+                  {diffSegments.map((segment, index) => {
+                    if (segment.kind === "added") {
+                      return (
+                        <ins
+                          key={index}
+                          className="rounded bg-emerald-500/15 px-0.5 text-emerald-900 no-underline dark:text-emerald-200"
+                        >
+                          {segment.text}
+                        </ins>
+                      );
+                    }
+                    if (segment.kind === "removed") {
+                      return (
+                        <del
+                          key={index}
+                          className="bg-destructive/15 text-destructive rounded px-0.5"
+                        >
+                          {segment.text}
+                        </del>
+                      );
+                    }
+                    return <span key={index}>{segment.text}</span>;
+                  })}
+                </p>
+              </div>
+            ) : null}
           </div>
         </ReviewCard>
       ) : null}
@@ -865,6 +1131,95 @@ function TemplateReview({
       ) : null}
     </div>
   );
+}
+
+function defaultToolNameForTemplate(templateId: string): string {
+  switch (templateId) {
+    case "open-eplatform":
+      return "search_eservices";
+    case "grounding":
+      return "get_chat_grounding";
+    case "apps-demo":
+      return "show_greeting";
+    case "file-workbench":
+      return "ingest_urls";
+    case "knowledge":
+    default:
+      return "search_knowledge";
+  }
+}
+
+type DescriptionDiffSegment = {
+  kind: "same" | "added" | "removed";
+  text: string;
+};
+
+function buildDescriptionDiff(from: string, to: string): DescriptionDiffSegment[] {
+  const oldTokens = tokenizeDescription(from);
+  const newTokens = tokenizeDescription(to);
+  const lcs: number[][] = Array.from({ length: oldTokens.length + 1 }, () =>
+    Array(newTokens.length + 1).fill(0),
+  );
+
+  for (let i = oldTokens.length - 1; i >= 0; i -= 1) {
+    for (let j = newTokens.length - 1; j >= 0; j -= 1) {
+      const oldToken = oldTokens[i]!;
+      const newToken = newTokens[j]!;
+      lcs[i]![j] =
+        oldToken === newToken
+          ? lcsValue(lcs, i + 1, j + 1) + 1
+          : Math.max(lcsValue(lcs, i + 1, j), lcsValue(lcs, i, j + 1));
+    }
+  }
+
+  const segments: DescriptionDiffSegment[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < oldTokens.length && j < newTokens.length) {
+    const oldToken = oldTokens[i]!;
+    const newToken = newTokens[j]!;
+    if (oldToken === newToken) {
+      pushDiffSegment(segments, "same", oldToken);
+      i += 1;
+      j += 1;
+    } else if (lcsValue(lcs, i + 1, j) >= lcsValue(lcs, i, j + 1)) {
+      pushDiffSegment(segments, "removed", oldToken);
+      i += 1;
+    } else {
+      pushDiffSegment(segments, "added", newToken);
+      j += 1;
+    }
+  }
+  while (i < oldTokens.length) {
+    pushDiffSegment(segments, "removed", oldTokens[i]!);
+    i += 1;
+  }
+  while (j < newTokens.length) {
+    pushDiffSegment(segments, "added", newTokens[j]!);
+    j += 1;
+  }
+  return segments;
+}
+
+function lcsValue(matrix: number[][], i: number, j: number): number {
+  return matrix[i]?.[j] ?? 0;
+}
+
+function tokenizeDescription(value: string): string[] {
+  return value.match(/\s+|[^\s]+/g) ?? [];
+}
+
+function pushDiffSegment(
+  segments: DescriptionDiffSegment[],
+  kind: DescriptionDiffSegment["kind"],
+  text: string,
+) {
+  const last = segments.at(-1);
+  if (last?.kind === kind) {
+    last.text += text;
+  } else {
+    segments.push({ kind, text });
+  }
 }
 
 function ReviewCard({ title, children }: { title: string; children: React.ReactNode }) {
@@ -1196,6 +1551,7 @@ function AuthSection({
 // ---------------------------------------------------------------------------
 
 function ParameterField({
+  templateId,
   paramKey,
   decl,
   value,
@@ -1205,6 +1561,7 @@ function ParameterField({
   onChange,
   onMunicipalityPick,
 }: {
+  templateId: string;
   paramKey: string;
   decl: McpTemplateParameter;
   value: unknown;
@@ -1214,11 +1571,14 @@ function ParameterField({
   onChange: (next: unknown) => void;
   onMunicipalityPick?: (municipality: MunicipalityClient) => void;
 }) {
-  switch (decl.type) {
+  const tParameter = useTranslations("McpServers.templateParameters");
+  const operatorDecl = withTemplateParameterOperatorCopy(tParameter, templateId, paramKey, decl);
+
+  switch (operatorDecl.type) {
     case "collection_list":
       return (
         <CollectionListField
-          decl={decl}
+          decl={operatorDecl}
           value={Array.isArray(value) ? (value as string[]) : []}
           collections={collections}
           onChange={onChange}
@@ -1227,7 +1587,7 @@ function ParameterField({
     case "collection_single":
       return (
         <CollectionSingleField
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "string" ? value : null}
           collections={collections}
           onChange={onChange}
@@ -1236,15 +1596,15 @@ function ParameterField({
     case "string":
       return (
         <StringField
-          decl={decl}
-          value={typeof value === "string" ? value : (decl.defaultValue ?? "")}
+          decl={operatorDecl}
+          value={typeof value === "string" ? value : (operatorDecl.defaultValue ?? "")}
           onChange={onChange}
         />
       );
     case "number":
       return (
         <NumberField
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "number" ? value : undefined}
           onChange={onChange}
         />
@@ -1252,7 +1612,7 @@ function ParameterField({
     case "completion_model_single":
       return (
         <CompletionModelSingleField
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "string" ? value : ""}
           options={completionModels}
           onChange={onChange}
@@ -1261,7 +1621,7 @@ function ParameterField({
     case "embedding_model_single":
       return (
         <EmbeddingModelSingleField
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "string" ? value : ""}
           options={embeddingModels}
           onChange={onChange}
@@ -1270,7 +1630,7 @@ function ParameterField({
     case "municipality":
       return (
         <MunicipalityField
-          decl={decl}
+          decl={operatorDecl}
           value={typeof value === "string" ? value : ""}
           onChange={onChange}
           onPick={onMunicipalityPick}
@@ -1280,8 +1640,8 @@ function ParameterField({
       return (
         <BooleanField
           paramKey={paramKey}
-          decl={decl}
-          value={typeof value === "boolean" ? value : (decl.defaultValue ?? false)}
+          decl={operatorDecl}
+          value={typeof value === "boolean" ? value : (operatorDecl.defaultValue ?? false)}
           onChange={onChange}
         />
       );
@@ -1636,6 +1996,7 @@ function CollectionSingleField({
   collections: CollectionOption[];
   onChange: (next: unknown) => void;
 }) {
+  const t = useTranslations("McpServers.templatePicker.params");
   return (
     <div className="grid gap-2">
       <Label>
@@ -1647,9 +2008,7 @@ function CollectionSingleField({
       ) : null}
       <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
         {collections.length === 0 ? (
-          <div className="text-muted-foreground py-6 text-center text-xs">
-            No Collections exist yet.
-          </div>
+          <div className="text-muted-foreground py-6 text-center text-xs">{t("noCollections")}</div>
         ) : (
           collections.map((c) => {
             const isChecked = value === c.slug;

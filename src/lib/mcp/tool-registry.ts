@@ -81,6 +81,7 @@ export async function toolsForMcpServer(
       id: mcpServer.id,
       templateId: mcpServer.templateId,
       parameterValues: mcpServer.parameterValues,
+      toolOverrides: mcpServer.toolOverrides,
     })
     .from(mcpServer)
     .where(eq(mcpServer.id, mcpServerId))
@@ -93,6 +94,7 @@ export async function toolsForMcpServer(
         id: server.id,
         templateId: server.templateId,
         parameterValues: server.parameterValues,
+        toolOverrides: server.toolOverrides,
       },
       ctx,
       toolDeps,

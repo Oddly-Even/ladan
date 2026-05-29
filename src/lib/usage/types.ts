@@ -11,6 +11,7 @@ export type CallPhase =
   | "crawl-file-embed"
   | "file-ingest-embed"
   | "search-embed"
+  | "helper-generate"
   | "qa-embed"
   | "qa-synth"
   | "summarize-map"

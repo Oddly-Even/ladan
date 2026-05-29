@@ -204,6 +204,7 @@ export default async function ProvidersPage() {
                                 outputPricePerMillion: m.outputPricePerMillion,
                                 cachedInputPricePerMillion: m.cachedInputPricePerMillion,
                                 isDefault: m.isDefault,
+                                isHelperDefault: m.isHelperDefault,
                               }}
                               usage={completionUsage.get(m.id) ?? { toolCount: 0 }}
                               cost={modelCosts.get(m.id) ?? null}

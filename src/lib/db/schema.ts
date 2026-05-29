@@ -211,6 +211,13 @@ export const completionModel = pgTable(
      * may be true; enforced by the partial unique index below.
      */
     isDefault: boolean("is_default").notNull().default(false),
+    /**
+     * `true` for the chat model used by platform assistant helpers
+     * (description drafts, future label/summary suggestions). Separate from
+     * `isDefault` so helper prompts do not accidentally follow a
+     * file-workbench QA model choice.
+     */
+    isHelperDefault: boolean("is_helper_default").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -218,6 +225,9 @@ export const completionModel = pgTable(
     uniqueIndex("completion_model_one_default")
       .on(t.isDefault)
       .where(sql`${t.isDefault} = true`),
+    uniqueIndex("completion_model_one_helper_default")
+      .on(t.isHelperDefault)
+      .where(sql`${t.isHelperDefault} = true`),
     check(
       "completion_model_pricing_currency_format",
       sql`${t.pricingCurrency} IS NULL OR ${t.pricingCurrency} ~ '^[A-Z]{3}$'`,
@@ -320,6 +330,12 @@ export const mcpServer = pgTable("mcp_server", {
    * at write time. Secrets are encrypted via `encryptString` before storage.
    */
   parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
+  /**
+   * Per-materialized-tool metadata overrides for template-backed servers.
+   * Keyed by the tool wire name returned from template.materialize().
+   * Legacy/freeform servers keep their row-level mcp_server_tool.description.
+   */
+  toolOverrides: jsonb("tool_overrides").$type<Record<string, unknown>>().notNull().default({}),
   /**
    * Lifecycle hint, not an authorization gate. `true` means an upstream
    * integration provisioned this server and expects it to stay consistent
@@ -962,6 +978,7 @@ export const usageEvent = pgTable(
         "crawl-file-embed",
         "file-ingest-embed",
         "search-embed",
+        "helper-generate",
         "qa-embed",
         "qa-synth",
         "summarize-map",

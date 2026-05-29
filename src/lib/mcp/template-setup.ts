@@ -20,6 +20,7 @@ import type { CollectionPublic } from "@/lib/providers/collections";
 import type { McpServerAuthInput, McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CrawlRunRow, CrawlSourceRow } from "@/lib/providers/types";
 import type { CollectionSourceTemplateSetup } from "@/lib/mcp/templates";
+import type { McpToolOverrides } from "@/lib/mcp/tool-overrides";
 import "@/mcp-templates";
 
 export type TemplateSetupCollectionMode =
@@ -35,6 +36,7 @@ export type CreateTemplateSetupInput = {
   mcp: {
     slug: string;
     name: string;
+    toolOverrides?: McpToolOverrides;
     auth?: McpServerAuthInput;
   };
 };
@@ -135,6 +137,7 @@ export async function createTemplateBackedMcpSetup(
       name: input.mcp.name,
       templateId: input.templateId,
       parameterValues: input.parameterValues,
+      toolOverrides: input.mcp.toolOverrides,
       auth: input.mcp.auth,
     });
     return { collection: null, source: null, mcpServer, run: null, runState: "not-applicable" };
@@ -228,6 +231,7 @@ export async function createTemplateBackedMcpSetup(
         name: input.mcp.name,
         templateId: template.id,
         parameterValues: parsed,
+        toolOverrides: input.mcp.toolOverrides,
         auth: input.mcp.auth,
       },
       tx,

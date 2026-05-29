@@ -39,17 +39,23 @@ export async function createCompletionModel(
     throw new Error(`provider_credential ${input.providerCredentialId} not found`);
   }
 
-  // Auto-default-when-empty — mirror of `createEmbeddingModel`. See the
-  // comment there.
+  // Auto-default-when-empty — mirror of `createEmbeddingModel`. Helper
+  // default is separate from the template-prefill default; a fresh
+  // deployment's first chat model sensibly fills both roles.
   return db.transaction(async (tx) => {
-    const [counted] = await tx
+    const [defaultCounted] = await tx
       .select({ count: count() })
       .from(completionModel)
       .where(eq(completionModel.isDefault, true));
-    const isDefault = (counted?.count ?? 0) === 0;
+    const [helperCounted] = await tx
+      .select({ count: count() })
+      .from(completionModel)
+      .where(eq(completionModel.isHelperDefault, true));
+    const isDefault = (defaultCounted?.count ?? 0) === 0;
+    const isHelperDefault = (helperCounted?.count ?? 0) === 0;
     const [row] = await tx
       .insert(completionModel)
-      .values({ ...input, isDefault })
+      .values({ ...input, isDefault, isHelperDefault })
       .returning();
     if (!row) throw new Error("insert returned no row");
     return row;
@@ -79,6 +85,19 @@ export async function loadDefaultCompletionModel(): Promise<CompletionModelRow |
 }
 
 /**
+ * The single completion model used by platform helper prompts, or null when
+ * no helper model has been configured.
+ */
+export async function loadDefaultHelperCompletionModel(): Promise<CompletionModelRow | null> {
+  const [row] = await db
+    .select()
+    .from(completionModel)
+    .where(eq(completionModel.isHelperDefault, true))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
  * Flip the default flag onto the row matched by `id`. Transactional
  * clear-then-set so the partial unique index never sees two defaults.
  */
@@ -91,6 +110,28 @@ export async function setCompletionModelDefault(id: string): Promise<CompletionM
     const [row] = await tx
       .update(completionModel)
       .set({ isDefault: true })
+      .where(eq(completionModel.id, id))
+      .returning();
+    return row ?? null;
+  });
+}
+
+/**
+ * Flip the helper-default flag onto the row matched by `id`. Kept separate
+ * from `setCompletionModelDefault` so helper prompts can use a small/cheap
+ * model while file-workbench QA uses a different chat model if desired.
+ */
+export async function setCompletionModelHelperDefault(
+  id: string,
+): Promise<CompletionModelRow | null> {
+  return db.transaction(async (tx) => {
+    await tx
+      .update(completionModel)
+      .set({ isHelperDefault: false })
+      .where(eq(completionModel.isHelperDefault, true));
+    const [row] = await tx
+      .update(completionModel)
+      .set({ isHelperDefault: true })
       .where(eq(completionModel.id, id))
       .returning();
     return row ?? null;

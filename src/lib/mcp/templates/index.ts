@@ -11,6 +11,12 @@ export {
 } from "./registry";
 export { buildParameterSchema } from "./schema";
 export { materializeServerTools, invalidateResolutionCache } from "./materialize";
+export {
+  resolveToolDescriptionOverridePolicy,
+  toolNameForTemplateTool,
+  validateToolDescriptionOverridesForTemplate,
+} from "./description-policy";
+export type { ResolvedToolDescriptionOverridePolicy } from "./description-policy";
 export type {
   McpTemplate,
   McpTemplateResourceTag,
@@ -18,6 +24,7 @@ export type {
   McpTemplateSetup,
   CollectionSourceTemplateSetup,
   McpTemplateParameter,
+  ToolDescriptionOverridePolicy,
   CollectionListParam,
   CollectionSingleParam,
   SecretParam,

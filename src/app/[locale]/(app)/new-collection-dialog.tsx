@@ -240,7 +240,13 @@ export function NewCollectionDialog({
                           }
                         >
                           <SelectTrigger id="src-crawl-type">
-                            <SelectValue />
+                            <SelectValue>
+                              {(value: unknown) =>
+                                value === "sitemap"
+                                  ? tSource("crawlTypeSitemap")
+                                  : tSource("crawlTypeFollowLinks")
+                              }
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="crawl">{tSource("crawlTypeFollowLinks")}</SelectItem>
@@ -258,7 +264,13 @@ export function NewCollectionDialog({
                             }
                           >
                             <SelectTrigger id="src-crawl-scope">
-                              <SelectValue />
+                              <SelectValue>
+                                {(value: unknown) =>
+                                  value === "path_prefix"
+                                    ? tSource("crawlScopePathPrefix")
+                                    : tSource("crawlScopeDepthLimited")
+                                }
+                              </SelectValue>
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="path_prefix">
@@ -280,7 +292,15 @@ export function NewCollectionDialog({
                           onValueChange={(value) => setDepth(Number(value))}
                         >
                           <SelectTrigger id="src-depth">
-                            <SelectValue />
+                            <SelectValue>
+                              {(value: unknown) =>
+                                value === "0"
+                                  ? tSource("depth0")
+                                  : value === "1"
+                                    ? tSource("depth1")
+                                    : tSource("depth2")
+                              }
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="0">{tSource("depth0")}</SelectItem>

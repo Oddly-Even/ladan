@@ -323,6 +323,13 @@
       "when": 1779998162289,
       "tag": "0045_sudden_tag",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1780035512958,
+      "tag": "0046_vengeful_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

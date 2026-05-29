@@ -55,6 +55,7 @@ export type AuditAction =
   | "admin.provider.create"
   | "admin.provider.update"
   | "admin.provider.delete"
+  | "admin.ai_helper.generate"
   | "admin.model.create"
   | "admin.model.update"
   | "admin.model.delete"

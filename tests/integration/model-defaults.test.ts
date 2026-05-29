@@ -25,7 +25,9 @@ import {
 import {
   createCompletionModel,
   loadDefaultCompletionModel,
+  loadDefaultHelperCompletionModel,
   setCompletionModelDefault,
+  setCompletionModelHelperDefault,
 } from "@/lib/providers/completion-models";
 import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
@@ -90,6 +92,8 @@ describe("auto-default-when-empty", () => {
       modelName: "gpt-4o",
     });
     expect(second.isDefault).toBe(false);
+    expect(first.isHelperDefault).toBe(true);
+    expect(second.isHelperDefault).toBe(false);
   });
 });
 
@@ -166,10 +170,42 @@ describe("setCompletionModelDefault", () => {
   });
 });
 
+describe("setCompletionModelHelperDefault", () => {
+  it("swaps the helper default independently from the template default", async () => {
+    const cred = await makeCredential();
+    const a = await createCompletionModel({
+      name: "A",
+      providerCredentialId: cred.id,
+      modelName: "a",
+    });
+    const b = await createCompletionModel({
+      name: "B",
+      providerCredentialId: cred.id,
+      modelName: "b",
+    });
+    const updated = await setCompletionModelHelperDefault(b.id);
+    expect(updated?.isHelperDefault).toBe(true);
+
+    const helperDefaults = await db
+      .select()
+      .from(completionModel)
+      .where(eq(completionModel.isHelperDefault, true));
+    expect(helperDefaults.length).toBe(1);
+    expect(helperDefaults[0]?.id).toBe(b.id);
+
+    const regularDefaults = await db
+      .select()
+      .from(completionModel)
+      .where(eq(completionModel.isDefault, true));
+    expect(regularDefaults[0]?.id).toBe(a.id);
+  });
+});
+
 describe("loadDefault helpers", () => {
   it("returns null when no default is configured", async () => {
     expect(await loadDefaultEmbeddingModel()).toBeNull();
     expect(await loadDefaultCompletionModel()).toBeNull();
+    expect(await loadDefaultHelperCompletionModel()).toBeNull();
   });
 
   it("returns the default row when one exists", async () => {
@@ -182,6 +218,14 @@ describe("loadDefault helpers", () => {
     });
     const loaded = await loadDefaultEmbeddingModel();
     expect(loaded?.id).toBe(m.id);
+
+    const chat = await createCompletionModel({
+      name: "Only chat",
+      providerCredentialId: cred.id,
+      modelName: "only-chat",
+    });
+    const helper = await loadDefaultHelperCompletionModel();
+    expect(helper?.id).toBe(chat.id);
   });
 });
 

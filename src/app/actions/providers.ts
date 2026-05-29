@@ -28,6 +28,7 @@ import {
   deleteCompletionModel,
   listCompletionModels,
   setCompletionModelDefault,
+  setCompletionModelHelperDefault,
   updateCompletionModel,
 } from "@/lib/providers/completion-models";
 import { withAudit } from "@/lib/audit/audited";
@@ -271,6 +272,25 @@ export async function setCompletionModelDefaultAction(id: string) {
     },
     async () => {
       const updated = await setCompletionModelDefault(id);
+      if (!updated) throw new Error(`completion_model ${id} not found`);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return updated;
+    },
+  );
+}
+
+export async function setCompletionModelHelperDefaultAction(id: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.model.set_default",
+      targetType: "completion_model",
+      targetId: id,
+      params: { kind: "completion-helper", id },
+    },
+    async () => {
+      const updated = await setCompletionModelHelperDefault(id);
       if (!updated) throw new Error(`completion_model ${id} not found`);
       revalidatePath("/providers");
       revalidatePath("/mcp-servers");

@@ -39,6 +39,7 @@ export default defineMcpTemplate({
         kind: "search_knowledge",
         collections,
         resultUi: params.result_ui === true,
+        descriptionOverride: { enabled: true, helperGeneration: true },
       },
     ];
   },

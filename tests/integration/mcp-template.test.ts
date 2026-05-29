@@ -162,4 +162,41 @@ describe("template-backed MCP server (knowledge template)", () => {
 
     await expect(connectedClient(server.id)).rejects.toThrow(/unknown collection slug/i);
   });
+
+  it("uses template-backed tool description overrides in tools/list", async () => {
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "override-cred",
+      apiKey: "sk-test-override-XXXX",
+    });
+    const model = await createEmbeddingModel({
+      name: "override-model",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-small",
+      dim: DIM,
+    });
+    const collection = await createCollection({
+      slug: "override-knowledge",
+      name: "Override knowledge",
+      embeddingModelId: model.id,
+    });
+    const customDescription =
+      "Search the Override knowledge collection for policy pages; do not use it for unrelated HR or payroll questions.";
+    const server = await createMcpServerFromTemplate({
+      slug: "override-knowledge-mcp",
+      name: "Override knowledge MCP",
+      templateId: "knowledge",
+      parameterValues: { collections: [collection.slug] },
+      toolOverrides: {
+        search_knowledge: {
+          description: customDescription,
+          source: "manual",
+        },
+      },
+    });
+
+    const { client } = await connectedClient(server.id);
+    const tools = await client.listTools();
+    expect(tools.tools[0]!.description).toBe(customDescription);
+  });
 });

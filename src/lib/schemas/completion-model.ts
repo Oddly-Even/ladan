@@ -92,6 +92,10 @@ export const CompletionModelPublicSchema = z
       description:
         "True for the single completion model pre-selected in template-pick dialogs. At most one row per table is default at a time.",
     }),
+    isHelperDefault: z.boolean().openapi({
+      description:
+        "True for the single completion model used by platform helper generation prompts.",
+    }),
     createdAt: z.iso.datetime(),
   })
   .openapi("CompletionModelPublic");

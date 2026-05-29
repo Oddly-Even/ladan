@@ -553,7 +553,15 @@ export function NewSourceDialog({
                   onValueChange={(v) => v && onCrawlTypeChange(v as CrawlType)}
                 >
                   <SelectTrigger id="crawlType">
-                    <SelectValue />
+                    <SelectValue>
+                      {(value: unknown) =>
+                        value === "open_eplatform"
+                          ? t("crawlTypeOpenEplatform")
+                          : value === "sitemap"
+                            ? t("crawlTypeSitemap")
+                            : t("crawlTypeFollowLinks")
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>

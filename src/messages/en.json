@@ -263,6 +263,29 @@
       "showSpec": "Show tool specification",
       "hideSpec": "Hide tool specification"
     },
+    "toolDescriptions": {
+      "regenerate": "Regenerate description",
+      "edit": "Edit description",
+      "editTitle": "Edit tool description",
+      "editDescription": "Update the LLM-facing description for {toolName}.",
+      "reviewGeneratedTitle": "Review generated description",
+      "reviewGeneratedDescription": "Review and edit the generated LLM-facing description for {toolName} before saving.",
+      "descriptionLabel": "Description",
+      "descriptionCount": "{count}/1000 characters",
+      "generating": "Generating…",
+      "unsavedDraft": "Generated draft only. Click Save to update tools/list.",
+      "diffTitle": "Changes from saved description",
+      "diffAdded": "Added",
+      "diffRemoved": "Removed",
+      "revert": "Revert to original",
+      "reverting": "Reverting…",
+      "toastGenerated": "Description generated",
+      "toastGenerateFailed": "Could not generate description",
+      "toastSaved": "Description saved",
+      "toastSaveFailed": "Could not save description",
+      "toastReverted": "Description reverted",
+      "toastRevertFailed": "Could not revert description"
+    },
     "newDialog": {
       "openButton": "+ New MCP server"
     },
@@ -316,6 +339,20 @@
       "reviewParametersTitle": "Template parameters",
       "reviewInheritsScopes": "Uses deployment-default scopes",
       "reviewNoScopes": "No scope check",
+      "toolDescriptionGenerateFailed": "Could not generate a description.",
+      "toolDescription": {
+        "title": "Tool description",
+        "label": "Description for {toolName}",
+        "help": "This English text is shown to the LLM in tools/list. Edit it freely before saving.",
+        "placeholder": "Describe when an LLM should use this tool.",
+        "regenerate": "Regenerate",
+        "generating": "Generating…",
+        "revertToTemplate": "Revert to template",
+        "diffTitle": "Changes from template description",
+        "diffAdded": "Added",
+        "diffRemoved": "Removed",
+        "count": "{count}/1000 characters"
+      },
       "steps": {
         "template": "Template",
         "templateDescription": "Choose the task and tool surface.",
@@ -493,6 +530,82 @@
       "toastUpdateFailed": "Failed to update configuration",
       "warnings": {
         "skipSessionCheck": "Disables per-session file isolation. Any caller holding the bearer token can list, read, and delete every file on this server. Only enable for MCP clients that cannot send a stable Mcp-Session-Id header, and pair with a trusted bearer (auth_mode=api_key)."
+      }
+    },
+    "templateParameters": {
+      "templates": {
+        "knowledge": {
+          "parameters": {
+            "collections": {
+              "label": "Collections",
+              "description": "Collections this server searches over. Must share an embedding model."
+            },
+            "result_ui": {
+              "label": "Interactive result cards",
+              "description": "Attach an MCP App that renders results as clickable cards in hosts that support MCP Apps. Other hosts are unaffected."
+            }
+          }
+        },
+        "file-workbench": {
+          "parameters": {
+            "pinned_collections": {
+              "label": "Pinned collections",
+              "description": "Optional collections to blend into Q&A alongside uploaded files. Must share the embedding model below."
+            },
+            "embedding_model_id": {
+              "label": "Embedding model",
+              "description": "Registered embedding model used for uploaded files. Must match every pinned collection's embedding model."
+            },
+            "completion_model_id": {
+              "label": "Chat model",
+              "description": "Registered completion model used for qa and summarize."
+            },
+            "file_ttl_hours": {
+              "label": "File TTL (hours)",
+              "description": "How long uploaded files live before automatic cleanup."
+            },
+            "max_files_per_session": {
+              "label": "Max concurrent files per chat session",
+              "description": "Soft cap; the REST endpoint returns HTTP 429 when reached."
+            },
+            "skip_session_check": {
+              "label": "Skip session check (unsafe)",
+              "description": "For MCP clients that cannot send a stable session header. Files become host-scoped and permanent; TTL and per-session cap are ignored."
+            }
+          }
+        },
+        "grounding": {
+          "parameters": {
+            "organization_name": {
+              "label": "Organization name",
+              "description": "Shown to the LLM as the deployment's organization. E.g. 'Acme Corp'."
+            },
+            "language": {
+              "label": "Language (BCP-47)",
+              "description": "Locale tag used to format the date and pick label language (sv → Swedish, otherwise English). E.g. 'sv-SE'."
+            },
+            "timezone": {
+              "label": "Timezone (IANA)",
+              "description": "IANA timezone for the day boundary. E.g. 'Europe/Stockholm'."
+            },
+            "extra_context": {
+              "label": "Extra context (markdown)",
+              "description": "Free-form markdown appended to the response. Use for deployment-specific terminology, fiscal year, primary website, or anything else the LLM should always know."
+            }
+          }
+        },
+        "open-eplatform": {
+          "parameters": {
+            "municipalityName": {
+              "label": "Municipality",
+              "description": "Municipality this Open ePlatform MCP server represents."
+            },
+            "collection": {
+              "label": "Collection",
+              "description": "Collection that holds the Open ePlatform crawl for this municipality. The collection's sources must all use crawlType=open_eplatform."
+            }
+          }
+        }
       }
     },
     "setupReadiness": {
@@ -1200,6 +1313,13 @@
         "ariaSetDefault": "Set {name} as the default chat model",
         "toastSetDefault": "Default chat model: {name}",
         "toastSetDefaultFailed": "Failed to set default",
+        "helperDefaultBadge": "Helper",
+        "helperDefaultActive": "Default for helper generation",
+        "setHelperDefault": "Set as default for helper generation",
+        "ariaIsHelperDefault": "{name} is the default helper model",
+        "ariaSetHelperDefault": "Set {name} as the default helper model",
+        "toastSetHelperDefault": "Default helper model: {name}",
+        "toastSetHelperDefaultFailed": "Failed to set helper default",
         "deleteTooltip": "Delete chat model",
         "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
         "deleteConfirm": "Delete chat model \"{name}\"? This cannot be undone.",
@@ -1629,6 +1749,11 @@
     "templateSetupCollectionNotFound": "Collection not found.",
     "templateSetupCollectionMixedSources": "Choose an empty collection or a collection dedicated to this template's source type.",
     "templateSetupSourceTypeConflict": "A source with this URL already exists with another indexing type. Create a new source URL or remove the existing source first.",
-    "embeddingModelNotFound": "Embedding model not found."
+    "embeddingModelNotFound": "Embedding model not found.",
+    "helperModelNotConfigured": "Choose a helper chat model under Providers first.",
+    "toolDescriptionGenerationFailed": "Could not generate a tool description.",
+    "toolDescriptionGenerationTimedOut": "Tool description generation timed out. Try again, or choose a faster helper model under Providers.",
+    "toolDescriptionGenerationDisabled": "This tool does not support generated descriptions.",
+    "toolDescriptionOverridesDisabled": "This tool uses its template description and cannot be customized."
   }
 }

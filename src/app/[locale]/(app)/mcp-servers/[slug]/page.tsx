@@ -28,7 +28,10 @@ import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-butto
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { isSessionScopedToolKind } from "@/lib/mcp/tools/playground-config";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
+import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
+import { resolveToolDescriptionOverridePolicy, toolNameForTemplateTool } from "@/lib/mcp/templates";
 import { ToolSpecDisclosure } from "./_components/tool-spec-disclosure";
+import { TemplateToolDescriptionActions } from "./_components/template-tool-description-actions";
 import { loadTemplateSetupReadinessForServer } from "@/lib/mcp/template-setup";
 import { TemplateSetupReadinessPanel } from "./_components/template-setup-readiness-panel";
 // Side-effect: register templates so getMcpTemplate resolves them.
@@ -105,11 +108,19 @@ export default async function McpServerDetailPage({
   const previewTools = template
     ? template.materialize(server.parameterValues ?? {}).map((t) => {
         const meta = TOOL_KIND_METADATA[t.kind];
+        const name = toolNameForTemplateTool(t);
+        const descriptionOverride = descriptionOverrideFor(server.toolOverrides, name);
+        const descriptionPolicy = resolveToolDescriptionOverridePolicy(t);
+        const defaultDescription = t.description ?? meta?.defaultDescription ?? null;
         return {
-          name: t.name ?? t.kind,
+          name,
           kind: t.kind,
           title: t.title ?? meta?.defaultTitle ?? t.kind,
-          description: t.description ?? meta?.defaultDescription ?? null,
+          description:
+            (descriptionPolicy.enabled ? descriptionOverride : undefined) ?? defaultDescription,
+          defaultDescription,
+          hasDescriptionOverride: Boolean(descriptionPolicy.enabled && descriptionOverride),
+          descriptionPolicy,
           annotations: meta?.defaultAnnotations ?? null,
           params: meta?.params ?? [],
         };
@@ -188,12 +199,22 @@ export default async function McpServerDetailPage({
                           key={`${tool.name}-${i}`}
                           tool={tool}
                           actions={
-                            <TestToolButton
-                              serverSlug={server.slug}
-                              toolName={tool.name}
-                              toolKind={tool.kind}
-                              description={tool.description}
-                            />
+                            <>
+                              <TestToolButton
+                                serverSlug={server.slug}
+                                toolName={tool.name}
+                                toolKind={tool.kind}
+                                description={tool.description}
+                              />
+                              <TemplateToolDescriptionActions
+                                serverSlug={server.slug}
+                                toolName={tool.name}
+                                currentDescription={tool.description}
+                                defaultDescription={tool.defaultDescription}
+                                hasOverride={tool.hasDescriptionOverride}
+                                policy={tool.descriptionPolicy}
+                              />
+                            </>
                           }
                         />
                       ))}
@@ -227,6 +248,7 @@ export default async function McpServerDetailPage({
                       description: template.description,
                       parameters: template.parameters,
                       setup: template.setup,
+                      toolDescription: null,
                     }}
                     parameterValues={server.parameterValues ?? {}}
                     collections={collections}

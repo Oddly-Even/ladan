@@ -66,6 +66,7 @@ export default defineMcpTemplate({
         description: municipalityName
           ? `Search ${municipalityName}'s Open ePlatform e-service catalog. Returns structured records per service (name, description, category, login flag, click-through URL).`
           : undefined,
+        descriptionOverride: { enabled: true, helperGeneration: true },
         collections: [collection],
       },
     ];

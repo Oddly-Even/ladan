@@ -14,6 +14,8 @@
  */
 import { defineMcpTemplate } from "@/lib/mcp/templates";
 
+const STATIC_TOOL_DESCRIPTION = { enabled: false, helperGeneration: false } as const;
+
 export default defineMcpTemplate({
   id: "file-workbench",
   name: "File workbench",
@@ -87,9 +89,24 @@ export default defineMcpTemplate({
     const skipSessionCheck = params.skip_session_check === true;
 
     return [
-      { kind: "file_workbench_ingest_url", name: "ingest_urls", skipSessionCheck },
-      { kind: "file_workbench_list_files", name: "list_files", skipSessionCheck },
-      { kind: "file_workbench_delete_file", name: "delete_file", skipSessionCheck },
+      {
+        kind: "file_workbench_ingest_url",
+        name: "ingest_urls",
+        skipSessionCheck,
+        descriptionOverride: STATIC_TOOL_DESCRIPTION,
+      },
+      {
+        kind: "file_workbench_list_files",
+        name: "list_files",
+        skipSessionCheck,
+        descriptionOverride: STATIC_TOOL_DESCRIPTION,
+      },
+      {
+        kind: "file_workbench_delete_file",
+        name: "delete_file",
+        skipSessionCheck,
+        descriptionOverride: STATIC_TOOL_DESCRIPTION,
+      },
       {
         kind: "file_workbench_qa",
         name: "qa",
@@ -97,15 +114,27 @@ export default defineMcpTemplate({
         embeddingModelId: embedding_model_id,
         completionModelId: completion_model_id,
         skipSessionCheck,
+        descriptionOverride: STATIC_TOOL_DESCRIPTION,
       },
       {
         kind: "file_workbench_summarize",
         name: "summarize",
         completionModelId: completion_model_id,
         skipSessionCheck,
+        descriptionOverride: STATIC_TOOL_DESCRIPTION,
       },
-      { kind: "file_workbench_inspect_table", name: "inspect_table", skipSessionCheck },
-      { kind: "file_workbench_query_table", name: "query_table", skipSessionCheck },
+      {
+        kind: "file_workbench_inspect_table",
+        name: "inspect_table",
+        skipSessionCheck,
+        descriptionOverride: STATIC_TOOL_DESCRIPTION,
+      },
+      {
+        kind: "file_workbench_query_table",
+        name: "query_table",
+        skipSessionCheck,
+        descriptionOverride: STATIC_TOOL_DESCRIPTION,
+      },
     ];
   },
 });

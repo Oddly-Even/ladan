@@ -166,11 +166,17 @@ export type McpTemplateParameter =
 // Tool declarations — what `materialize` returns
 // ---------------------------------------------------------------------------
 
+export type ToolDescriptionOverridePolicy = {
+  enabled?: boolean;
+  helperGeneration?: boolean;
+};
+
 export type SearchKnowledgeToolDef = {
   kind: "search_knowledge";
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
   /**
@@ -194,6 +200,7 @@ export type FileWorkbenchIngestUrlToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   /** When true, session ID is not required and files are stored host-scoped. */
   skipSessionCheck?: boolean;
 };
@@ -207,6 +214,7 @@ export type FileWorkbenchQaToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Collection ids the materialize step resolved from the template's pinned_collections slugs. */
   pinnedCollectionIds: string[];
   embeddingModelId: string;
@@ -225,6 +233,7 @@ export type FileWorkbenchSummarizeToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   /** completion_model.id — resolved at call time. */
   completionModelId: string;
   /** When true, session ID is not required and files are scoped to the server (host-scoped only). */
@@ -237,6 +246,7 @@ export type FileWorkbenchListFilesToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   /** When true, lists all host-scoped files for the server (no session filter). */
   skipSessionCheck?: boolean;
 };
@@ -247,6 +257,7 @@ export type FileWorkbenchDeleteFileToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   /** When true, operates on host-scoped files (no session required). */
   skipSessionCheck?: boolean;
 };
@@ -261,6 +272,7 @@ export type FileWorkbenchInspectTableToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   /** When true, operates on host-scoped files (no session required). */
   skipSessionCheck?: boolean;
 };
@@ -275,6 +287,7 @@ export type FileWorkbenchQueryTableToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   /** When true, operates on host-scoped files (no session required). */
   skipSessionCheck?: boolean;
 };
@@ -291,6 +304,7 @@ export type GroundingToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   organizationName: string;
   language: string;
   timezone: string;
@@ -307,6 +321,7 @@ export type SearchEservicesToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
   /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
   collections: string[];
 };
@@ -322,6 +337,7 @@ export type AppsDemoGreetingToolDef = {
   name?: string;
   title?: string;
   description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
 };
 
 export type TemplateToolDef =

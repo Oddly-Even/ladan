@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Pencil, Star, Trash2 } from "lucide-react";
+import { Pencil, Sparkles, Star, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useFormatter } from "next-intl";
@@ -16,6 +16,7 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import {
   deleteCompletionModelAction,
   setCompletionModelDefaultAction,
+  setCompletionModelHelperDefaultAction,
 } from "@/app/actions/providers";
 import {
   EditCompletionModelDialog,
@@ -28,15 +29,15 @@ export type CompletionModelUsageView = { toolCount: number };
  * One row in a provider's completion-model table. Whole row opens the edit
  * dialog (display name + pricing). The trash button removes the model when
  * no MCP tool references it; otherwise it stays disabled with a tooltip
- * naming the consumer count. The leading star toggles the deployment-wide
- * default — filled when this row is the default.
+ * naming the consumer count. Leading icons toggle deployment-wide defaults
+ * only when this row is not already active; active states are shown as badges.
  */
 export function CompletionModelRow({
   model,
   usage,
   cost,
 }: {
-  model: EditableCompletionModel & { isDefault: boolean };
+  model: EditableCompletionModel & { isDefault: boolean; isHelperDefault: boolean };
   usage: CompletionModelUsageView;
   cost: ModelCostView;
 }) {
@@ -87,6 +88,23 @@ export function CompletionModelRow({
     });
   }
 
+  function onToggleHelperDefault(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (busy || model.isHelperDefault) return;
+    setBusy(true);
+    startTransition(async () => {
+      try {
+        await setCompletionModelHelperDefaultAction(model.id);
+        toast.success(t("toastSetHelperDefault", { name: model.name }));
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("toastSetHelperDefaultFailed"));
+      } finally {
+        setBusy(false);
+      }
+    });
+  }
+
   return (
     <>
       <TableRow
@@ -95,25 +113,30 @@ export function CompletionModelRow({
       >
         <TableCell className="px-4">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleDefault}
-              disabled={busy}
-              title={model.isDefault ? t("defaultActive") : t("setDefault")}
-              aria-label={
-                model.isDefault
-                  ? t("ariaIsDefault", { name: model.name })
-                  : t("ariaSetDefault", { name: model.name })
-              }
-              aria-pressed={model.isDefault}
-              className="text-muted-foreground hover:text-brand inline-flex shrink-0 cursor-pointer items-center transition-colors disabled:cursor-wait disabled:opacity-50"
-            >
-              <Star
-                aria-hidden
-                strokeWidth={1.75}
-                className={model.isDefault ? "text-brand size-4 fill-current" : "size-4"}
-              />
-            </button>
+            {!model.isDefault ? (
+              <button
+                type="button"
+                onClick={onToggleDefault}
+                disabled={busy}
+                title={t("setDefault")}
+                aria-label={t("ariaSetDefault", { name: model.name })}
+                className="text-muted-foreground hover:text-brand inline-flex shrink-0 cursor-pointer items-center transition-colors disabled:cursor-wait disabled:opacity-50"
+              >
+                <Star aria-hidden strokeWidth={1.75} className="size-4" />
+              </button>
+            ) : null}
+            {!model.isHelperDefault ? (
+              <button
+                type="button"
+                onClick={onToggleHelperDefault}
+                disabled={busy}
+                title={t("setHelperDefault")}
+                aria-label={t("ariaSetHelperDefault", { name: model.name })}
+                className="text-muted-foreground hover:text-brand inline-flex shrink-0 cursor-pointer items-center transition-colors disabled:cursor-wait disabled:opacity-50"
+              >
+                <Sparkles aria-hidden strokeWidth={1.75} className="size-4" />
+              </button>
+            ) : null}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="truncate text-[13px] font-medium tracking-[-0.005em]">
@@ -122,6 +145,11 @@ export function CompletionModelRow({
                 {model.isDefault ? (
                   <Badge variant="soft" className="shrink-0 text-[10px] tracking-wide uppercase">
                     {t("defaultBadge")}
+                  </Badge>
+                ) : null}
+                {model.isHelperDefault ? (
+                  <Badge variant="outline" className="shrink-0 text-[10px] tracking-wide uppercase">
+                    {t("helperDefaultBadge")}
                   </Badge>
                 ) : null}
                 <Pencil

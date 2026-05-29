@@ -36,11 +36,11 @@ export type EmbeddingModelUsageView = {
  * prefixes) can be edited; the immutable identity (wire model id, dim) is
  * shown but not editable — see EmbeddingModelUpdateSchema for the rationale.
  *
- * The leading star toggles the deployment-wide default — filled when this
- * row is the default, empty otherwise. The trailing trash button removes
- * the model when nothing references it; in-use models keep the icon disabled
- * with a tooltip naming the consumers so the operator knows what to clean
- * up first.
+ * The leading star toggles the deployment-wide default only when this row is
+ * not already active; active state is shown as a badge. The trailing trash
+ * button removes the model when nothing references it; in-use models keep the
+ * icon disabled with a tooltip naming the consumers so the operator knows
+ * what to clean up first.
  */
 export type ModelCostView = { costTotal: number; currency: string } | null;
 
@@ -114,25 +114,18 @@ export function ModelRow({
       >
         <TableCell className="px-4">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleDefault}
-              disabled={busy}
-              title={model.isDefault ? t("defaultActive") : t("setDefault")}
-              aria-label={
-                model.isDefault
-                  ? t("ariaIsDefault", { name: model.name })
-                  : t("ariaSetDefault", { name: model.name })
-              }
-              aria-pressed={model.isDefault}
-              className="text-muted-foreground hover:text-brand inline-flex shrink-0 cursor-pointer items-center transition-colors disabled:cursor-wait disabled:opacity-50"
-            >
-              <Star
-                aria-hidden
-                strokeWidth={1.75}
-                className={model.isDefault ? "text-brand size-4 fill-current" : "size-4"}
-              />
-            </button>
+            {!model.isDefault ? (
+              <button
+                type="button"
+                onClick={onToggleDefault}
+                disabled={busy}
+                title={t("setDefault")}
+                aria-label={t("ariaSetDefault", { name: model.name })}
+                className="text-muted-foreground hover:text-brand inline-flex shrink-0 cursor-pointer items-center transition-colors disabled:cursor-wait disabled:opacity-50"
+              >
+                <Star aria-hidden strokeWidth={1.75} className="size-4" />
+              </button>
+            ) : null}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="truncate text-[13px] font-medium tracking-[-0.005em]">

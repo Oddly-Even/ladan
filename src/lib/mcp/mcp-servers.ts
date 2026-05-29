@@ -17,6 +17,17 @@ import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import { apiKeyHasAccessToMcp, resolveApiKey } from "@/lib/auth/api-keys";
 import { loadConfig } from "@/lib/config";
 import { getMcpTemplate } from "@/lib/mcp/templates/registry";
+import {
+  resolveToolDescriptionOverridePolicy,
+  toolNameForTemplateTool,
+  validateToolDescriptionOverridesForTemplate,
+} from "@/lib/mcp/templates/description-policy";
+import {
+  descriptionOverrideFor,
+  mergeToolDescriptionOverride,
+  parseToolOverrides,
+  type McpToolOverrides,
+} from "@/lib/mcp/tool-overrides";
 import { addResourceTags } from "@/lib/resource-tags";
 import { logger } from "@/lib/logger";
 import { verifyJwt } from "@/lib/auth/oauth/verify";
@@ -99,6 +110,7 @@ export type CreateMcpServerFromTemplateInput = {
   name: string;
   templateId: string;
   parameterValues: Record<string, unknown>;
+  toolOverrides?: McpToolOverrides;
   auth?: McpServerAuthInput;
 };
 
@@ -112,6 +124,14 @@ export async function createMcpServerFromTemplate(
   input: CreateMcpServerFromTemplateInput,
 ): Promise<McpServerPublic> {
   const columns = buildAuthColumns(input.auth);
+  const template = getMcpTemplate(input.templateId);
+  const toolOverrides = template
+    ? validateToolDescriptionOverridesForTemplate(
+        template,
+        input.parameterValues,
+        input.toolOverrides,
+      )
+    : parseToolOverrides(input.toolOverrides);
   const [row] = await db
     .insert(mcpServer)
     .values({
@@ -120,10 +140,10 @@ export async function createMcpServerFromTemplate(
       ...columns,
       templateId: input.templateId,
       parameterValues: input.parameterValues,
+      toolOverrides,
     })
     .returning();
   if (!row) throw new Error("insert returned no row");
-  const template = getMcpTemplate(input.templateId);
   if (template?.tags?.length) {
     await addResourceTags(
       template.tags.map((tag) => ({
@@ -144,10 +164,55 @@ export async function createMcpServerFromTemplate(
 export async function updateMcpServerParameters(
   slug: string,
   parameterValues: Record<string, unknown>,
+  toolOverrides?: McpToolOverrides,
 ): Promise<McpServerPublic | null> {
+  const patch: Partial<typeof mcpServer.$inferInsert> = { parameterValues };
+  if (toolOverrides !== undefined) {
+    const existing = await loadMcpServerBySlug(slug);
+    const template = existing?.templateId ? getMcpTemplate(existing.templateId) : null;
+    patch.toolOverrides = template
+      ? validateToolDescriptionOverridesForTemplate(template, parameterValues, toolOverrides)
+      : parseToolOverrides(toolOverrides);
+  }
   const [updated] = await db
     .update(mcpServer)
-    .set({ parameterValues })
+    .set(patch)
+    .where(eq(mcpServer.slug, slug))
+    .returning();
+  if (!updated) return null;
+  const { invalidateResolutionCache } = await import("./templates/materialize");
+  invalidateResolutionCache(updated.id);
+  return publicShape(updated);
+}
+
+export async function updateTemplateToolDescriptionOverride(
+  slug: string,
+  toolName: string,
+  override: {
+    description?: string;
+    source?: "generated" | "manual";
+    generatedAt?: string;
+    modelId?: string;
+  },
+): Promise<McpServerPublic | null> {
+  const [existing] = await db
+    .select({
+      id: mcpServer.id,
+      templateId: mcpServer.templateId,
+      toolOverrides: mcpServer.toolOverrides,
+    })
+    .from(mcpServer)
+    .where(eq(mcpServer.slug, slug))
+    .limit(1);
+  if (!existing) return null;
+  if (!existing.templateId) {
+    throw new Error("tool overrides are only supported on template-backed MCP servers");
+  }
+
+  const next = mergeToolDescriptionOverride(existing.toolOverrides, toolName, override);
+  const [updated] = await db
+    .update(mcpServer)
+    .set({ toolOverrides: next })
     .where(eq(mcpServer.slug, slug))
     .returning();
   if (!updated) return null;
@@ -641,6 +706,7 @@ export async function listMcpServersForCollection(
       requiredScopes: mcpServer.requiredScopes,
       templateId: mcpServer.templateId,
       parameterValues: mcpServer.parameterValues,
+      toolOverrides: mcpServer.toolOverrides,
       externallyManaged: mcpServer.externallyManaged,
       createdAt: mcpServer.createdAt,
       toolId: mcpServerTool.id,
@@ -667,6 +733,7 @@ export async function listMcpServersForCollection(
         requiredScopes: r.requiredScopes,
         templateId: r.templateId,
         parameterValues: r.parameterValues,
+        toolOverrides: r.toolOverrides,
         externallyManaged: r.externallyManaged,
         createdAt: r.createdAt,
         mcpEndpoint: mcpEndpointFor(r.slug),
@@ -714,11 +781,16 @@ export async function listMcpServersForCollection(
         try {
           const defs = template.materialize(r.parameterValues ?? {});
           for (const d of defs) {
+            const toolName = toolNameForTemplateTool(d);
+            const policy = resolveToolDescriptionOverridePolicy(d);
             tools.push({
-              id: `${r.id}:${d.name ?? d.kind}`,
+              id: `${r.id}:${toolName}`,
               toolKind: d.kind,
-              toolName: d.name ?? d.kind,
-              description: d.description ?? "",
+              toolName,
+              description:
+                (policy.enabled ? descriptionOverrideFor(r.toolOverrides, toolName) : undefined) ??
+                d.description ??
+                "",
               config: {},
             });
           }

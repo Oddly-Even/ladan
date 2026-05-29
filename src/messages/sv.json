@@ -263,6 +263,29 @@
       "showSpec": "Visa verktygsspecifikation",
       "hideSpec": "Dölj verktygsspecifikation"
     },
+    "toolDescriptions": {
+      "regenerate": "Generera om beskrivning",
+      "edit": "Redigera beskrivning",
+      "editTitle": "Redigera verktygsbeskrivning",
+      "editDescription": "Uppdatera den LLM-riktade beskrivningen för {toolName}.",
+      "reviewGeneratedTitle": "Granska genererad beskrivning",
+      "reviewGeneratedDescription": "Granska och redigera den genererade LLM-riktade beskrivningen för {toolName} innan du sparar.",
+      "descriptionLabel": "Beskrivning",
+      "descriptionCount": "{count}/1000 tecken",
+      "generating": "Genererar…",
+      "unsavedDraft": "Endast genererat utkast. Klicka på Spara för att uppdatera tools/list.",
+      "diffTitle": "Ändringar jämfört med sparad beskrivning",
+      "diffAdded": "Tillagt",
+      "diffRemoved": "Borttaget",
+      "revert": "Återställ original",
+      "reverting": "Återställer…",
+      "toastGenerated": "Beskrivning genererad",
+      "toastGenerateFailed": "Kunde inte generera beskrivning",
+      "toastSaved": "Beskrivning sparad",
+      "toastSaveFailed": "Kunde inte spara beskrivning",
+      "toastReverted": "Beskrivningen återställd",
+      "toastRevertFailed": "Kunde inte återställa beskrivningen"
+    },
     "newDialog": {
       "openButton": "+ Ny MCP-server"
     },
@@ -316,6 +339,20 @@
       "reviewParametersTitle": "Mallparametrar",
       "reviewInheritsScopes": "Använder standardomfattningar",
       "reviewNoScopes": "Ingen kontroll av omfattning",
+      "toolDescriptionGenerateFailed": "Kunde inte generera en beskrivning.",
+      "toolDescription": {
+        "title": "Verktygsbeskrivning",
+        "label": "Beskrivning för {toolName}",
+        "help": "Den här engelska texten visas för LLM:en i tools/list. Redigera fritt före sparning.",
+        "placeholder": "Beskriv när en LLM ska använda verktyget.",
+        "regenerate": "Generera om",
+        "generating": "Genererar…",
+        "revertToTemplate": "Återställ mall",
+        "diffTitle": "Ändringar jämfört med mallbeskrivning",
+        "diffAdded": "Tillagt",
+        "diffRemoved": "Borttaget",
+        "count": "{count}/1000 tecken"
+      },
       "steps": {
         "template": "Mall",
         "templateDescription": "Välj uppgift och verktygsyta.",
@@ -493,6 +530,82 @@
       "toastUpdateFailed": "Kunde inte uppdatera konfiguration",
       "warnings": {
         "skipSessionCheck": "Stänger av per-session-isolering av filer. Alla anropare som har bearer-token kan se, läsa och radera alla filer på den här servern. Använd bara om din MCP-klient inte kan skicka en stabil Mcp-Session-Id, och para gärna med en betrodd bearer (auth_mode=api_key)."
+      }
+    },
+    "templateParameters": {
+      "templates": {
+        "knowledge": {
+          "parameters": {
+            "collections": {
+              "label": "Samlingar",
+              "description": "Samlingar som servern söker i. De måste dela embedding-modell."
+            },
+            "result_ui": {
+              "label": "Interaktiva resultatkort",
+              "description": "Koppla på en MCP App som visar resultat som klickbara kort i värdar som stöder MCP Apps. Andra värdar påverkas inte."
+            }
+          }
+        },
+        "file-workbench": {
+          "parameters": {
+            "pinned_collections": {
+              "label": "Fästa samlingar",
+              "description": "Valfria samlingar att blanda in i frågor och svar tillsammans med uppladdade filer. De måste dela embedding-modellen nedan."
+            },
+            "embedding_model_id": {
+              "label": "Embedding-modell",
+              "description": "Registrerad embedding-modell som används för uppladdade filer. Måste matcha embedding-modellen för varje fäst samling."
+            },
+            "completion_model_id": {
+              "label": "Chattmodell",
+              "description": "Registrerad chattmodell som används för frågor och sammanfattningar."
+            },
+            "file_ttl_hours": {
+              "label": "Fillivslängd (timmar)",
+              "description": "Hur länge uppladdade filer sparas innan automatisk rensning."
+            },
+            "max_files_per_session": {
+              "label": "Max antal samtidiga filer per chattsession",
+              "description": "Mjuk gräns; REST-endpointen returnerar HTTP 429 när den nås."
+            },
+            "skip_session_check": {
+              "label": "Hoppa över sessionskontroll (osäkert)",
+              "description": "För MCP-klienter som inte kan skicka en stabil sessionsheader. Filer blir värdomfattande och permanenta; livslängd och gräns per session ignoreras."
+            }
+          }
+        },
+        "grounding": {
+          "parameters": {
+            "organization_name": {
+              "label": "Organisationsnamn",
+              "description": "Visas för LLM:en som installationens organisation. T.ex. 'Acme Corp'."
+            },
+            "language": {
+              "label": "Språk (BCP-47)",
+              "description": "Locale-tagg som används för datumformat och etikettsspråk (sv → svenska, annars engelska). T.ex. 'sv-SE'."
+            },
+            "timezone": {
+              "label": "Tidszon (IANA)",
+              "description": "IANA-tidszon för dygnsgränsen. T.ex. 'Europe/Stockholm'."
+            },
+            "extra_context": {
+              "label": "Extra kontext (Markdown)",
+              "description": "Fri Markdown som läggs till i svaret. Använd för installationsspecifik terminologi, budgetår, primär webbplats eller annat som LLM:en alltid bör känna till."
+            }
+          }
+        },
+        "open-eplatform": {
+          "parameters": {
+            "municipalityName": {
+              "label": "Kommun",
+              "description": "Kommunen som den här Open ePlatform MCP-servern representerar."
+            },
+            "collection": {
+              "label": "Samling",
+              "description": "Samling som innehåller Open ePlatform-crawlningen för den här kommunen. Samlingens källor måste alla använda crawlType=open_eplatform."
+            }
+          }
+        }
       }
     },
     "setupReadiness": {
@@ -1175,6 +1288,13 @@
         "ariaSetDefault": "Sätt {name} som standard chattmodell",
         "toastSetDefault": "Standard chattmodell: {name}",
         "toastSetDefaultFailed": "Kunde inte sätta standard",
+        "helperDefaultBadge": "Hjälpmodell",
+        "helperDefaultActive": "Standard för hjälpgenerering",
+        "setHelperDefault": "Sätt som standard för hjälpgenerering",
+        "ariaIsHelperDefault": "{name} är standard hjälpmodell",
+        "ariaSetHelperDefault": "Sätt {name} som standard hjälpmodell",
+        "toastSetHelperDefault": "Standard hjälpmodell: {name}",
+        "toastSetHelperDefaultFailed": "Kunde inte sätta standard för hjälpmodell",
         "deleteTooltip": "Ta bort chattmodell",
         "deleteInUse": "Används av {count, plural, one {# MCP-verktyg} other {# MCP-verktyg}} — ta bort eller konfigurera om dem innan borttagning.",
         "deleteConfirm": "Ta bort chattmodellen \"{name}\"? Detta kan inte ångras.",
@@ -1629,6 +1749,11 @@
     "templateSetupCollectionNotFound": "Samlingen hittades inte.",
     "templateSetupCollectionMixedSources": "Välj en tom samling eller en samling som är dedikerad till mallens källtyp.",
     "templateSetupSourceTypeConflict": "En källa med den här URL:en finns redan med en annan indexeringstyp. Skapa en ny käll-URL eller ta bort den befintliga källan först.",
-    "embeddingModelNotFound": "Embedding-modellen hittades inte."
+    "embeddingModelNotFound": "Embedding-modellen hittades inte.",
+    "helperModelNotConfigured": "Välj en hjälpmodell under Leverantörer först.",
+    "toolDescriptionGenerationFailed": "Kunde inte generera en verktygsbeskrivning.",
+    "toolDescriptionGenerationTimedOut": "Genereringen av verktygsbeskrivningen tog för lång tid. Försök igen eller välj en snabbare hjälpmodell under Leverantörer.",
+    "toolDescriptionGenerationDisabled": "Det här verktyget stöder inte genererade beskrivningar.",
+    "toolDescriptionOverridesDisabled": "Det här verktyget använder mallens beskrivning och kan inte anpassas."
   }
 }

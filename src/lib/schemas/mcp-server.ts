@@ -25,6 +25,27 @@ export const McpServerAuthSchema = z
   ])
   .openapi("McpServerAuth");
 
+export const McpToolOverrideSchema = z
+  .object({
+    description: z.string().max(1000).optional(),
+    source: z.enum(["generated", "manual"]).optional(),
+    generatedAt: z.iso.datetime().optional(),
+    modelId: z.uuid().optional(),
+  })
+  .openapi("McpToolOverride");
+
+export const McpToolOverridesSchema = z
+  .record(
+    z
+      .string()
+      .min(1)
+      .max(120)
+      .regex(/^[a-z0-9_]+$/, "lowercase letters, digits, underscores"),
+    McpToolOverrideSchema,
+  )
+  .default({})
+  .openapi("McpToolOverrides");
+
 export const McpServerCreateSchema = z
   .object({
     slug: CollectionSlugSchema,
@@ -50,6 +71,10 @@ export const McpServerFromTemplateCreateSchema = z
       description:
         "Operator-supplied values for the template's declared parameters. Shape is template-dependent.",
     }),
+    toolOverrides: McpToolOverridesSchema.optional().openapi({
+      description:
+        "Optional per-materialized-tool metadata overrides keyed by MCP wire tool name. Template-backed servers use this for LLM-facing descriptions.",
+    }),
     auth: McpServerAuthSchema.optional(),
   })
   .openapi("McpServerFromTemplateCreate");
@@ -68,6 +93,7 @@ export const McpServerPublicSchema = z
         "Per-server OAuth scope requirements. `null` inherits OAUTH_DEFAULT_SCOPES; `[]` explicitly disables scope checking; non-empty array replaces the default. Always `null` for api_key servers.",
     }),
     templateId: z.string().nullable(),
+    toolOverrides: McpToolOverridesSchema,
     externallyManaged: z.boolean().openapi({
       description:
         "`true` when an upstream integration provisioned this server, or it was auto-spawned from a `POST /api/collections` call. Lifecycle hint, not an authorization gate.",
@@ -156,3 +182,5 @@ export type McpServerCreate = z.infer<typeof McpServerCreateSchema>;
 export type McpServerUpdate = z.infer<typeof McpServerUpdateSchema>;
 export type McpServerToolAdd = z.infer<typeof McpServerToolAddSchema>;
 export type McpServerToolUpdate = z.infer<typeof McpServerToolUpdateSchema>;
+export type McpToolOverride = z.infer<typeof McpToolOverrideSchema>;
+export type McpToolOverrides = z.infer<typeof McpToolOverridesSchema>;
