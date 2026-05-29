@@ -45,6 +45,30 @@ const RefreshIntervalSchema = z
       "How often the sweep re-runs this source, in minutes. Five minutes to thirty days; defaults to 1440 (one day) on insert.",
   });
 
+/** Rate-limit bounds. Mirrors the values the crawl runner accepts. */
+const MAX_REQUESTS_PER_MINUTE_MAX = 600;
+const REQUEST_DELAY_SECONDS_MAX = 300;
+
+const MaxRequestsPerMinuteSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(MAX_REQUESTS_PER_MINUTE_MAX)
+  .openapi("MaxRequestsPerMinute", {
+    description:
+      "Per-source crawl rate cap, in requests per minute (1–600). Omit or set null to use the deployment default. A robots.txt `Crawl-delay` still applies on top — the effective rate is the lower of the two.",
+  });
+
+const RequestDelaySecondsSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(REQUEST_DELAY_SECONDS_MAX)
+  .openapi("RequestDelaySeconds", {
+    description:
+      "Minimum gap between two requests to the same host, in seconds (0–300). Omit or set null for no enforced gap. Use for sites that lock out aggressive clients.",
+  });
+
 export const CrawlSourceCreateSchema = z
   .object({
     url: z.string().url(),
@@ -55,6 +79,8 @@ export const CrawlSourceCreateSchema = z
     httpAuth: HttpAuthSchema.nullish(),
     indexLinkedFiles: z.boolean().optional(),
     excludeUrlPatterns: ExcludeUrlPatternsSchema.optional(),
+    maxRequestsPerMinute: MaxRequestsPerMinuteSchema.nullish(),
+    requestDelaySeconds: RequestDelaySecondsSchema.nullish(),
   })
   .openapi("CrawlSourceCreate");
 
@@ -69,6 +95,8 @@ export const CrawlSourcePublicSchema = z
     httpAuthUser: z.string().nullable(),
     indexLinkedFiles: z.boolean(),
     excludeUrlPatterns: ExcludeUrlPatternsSchema,
+    maxRequestsPerMinute: z.number().int().nullable(),
+    requestDelaySeconds: z.number().int().nullable(),
     createdAt: z.iso.datetime(),
   })
   .openapi("CrawlSourcePublic");
@@ -88,6 +116,8 @@ export const CrawlSourceUpdateSchema = z
     httpAuth: HttpAuthSchema.nullish(),
     indexLinkedFiles: z.boolean().optional(),
     excludeUrlPatterns: ExcludeUrlPatternsSchema.optional(),
+    maxRequestsPerMinute: MaxRequestsPerMinuteSchema.nullish(),
+    requestDelaySeconds: RequestDelaySecondsSchema.nullish(),
   })
   .openapi("CrawlSourceUpdate");
 

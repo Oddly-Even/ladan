@@ -774,7 +774,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       cacheHints,
       sitemapUrls,
       skipUrls: isResume ? resume.urls : undefined,
-      maxRequestsPerMinute: isFirstCrawl ? config.CRAWL_RATE_INITIAL : config.CRAWL_RATE_REFRESH,
+      maxRequestsPerMinute:
+        source.maxRequestsPerMinute ??
+        (isFirstCrawl ? config.CRAWL_RATE_INITIAL : config.CRAWL_RATE_REFRESH),
+      requestDelaySeconds: source.requestDelaySeconds ?? undefined,
       signal: abortController.signal,
 
       async onPage(p) {
@@ -1049,6 +1052,15 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     });
     const skippedRobotsOutcome = outcome.skippedRobotsCount ?? 0;
     const robotsBlockedSeed = outcome.robotsBlockedSeed ?? false;
+
+    // Persist the robots.txt snapshot the runner fetched so the Source detail
+    // page can show it without re-fetching. `open_eplatform` returns null.
+    if (outcome.robots) {
+      await db
+        .update(crawlSource)
+        .set({ robotsState: outcome.robots })
+        .where(eq(crawlSource.id, source.id));
+    }
 
     log.info(
       {

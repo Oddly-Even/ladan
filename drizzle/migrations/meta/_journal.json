@@ -330,6 +330,20 @@
       "when": 1780035512958,
       "tag": "0046_vengeful_wilson_fisk",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1780055473906,
+      "tag": "0047_lethal_bushwacker",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1780056059615,
+      "tag": "0048_curvy_archangel",
+      "breakpoints": true
     }
   ]
 }

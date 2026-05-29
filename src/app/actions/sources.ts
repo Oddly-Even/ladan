@@ -15,6 +15,7 @@ import {
   loadCrawlSourceInCollection,
   pauseSource,
   resumeSource,
+  syncRobotsForSource,
   unlinkSourceFromCollection,
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
@@ -154,6 +155,24 @@ export async function updateSourceAction(collectionSlug: string, sourceId: strin
       if (!updated) throw new Error(`source ${sourceId} not found`);
       revalidatePath(`/collections/${collectionSlug}`);
       return updated;
+    },
+  );
+}
+
+export async function syncRobotsAction(sourceId: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.crawl_source.update",
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { subtype: "robots-sync", sourceId },
+    },
+    async () => {
+      const snapshot = await syncRobotsForSource(sourceId);
+      if (!snapshot) throw new Error(`source ${sourceId} not found`);
+      revalidatePath(`/crawls/${sourceId}`);
+      return snapshot;
     },
   );
 }
