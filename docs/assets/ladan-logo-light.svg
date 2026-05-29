@@ -1,0 +1,16 @@
+<svg width="512" height="140" viewBox="0 0 512 140" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">Ladan</title>
+  <desc id="desc">Ladan wordmark with a barn-shaped knowledge mark.</desc>
+  <defs>
+    <mask id="ladan-mark-doors-light" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="105">
+      <rect width="100" height="105" fill="white"/>
+      <rect x="28" y="56" width="44" height="44" fill="black"/>
+      <rect x="49.2" y="56" width="1.6" height="44" fill="white"/>
+    </mask>
+  </defs>
+  <g transform="translate(30 18)">
+    <path d="M50 4 L96 38 L96 101 L4 101 L4 38 Z" fill="#111827" mask="url(#ladan-mark-doors-light)"/>
+  </g>
+  <text x="154" y="91" fill="#111827" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="70" font-weight="750" letter-spacing="0">Ladan</text>
+  <text x="158" y="118" fill="#4b5563" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" font-weight="500" letter-spacing="0">Self-hosted knowledge for AI agents</text>
+</svg>
