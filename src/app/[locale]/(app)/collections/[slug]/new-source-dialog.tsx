@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
@@ -11,7 +12,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -343,378 +343,350 @@ export function NewSourceDialog({
         <Button onClick={() => setDialogOpen(true)}>{openButtonLabel ?? t("webOpenButton")}</Button>
       )}
       <Dialog open={open} onOpenChange={(o) => (o ? setDialogOpen(o) : close())}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t("webTitle")}</DialogTitle>
-            <DialogDescription>
-              {isEplatform ? t("descriptionEplatform") : t("description")}
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={onSubmit} className="grid gap-4">
-            {!collectionSlug ? (
-              <div className="grid gap-2">
-                <Label htmlFor="collection">{t("collectionLabel")}</Label>
-                <Select
-                  value={pickedCollectionSlug}
-                  onValueChange={(v) => v && setPickedCollectionSlug(v)}
-                  required
-                >
-                  <SelectTrigger id="collection" className="w-full">
-                    <SelectValue placeholder={t("collectionPlaceholder")}>
-                      {(value: unknown) => {
-                        if (value === NO_COLLECTION_VALUE) return t("collectionNoneLabel");
-                        const match = availableCollections?.find((c) => c.slug === value);
-                        return match ? match.name : t("collectionPlaceholder");
-                      }}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {availableCollections?.map((c) => (
-                      <SelectItem key={c.slug} value={c.slug}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                    <SelectItem value={NO_COLLECTION_VALUE}>{t("collectionNoneLabel")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-            {activeModelName ? (
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="font-mono text-[11px]">
-                  {activeModelName}
-                </Badge>
-              </div>
-            ) : null}
-            {isEplatform ? (
-              <div className="grid gap-2">
-                <Label htmlFor="muni">{t("eplatformMuniLabel")}</Label>
-                <Combobox.Root
-                  items={munis}
-                  value={selectedMuni}
-                  onValueChange={(m) => onMuniSelect(m as MunicipalityClient | null)}
-                  itemToStringLabel={(m) => (m as MunicipalityClient).name}
-                  isItemEqualToValue={(a, b) =>
-                    muniKey(a as MunicipalityClient) === muniKey(b as MunicipalityClient)
-                  }
-                >
-                  <Combobox.Input
-                    id="muni"
-                    placeholder={
-                      registryEmpty
-                        ? t("eplatformMuniRegistryEmpty")
-                        : t("eplatformMuniPlaceholder")
-                    }
-                    autoComplete="off"
-                    disabled={registryEmpty}
-                    className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                  />
-                  <Combobox.Portal>
-                    <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">
-                      <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
-                        <Combobox.List className="grid">
-                          {(item: unknown) => {
-                            const m = item as MunicipalityClient;
-                            return (
-                              <Combobox.Item
-                                key={muniKey(m)}
-                                value={m}
-                                className="data-highlighted:bg-muted flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 outline-none"
-                              >
-                                <div className="flex w-full items-center justify-between gap-2">
-                                  <span className="font-medium">{m.name}</span>
-                                  <Combobox.ItemIndicator>
-                                    <Check className="size-3" />
-                                  </Combobox.ItemIndicator>
-                                </div>
-                                {m.portalCandidates[0] ? (
-                                  <span className="text-muted-foreground font-mono text-xs">
-                                    {m.portalCandidates[0]}
-                                  </span>
-                                ) : null}
-                              </Combobox.Item>
-                            );
-                          }}
-                        </Combobox.List>
-                        <Combobox.Empty className="text-muted-foreground px-3 py-2 text-xs">
-                          {t("eplatformMuniNoMatches")}
-                        </Combobox.Empty>
-                      </Combobox.Popup>
-                    </Combobox.Positioner>
-                  </Combobox.Portal>
-                </Combobox.Root>
-                {registryEmpty ? (
-                  <p className="text-muted-foreground text-xs">{t("eplatformMuniRegistryHelp")}</p>
-                ) : null}
-              </div>
-            ) : null}
+        <DialogContent className="flex h-[min(90vh,760px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-3xl">
+          <form onSubmit={onSubmit} className="grid min-h-0 flex-1 grid-rows-[auto_1fr_auto]">
+            <DialogHeader className="border-border border-b px-5 py-5 pr-12 md:px-7">
+              <DialogTitle className="leading-tight">{t("webTitle")}</DialogTitle>
+              <DialogDescription>
+                {isEplatform ? t("descriptionEplatform") : t("description")}
+              </DialogDescription>
+            </DialogHeader>
 
-            <div className="grid gap-2">
-              <Label htmlFor="url">{isEplatform ? t("eplatformPortalLabel") : t("urlLabel")}</Label>
-              <div className="flex gap-2">
-                <InputGroup className="flex-1">
-                  <InputGroupAddon>
-                    <span className="text-xs">https://</span>
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    id="url"
-                    type="text"
-                    required
-                    placeholder={
-                      isEplatform ? t("eplatformPortalPlaceholder") : t("urlPlaceholder")
-                    }
-                    value={urlInput}
-                    onChange={(e) => {
-                      setUrlInput(stripProtocol(e.target.value));
-                      if (isEplatform) setManualUrlEdit(true);
-                    }}
-                    onPaste={(e) => {
-                      const pasted = e.clipboardData.getData("text");
-                      if (/^https?:\/\//i.test(pasted)) {
-                        e.preventDefault();
-                        setUrlInput(stripProtocol(pasted));
-                        if (isEplatform) setManualUrlEdit(true);
-                      }
-                    }}
-                    autoComplete="off"
-                  />
-                </InputGroup>
-                {!isEplatform ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={onPreview}
-                    disabled={!urlInput || previewing}
-                  >
-                    {previewing ? t("previewing") : t("previewButton")}
-                  </Button>
-                ) : null}
-              </div>
-              {isEplatform ? (
-                <p className="text-muted-foreground text-xs">
-                  {manualUrlEdit ? t("eplatformPortalManualHelp") : t("eplatformPortalDefaultHelp")}
-                </p>
-              ) : null}
-            </div>
-
-            {/* Scope check banner — generic crawls only; eplatform sources
-                don't overlap the URL-prefix scope model. */}
-            {urlIsValid && !isEplatform ? (
-              <ScopeBanner
-                state={scopeState}
-                displayResult={displayResult}
-                tScope={tScope}
-                onUseExisting={useExistingSource}
-                effectiveSlug={effectiveSlug}
-              />
-            ) : null}
-
-            {preview ? (
-              <Alert>
-                <AlertDescription className="grid gap-1 text-xs">
-                  <div>
-                    <span className="text-muted-foreground">{tPreview("seedLabel")}</span>{" "}
-                    {preview.seed.reachable ? (
-                      <Badge variant="secondary">
-                        {tPreview("seedStatus", { status: preview.seed.httpStatus ?? "" })}
-                      </Badge>
-                    ) : (
-                      <Badge variant="destructive">{tPreview("seedUnreachable")}</Badge>
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">{tPreview("robotsLabel")}</span>{" "}
-                    {preview.robotsTxt.found ? (
-                      preview.robotsTxt.allowsSeed ? (
-                        <Badge variant="secondary">{tPreview("robotsAllows")}</Badge>
-                      ) : (
-                        <Badge variant="destructive">{tPreview("robotsDisallows")}</Badge>
-                      )
-                    ) : (
-                      <Badge variant="outline">{tPreview("robotsNotFound")}</Badge>
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">{tPreview("sitemapLabel")}</span>{" "}
-                    {preview.sitemap.found
-                      ? tPreview("sitemapFound", {
-                          inScope: preview.sitemap.urlCount,
-                          total: preview.sitemap.totalUrlsInSitemap,
-                        })
-                      : tPreview("sitemapNotFound")}
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">{tPreview("sampleLabel")}</span>{" "}
-                    {tPreview("sampleResult", {
-                      discovered: preview.sampleCrawl.urlsDiscovered,
-                      fetched: preview.sampleCrawl.pagesFetched,
-                    })}
-                    {preview.sampleCrawl.hitCap ? tPreview("sampleCapHit") : ""}
-                  </div>
-                  {preview.warnings.length > 0 ? (
-                    <div className="mt-2">
-                      <span className="text-muted-foreground">{tPreview("warningsLabel")}</span>
-                      <ul className="ml-4 list-disc">
-                        {preview.warnings.map((w) => (
-                          <li key={w} className="font-mono">
-                            {w}
-                          </li>
-                        ))}
-                      </ul>
+            <div className="min-h-0 overflow-y-auto px-5 py-5 md:px-7 md:py-6">
+              <div className="grid gap-8">
+                <FormSection title={t("sectionSource")} description={t("sectionSourceDetail")}>
+                  {!collectionSlug ? (
+                    <div className="grid gap-2">
+                      <Label htmlFor="collection">{t("collectionLabel")}</Label>
+                      <Select
+                        value={pickedCollectionSlug}
+                        onValueChange={(v) => v && setPickedCollectionSlug(v)}
+                        required
+                      >
+                        <SelectTrigger id="collection" className="w-full">
+                          <SelectValue placeholder={t("collectionPlaceholder")}>
+                            {(value: unknown) => {
+                              if (value === NO_COLLECTION_VALUE) return t("collectionNoneLabel");
+                              const match = availableCollections?.find((c) => c.slug === value);
+                              return match ? match.name : t("collectionPlaceholder");
+                            }}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableCollections?.map((c) => (
+                            <SelectItem key={c.slug} value={c.slug}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                          <SelectItem value={NO_COLLECTION_VALUE}>
+                            {t("collectionNoneLabel")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                   ) : null}
-                </AlertDescription>
-              </Alert>
-            ) : null}
+                  {activeModelName ? (
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="font-mono text-[11px]">
+                        {activeModelName}
+                      </Badge>
+                    </div>
+                  ) : null}
+                  {isEplatform ? (
+                    <div className="grid gap-2">
+                      <Label htmlFor="muni">{t("eplatformMuniLabel")}</Label>
+                      <Combobox.Root
+                        items={munis}
+                        value={selectedMuni}
+                        onValueChange={(m) => onMuniSelect(m as MunicipalityClient | null)}
+                        itemToStringLabel={(m) => (m as MunicipalityClient).name}
+                        isItemEqualToValue={(a, b) =>
+                          muniKey(a as MunicipalityClient) === muniKey(b as MunicipalityClient)
+                        }
+                      >
+                        <Combobox.Input
+                          id="muni"
+                          placeholder={
+                            registryEmpty
+                              ? t("eplatformMuniRegistryEmpty")
+                              : t("eplatformMuniPlaceholder")
+                          }
+                          autoComplete="off"
+                          disabled={registryEmpty}
+                          className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                        />
+                        <Combobox.Portal>
+                          <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">
+                            <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
+                              <Combobox.List className="grid">
+                                {(item: unknown) => {
+                                  const m = item as MunicipalityClient;
+                                  return (
+                                    <Combobox.Item
+                                      key={muniKey(m)}
+                                      value={m}
+                                      className="data-highlighted:bg-muted flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 outline-none"
+                                    >
+                                      <div className="flex w-full items-center justify-between gap-2">
+                                        <span className="font-medium">{m.name}</span>
+                                        <Combobox.ItemIndicator>
+                                          <Check className="size-3" />
+                                        </Combobox.ItemIndicator>
+                                      </div>
+                                      {m.portalCandidates[0] ? (
+                                        <span className="text-muted-foreground font-mono text-xs">
+                                          {m.portalCandidates[0]}
+                                        </span>
+                                      ) : null}
+                                    </Combobox.Item>
+                                  );
+                                }}
+                              </Combobox.List>
+                              <Combobox.Empty className="text-muted-foreground px-3 py-2 text-xs">
+                                {t("eplatformMuniNoMatches")}
+                              </Combobox.Empty>
+                            </Combobox.Popup>
+                          </Combobox.Positioner>
+                        </Combobox.Portal>
+                      </Combobox.Root>
+                      {registryEmpty ? (
+                        <p className="text-muted-foreground text-xs">
+                          {t("eplatformMuniRegistryHelp")}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
 
-            <div className={isEplatform ? "grid gap-3" : "grid grid-cols-[auto_1fr] gap-3"}>
-              <div className="grid gap-2">
-                <Label htmlFor="crawlType">{t("crawlTypeLabel")}</Label>
-                <Select
-                  value={crawlType}
-                  onValueChange={(v) => v && onCrawlTypeChange(v as CrawlType)}
-                >
-                  <SelectTrigger id="crawlType">
-                    <SelectValue>
-                      {(value: unknown) =>
-                        value === "open_eplatform"
-                          ? t("crawlTypeOpenEplatform")
-                          : value === "sitemap"
-                            ? t("crawlTypeSitemap")
-                            : t("crawlTypeFollowLinks")
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
-                    <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
-                    <SelectItem value="open_eplatform">{t("crawlTypeOpenEplatform")}</SelectItem>
-                  </SelectContent>
-                </Select>
+                  <div className="grid gap-2">
+                    <Label htmlFor="url">
+                      {isEplatform ? t("eplatformPortalLabel") : t("urlLabel")}
+                    </Label>
+                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                      <InputGroup>
+                        <InputGroupAddon>
+                          <span className="text-xs">https://</span>
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          id="url"
+                          type="text"
+                          required
+                          placeholder={
+                            isEplatform ? t("eplatformPortalPlaceholder") : t("urlPlaceholder")
+                          }
+                          value={urlInput}
+                          onChange={(e) => {
+                            setUrlInput(stripProtocol(e.target.value));
+                            if (isEplatform) setManualUrlEdit(true);
+                          }}
+                          onPaste={(e) => {
+                            const pasted = e.clipboardData.getData("text");
+                            if (/^https?:\/\//i.test(pasted)) {
+                              e.preventDefault();
+                              setUrlInput(stripProtocol(pasted));
+                              if (isEplatform) setManualUrlEdit(true);
+                            }
+                          }}
+                          autoComplete="off"
+                        />
+                      </InputGroup>
+                      {!isEplatform ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={onPreview}
+                          disabled={!urlInput || previewing}
+                        >
+                          {previewing ? t("previewing") : t("previewButton")}
+                        </Button>
+                      ) : null}
+                    </div>
+                    {isEplatform ? (
+                      <p className="text-muted-foreground text-xs">
+                        {manualUrlEdit
+                          ? t("eplatformPortalManualHelp")
+                          : t("eplatformPortalDefaultHelp")}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {urlIsValid && !isEplatform ? (
+                    <ScopeBanner
+                      state={scopeState}
+                      displayResult={displayResult}
+                      tScope={tScope}
+                      onUseExisting={useExistingSource}
+                      effectiveSlug={effectiveSlug}
+                    />
+                  ) : null}
+
+                  {preview ? <PreviewAlert preview={preview} tPreview={tPreview} /> : null}
+                </FormSection>
+
+                <FormSection title={t("sectionIndexing")}>
+                  <div className={isEplatform ? "grid gap-3" : "grid gap-3 md:grid-cols-3"}>
+                    <div className="grid gap-2">
+                      <Label htmlFor="crawlType">{t("crawlTypeLabel")}</Label>
+                      <Select
+                        value={crawlType}
+                        onValueChange={(v) => v && onCrawlTypeChange(v as CrawlType)}
+                      >
+                        <SelectTrigger id="crawlType">
+                          <SelectValue>
+                            {(value: unknown) =>
+                              value === "open_eplatform"
+                                ? t("crawlTypeOpenEplatform")
+                                : value === "sitemap"
+                                  ? t("crawlTypeSitemap")
+                                  : t("crawlTypeFollowLinks")
+                            }
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
+                          <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
+                          <SelectItem value="open_eplatform">
+                            {t("crawlTypeOpenEplatform")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {!isEplatform && crawlType === "crawl" ? (
+                      <div className="grid gap-2">
+                        <Label htmlFor="crawlScope">{t("crawlScopeLabel")}</Label>
+                        <Select
+                          value={crawlScope}
+                          onValueChange={(v) => v && setCrawlScope(v as CrawlScope)}
+                        >
+                          <SelectTrigger id="crawlScope">
+                            <SelectValue>
+                              {(value: unknown) =>
+                                value === "path_prefix"
+                                  ? t("crawlScopePathPrefix")
+                                  : t("crawlScopeDepthLimited")
+                              }
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent className="w-64 max-w-[calc(100vw-2rem)]">
+                            <SelectItem value="depth_limited">
+                              {t("crawlScopeDepthLimited")}
+                            </SelectItem>
+                            <SelectItem value="path_prefix">{t("crawlScopePathPrefix")}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : null}
+                    {!isEplatform && crawlType === "crawl" && crawlScope === "depth_limited" ? (
+                      <div className="grid gap-2">
+                        <Label htmlFor="depth">{t("depthLabel")}</Label>
+                        <Select value={String(depth)} onValueChange={(v) => setDepth(Number(v))}>
+                          <SelectTrigger id="depth">
+                            <SelectValue>
+                              {(value: unknown) =>
+                                value === "0"
+                                  ? t("depth0")
+                                  : value === "1"
+                                    ? t("depth1")
+                                    : t("depth2")
+                              }
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent className="w-auto min-w-[--anchor-width]">
+                            <SelectItem value="0">{t("depth0")}</SelectItem>
+                            <SelectItem value="1">{t("depth1")}</SelectItem>
+                            <SelectItem value="2">{t("depth2")}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {!isEplatform && crawlType === "crawl" ? (
+                    <p className="text-muted-foreground max-w-2xl text-[11px]">
+                      {t("crawlScopeHelp")}
+                    </p>
+                  ) : null}
+
+                  {!isEplatform && crawlType === "crawl" ? (
+                    <div className="grid gap-2">
+                      <Label htmlFor="excludeUrlPatterns">{t("excludeUrlPatternsLabel")}</Label>
+                      <Textarea
+                        id="excludeUrlPatterns"
+                        value={excludePatternsText}
+                        onChange={(e) => setExcludePatternsText(e.target.value)}
+                        placeholder={t("excludeUrlPatternsPlaceholder")}
+                        rows={3}
+                      />
+                      <p className="text-muted-foreground text-[11px]">
+                        {t("excludeUrlPatternsHelp")}
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {!isEplatform ? (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="grid gap-2">
+                        <Label htmlFor="maxRpm">{t("rateLimitLabel")}</Label>
+                        <Input
+                          id="maxRpm"
+                          type="number"
+                          min={1}
+                          max={600}
+                          step={1}
+                          value={maxRpmText}
+                          onChange={(e) => setMaxRpmText(e.target.value)}
+                          placeholder={t("rateLimitPlaceholder")}
+                        />
+                        <p className="text-muted-foreground text-[11px]">{t("rateLimitHelp")}</p>
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor="requestDelay">{t("requestDelayLabel")}</Label>
+                        <Input
+                          id="requestDelay"
+                          type="number"
+                          min={0}
+                          max={300}
+                          step={1}
+                          value={requestDelayText}
+                          onChange={(e) => setRequestDelayText(e.target.value)}
+                          placeholder={t("requestDelayPlaceholder")}
+                        />
+                        <p className="text-muted-foreground text-[11px]">{t("requestDelayHelp")}</p>
+                      </div>
+                    </div>
+                  ) : null}
+                </FormSection>
+
+                <FormSection title={t("sectionOptions")}>
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      id="indexLinkedFiles"
+                      checked={indexLinkedFiles}
+                      onCheckedChange={(checked) => setIndexLinkedFiles(checked === true)}
+                    />
+                    <Label htmlFor="indexLinkedFiles" className="cursor-pointer text-sm">
+                      {t("indexLinkedFilesLabel")}
+                    </Label>
+                  </div>
+
+                  {isOrphanMode ? (
+                    <p className="text-muted-foreground text-[12px]">{t("orphanHelp")}</p>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id="runNow"
+                        checked={runNow}
+                        onCheckedChange={(checked) => setRunNow(checked === true)}
+                      />
+                      <Label htmlFor="runNow" className="cursor-pointer">
+                        {t("runNowLabel")}
+                      </Label>
+                    </div>
+                  )}
+                </FormSection>
               </div>
-              {!isEplatform && crawlType === "crawl" ? (
-                <div className="grid gap-2">
-                  <Label htmlFor="crawlScope">{t("crawlScopeLabel")}</Label>
-                  <Select
-                    value={crawlScope}
-                    onValueChange={(v) => v && setCrawlScope(v as CrawlScope)}
-                  >
-                    <SelectTrigger id="crawlScope">
-                      <SelectValue>
-                        {(value: unknown) =>
-                          value === "path_prefix"
-                            ? t("crawlScopePathPrefix")
-                            : t("crawlScopeDepthLimited")
-                        }
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="w-64 max-w-[calc(100vw-2rem)]">
-                      <SelectItem value="depth_limited">{t("crawlScopeDepthLimited")}</SelectItem>
-                      <SelectItem value="path_prefix">{t("crawlScopePathPrefix")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : null}
-              {!isEplatform && crawlType === "crawl" && crawlScope === "depth_limited" ? (
-                <div className="grid gap-2">
-                  <Label htmlFor="depth">{t("depthLabel")}</Label>
-                  <Select value={String(depth)} onValueChange={(v) => setDepth(Number(v))}>
-                    <SelectTrigger id="depth">
-                      <SelectValue>
-                        {(value: unknown) =>
-                          value === "0" ? t("depth0") : value === "1" ? t("depth1") : t("depth2")
-                        }
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="w-auto min-w-[--anchor-width]">
-                      <SelectItem value="0">{t("depth0")}</SelectItem>
-                      <SelectItem value="1">{t("depth1")}</SelectItem>
-                      <SelectItem value="2">{t("depth2")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              ) : null}
             </div>
 
-            {!isEplatform && crawlType === "crawl" ? (
-              <p className="text-muted-foreground max-w-md text-[11px]">{t("crawlScopeHelp")}</p>
-            ) : null}
-
-            {!isEplatform && crawlType === "crawl" ? (
-              <div className="grid gap-2">
-                <Label htmlFor="excludeUrlPatterns">{t("excludeUrlPatternsLabel")}</Label>
-                <Textarea
-                  id="excludeUrlPatterns"
-                  value={excludePatternsText}
-                  onChange={(e) => setExcludePatternsText(e.target.value)}
-                  placeholder={t("excludeUrlPatternsPlaceholder")}
-                  rows={3}
-                />
-                <p className="text-muted-foreground text-[11px]">{t("excludeUrlPatternsHelp")}</p>
-              </div>
-            ) : null}
-
-            {!isEplatform ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="grid gap-2">
-                  <Label htmlFor="maxRpm">{t("rateLimitLabel")}</Label>
-                  <Input
-                    id="maxRpm"
-                    type="number"
-                    min={1}
-                    max={600}
-                    step={1}
-                    value={maxRpmText}
-                    onChange={(e) => setMaxRpmText(e.target.value)}
-                    placeholder={t("rateLimitPlaceholder")}
-                  />
-                  <p className="text-muted-foreground text-[11px]">{t("rateLimitHelp")}</p>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="requestDelay">{t("requestDelayLabel")}</Label>
-                  <Input
-                    id="requestDelay"
-                    type="number"
-                    min={0}
-                    max={300}
-                    step={1}
-                    value={requestDelayText}
-                    onChange={(e) => setRequestDelayText(e.target.value)}
-                    placeholder={t("requestDelayPlaceholder")}
-                  />
-                  <p className="text-muted-foreground text-[11px]">{t("requestDelayHelp")}</p>
-                </div>
-              </div>
-            ) : null}
-
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="indexLinkedFiles"
-                checked={indexLinkedFiles}
-                onCheckedChange={(checked) => setIndexLinkedFiles(checked === true)}
-              />
-              <Label htmlFor="indexLinkedFiles" className="cursor-pointer text-sm">
-                {t("indexLinkedFilesLabel")}
-              </Label>
-            </div>
-
-            {isOrphanMode ? (
-              <p className="text-muted-foreground text-[12px]">{t("orphanHelp")}</p>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="runNow"
-                  checked={runNow}
-                  onCheckedChange={(checked) => setRunNow(checked === true)}
-                />
-                <Label htmlFor="runNow" className="cursor-pointer">
-                  {t("runNowLabel")}
-                </Label>
-              </div>
-            )}
-
-            <DialogFooter>
+            <div className="bg-muted/50 border-border flex flex-col-reverse gap-2 border-t p-4 sm:flex-row sm:justify-between">
               <Button type="button" variant="ghost" onClick={close}>
                 {tCommon("cancel")}
               </Button>
@@ -725,11 +697,101 @@ export function NewSourceDialog({
                     ? t("submitAddExisting")
                     : t("submit")}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+function FormSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="grid gap-4">
+      <div className="grid gap-1">
+        <h3 className="text-sm font-medium tracking-[-0.005em]">{title}</h3>
+        {description ? (
+          <p className="text-muted-foreground max-w-2xl text-[12px] leading-relaxed">
+            {description}
+          </p>
+        ) : null}
+      </div>
+      <div className="grid gap-4">{children}</div>
+    </section>
+  );
+}
+
+function PreviewAlert({
+  preview,
+  tPreview,
+}: {
+  preview: PreviewResult;
+  tPreview: ReturnType<typeof useTranslations>;
+}) {
+  return (
+    <Alert>
+      <AlertDescription className="grid gap-1 text-xs">
+        <div>
+          <span className="text-muted-foreground">{tPreview("seedLabel")}</span>{" "}
+          {preview.seed.reachable ? (
+            <Badge variant="secondary">
+              {tPreview("seedStatus", { status: preview.seed.httpStatus ?? "" })}
+            </Badge>
+          ) : (
+            <Badge variant="destructive">{tPreview("seedUnreachable")}</Badge>
+          )}
+        </div>
+        <div>
+          <span className="text-muted-foreground">{tPreview("robotsLabel")}</span>{" "}
+          {preview.robotsTxt.found ? (
+            preview.robotsTxt.allowsSeed ? (
+              <Badge variant="secondary">{tPreview("robotsAllows")}</Badge>
+            ) : (
+              <Badge variant="destructive">{tPreview("robotsDisallows")}</Badge>
+            )
+          ) : (
+            <Badge variant="outline">{tPreview("robotsNotFound")}</Badge>
+          )}
+        </div>
+        <div>
+          <span className="text-muted-foreground">{tPreview("sitemapLabel")}</span>{" "}
+          {preview.sitemap.found
+            ? tPreview("sitemapFound", {
+                inScope: preview.sitemap.urlCount,
+                total: preview.sitemap.totalUrlsInSitemap,
+              })
+            : tPreview("sitemapNotFound")}
+        </div>
+        <div>
+          <span className="text-muted-foreground">{tPreview("sampleLabel")}</span>{" "}
+          {tPreview("sampleResult", {
+            discovered: preview.sampleCrawl.urlsDiscovered,
+            fetched: preview.sampleCrawl.pagesFetched,
+          })}
+          {preview.sampleCrawl.hitCap ? tPreview("sampleCapHit") : ""}
+        </div>
+        {preview.warnings.length > 0 ? (
+          <div className="mt-2">
+            <span className="text-muted-foreground">{tPreview("warningsLabel")}</span>
+            <ul className="ml-4 list-disc">
+              {preview.warnings.map((w) => (
+                <li key={w} className="font-mono">
+                  {w}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </AlertDescription>
+    </Alert>
   );
 }
 
