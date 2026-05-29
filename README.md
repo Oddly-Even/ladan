@@ -54,7 +54,7 @@ Bring your own embedding and completion models from any OpenAI-compatible provid
 
 | Category               | Capabilities                                                                                                                                             |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source  |
+| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source   |
 | **Search & Retrieval** | Semantic vector search (pgvector) · Citation metadata on every result · Entity-anchor embedding · Section-level granularity                              |
 | **MCP Server**         | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Server templates (knowledge, file-workbench, grounding) · Tool spec transparency        |
 | **Operator UI**        | Collection & source management · Health dashboard (pages/hr, success rate, costs) · Provider & model config · MCP playground · User & API key management |
@@ -107,7 +107,8 @@ Then install dependencies, migrate, and start the app from inside the dev shell:
 ```bash
 bun install
 bun run db:migrate
-bun run dev
+bun run dev          # Next.js on http://localhost:3001
+bun run workers:dev  # crawl + file-ingest + reconcile workers (in a second terminal)
 ```
 
 See [Local development](docs/development.md) for environment setup, workers, test commands, and MCP Inspector usage.

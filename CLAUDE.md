@@ -50,7 +50,7 @@ For local sandboxes where the key is throwaway, you can reuse the deterministic 
 All-TypeScript single Next.js App Router app. Do not suggest Python sidecars; if a feature seems to need Python, raise it explicitly.
 
 - Next.js App Router hosts UI + REST API + MCP route handlers
-- BullMQ workers as sibling Node processes (`src/workers/`): `crawl`, `file-ingest`, and `reconcile` (`bun run worker:reconcile:start`)
+- BullMQ workers as sibling Node processes (`src/workers/`): `crawl`, `file-ingest`, and `reconcile` (`bun run worker:reconcile:start`). `bun run workers:dev` boots all three under one process (`--watch`, prefixed output, signals the whole group on Ctrl+C so nothing is orphaned) — see `scripts/workers-dev.ts`.
 - Drizzle ORM + `postgres` (postgres.js) + pgvector
 - Crawlee `CheerioCrawler` (HTTP-only)
 - `@modelcontextprotocol/sdk` with `WebStandardStreamableHTTPServerTransport`

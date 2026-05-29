@@ -52,10 +52,16 @@ bun run db:migrate
 
 ## 4. Run the app + workers
 
-Four terminals (or backgrounded processes). Crawl, file-ingest, and index reconciliation run on separate BullMQ queues so no pipeline blocks the others:
+Two terminals. Crawl, file-ingest, and index reconciliation run on separate BullMQ queues so no pipeline blocks the others, but one command boots all three:
 
 ```bash
 bun run dev                    # Next.js on http://localhost:3001
+bun run workers:dev            # crawl + file-ingest + reconcile workers (all three, --watch, prefixed output)
+```
+
+`workers:dev` runs each worker in its own process group and forwards Ctrl+C to all of them (graceful BullMQ drain, no orphaned processes). If you'd rather isolate one worker, run them individually instead:
+
+```bash
 bun run worker:crawl:dev       # BullMQ worker - crawl jobs (fetch + chunk + embed pages)
 bun run worker:files:dev       # BullMQ worker - file-ingest jobs (extract + chunk + embed uploaded files)
 bun run worker:reconcile:dev   # BullMQ worker - derived search-index reconciliation
@@ -76,6 +82,7 @@ Or use the operator UI under `/providers` and `/`.
 | Command                          | What it does                                                               |
 | -------------------------------- | -------------------------------------------------------------------------- |
 | `bun run dev`                    | Next.js dev server on `:3001`                                              |
+| `bun run workers:dev`            | All three workers (crawl + files + reconcile) in one process, `--watch`    |
 | `bun run worker:crawl:dev`       | Crawl worker with `--watch` (Crawlee, page chunking + embedding)           |
 | `bun run worker:crawl:start`     | Crawl worker without watch (production / smoke)                            |
 | `bun run worker:files:dev`       | File-ingest worker with `--watch` (PDF/DOCX/MD/TXT extraction + embedding) |
