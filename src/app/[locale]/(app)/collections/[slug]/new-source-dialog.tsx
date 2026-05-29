@@ -343,7 +343,7 @@ export function NewSourceDialog({
         <Button onClick={() => setDialogOpen(true)}>{openButtonLabel ?? t("webOpenButton")}</Button>
       )}
       <Dialog open={open} onOpenChange={(o) => (o ? setDialogOpen(o) : close())}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("webTitle")}</DialogTitle>
             <DialogDescription>
