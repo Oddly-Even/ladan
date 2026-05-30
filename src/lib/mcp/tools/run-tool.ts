@@ -17,6 +17,7 @@
 import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
 import {
   formatSearchKnowledgeResponse,
+  resolveSearchParams,
   SEARCH_KNOWLEDGE_KIND,
   SearchKnowledgeConfigSchema,
   SearchKnowledgeInputSchema,
@@ -54,8 +55,9 @@ export async function runTool(
     case SEARCH_KNOWLEDGE_KIND: {
       const config = SearchKnowledgeConfigSchema.parse(input.config);
       const params = SearchKnowledgeInputSchema.parse(input.params);
+      const { topK, expand, types } = resolveSearchParams(params, config);
       const hits = await searchKnowledge(
-        { collectionIds: config.collectionIds, query: params.query, topK: params.top_k },
+        { collectionIds: config.collectionIds, query: params.query, topK, expand, types },
         searchDeps,
       );
       const llmView = JSON.stringify(formatSearchKnowledgeResponse(hits));

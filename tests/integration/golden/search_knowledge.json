@@ -1,7 +1,7 @@
 {
   "name": "search_knowledge",
   "title": "Search knowledge",
-  "description": "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k most relevant pages as a text summary plus one `resource` content block per hit with the full page content; resource URIs and `_meta.ladan.*` carry citation metadata.",
+  "description": "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. `mode` picks the strategy: `precise` returns a few tight, chunk-level snippets (best for a specific fact or short answer); `broad` (default) expands each hit to its full source page and returns more results (best for synthesis or explanation). Optional `filters.types` narrows which source kinds are searched. Returns a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -11,12 +11,40 @@
         "maxLength": 512,
         "description": "3-10 words describing the topic to retrieve. Avoid full sentences and repeated words."
       },
+      "mode": {
+        "default": "broad",
+        "description": "Retrieval strategy. `precise`: a few tight, chunk-level snippets for a specific fact. `broad` (default): full-page context and more results for synthesis or explanation.",
+        "type": "string",
+        "enum": [
+          "precise",
+          "broad"
+        ]
+      },
       "top_k": {
-        "default": 10,
-        "description": "Number of results to return (1-25, default 10)",
+        "description": "Number of results to return (1-25). Defaults to 5 in precise mode, 10 in broad mode.",
         "type": "integer",
         "minimum": 1,
         "maximum": 25
+      },
+      "filters": {
+        "description": "Optional metadata filters applied before ranking.",
+        "type": "object",
+        "properties": {
+          "types": {
+            "description": "Restrict to these source kinds. Narrows within the tool's configured types; values outside that set are ignored.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "e_service",
+                "web_page",
+                "file",
+                "document"
+              ]
+            }
+          }
+        }
       }
     },
     "required": [

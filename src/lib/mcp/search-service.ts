@@ -151,6 +151,13 @@ export type SearchKnowledgeOptions = {
    */
   types?: PageType[];
   /**
+   * Collapse crawl-document hits to their full source page (the `broad`
+   * strategy). Default `true` — the long-standing behavior. Set `false`
+   * (the `precise` strategy) to return chunk-level snippets without page
+   * expansion. File / uploaded-file hits are never expanded either way.
+   */
+  expand?: boolean;
+  /**
    * Required when `collectionIds` is empty. When `collectionIds` is set the
    * embedding model is derived from those rows and this field, if supplied,
    * must match — caught as defense in depth.
@@ -424,6 +431,11 @@ export async function searchKnowledge(
     };
   });
 
+  // `precise` mode: skip page expansion and return the top chunk-level hits.
+  // Hits arrive ordered by score across the unioned tables; just trim.
+  if (options.expand === false) {
+    return rawHits.slice(0, topK);
+  }
   return expandSourceDocumentHits(rawHits, topK);
 }
 

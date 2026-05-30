@@ -529,4 +529,56 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     expect(hits.every((h) => h.expanded)).toBe(true);
     expect(new Set(hits.map((h) => h.sourceDocumentId)).size).toBe(3);
   });
+
+  it("mode: broad expands hits to full page; precise returns chunk-level snippets", async () => {
+    const longParagraph =
+      "Stadshuset är öppet vardagar 08–17. Telefonväxeln nås 060-19 10 00. ".repeat(40);
+    const { collectionId } = await ingestFixture("mcp-mode", `<p>${longParagraph}</p>`);
+    const mcpServerId = await makeMcpServerForCollection("mcp-mode-server", collectionId);
+    const { client } = await connectedClient(mcpServerId);
+
+    // broad (default for this call too) collapses chunk hits into one
+    // expanded page result carrying the full page text.
+    const broad = await client.callTool({
+      name: "search_knowledge",
+      arguments: { query: "Stadshuset öppettider telefonväxel", mode: "broad" },
+    });
+    const broadFirst = resourceBlocks(broad)[0]!;
+    expect(broadFirst.resource._meta?.["ladan.expanded"]).toBe(true);
+
+    // precise skips expansion — the resource carries the raw chunk, no
+    // `ladan.expanded` flag.
+    const precise = await client.callTool({
+      name: "search_knowledge",
+      arguments: { query: "Stadshuset öppettider telefonväxel", mode: "precise" },
+    });
+    const preciseFirst = resourceBlocks(precise)[0]!;
+    expect(preciseFirst.resource._meta?.["ladan.expanded"]).toBeUndefined();
+  });
+
+  it("filters.types narrows which source kinds are searched", async () => {
+    const { collectionId, sourceDomain } = await ingestFixture(
+      "mcp-filters",
+      "<p>Återvinning och sophämtning i kommunen.</p>",
+    );
+    const mcpServerId = await makeMcpServerForCollection("mcp-filters-server", collectionId);
+    const { client } = await connectedClient(mcpServerId);
+
+    // Crawled HTML lives in the web_page tier-2 table → it's returned.
+    const webOnly = await client.callTool({
+      name: "search_knowledge",
+      arguments: { query: "återvinning sophämtning", filters: { types: ["web_page"] } },
+    });
+    const webHits = resourceBlocks(webOnly);
+    expect(webHits.length).toBeGreaterThanOrEqual(1);
+    expect(webHits[0]!.resource.uri).toContain(sourceDomain);
+
+    // This collection has no uploaded files → a file-only filter matches nothing.
+    const fileOnly = await client.callTool({
+      name: "search_knowledge",
+      arguments: { query: "återvinning sophämtning", filters: { types: ["file"] } },
+    });
+    expect(resourceBlocks(fileOnly).length).toBe(0);
+    expect(textBlock(fileOnly)).toBe("No matches.");
+  });
 });

@@ -21,6 +21,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { registerAppResource } from "@modelcontextprotocol/ext-apps/server";
 import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
+import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
 import { SEARCH_RESULTS_APP_CSS } from "@/lib/mcp/apps/host-css";
 import type { ToolContext } from "@/lib/mcp/templates/types";
@@ -81,23 +82,38 @@ function registerSearchResultsApp(server: McpServer): void {
 // (which has Node-only transitive deps via search-service → db/client).
 export { SEARCH_KNOWLEDGE_KIND, SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES };
 
+/** Source-type literals, shared by the operator config and the caller `filters`. */
+const PAGE_TYPE_VALUES = [
+  "e_service",
+  "web_page",
+  "file",
+  "document",
+] as const satisfies readonly PageType[];
+
 export const SearchKnowledgeConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
   /**
-   * Operator-fixed page-type filter. Omit to search every type in the
+   * Operator-fixed page-type ceiling. Omit to allow every type in the
    * collection(s); set e.g. `["file"]` to restrict the tool to documents.
-   * A deployment decision, not an LLM per-call one — so it lives in config,
-   * not the pinned input schema.
+   * A deployment decision — it caps what the caller's `filters.types` can
+   * reach (see `resolveSearchParams`), so it lives in config.
    */
-  types: z
-    .array(z.enum(["e_service", "web_page", "file", "document"]))
-    .min(1)
-    .optional(),
+  types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
 });
 export type SearchKnowledgeConfig = z.infer<typeof SearchKnowledgeConfigSchema>;
 
+/** Retrieval strategy the caller picks per call. See `DEFAULT_DESCRIPTION`. */
+export const SEARCH_KNOWLEDGE_MODES = ["precise", "broad"] as const;
+export type SearchKnowledgeMode = (typeof SEARCH_KNOWLEDGE_MODES)[number];
+
+/** Per-mode `top_k` default applied when the caller omits it. */
+const TOP_K_DEFAULT_BY_MODE: Record<SearchKnowledgeMode, number> = {
+  precise: 5,
+  broad: 10,
+};
+
 const DEFAULT_DESCRIPTION =
-  "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. Returns the top_k most relevant pages as a text summary plus one `resource` content block per hit with the full page content; resource URIs and `_meta.ladan.*` carry citation metadata.";
+  "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. `mode` picks the strategy: `precise` returns a few tight, chunk-level snippets (best for a specific fact or short answer); `broad` (default) expands each hit to its full source page and returns more results (best for synthesis or explanation). Optional `filters.types` narrows which source kinds are searched. Returns a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.";
 
 /**
  * Pinned input schema for the `search_knowledge` tool. Exported so the
@@ -113,14 +129,68 @@ export const SearchKnowledgeInputSchema = z.object({
     .describe(
       "3-10 words describing the topic to retrieve. Avoid full sentences and repeated words.",
     ),
+  mode: z
+    .enum(SEARCH_KNOWLEDGE_MODES)
+    .default("broad")
+    .describe(
+      "Retrieval strategy. `precise`: a few tight, chunk-level snippets for a specific fact. `broad` (default): full-page context and more results for synthesis or explanation.",
+    ),
   top_k: z
     .number()
     .int()
     .min(1)
     .max(25)
-    .default(10)
-    .describe("Number of results to return (1-25, default 10)"),
+    .optional()
+    .describe(
+      "Number of results to return (1-25). Defaults to 5 in precise mode, 10 in broad mode.",
+    ),
+  filters: z
+    .object({
+      types: z
+        .array(z.enum(PAGE_TYPE_VALUES))
+        .min(1)
+        .optional()
+        .describe(
+          "Restrict to these source kinds. Narrows within the tool's configured types; values outside that set are ignored.",
+        ),
+    })
+    .optional()
+    .describe("Optional metadata filters applied before ranking."),
 });
+
+/**
+ * Collapse the caller's mode/top_k/filters and the operator's config into the
+ * concrete `searchKnowledge` options. Shared by the live MCP handler and the
+ * playground dispatcher (`run-tool.ts`) so both resolve identically.
+ *
+ * - `top_k` falls back to the per-mode default when omitted.
+ * - `expand` is on only in `broad` mode (page-level context); `precise`
+ *   returns chunk-level snippets.
+ * - Effective `types` = operator ceiling ∩ caller filter. The operator's
+ *   config is authoritative: a caller filter that lands fully outside it is
+ *   ignored (we fall back to the ceiling) rather than returning nothing.
+ */
+export function resolveSearchParams(
+  params: { mode?: SearchKnowledgeMode; top_k?: number; filters?: { types?: PageType[] } },
+  config: { types?: PageType[] },
+): { topK: number; expand: boolean; types: PageType[] | undefined } {
+  const mode = params.mode ?? "broad";
+  const topK = params.top_k ?? TOP_K_DEFAULT_BY_MODE[mode];
+  const expand = mode === "broad";
+
+  const ceiling = config.types;
+  const requested = params.filters?.types;
+  let types: PageType[] | undefined;
+  if (!requested) {
+    types = ceiling;
+  } else if (!ceiling) {
+    types = requested;
+  } else {
+    const narrowed = requested.filter((t) => ceiling.includes(t));
+    types = narrowed.length > 0 ? narrowed : ceiling;
+  }
+  return { topK, expand, types };
+}
 
 export type BuildSearchKnowledgeArgs = {
   toolName: string;
@@ -166,13 +236,18 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
           annotations,
           ...(args.resultUi ? { _meta: { ui: { resourceUri: SEARCH_RESULTS_RESOURCE_URI } } } : {}),
         },
-        async ({ query, top_k }, extra) => {
+        async ({ query, mode, top_k, filters }, extra) => {
+          const { topK, expand, types } = resolveSearchParams(
+            { mode, top_k, filters },
+            args.config,
+          );
           const hits = await searchKnowledge(
             {
               collectionIds: args.config.collectionIds,
               query,
-              topK: top_k,
-              types: args.config.types,
+              topK,
+              expand,
+              types,
               attribution: args.ctx
                 ? {
                     mcpServerId: args.ctx.mcpServerId,

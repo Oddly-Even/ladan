@@ -93,6 +93,13 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
       rows: 3,
       max: 512,
     },
+    {
+      name: "mode",
+      kind: "select",
+      label: "mode",
+      options: ["broad", "precise"],
+      default: "broad",
+    },
     { name: "top_k", kind: "number", label: "top_k", min: 1, max: 25, default: 5 },
   ],
   search_eservices: [
