@@ -26,6 +26,11 @@ import { cn } from "@/lib/utils";
 import { MunicipalityCombobox } from "@/components/ui/municipality-combobox";
 import { updateServerParametersAction } from "@/app/actions/mcp-templates";
 import { RerankModelSingleField } from "@/app/[locale]/(app)/mcp-servers/_components/rerank-model-single-field";
+import {
+  useModelAvailability,
+  deepRetrieveGate,
+} from "@/app/[locale]/(app)/mcp-servers/_components/use-model-availability";
+import { ModelSelect } from "@/app/[locale]/(app)/mcp-servers/_components/model-select";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
 import type {
@@ -533,6 +538,9 @@ function EditField({
 }) {
   const tParameter = useTranslations("McpServers.templateParameters");
   const operatorDecl = withTemplateParameterOperatorCopy(tParameter, templateId, paramKey, decl);
+  const isDeepRetrieveToggle =
+    operatorDecl.type === "boolean" && paramKey === "enable_deep_retrieve";
+  const availability = useModelAvailability(isDeepRetrieveToggle);
 
   switch (operatorDecl.type) {
     case "collection_list":
@@ -620,18 +628,23 @@ function EditField({
         />
       );
     case "boolean": {
-      // deep_retrieve needs a judge (completion) model — block enabling it
-      // until at least one chat model is registered.
-      const needsCompletionModel =
-        paramKey === "enable_deep_retrieve" && completionModels.length === 0;
+      // deep_retrieve needs both a judge (completion) model and a rerank
+      // model — block enabling it until both are registered.
+      const gate = deepRetrieveGate(isDeepRetrieveToggle, availability);
+      const hint =
+        gate.reason === "completion"
+          ? tParameter("deepRetrieveNeedsModel")
+          : gate.reason === "rerank"
+            ? tParameter("deepRetrieveNeedsRerank")
+            : undefined;
       return (
         <BooleanEdit
           paramKey={paramKey}
           decl={operatorDecl}
           value={typeof value === "boolean" ? value : (operatorDecl.defaultValue ?? false)}
           onChange={onChange}
-          disabled={needsCompletionModel}
-          disabledHint={needsCompletionModel ? tParameter("deepRetrieveNeedsModel") : undefined}
+          disabled={gate.disabled}
+          disabledHint={hint}
         />
       );
     }
@@ -677,20 +690,14 @@ function ModelSelectEdit({
       {options.length === 0 ? (
         <p className="text-destructive text-[11px]">{t(emptyMessageKey)}</p>
       ) : (
-        <select
+        <ModelSelect
           id={paramKey}
-          required={decl.required ?? false}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
-        >
-          <option value="">{t("selectPlaceholder")}</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+          options={options}
+          placeholder={t("selectPlaceholder")}
+          required={decl.required ?? false}
+          onChange={onChange}
+        />
       )}
     </div>
   );

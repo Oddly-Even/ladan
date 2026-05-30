@@ -421,7 +421,8 @@
         "selectedCount": "{count} selected",
         "selectedCountMin": "{count} selected (min {minItems})",
         "noRerankModels": "No rerank models registered. Add one under Providers first.",
-        "selectRerankModel": "Select a rerank model…"
+        "selectRerankModel": "Select a rerank model…",
+        "rerankNone": "None (dense ranking)"
       }
     },
     "toolsPanel": {
@@ -632,7 +633,8 @@
           }
         }
       },
-      "deepRetrieveNeedsModel": "Add a chat model under Providers first to use deep_retrieve."
+      "deepRetrieveNeedsModel": "Add a chat model under Providers first to use deep_retrieve.",
+      "deepRetrieveNeedsRerank": "Add a rerank model under Providers first to use deep_retrieve."
     },
     "setupReadiness": {
       "title": "Data readiness",

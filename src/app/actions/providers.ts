@@ -322,6 +322,24 @@ export async function listRerankModelsAction() {
   return listRerankModels();
 }
 
+/**
+ * Lightweight presence check used by the template UI to gate the
+ * `deep_retrieve` toggle: it needs a judge (completion) model and a rerank
+ * model registered before it can be enabled. Returned as booleans so callers
+ * don't pull whole model lists just to count them.
+ */
+export async function getModelAvailabilityAction(): Promise<{
+  hasCompletionModel: boolean;
+  hasRerankModel: boolean;
+}> {
+  await requireSession();
+  const [completions, reranks] = await Promise.all([listCompletionModels(), listRerankModels()]);
+  return {
+    hasCompletionModel: completions.length > 0,
+    hasRerankModel: reranks.length > 0,
+  };
+}
+
 export async function createRerankModelAction(input: unknown) {
   await requireSession();
   const parsed = RerankModelCreateSchema.parse(input);

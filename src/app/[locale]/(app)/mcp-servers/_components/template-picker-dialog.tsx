@@ -38,6 +38,8 @@ import {
 import { createTemplateBackedMcpSetupAction } from "@/app/actions/mcp-templates";
 import { generateToolDescriptionDraftAction } from "@/app/actions/ai-helpers";
 import { RerankModelSingleField } from "./rerank-model-single-field";
+import { useModelAvailability, deepRetrieveGate } from "./use-model-availability";
+import { ModelSelect } from "./model-select";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
 import {
@@ -1553,6 +1555,9 @@ function ParameterField({
 }) {
   const tParameter = useTranslations("McpServers.templateParameters");
   const operatorDecl = withTemplateParameterOperatorCopy(tParameter, templateId, paramKey, decl);
+  const isDeepRetrieveToggle =
+    operatorDecl.type === "boolean" && paramKey === "enable_deep_retrieve";
+  const availability = useModelAvailability(isDeepRetrieveToggle);
 
   switch (operatorDecl.type) {
     case "collection_list":
@@ -1625,16 +1630,21 @@ function ParameterField({
         />
       );
     case "boolean": {
-      const needsCompletionModel =
-        paramKey === "enable_deep_retrieve" && completionModels.length === 0;
+      const gate = deepRetrieveGate(isDeepRetrieveToggle, availability);
+      const hint =
+        gate.reason === "completion"
+          ? tParameter("deepRetrieveNeedsModel")
+          : gate.reason === "rerank"
+            ? tParameter("deepRetrieveNeedsRerank")
+            : undefined;
       return (
         <BooleanField
           paramKey={paramKey}
           decl={operatorDecl}
           value={typeof value === "boolean" ? value : (operatorDecl.defaultValue ?? false)}
           onChange={onChange}
-          disabled={needsCompletionModel}
-          disabledHint={needsCompletionModel ? tParameter("deepRetrieveNeedsModel") : undefined}
+          disabled={gate.disabled}
+          disabledHint={hint}
         />
       );
     }
@@ -1739,20 +1749,14 @@ function EmbeddingModelSingleField({
       {options.length === 0 ? (
         <p className="text-destructive text-[11px]">{t("noEmbeddingModels")}</p>
       ) : (
-        <select
+        <ModelSelect
           id={`param-${decl.label}`}
-          required={decl.required ?? false}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
-        >
-          <option value="">{t("selectEmbeddingModel")}</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name} ({o.dim}d)
-            </option>
-          ))}
-        </select>
+          options={options.map((o) => ({ id: o.id, label: `${o.name} (${o.dim}d)` }))}
+          placeholder={t("selectEmbeddingModel")}
+          required={decl.required ?? false}
+          onChange={onChange}
+        />
       )}
     </div>
   );
@@ -1782,20 +1786,14 @@ function CompletionModelSingleField({
       {options.length === 0 ? (
         <p className="text-destructive text-[11px]">{t("noCompletionModels")}</p>
       ) : (
-        <select
+        <ModelSelect
           id={`param-${decl.label}`}
-          required={decl.required ?? false}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
-        >
-          <option value="">{t("selectCompletionModel")}</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
+          options={options.map((o) => ({ id: o.id, label: o.name }))}
+          placeholder={t("selectCompletionModel")}
+          required={decl.required ?? false}
+          onChange={onChange}
+        />
       )}
     </div>
   );

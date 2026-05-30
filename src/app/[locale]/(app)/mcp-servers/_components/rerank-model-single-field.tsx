@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { Label } from "@/components/ui/label";
 import { listRerankModelsAction } from "@/app/actions/providers";
+import { ModelSelect } from "./model-select";
 import type { McpTemplateParameter } from "@/lib/mcp/templates/types";
 
 /**
@@ -50,22 +51,16 @@ export function RerankModelSingleField({
         <p className="text-muted-foreground text-[11px]">{decl.description}</p>
       ) : null}
       {options.length === 0 ? (
-        <p className="text-muted-foreground text-[11px]">{t("noRerankModels")}</p>
+        <p className="text-destructive text-[11px]">{t("noRerankModels")}</p>
       ) : (
-        <select
+        <ModelSelect
           id={`param-${decl.label}`}
-          required={decl.required ?? false}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
-        >
-          <option value="">{t("selectRerankModel")}</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
+          options={options.map((o) => ({ id: o.id, label: o.name }))}
+          placeholder={t("selectRerankModel")}
+          clearLabel={t("rerankNone")}
+          onChange={onChange}
+        />
       )}
     </div>
   );

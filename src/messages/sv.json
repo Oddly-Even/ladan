@@ -421,7 +421,8 @@
         "selectedCount": "{count} valda",
         "selectedCountMin": "{count} valda (minst {minItems})",
         "noRerankModels": "Inga rerank-modeller registrerade. Lägg till en under Leverantörer först.",
-        "selectRerankModel": "Välj en rerank-modell…"
+        "selectRerankModel": "Välj en rerank-modell…",
+        "rerankNone": "Ingen (tät rankning)"
       }
     },
     "toolsPanel": {
@@ -632,7 +633,8 @@
           }
         }
       },
-      "deepRetrieveNeedsModel": "Lägg till en chattmodell under Leverantörer först för att använda deep_retrieve."
+      "deepRetrieveNeedsModel": "Lägg till en chattmodell under Leverantörer först för att använda deep_retrieve.",
+      "deepRetrieveNeedsRerank": "Lägg till en rerank-modell under Leverantörer först för att använda deep_retrieve."
     },
     "setupReadiness": {
       "title": "Datastatus",
