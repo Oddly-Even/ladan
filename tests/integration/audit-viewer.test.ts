@@ -175,7 +175,7 @@ describe("listAuditRows + distinctAuditActions", () => {
     expect(all.total).toBe(4);
 
     const byAction = await listAuditRows(
-      { action: "admin.collection.create" },
+      { action: ["admin.collection.create"] },
       {
         page: 1,
         pageSize: 25,
@@ -184,12 +184,24 @@ describe("listAuditRows + distinctAuditActions", () => {
     expect(byAction.total).toBe(1);
     expect(byAction.rows[0]!.actorRef).toBe("beta");
 
+    // Multi-select OR-matches the listed actions.
+    const byActions = await listAuditRows(
+      { action: ["admin.collection.create", "mcp.tool.call"] },
+      { page: 1, pageSize: 25 },
+    );
+    expect(byActions.total).toBe(4);
+
     const byResult = await listAuditRows({ result: "error" }, { page: 1, pageSize: 25 });
     expect(byResult.total).toBe(1);
 
     const byText = await listAuditRows({ q: "xyz" }, { page: 1, pageSize: 25 });
     expect(byText.total).toBe(1);
     expect(byText.rows[0]!.sessionRef).toBe("sess-xyz");
+
+    // Free-text also matches the action column.
+    const byActionText = await listAuditRows({ q: "collection" }, { page: 1, pageSize: 25 });
+    expect(byActionText.total).toBe(1);
+    expect(byActionText.rows[0]!.actorRef).toBe("beta");
 
     const recent = await listAuditRows({ period: "30d" }, { page: 1, pageSize: 25 });
     expect(recent.total).toBe(3); // the 40-day-old row is excluded
@@ -200,6 +212,24 @@ describe("listAuditRows + distinctAuditActions", () => {
 
     const actions = await distinctAuditActions();
     expect(actions).toEqual(["admin.collection.create", "mcp.tool.call"]);
+  });
+
+  it("hides admin.audit.view by default but surfaces it when explicitly selected", async () => {
+    await insert({ action: "mcp.tool.call", actorRef: "tool" });
+    await insert({ action: "admin.audit.view", actorKind: "operator", actorRef: "op" });
+
+    // Default ("all actions") view drops the auditor's own self-views.
+    const def = await listAuditRows({}, { page: 1, pageSize: 25 });
+    expect(def.total).toBe(1);
+    expect(def.rows[0]!.action).toBe("mcp.tool.call");
+
+    // Picking it explicitly lifts the exclusion.
+    const explicit = await listAuditRows(
+      { action: ["admin.audit.view"] },
+      { page: 1, pageSize: 25 },
+    );
+    expect(explicit.total).toBe(1);
+    expect(explicit.rows[0]!.actorRef).toBe("op");
   });
 
   it("orders newest-first by seq", async () => {

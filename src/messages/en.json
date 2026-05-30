@@ -79,7 +79,7 @@
       "apiKeys": "API keys",
       "providers": "Providers & models",
       "apiDocs": "API docs",
-      "audit": "Audit log"
+      "audit": "Logs"
     },
     "footer": {
       "quickNav": "Quick nav",
@@ -1919,8 +1919,8 @@
     "toolDescriptionOverridesDisabled": "This tool uses its template description and cannot be customized."
   },
   "Audit": {
-    "metaTitle": "Audit log",
-    "title": "Audit log",
+    "metaTitle": "Logs",
+    "title": "Logs",
     "subtitle": "Every tool call, admin action, and access event — the tamper-evident record. Open a row's full trace for the detailed call chain.",
     "emptyTitle": "No audit events",
     "emptyDescription": "Matching audit events appear here as operators and clients use the system.",
@@ -1945,11 +1945,10 @@
     },
     "filters": {
       "searchLabel": "Search",
-      "searchPlaceholder": "Actor, session, trace, or tool…",
+      "searchPlaceholder": "Action, actor, session, trace, or tool…",
       "reset": "Reset",
       "results": "{count} events",
       "actionLabel": "Action",
-      "allActions": "All actions",
       "resultLabel": "Result",
       "allResults": "All results",
       "periodLabel": "Period",

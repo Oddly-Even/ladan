@@ -79,7 +79,7 @@
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
       "apiDocs": "API-dokumentation",
-      "audit": "Granskningslogg"
+      "audit": "Loggar"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
@@ -1919,8 +1919,8 @@
     "toolDescriptionOverridesDisabled": "Det här verktyget använder mallens beskrivning och kan inte anpassas."
   },
   "Audit": {
-    "metaTitle": "Granskningslogg",
-    "title": "Granskningslogg",
+    "metaTitle": "Loggar",
+    "title": "Loggar",
     "subtitle": "Varje verktygsanrop, administrativ åtgärd och åtkomsthändelse – den manipuleringssäkra loggen. Öppna en rads fullständiga spår för hela anropskedjan.",
     "emptyTitle": "Inga granskningshändelser",
     "emptyDescription": "Matchande granskningshändelser visas här när operatörer och klienter använder systemet.",
@@ -1945,11 +1945,10 @@
     },
     "filters": {
       "searchLabel": "Sök",
-      "searchPlaceholder": "Aktör, session, spår eller verktyg…",
+      "searchPlaceholder": "Åtgärd, aktör, session, spår eller verktyg…",
       "reset": "Återställ",
       "results": "{count} händelser",
       "actionLabel": "Åtgärd",
-      "allActions": "Alla åtgärder",
       "resultLabel": "Resultat",
       "allResults": "Alla resultat",
       "periodLabel": "Period",

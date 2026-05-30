@@ -7,18 +7,26 @@
  * and leaks nothing extra. Rows come back newest-first by `seq` (the chain
  * order), filtered + paginated at the DB so a large `audit_log` stays fast.
  */
-import { and, count, desc, eq, gte, ilike, max, or } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, max, ne, or } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
 
 export type AuditPeriod = "all" | "24h" | "7d" | "30d";
 
+/**
+ * Self-referential events hidden from the default ("all actions") view: every
+ * operator page-load of the audit viewer records one, so left in they crowd out
+ * the events an auditor actually cares about. Still reachable — pick the action
+ * explicitly from the facet and the exclusion lifts.
+ */
+const DEFAULT_HIDDEN_ACTIONS = ["admin.audit.view"];
+
 export type AuditListFilter = {
-  /** Free text matched (case-insensitive) against actorRef/sessionRef/traceId/toolName. */
+  /** Free text matched (case-insensitive) against action/actorRef/sessionRef/traceId/toolName. */
   q?: string;
-  /** Exact `action`, or undefined/"all" for any. */
-  action?: string;
+  /** One or more exact `action` values (OR-matched); empty/undefined means any. */
+  action?: string[];
   /** Restrict by outcome. */
   result?: "ok" | "error";
   /** Rolling window relative to now. */
@@ -61,6 +69,7 @@ function buildWhere(filter: AuditListFilter) {
     const like = `%${q}%`;
     clauses.push(
       or(
+        ilike(auditLog.action, like),
         ilike(auditLog.actorRef, like),
         ilike(auditLog.sessionRef, like),
         ilike(auditLog.traceId, like),
@@ -68,8 +77,11 @@ function buildWhere(filter: AuditListFilter) {
       ),
     );
   }
-  if (filter.action && filter.action !== "all") {
-    clauses.push(eq(auditLog.action, filter.action));
+  if (filter.action && filter.action.length > 0) {
+    clauses.push(inArray(auditLog.action, filter.action));
+  } else {
+    // No explicit action picked → drop the noisy self-views from the default list.
+    for (const action of DEFAULT_HIDDEN_ACTIONS) clauses.push(ne(auditLog.action, action));
   }
   if (filter.result) {
     clauses.push(eq(auditLog.result, filter.result));

@@ -50,6 +50,11 @@ function firstParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
+function allParams(value: string | string[] | undefined): string[] {
+  if (Array.isArray(value)) return value;
+  return value ? [value] : [];
+}
+
 function positiveInt(value: string, fallback = 1): number {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
@@ -73,7 +78,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
   ]);
 
   const query = firstParam(params.q);
-  const actionFilter = option(firstParam(params.action), new Set(["all", ...actions]));
+  const knownActions = new Set(actions);
+  const actionFilters = allParams(params.action).filter((a) => knownActions.has(a));
   const resultFilter = option(firstParam(params.result), new Set(["all", "ok", "error"]));
   const periodFilter = option(
     firstParam(params.period),
@@ -83,7 +89,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
 
   const filter: AuditListFilter = {
     q: query || undefined,
-    action: actionFilter === "all" ? undefined : actionFilter,
+    action: actionFilters.length > 0 ? actionFilters : undefined,
     result: resultFilter === "all" ? undefined : (resultFilter as "ok" | "error"),
     period: periodFilter,
   };
@@ -173,17 +179,17 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
   });
 
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "action", "result", "period"] as const) {
+  for (const key of ["q", "result", "period"] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
+  for (const action of actionFilters) paginationParams.append("action", action);
 
   return (
     <div className="grid gap-4">
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
 
       <ListFilterControls
-        key={`${query}|${actionFilter}|${resultFilter}|${periodFilter}`}
         query={query}
         searchLabel={t("filters.searchLabel")}
         searchPlaceholder={t("filters.searchPlaceholder")}
@@ -195,11 +201,9 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
           {
             name: "action",
             label: t("filters.actionLabel"),
-            value: actionFilter,
-            options: [
-              { value: "all", label: t("filters.allActions") },
-              ...actions.map((action) => ({ value: action, label: action })),
-            ],
+            multiple: true,
+            values: actionFilters,
+            options: actions.map((action) => ({ value: action, label: action })),
           },
           {
             name: "result",
