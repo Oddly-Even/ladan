@@ -26,7 +26,13 @@ const TEMPLATE_OPERATOR_COPY_IDS = new Set([
 ]);
 
 const TEMPLATE_PARAMETER_COPY_IDS: Record<string, ReadonlySet<string>> = {
-  knowledge: new Set(["collections", "result_ui"]),
+  knowledge: new Set([
+    "collections",
+    "result_ui",
+    "enable_deep_retrieve",
+    "judge_model_id",
+    "rerank_model_id",
+  ]),
   "file-workbench": new Set([
     "pinned_collections",
     "embedding_model_id",
