@@ -7,7 +7,9 @@
     "create": "Skapa",
     "edit": "Redigera",
     "loading": "Laddar…",
-    "saving": "Sparar…"
+    "saving": "Sparar…",
+    "noMatches": "Inga träffar",
+    "filterSearchPlaceholder": "Sök…"
   },
   "ResourceTags": {
     "mcpGenerated": "MCP-genererad",
@@ -183,7 +185,6 @@
       "filters": {
         "searchLabel": "Sök",
         "searchPlaceholder": "Namn, slug, verktyg eller kunskapsyta",
-        "apply": "Filtrera",
         "reset": "Rensa",
         "results": "{count, plural, one {# MCP} other {# MCP:s}} visas av {total}",
         "collectionLabel": "Kunskapsyta",
@@ -665,7 +666,6 @@
     "filters": {
       "searchLabel": "Sök",
       "searchPlaceholder": "Namn, slug eller modell",
-      "apply": "Filtrera",
       "reset": "Rensa",
       "results": "{count, plural, one {# kunskapsyta} other {# kunskapsytor}} visas av {total}",
       "modelLabel": "Modell",
@@ -1458,7 +1458,6 @@
         "slowCadence": "Mer sällan än dagligen",
         "tagLabel": "Tagg",
         "allTags": "Alla taggar",
-        "apply": "Filtrera",
         "reset": "Rensa",
         "results": "{count} webbkällor visas av {total}",
         "emptyTitle": "Inga webbkällor matchar",

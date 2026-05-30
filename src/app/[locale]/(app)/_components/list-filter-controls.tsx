@@ -2,18 +2,22 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { CirclePlus, Search, X } from "lucide-react";
 
 import { usePathname, useRouter } from "@/i18n/navigation";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
 
 export type ListFilterOption = {
   value: string;
@@ -31,16 +35,18 @@ export function ListFilterControls({
   query,
   searchLabel,
   searchPlaceholder,
-  submitLabel,
   resetLabel,
+  emptyLabel,
+  facetSearchPlaceholder,
   resultSummary,
   filters,
 }: {
   query: string;
   searchLabel: string;
   searchPlaceholder: string;
-  submitLabel: string;
   resetLabel: string;
+  emptyLabel: string;
+  facetSearchPlaceholder: string;
   resultSummary: string;
   filters: ListSelectFilter[];
 }) {
@@ -85,74 +91,119 @@ export function ListFilterControls({
     router.replace(pathname);
   }
 
-  function selectedLabel(filter: ListSelectFilter, value: unknown) {
-    const selected = filter.options.find((option) => option.value === value);
-    return selected?.label ?? String(value ?? "");
-  }
+  const hasActiveFilters =
+    draftQuery.trim() !== "" || filters.some((filter) => (values[filter.name] ?? "all") !== "all");
 
   return (
     <form
-      className="border-border-subtle bg-card ring-foreground/5 mb-4 grid gap-3 rounded-lg border p-3 ring-1"
+      className="border-border-subtle bg-card ring-foreground/5 mb-4 rounded-lg border p-2.5 ring-1"
       onSubmit={(event) => {
         event.preventDefault();
         apply(draftQuery, values);
       }}
     >
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="grid min-w-60 flex-[2_1_20rem] gap-1.5 xl:max-w-md">
-          <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
-            {searchLabel}
-          </span>
-          <div className="relative">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-            <Input
-              name="q"
-              value={draftQuery}
-              onChange={(event) => setDraftQuery(event.currentTarget.value)}
-              placeholder={searchPlaceholder}
-              className="pl-8"
-            />
-          </div>
-        </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-64 md:w-72">
+          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+          <Input
+            name="q"
+            aria-label={searchLabel}
+            value={draftQuery}
+            onChange={(event) => setDraftQuery(event.currentTarget.value)}
+            onBlur={() => apply(draftQuery, values)}
+            placeholder={searchPlaceholder}
+            className="pl-8"
+          />
+        </div>
 
         {filters.map((filter) => (
-          <label key={filter.name} className="grid min-w-44 flex-[1_1_12rem] gap-1.5 xl:max-w-72">
-            <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
-              {filter.label}
-            </span>
-            <Select
-              value={values[filter.name] ?? "all"}
-              onValueChange={(value) => {
-                if (value) onSelect(filter.name, value);
-              }}
-            >
-              <SelectTrigger className="w-full min-w-0">
-                <SelectValue>{(value: unknown) => selectedLabel(filter, value)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent align="start" className="max-w-[min(22rem,calc(100vw-2rem))]">
-                {filter.options.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
+          <FacetFilter
+            key={filter.name}
+            filter={filter}
+            value={values[filter.name] ?? "all"}
+            onSelect={onSelect}
+            searchPlaceholder={facetSearchPlaceholder}
+            emptyLabel={emptyLabel}
+          />
         ))}
-      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-muted-foreground text-[12px]">{resultSummary}</span>
-        <div className="flex items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onReset}>
+        {hasActiveFilters ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onReset}
+            className="shrink-0 border-dashed"
+          >
             <X aria-hidden />
             {resetLabel}
           </Button>
-          <Button type="submit" size="sm">
-            {submitLabel}
-          </Button>
-        </div>
+        ) : null}
       </div>
+
+      <p className="text-muted-foreground mt-2 text-[12px]">{resultSummary}</p>
     </form>
+  );
+}
+
+function FacetFilter({
+  filter,
+  value,
+  onSelect,
+  searchPlaceholder,
+  emptyLabel,
+}: {
+  filter: ListSelectFilter;
+  value: string;
+  onSelect: (name: string, value: string) => void;
+  searchPlaceholder: string;
+  emptyLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const active = value !== "all";
+  const selected = filter.options.find((option) => option.value === value);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button type="button" variant="outline" size="sm" className="border-dashed">
+            <CirclePlus className="size-3.5 shrink-0" aria-hidden />
+            <span className="shrink-0">{filter.label}</span>
+            {active && selected ? (
+              <>
+                <Separator orientation="vertical" className="mx-0.5 h-3.5" />
+                <Badge variant="soft" className="max-w-40">
+                  <span className="min-w-0 truncate">{selected.label}</span>
+                </Badge>
+              </>
+            ) : null}
+          </Button>
+        }
+      />
+      <PopoverContent align="start" className="w-56 p-0">
+        <Command>
+          <CommandInput placeholder={searchPlaceholder} />
+          <CommandList>
+            <CommandEmpty>{emptyLabel}</CommandEmpty>
+            <CommandGroup>
+              {filter.options.map((option) => (
+                <CommandItem
+                  key={option.value}
+                  value={option.label}
+                  data-checked={option.value === value}
+                  onSelect={() => {
+                    onSelect(filter.name, option.value);
+                    setOpen(false);
+                  }}
+                >
+                  {option.label}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

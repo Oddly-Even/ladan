@@ -44,12 +44,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SourcesIndexPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, t, tTags, format] = await Promise.all([
+  const [sources, collections, t, tTags, format, tCommon] = await Promise.all([
     listAllCrawlSources(),
     listCollectionsWithStats(),
     getTranslations("Sources.index"),
     getTranslations("ResourceTags"),
     getFormatter(),
+    getTranslations("Common"),
   ]);
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
@@ -254,8 +255,9 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
-            submitLabel={t("filters.apply")}
             resetLabel={t("filters.reset")}
+            emptyLabel={tCommon("noMatches")}
+            facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
             resultSummary={t("filters.results", {
               count: filteredRows.length,
               total: sources.length,

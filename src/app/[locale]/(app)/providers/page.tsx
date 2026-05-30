@@ -6,6 +6,12 @@ import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModelUsage, listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModelUsage, listCompletionModels } from "@/lib/providers/completion-models";
 import { listModelCostSummary } from "@/lib/usage/summary";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
@@ -114,133 +120,127 @@ export default async function ProvidersPage() {
                     />
                   </div>
                 </CardHeader>
-                <CardContent className="grid gap-3 px-0 py-3">
-                  <ModelSection
-                    title={t("embeddingSectionTitle")}
-                    emptyMessage={t("embeddingSectionEmpty")}
-                  >
-                    {provEmbeddings.length === 0 ? null : (
-                      <Table>
-                        <TableHeader>
-                          <TableRow className="hover:bg-transparent">
-                            <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.model")}
-                            </TableHead>
-                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.dim")}
-                            </TableHead>
-                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.chunkOverlap")}
-                            </TableHead>
-                            <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.prefixes")}
-                            </TableHead>
-                            <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.cost30d")}
-                            </TableHead>
-                            <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
-                              <span className="sr-only">{t("columns.actions")}</span>
-                            </TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {provEmbeddings.map((m) => (
-                            <ModelRow
-                              key={m.id}
-                              model={{
-                                id: m.id,
-                                name: m.name,
-                                modelName: m.modelName,
-                                dim: m.dim,
-                                chunkSize: m.chunkSize,
-                                chunkOverlap: m.chunkOverlap,
-                                passagePrefix: m.passagePrefix ?? "",
-                                queryPrefix: m.queryPrefix ?? "",
-                                pricingCurrency: m.pricingCurrency,
-                                inputPricePerMillion: m.inputPricePerMillion,
-                                isDefault: m.isDefault,
-                              }}
-                              usage={
-                                embeddingUsage.get(m.id) ?? {
-                                  collectionCount: 0,
-                                  uploadedFileCount: 0,
-                                  toolCount: 0,
-                                }
-                              }
-                              cost={modelCosts.get(m.id) ?? null}
-                            />
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </ModelSection>
+                <CardContent className="px-0 py-1">
+                  <Accordion multiple defaultValue={["embedding", "chat"]}>
+                    <AccordionItem value="embedding">
+                      <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
+                        {t("embeddingSectionTitle")}
+                      </AccordionTrigger>
+                      <AccordionContent>
+                        {provEmbeddings.length === 0 ? (
+                          <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
+                            {t("embeddingSectionEmpty")}
+                          </div>
+                        ) : (
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="hover:bg-transparent">
+                                <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.model")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.dim")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.chunkOverlap")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.prefixes")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.cost30d")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                                  <span className="sr-only">{t("columns.actions")}</span>
+                                </TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {provEmbeddings.map((m) => (
+                                <ModelRow
+                                  key={m.id}
+                                  model={{
+                                    id: m.id,
+                                    name: m.name,
+                                    modelName: m.modelName,
+                                    dim: m.dim,
+                                    chunkSize: m.chunkSize,
+                                    chunkOverlap: m.chunkOverlap,
+                                    passagePrefix: m.passagePrefix ?? "",
+                                    queryPrefix: m.queryPrefix ?? "",
+                                    pricingCurrency: m.pricingCurrency,
+                                    inputPricePerMillion: m.inputPricePerMillion,
+                                    isDefault: m.isDefault,
+                                  }}
+                                  usage={
+                                    embeddingUsage.get(m.id) ?? {
+                                      collectionCount: 0,
+                                      uploadedFileCount: 0,
+                                      toolCount: 0,
+                                    }
+                                  }
+                                  cost={modelCosts.get(m.id) ?? null}
+                                />
+                              ))}
+                            </TableBody>
+                          </Table>
+                        )}
+                      </AccordionContent>
+                    </AccordionItem>
 
-                  <ModelSection title={t("chatSectionTitle")} emptyMessage={t("chatSectionEmpty")}>
-                    {provCompletions.length === 0 ? null : (
-                      <Table>
-                        <TableHeader>
-                          <TableRow className="hover:bg-transparent">
-                            <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.model")}
-                            </TableHead>
-                            <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
-                              {t("columns.cost30d")}
-                            </TableHead>
-                            <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
-                              <span className="sr-only">{t("columns.actions")}</span>
-                            </TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {provCompletions.map((m) => (
-                            <CompletionModelRow
-                              key={m.id}
-                              model={{
-                                id: m.id,
-                                name: m.name,
-                                modelName: m.modelName,
-                                pricingCurrency: m.pricingCurrency,
-                                inputPricePerMillion: m.inputPricePerMillion,
-                                outputPricePerMillion: m.outputPricePerMillion,
-                                cachedInputPricePerMillion: m.cachedInputPricePerMillion,
-                                isDefault: m.isDefault,
-                                isHelperDefault: m.isHelperDefault,
-                              }}
-                              usage={completionUsage.get(m.id) ?? { toolCount: 0 }}
-                              cost={modelCosts.get(m.id) ?? null}
-                            />
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </ModelSection>
+                    <AccordionItem value="chat">
+                      <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
+                        {t("chatSectionTitle")}
+                      </AccordionTrigger>
+                      <AccordionContent>
+                        {provCompletions.length === 0 ? (
+                          <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
+                            {t("chatSectionEmpty")}
+                          </div>
+                        ) : (
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="hover:bg-transparent">
+                                <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.model")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.cost30d")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                                  <span className="sr-only">{t("columns.actions")}</span>
+                                </TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {provCompletions.map((m) => (
+                                <CompletionModelRow
+                                  key={m.id}
+                                  model={{
+                                    id: m.id,
+                                    name: m.name,
+                                    modelName: m.modelName,
+                                    pricingCurrency: m.pricingCurrency,
+                                    inputPricePerMillion: m.inputPricePerMillion,
+                                    outputPricePerMillion: m.outputPricePerMillion,
+                                    cachedInputPricePerMillion: m.cachedInputPricePerMillion,
+                                    isDefault: m.isDefault,
+                                    isHelperDefault: m.isHelperDefault,
+                                  }}
+                                  usage={completionUsage.get(m.id) ?? { toolCount: 0 }}
+                                  cost={modelCosts.get(m.id) ?? null}
+                                />
+                              ))}
+                            </TableBody>
+                          </Table>
+                        )}
+                      </AccordionContent>
+                    </AccordionItem>
+                  </Accordion>
                 </CardContent>
               </Card>
             );
           })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ModelSection({
-  title,
-  emptyMessage,
-  children,
-}: {
-  title: string;
-  emptyMessage: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <div className="text-muted-foreground px-4 pb-1 text-[10px] font-medium tracking-wide uppercase">
-        {title}
-      </div>
-      {children ?? (
-        <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
-          {emptyMessage}
         </div>
       )}
     </div>

@@ -55,7 +55,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function McpServersPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [servers, templates, collectionRows, models, completionModels, t, tCard, tTags] =
+  const [servers, templates, collectionRows, models, completionModels, t, tCard, tTags, tCommon] =
     await Promise.all([
       listMcpServers(),
       listTemplatesAction(),
@@ -65,6 +65,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
       getTranslations("McpServers.list"),
       getTranslations("McpServers.card"),
       getTranslations("ResourceTags"),
+      getTranslations("Common"),
     ]);
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
 
@@ -243,8 +244,9 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
-            submitLabel={t("filters.apply")}
             resetLabel={t("filters.reset")}
+            emptyLabel={tCommon("noMatches")}
+            facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
             resultSummary={t("filters.results", {
               count: filteredRows.length,
               total: servers.length,

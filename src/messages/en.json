@@ -7,7 +7,9 @@
     "create": "Create",
     "edit": "Edit",
     "loading": "Loading…",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "noMatches": "No matches",
+    "filterSearchPlaceholder": "Search…"
   },
   "ResourceTags": {
     "mcpGenerated": "MCP generated",
@@ -183,7 +185,6 @@
       "filters": {
         "searchLabel": "Search",
         "searchPlaceholder": "Name, slug, tool, or collection",
-        "apply": "Apply",
         "reset": "Reset",
         "results": "{count, plural, one {# endpoint} other {# endpoints}} shown of {total}",
         "collectionLabel": "Knowledge space",
@@ -690,7 +691,6 @@
     "filters": {
       "searchLabel": "Search",
       "searchPlaceholder": "Name, slug, or model",
-      "apply": "Apply",
       "reset": "Reset",
       "results": "{count, plural, one {# knowledge space} other {# knowledge spaces}} shown of {total}",
       "modelLabel": "Model",
@@ -1483,7 +1483,6 @@
         "slowCadence": "Less often than daily",
         "tagLabel": "Tag",
         "allTags": "All tags",
-        "apply": "Filter",
         "reset": "Clear",
         "results": "{count} web sources shown of {total}",
         "emptyTitle": "No web sources match",

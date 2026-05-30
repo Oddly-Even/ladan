@@ -41,12 +41,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CollectionsPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [collections, models, credentials, t, tTags] = await Promise.all([
+  const [collections, models, credentials, t, tTags, tCommon] = await Promise.all([
     listCollectionsWithStats(),
     listEmbeddingModels(),
     listProviderCredentials(),
     getTranslations("Collections"),
     getTranslations("ResourceTags"),
+    getTranslations("Common"),
   ]);
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
@@ -159,8 +160,9 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
-            submitLabel={t("filters.apply")}
             resetLabel={t("filters.reset")}
+            emptyLabel={tCommon("noMatches")}
+            facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
             resultSummary={t("filters.results", {
               count: filteredRows.length,
               total: collections.length,
