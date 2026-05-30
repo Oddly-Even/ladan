@@ -36,7 +36,16 @@ export function instrumentToolHandlers(server: McpServer): void {
     const wrappedCallback: Variadic = async (...callArgs: unknown[]) => {
       return tracer.startActiveSpan(
         "mcp.tool.handler",
-        { attributes: { "mcp.tool.name": name } },
+        {
+          attributes: {
+            "mcp.tool.name": name,
+            // Surface each tool call as a Langfuse "tool" observation under the
+            // request trace. The `langfuse.*` attr also keeps this span past the
+            // default LLM-only export filter (see src/lib/otel/bootstrap.ts).
+            "langfuse.observation.type": "tool",
+            "langfuse.observation.name": name,
+          },
+        },
         async (span) => {
           try {
             return await callback(...callArgs);

@@ -39,6 +39,8 @@ import {
   ATTR_SERVICE_NAME,
   ATTR_DEPLOYMENT_ENVIRONMENT_NAME,
 } from "@opentelemetry/semantic-conventions/incubating";
+import { LangfuseSpanProcessor, isDefaultExportSpan } from "@langfuse/otel";
+import { redactAuditParams } from "../audit/redact";
 
 let sdk: NodeSDK | null = null;
 
@@ -55,12 +57,21 @@ export function register(): void {
     diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.DEBUG);
   }
 
+  // Plane-2 observability (Langfuse). Isolated to this file: all instrumentation
+  // elsewhere stays vendor-neutral OTel. When Langfuse keys are present, traces
+  // stream to Langfuse (its processor masks input/output/metadata client-side via
+  // `redactAuditParams`, so PII never reaches ClickHouse); otherwise traces go to
+  // the generic OTLP endpoint (e.g. Jaeger). Metrics/logs always use the endpoint.
+  const langfuse = buildLangfuseProcessor(environment);
+
   sdk = new NodeSDK({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: serviceName,
       [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: environment,
     }),
-    traceExporter: new OTLPTraceExporter({ url: `${endpoint}/v1/traces`, headers }),
+    ...(langfuse
+      ? { spanProcessors: [langfuse] }
+      : { traceExporter: new OTLPTraceExporter({ url: `${endpoint}/v1/traces`, headers }) }),
     metricReader: new PeriodicExportingMetricReader({
       exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics`, headers }),
     }),
@@ -96,6 +107,39 @@ export async function shutdown(): Promise<void> {
     // ignore — already shutting down
   }
   sdk = null;
+}
+
+/**
+ * Build the Langfuse span processor when keys are configured, else null.
+ *
+ * Gated on the Langfuse credentials being present so non-Langfuse deployments
+ * fall back to the generic OTLP trace exporter untouched. The `mask` hook runs
+ * every exported input/output/metadata field through the same redactor the audit
+ * log uses — client-side scrubbing, so personnummer / emails / secrets never
+ * reach Langfuse/ClickHouse (no need for the EE server-side masking feature).
+ */
+function buildLangfuseProcessor(environment: string): LangfuseSpanProcessor | null {
+  const publicKey = process.env.LANGFUSE_PUBLIC_KEY;
+  const secretKey = process.env.LANGFUSE_SECRET_KEY;
+  const baseUrl = process.env.LANGFUSE_BASEURL ?? process.env.LANGFUSE_BASE_URL;
+  if (!publicKey || !secretKey || !baseUrl) return null;
+
+  const redactEmails = process.env.AUDIT_REDACT_EMAILS !== "false";
+  return new LangfuseSpanProcessor({
+    publicKey,
+    secretKey,
+    baseUrl,
+    environment,
+    mask: ({ data }) => redactAuditParams(data, { redactEmails }),
+    // The default filter only exports Langfuse/GenAI/known-LLM-instrumentor scopes,
+    // which would silently drop our own manually-instrumented spans (the MCP
+    // request/tool spans, the search span). Keep the default LLM detection AND
+    // export any Ladan span that carries a `langfuse.*` attribute (e.g. the
+    // session/observation attrs we set in the route + search service).
+    shouldExportSpan: ({ otelSpan }) =>
+      isDefaultExportSpan(otelSpan) ||
+      Object.keys(otelSpan.attributes).some((k) => k.startsWith("langfuse.")),
+  });
 }
 
 function parseHeaders(raw: string | undefined): Record<string, string> | undefined {

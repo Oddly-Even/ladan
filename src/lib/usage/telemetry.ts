@@ -15,6 +15,36 @@ import type { UsageAttribution } from "./types";
 
 type AttributeValue = string | number | boolean;
 
+/**
+ * Build the AI SDK `experimental_telemetry` config with privacy-safe defaults.
+ *
+ * `recordInputs` / `recordOutputs` are forced **off**. Left at their AI-SDK
+ * default (`true`) the SDK writes the raw prompt / embedded text into the
+ * `ai.prompt` / `ai.value(s)` / `ai.response.*` span attributes. The Langfuse
+ * span processor copies those verbatim into the observation's
+ * `metadata.attributes` — which the bootstrap `mask` hook never sees (it only
+ * runs on the `langfuse.observation|trace.input|output|metadata` keys), so any
+ * PII in a prompt would reach ClickHouse unredacted. Where we want masked,
+ * trace-visible I/O we attach it explicitly via `langfuse.observation.input` /
+ * `output` (e.g. the `knowledge.retrieval` span) so it passes through the mask.
+ *
+ * Every `embed` / `embedMany` / `generateText` call site must route through
+ * this builder rather than hand-rolling the settings object, so the masking
+ * guarantee can't be silently dropped at a new call site.
+ */
+export function llmTelemetry(
+  functionId: string,
+  attribution: Omit<UsageAttribution, "phase"> | UsageAttribution,
+) {
+  return {
+    isEnabled: true,
+    functionId,
+    recordInputs: false,
+    recordOutputs: false,
+    metadata: usageMetadata(attribution),
+  } as const;
+}
+
 export function usageMetadata(
   attribution: Omit<UsageAttribution, "phase"> | UsageAttribution,
 ): Record<string, AttributeValue> {

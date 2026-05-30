@@ -16,7 +16,7 @@
  */
 import { embedMany, type EmbeddingModel } from "ai";
 
-import { usageMetadata } from "@/lib/usage/telemetry";
+import { llmTelemetry } from "@/lib/usage/telemetry";
 import type { CallPhase, UsageAttribution } from "@/lib/usage/types";
 
 const DEFAULT_EMBED_BATCH_SIZE = 8;
@@ -119,14 +119,10 @@ async function embedBatch({
         // AI SDK's built-in OTel emission. Phase 1 = noop; Phase 2 lights up.
         ...(telemetryPhase
           ? {
-              experimental_telemetry: {
-                isEnabled: true,
-                functionId: telemetryPhase,
-                metadata: usageMetadata({
-                  ...(telemetryAttribution ?? {}),
-                  phase: telemetryPhase,
-                }),
-              },
+              experimental_telemetry: llmTelemetry(telemetryPhase, {
+                ...(telemetryAttribution ?? {}),
+                phase: telemetryPhase,
+              }),
             }
           : {}),
       }),

@@ -55,8 +55,9 @@ import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
-import { usageMetadata } from "@/lib/usage/telemetry";
+import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
+import { withSpan } from "@/lib/otel";
 import type { ProviderKind } from "@/lib/providers/types";
 import type { ModelPricing, UsageAttribution } from "@/lib/usage/types";
 import { extractPageDates } from "./page-dates";
@@ -414,19 +415,54 @@ export async function searchKnowledge(
   }
   const denseRows = await runUnion(denseParts);
 
-  // `precise` mode is hybrid: fuse the dense ranking with a keyword (Swedish
-  // full-text) ranking over the same derived tables via Reciprocal Rank Fusion,
-  // returning chunk-level hits. `broad` mode (expand !== false) stays pure
-  // dense + page expansion — the long-standing behavior. The keyword pass uses
-  // the raw `query`, not the embedding-prefixed string.
-  if (options.expand === false) {
-    const keywordRows =
-      derivedTables.length > 0 ? await runUnion(derivedParts({ mode: "keyword", query })) : [];
-    return fuseRrf(denseRows, keywordRows, topK);
-  }
+  // Emit the ranking + result as a Langfuse "retriever" observation so the
+  // trace shows the query and which chunks fed the answer. Nests under the
+  // active mcp.tool.handler span. The `langfuse.observation.*` values are
+  // masked client-side by the span processor (src/lib/otel/bootstrap.ts)
+  // before export, so raw query/chunk text never reaches Langfuse/ClickHouse.
+  return withSpan(
+    "knowledge.retrieval",
+    {
+      "langfuse.observation.type": "retriever",
+      "langfuse.observation.name": "search_knowledge",
+      "langfuse.observation.input": query,
+    },
+    async (span) => {
+      // `precise` mode is hybrid: fuse the dense ranking with a keyword (Swedish
+      // full-text) ranking over the same derived tables via Reciprocal Rank Fusion,
+      // returning chunk-level hits. `broad` mode (expand !== false) stays pure
+      // dense + page expansion — the long-standing behavior. The keyword pass uses
+      // the raw `query`, not the embedding-prefixed string.
+      let rankedHits: SearchHit[];
+      if (options.expand === false) {
+        const keywordRows =
+          derivedTables.length > 0 ? await runUnion(derivedParts({ mode: "keyword", query })) : [];
+        rankedHits = fuseRrf(denseRows, keywordRows, topK);
+      } else {
+        const rawHits: SearchHit[] = denseRows.map((r) => rowToHit(r));
+        rankedHits = await expandSourceDocumentHits(rawHits, topK);
+      }
 
-  const rawHits: SearchHit[] = denseRows.map((r) => rowToHit(r));
-  return expandSourceDocumentHits(rawHits, topK);
+      // Record the retrieved chunk *references* (not full text) as the output —
+      // this is the "which chunks were used" view in the Langfuse UI.
+      span.setAttribute(
+        "langfuse.observation.output",
+        JSON.stringify(
+          rankedHits.map((h) => ({
+            chunkId: h.chunkId,
+            sourceId: h.sourceId,
+            sourceType: h.sourceType,
+            title: h.title,
+            score: h.score,
+            pageRange: h.pageRange ?? null,
+            section: h.section ?? null,
+            sourceUrl: h.source_url,
+          })),
+        ),
+      );
+      return rankedHits;
+    },
+  );
 }
 
 /** RRF constant — the standard 60; dampens the weight of low-rank hits. */
@@ -929,11 +965,10 @@ async function defaultEmbedQuery(
   const result = await embed({
     model,
     value: query,
-    experimental_telemetry: {
-      isEnabled: true,
-      functionId: "search-embed",
-      metadata: usageMetadata({ ...(attribution ?? {}), phase: "search-embed" }),
-    },
+    experimental_telemetry: llmTelemetry("search-embed", {
+      ...(attribution ?? {}),
+      phase: "search-embed",
+    }),
   });
   return {
     embedding: result.embedding,

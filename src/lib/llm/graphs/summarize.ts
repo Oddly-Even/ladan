@@ -30,7 +30,7 @@ import {
 } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { recordLlmUsage } from "@/lib/usage/recorder";
-import { usageMetadata } from "@/lib/usage/telemetry";
+import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { CallPhase, UsageAttribution } from "@/lib/usage/types";
 
@@ -132,11 +132,7 @@ async function mapSummarizeNode(
             "Produce a faithful 1-3 sentence summary capturing the key facts and entities. " +
             "Do not invent details; preserve numbers verbatim.",
           prompt: c.text,
-          experimental_telemetry: {
-            isEnabled: true,
-            functionId: "summarize-map",
-            metadata: usageMetadata(state.attribution),
-          },
+          experimental_telemetry: llmTelemetry("summarize-map", state.attribution),
         });
         summaries[idx] = result.text;
         // One usage row per chunk so operators see the fan-out shape.
@@ -181,11 +177,7 @@ async function reduceSummarizeNode(
         `You are merging per-chunk summaries into one cohesive summary. ${styleSpec} ` +
         "Cite chunk numbers like [Chunk 1] when a claim is anchored to a specific passage.",
       prompt: `Per-chunk summaries:\n${joined}\n\nFinal summary:`,
-      experimental_telemetry: {
-        isEnabled: true,
-        functionId: "summarize-reduce",
-        metadata: usageMetadata(state.attribution),
-      },
+      experimental_telemetry: llmTelemetry("summarize-reduce", state.attribution),
     });
     await recordCompletionUsage(
       resolved,

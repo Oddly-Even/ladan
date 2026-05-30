@@ -10,7 +10,7 @@ import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-mod
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { recordLlmUsage } from "@/lib/usage/recorder";
-import { usageMetadata } from "@/lib/usage/telemetry";
+import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { UsageAttribution } from "@/lib/usage/types";
 
@@ -160,11 +160,7 @@ export async function generateToolDescriptionDraft(
       temperature: 0.2,
       maxOutputTokens: 220,
       abortSignal: controller.signal,
-      experimental_telemetry: {
-        isEnabled: true,
-        functionId: "helper-generate",
-        metadata: usageMetadata(attribution),
-      },
+      experimental_telemetry: llmTelemetry("helper-generate", attribution),
     })
       .catch((err: unknown) => {
         throw new ToolDescriptionGenerationError(

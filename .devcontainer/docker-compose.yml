@@ -37,12 +37,21 @@ services:
       S3_ACCESS_KEY_ID: ladan
       S3_SECRET_ACCESS_KEY: ladan-dev-only
       S3_FORCE_PATH_STYLE: "true"
-      # OTel exporter target — points at the Jaeger all-in-one service on
-      # this compose network. `OTEL_ENABLED` defaults to false so tests
-      # and a quiet dev session stay free of SDK overhead; flip it on in
-      # `.env.local` (or per-command: `OTEL_ENABLED=true bun run dev`)
-      # to see traces flow to http://localhost:16686.
+      # ── Observability (OTel → Langfuse) ────────────────────────────────
+      # OTEL_ENABLED gates the whole SDK; default off in tests/quiet sessions,
+      # on here so traces flow to Langfuse + Jaeger.
+      OTEL_ENABLED: "true"
+      # Generic OTLP target for metrics/logs (and Jaeger traces) — Langfuse
+      # ingests TRACES via its own span processor (see src/lib/otel/bootstrap.ts),
+      # so this endpoint stays pointed at Jaeger.
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      # Langfuse span-processor target (server-side, reached by service name).
+      LANGFUSE_BASEURL: http://langfuse-web:3000
+      LANGFUSE_PUBLIC_KEY: pk-lf-ladan-dev
+      LANGFUSE_SECRET_KEY: sk-lf-ladan-dev
+      # Browser-facing URL + project id for the in-app "open full trace" deep link.
+      LANGFUSE_HOST: http://localhost:3100
+      LANGFUSE_PROJECT_ID: ladan-dev
     command: sleep infinity
 
   postgres:
@@ -102,6 +111,7 @@ services:
       /bin/sh -c "
       mc alias set local http://minio:9000 ladan ladan-dev-only;
       mc mb --ignore-existing local/ladan;
+      mc mb --ignore-existing local/langfuse;
       "
     restart: "no"
 
@@ -115,9 +125,155 @@ services:
       - "4318:4318" # OTLP/HTTP
       - "4317:4317" # OTLP/gRPC
 
+  # ── Langfuse (LLM observability — plane 2) ─────────────────────────────────
+  # Self-contained subsystem: its own Postgres + Redis + ClickHouse; reuses the
+  # shared MinIO with a dedicated `langfuse` bucket. Ladan streams OTel spans to
+  # langfuse-web's OTLP endpoint. Dev creds are throwaway and inline (same posture
+  # as the ladan-dev-only values above) — never reuse in a real deployment.
+  #
+  # NOTE: the langfuse-web/worker env below follows the standard Langfuse v3
+  # self-host layout. Verify against the pinned image's official docker-compose
+  # on first boot (we tail logs and reconcile any mismatch).
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.12
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+      TZ: UTC
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - clickhouse-logs:/var/log/clickhouse-server
+    healthcheck:
+      test:
+        ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  langfuse-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse
+      POSTGRES_DB: langfuse
+      TZ: UTC
+    volumes:
+      - langfuse-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  langfuse-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - langfuse-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:3
+    restart: unless-stopped
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      # web owns the Postgres + ClickHouse migrations. Start it before the worker so
+      # the worker doesn't come up against missing tables (eval_templates /
+      # background_migrations). `service_started` only orders startup, not migration
+      # completion, so the worker also relies on its own `restart: unless-stopped` to
+      # retry until the schema exists. (No web healthcheck: Langfuse binds the
+      # container's external interface, not loopback, so a localhost probe always
+      # fails — see git history.)
+      langfuse-web:
+        condition: service_started
+    environment: &langfuse-env
+      DATABASE_URL: postgresql://langfuse:langfuse@langfuse-postgres:5432/langfuse
+      SALT: ladan-dev-salt
+      ENCRYPTION_KEY: 1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef
+      TELEMETRY_ENABLED: "false"
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "true"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: langfuse-redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ""
+      LANGFUSE_S3_EVENT_UPLOAD_ENABLED: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ladan
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ladan-dev-only
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      # Media upload (multimodal attachments) — unused by Ladan's tracing, but
+      # Langfuse v3 expects the block; point it at the same bucket.
+      LANGFUSE_S3_MEDIA_UPLOAD_ENABLED: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ladan
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ladan-dev-only
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+
+  langfuse-web:
+    image: langfuse/langfuse:3
+    restart: unless-stopped
+    depends_on:
+      langfuse-postgres:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    ports:
+      - "3100:3000"
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_URL: http://localhost:3100
+      NEXTAUTH_SECRET: ladan-dev-nextauth-secret
+      # Headless deterministic bootstrap — fixes the org/project + API keys so
+      # they can be baked into the `dev` service env above (no manual UI step).
+      LANGFUSE_INIT_ORG_ID: ladan-dev
+      LANGFUSE_INIT_ORG_NAME: Ladan Dev
+      LANGFUSE_INIT_PROJECT_ID: ladan-dev
+      LANGFUSE_INIT_PROJECT_NAME: Ladan
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-ladan-dev
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-ladan-dev
+      LANGFUSE_INIT_USER_EMAIL: dev@oddlyeven.se
+      LANGFUSE_INIT_USER_NAME: Dev
+      LANGFUSE_INIT_USER_PASSWORD: ladan-dev-password
+
 volumes:
   node_modules:
   next_cache:
   postgres-data:
   redis-data:
   minio-data:
+  clickhouse-data:
+  clickhouse-logs:
+  langfuse-postgres-data:
+  langfuse-redis-data:

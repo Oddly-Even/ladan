@@ -123,6 +123,11 @@ async function handle(
   // (no per-request caller identity).
   const useHotSession = resolved.authMode === "api_key" || resolved.authMode === "none";
 
+  // Identity for observability grouping. Mirrors describeActor's precedence
+  // (api key → OAuth sub → server id) so the Langfuse trace's user matches the
+  // audit_log actor_ref for the same call.
+  const userRef = resolved.apiKeyId ?? resolved.identity?.sub ?? resolved.id;
+
   return tracer.startActiveSpan(
     "mcp.request",
     {
@@ -133,6 +138,15 @@ async function handle(
         ...(toolCall ? { "mcp.tool.name": toolCall.name } : {}),
         ...(sessionHeader ? { "mcp.session.id": sessionHeader } : {}),
         ...(resolved.identity ? { "mcp.caller.sub": resolved.identity.sub } : {}),
+        // Langfuse trace-level mapping (plane 2). The `langfuse.*` attributes are
+        // what the LangfuseSpanProcessor reads to populate the trace's session /
+        // user and to keep this span past the default LLM-only export filter
+        // (see src/lib/otel/bootstrap.ts). `langfuse.session.id` is what makes
+        // "look up a session id → see the whole conversation" work in the UI.
+        "langfuse.observation.type": "span",
+        "langfuse.trace.name": toolCall ? `mcp:${toolCall.name}` : `mcp:${slug}`,
+        "langfuse.user.id": userRef,
+        ...(sessionHeader ? { "langfuse.session.id": sessionHeader } : {}),
       },
     },
     async (span) => {

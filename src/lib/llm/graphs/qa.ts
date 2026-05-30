@@ -32,7 +32,7 @@ import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-m
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
-import { usageMetadata } from "@/lib/usage/telemetry";
+import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { UsageAttribution } from "@/lib/usage/types";
 
@@ -154,11 +154,7 @@ async function embedQueryNode(
     const result = await embed({
       model: embedder,
       value: prefixed,
-      experimental_telemetry: {
-        isEnabled: true,
-        functionId: "qa-embed",
-        metadata: usageMetadata(state.attribution),
-      },
+      experimental_telemetry: llmTelemetry("qa-embed", state.attribution),
     });
     const latencyMs = Date.now() - startedAt;
     if (result.embedding.length !== modelRow.dim) {
@@ -267,11 +263,7 @@ async function synthesizeNode(
       model: chatModel,
       system,
       prompt,
-      experimental_telemetry: {
-        isEnabled: true,
-        functionId: "qa-synth",
-        metadata: usageMetadata(state.attribution),
-      },
+      experimental_telemetry: llmTelemetry("qa-synth", state.attribution),
     });
     const latencyMs = Date.now() - startedAt;
 

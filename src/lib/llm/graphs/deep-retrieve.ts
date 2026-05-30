@@ -35,7 +35,7 @@ import { loadProviderCredential } from "@/lib/providers/credentials";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { recordLlmUsage } from "@/lib/usage/recorder";
-import { usageMetadata } from "@/lib/usage/telemetry";
+import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { UsageAttribution } from "@/lib/usage/types";
 
@@ -141,11 +141,10 @@ async function createCompletionModelJudge(
             "Each query is 3-8 keywords capturing one angle of the question — not a full sentence. " +
             "Use multiple queries only when the question genuinely spans distinct sub-topics.",
           prompt: `Question: ${originalQuery}\n\nProduce the search queries.`,
-          experimental_telemetry: {
-            isEnabled: true,
-            functionId: "deep-retrieve-analyze",
-            metadata: usageMetadata({ ...attribution, phase: "deep-retrieve-analyze" }),
-          },
+          experimental_telemetry: llmTelemetry("deep-retrieve-analyze", {
+            ...attribution,
+            phase: "deep-retrieve-analyze",
+          }),
         });
         await record("deep-retrieve-analyze", result.usage, Date.now() - startedAt);
         return { searchQueries: result.object.searchQueries };
@@ -170,11 +169,10 @@ async function createCompletionModelJudge(
             "`refinedQuery` (when not sufficient, a short search query targeting the missing " +
             "information; otherwise null). Be strict: exclude passages that are only loosely related.",
           prompt: `Question: ${originalQuery}\n\nPassages:\n${list}`,
-          experimental_telemetry: {
-            isEnabled: true,
-            functionId: "deep-retrieve-grade",
-            metadata: usageMetadata({ ...attribution, phase: "deep-retrieve-grade" }),
-          },
+          experimental_telemetry: llmTelemetry("deep-retrieve-grade", {
+            ...attribution,
+            phase: "deep-retrieve-grade",
+          }),
         });
         await record("deep-retrieve-grade", result.usage, Date.now() - startedAt);
         return result.object;
