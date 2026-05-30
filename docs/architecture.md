@@ -2,37 +2,43 @@
 
 ## Database design
 
-Postgres + pgvector. Schema lives in `src/lib/db/schema.ts` with one deliberate exception - see _Per-dimension embedding tables_ below.
+Postgres + pgvector. Schema lives in `src/lib/db/schema.ts` with one deliberate exception - the Tier-2 search tables described under _Two-tier embedding storage_ below, which are created at runtime and never appear in the Drizzle schema.
 
-### Per-dimension embedding tables
+### Two-tier embedding storage
 
-`pgvector` requires a fixed dimension per `vector(N)` column, and each HNSW index is bound to that exact column. We support arbitrarily many embedding models per deployment (OpenAI 1536, nomic 768, BGE-large 1024, etc.) without the operator pre-declaring them, so a single static `chunk_embedding` table won't work - you can't mix vector dimensions in one column.
+Embedding vectors live in two tiers (`src/lib/db/chunk-embedding-tables.ts`). The split separates _computing_ a vector (expensive, done once, model-native) from _searching_ it (needs a fixed-dim, indexed column scoped to one collection).
 
-The solution: one physical table per dimension, created **lazily on first registration** of an `embedding_model` with that `dim`.
+**Tier 1 - `embedding_cache`** (a static Drizzle table): a global, content-addressed, compute-once cache. One row per exact input string, keyed by `(model_key, content_hash)` where `content_hash = sha256(passagePrefix ‖ text)` - the exact bytes sent to the embedding API. It stores the model's **native full-length** vector in a portable `real[]` column, with no `vector(dim)` type and no index beyond the PK. Its only job is to never send an identical string to the embedding API twice. `model_key` is `embedding_model.seq` (a stable integer handle, deliberately _not_ a Drizzle FK, so the cache outlives model-row churn; orphaned rows are harmless). Because `passagePrefix` is operator-editable and folded into the hash, editing it changes every hash -> cache miss -> re-embed, with no explicit invalidation step.
 
-- `src/lib/db/chunk-embedding-tables.ts` exposes `ensureChunkEmbeddingTable(dim)`, called once from `registerEmbeddingModel`. It runs `CREATE TABLE IF NOT EXISTS "chunk_embedding_${dim}" (...)` + `CREATE INDEX IF NOT EXISTS ... USING hnsw (embedding vector_cosine_ops)`. Subsequent calls with the same `dim` are no-ops.
-- `dim` is hard-capped at `[1, 4096]` before interpolation. The interpolation itself is safe (validated integer, not user string) but the cap also closes a DDL-spam attack vector if the admin surface is ever federated.
-- Multiple models can share one `chunk_embedding_${dim}` table. They're disambiguated by `embedding_model_id` - the search service filters on it so a Collection pinned to model A never returns vectors written by model B even when they live in the same physical table.
-- The table is `NOT` declared in the Drizzle schema. Reads/writes use `sql` template literals against the dynamic name (`src/lib/mcp/search-service.ts`, `src/lib/indexer/persistence.ts`). Drizzle's type system loses on the embedding tables, but they're touched in exactly two places - the trade-off is contained.
-- `chunk_embedding_${dim}` rows cascade-delete via the FK to `chunk(id)`, which cascades from `page` and `crawl_source`. Deleting a source cleans up its whole chain.
+**Tier 2 - `ce_*` derived tables** (created at runtime): one physical table per `(collection, model, dim, page-type)` tuple, named `ce_<coll12hex>_<modelKey>_<dim>_<typeCode>`, each holding `(chunk_id, vector(dim))` plus an HNSW index. A kNN hits **exactly one** of these per `(collection, type)`, so collection / model / type scope is encoded in _which table you query_ - no `WHERE embedding_model_id = ?`, no membership join, no post-filtering. Rows are populated by **copying** vectors out of Tier 1 and truncating to `dim` (Matryoshka; `vector_cosine_ops` needs no renormalization after truncation). `page.type` (`e_service | web_page | file | document`) is what partitions Tier 2.
 
-### Why per-dim tables instead of a single un-sized vector column
+The copy is asynchronous, run by the **reconcile worker** (`src/lib/reconcile/**`, queue `reconcile`). Write paths (ingest, link/unlink, delete) fill Tier 1 synchronously, then call `enqueueReconcileForCollections(...)`; the worker recomputes the desired `(chunk_id, content_hash)` set for each affected `(collection, type, model, dim)` tuple, diffs it against the table's current contents, and patches the difference - copying missing vectors from the cache, deleting rows whose chunk left the set, and dropping the table when its desired set is empty. There is no manual re-sync step and no legacy `chunk_embedding_{dim}` tables.
 
-The alternative would be a single `chunk_embedding` table with a `vector` column declared with **no dimension** - `pgvector` accepts that and lets every row store a vector of its own length. One table, no DDL choreography, easy to register a new model.
+Validation & safety:
+
+- `dim` is hard-capped at `[1, 4096]`, and every interpolated table-name component (UUID collection id, positive-int `modelKey`, bounded `dim`, known type code) is validated before it reaches `sql.raw` - so the dynamic DDL/queries can't be injected and the admin surface can't be turned into a DDL-spam vector.
+- Tier-2 tables are **not** declared in the Drizzle schema - they're touched only through `sql` template literals in `chunk-embedding-tables.ts` (and read in `src/lib/mcp/search-service.ts`). Drizzle's type system doesn't cover them, but the trade-off is contained to that one module.
+- Each `ce_*` row's `chunk_id` is `REFERENCES chunk(id) ON DELETE CASCADE`, so a deleted chunk drops its derived rows automatically; the reconcile worker handles membership-only changes (a chunk leaving a collection) that no cascade would catch.
+
+### Why fixed-dim Tier-2 tables instead of one un-sized vector column
+
+The alternative would be a single `chunk_embedding` table with a `vector` column declared with **no dimension** - `pgvector` accepts that and lets every row store a vector of its own length. One table, no per-tuple DDL.
 
 The catch: a `vector` column with no declared dim **cannot back an HNSW or IVFFlat index**. Both index types need a known dimension at create-time. With no vector index, kNN runs as a sequential scan + sort by `<=>` on every query.
 
-That access pattern only works when queries filter aggressively _before_ the kNN - typically by tenant, then by a parent row that pins the embedding model - so the brute-force sort only ever scans a few thousand chunks per tenant per knowledge source.
+That access pattern only works when queries filter aggressively _before_ the kNN - typically by tenant, then by a parent row that pins the embedding model - so the brute-force sort only ever scans a few thousand chunks.
 
 **Ladan has the opposite access pattern:**
 
 - Single-tenant per deployment -> no `tenant_id` pre-filter to shrink the candidate set
-- Whole-municipality web crawls -> one Collection can hold 100k+ chunks
+- Whole-site crawls -> one Collection can hold 100k+ chunks
 - Search is the hot path - LLMs invoke `search_knowledge` on every grounded answer
 
-Index-supported kNN is therefore non-negotiable, which forces a fixed-dim column, which forces one physical table per dim. The lazy-create + dim-cap pattern is the lightest way to keep that automatic for the operator.
+Index-supported kNN is therefore non-negotiable, which forces a fixed-dim column. Partitioning those columns per `(collection, model, dim, type)` is what lets a query name its table and skip every filter - the scope _is_ the table identity. The runtime-create + dim-cap pattern keeps that automatic for the operator.
 
-A partial-index trick on a shared table (`CREATE INDEX ... USING hnsw ((embedding::vector(1536)) vector_cosine_ops) WHERE dim = 1536`) would in principle preserve the single-table shape _and_ give indexes, but every query has to include `WHERE dim = ?` and the cast in the query has to match the cast in the index - same number of physical structures as per-dim tables, more footguns. Not worth it.
+### Keyword index for hybrid search
+
+Alongside the dense vectors, `chunk.text_search` is a **generated** `tsvector` column (`to_tsvector('swedish', text)`) with a GIN index. It is the keyword half of `precise`-mode hybrid search, fused with the dense kNN ranking via Reciprocal Rank Fusion. See [RAG retrieval modes](./rag-retrieval-modes.md) for the retrieval strategies built on these two indexes.
 
 ### Other design choices worth knowing
 
@@ -60,7 +66,7 @@ A partial-index trick on a shared table (`CREATE INDEX ... USING hnsw ((embeddin
 
 **Cascade topology**
 
-`crawl_source` -> `page` -> `chunk` -> `chunk_embedding_{dim}` all cascade on delete. `collection_source` rows cascade from either side. Deleting a Collection only unlinks its sources; the source row + its content survive until **fully orphaned** (no remaining `collection_source` link), at which point the service layer hard-deletes the chain.
+`crawl_source` -> `page` -> `chunk` -> `ce_*` derived rows all cascade on delete (each `ce_*` table's `chunk_id` FK cascades from `chunk`). Tier-1 `embedding_cache` rows are content-addressed and deliberately do **not** cascade - they outlive any single chunk and are simply never matched once nothing references them. `collection_source` rows cascade from either side. Deleting a Collection unlinks its sources and drops that collection's `ce_*` tables; the source row + its content survive until **fully orphaned** (no remaining `collection_source` link), at which point the service layer hard-deletes the chain.
 
 ## Design notes
 

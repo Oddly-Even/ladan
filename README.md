@@ -36,6 +36,10 @@ Upload PDFs, DOCX, Markdown, or plain text. Ladan extracts structure-aware text,
 
 Every collection can be published as an MCP tool endpoint. AI clients call `search_knowledge` and receive ranked passages with citation metadata: source URL, page title, section heading, and file page or section when available.
 
+### Picks the right retrieval strategy per question
+
+Retrieval isn't one-size-fits-all. Ladan exposes a set of strategies over the same corpus — `precise` chunk-level lookups, `broad` full-page context for synthesis, and a multi-hop `deep_retrieve` loop for hard or multi-part questions — with hybrid dense + Swedish-keyword fusion and optional reranking to sharpen results. The strategy set grows over time behind a stable MCP tool surface, so clients keep working as retrieval improves. See [RAG retrieval modes](docs/rag-retrieval-modes.md).
+
 ### Supports ad-hoc file Q&A
 
 The file-workbench template lets LLMs ingest user-uploaded files on the fly, then answer questions or summarize them with retrieval-augmented generation.
@@ -52,15 +56,15 @@ Bring your own embedding and completion models from any OpenAI-compatible provid
 
 ## Features at a glance
 
-| Category               | Capabilities                                                                                                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source                                                        |
-| **Search & Retrieval** | Semantic vector search (pgvector) · Citation metadata on every result · Entity-anchor embedding · Section-level granularity                                                                                   |
-| **MCP Server**         | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Server templates (knowledge, file-workbench, grounding) · Tool spec transparency                                                             |
-| **Operator UI**        | Collection & source management · Health dashboard (pages/hr, success rate, costs) · Provider & model config · MCP playground · User & API key management                                                      |
-| **Observability**      | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · OpenTelemetry-compatible traces & logs (export to any OTLP backend) · Opt-in Langfuse LLM observability with client-side PII masking |
-| **i18n**               | Swedish (default) + English · Locale-aware dates and numbers                                                                                                                                                  |
-| **Deployment**         | Single multi-arch Docker image · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency                                                                                          |
+| Category               | Capabilities                                                                                                                                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source                                                                                      |
+| **Search & Retrieval** | Precise & broad retrieval modes · Hybrid search (dense + Swedish keyword via RRF) · Multi-hop `deep_retrieve` · Optional reranking · Citation metadata on every result · Section-level granularity ([details](docs/rag-retrieval-modes.md)) |
+| **MCP Server**         | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Server templates (knowledge, file-workbench, grounding) · Tool spec transparency                                                                                           |
+| **Operator UI**        | Collection & source management · Health dashboard (pages/hr, success rate, costs) · Provider & model config · MCP playground · User & API key management                                                                                    |
+| **Observability**      | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · OpenTelemetry-compatible traces & logs (export to any OTLP backend) · Opt-in Langfuse LLM observability with client-side PII masking                               |
+| **i18n**               | Swedish (default) + English · Locale-aware dates and numbers                                                                                                                                                                                |
+| **Deployment**         | Single multi-arch Docker image · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency                                                                                                                        |
 
 ## MCP templates
 
@@ -117,6 +121,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 
 - [Production deployment](docs/deploy.md)
 - [Configuration reference](docs/configuration.md)
+- [RAG retrieval modes](docs/rag-retrieval-modes.md)
 - [OAuth setup](docs/oauth.md)
 - [Observability and audit log](docs/observability.md)
 - [File uploads and file-workbench](docs/file-workbench.md)

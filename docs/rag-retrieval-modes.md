@@ -1,0 +1,99 @@
+# RAG retrieval modes
+
+Ladan does not treat retrieval as one fixed algorithm. It exposes a small set of **strategies** over the same indexed corpus, and the calling LLM (or the operator's tool config) picks the right one per question. A specific-fact lookup, a synthesis question, and a multi-part research question each want a different shape of retrieval — so Ladan ships a different strategy for each, all behind the stable MCP tools clients already depend on.
+
+This set is **deliberately extensible**. The strategies below are what ships today; new ones are added as retrieval techniques mature, without changing the tool surface (see [Extending the retrieval set](#extending-the-retrieval-set)).
+
+All strategies sit on top of the same substrate: a two-tier embedding store (`embedding_cache` + per-`(collection, model, type)` `ce_*` tables) that makes scoped kNN cheap, plus a Postgres Swedish-config full-text index. See [Architecture](./architecture.md) for the storage model and [Configuration](./configuration.md) for provider/model setup.
+
+## search_knowledge: precise vs broad
+
+`search_knowledge` is the everyday tool. One input — `mode` — selects between two strategies. Both search the same Collections; they differ in granularity and ranking.
+
+| `mode`    | Default `top_k` | Granularity         | Ranking                       | Best for                        |
+| --------- | --------------- | ------------------- | ----------------------------- | ------------------------------- |
+| `broad`   | 10 (default)    | Full source page    | Dense kNN only                | Synthesis, explanation, context |
+| `precise` | 5               | Chunk-level snippet | Hybrid (dense + keyword, RRF) | A specific fact or short answer |
+
+- **`broad`** (the default) expands every hit to its full source page and returns more results, so the model has surrounding context to synthesize from. Ranking is pure dense (cosine kNN).
+- **`precise`** returns tight chunk-level snippets and runs [hybrid search](#hybrid-search-dense--swedish-keyword); when the operator has set a rerank model, precise results are also [reranked](#reranking).
+
+Caller inputs:
+
+- `query` — 3–10 words describing the topic (not the verbatim question).
+- `mode` — `precise` | `broad` (default `broad`).
+- `top_k` — 1–25; defaults to 5 (precise) or 10 (broad).
+- `filters.types` — narrow which source kinds are searched (see [Filtering by source type](#filtering-by-source-type)).
+
+The LLM chooses `mode` from the tool description; operators don't configure it. Source of truth: `SEARCH_KNOWLEDGE_MODES` and `TOP_K_DEFAULT_BY_MODE` in `src/lib/mcp/tools/search-knowledge.ts`; mode resolution in `resolveSearchParams()`.
+
+## Hybrid search (dense + Swedish keyword)
+
+In `precise` mode, Ladan fuses two rankings over the same scoped tables:
+
+1. **Dense** — cosine kNN over the embedding vector (semantic similarity).
+2. **Keyword** — Postgres full-text rank (`ts_rank`) over a `swedish`-config `tsvector` on the chunk text (exact term / morphology match).
+
+The two lists are combined with **Reciprocal Rank Fusion (RRF)**, constant `K = 60`: each list contributes `1 / (K + rank)` to a chunk's score, and a chunk appearing in both lists sums both contributions. The fused score is informational only (display / telemetry) — cosine and `ts_rank` live on different scales and are never compared directly or thresholded.
+
+Why it matters: dense search alone can miss exact terms — names, codes, acronyms, statute numbers — that a Swedish corpus is full of. The keyword half catches those; the dense half catches paraphrase and meaning. RRF gives a robust blend without hand-tuned weights.
+
+Hybrid runs **only in `precise` mode**, and only when both a dense table and the keyword index exist for a `(collection × type)`. `broad` mode stays pure dense + page expansion. An empty keyword list degrades gracefully to dense-only ordering. Source: `rankExprs()`, `fuseRrf()`, and the `RRF_K` constant in `src/lib/mcp/search-service.ts`.
+
+## Deep retrieve (multi-hop)
+
+`deep_retrieve` is the "thick" tool for hard or broad questions — comparisons, multi-part questions, anything one query is unlikely to surface in full. Instead of a single kNN, it runs a server-side **retrieve → grade → refine** loop:
+
+1. **Analyze** — a judge model decomposes the query into focused sub-queries.
+2. **Retrieve** — runs chunk-level `searchKnowledge` for each sub-query.
+3. **Grade** — the judge marks which passages are relevant and whether they're sufficient; if not, it proposes a refined query.
+4. **Refine** — repeat, bounded by `maxHops` (default `3`, max `5`).
+5. **Assemble** — return the ranked, grounded chunks (trimmed to `top_k`, default `8`).
+
+Like `search_knowledge`, it returns _passages, not a finished answer_ — the client model composes the answer from them, and the wire shape is byte-identical. While the loop runs it emits best-effort `notifications/progress` ("searching… grading… assembling"); correctness never depends on the client rendering them.
+
+`deep_retrieve` is **opt-in per server**: enable it on the `knowledge` template (`Expose deep_retrieve`) and assign a **judge model** (`judge_model_id`, the operator-configured completion model that plans and grades). It is slower and more costly than a single search, so the tool description steers the LLM to reserve it for depth. Source: `src/lib/mcp/tools/deep-retrieve.ts` and the loop in `src/lib/llm/graphs/deep-retrieve.ts`.
+
+## Reranking
+
+Reranking is a **post-retrieval** reorder, layered on top of a strategy rather than a strategy itself. When an operator sets a **rerank model**, retrieval over-fetches a larger candidate pool and a dedicated rerank model reorders it by relevance, trimmed back down to `top_k`:
+
+- **`search_knowledge` precise mode** — over-fetches ~5× (ceiling 50), reranks to `top_k`.
+- **`deep_retrieve`** — the loop returns a larger pool (~3×, ceiling 30), reranked to `top_k`.
+
+It is best-effort quality: if the rerank call fails, retrieval falls back to the input (dense / fused) order — a reranker outage degrades quality, never availability.
+
+Reranking needs an **`openai-compatible` provider** exposing a Cohere-style `POST {baseUrl}/rerank` endpoint (Berget, vLLM, GPUStack, Cohere-compatible gateways). `openai` and `anthropic` credentials have no rerank endpoint and are rejected. Configure it once via `Rerank model` on the `knowledge` template (`rerank_model_id`); it then applies to both precise mode and deep retrieve. Source: `src/lib/mcp/rerank-service.ts` and `src/lib/providers/reranker.ts`.
+
+## Specialized: search_eservices
+
+`search_eservices` is a narrow, structured variant for Open ePlatform e-service collections. It runs dense-only kNN scoped to `e_service` pages and returns **structured records** (name, description, category, login flag, service URL) instead of free-text passages — for clients that want to list or link services rather than synthesize prose. No hybrid, no reranking. Source: `src/lib/mcp/tools/search-eservices.ts`.
+
+## Filtering by source type
+
+Every Collection can hold multiple source kinds — `web_page`, `file`, `document`, `e_service`. Two controls narrow which kinds a search touches:
+
+- **Operator ceiling** — the tool's `types` config caps what the tool can ever reach (a deployment decision, e.g. restrict a tool to `file` only).
+- **Caller filter** — `filters.types` on the request narrows _within_ that ceiling.
+
+The ceiling is authoritative: a caller filter that lands fully outside it is ignored (the ceiling wins) rather than returning nothing. The same rule applies to both `search_knowledge` and `deep_retrieve` (`resolveSearchParams()` / `narrowTypes()`).
+
+## Choosing a strategy
+
+| You need…                                          | Use                              |
+| -------------------------------------------------- | -------------------------------- |
+| A specific fact or short, exact answer             | `search_knowledge` `precise`     |
+| Context to explain or synthesize                   | `search_knowledge` `broad`       |
+| A multi-part, comparison, or research-style answer | `deep_retrieve`                  |
+| A list of e-services to surface or link            | `search_eservices`               |
+| Sharper ordering on precise / deep results         | enable a rerank model            |
+| To restrict a tool to certain source kinds         | `types` config / `filters.types` |
+
+## Extending the retrieval set
+
+The strategies above are a snapshot, not the ceiling — **expect this list to grow**. Two design choices make adding strategies safe:
+
+- **Stable, pinned tool surface.** `search_knowledge` and `deep_retrieve` have a fixed input/output wire shape, CI-tested against a golden fixture (`tests/integration/golden/search_knowledge.json`). A new strategy slots in behind that shape (as a new `mode`, a smarter loop, or a new fusion step) without breaking clients already calling these tools.
+- **Strategies compose.** Hybrid fusion and reranking already demonstrate the pattern: a retrieval pass produces candidates, and additional ranking / refinement layers stack on top. New techniques — alternative fusion methods, query rewriting, graph- or metadata-aware retrieval, learned re-rankers — fit the same composition without a tool-shape change.
+
+When a new strategy lands, it's documented here alongside the existing ones. If you're integrating against Ladan, code to the tool contracts and let the strategy set evolve underneath you.
