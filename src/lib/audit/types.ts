@@ -71,7 +71,8 @@ export type AuditAction =
   | "admin.crawl_source.pause"
   | "admin.crawl_source.resume"
   | "admin.crawl_run.cancel"
-  | "admin.index.reconcile";
+  | "admin.index.reconcile"
+  | "admin.audit.view";
 
 export type AuditResult = "ok" | "error";
 
@@ -92,4 +93,10 @@ export type AuditInput = {
   result: AuditResult;
   errorMessage?: string | null;
   latencyMs?: number | null;
+  /**
+   * Caller IP (X-Forwarded-For first hop), already `/24`-masked by the call
+   * site when `AUDIT_MASK_IP`. Omitted for internal/worker calls. Folded into
+   * the hash chain omit-when-absent so it never invalidates existing rows.
+   */
+  sourceIp?: string | null;
 };

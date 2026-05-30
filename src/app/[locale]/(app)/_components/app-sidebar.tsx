@@ -17,6 +17,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  ScrollText,
   Server,
   Sun,
   Users,
@@ -86,6 +87,7 @@ const ADMIN: NavEntry[] = [
   { href: "/users", labelKey: "nav.users", icon: Users },
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu },
+  { href: "/audit", labelKey: "nav.audit", icon: ScrollText },
 ];
 
 const REFERENCE: NavEntry[] = [

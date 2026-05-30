@@ -1171,6 +1171,13 @@ export const auditLog = pgTable(
     latencyMs: integer("latency_ms"),
     traceId: text("trace_id"),
     spanId: text("span_id"),
+    /**
+     * Client IP of the caller (X-Forwarded-For first hop), `/24`-masked when
+     * `AUDIT_MASK_IP`. Null for internal/worker calls with no request context.
+     * Folded into the hash chain **omit-when-absent** (see recordAudit), so
+     * rows written before this column existed still verify.
+     */
+    sourceIp: text("source_ip"),
     /** Previous row's row_hash. Genesis row uses 32 zero bytes. */
     prevHash: bytea("prev_hash").notNull(),
     /** sha256(prev_hash ‖ canonical(this row's content fields)). */

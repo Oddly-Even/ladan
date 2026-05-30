@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { getFormatter, getNow, getTranslations } from "next-intl/server";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   Database,
+  ExternalLink,
   Gauge,
   Globe,
   Library,
@@ -19,6 +21,8 @@ import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries, loadHealthAggregates } from "@/lib/health/aggregates";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
+import { auditLogStats } from "@/lib/audit/queries";
+import { langfuseExportStatus } from "@/lib/otel/langfuse-status";
 import { formatCost } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -34,7 +38,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DashboardPage() {
-  const [collections, sources, mcpServers, models, credentials, health, t, format, now] =
+  const [collections, sources, mcpServers, models, credentials, health, audit, t, format, now] =
     await Promise.all([
       listCollectionsWithStats(),
       listAllDataSources(),
@@ -42,10 +46,12 @@ export default async function DashboardPage() {
       listEmbeddingModels(),
       listProviderCredentials(),
       loadHealthAggregates("24h"),
+      auditLogStats(),
       getTranslations("Dashboard"),
       getFormatter(),
       getNow(),
     ]);
+  const langfuse = langfuseExportStatus();
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
@@ -129,107 +135,133 @@ export default async function DashboardPage() {
         />
       </section>
 
-      <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <Card className="p-0">
-          <div className="border-border-subtle flex items-center justify-between border-b px-5 py-4">
-            <div>
-              <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
-                {t("attention.title")}
-              </h2>
-              <p className="text-muted-foreground text-[12px]">{t("attention.subtitle")}</p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              nativeButton={false}
-              render={<Link href="/sources" />}
-            >
-              <Globe />
-              {t("attention.openCrawls")}
-            </Button>
+      <section className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <Card className="grid content-start gap-3 p-5">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="text-muted-foreground size-4" strokeWidth={1.75} />
+            <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
+              {t("attention.title")}
+            </h2>
           </div>
           {attentionCollections.length === 0 ? (
-            <div className="grid min-h-44 place-items-center px-5 py-8 text-center">
-              <div className="grid max-w-sm gap-1">
-                <p className="text-foreground text-sm font-medium">{t("attention.emptyTitle")}</p>
-                <p className="text-muted-foreground text-[12px]">{t("attention.emptyBody")}</p>
-              </div>
-            </div>
+            <p className="text-muted-foreground text-[12px]">{t("attention.emptyTitle")}</p>
           ) : (
-            <div className="divide-border-subtle divide-y">
+            <div className="grid gap-1">
               {attentionCollections.map(({ collection, attention }) => (
-                <AttentionRow
+                <Link
                   key={collection.id}
-                  collection={collection}
-                  attention={attention}
-                  lastCrawl={
-                    collection.lastCrawlStartedAt
-                      ? format.relativeTime(new Date(collection.lastCrawlStartedAt), now)
-                      : t("attention.never")
-                  }
-                />
+                  href={`/collections/${collection.slug}`}
+                  className="hover:bg-surface-2 -mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-1 transition-colors"
+                >
+                  <span className="text-foreground truncate text-[12px]">{collection.name}</span>
+                  <Badge variant="warning" className="shrink-0 gap-1">
+                    <AlertTriangle className="size-3" strokeWidth={1.75} />
+                    {attention}
+                  </Badge>
+                </Link>
               ))}
             </div>
           )}
+          <Link
+            href="/sources"
+            className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1.5 text-[12px] transition-colors"
+          >
+            <Globe className="size-3.5" strokeWidth={1.75} />
+            {t("attention.openCrawls")}
+          </Link>
         </Card>
 
-        <div className="grid gap-4">
-          <Card className="grid gap-4 p-5">
-            <div>
-              <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
-                {t("shortcuts.title")}
-              </h2>
-              <p className="text-muted-foreground text-[12px]">{t("shortcuts.subtitle")}</p>
-            </div>
-            <div className="grid gap-2">
-              <NewCollectionDialog
-                availableModels={modelsWithProvider}
-                defaultEmbeddingModelId={defaultEmbeddingModelId}
-              />
-              <ShortcutLink href="/collections" icon={Library} label={t("shortcuts.collections")} />
-              <ShortcutLink href="/sources" icon={RefreshCw} label={t("shortcuts.crawls")} />
-              <ShortcutLink href="/mcp-servers" icon={Plug} label={t("shortcuts.mcp")} />
-            </div>
-          </Card>
+        <Card className="grid gap-4 p-5">
+          <div>
+            <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
+              {t("shortcuts.title")}
+            </h2>
+            <p className="text-muted-foreground text-[12px]">{t("shortcuts.subtitle")}</p>
+          </div>
+          <div className="grid gap-2">
+            <NewCollectionDialog
+              availableModels={modelsWithProvider}
+              defaultEmbeddingModelId={defaultEmbeddingModelId}
+            />
+            <ShortcutLink href="/collections" icon={Library} label={t("shortcuts.collections")} />
+            <ShortcutLink href="/sources" icon={RefreshCw} label={t("shortcuts.crawls")} />
+            <ShortcutLink href="/mcp-servers" icon={Plug} label={t("shortcuts.mcp")} />
+          </div>
+        </Card>
 
-          <Card className="grid gap-3 p-5">
-            <div className="flex items-center gap-2">
-              <Database className="text-muted-foreground size-4" strokeWidth={1.75} />
-              <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
-                {t("activity.title")}
-              </h2>
-            </div>
-            <div className="grid gap-2 text-[12px]">
-              <ActivityLine
-                label={t("activity.pagesPerHour")}
-                value={format.number(health.pagesIndexedPerHour, { maximumFractionDigits: 1 })}
-              />
-              <ActivityLine
-                label={t("activity.cacheHitRatio")}
-                value={format.number(health.cacheHitRatio, {
-                  style: "percent",
-                  maximumFractionDigits: 0,
-                })}
-              />
-              <ActivityLine
-                label={t("activity.cost")}
-                value={
-                  health.embedCostCurrency
-                    ? formatCost(health.embedCostTotal, health.embedCostCurrency, format)
-                    : "—"
-                }
-              />
-              <ActivityLine
-                label={t("activity.lastIndexed")}
-                value={
-                  mostRecentCollection?.lastCrawlStartedAt
-                    ? format.relativeTime(new Date(mostRecentCollection.lastCrawlStartedAt), now)
-                    : "—"
-                }
-              />
-            </div>
-          </Card>
-        </div>
+        <Card className="grid gap-3 p-5">
+          <div className="flex items-center gap-2">
+            <Database className="text-muted-foreground size-4" strokeWidth={1.75} />
+            <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
+              {t("activity.title")}
+            </h2>
+          </div>
+          <div className="grid gap-2 text-[12px]">
+            <ActivityLine
+              label={t("activity.pagesPerHour")}
+              value={format.number(health.pagesIndexedPerHour, { maximumFractionDigits: 1 })}
+            />
+            <ActivityLine
+              label={t("activity.cacheHitRatio")}
+              value={format.number(health.cacheHitRatio, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              })}
+            />
+            <ActivityLine
+              label={t("activity.cost")}
+              value={
+                health.embedCostCurrency
+                  ? formatCost(health.embedCostTotal, health.embedCostCurrency, format)
+                  : "—"
+              }
+            />
+            <ActivityLine
+              label={t("activity.lastIndexed")}
+              value={
+                mostRecentCollection?.lastCrawlStartedAt
+                  ? format.relativeTime(new Date(mostRecentCollection.lastCrawlStartedAt), now)
+                  : "—"
+              }
+            />
+          </div>
+        </Card>
+
+        <Card className="grid gap-3 p-5">
+          <div className="flex items-center gap-2">
+            <Activity className="text-muted-foreground size-4" strokeWidth={1.75} />
+            <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
+              {t("status.title")}
+            </h2>
+          </div>
+          <div className="grid gap-1">
+            <StatusRow
+              label={t("status.auditLabel")}
+              badge={<Badge variant="success">{t("status.active")}</Badge>}
+              detail={t("status.auditDetail", {
+                count: audit.total,
+                last: audit.lastTs
+                  ? format.relativeTime(new Date(audit.lastTs), now)
+                  : t("status.never"),
+              })}
+              href="/audit"
+            />
+            <StatusRow
+              label={t("status.tracingLabel")}
+              badge={
+                <Badge variant={langfuse.enabled ? "success" : "outline"}>
+                  {langfuse.enabled ? t("status.connected") : t("status.off")}
+                </Badge>
+              }
+              detail={
+                langfuse.enabled
+                  ? t("status.tracingOn", { env: langfuse.environment })
+                  : t("status.tracingOff")
+              }
+              externalHref={langfuse.enabled ? (langfuse.host ?? undefined) : undefined}
+            />
+          </div>
+        </Card>
       </section>
     </div>
   );
@@ -283,36 +315,6 @@ function MetricCard({
   );
 }
 
-function AttentionRow({
-  collection,
-  attention,
-  lastCrawl,
-}: {
-  collection: CollectionWithStats;
-  attention: number;
-  lastCrawl: string;
-}) {
-  return (
-    <Link
-      href={`/collections/${collection.slug}`}
-      className="hover:bg-surface-2 flex items-center justify-between gap-4 px-5 py-3 transition-colors"
-    >
-      <div className="min-w-0">
-        <div className="text-foreground truncate text-sm font-medium">{collection.name}</div>
-        <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
-          <span>{collection.slug}</span>
-          <span aria-hidden>·</span>
-          <span>{lastCrawl}</span>
-        </div>
-      </div>
-      <Badge variant="warning" className="shrink-0 gap-1">
-        <AlertTriangle className="size-3" strokeWidth={1.75} />
-        <span>{attention}</span>
-      </Badge>
-    </Link>
-  );
-}
-
 function ShortcutLink({
   href,
   icon: Icon,
@@ -342,4 +344,48 @@ function ActivityLine({ label, value }: { label: string; value: string }) {
       <span className="text-foreground font-mono">{value}</span>
     </div>
   );
+}
+
+function StatusRow({
+  label,
+  badge,
+  detail,
+  href,
+  externalHref,
+}: {
+  label: string;
+  badge: ReactNode;
+  detail: string;
+  href?: string;
+  externalHref?: string;
+}) {
+  const TrailingIcon = externalHref ? ExternalLink : href ? ArrowRight : null;
+  const body = (
+    <div className="flex items-center justify-between gap-3">
+      <div className="grid min-w-0 gap-0.5">
+        <span className="text-foreground text-[13px] font-medium">{label}</span>
+        <span className="text-muted-foreground truncate text-[11px]">{detail}</span>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {badge}
+        {TrailingIcon ? (
+          <TrailingIcon className="text-muted-foreground size-3.5" strokeWidth={1.75} />
+        ) : null}
+      </div>
+    </div>
+  );
+  const cls = "hover:bg-surface-2 -mx-2 block rounded-md px-2 py-1.5 transition-colors";
+  if (href)
+    return (
+      <Link href={href} className={cls}>
+        {body}
+      </Link>
+    );
+  if (externalHref)
+    return (
+      <a href={externalHref} target="_blank" rel="noopener noreferrer" className={cls}>
+        {body}
+      </a>
+    );
+  return <div className="px-2 py-1.5">{body}</div>;
 }

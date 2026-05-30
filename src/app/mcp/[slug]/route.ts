@@ -48,6 +48,7 @@ import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import { tracer } from "@/lib/otel";
 import { recordAudit } from "@/lib/audit/recorder";
+import { auditSourceIp } from "@/lib/audit/source-ip";
 import { httpStatusForCode } from "@/lib/auth/oauth/types";
 import type { CallerIdentity } from "@/lib/auth/oauth/types";
 import type { ActorKind } from "@/lib/audit/types";
@@ -266,6 +267,7 @@ async function handle(
       // can't break the user's call.
       const latencyMs = Date.now() - startedAt;
       const actor = describeActor(resolved.id, resolved.identity, resolved.apiKeyId);
+      const sourceIp = auditSourceIp(request);
       if (isReconstitute) {
         await recordAudit({
           action: "mcp.session.reconstitute",
@@ -277,6 +279,7 @@ async function handle(
           params: { slug, ...actor.callerParams },
           result: response.ok ? "ok" : "error",
           latencyMs,
+          sourceIp,
         });
       }
       if (toolCall) {
@@ -291,6 +294,7 @@ async function handle(
           params: { arguments: toolCall.arguments, ...actor.callerParams },
           result: response.ok ? "ok" : "error",
           latencyMs,
+          sourceIp,
         });
       }
       return response;

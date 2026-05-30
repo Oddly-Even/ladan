@@ -78,7 +78,8 @@
       "users": "Users",
       "apiKeys": "API keys",
       "providers": "Providers & models",
-      "apiDocs": "API docs"
+      "apiDocs": "API docs",
+      "audit": "Audit log"
     },
     "footer": {
       "quickNav": "Quick nav",
@@ -164,6 +165,18 @@
       "cacheHitRatio": "Cache hit ratio",
       "cost": "Embedding cost",
       "lastIndexed": "Last indexed"
+    },
+    "status": {
+      "title": "System status",
+      "auditLabel": "Audit log",
+      "tracingLabel": "Tracing",
+      "active": "Active",
+      "connected": "Connected",
+      "off": "Off",
+      "never": "no events yet",
+      "auditDetail": "{count, number} events · {last}",
+      "tracingOn": "Exporting to Langfuse · {env}",
+      "tracingOff": "Off — set OTEL_ENABLED + Langfuse keys"
     }
   },
   "McpServers": {
@@ -1904,5 +1917,81 @@
     "toolDescriptionGenerationTimedOut": "Tool description generation timed out. Try again, or choose a faster helper model under Providers.",
     "toolDescriptionGenerationDisabled": "This tool does not support generated descriptions.",
     "toolDescriptionOverridesDisabled": "This tool uses its template description and cannot be customized."
+  },
+  "Audit": {
+    "metaTitle": "Audit log",
+    "title": "Audit log",
+    "subtitle": "Every tool call, admin action, and access event — the tamper-evident record. Open a row's full trace for the detailed call chain.",
+    "emptyTitle": "No audit events",
+    "emptyDescription": "Matching audit events appear here as operators and clients use the system.",
+    "openTrace": "Open full trace",
+    "columns": {
+      "time": "Time",
+      "action": "Action",
+      "actor": "Actor",
+      "result": "Result"
+    },
+    "actorKind": {
+      "operator": "Operator",
+      "api-key": "API key",
+      "mcp-user": "MCP user",
+      "worker": "Worker",
+      "system": "System",
+      "anonymous": "Anonymous"
+    },
+    "result": {
+      "ok": "OK",
+      "error": "Error"
+    },
+    "filters": {
+      "searchLabel": "Search",
+      "searchPlaceholder": "Actor, session, trace, or tool…",
+      "reset": "Reset",
+      "results": "{count} events",
+      "actionLabel": "Action",
+      "allActions": "All actions",
+      "resultLabel": "Result",
+      "allResults": "All results",
+      "periodLabel": "Period",
+      "allPeriods": "All time",
+      "period24h": "Last 24 hours",
+      "period7d": "Last 7 days",
+      "period30d": "Last 30 days"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page}"
+    },
+    "rowActions": "Row actions",
+    "showEvent": "Show event",
+    "dialog": {
+      "none": "—",
+      "result": "Result",
+      "actor": "Actor",
+      "tool": "Tool",
+      "session": "Session",
+      "sourceIp": "Source IP",
+      "latency": "Latency",
+      "trace": "Trace",
+      "eventId": "Event #"
+    },
+    "targetType": {
+      "mcp_server": "MCP server",
+      "mcp_server_tool": "MCP tool",
+      "collection": "Collection",
+      "crawl_source": "Web source",
+      "crawl_run": "Crawl run",
+      "data_source": "Source",
+      "source_document": "Document",
+      "uploaded_file": "File",
+      "staged_file": "Staged file",
+      "user": "User",
+      "api_key": "API key",
+      "provider_credential": "Provider",
+      "completion_model": "Completion model",
+      "embedding_model": "Embedding model",
+      "rerank_model": "Rerank model"
+    }
   }
 }

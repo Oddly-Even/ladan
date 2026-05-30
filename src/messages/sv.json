@@ -78,7 +78,8 @@
       "users": "Användare",
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
-      "apiDocs": "API-dokumentation"
+      "apiDocs": "API-dokumentation",
+      "audit": "Granskningslogg"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
@@ -164,6 +165,18 @@
       "cacheHitRatio": "Cacheträffar",
       "cost": "Embedding-kostnad",
       "lastIndexed": "Senast indexerad"
+    },
+    "status": {
+      "title": "Systemstatus",
+      "auditLabel": "Granskningslogg",
+      "tracingLabel": "Spårning",
+      "active": "Aktiv",
+      "connected": "Ansluten",
+      "off": "Av",
+      "never": "inga händelser än",
+      "auditDetail": "{count, number} händelser · {last}",
+      "tracingOn": "Exporterar till Langfuse · {env}",
+      "tracingOff": "Av – sätt OTEL_ENABLED + Langfuse-nycklar"
     }
   },
   "McpServers": {
@@ -1904,5 +1917,81 @@
     "toolDescriptionGenerationTimedOut": "Genereringen av verktygsbeskrivningen tog för lång tid. Försök igen eller välj en snabbare hjälpmodell under Leverantörer.",
     "toolDescriptionGenerationDisabled": "Det här verktyget stöder inte genererade beskrivningar.",
     "toolDescriptionOverridesDisabled": "Det här verktyget använder mallens beskrivning och kan inte anpassas."
+  },
+  "Audit": {
+    "metaTitle": "Granskningslogg",
+    "title": "Granskningslogg",
+    "subtitle": "Varje verktygsanrop, administrativ åtgärd och åtkomsthändelse – den manipuleringssäkra loggen. Öppna en rads fullständiga spår för hela anropskedjan.",
+    "emptyTitle": "Inga granskningshändelser",
+    "emptyDescription": "Matchande granskningshändelser visas här när operatörer och klienter använder systemet.",
+    "openTrace": "Öppna fullständigt spår",
+    "columns": {
+      "time": "Tid",
+      "action": "Åtgärd",
+      "actor": "Aktör",
+      "result": "Resultat"
+    },
+    "actorKind": {
+      "operator": "Operatör",
+      "api-key": "API-nyckel",
+      "mcp-user": "MCP-användare",
+      "worker": "Bakgrundsprocess",
+      "system": "System",
+      "anonymous": "Anonym"
+    },
+    "result": {
+      "ok": "OK",
+      "error": "Fel"
+    },
+    "filters": {
+      "searchLabel": "Sök",
+      "searchPlaceholder": "Aktör, session, spår eller verktyg…",
+      "reset": "Återställ",
+      "results": "{count} händelser",
+      "actionLabel": "Åtgärd",
+      "allActions": "Alla åtgärder",
+      "resultLabel": "Resultat",
+      "allResults": "Alla resultat",
+      "periodLabel": "Period",
+      "allPeriods": "All tid",
+      "period24h": "Senaste 24 timmarna",
+      "period7d": "Senaste 7 dagarna",
+      "period30d": "Senaste 30 dagarna"
+    },
+    "pagination": {
+      "previous": "Föregående",
+      "next": "Nästa",
+      "page": "Sida {page}"
+    },
+    "rowActions": "Radåtgärder",
+    "showEvent": "Visa händelse",
+    "dialog": {
+      "none": "—",
+      "result": "Resultat",
+      "actor": "Aktör",
+      "tool": "Verktyg",
+      "session": "Session",
+      "sourceIp": "Käll-IP",
+      "latency": "Svarstid",
+      "trace": "Spår",
+      "eventId": "Händelse #"
+    },
+    "targetType": {
+      "mcp_server": "MCP-server",
+      "mcp_server_tool": "MCP-verktyg",
+      "collection": "Samling",
+      "crawl_source": "Webbkälla",
+      "crawl_run": "Genomsökning",
+      "data_source": "Källa",
+      "source_document": "Dokument",
+      "uploaded_file": "Fil",
+      "staged_file": "Förberedd fil",
+      "user": "Användare",
+      "api_key": "API-nyckel",
+      "provider_credential": "Leverantör",
+      "completion_model": "Kompletteringsmodell",
+      "embedding_model": "Embedding-modell",
+      "rerank_model": "Rerank-modell"
+    }
   }
 }

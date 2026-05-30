@@ -76,6 +76,10 @@ export async function recordAudit(input: AuditInput): Promise<void> {
         latencyMs: input.latencyMs ?? null,
         traceId,
         spanId,
+        // Omit-when-absent (`undefined`, dropped by canonicalize) — NOT `null`.
+        // This keeps the hashed content byte-identical to what pre-source_ip
+        // rows produced, so `verifyChain` still passes for the whole history.
+        sourceIp: input.sourceIp ?? undefined,
       };
 
       const rowHash = createHash("sha256").update(prevHash).update(canonicalize(content)).digest();
@@ -94,6 +98,7 @@ export async function recordAudit(input: AuditInput): Promise<void> {
         latencyMs: input.latencyMs ?? null,
         traceId,
         spanId,
+        sourceIp: input.sourceIp ?? null,
         prevHash,
         rowHash,
       });
@@ -145,6 +150,9 @@ export async function verifyChain(): Promise<ChainVerificationFailure[]> {
       latencyMs: r.latencyMs,
       traceId: r.traceId,
       spanId: r.spanId,
+      // Mirror recordAudit's omit-when-absent: a null column (older rows, or
+      // calls with no request context) drops the key so the hash matches.
+      sourceIp: r.sourceIp ?? undefined,
     };
     const recomputed = createHash("sha256")
       .update(Buffer.from(r.prevHash))
