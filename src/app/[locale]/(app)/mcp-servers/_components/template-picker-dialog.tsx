@@ -1624,15 +1624,20 @@ function ParameterField({
           onPick={onMunicipalityPick}
         />
       );
-    case "boolean":
+    case "boolean": {
+      const needsCompletionModel =
+        paramKey === "enable_deep_retrieve" && completionModels.length === 0;
       return (
         <BooleanField
           paramKey={paramKey}
           decl={operatorDecl}
           value={typeof value === "boolean" ? value : (operatorDecl.defaultValue ?? false)}
           onChange={onChange}
+          disabled={needsCompletionModel}
+          disabledHint={needsCompletionModel ? tParameter("deepRetrieveNeedsModel") : undefined}
         />
       );
+    }
     // Future: secret
     default:
       return <UnsupportedTypeMessage type={(decl as { type: string }).type} />;
@@ -1644,11 +1649,15 @@ function BooleanField({
   decl,
   value,
   onChange,
+  disabled = false,
+  disabledHint,
 }: {
   paramKey: string;
   decl: Extract<McpTemplateParameter, { type: "boolean" }>;
   value: boolean;
   onChange: (next: boolean) => void;
+  disabled?: boolean;
+  disabledHint?: string;
 }) {
   const tWarn = useTranslations("McpServers.templateConfig.warnings");
   const warningKey = BOOLEAN_PARAM_WARNINGS[paramKey];
@@ -1658,6 +1667,7 @@ function BooleanField({
         <Checkbox
           id={paramKey}
           checked={value}
+          disabled={disabled}
           onCheckedChange={(next) => onChange(next === true)}
           className="mt-0.5"
         />
@@ -1669,6 +1679,9 @@ function BooleanField({
             <p className="text-muted-foreground text-[11px] [overflow-wrap:anywhere]">
               {decl.description}
             </p>
+          ) : null}
+          {disabled && disabledHint ? (
+            <p className="text-destructive text-[11px] [overflow-wrap:anywhere]">{disabledHint}</p>
           ) : null}
         </div>
       </div>

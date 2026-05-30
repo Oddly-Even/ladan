@@ -371,8 +371,12 @@ function EditDialogForm({
         >
           <div
             className={cn(
-              "grid h-full min-h-0 gap-6",
-              activeSection === "collections" && "grid-rows-[auto_minmax(0,1fr)]",
+              "grid min-h-0 gap-6",
+              // Collections needs to fill the panel (the picker list scrolls);
+              // the settings list is content-height and packs to the top.
+              activeSection === "collections"
+                ? "h-full grid-rows-[auto_minmax(0,1fr)]"
+                : "content-start",
             )}
           >
             <DialogHeader className="pr-8 md:pr-0">
@@ -615,15 +619,22 @@ function EditField({
           onChange={onChange}
         />
       );
-    case "boolean":
+    case "boolean": {
+      // deep_retrieve needs a judge (completion) model — block enabling it
+      // until at least one chat model is registered.
+      const needsCompletionModel =
+        paramKey === "enable_deep_retrieve" && completionModels.length === 0;
       return (
         <BooleanEdit
           paramKey={paramKey}
           decl={operatorDecl}
           value={typeof value === "boolean" ? value : (operatorDecl.defaultValue ?? false)}
           onChange={onChange}
+          disabled={needsCompletionModel}
+          disabledHint={needsCompletionModel ? tParameter("deepRetrieveNeedsModel") : undefined}
         />
       );
+    }
     default:
       return <UnsupportedParam type={(decl as { type: string }).type} />;
   }
@@ -761,11 +772,17 @@ function BooleanEdit({
   decl,
   value,
   onChange,
+  disabled = false,
+  disabledHint,
 }: {
   paramKey: string;
   decl: Extract<McpTemplateParameter, { type: "boolean" }>;
   value: boolean;
   onChange: (next: boolean) => void;
+  /** When true, the checkbox can't be toggled (e.g. a prerequisite is missing). */
+  disabled?: boolean;
+  /** Shown under the label to explain why the checkbox is disabled. */
+  disabledHint?: string;
 }) {
   const tWarn = useTranslations("McpServers.templateConfig.warnings");
   // Some boolean params (e.g. `skip_session_check`) loosen security guarantees;
@@ -777,6 +794,7 @@ function BooleanEdit({
         <Checkbox
           id={paramKey}
           checked={value}
+          disabled={disabled}
           onCheckedChange={(next) => onChange(next === true)}
           className="mt-0.5"
         />
@@ -788,6 +806,9 @@ function BooleanEdit({
             <p className="text-muted-foreground text-[11px] [overflow-wrap:anywhere]">
               {decl.description}
             </p>
+          ) : null}
+          {disabled && disabledHint ? (
+            <p className="text-destructive text-[11px] [overflow-wrap:anywhere]">{disabledHint}</p>
           ) : null}
         </div>
       </div>

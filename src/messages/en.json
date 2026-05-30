@@ -556,6 +556,18 @@
             "result_ui": {
               "label": "Interactive result cards",
               "description": "Attach an MCP App that renders results as clickable cards in hosts that support MCP Apps. Other hosts are unaffected."
+            },
+            "enable_deep_retrieve": {
+              "label": "Expose deep_retrieve",
+              "description": "Add a multi-hop deep_retrieve tool (retrieve → grade → refine loop) alongside search_knowledge, for hard or broad questions. Requires a judge model below."
+            },
+            "judge_model_id": {
+              "label": "Deep-retrieve judge model",
+              "description": "Completion model that plans queries and grades passage relevance inside the deep_retrieve loop. Required when deep_retrieve is enabled."
+            },
+            "rerank_model_id": {
+              "label": "Rerank model",
+              "description": "Optional reranker. When set, search_knowledge's precise mode and deep_retrieve reorder results by relevance. Leave empty for plain dense ranking."
             }
           }
         },
@@ -619,7 +631,8 @@
             }
           }
         }
-      }
+      },
+      "deepRetrieveNeedsModel": "Add a chat model under Providers first to use deep_retrieve."
     },
     "setupReadiness": {
       "title": "Data readiness",

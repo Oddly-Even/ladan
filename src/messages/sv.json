@@ -556,6 +556,18 @@
             "result_ui": {
               "label": "Interaktiva resultatkort",
               "description": "Koppla på en MCP App som visar resultat som klickbara kort i värdar som stöder MCP Apps. Andra värdar påverkas inte."
+            },
+            "enable_deep_retrieve": {
+              "label": "Exponera deep_retrieve",
+              "description": "Lägg till ett flerstegsverktyg deep_retrieve (hämta → bedöm → förfina) vid sidan av search_knowledge, för svåra eller breda frågor. Kräver en bedömningsmodell nedan."
+            },
+            "judge_model_id": {
+              "label": "Bedömningsmodell för deep-retrieve",
+              "description": "Chattmodell som planerar sökningar och bedömer passagers relevans i deep_retrieve-loopen. Krävs när deep_retrieve är aktiverat."
+            },
+            "rerank_model_id": {
+              "label": "Rerank-modell",
+              "description": "Valfri rerank. När den är satt ordnar search_knowledges precisa läge och deep_retrieve om resultaten efter relevans. Lämna tomt för vanlig tät rankning."
             }
           }
         },
@@ -619,7 +631,8 @@
             }
           }
         }
-      }
+      },
+      "deepRetrieveNeedsModel": "Lägg till en chattmodell under Leverantörer först för att använda deep_retrieve."
     },
     "setupReadiness": {
       "title": "Datastatus",
