@@ -419,7 +419,9 @@
         "noCollections": "Inga samlingar finns än.",
         "incompatibleCollectionTitle": "Annan embedding-modell — skapa en separat server",
         "selectedCount": "{count} valda",
-        "selectedCountMin": "{count} valda (minst {minItems})"
+        "selectedCountMin": "{count} valda (minst {minItems})",
+        "noRerankModels": "Inga rerank-modeller registrerade. Lägg till en under Leverantörer först.",
+        "selectRerankModel": "Välj en rerank-modell…"
       }
     },
     "toolsPanel": {
@@ -540,7 +542,8 @@
       "toastUpdateFailed": "Kunde inte uppdatera konfiguration",
       "warnings": {
         "skipSessionCheck": "Stänger av per-session-isolering av filer. Alla anropare som har bearer-token kan se, läsa och radera alla filer på den här servern. Använd bara om din MCP-klient inte kan skicka en stabil Mcp-Session-Id, och para gärna med en betrodd bearer (auth_mode=api_key)."
-      }
+      },
+      "rerankSet": "Rerank aktiverad"
     },
     "templateParameters": {
       "templates": {
@@ -1207,7 +1210,9 @@
         "actions": "Åtgärder",
         "cost30d": "Kostnad (30d)",
         "model": "Modell"
-      }
+      },
+      "rerankSectionTitle": "Rerank-modeller",
+      "rerankSectionEmpty": "Inga rerank-modeller för den här leverantören ännu."
     },
     "credential": {
       "newButton": "+ Lägg till uppgift",
@@ -1229,14 +1234,16 @@
       "embeddingModelCount": "{count, plural, one {# embedding-modell} other {# embedding-modeller}}",
       "chatModelCount": "{count, plural, one {# chattmodell} other {# chattmodeller}}",
       "toastDeleted": "Leverantör borttagen",
-      "toastDeleteFailed": "Kunde inte ta bort"
+      "toastDeleteFailed": "Kunde inte ta bort",
+      "rerankModelCount": "{count, plural, one {# rerank-modell} other {# rerank-modeller}}"
     },
     "model": {
       "addButton": "+ Lägg till modell",
       "addTitle": "Lägg till modell",
       "addDescription": "Registrera en embedding-modell (används av samlingar + filimport) eller en chattmodell (används av file-workbench's qa & summarize) under denna leverantör.",
       "tabEmbedding": "Embedding",
-      "tabChat": "Chatt"
+      "tabChat": "Chatt",
+      "tabRerank": "Rerank"
     },
     "embedding": {
       "credentialLabel": "Uppgift",
@@ -1340,6 +1347,41 @@
         "deleteInUse": "Används av {count, plural, one {# MCP-verktyg} other {# MCP-verktyg}} — ta bort eller konfigurera om dem innan borttagning.",
         "deleteConfirm": "Ta bort chattmodellen \"{name}\"? Detta kan inte ångras.",
         "toastDeleted": "Chattmodell borttagen",
+        "toastDeleteFailed": "Kunde inte ta bort"
+      }
+    },
+    "rerank": {
+      "credentialLabel": "Leverantörsuppgift",
+      "credentialPlaceholder": "Välj en uppgift…",
+      "noEligibleCredential": "Rerank kräver en OpenAI-kompatibel leverantör med en bas-URL (t.ex. Berget). Lägg till eller välj en sådan uppgift först.",
+      "displayNameLabel": "Visningsnamn",
+      "displayNamePlaceholder": "t.ex. Berget-reranker",
+      "wireModelLabel": "Modell-id",
+      "wireModelPlaceholder": "t.ex. bge-reranker-v2-m3",
+      "pricingLabel": "Pris (per 1 000 sökningar)",
+      "pricePlaceholder": "Pris / 1k sökningar",
+      "priceAria": "Pris per 1 000 sökningar",
+      "pricingHelp": "Valfritt. Ett rerank-anrop räknas som en sökning. Lämna tomt om du inte spårar rerank-kostnad.",
+      "registering": "Registrerar…",
+      "registerButton": "Registrera rerank-modell",
+      "toastRegistered": "Rerank-modell registrerad",
+      "toastRegisterFailed": "Kunde inte registrera rerank-modell",
+      "editTitle": "Redigera rerank-modell",
+      "editDescription": "Uppdatera visningsnamn och pris. Leverantör och modell-id är låsta.",
+      "editPricingHelp": "Per 1 000 sökningar, i modellens egen valuta.",
+      "toastNothingChanged": "Inget ändrades",
+      "toastUpdated": "Rerank-modell uppdaterad",
+      "toastUpdateFailed": "Kunde inte uppdatera",
+      "row": {
+        "defaultBadge": "Standard",
+        "setDefault": "Ange som standard rerank-modell",
+        "ariaSetDefault": "Ange {name} som standard rerank-modell",
+        "toastSetDefault": "Standard rerank-modell: {name}",
+        "toastSetDefaultFailed": "Kunde inte ange standard",
+        "deleteTooltip": "Ta bort rerank-modell",
+        "deleteInUse": "Används av {count, plural, one {# MCP-verktyg} other {# MCP-verktyg}} — ta bort eller konfigurera om dem innan borttagning.",
+        "deleteConfirm": "Ta bort rerank-modellen ”{name}”? Detta kan inte ångras.",
+        "toastDeleted": "Rerank-modell borttagen",
         "toastDeleteFailed": "Kunde inte ta bort"
       }
     }

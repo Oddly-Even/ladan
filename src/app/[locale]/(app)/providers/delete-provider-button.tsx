@@ -20,11 +20,13 @@ export function DeleteProviderButton({
   label,
   embeddingModelCount,
   completionModelCount,
+  rerankModelCount = 0,
 }: {
   id: string;
   label: string;
   embeddingModelCount: number;
   completionModelCount: number;
+  rerankModelCount?: number;
 }) {
   const t = useTranslations("Providers.credential");
   const router = useRouter();
@@ -34,6 +36,7 @@ export function DeleteProviderButton({
   const parts: string[] = [];
   if (embeddingModelCount > 0) parts.push(t("embeddingModelCount", { count: embeddingModelCount }));
   if (completionModelCount > 0) parts.push(t("chatModelCount", { count: completionModelCount }));
+  if (rerankModelCount > 0) parts.push(t("rerankModelCount", { count: rerankModelCount }));
   const inUse = parts.length > 0;
   const title = inUse ? t("deleteInUse", { parts: parts.join(" + ") }) : t("deleteTooltip");
 

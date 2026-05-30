@@ -11,6 +11,7 @@ import {
   CompletionModelCreateSchema,
   CompletionModelUpdateSchema,
 } from "@/lib/schemas/completion-model";
+import { RerankModelCreateSchema, RerankModelUpdateSchema } from "@/lib/schemas/rerank-model";
 import {
   createProviderCredential,
   deleteProviderCredential,
@@ -31,6 +32,13 @@ import {
   setCompletionModelHelperDefault,
   updateCompletionModel,
 } from "@/lib/providers/completion-models";
+import {
+  createRerankModel,
+  deleteRerankModel,
+  listRerankModels,
+  setRerankModelDefault,
+  updateRerankModel,
+} from "@/lib/providers/rerank-models";
 import { withAudit } from "@/lib/audit/audited";
 
 export async function listProviderCredentialsAction() {
@@ -87,6 +95,12 @@ export async function deleteProviderCredentialAction(id: string) {
           parts.push(
             `${result.usage.completionModelCount} chat model${
               result.usage.completionModelCount === 1 ? "" : "s"
+            }`,
+          );
+        if (result.usage.rerankModelCount > 0)
+          parts.push(
+            `${result.usage.rerankModelCount} rerank model${
+              result.usage.rerankModelCount === 1 ? "" : "s"
             }`,
           );
         throw new Error(`Provider has ${parts.join(" and ")} registered — delete those first.`);
@@ -292,6 +306,102 @@ export async function setCompletionModelHelperDefaultAction(id: string) {
     async () => {
       const updated = await setCompletionModelHelperDefault(id);
       if (!updated) throw new Error(`completion_model ${id} not found`);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return updated;
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Rerank models
+// ---------------------------------------------------------------------------
+
+export async function listRerankModelsAction() {
+  await requireSession();
+  return listRerankModels();
+}
+
+export async function createRerankModelAction(input: unknown) {
+  await requireSession();
+  const parsed = RerankModelCreateSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.model.create",
+      targetType: "rerank_model",
+      params: { kind: "rerank", ...parsed },
+    },
+    async () => {
+      const row = await createRerankModel(parsed);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return row;
+    },
+  );
+}
+
+export async function updateRerankModelAction(id: string, input: unknown) {
+  await requireSession();
+  const parsed = RerankModelUpdateSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.model.update",
+      targetType: "rerank_model",
+      targetId: id,
+      params: { kind: "rerank", ...parsed },
+    },
+    async () => {
+      const updated = await updateRerankModel(id, parsed);
+      if (!updated) throw new Error(`rerank_model ${id} not found`);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return updated;
+    },
+  );
+}
+
+export async function deleteRerankModelAction(id: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.model.delete",
+      targetType: "rerank_model",
+      targetId: id,
+      params: { kind: "rerank", id },
+    },
+    async () => {
+      const result = await deleteRerankModel(id);
+      if (!result.deleted) {
+        if (result.reason === "not_found") {
+          throw new Error(`rerank_model ${id} not found`);
+        }
+        throw new Error(
+          `Rerank model is in use by ${result.usage.toolCount} MCP tool${
+            result.usage.toolCount === 1 ? "" : "s"
+          } — remove or reconfigure the tool${
+            result.usage.toolCount === 1 ? "" : "s"
+          } before deleting.`,
+        );
+      }
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return result;
+    },
+  );
+}
+
+export async function setRerankModelDefaultAction(id: string) {
+  await requireSession();
+  return withAudit(
+    {
+      action: "admin.model.set_default",
+      targetType: "rerank_model",
+      targetId: id,
+      params: { kind: "rerank", id },
+    },
+    async () => {
+      const updated = await setRerankModelDefault(id);
+      if (!updated) throw new Error(`rerank_model ${id} not found`);
       revalidatePath("/providers");
       revalidatePath("/mcp-servers");
       return updated;

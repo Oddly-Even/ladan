@@ -419,7 +419,9 @@
         "noCollections": "No Collections exist yet.",
         "incompatibleCollectionTitle": "Different embedding model — create a separate server",
         "selectedCount": "{count} selected",
-        "selectedCountMin": "{count} selected (min {minItems})"
+        "selectedCountMin": "{count} selected (min {minItems})",
+        "noRerankModels": "No rerank models registered. Add one under Providers first.",
+        "selectRerankModel": "Select a rerank model…"
       }
     },
     "toolsPanel": {
@@ -540,7 +542,8 @@
       "toastUpdateFailed": "Failed to update configuration",
       "warnings": {
         "skipSessionCheck": "Disables per-session file isolation. Any caller holding the bearer token can list, read, and delete every file on this server. Only enable for MCP clients that cannot send a stable Mcp-Session-Id header, and pair with a trusted bearer (auth_mode=api_key)."
-      }
+      },
+      "rerankSet": "Reranking enabled"
     },
     "templateParameters": {
       "templates": {
@@ -1232,7 +1235,9 @@
         "actions": "Actions",
         "cost30d": "Cost (30d)",
         "model": "Model"
-      }
+      },
+      "rerankSectionTitle": "Rerank models",
+      "rerankSectionEmpty": "No rerank models for this provider yet."
     },
     "credential": {
       "newButton": "+ Add credential",
@@ -1254,14 +1259,16 @@
       "embeddingModelCount": "{count, plural, one {# embedding model} other {# embedding models}}",
       "chatModelCount": "{count, plural, one {# chat model} other {# chat models}}",
       "toastDeleted": "Provider removed",
-      "toastDeleteFailed": "Failed to delete"
+      "toastDeleteFailed": "Failed to delete",
+      "rerankModelCount": "{count, plural, one {# rerank model} other {# rerank models}}"
     },
     "model": {
       "addButton": "+ Add model",
       "addTitle": "Add model",
       "addDescription": "Register an embedding model (used by Collections + file ingestion) or a chat model (used by file-workbench's qa & summarize) under this provider.",
       "tabEmbedding": "Embedding",
-      "tabChat": "Chat"
+      "tabChat": "Chat",
+      "tabRerank": "Rerank"
     },
     "embedding": {
       "credentialLabel": "Credential",
@@ -1365,6 +1372,41 @@
         "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
         "deleteConfirm": "Delete chat model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Chat model removed",
+        "toastDeleteFailed": "Failed to delete"
+      }
+    },
+    "rerank": {
+      "credentialLabel": "Provider credential",
+      "credentialPlaceholder": "Select a credential…",
+      "noEligibleCredential": "Reranking needs an OpenAI-compatible provider with a base URL (e.g. Berget). Add or pick one of those credentials first.",
+      "displayNameLabel": "Display name",
+      "displayNamePlaceholder": "e.g. Berget reranker",
+      "wireModelLabel": "Wire model id",
+      "wireModelPlaceholder": "e.g. bge-reranker-v2-m3",
+      "pricingLabel": "Pricing (per 1,000 searches)",
+      "pricePlaceholder": "Price / 1k searches",
+      "priceAria": "Price per 1,000 searches",
+      "pricingHelp": "Optional. One rerank call counts as one search. Leave empty if you don't track rerank cost.",
+      "registering": "Registering…",
+      "registerButton": "Register rerank model",
+      "toastRegistered": "Rerank model registered",
+      "toastRegisterFailed": "Failed to register rerank model",
+      "editTitle": "Edit rerank model",
+      "editDescription": "Update the display name and pricing. The provider and model id are fixed.",
+      "editPricingHelp": "Per 1,000 searches, in the model's native currency.",
+      "toastNothingChanged": "Nothing changed",
+      "toastUpdated": "Rerank model updated",
+      "toastUpdateFailed": "Failed to update",
+      "row": {
+        "defaultBadge": "Default",
+        "setDefault": "Set as default rerank model",
+        "ariaSetDefault": "Set {name} as the default rerank model",
+        "toastSetDefault": "Default rerank model: {name}",
+        "toastSetDefaultFailed": "Failed to set default",
+        "deleteTooltip": "Delete rerank model",
+        "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
+        "deleteConfirm": "Delete rerank model \"{name}\"? This cannot be undone.",
+        "toastDeleted": "Rerank model removed",
         "toastDeleteFailed": "Failed to delete"
       }
     }

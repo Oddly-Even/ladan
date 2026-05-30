@@ -37,6 +37,7 @@ import {
 } from "@/lib/crawler/open-eplatform/municipalities.client";
 import { createTemplateBackedMcpSetupAction } from "@/app/actions/mcp-templates";
 import { generateToolDescriptionDraftAction } from "@/app/actions/ai-helpers";
+import { RerankModelSingleField } from "./rerank-model-single-field";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
 import {
@@ -1603,6 +1604,14 @@ function ParameterField({
           decl={operatorDecl}
           value={typeof value === "string" ? value : ""}
           options={embeddingModels}
+          onChange={onChange}
+        />
+      );
+    case "rerank_model_single":
+      return (
+        <RerankModelSingleField
+          decl={operatorDecl}
+          value={typeof value === "string" ? value : ""}
           onChange={onChange}
         />
       );

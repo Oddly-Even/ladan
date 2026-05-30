@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NewEmbeddingModelForm } from "./new-embedding-model-dialog";
 import { NewCompletionModelForm } from "./new-completion-model-dialog";
+import { NewRerankModelForm } from "./new-rerank-model-dialog";
 
 /**
  * Unified "Add model" entry point — single trigger that opens a dialog
@@ -32,7 +33,7 @@ export function NewModelDialog({
 }) {
   const t = useTranslations("Providers.model");
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<"embedding" | "chat">("embedding");
+  const [tab, setTab] = useState<"embedding" | "chat" | "rerank">("embedding");
 
   function close() {
     setOpen(false);
@@ -57,10 +58,11 @@ export function NewModelDialog({
             <DialogTitle>{t("addTitle")}</DialogTitle>
             <DialogDescription>{t("addDescription")}</DialogDescription>
           </DialogHeader>
-          <Tabs value={tab} onValueChange={(v) => setTab(v as "embedding" | "chat")}>
+          <Tabs value={tab} onValueChange={(v) => setTab(v as "embedding" | "chat" | "rerank")}>
             <TabsList>
               <TabsTrigger value="embedding">{t("tabEmbedding")}</TabsTrigger>
               <TabsTrigger value="chat">{t("tabChat")}</TabsTrigger>
+              <TabsTrigger value="rerank">{t("tabRerank")}</TabsTrigger>
             </TabsList>
             <TabsContent value="embedding" className="pt-2">
               <NewEmbeddingModelForm
@@ -72,6 +74,14 @@ export function NewModelDialog({
             </TabsContent>
             <TabsContent value="chat" className="pt-2">
               <NewCompletionModelForm
+                credentials={credentials}
+                defaultCredentialId={defaultCredentialId}
+                onSuccess={close}
+                onCancel={close}
+              />
+            </TabsContent>
+            <TabsContent value="rerank" className="pt-2">
+              <NewRerankModelForm
                 credentials={credentials}
                 defaultCredentialId={defaultCredentialId}
                 onSuccess={close}

@@ -25,6 +25,7 @@ import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MunicipalityCombobox } from "@/components/ui/municipality-combobox";
 import { updateServerParametersAction } from "@/app/actions/mcp-templates";
+import { RerankModelSingleField } from "@/app/[locale]/(app)/mcp-servers/_components/rerank-model-single-field";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
 import type {
@@ -206,6 +207,16 @@ function renderValue(
         <span className="text-[12px] font-medium">{m.name}</span>
       ) : (
         <span className="text-destructive font-mono text-[11px]">{t("unknownId", { id })}</span>
+      );
+    }
+    case "rerank_model_single": {
+      // rerank options aren't prop-threaded here (self-fetched in the editor),
+      // so show a presence indicator rather than resolving the name.
+      const id = typeof value === "string" ? value : "";
+      return id ? (
+        <span className="text-[12px]">{t("rerankSet")}</span>
+      ) : (
+        <span className="text-muted-foreground text-[12px] italic">{t("notSet")}</span>
       );
     }
     case "string":
@@ -566,6 +577,14 @@ function EditField({
             label: m.name,
           }))}
           emptyMessageKey="noCompletionModels"
+          onChange={onChange}
+        />
+      );
+    case "rerank_model_single":
+      return (
+        <RerankModelSingleField
+          decl={operatorDecl}
+          value={typeof value === "string" ? value : ""}
           onChange={onChange}
         />
       );

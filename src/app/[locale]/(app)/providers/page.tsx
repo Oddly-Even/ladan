@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModelUsage, listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModelUsage, listCompletionModels } from "@/lib/providers/completion-models";
+import { listRerankModelUsage, listRerankModels } from "@/lib/providers/rerank-models";
 import { listModelCostSummary } from "@/lib/usage/summary";
 import {
   Accordion,
@@ -21,6 +22,7 @@ import { NewCredentialDialog } from "./new-credential-dialog";
 import { NewModelDialog } from "./new-model-dialog";
 import { ModelRow } from "./model-row";
 import { CompletionModelRow } from "./completion-model-row";
+import { RerankModelRow } from "./rerank-model-row";
 import { DeleteProviderButton } from "./delete-provider-button";
 
 export const dynamic = "force-dynamic";
@@ -36,15 +38,19 @@ export default async function ProvidersPage() {
     credentials,
     embeddingModels,
     completionModels,
+    rerankModels,
     embeddingUsage,
     completionUsage,
+    rerankUsage,
     modelCosts,
   ] = await Promise.all([
     listProviderCredentials(),
     listEmbeddingModels(),
     listCompletionModels(),
+    listRerankModels(),
     listEmbeddingModelUsage(),
     listCompletionModelUsage(),
+    listRerankModelUsage(),
     listModelCostSummary(),
   ]);
 
@@ -59,6 +65,12 @@ export default async function ProvidersPage() {
     const list = completionByCredential.get(m.providerCredentialId) ?? [];
     list.push(m);
     completionByCredential.set(m.providerCredentialId, list);
+  }
+  const rerankByCredential = new Map<string, typeof rerankModels>();
+  for (const m of rerankModels) {
+    const list = rerankByCredential.get(m.providerCredentialId) ?? [];
+    list.push(m);
+    rerankByCredential.set(m.providerCredentialId, list);
   }
 
   const credentialOptions = credentials.map((c) => ({ id: c.id, label: c.label, kind: c.kind }));
@@ -79,6 +91,7 @@ export default async function ProvidersPage() {
           {credentials.map((c) => {
             const provEmbeddings = embeddingByCredential.get(c.id) ?? [];
             const provCompletions = completionByCredential.get(c.id) ?? [];
+            const provReranks = rerankByCredential.get(c.id) ?? [];
             return (
               <Card key={c.id} className="gap-0 py-0">
                 <CardHeader className="border-border bg-surface-sunken relative flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-4">
@@ -117,11 +130,12 @@ export default async function ProvidersPage() {
                       label={c.label}
                       embeddingModelCount={provEmbeddings.length}
                       completionModelCount={provCompletions.length}
+                      rerankModelCount={provReranks.length}
                     />
                   </div>
                 </CardHeader>
                 <CardContent className="px-0 py-1">
-                  <Accordion multiple defaultValue={["embedding", "chat"]}>
+                  <Accordion multiple defaultValue={["embedding", "chat", "rerank"]}>
                     <AccordionItem value="embedding">
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
                         {t("embeddingSectionTitle")}
@@ -228,6 +242,52 @@ export default async function ProvidersPage() {
                                     isHelperDefault: m.isHelperDefault,
                                   }}
                                   usage={completionUsage.get(m.id) ?? { toolCount: 0 }}
+                                  cost={modelCosts.get(m.id) ?? null}
+                                />
+                              ))}
+                            </TableBody>
+                          </Table>
+                        )}
+                      </AccordionContent>
+                    </AccordionItem>
+
+                    <AccordionItem value="rerank">
+                      <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
+                        {t("rerankSectionTitle")}
+                      </AccordionTrigger>
+                      <AccordionContent>
+                        {provReranks.length === 0 ? (
+                          <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
+                            {t("rerankSectionEmpty")}
+                          </div>
+                        ) : (
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="hover:bg-transparent">
+                                <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.model")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.cost30d")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                                  <span className="sr-only">{t("columns.actions")}</span>
+                                </TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {provReranks.map((m) => (
+                                <RerankModelRow
+                                  key={m.id}
+                                  model={{
+                                    id: m.id,
+                                    name: m.name,
+                                    modelName: m.modelName,
+                                    pricingCurrency: m.pricingCurrency,
+                                    pricePerThousandSearches: m.pricePerThousandSearches,
+                                    isDefault: m.isDefault,
+                                  }}
+                                  usage={rerankUsage.get(m.id) ?? { toolCount: 0 }}
                                   cost={modelCosts.get(m.id) ?? null}
                                 />
                               ))}
