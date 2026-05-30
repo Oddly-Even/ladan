@@ -2,7 +2,7 @@
 
 Ladan ships two complementary layers for visibility:
 
-1. **OpenTelemetry** — live traces, metrics, and structured logs. Operator-facing. Vendor-neutral OTLP/HTTP so any backend works.
+1. **OpenTelemetry** — live traces, metrics, and structured logs. Operator-facing. Vendor-neutral OTLP/HTTP, so you export to any backend; an optional [Langfuse](#langfuse-llm-native-traces) integration adds an LLM-native trace view on the same spans.
 2. **`audit_log` table** — hash-chained, append-only, compliance-grade record of every mutating action. Auditor-facing.
 
 Both are off by default; the cost-tracking `usage_event` table (Phase 1) writes regardless.
@@ -13,19 +13,13 @@ Both are off by default; the cost-tracking `usage_event` table (Phase 1) writes 
 
 ### Local dev
 
-The repo's `docker-compose.yml` already provisions Jaeger all-in-one. Bring up the stack and toggle the env switch:
+The devcontainer (`.devcontainer/docker-compose.yml`) provisions a Jaeger all-in-one and pre-sets `OTEL_ENABLED=true` with `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318`, so traces, metrics, and logs flow out of the box — no extra config.
 
-```bash
-docker compose up -d                          # starts postgres, redis, minio, jaeger
-echo 'OTEL_ENABLED=true' >> .env.local        # flip the switch
-docker exec ladan-dev bun run dev             # start the app
-```
+- Jaeger UI (the devcontainer's default trace/log viewer): <http://localhost:16686>
+- OTLP/HTTP endpoint inside the compose network: `http://jaeger:4318`
+- OTLP/HTTP endpoint from the host: `http://localhost:4318`
 
-- Jaeger UI: <http://localhost:16686>
-- OTLP/HTTP collector endpoint (inside the compose network): `http://jaeger:4318`
-- OTLP/HTTP collector endpoint (from the host): `http://localhost:4318`
-
-The dev container already has `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318` set, so no extra config is needed.
+Jaeger is just the dev viewer — in production you point `OTEL_EXPORTER_OTLP_ENDPOINT` at whatever OTLP/HTTP backend you run (see [Pointing at a different backend](#pointing-at-a-different-backend)). The devcontainer additionally pre-wires the Langfuse LLM-trace UI — see [Langfuse (LLM-native traces)](#langfuse-llm-native-traces).
 
 ### What's traced
 
@@ -65,6 +59,64 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the backend's OTLP/HTTP receiver. Examples:
 ### Workers
 
 `src/workers/crawl.ts`, `src/workers/file-ingest.ts`, and `src/workers/reconcile.ts` import the bootstrap on line 1, so worker processes register their own SDK instance and export their own traces under the same `service.name`. Producer→worker trace continuity (the parent trace from an HTTP enqueue carries into the worker job) is **not** auto-instrumented today. If dashboards want that, wire a manual `context.inject` / `context.extract` around the `Queue.add` / worker processor call.
+
+### Langfuse (LLM-native traces)
+
+[Langfuse](https://langfuse.com) is an optional LLM-native destination layered on the **same** OTel spans — a GenAI-aware trace and evaluation UI on top of the model calls, MCP tool calls, and retrieval steps Ladan already emits. It is **opt-in** and **off in production by default**.
+
+#### Enabling it
+
+Langfuse export is gated on credentials, nested under the OTel master switch. With `OTEL_ENABLED=true`, set all three server-side keys:
+
+```bash
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_BASEURL=https://cloud.langfuse.com   # or your self-hosted instance
+```
+
+- **Keys present** → a `LangfuseSpanProcessor` becomes the trace exporter and spans stream to Langfuse.
+- **Keys absent** → traces fall back to the generic `OTEL_EXPORTER_OTLP_ENDPOINT` (your OTLP backend; Jaeger in the devcontainer).
+- **Metrics and logs always** go to `OTEL_EXPORTER_OTLP_ENDPOINT` regardless — Langfuse only takes traces.
+- `OTEL_ENABLED=false` → nothing is registered and the keys are inert.
+
+#### What's exported
+
+The processor exports the default GenAI/LLM-instrumentor spans **plus** any Ladan span carrying a `langfuse.*` attribute — the `mcp.request` / `mcp.tool.handler` spans and the `knowledge.retrieval` search span, which are tagged with `langfuse.observation.*` / `langfuse.trace.*` / `langfuse.session.id` so they nest correctly as observations in the Langfuse trace tree.
+
+#### Privacy: client-side masking
+
+PII is scrubbed **before it leaves the process**, so nothing sensitive reaches Langfuse/ClickHouse. Two layers:
+
+1. **No raw prompts in spans.** `recordInputs` / `recordOutputs` are forced **off** at every AI-SDK call site (`src/lib/usage/telemetry.ts`), so the raw prompt / completion / embedded text never lands in the `ai.*` span attributes. I/O that should be trace-visible is attached deliberately (e.g. the search query on the `knowledge.retrieval` span) so it passes through the mask.
+2. **Mask hook.** The span processor's `mask` runs every exported input / output / metadata field through `redactAuditParams` — the same redactor the audit log uses (Swedish personnummer, emails, secrets, SQL literals). Set `AUDIT_REDACT_EMAILS=false` to keep email addresses.
+
+Because scrubbing happens client-side, Ladan does not depend on Langfuse's server-side (EE) masking feature.
+
+#### Local dev
+
+The devcontainer pre-wires the full Langfuse v3 stack and turns it **on**, so traces appear with no setup:
+
+- Langfuse UI: <http://localhost:3100> — log in with `dev@oddlyeven.se` / `ladan-dev-password`.
+- Project `ladan-dev`, dev keys `pk-lf-ladan-dev` / `sk-lf-ladan-dev` (throwaway — never reuse outside dev).
+- Trigger any model call (an MCP `search_knowledge`, a file-workbench `qa`) and the trace shows up under the project, with masked observation input/output.
+
+#### Audit-viewer deep-link
+
+`LANGFUSE_HOST` (browser-facing URL, e.g. `http://localhost:3100`) and `LANGFUSE_PROJECT_ID` build "open full trace" links from audit rows to the matching Langfuse trace. Optional — when unset, audit rows render no trace link.
+
+#### Env vars
+
+| Var                   | Default | Notes                                                                                       |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `LANGFUSE_PUBLIC_KEY` | unset   | Server-side export key. All three keys are required together to enable Langfuse.            |
+| `LANGFUSE_SECRET_KEY` | unset   | Server-side export key.                                                                     |
+| `LANGFUSE_BASEURL`    | unset   | Langfuse ingestion URL (Cloud or self-hosted). `LANGFUSE_BASE_URL` is accepted as an alias. |
+| `LANGFUSE_HOST`       | unset   | Browser-facing URL for the audit-viewer "open trace" deep-link.                             |
+| `LANGFUSE_PROJECT_ID` | unset   | Project id for the deep-link URL.                                                           |
+
+#### Production
+
+Point `LANGFUSE_BASEURL` at [Langfuse Cloud](https://cloud.langfuse.com) or a self-hosted instance and supply real project keys. Spans are masked client-side regardless of where Langfuse runs.
 
 ---
 
@@ -160,7 +212,7 @@ ORDER BY a.seq;
 
 -- Cross-link to OTel: find the trace for a specific audit row
 SELECT trace_id FROM audit_log WHERE id = '<audit_row_uuid>';
--- → paste trace_id into Jaeger search
+-- → paste trace_id into your trace backend (Jaeger in the devcontainer, or Langfuse)
 ```
 
 ### Fail-open semantics

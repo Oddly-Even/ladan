@@ -18,7 +18,7 @@ Built by [Oddly Even](mailto:contact@oddlyeven.se). Single-tenant per deployment
 
 ## Built for
 
-- Swedish municipalities and public-sector teams that need local control over their knowledge systems.
+- Organizations that require data sovereignty and full control over their knowledge systems — municipalities and public-sector teams, for example.
 - Organizations that want self-hosted retrieval for AI assistants, agents, and internal tools.
 - Teams standardizing on MCP-compatible knowledge tools without tying their content to one model vendor.
 
@@ -52,15 +52,15 @@ Bring your own embedding and completion models from any OpenAI-compatible provid
 
 ## Features at a glance
 
-| Category               | Capabilities                                                                                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source   |
-| **Search & Retrieval** | Semantic vector search (pgvector) · Citation metadata on every result · Entity-anchor embedding · Section-level granularity                              |
-| **MCP Server**         | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Server templates (knowledge, file-workbench, grounding) · Tool spec transparency        |
-| **Operator UI**        | Collection & source management · Health dashboard (pages/hr, success rate, costs) · Provider & model config · MCP playground · User & API key management |
-| **Observability**      | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · OpenTelemetry + Jaeger tracing                                                  |
-| **i18n**               | Swedish (default) + English · Locale-aware dates and numbers                                                                                             |
-| **Deployment**         | Single multi-arch Docker image · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency                                     |
+| Category               | Capabilities                                                                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source                                                        |
+| **Search & Retrieval** | Semantic vector search (pgvector) · Citation metadata on every result · Entity-anchor embedding · Section-level granularity                                                                                   |
+| **MCP Server**         | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Server templates (knowledge, file-workbench, grounding) · Tool spec transparency                                                             |
+| **Operator UI**        | Collection & source management · Health dashboard (pages/hr, success rate, costs) · Provider & model config · MCP playground · User & API key management                                                      |
+| **Observability**      | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · OpenTelemetry-compatible traces & logs (export to any OTLP backend) · Opt-in Langfuse LLM observability with client-side PII masking |
+| **i18n**               | Swedish (default) + English · Locale-aware dates and numbers                                                                                                                                                  |
+| **Deployment**         | Single multi-arch Docker image · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency                                                                                          |
 
 ## MCP templates
 

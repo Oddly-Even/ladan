@@ -184,11 +184,19 @@ const ConfigSchema = z.object({
   // Set to "true" to surface the OTel SDK's internal diagnostic logs at DEBUG.
   OTEL_DEBUG: z.coerce.boolean().default(false),
 
-  // ---- Langfuse (Phase 5 — plane-2 deep-link) ----
+  // ---- Langfuse (plane-2 observability) ----
+  // Server-side export keys. When all three are set AND OTEL_ENABLED=true, the
+  // OTel SDK routes traces to Langfuse (client-side masked) instead of the
+  // generic OTLP endpoint; absent, traces fall back to OTEL_EXPORTER_OTLP_ENDPOINT.
+  // Read raw from process.env in src/lib/otel/bootstrap.ts (instrumentation runs
+  // before this schema is parsed), so these entries exist for validation +
+  // discoverability only — bootstrap does not import config. The bootstrap also
+  // accepts a LANGFUSE_BASE_URL alias; the canonical name is LANGFUSE_BASEURL.
+  LANGFUSE_PUBLIC_KEY: z.string().min(1).optional(),
+  LANGFUSE_SECRET_KEY: z.string().min(1).optional(),
+  LANGFUSE_BASEURL: z.url().optional(),
   // Browser-facing Langfuse base URL (e.g. http://localhost:3100) and project
-  // id, used only to build "open full trace" links in the audit viewer. The
-  // server-side export keys (LANGFUSE_PUBLIC_KEY/SECRET_KEY/BASEURL) are read
-  // directly in src/lib/otel/bootstrap.ts and intentionally NOT in this schema.
+  // id, used only to build "open full trace" links in the audit viewer.
   // Both optional: when unset, audit rows simply don't render a trace link.
   LANGFUSE_HOST: z.url().optional(),
   LANGFUSE_PROJECT_ID: z.string().min(1).optional(),
