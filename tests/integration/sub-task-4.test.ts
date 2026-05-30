@@ -530,6 +530,93 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     expect(new Set(hits.map((h) => h.sourceDocumentId)).size).toBe(3);
   });
 
+  it("precise mode is hybrid: a keyword-only match outranks a stronger dense-only match via RRF", async () => {
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "hybrid-cred",
+      apiKey: "sk-test-hybrid-XXXX",
+    });
+    const model = await createEmbeddingModel({
+      name: "hybrid-model",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-small",
+      dim: 3,
+    });
+    const collection = await createCollection({
+      slug: "hybrid",
+      name: "Hybrid",
+      embeddingModelId: model.id,
+    });
+    const { source } = await createCrawlSourceForCollection(collection.slug, {
+      url: "https://example.test/",
+      crawlType: "crawl",
+      depth: 0,
+    });
+    const [ds] = await db
+      .select({ id: dataSource.id })
+      .from(dataSource)
+      .where(sql`${dataSource.crawlSourceId} = ${source.id}::uuid`)
+      .limit(1);
+    if (!ds) throw new Error("expected web data_source");
+    const dataSourceId = ds.id;
+
+    async function addPage(url: string, title: string, text: string, embedding: number[]) {
+      await persistPage({
+        collectionId: collection.id,
+        dataSourceId,
+        page: {
+          url,
+          title,
+          rawText: text,
+          contentHash: Buffer.from(url),
+          etag: null,
+          lastModified: null,
+        },
+        chunks: [text],
+        embeddingModelId: model.id,
+      });
+      // Seed Tier-1 by the hash reconcile recomputes — sha256(passagePrefix ‖ text).
+      await putCachedEmbeddings(model.seq, [
+        {
+          contentHash: embeddingInputHash(model.passagePrefix, text),
+          embedding,
+          dim: embedding.length,
+        },
+      ]);
+    }
+
+    // Page A: vector aligned with the query vector (strong dense) but no lexical
+    // overlap. Page B: orthogonal vector (weak dense) but carries the Swedish
+    // keyword the query text searches for.
+    await addPage("https://example.test/a", "Dense match", "alfa beta gamma", [1, 0, 0]);
+    await addPage(
+      "https://example.test/b",
+      "Keyword match",
+      "kommunal sopsortering och återvinning",
+      [0, 0, 1],
+    );
+    await reconcileCollection(collection.id);
+
+    // Dense query vector points at Page A; the query *text* matches Page B.
+    const denseQueryVec = [1, 0, 0];
+
+    // broad (dense-only) ranks the aligned vector first.
+    const broad = await searchKnowledge(
+      { collectionIds: [collection.id], query: "sopsortering", topK: 2 },
+      { embedQuery: async () => denseQueryVec },
+    );
+    expect(broad[0]?.title).toBe("Dense match");
+
+    // precise is hybrid: RRF folds in the keyword ranker, so the lexical match
+    // (weak dense, strong keyword) overtakes the dense-only hit.
+    const precise = await searchKnowledge(
+      { collectionIds: [collection.id], query: "sopsortering", topK: 2, expand: false },
+      { embedQuery: async () => denseQueryVec },
+    );
+    expect(precise[0]?.title).toBe("Keyword match");
+    expect(precise.map((h) => h.title).sort()).toEqual(["Dense match", "Keyword match"]);
+  });
+
   it("mode: broad expands hits to full page; precise returns chunk-level snippets", async () => {
     const longParagraph =
       "Stadshuset är öppet vardagar 08–17. Telefonväxeln nås 060-19 10 00. ".repeat(40);

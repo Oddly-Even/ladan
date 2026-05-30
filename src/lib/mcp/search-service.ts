@@ -355,12 +355,13 @@ export async function searchKnowledge(
   // page and trims to topK. No per-page SQL collapse needed.
   const innerLimit = topK * 4;
 
-  // Resolve which Tier-2 derived tables to query: (collection × type), keeping
+  // Resolve which Tier-2 derived tables exist for (collection × type), keeping
   // only those that physically exist. Collection / model / type scope is
-  // encoded in the table identity, so each per-table kNN needs no membership
-  // join and no embedding_model_id filter.
+  // encoded in the table identity, so each per-table query needs no membership
+  // join and no embedding_model_id filter. The same table list is reused for
+  // both the dense and keyword passes (hybrid `precise` mode).
   const requestedTypes = options.types ?? PAGE_TYPES;
-  const parts: SQL[] = [];
+  const derivedTables: { name: string; collectionId: string; type: PageType }[] = [];
   for (const collectionId of collectionIds) {
     for (const type of requestedTypes) {
       const name = derivedTableName({
@@ -370,20 +371,37 @@ export async function searchKnowledge(
         type,
       });
       if (!(await tableExists(name))) continue;
-      parts.push(
-        type === "file"
-          ? fileTableSelect(name, collectionId, literal, innerLimit)
-          : type === "document"
-            ? documentTableSelect(name, collectionId, literal, innerLimit)
-            : pageTableSelect(name, collectionId, literal, innerLimit),
-      );
+      derivedTables.push({ name, collectionId, type });
     }
   }
 
-  // Explicit uploaded-file ids (file-workbench QA over session/host files that
-  // have no collection and thus no Tier-2 table) — kNN directly over Tier-1.
+  const derivedParts = (ranking: Ranking): SQL[] =>
+    derivedTables.map(({ name, collectionId, type }) =>
+      type === "file"
+        ? fileTableSelect(name, collectionId, ranking, innerLimit)
+        : type === "document"
+          ? documentTableSelect(name, collectionId, ranking, innerLimit)
+          : pageTableSelect(name, collectionId, ranking, innerLimit),
+    );
+
+  const runUnion = async (parts: SQL[]): Promise<SearchRow[]> => {
+    if (parts.length === 0) return [];
+    const unioned = sql.join(parts, sql` UNION ALL `);
+    const hits = await db.execute(sql`
+      SELECT * FROM (${unioned}) AS u
+      ORDER BY score DESC
+      LIMIT ${innerLimit}
+    `);
+    return hits as unknown as SearchRow[];
+  };
+
+  // Dense pass — cosine kNN over every derived table, plus the Tier-1 cache
+  // path for explicit uploaded files that have no derived table (file-workbench
+  // QA over session/host files). Cache-file hits ride along in the dense pass
+  // only; the keyword pass is derived-table scoped.
+  const denseParts = derivedParts({ mode: "dense", literal });
   if (uploadedFileIds.length > 0) {
-    parts.push(
+    denseParts.push(
       cacheFileSelect(
         uploadedFileIds,
         meta.modelKey,
@@ -394,49 +412,102 @@ export async function searchKnowledge(
       ),
     );
   }
+  const denseRows = await runUnion(denseParts);
 
-  let rawRows: SearchRow[] = [];
-  if (parts.length > 0) {
-    const unioned = sql.join(parts, sql` UNION ALL `);
-    const hits = await db.execute(sql`
-      SELECT * FROM (${unioned}) AS u
-      ORDER BY score DESC
-      LIMIT ${innerLimit}
-    `);
-    rawRows = hits as unknown as SearchRow[];
-  }
-
-  const rawHits: SearchHit[] = rawRows.map((r) => {
-    const dates = extractPageDates(r.page_metadata);
-    return {
-      text: r.text,
-      source_url: r.source_url,
-      title: r.title,
-      score: r.score,
-      pageRange: r.page_range,
-      section: r.section,
-      sourceType: r.source_type,
-      sourceId: r.source_id,
-      chunkId: r.chunk_id,
-      sourceDocumentId: r.source_document_id,
-      mimeType: r.mime_type,
-      crawledAt: normalizeIsoTimestamp(r.crawled_at),
-      publishedAt: dates.publishedAt,
-      modifiedAt: dates.modifiedAt,
-      collectionSlug: r.collection_slug,
-      linkedFromUrl: r.linked_from_url,
-      linkedFromTitle: r.linked_from_title,
-      // Per-page match counts are computed in expandPageHits from the
-      // chunk-level rows; not pre-aggregated in SQL anymore.
-    };
-  });
-
-  // `precise` mode: skip page expansion and return the top chunk-level hits.
-  // Hits arrive ordered by score across the unioned tables; just trim.
+  // `precise` mode is hybrid: fuse the dense ranking with a keyword (Swedish
+  // full-text) ranking over the same derived tables via Reciprocal Rank Fusion,
+  // returning chunk-level hits. `broad` mode (expand !== false) stays pure
+  // dense + page expansion — the long-standing behavior. The keyword pass uses
+  // the raw `query`, not the embedding-prefixed string.
   if (options.expand === false) {
-    return rawHits.slice(0, topK);
+    const keywordRows =
+      derivedTables.length > 0 ? await runUnion(derivedParts({ mode: "keyword", query })) : [];
+    return fuseRrf(denseRows, keywordRows, topK);
   }
+
+  const rawHits: SearchHit[] = denseRows.map((r) => rowToHit(r));
   return expandSourceDocumentHits(rawHits, topK);
+}
+
+/** RRF constant — the standard 60; dampens the weight of low-rank hits. */
+const RRF_K = 60;
+
+/**
+ * How a per-table SELECT ranks and filters its rows.
+ *  - `dense`   — cosine kNN over the derived table's `vector` column.
+ *  - `keyword` — Postgres full-text rank over `chunk.text_search` (Swedish
+ *    config), the keyword half of hybrid search. The derived-table join still
+ *    scopes (collection × type); only the score / order / filter change.
+ */
+type Ranking = { mode: "dense"; literal: string } | { mode: "keyword"; query: string };
+
+function rankExprs(ranking: Ranking): { score: SQL; order: SQL; keywordFilter: SQL } {
+  if (ranking.mode === "dense") {
+    return {
+      score: sql`(1 - (d.embedding <=> ${ranking.literal}::vector))::float8`,
+      order: sql`d.embedding <=> ${ranking.literal}::vector ASC`,
+      keywordFilter: sql.empty(),
+    };
+  }
+  const tsq = sql`websearch_to_tsquery('swedish', ${ranking.query})`;
+  return {
+    score: sql`ts_rank(c.text_search, ${tsq})::float8`,
+    order: sql`ts_rank(c.text_search, ${tsq}) DESC`,
+    keywordFilter: sql` AND c.text_search @@ ${tsq}`,
+  };
+}
+
+/** Map one raw kNN/keyword row to a `SearchHit`, optionally overriding score. */
+function rowToHit(r: SearchRow, scoreOverride?: number): SearchHit {
+  const dates = extractPageDates(r.page_metadata);
+  return {
+    text: r.text,
+    source_url: r.source_url,
+    title: r.title,
+    score: scoreOverride ?? r.score,
+    pageRange: r.page_range,
+    section: r.section,
+    sourceType: r.source_type,
+    sourceId: r.source_id,
+    chunkId: r.chunk_id,
+    sourceDocumentId: r.source_document_id,
+    mimeType: r.mime_type,
+    crawledAt: normalizeIsoTimestamp(r.crawled_at),
+    publishedAt: dates.publishedAt,
+    modifiedAt: dates.modifiedAt,
+    collectionSlug: r.collection_slug,
+    linkedFromUrl: r.linked_from_url,
+    linkedFromTitle: r.linked_from_title,
+  };
+}
+
+/**
+ * Reciprocal Rank Fusion of two ranked candidate lists keyed by chunk id. Each
+ * list contributes `1 / (RRF_K + rank)` (1-based rank) to a chunk's score; a
+ * chunk in both lists sums both contributions. The fused `score` replaces the
+ * per-ranker score — cosine and ts_rank live on different scales and must not
+ * be compared directly — and is informational only (display / telemetry),
+ * never a threshold. Chunk ids are unique within each pass (a chunk belongs to
+ * exactly one collection × type table), so ranks are unambiguous. A chunk that
+ * appears in only one list still competes on that list's contribution alone,
+ * so an empty keyword list degrades gracefully to dense-only ordering.
+ */
+function fuseRrf(denseRows: SearchRow[], keywordRows: SearchRow[], topK: number): SearchHit[] {
+  const fused = new Map<string, { row: SearchRow; rrf: number }>();
+  const accumulate = (rows: SearchRow[]) => {
+    rows.forEach((row, i) => {
+      const contribution = 1 / (RRF_K + i + 1);
+      const existing = fused.get(row.chunk_id);
+      if (existing) existing.rrf += contribution;
+      else fused.set(row.chunk_id, { row, rrf: contribution });
+    });
+  };
+  accumulate(denseRows);
+  accumulate(keywordRows);
+  return [...fused.values()]
+    .sort((a, b) => b.rrf - a.rrf)
+    .slice(0, topK)
+    .map(({ row, rrf }) => rowToHit(row, rrf));
 }
 
 /** Raw row shape returned by the derived-table / cache kNN union. */
@@ -464,7 +535,8 @@ type SearchRow = {
  * web_page — always crawled HTML). The LATERAL picks one owning crawl_source
  * within this collection for the `ladan.sourceId` telemetry attribute.
  */
-function pageTableSelect(name: string, collectionId: string, literal: string, limit: number): SQL {
+function pageTableSelect(name: string, collectionId: string, ranking: Ranking, limit: number): SQL {
+  const r = rankExprs(ranking);
   return sql`(
     SELECT
       c.text AS text,
@@ -472,7 +544,7 @@ function pageTableSelect(name: string, collectionId: string, literal: string, li
       sd.title AS title,
       c.page_range AS page_range,
       c.section AS section,
-      (1 - (d.embedding <=> ${literal}::vector))::float8 AS score,
+      ${r.score} AS score,
       'crawl-page'::text AS source_type,
       COALESCE(ds.crawl_source_id::text, sd.id::text) AS source_id,
       c.id::text AS chunk_id,
@@ -488,8 +560,8 @@ function pageTableSelect(name: string, collectionId: string, literal: string, li
     INNER JOIN source_document sd ON sd.id = c.source_document_id
     LEFT JOIN data_source ds ON ds.id = sd.data_source_id
     WHERE sd.collection_id = ${collectionId}::uuid
-      AND sd.status = 'ready'
-    ORDER BY d.embedding <=> ${literal}::vector ASC
+      AND sd.status = 'ready'${r.keywordFilter}
+    ORDER BY ${r.order}
     LIMIT ${limit}
   )`;
 }
@@ -497,9 +569,10 @@ function pageTableSelect(name: string, collectionId: string, literal: string, li
 function documentTableSelect(
   name: string,
   collectionId: string,
-  literal: string,
+  ranking: Ranking,
   limit: number,
 ): SQL {
+  const r = rankExprs(ranking);
   return sql`(
     SELECT
       c.text AS text,
@@ -511,7 +584,7 @@ function documentTableSelect(
       COALESCE(sd.title, uf.name) AS title,
       c.page_range AS page_range,
       c.section AS section,
-      (1 - (d.embedding <=> ${literal}::vector))::float8 AS score,
+      ${r.score} AS score,
       CASE
         WHEN sd.kind = 'web_page' THEN 'crawl-page'
         WHEN sd.kind = 'file' THEN 'crawl-file'
@@ -538,8 +611,8 @@ function documentTableSelect(
     LEFT JOIN uploaded_file uf ON uf.id = NULLIF(sd.metadata #>> '{legacy,uploadedFileId}', '')::uuid
     LEFT JOIN data_source ds ON ds.id = sd.data_source_id
     WHERE sd.collection_id = ${collectionId}::uuid
-      AND sd.status = 'ready'
-    ORDER BY d.embedding <=> ${literal}::vector ASC
+      AND sd.status = 'ready'${r.keywordFilter}
+    ORDER BY ${r.order}
     LIMIT ${limit}
   )`;
 }
@@ -550,7 +623,8 @@ function documentTableSelect(
  * LEFT JOIN both parents and branch on the non-null one for the citation
  * fields — merging what used to be two separate SELECT branches.
  */
-function fileTableSelect(name: string, collectionId: string, literal: string, limit: number): SQL {
+function fileTableSelect(name: string, collectionId: string, ranking: Ranking, limit: number): SQL {
+  const r = rankExprs(ranking);
   return sql`(
     SELECT
       c.text AS text,
@@ -562,7 +636,7 @@ function fileTableSelect(name: string, collectionId: string, literal: string, li
       COALESCE(uf.name, sd.title) AS title,
       c.page_range AS page_range,
       c.section AS section,
-      (1 - (d.embedding <=> ${literal}::vector))::float8 AS score,
+      ${r.score} AS score,
       CASE WHEN sd.kind = 'file' THEN 'crawl-file' ELSE 'file' END::text AS source_type,
       COALESCE(ds.crawl_source_id::text, uf.id::text, sd.id::text) AS source_id,
       c.id::text AS chunk_id,
@@ -579,7 +653,8 @@ function fileTableSelect(name: string, collectionId: string, literal: string, li
     LEFT JOIN uploaded_file uf ON uf.id = COALESCE(c.uploaded_file_id, NULLIF(sd.metadata #>> '{legacy,uploadedFileId}', '')::uuid)
     LEFT JOIN collection col ON col.id = COALESCE(uf.collection_id, sd.collection_id)
     LEFT JOIN data_source ds ON ds.id = sd.data_source_id
-    ORDER BY d.embedding <=> ${literal}::vector ASC
+    WHERE true${r.keywordFilter}
+    ORDER BY ${r.order}
     LIMIT ${limit}
   )`;
 }

@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { RobotsSnapshot } from "@/lib/crawler/robots";
 import {
   bigserial,
@@ -38,6 +38,19 @@ const bytea = customType<{ data: Buffer; notNull: false; default: false }>({
 const realArray = customType<{ data: number[]; driverData: number[] }>({
   dataType() {
     return "real[]";
+  },
+});
+
+/**
+ * `tsvector` column type — Postgres full-text search vector. Drizzle has no
+ * built-in, so this `customType` names it for use in a generated column (see
+ * `chunk.textSearch`). We only ever read it through raw `sql` (the keyword
+ * half of hybrid search), never through Drizzle-typed selects, so `string` is
+ * a nominal placeholder.
+ */
+const tsvector = customType<{ data: string }>({
+  dataType() {
+    return "tsvector";
   },
 });
 
@@ -938,6 +951,16 @@ export const chunk = pgTable(
     text: text("text").notNull(),
     pageRange: text("page_range"),
     section: text("section"),
+    /**
+     * Generated full-text vector over `text`, Swedish config (municipal
+     * content). Backs the keyword half of hybrid `precise` search, RRF-fused
+     * with dense kNN in `search-service.ts`. The `'swedish'` literal regconfig
+     * keeps the expression IMMUTABLE (required for a generated column) — the
+     * 1-arg `to_tsvector(text)` form is only STABLE and would be rejected.
+     */
+    textSearch: tsvector("text_search").generatedAlwaysAs(
+      (): SQL => sql`to_tsvector('swedish', ${chunk.text})`,
+    ),
   },
   (t) => [
     uniqueIndex("chunk_uploaded_file_model_chunk_no_uq").on(
@@ -950,6 +973,7 @@ export const chunk = pgTable(
       t.embeddingModelId,
       t.chunkNo,
     ),
+    index("chunk_text_search_gin").using("gin", t.textSearch),
     check(
       "chunk_source_xor_check",
       sql`(CASE WHEN ${t.uploadedFileId} IS NOT NULL THEN 1 ELSE 0 END
