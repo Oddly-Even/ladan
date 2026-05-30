@@ -26,6 +26,11 @@ import {
   SearchEservicesConfigSchema,
   buildSearchEservicesTool,
 } from "./tools/search-eservices";
+import {
+  DEEP_RETRIEVE_KIND,
+  DeepRetrieveConfigSchema,
+  buildDeepRetrieveTool,
+} from "./tools/deep-retrieve";
 import { listToolsForMcpServer } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
@@ -63,6 +68,21 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
       description: description || undefined,
       searchDeps: toolDeps.searchDeps,
     }),
+  [DEEP_RETRIEVE_KIND]: (toolName, config, description, title, ctx, toolDeps) => {
+    const mergedGraphDeps = toolDeps.deepRetrieveGraphDeps ?? {};
+    const graphDeps =
+      toolDeps.searchDeps && !mergedGraphDeps.searchDeps
+        ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
+        : mergedGraphDeps;
+    return buildDeepRetrieveTool({
+      toolName,
+      config: DeepRetrieveConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+      ctx,
+      graphDeps,
+    });
+  },
 };
 
 export function isKnownToolKind(kind: string): boolean {

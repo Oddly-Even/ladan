@@ -41,6 +41,31 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
+  deep_retrieve: {
+    defaultTitle: "Deep retrieve",
+    defaultDescription:
+      "Deep, multi-hop search over a knowledge collection for hard or broad questions. Runs an internal retrieve → grade → refine loop and returns the most relevant, grounded passages — NOT a finished answer; you compose the answer from them. Prefer this over a plain search when one query is unlikely to surface everything (comparisons, multi-part questions, synthesis). Slower and more expensive than a single search, so use it when depth matters. Returns a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "query",
+        type: "string",
+        required: true,
+        description: "The question or topic to research, in natural language.",
+      },
+      {
+        name: "top_k",
+        type: "integer",
+        required: false,
+        description: "Number of ranked passages to return (1-25, default 8).",
+      },
+    ],
+  },
   grounding: {
     defaultTitle: "Get chat grounding",
     defaultDescription:

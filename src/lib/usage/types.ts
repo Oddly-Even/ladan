@@ -16,7 +16,9 @@ export type CallPhase =
   | "qa-embed"
   | "qa-synth"
   | "summarize-map"
-  | "summarize-reduce";
+  | "summarize-reduce"
+  | "deep-retrieve-analyze"
+  | "deep-retrieve-grade";
 
 export type ProviderKind = "openai" | "anthropic" | "openai-compatible";
 

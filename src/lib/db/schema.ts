@@ -1021,6 +1021,8 @@ export const usageEvent = pgTable(
         "push-ingest-embed",
         "summarize-map",
         "summarize-reduce",
+        "deep-retrieve-analyze",
+        "deep-retrieve-grade",
       ],
     }).notNull(),
     mcpServerId: uuid("mcp_server_id"),

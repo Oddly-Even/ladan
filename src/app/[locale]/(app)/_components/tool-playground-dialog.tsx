@@ -102,6 +102,17 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
     },
     { name: "top_k", kind: "number", label: "top_k", min: 1, max: 25, default: 5 },
   ],
+  deep_retrieve: [
+    {
+      name: "query",
+      kind: "textarea",
+      label: "Query",
+      placeholder: "e.g. jämför avgifter för bygglov och rivningslov",
+      rows: 3,
+      max: 512,
+    },
+    { name: "top_k", kind: "number", label: "top_k", min: 1, max: 25, default: 8 },
+  ],
   search_eservices: [
     {
       name: "query",

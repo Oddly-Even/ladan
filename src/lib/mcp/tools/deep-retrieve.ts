@@ -1,0 +1,173 @@
+/**
+ * `deep_retrieve` tool kind — the "thick" retrieval tool.
+ *
+ * Where `search_knowledge` is one-shot kNN, `deep_retrieve` runs a
+ * server-side multi-hop retrieval + relevance-grading loop (see
+ * `src/lib/llm/graphs/deep-retrieve.ts`) and returns the *ranked, grounded
+ * chunks* — NOT a finished answer. The client model composes the answer
+ * from these chunks, so the wire shape is byte-identical to
+ * `search_knowledge` (`formatSearchKnowledgeResponse`): a text summary plus
+ * one `resource` block per hit carrying `_meta.ladan.*` citation metadata.
+ *
+ * The relevance judge is the operator-configured completion model (config
+ * `completionModelId`). The loop is bounded by `maxHops`. While it runs the
+ * handler emits best-effort `notifications/progress` so hosts can show
+ * "searching… grading… assembling" — but correctness never depends on the
+ * client rendering them (ADR §8).
+ */
+import { z } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
+import type { ServerRequest, ServerNotification } from "@modelcontextprotocol/sdk/types.js";
+import type { ToolDefinition } from "@/lib/mcp/types";
+import type { ToolContext } from "@/lib/mcp/templates/types";
+import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import {
+  runDeepRetrieve,
+  type DeepRetrieveGraphDeps,
+  type DeepRetrieveProgress,
+} from "@/lib/llm/graphs/deep-retrieve";
+import { formatSearchKnowledgeResponse } from "./search-knowledge";
+import { TOOL_KIND_METADATA } from "./tool-metadata";
+
+export const DEEP_RETRIEVE_KIND = "deep_retrieve" as const;
+
+/** Source-type literals shared by the operator config and caller `filters`. */
+const PAGE_TYPE_VALUES = [
+  "e_service",
+  "web_page",
+  "file",
+  "document",
+] as const satisfies readonly PageType[];
+
+export const DeepRetrieveConfigSchema = z.object({
+  collectionIds: z.array(z.uuid()).min(1),
+  /** completion_model.id used as the relevance judge inside the loop. */
+  completionModelId: z.uuid(),
+  /** Operator-fixed page-type ceiling (caps the caller's `filters.types`). */
+  types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
+  /** Max retrieval rounds. Bounds judge calls + latency. */
+  maxHops: z.number().int().min(1).max(5).default(3),
+});
+export type DeepRetrieveConfig = z.infer<typeof DeepRetrieveConfigSchema>;
+
+/** Default final result count when the caller omits `top_k`. */
+const DEFAULT_TOP_K = 8;
+
+const DEFAULT_DESCRIPTION =
+  "Deep, multi-hop search over a knowledge collection for hard or broad questions. Runs an internal retrieve → grade → refine loop and returns the most relevant, grounded passages — NOT a finished answer; you compose the answer from them. Prefer this over a plain search when one query is unlikely to surface everything (comparisons, multi-part questions, synthesis). Slower and more expensive than a single search, so use it when depth matters. Returns a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.";
+
+export const DeepRetrieveInputSchema = z.object({
+  query: z
+    .string()
+    .min(1)
+    .max(512)
+    .describe("The question or topic to research, in natural language."),
+  top_k: z
+    .number()
+    .int()
+    .min(1)
+    .max(25)
+    .optional()
+    .describe("Number of ranked passages to return (1-25, default 8)."),
+  filters: z
+    .object({
+      types: z
+        .array(z.enum(PAGE_TYPE_VALUES))
+        .min(1)
+        .optional()
+        .describe(
+          "Restrict to these source kinds. Narrows within the tool's configured types; values outside that set are ignored.",
+        ),
+    })
+    .optional()
+    .describe("Optional metadata filters applied before ranking."),
+});
+
+/**
+ * Effective page-type filter: the operator config is the ceiling, the
+ * caller filter narrows within it. A caller filter fully outside the
+ * ceiling is ignored (ceiling wins) — same rule as `search_knowledge`.
+ */
+function narrowTypes(
+  ceiling: PageType[] | undefined,
+  requested: PageType[] | undefined,
+): PageType[] | undefined {
+  if (!requested) return ceiling;
+  if (!ceiling) return requested;
+  const narrowed = requested.filter((t) => ceiling.includes(t));
+  return narrowed.length > 0 ? narrowed : ceiling;
+}
+
+/**
+ * Build a best-effort progress emitter from the request's `extra`. Returns
+ * `undefined` when the client sent no `progressToken` — the loop then runs
+ * without emitting. Notifications are fire-and-forget; a transport error
+ * never affects the result.
+ */
+function progressEmitterFor(
+  extra: RequestHandlerExtra<ServerRequest, ServerNotification>,
+): DeepRetrieveProgress | undefined {
+  const progressToken = extra._meta?.progressToken;
+  if (progressToken === undefined) return undefined;
+  return (message, progress, total) => {
+    void extra
+      .sendNotification({
+        method: "notifications/progress",
+        params: { progressToken, progress, total, message },
+      })
+      .catch(() => {
+        // best-effort: degrade silently if the client can't receive it
+      });
+  };
+}
+
+export type BuildDeepRetrieveArgs = {
+  toolName: string;
+  config: DeepRetrieveConfig;
+  title?: string;
+  description?: string;
+  ctx: ToolContext;
+  graphDeps?: DeepRetrieveGraphDeps;
+};
+
+export function buildDeepRetrieveTool(args: BuildDeepRetrieveArgs): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[DEEP_RETRIEVE_KIND]!;
+  const title = args.title ?? meta.defaultTitle;
+  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const annotations = meta.defaultAnnotations;
+  const inputSchema = DeepRetrieveInputSchema.shape;
+  return {
+    name: args.toolName,
+    title,
+    description,
+    annotations,
+    inputSchema,
+    register(server: McpServer) {
+      server.registerTool(
+        args.toolName,
+        { title, description, inputSchema, annotations },
+        async ({ query, top_k, filters }, extra) => {
+          const hits = await runDeepRetrieve(
+            {
+              query,
+              collectionIds: args.config.collectionIds,
+              completionModelId: args.config.completionModelId,
+              topK: top_k ?? DEFAULT_TOP_K,
+              maxHops: args.config.maxHops,
+              types: narrowTypes(args.config.types, filters?.types),
+              attribution: {
+                mcpServerId: args.ctx.mcpServerId,
+                mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
+                toolName: args.toolName,
+              },
+            },
+            args.graphDeps,
+            progressEmitterFor(extra),
+          );
+          return formatSearchKnowledgeResponse(hits);
+        },
+      );
+    },
+  };
+}

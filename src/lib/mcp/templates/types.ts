@@ -206,6 +206,25 @@ export type FileWorkbenchIngestUrlToolDef = {
 };
 
 /**
+ * Multi-hop "thick" retrieval over a set of Collections. Runs a server-side
+ * retrieve → grade → refine loop and returns ranked grounded chunks (same
+ * wire shape as search_knowledge). See `tools/deep-retrieve.ts`.
+ */
+export type DeepRetrieveToolDef = {
+  kind: "deep_retrieve";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+  /** completion_model.id used as the relevance judge inside the loop. */
+  completionModelId: string;
+  /** Max retrieval rounds. Omit to use the tool's default. */
+  maxHops?: number;
+};
+
+/**
  * file-workbench: ask a question against uploaded files + pinned collections.
  * Backed by a LangGraph state machine (embed → retrieve → synthesize).
  */
@@ -342,6 +361,7 @@ export type AppsDemoGreetingToolDef = {
 
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
+  | DeepRetrieveToolDef
   | FileWorkbenchIngestUrlToolDef
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef

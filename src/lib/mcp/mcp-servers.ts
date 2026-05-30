@@ -563,7 +563,8 @@ export type AddMcpServerToolInput = {
 };
 
 export async function addToolToMcpServer(input: AddMcpServerToolInput): Promise<McpServerToolRow> {
-  if (input.toolKind === "search_knowledge") {
+  // Both kinds pin a set of collections that must share one embedding model.
+  if (input.toolKind === "search_knowledge" || input.toolKind === "deep_retrieve") {
     await assertSearchKnowledgeConfig(input.config);
   }
   const [row] = await db
@@ -626,7 +627,7 @@ export async function updateMcpServerTool(
       .where(eq(mcpServerTool.id, id))
       .limit(1);
     if (!existing) return null;
-    if (existing.toolKind === "search_knowledge") {
+    if (existing.toolKind === "search_knowledge" || existing.toolKind === "deep_retrieve") {
       await assertSearchKnowledgeConfig(input.config);
     }
   }

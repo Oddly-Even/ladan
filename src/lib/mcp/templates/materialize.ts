@@ -26,6 +26,12 @@ import {
   type SearchKnowledgeConfig,
 } from "@/lib/mcp/tools/search-knowledge";
 import {
+  DEEP_RETRIEVE_KIND,
+  DeepRetrieveConfigSchema,
+  buildDeepRetrieveTool,
+  type DeepRetrieveConfig,
+} from "@/lib/mcp/tools/deep-retrieve";
+import {
   FILE_WORKBENCH_INGEST_URL_KIND,
   buildFileWorkbenchIngestUrlTool,
 } from "@/lib/mcp/tools/file-workbench/ingest-url";
@@ -166,6 +172,13 @@ export type MaterializedToolConfig =
       resultUi: boolean;
     }
   | {
+      kind: typeof DEEP_RETRIEVE_KIND;
+      name: string;
+      title: string | undefined;
+      config: DeepRetrieveConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof FILE_WORKBENCH_INGEST_URL_KIND;
       name: string;
       title: string | undefined;
@@ -253,6 +266,19 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         config: SearchKnowledgeConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
         resultUi: toolDef.resultUi ?? false,
+      };
+    }
+    case "deep_retrieve": {
+      return {
+        kind: DEEP_RETRIEVE_KIND,
+        name: toolDef.name ?? DEEP_RETRIEVE_KIND,
+        title: toolDef.title,
+        config: DeepRetrieveConfigSchema.parse({
+          collectionIds: toolDef.collections,
+          completionModelId: toolDef.completionModelId,
+          ...(toolDef.maxHops !== undefined ? { maxHops: toolDef.maxHops } : {}),
+        }),
+        description: toolDef.description,
       };
     }
     case "file_workbench_ingest_url": {
@@ -381,6 +407,21 @@ function toToolDefinition(
         ctx,
         resultUi: mat.resultUi,
       });
+    case DEEP_RETRIEVE_KIND: {
+      const mergedGraphDeps = toolDeps.deepRetrieveGraphDeps ?? {};
+      const graphDeps =
+        toolDeps.searchDeps && !mergedGraphDeps.searchDeps
+          ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
+          : mergedGraphDeps;
+      return buildDeepRetrieveTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+        ctx,
+        graphDeps,
+      });
+    }
     case FILE_WORKBENCH_INGEST_URL_KIND:
       return buildFileWorkbenchIngestUrlTool({
         toolName: mat.name,
