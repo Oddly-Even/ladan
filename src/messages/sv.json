@@ -408,21 +408,6 @@
         "existingCollectionLabel": "Befintlig samling",
         "existingCollectionPlaceholder": "Välj en dedikerad samling…",
         "dedicatedHelp": "Återanvända samlingar måste vara tomma eller bara innehålla {crawlType}-källor."
-      },
-      "params": {
-        "noEmbeddingModels": "Inga embedding-modeller registrerade än — lägg till en under Leverantörer först.",
-        "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer först.",
-        "selectEmbeddingModel": "Välj en embedding-modell…",
-        "selectCompletionModel": "Välj en chattmodell…",
-        "unsupportedType": "Parametertyp stöds inte: {type}",
-        "pinnedTo": "Fastlåst till:",
-        "noCollections": "Inga samlingar finns än.",
-        "incompatibleCollectionTitle": "Annan embedding-modell — skapa en separat server",
-        "selectedCount": "{count} valda",
-        "selectedCountMin": "{count} valda (minst {minItems})",
-        "noRerankModels": "Inga rerank-modeller registrerade. Lägg till en under Leverantörer först.",
-        "selectRerankModel": "Välj en rerank-modell…",
-        "rerankNone": "Ingen (tät rankning)"
       }
     },
     "toolsPanel": {
@@ -523,6 +508,24 @@
       "toastSelectAtLeastOne": "Välj minst en samling",
       "toastSaveFailed": "Kunde inte spara verktyg"
     },
+    "paramFields": {
+      "noCollections": "Inga samlingar finns än.",
+      "incompatibleCollectionTitle": "Annan embedding-modell — skapa en separat server",
+      "pinnedTo": "Fastlåst till:",
+      "selectedCount": "{count} valda",
+      "selectedCountMin": "{count} valda (minst {minItems})",
+      "noEmbeddingModels": "Inga embedding-modeller registrerade än — lägg till en under Leverantörer först.",
+      "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer först.",
+      "noRerankModels": "Inga rerank-modeller registrerade. Lägg till en under Leverantörer först.",
+      "selectEmbeddingModel": "Välj en embedding-modell…",
+      "selectCompletionModel": "Välj en chattmodell…",
+      "selectRerankModel": "Välj en rerank-modell…",
+      "rerankNone": "Ingen (tät rankning)",
+      "unsupportedType": "Parametertyp stöds inte: {type}",
+      "warnings": {
+        "skipSessionCheck": "Stänger av per-session-isolering av filer. Alla anropare som har bearer-token kan se, läsa och radera alla filer på den här servern. Använd bara om din MCP-klient inte kan skicka en stabil Mcp-Session-Id, och para gärna med en betrodd bearer (auth_mode=api_key)."
+      }
+    },
     "templateConfig": {
       "title": "Konfiguration",
       "notSet": "(ej satt)",
@@ -530,10 +533,6 @@
       "unknownId": "okänt id: {id}",
       "dialogTitle": "Redigera konfiguration",
       "dialogDescription": "Uppdatera parametervärdena för denna mallbaserade server. Verktygsytan härleds på nytt vid nästa anrop.",
-      "selectPlaceholder": "Välj…",
-      "noEmbeddingModels": "Inga embedding-modeller registrerade än — lägg till en under Leverantörer.",
-      "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer.",
-      "unsupportedType": "Parametertyp stöds inte:",
       "dialogSectionsAriaLabel": "Konfigurationssektioner",
       "collectionsNavTitle": "Samlingar",
       "collectionsNavDescription": "{count} valda",
@@ -541,9 +540,6 @@
       "settingsNavDescription": "Modeller, livslängder och sessionsbeteende.",
       "toastUpdated": "Konfiguration uppdaterad",
       "toastUpdateFailed": "Kunde inte uppdatera konfiguration",
-      "warnings": {
-        "skipSessionCheck": "Stänger av per-session-isolering av filer. Alla anropare som har bearer-token kan se, läsa och radera alla filer på den här servern. Använd bara om din MCP-klient inte kan skicka en stabil Mcp-Session-Id, och para gärna med en betrodd bearer (auth_mode=api_key)."
-      },
       "rerankSet": "Rerank aktiverad"
     },
     "templateParameters": {

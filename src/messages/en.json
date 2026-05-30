@@ -408,21 +408,6 @@
         "existingCollectionLabel": "Existing collection",
         "existingCollectionPlaceholder": "Select a dedicated collection…",
         "dedicatedHelp": "Reusable collections must be empty or contain only {crawlType} sources."
-      },
-      "params": {
-        "noEmbeddingModels": "No embedding models registered yet — add one under Providers first.",
-        "noCompletionModels": "No chat models registered yet — add one under Providers first.",
-        "selectEmbeddingModel": "Select an embedding model…",
-        "selectCompletionModel": "Select a chat model…",
-        "unsupportedType": "Unsupported parameter type: {type}",
-        "pinnedTo": "Pinned to:",
-        "noCollections": "No Collections exist yet.",
-        "incompatibleCollectionTitle": "Different embedding model — create a separate server",
-        "selectedCount": "{count} selected",
-        "selectedCountMin": "{count} selected (min {minItems})",
-        "noRerankModels": "No rerank models registered. Add one under Providers first.",
-        "selectRerankModel": "Select a rerank model…",
-        "rerankNone": "None (dense ranking)"
       }
     },
     "toolsPanel": {
@@ -523,6 +508,24 @@
       "toastSelectAtLeastOne": "Select at least one Collection",
       "toastSaveFailed": "Failed to save tool"
     },
+    "paramFields": {
+      "noCollections": "No Collections exist yet.",
+      "incompatibleCollectionTitle": "Different embedding model — create a separate server",
+      "pinnedTo": "Pinned to:",
+      "selectedCount": "{count} selected",
+      "selectedCountMin": "{count} selected (min {minItems})",
+      "noEmbeddingModels": "No embedding models registered yet — add one under Providers first.",
+      "noCompletionModels": "No chat models registered yet — add one under Providers first.",
+      "noRerankModels": "No rerank models registered. Add one under Providers first.",
+      "selectEmbeddingModel": "Select an embedding model…",
+      "selectCompletionModel": "Select a chat model…",
+      "selectRerankModel": "Select a rerank model…",
+      "rerankNone": "None (dense ranking)",
+      "unsupportedType": "Unsupported parameter type: {type}",
+      "warnings": {
+        "skipSessionCheck": "Disables per-session file isolation. Any caller holding the bearer token can list, read, and delete every file on this server. Only enable for MCP clients that cannot send a stable Mcp-Session-Id header, and pair with a trusted bearer (auth_mode=api_key)."
+      }
+    },
     "templateConfig": {
       "title": "Configuration",
       "notSet": "(not set)",
@@ -530,10 +533,6 @@
       "unknownId": "unknown id: {id}",
       "dialogTitle": "Edit configuration",
       "dialogDescription": "Update the parameter values for this template-backed server. The tool surface re-derives on the next request.",
-      "selectPlaceholder": "Select…",
-      "noEmbeddingModels": "No embedding models registered yet — add one under Providers.",
-      "noCompletionModels": "No chat models registered yet — add one under Providers.",
-      "unsupportedType": "Unsupported parameter type:",
       "dialogSectionsAriaLabel": "Configuration sections",
       "collectionsNavTitle": "Collections",
       "collectionsNavDescription": "{count} selected",
@@ -541,9 +540,6 @@
       "settingsNavDescription": "Models, lifetimes, and session behavior.",
       "toastUpdated": "Configuration updated",
       "toastUpdateFailed": "Failed to update configuration",
-      "warnings": {
-        "skipSessionCheck": "Disables per-session file isolation. Any caller holding the bearer token can list, read, and delete every file on this server. Only enable for MCP clients that cannot send a stable Mcp-Session-Id header, and pair with a trusted bearer (auth_mode=api_key)."
-      },
       "rerankSet": "Reranking enabled"
     },
     "templateParameters": {

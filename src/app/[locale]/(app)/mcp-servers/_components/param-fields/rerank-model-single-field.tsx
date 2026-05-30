@@ -5,26 +5,28 @@ import { useTranslations } from "next-intl";
 
 import { Label } from "@/components/ui/label";
 import { listRerankModelsAction } from "@/app/actions/providers";
-import { ModelSelect } from "./model-select";
-import type { McpTemplateParameter } from "@/lib/mcp/templates/types";
+import { ModelSelect } from "../model-select";
+import type { McpTemplateParameter } from "@/lib/mcp/templates";
 
 /**
  * Picker for a `rerank_model_single` template param. Unlike the embedding /
- * completion pickers (whose options are prop-threaded from the page), this
- * one self-fetches the rerank model list via the server action — reranking
- * is a single optional param, so a self-contained field avoids threading a
- * new option list through ~30 call sites in the template UI.
+ * completion pickers (whose options are prop-threaded from the page), this one
+ * self-fetches the rerank model list via the server action — reranking is a
+ * single optional param, so a self-contained field avoids threading a new
+ * option list through every template-UI call site.
  */
 export function RerankModelSingleField({
+  paramKey,
   decl,
   value,
   onChange,
 }: {
+  paramKey: string;
   decl: Extract<McpTemplateParameter, { type: "rerank_model_single" }>;
   value: string;
   onChange: (id: string) => void;
 }) {
-  const t = useTranslations("McpServers.templatePicker.params");
+  const t = useTranslations("McpServers.paramFields");
   const [options, setOptions] = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {
@@ -42,8 +44,8 @@ export function RerankModelSingleField({
   }, []);
 
   return (
-    <div className="grid gap-2">
-      <Label htmlFor={`param-${decl.label}`}>
+    <div className="grid min-w-0 gap-2">
+      <Label htmlFor={paramKey}>
         {decl.label}
         {decl.required ? <span className="text-destructive"> *</span> : null}
       </Label>
@@ -54,7 +56,7 @@ export function RerankModelSingleField({
         <p className="text-destructive text-[11px]">{t("noRerankModels")}</p>
       ) : (
         <ModelSelect
-          id={`param-${decl.label}`}
+          id={paramKey}
           value={value}
           options={options.map((o) => ({ id: o.id, label: o.name }))}
           placeholder={t("selectRerankModel")}

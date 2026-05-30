@@ -3,16 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
-import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import {
-  AlertTriangle,
-  Check,
-  ChevronLeft,
-  ClipboardCheck,
-  Loader2,
-  Server,
-  Sparkles,
-} from "lucide-react";
+import { Check, ChevronLeft, ClipboardCheck, Loader2, Server, Sparkles } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -24,12 +15,10 @@ import {
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { MunicipalityCombobox } from "@/components/ui/municipality-combobox";
 import { cn } from "@/lib/utils";
 import {
   preferredPortalFor,
@@ -37,15 +26,17 @@ import {
 } from "@/lib/crawler/open-eplatform/municipalities.client";
 import { createTemplateBackedMcpSetupAction } from "@/app/actions/mcp-templates";
 import { generateToolDescriptionDraftAction } from "@/app/actions/ai-helpers";
-import { RerankModelSingleField } from "./rerank-model-single-field";
-import { useModelAvailability, deepRetrieveGate } from "./use-model-availability";
-import { ModelSelect } from "./model-select";
+import { ParamField } from "./param-fields";
+import type {
+  CollectionOption,
+  CompletionModelOption,
+  EmbeddingModelOption,
+} from "./param-fields/types";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
 import {
   getTemplateOperatorCopy,
   getTemplateParameterOperatorCopy,
-  withTemplateParameterOperatorCopy,
   type TemplateOperatorCopy,
 } from "./template-operator-copy";
 
@@ -59,30 +50,11 @@ type GeneratedToolDescriptionDraft = {
 };
 
 const TOTAL_WIZARD_STEPS = 3;
-export type CollectionOption = {
-  id: string;
-  slug: string;
-  name: string;
-  embeddingModelId: string;
-  modelName: string;
-  dim: number;
-  sourceCrawlTypes?: string[];
-};
 
-export type CompletionModelOption = {
-  id: string;
-  name: string;
-  modelName: string;
-  providerCredentialId: string;
-};
-
-export type EmbeddingModelOption = {
-  id: string;
-  name: string;
-  modelName: string;
-  dim: number;
-  providerCredentialId: string;
-};
+// Option types live in `param-fields/types` so the shared field components and
+// both consumers (this picker + the edit panel) can depend on them without a
+// circular import. Re-exported here for existing importers.
+export type { CollectionOption, CompletionModelOption, EmbeddingModelOption };
 
 /**
  * Wizard for instantiating an MCP server from a template.
@@ -613,7 +585,7 @@ export function TemplatePickerDialog({
                     />
 
                     {setupDriverParameterEntries.map(([key, decl]) => (
-                      <ParameterField
+                      <ParamField
                         key={key}
                         templateId={selectedTemplate?.id ?? ""}
                         paramKey={key}
@@ -654,7 +626,7 @@ export function TemplatePickerDialog({
                     ) : null}
 
                     {remainingParameterEntries.map(([key, decl]) => (
-                      <ParameterField
+                      <ParamField
                         key={key}
                         templateId={selectedTemplate?.id ?? ""}
                         paramKey={key}
@@ -1524,558 +1496,6 @@ function AuthSection({
           ) : null}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Parameter field renderer — switches on parameter type
-// ---------------------------------------------------------------------------
-
-function ParameterField({
-  templateId,
-  paramKey,
-  decl,
-  value,
-  collections,
-  completionModels,
-  embeddingModels,
-  onChange,
-  onMunicipalityPick,
-}: {
-  templateId: string;
-  paramKey: string;
-  decl: McpTemplateParameter;
-  value: unknown;
-  collections: CollectionOption[];
-  completionModels: CompletionModelOption[];
-  embeddingModels: EmbeddingModelOption[];
-  onChange: (next: unknown) => void;
-  onMunicipalityPick?: (municipality: MunicipalityClient) => void;
-}) {
-  const tParameter = useTranslations("McpServers.templateParameters");
-  const operatorDecl = withTemplateParameterOperatorCopy(tParameter, templateId, paramKey, decl);
-  const isDeepRetrieveToggle =
-    operatorDecl.type === "boolean" && paramKey === "enable_deep_retrieve";
-  const availability = useModelAvailability(isDeepRetrieveToggle);
-
-  switch (operatorDecl.type) {
-    case "collection_list":
-      return (
-        <CollectionListField
-          decl={operatorDecl}
-          value={Array.isArray(value) ? (value as string[]) : []}
-          collections={collections}
-          onChange={onChange}
-        />
-      );
-    case "collection_single":
-      return (
-        <CollectionSingleField
-          decl={operatorDecl}
-          value={typeof value === "string" ? value : null}
-          collections={collections}
-          onChange={onChange}
-        />
-      );
-    case "string":
-      return (
-        <StringField
-          decl={operatorDecl}
-          value={typeof value === "string" ? value : (operatorDecl.defaultValue ?? "")}
-          onChange={onChange}
-        />
-      );
-    case "number":
-      return (
-        <NumberField
-          decl={operatorDecl}
-          value={typeof value === "number" ? value : undefined}
-          onChange={onChange}
-        />
-      );
-    case "completion_model_single":
-      return (
-        <CompletionModelSingleField
-          decl={operatorDecl}
-          value={typeof value === "string" ? value : ""}
-          options={completionModels}
-          onChange={onChange}
-        />
-      );
-    case "embedding_model_single":
-      return (
-        <EmbeddingModelSingleField
-          decl={operatorDecl}
-          value={typeof value === "string" ? value : ""}
-          options={embeddingModels}
-          onChange={onChange}
-        />
-      );
-    case "rerank_model_single":
-      return (
-        <RerankModelSingleField
-          decl={operatorDecl}
-          value={typeof value === "string" ? value : ""}
-          onChange={onChange}
-        />
-      );
-    case "municipality":
-      return (
-        <MunicipalityField
-          decl={operatorDecl}
-          value={typeof value === "string" ? value : ""}
-          onChange={onChange}
-          onPick={onMunicipalityPick}
-        />
-      );
-    case "boolean": {
-      const gate = deepRetrieveGate(isDeepRetrieveToggle, availability);
-      const hint =
-        gate.reason === "completion"
-          ? tParameter("deepRetrieveNeedsModel")
-          : gate.reason === "rerank"
-            ? tParameter("deepRetrieveNeedsRerank")
-            : undefined;
-      return (
-        <BooleanField
-          paramKey={paramKey}
-          decl={operatorDecl}
-          value={typeof value === "boolean" ? value : (operatorDecl.defaultValue ?? false)}
-          onChange={onChange}
-          disabled={gate.disabled}
-          disabledHint={hint}
-        />
-      );
-    }
-    // Future: secret
-    default:
-      return <UnsupportedTypeMessage type={(decl as { type: string }).type} />;
-  }
-}
-
-function BooleanField({
-  paramKey,
-  decl,
-  value,
-  onChange,
-  disabled = false,
-  disabledHint,
-}: {
-  paramKey: string;
-  decl: Extract<McpTemplateParameter, { type: "boolean" }>;
-  value: boolean;
-  onChange: (next: boolean) => void;
-  disabled?: boolean;
-  disabledHint?: string;
-}) {
-  const tWarn = useTranslations("McpServers.templateConfig.warnings");
-  const warningKey = BOOLEAN_PARAM_WARNINGS[paramKey];
-  return (
-    <div className="grid min-w-0 gap-2">
-      <div className="flex min-w-0 items-start gap-2">
-        <Checkbox
-          id={paramKey}
-          checked={value}
-          disabled={disabled}
-          onCheckedChange={(next) => onChange(next === true)}
-          className="mt-0.5"
-        />
-        <div className="grid min-w-0 gap-0.5">
-          <Label htmlFor={paramKey} className="cursor-pointer">
-            {decl.label}
-          </Label>
-          {decl.description ? (
-            <p className="text-muted-foreground text-[11px] [overflow-wrap:anywhere]">
-              {decl.description}
-            </p>
-          ) : null}
-          {disabled && disabledHint ? (
-            <p className="text-destructive text-[11px] [overflow-wrap:anywhere]">{disabledHint}</p>
-          ) : null}
-        </div>
-      </div>
-      {warningKey && value ? (
-        <Alert variant="destructive" className="mt-1 min-w-0">
-          <AlertTriangle />
-          <AlertDescription className="[overflow-wrap:anywhere]">
-            {tWarn(warningKey)}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * Boolean parameter keys whose enabled state surfaces a security warning.
- * Value is the i18n key under `McpServers.templateConfig.warnings`. Mirror
- * of the table in template-config-panel.tsx — keep them in sync.
- */
-const BOOLEAN_PARAM_WARNINGS: Record<string, string> = {
-  skip_session_check: "skipSessionCheck",
-};
-
-function UnsupportedTypeMessage({ type }: { type: string }) {
-  const t = useTranslations("McpServers.templatePicker.params");
-  return (
-    <p className="text-destructive text-[12px]">
-      {t("unsupportedType", { type })} <code>{type}</code>
-    </p>
-  );
-}
-
-function EmbeddingModelSingleField({
-  decl,
-  value,
-  options,
-  onChange,
-}: {
-  decl: Extract<McpTemplateParameter, { type: "embedding_model_single" }>;
-  value: string;
-  options: EmbeddingModelOption[];
-  onChange: (id: string) => void;
-}) {
-  const t = useTranslations("McpServers.templatePicker.params");
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={`param-${decl.label}`}>
-        {decl.label}
-        {decl.required ? <span className="text-destructive"> *</span> : null}
-      </Label>
-      {decl.description ? (
-        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
-      ) : null}
-      {options.length === 0 ? (
-        <p className="text-destructive text-[11px]">{t("noEmbeddingModels")}</p>
-      ) : (
-        <ModelSelect
-          id={`param-${decl.label}`}
-          value={value}
-          options={options.map((o) => ({ id: o.id, label: `${o.name} (${o.dim}d)` }))}
-          placeholder={t("selectEmbeddingModel")}
-          required={decl.required ?? false}
-          onChange={onChange}
-        />
-      )}
-    </div>
-  );
-}
-
-function CompletionModelSingleField({
-  decl,
-  value,
-  options,
-  onChange,
-}: {
-  decl: Extract<McpTemplateParameter, { type: "completion_model_single" }>;
-  value: string;
-  options: CompletionModelOption[];
-  onChange: (id: string) => void;
-}) {
-  const t = useTranslations("McpServers.templatePicker.params");
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={`param-${decl.label}`}>
-        {decl.label}
-        {decl.required ? <span className="text-destructive"> *</span> : null}
-      </Label>
-      {decl.description ? (
-        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
-      ) : null}
-      {options.length === 0 ? (
-        <p className="text-destructive text-[11px]">{t("noCompletionModels")}</p>
-      ) : (
-        <ModelSelect
-          id={`param-${decl.label}`}
-          value={value}
-          options={options.map((o) => ({ id: o.id, label: o.name }))}
-          placeholder={t("selectCompletionModel")}
-          required={decl.required ?? false}
-          onChange={onChange}
-        />
-      )}
-    </div>
-  );
-}
-
-function StringField({
-  decl,
-  value,
-  onChange,
-}: {
-  decl: Extract<McpTemplateParameter, { type: "string" }>;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={`param-${decl.label}`}>
-        {decl.label}
-        {decl.required ? <span className="text-destructive"> *</span> : null}
-      </Label>
-      {decl.description ? (
-        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
-      ) : null}
-      <Input
-        id={`param-${decl.label}`}
-        required={decl.required ?? false}
-        pattern={decl.pattern}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={decl.defaultValue ?? ""}
-      />
-    </div>
-  );
-}
-
-function NumberField({
-  decl,
-  value,
-  onChange,
-}: {
-  decl: Extract<McpTemplateParameter, { type: "number" }>;
-  value: number | undefined;
-  onChange: (v: number | undefined) => void;
-}) {
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={`param-${decl.label}`}>
-        {decl.label}
-        {decl.required ? <span className="text-destructive"> *</span> : null}
-      </Label>
-      {decl.description ? (
-        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
-      ) : null}
-      <Input
-        id={`param-${decl.label}`}
-        type="number"
-        required={decl.required ?? false}
-        min={decl.min}
-        max={decl.max}
-        value={value === undefined ? "" : value}
-        onChange={(e) => {
-          const raw = e.target.value;
-          if (raw === "") {
-            onChange(undefined);
-            return;
-          }
-          const n = Number(raw);
-          onChange(Number.isFinite(n) ? n : undefined);
-        }}
-        placeholder={decl.defaultValue !== undefined ? String(decl.defaultValue) : undefined}
-      />
-    </div>
-  );
-}
-
-function CollectionListField({
-  decl,
-  value,
-  collections,
-  onChange,
-}: {
-  decl: Extract<McpTemplateParameter, { type: "collection_list" }>;
-  value: string[];
-  collections: CollectionOption[];
-  onChange: (next: unknown) => void;
-}) {
-  const t = useTranslations("McpServers.templatePicker.params");
-  const selected = useMemo(() => new Set(value), [value]);
-
-  // Same embedding-model invariant as SearchToolDialog: once one collection
-  // is picked, incompatible ones gray out.
-  const pinnedModelId = useMemo<string | null>(() => {
-    if (selected.size === 0) return null;
-    const first = collections.find((c) => selected.has(c.slug));
-    return first?.embeddingModelId ?? null;
-  }, [selected, collections]);
-
-  function toggle(slug: string) {
-    const next = new Set(selected);
-    if (next.has(slug)) next.delete(slug);
-    else next.add(slug);
-    onChange([...next]);
-  }
-
-  return (
-    <div className="grid gap-2">
-      <div className="flex items-baseline justify-between">
-        <Label>
-          {decl.label}
-          {decl.required ? <span className="text-destructive"> *</span> : null}
-        </Label>
-        {pinnedModelId ? (
-          <span className="text-muted-foreground text-[11px]">
-            {t("pinnedTo")}{" "}
-            <span className="font-mono">
-              {collections.find((c) => c.embeddingModelId === pinnedModelId)?.modelName ?? ""}
-            </span>
-          </span>
-        ) : null}
-      </div>
-      {decl.description ? (
-        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
-      ) : null}
-      <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
-        {collections.length === 0 ? (
-          <div className="text-muted-foreground py-6 text-center text-xs">{t("noCollections")}</div>
-        ) : (
-          collections.map((c) => {
-            const isChecked = selected.has(c.slug);
-            const incompatible =
-              pinnedModelId !== null && c.embeddingModelId !== pinnedModelId && !isChecked;
-            return (
-              <label
-                key={c.id}
-                className={cn(
-                  "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-                  incompatible
-                    ? "cursor-not-allowed opacity-50"
-                    : "hover:bg-surface-2 cursor-pointer",
-                )}
-                title={incompatible ? t("incompatibleCollectionTitle") : undefined}
-              >
-                <CheckboxPrimitive.Root
-                  checked={isChecked}
-                  disabled={incompatible}
-                  onCheckedChange={() => toggle(c.slug)}
-                  className={cn(
-                    "border-border bg-background mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
-                    "data-checked:border-brand data-checked:bg-brand",
-                    "focus-visible:ring-brand-ring focus-visible:ring-[3px] focus-visible:outline-none",
-                    incompatible && "pointer-events-none",
-                  )}
-                >
-                  <CheckboxPrimitive.Indicator className="text-brand-foreground">
-                    <Check className="size-3" strokeWidth={3} />
-                  </CheckboxPrimitive.Indicator>
-                </CheckboxPrimitive.Root>
-                <div className="grid min-w-0 gap-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium">{c.name}</span>
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      {c.dim}d
-                    </Badge>
-                  </div>
-                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
-                    <span>{c.slug}</span>
-                    <span aria-hidden>·</span>
-                    <span>{c.modelName}</span>
-                  </div>
-                </div>
-              </label>
-            );
-          })
-        )}
-      </div>
-      <p className="text-muted-foreground text-[11px]">
-        {decl.minItems
-          ? t("selectedCountMin", { count: selected.size, minItems: decl.minItems })
-          : t("selectedCount", { count: selected.size })}
-      </p>
-    </div>
-  );
-}
-
-/**
- * `collection_single` parameter renderer — radio-style picker. Forces one
- * Collection rather than the multi-select of `collection_list`. Used by
- * templates whose tools can't merge ranked results across embedding spaces
- * (e.g. `search_eservices` for Open ePlatform).
- */
-function CollectionSingleField({
-  decl,
-  value,
-  collections,
-  onChange,
-}: {
-  decl: Extract<McpTemplateParameter, { type: "collection_single" }>;
-  value: string | null;
-  collections: CollectionOption[];
-  onChange: (next: unknown) => void;
-}) {
-  const t = useTranslations("McpServers.templatePicker.params");
-  return (
-    <div className="grid gap-2">
-      <Label>
-        {decl.label}
-        {decl.required ? <span className="text-destructive"> *</span> : null}
-      </Label>
-      {decl.description ? (
-        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
-      ) : null}
-      <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
-        {collections.length === 0 ? (
-          <div className="text-muted-foreground py-6 text-center text-xs">{t("noCollections")}</div>
-        ) : (
-          collections.map((c) => {
-            const isChecked = value === c.slug;
-            return (
-              <label
-                key={c.id}
-                className={cn(
-                  "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-                  "hover:bg-surface-2 cursor-pointer",
-                )}
-              >
-                <input
-                  type="radio"
-                  name={`single-${decl.label}`}
-                  checked={isChecked}
-                  onChange={() => onChange(c.slug)}
-                  className="accent-brand mt-1 size-3.5 shrink-0"
-                />
-                <div className="grid min-w-0 gap-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium">{c.name}</span>
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      {c.dim}d
-                    </Badge>
-                  </div>
-                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
-                    <span>{c.slug}</span>
-                    <span aria-hidden>·</span>
-                    <span>{c.modelName}</span>
-                  </div>
-                </div>
-              </label>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
-}
-
-function MunicipalityField({
-  decl,
-  value,
-  onChange,
-  onPick,
-}: {
-  decl: Extract<McpTemplateParameter, { type: "municipality" }>;
-  value: string;
-  onChange: (next: unknown) => void;
-  onPick?: (municipality: MunicipalityClient) => void;
-}) {
-  const id = `m-${decl.label}`;
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>
-        {decl.label}
-        {decl.required ? <span className="text-destructive"> *</span> : null}
-      </Label>
-      {decl.description ? (
-        <p className="text-muted-foreground text-[11px]">{decl.description}</p>
-      ) : null}
-      <MunicipalityCombobox
-        id={id}
-        value={value}
-        onChange={onChange}
-        onPick={onPick}
-        required={decl.required}
-      />
     </div>
   );
 }
