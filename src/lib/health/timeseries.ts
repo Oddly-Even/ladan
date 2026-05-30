@@ -1,6 +1,6 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { crawlRun, queueMetricSnapshot, usageEvent } from "@/lib/db/schema";
+import { crawlRun, crawlRunPage, queueMetricSnapshot, usageEvent } from "@/lib/db/schema";
 import type { HealthWindow } from "./aggregates";
 
 function windowStart(window: HealthWindow): Date {
@@ -132,6 +132,30 @@ export async function loadEmbedCostSeries(window: HealthWindow): Promise<EmbedCo
     )
     .groupBy(sql`date_trunc('hour', ${usageEvent.ts})`)
     .orderBy(sql`date_trunc('hour', ${usageEvent.ts})`);
+
+  return rows;
+}
+
+// ---------------------------------------------------------------------------
+// Pages indexed per hour
+// ---------------------------------------------------------------------------
+
+export type PagesIndexedPoint = {
+  hour: string;
+  pages: number;
+};
+
+export async function loadPagesIndexedSeries(window: HealthWindow): Promise<PagesIndexedPoint[]> {
+  const since = windowStart(window);
+  const rows = await db
+    .select({
+      hour: sql<string>`date_trunc('hour', ${crawlRunPage.recordedAt})::text`,
+      pages: sql<number>`COUNT(*) FILTER (WHERE ${crawlRunPage.status} = 'indexed')::int`,
+    })
+    .from(crawlRunPage)
+    .where(gte(crawlRunPage.recordedAt, since))
+    .groupBy(sql`date_trunc('hour', ${crawlRunPage.recordedAt})`)
+    .orderBy(sql`date_trunc('hour', ${crawlRunPage.recordedAt})`);
 
   return rows;
 }

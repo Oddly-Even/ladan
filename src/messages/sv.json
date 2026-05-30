@@ -143,18 +143,16 @@
       "mcpEndpoints": "MCP:s",
       "mcpEndpointsDetail": "Exponeringslager över samlingar"
     },
-    "attention": {
-      "title": "Behöver åtgärd",
-      "subtitle": "Samlingar med källor som misslyckats, är försenade eller har fastnat.",
-      "openCrawls": "Öppna datakällor",
-      "emptyTitle": "Inga datakällor kräver åtgärd",
-      "emptyBody": "De senaste datakällorna ser friska ut. Misslyckade eller försenade uppdateringar visas här.",
-      "never": "Aldrig indexerad"
+    "banner": {
+      "allClear": "Allt fungerar",
+      "allClearDetail": "{count, plural, one {# körning genomförd} other {# körningar genomförda}} senaste 24 h · inga problem",
+      "idle": "Inga körningar än",
+      "idleDetail": "Skapa en kunskapsyta och lägg till en datakälla för att komma igång.",
+      "attentionTitle": "{count, plural, one {# kunskapsyta behöver åtgärd} other {# kunskapsytor behöver åtgärd}}",
+      "attentionAction": "Visa datakällor"
     },
     "shortcuts": {
       "title": "Genvägar",
-      "subtitle": "Vanliga operatörsflöden.",
-      "newCollection": "Ny kunskapsyta",
       "collections": "Alla kunskapsytor",
       "crawls": "Alla datakällor",
       "mcp": "MCP:s"

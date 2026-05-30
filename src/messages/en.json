@@ -143,18 +143,16 @@
       "mcpEndpoints": "MCP endpoints",
       "mcpEndpointsDetail": "Exposure layer over collections"
     },
-    "attention": {
-      "title": "Needs attention",
-      "subtitle": "Collections with sources that are failed, overdue, or stuck.",
-      "openCrawls": "Open data sources",
-      "emptyTitle": "No data source attention signals",
-      "emptyBody": "Recent data sources look healthy. Failed or stale updates will surface here.",
-      "never": "Never indexed"
+    "banner": {
+      "allClear": "All systems operational",
+      "allClearDetail": "{count, plural, one {# run completed} other {# runs completed}} in the last 24 h · no issues",
+      "idle": "No runs yet",
+      "idleDetail": "Create a knowledge space and add a data source to get started.",
+      "attentionTitle": "{count, plural, one {# knowledge space needs attention} other {# knowledge spaces need attention}}",
+      "attentionAction": "View data sources"
     },
     "shortcuts": {
       "title": "Shortcuts",
-      "subtitle": "Common operator paths.",
-      "newCollection": "New knowledge space",
       "collections": "All knowledge spaces",
       "crawls": "All data sources",
       "mcp": "MCP endpoints"

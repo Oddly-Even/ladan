@@ -5,13 +5,18 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  CheckCircle2,
+  CircleDashed,
   Database,
   ExternalLink,
   Gauge,
   Globe,
   Library,
+  Minus,
   Plug,
   RefreshCw,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
@@ -19,18 +24,24 @@ import { listCollectionsWithStats, type CollectionWithStats } from "@/lib/provid
 import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries, loadHealthAggregates } from "@/lib/health/aggregates";
+import { loadEmbedCostSeries, loadPagesIndexedSeries } from "@/lib/health/timeseries";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { auditLogStats } from "@/lib/audit/queries";
 import { langfuseExportStatus } from "@/lib/otel/langfuse-status";
 import { formatCost } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { NewCollectionDialog } from "./new-collection-dialog";
+import { Sparkline } from "./_components/sparkline";
 
 export const dynamic = "force-dynamic";
+
+type Trend = "up" | "down" | "flat";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Dashboard");
@@ -38,19 +49,33 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DashboardPage() {
-  const [collections, sources, mcpServers, models, credentials, health, audit, t, format, now] =
-    await Promise.all([
-      listCollectionsWithStats(),
-      listAllDataSources(),
-      listMcpServers(),
-      listEmbeddingModels(),
-      listProviderCredentials(),
-      loadHealthAggregates("24h"),
-      auditLogStats(),
-      getTranslations("Dashboard"),
-      getFormatter(),
-      getNow(),
-    ]);
+  const [
+    collections,
+    sources,
+    mcpServers,
+    models,
+    credentials,
+    health,
+    audit,
+    pages,
+    cost,
+    t,
+    format,
+    now,
+  ] = await Promise.all([
+    listCollectionsWithStats(),
+    listAllDataSources(),
+    listMcpServers(),
+    listEmbeddingModels(),
+    listProviderCredentials(),
+    loadHealthAggregates("24h"),
+    auditLogStats(),
+    loadPagesIndexedSeries("24h"),
+    loadEmbedCostSeries("24h"),
+    getTranslations("Dashboard"),
+    getFormatter(),
+    getNow(),
+  ]);
   const langfuse = langfuseExportStatus();
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
@@ -80,8 +105,40 @@ export default async function DashboardPage() {
   const terminalRuns = health.runsCompleted + runsWithIssues;
   const mostRecentCollection = mostRecentByCrawl(operatorCollections);
 
+  const pagesPoints = pages.map((p) => p.pages);
+  const costPoints = cost.map((p) => p.cost);
+
+  // Status-board headline: lead with whether anything needs the operator's eyes.
+  const attentionCount = attentionCollections.length;
+  const bannerState: "attention" | "ok" | "idle" =
+    attentionCount > 0 ? "attention" : terminalRuns > 0 ? "ok" : "idle";
+  const banner = {
+    attention: {
+      Icon: AlertTriangle,
+      tone: "text-warning",
+      ring: "ring-warning/30 bg-warning-muted/30",
+      title: t("banner.attentionTitle", { count: attentionCount }),
+      detail: null as string | null,
+    },
+    ok: {
+      Icon: CheckCircle2,
+      tone: "text-success",
+      ring: "ring-success/30 bg-success-muted/25",
+      title: t("banner.allClear"),
+      detail: t("banner.allClearDetail", { count: terminalRuns }),
+    },
+    idle: {
+      Icon: CircleDashed,
+      tone: "text-muted-foreground",
+      ring: "",
+      title: t("banner.idle"),
+      detail: t("banner.idleDetail"),
+    },
+  }[bannerState];
+  const BannerIcon = banner.Icon;
+
   return (
-    <div className="grid gap-8">
+    <div className="grid gap-6">
       <PageHeader
         title={t("header.title")}
         subtitle={t("header.subtitle")}
@@ -93,7 +150,39 @@ export default async function DashboardPage() {
         }
       />
 
-      <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <Card className={cn("flex flex-row flex-wrap items-center gap-3 px-5 py-4", banner.ring)}>
+        <div className="flex items-center gap-3">
+          <BannerIcon className={cn("size-5 shrink-0", banner.tone)} strokeWidth={1.75} />
+          <div className="grid gap-0.5">
+            <span className="text-foreground text-[14px] font-medium">{banner.title}</span>
+            {banner.detail ? (
+              <span className="text-muted-foreground text-[12px]">{banner.detail}</span>
+            ) : null}
+          </div>
+        </div>
+        {bannerState === "attention" ? (
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            {attentionCollections.map(({ collection, attention }) => (
+              <Link key={collection.id} href={`/collections/${collection.slug}`}>
+                <Badge variant="warning" className="gap-1">
+                  <AlertTriangle className="size-3" strokeWidth={1.75} />
+                  <span className="max-w-[10rem] truncate">{collection.name}</span>
+                  <span className="tabular-nums">{attention}</span>
+                </Badge>
+              </Link>
+            ))}
+            <Link
+              href="/sources"
+              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12px] transition-colors"
+            >
+              {t("banner.attentionAction")}
+              <ArrowRight className="size-3.5" strokeWidth={1.75} />
+            </Link>
+          </div>
+        ) : null}
+      </Card>
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           icon={Library}
           label={t("metrics.collections")}
@@ -135,86 +224,39 @@ export default async function DashboardPage() {
         />
       </section>
 
-      <section className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Card className="grid content-start gap-3 p-5">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="text-muted-foreground size-4" strokeWidth={1.75} />
-            <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
-              {t("attention.title")}
-            </h2>
-          </div>
-          {attentionCollections.length === 0 ? (
-            <p className="text-muted-foreground text-[12px]">{t("attention.emptyTitle")}</p>
-          ) : (
-            <div className="grid gap-1">
-              {attentionCollections.map(({ collection, attention }) => (
-                <Link
-                  key={collection.id}
-                  href={`/collections/${collection.slug}`}
-                  className="hover:bg-surface-2 -mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-1 transition-colors"
-                >
-                  <span className="text-foreground truncate text-[12px]">{collection.name}</span>
-                  <Badge variant="warning" className="shrink-0 gap-1">
-                    <AlertTriangle className="size-3" strokeWidth={1.75} />
-                    {attention}
-                  </Badge>
-                </Link>
-              ))}
-            </div>
-          )}
-          <Link
-            href="/sources"
-            className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1.5 text-[12px] transition-colors"
-          >
-            <Globe className="size-3.5" strokeWidth={1.75} />
-            {t("attention.openCrawls")}
-          </Link>
-        </Card>
-
-        <Card className="grid gap-4 p-5">
-          <div>
-            <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
-              {t("shortcuts.title")}
-            </h2>
-            <p className="text-muted-foreground text-[12px]">{t("shortcuts.subtitle")}</p>
-          </div>
-          <div className="grid gap-2">
-            <NewCollectionDialog
-              availableModels={modelsWithProvider}
-              defaultEmbeddingModelId={defaultEmbeddingModelId}
-            />
-            <ShortcutLink href="/collections" icon={Library} label={t("shortcuts.collections")} />
-            <ShortcutLink href="/sources" icon={RefreshCw} label={t("shortcuts.crawls")} />
-            <ShortcutLink href="/mcp-servers" icon={Plug} label={t("shortcuts.mcp")} />
-          </div>
-        </Card>
-
-        <Card className="grid gap-3 p-5">
-          <div className="flex items-center gap-2">
-            <Database className="text-muted-foreground size-4" strokeWidth={1.75} />
-            <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
-              {t("activity.title")}
-            </h2>
-          </div>
-          <div className="grid gap-2 text-[12px]">
-            <ActivityLine
+      <section className="grid items-stretch gap-4 lg:grid-cols-2">
+        <Card className="grid h-full content-start gap-4 p-5">
+          <PanelHeading icon={Database} title={t("activity.title")} />
+          <div className="grid gap-4">
+            <FeaturedMetric
               label={t("activity.pagesPerHour")}
-              value={format.number(health.pagesIndexedPerHour, { maximumFractionDigits: 1 })}
+              value={
+                pagesPoints.length
+                  ? format.number(health.pagesIndexedPerHour, { maximumFractionDigits: 1 })
+                  : "—"
+              }
+              points={pagesPoints}
+              trend={trendOf(pagesPoints)}
             />
-            <ActivityLine
-              label={t("activity.cacheHitRatio")}
-              value={format.number(health.cacheHitRatio, {
-                style: "percent",
-                maximumFractionDigits: 0,
-              })}
-            />
-            <ActivityLine
+            <FeaturedMetric
               label={t("activity.cost")}
               value={
                 health.embedCostCurrency
                   ? formatCost(health.embedCostTotal, health.embedCostCurrency, format)
                   : "—"
               }
+              points={costPoints}
+              trend={trendOf(costPoints)}
+            />
+          </div>
+          <Separator />
+          <div className="grid gap-2 text-[12px]">
+            <ActivityLine
+              label={t("activity.cacheHitRatio")}
+              value={format.number(health.cacheHitRatio, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              })}
             />
             <ActivityLine
               label={t("activity.lastIndexed")}
@@ -227,13 +269,8 @@ export default async function DashboardPage() {
           </div>
         </Card>
 
-        <Card className="grid gap-3 p-5">
-          <div className="flex items-center gap-2">
-            <Activity className="text-muted-foreground size-4" strokeWidth={1.75} />
-            <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">
-              {t("status.title")}
-            </h2>
-          </div>
+        <Card className="grid h-full content-start gap-3 p-5">
+          <PanelHeading icon={Activity} title={t("status.title")} />
           <div className="grid gap-1">
             <StatusRow
               label={t("status.auditLabel")}
@@ -263,6 +300,17 @@ export default async function DashboardPage() {
           </div>
         </Card>
       </section>
+
+      <Card className="flex flex-row flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+        <span className="text-muted-foreground text-[12px] font-medium">
+          {t("shortcuts.title")}
+        </span>
+        <div className="flex flex-wrap gap-2">
+          <ShortcutLink href="/collections" icon={Library} label={t("shortcuts.collections")} />
+          <ShortcutLink href="/sources" icon={RefreshCw} label={t("shortcuts.crawls")} />
+          <ShortcutLink href="/mcp-servers" icon={Plug} label={t("shortcuts.mcp")} />
+        </div>
+      </Card>
     </div>
   );
 }
@@ -276,6 +324,34 @@ function mostRecentByCrawl(collections: CollectionWithStats[]): CollectionWithSt
       ? collection
       : latest;
   }, null);
+}
+
+/** Trend of a numeric series: compares the latest bucket against the prior mean. */
+function trendOf(points: number[]): Trend {
+  if (points.length < 2) return "flat";
+  const last = points[points.length - 1];
+  if (last === undefined) return "flat";
+  const prior = points.slice(0, -1);
+  const avg = prior.reduce((sum, v) => sum + v, 0) / prior.length;
+  if (avg === 0) return last > 0 ? "up" : "flat";
+  if (last > avg * 1.05) return "up";
+  if (last < avg * 0.95) return "down";
+  return "flat";
+}
+
+function PanelHeading({
+  icon: Icon,
+  title,
+}: {
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  title: string;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <Icon className="text-muted-foreground size-4" strokeWidth={1.75} />
+      <h2 className="text-foreground text-base font-medium tracking-[-0.01em]">{title}</h2>
+    </div>
+  );
 }
 
 function MetricCard({
@@ -292,8 +368,8 @@ function MetricCard({
   href: string;
 }) {
   return (
-    <Link href={href} className="group block">
-      <Card interactive className="grid gap-3 px-4 py-3">
+    <Link href={href} className="group block h-full">
+      <Card interactive className="grid h-full gap-3 px-4 py-3">
         <div className="flex items-center justify-between">
           <div className="text-muted-foreground flex items-center gap-1.5 text-[11px] tracking-wide uppercase">
             <Icon className="size-4" strokeWidth={1.5} />
@@ -315,6 +391,40 @@ function MetricCard({
   );
 }
 
+function FeaturedMetric({
+  label,
+  value,
+  points,
+  trend,
+}: {
+  label: string;
+  value: string;
+  points: number[];
+  trend: Trend;
+}) {
+  return (
+    <div className="flex items-end justify-between gap-3">
+      <div className="grid gap-1">
+        <span className="text-muted-foreground text-[12px]">{label}</span>
+        <span className="text-foreground text-[22px] leading-6 font-semibold tracking-[-0.015em]">
+          {value}
+        </span>
+      </div>
+      {points.length >= 2 ? (
+        <div className="flex items-center gap-1.5">
+          <Sparkline points={points} ariaLabel={label} />
+          <TrendIcon dir={trend} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function TrendIcon({ dir }: { dir: Trend }) {
+  const Icon = dir === "up" ? TrendingUp : dir === "down" ? TrendingDown : Minus;
+  return <Icon className="text-muted-foreground size-3.5 shrink-0" strokeWidth={1.75} />;
+}
+
 function ShortcutLink({
   href,
   icon: Icon,
@@ -327,6 +437,7 @@ function ShortcutLink({
   return (
     <Button
       variant="outline"
+      size="sm"
       className="justify-start"
       nativeButton={false}
       render={<Link href={href} />}
