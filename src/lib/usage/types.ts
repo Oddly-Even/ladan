@@ -18,11 +18,12 @@ export type CallPhase =
   | "summarize-map"
   | "summarize-reduce"
   | "deep-retrieve-analyze"
-  | "deep-retrieve-grade";
+  | "deep-retrieve-grade"
+  | "rerank";
 
 export type ProviderKind = "openai" | "anthropic" | "openai-compatible";
 
-export type ModelKind = "embedding" | "completion";
+export type ModelKind = "embedding" | "completion" | "rerank";
 
 /**
  * Contextual attribution carried alongside every LLM call. Optional
@@ -53,9 +54,12 @@ export type UsageAttribution = {
  */
 export type ModelPricing = {
   currency: string;
-  inputPerMillion: string;
+  /** Per-million-token input rate. Required for embedding + completion; absent for rerank. */
+  inputPerMillion?: string | null;
   outputPerMillion?: string | null;
   cachedInputPerMillion?: string | null;
+  /** Per-1,000-searches rate. Set only for rerank models (billed per call, not per token). */
+  perThousandSearches?: string | null;
 } | null;
 
 /**

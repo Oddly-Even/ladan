@@ -31,6 +31,26 @@ export function rowToEmbeddingPricing(row: EmbeddingPricingColumns): ModelPricin
   };
 }
 
+type RerankPricingColumns = {
+  pricingCurrency: string | null;
+  pricePerThousandSearches: string | null;
+};
+
+/**
+ * Rerank rows are billed per *search* (one rerank call = one search), not
+ * per token. Returns null when unpriced (DB CHECK guarantees both columns
+ * are NULL together).
+ */
+export function rowToRerankPricing(row: RerankPricingColumns): ModelPricing {
+  if (row.pricingCurrency == null || row.pricePerThousandSearches == null) {
+    return null;
+  }
+  return {
+    currency: row.pricingCurrency,
+    perThousandSearches: row.pricePerThousandSearches,
+  };
+}
+
 /**
  * Completion rows require currency + input + output set together.
  * `cachedInputPerMillion` is independently optional.

@@ -263,7 +263,10 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         kind: SEARCH_KNOWLEDGE_KIND,
         name: toolDef.name ?? SEARCH_KNOWLEDGE_KIND,
         title: toolDef.title,
-        config: SearchKnowledgeConfigSchema.parse({ collectionIds: toolDef.collections }),
+        config: SearchKnowledgeConfigSchema.parse({
+          collectionIds: toolDef.collections,
+          ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
+        }),
         description: toolDef.description,
         resultUi: toolDef.resultUi ?? false,
       };
@@ -277,6 +280,7 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
           collectionIds: toolDef.collections,
           completionModelId: toolDef.completionModelId,
           ...(toolDef.maxHops !== undefined ? { maxHops: toolDef.maxHops } : {}),
+          ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
         }),
         description: toolDef.description,
       };
@@ -404,6 +408,7 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
         searchDeps: toolDeps.searchDeps,
+        rerankDeps: toolDeps.rerankDeps,
         ctx,
         resultUi: mat.resultUi,
       });
@@ -420,6 +425,7 @@ function toToolDefinition(
         description: mat.description,
         ctx,
         graphDeps,
+        rerankDeps: toolDeps.rerankDeps,
       });
     }
     case FILE_WORKBENCH_INGEST_URL_KIND:

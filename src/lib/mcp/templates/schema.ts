@@ -57,6 +57,10 @@ export function buildParameterSchema(template: McpTemplate): z.ZodType<Parameter
         // Stored value is an embedding_model.id (UUID).
         schema = z.uuid();
         break;
+      case "rerank_model_single":
+        // Stored value is a rerank_model.id (UUID).
+        schema = z.uuid();
+        break;
       case "municipality":
         // Same wire shape as a string — the picker enforces "from the
         // registry" client-side, but we don't enforce membership here so

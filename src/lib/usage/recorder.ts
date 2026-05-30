@@ -33,7 +33,7 @@ import type { ModelKind, ModelPricing, ProviderKind, UsageAttribution, UsageToke
 const log = logger.child({ component: "usage-recorder" });
 
 export type RecordLlmUsageInput = {
-  kind: "embed" | "complete";
+  kind: "embed" | "complete" | "rerank";
   provider: ProviderKind;
   modelKind: ModelKind;
   modelId: string | null;
@@ -68,7 +68,11 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       span.setAttribute("gen_ai.request.model", input.modelName);
       span.setAttribute(
         "gen_ai.operation.name",
-        input.modelKind === "embedding" ? "embed" : "chat",
+        input.modelKind === "embedding"
+          ? "embed"
+          : input.modelKind === "rerank"
+            ? "rerank"
+            : "chat",
       );
       if (tokens.inputTokens != null) {
         span.setAttribute("gen_ai.usage.input_tokens", tokens.inputTokens);
@@ -103,13 +107,14 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       modelId: input.modelId,
       modelName: input.modelName,
       inputTokens: tokens.inputTokens ?? 0,
-      outputTokens: input.kind === "embed" ? null : (tokens.outputTokens ?? null),
+      // Only completions carry output tokens; embed + rerank leave it NULL.
+      outputTokens: input.kind === "complete" ? (tokens.outputTokens ?? null) : null,
       cachedInputTokens: tokens.cachedInputTokens ?? null,
       reasoningTokens: tokens.reasoningTokens ?? null,
       costCurrency: cost.currency,
       costInput: cost.costInput,
-      // Always NULL for embeddings — the DB CHECK enforces this; we mirror it here.
-      costOutput: input.kind === "embed" ? null : cost.costOutput,
+      // The DB CHECK allows a non-NULL output cost only for kind='complete'.
+      costOutput: input.kind === "complete" ? cost.costOutput : null,
       costTotal: cost.costTotal,
       latencyMs: input.latencyMs,
       callPhase: input.attribution.phase,

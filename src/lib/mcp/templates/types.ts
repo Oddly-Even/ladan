@@ -90,6 +90,18 @@ export type EmbeddingModelSingleParam = {
 };
 
 /**
+ * Single rerank-model pick. Operator gets a dropdown of registered
+ * `rerank_model` rows; the stored value is the row's UUID. Sibling of
+ * `completion_model_single` / `embedding_model_single`.
+ */
+export type RerankModelSingleParam = {
+  type: "rerank_model_single";
+  label: string;
+  description?: string;
+  required?: boolean;
+};
+
+/**
  * Swedish-municipality picker. Stored as the bare muni name string (same
  * shape as `StringParam` on the wire) but rendered as a Combobox backed by
  * the static SKL registry, so operators don't have to type "Sundsvalls
@@ -160,6 +172,7 @@ export type McpTemplateParameter =
   | BooleanParam
   | CompletionModelSingleParam
   | EmbeddingModelSingleParam
+  | RerankModelSingleParam
   | MunicipalityParam;
 
 // ---------------------------------------------------------------------------
@@ -186,6 +199,8 @@ export type SearchKnowledgeToolDef = {
    * tool's wire shape unchanged.
    */
   resultUi?: boolean;
+  /** Optional rerank_model.id — when set, `precise` mode reranks results. */
+  rerankModelId?: string;
 };
 
 /**
@@ -222,6 +237,8 @@ export type DeepRetrieveToolDef = {
   completionModelId: string;
   /** Max retrieval rounds. Omit to use the tool's default. */
   maxHops?: number;
+  /** Optional rerank_model.id — when set, the final candidate pool is reranked. */
+  rerankModelId?: string;
 };
 
 /**

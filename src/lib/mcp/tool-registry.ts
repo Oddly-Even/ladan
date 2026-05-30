@@ -58,6 +58,7 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
       title: title || undefined,
       description: description || undefined,
       searchDeps: toolDeps.searchDeps,
+      rerankDeps: toolDeps.rerankDeps,
       ctx,
     }),
   [SEARCH_ESERVICES_KIND]: (toolName, config, description, title, _ctx, toolDeps) =>
@@ -81,6 +82,7 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
       description: description || undefined,
       ctx,
       graphDeps,
+      rerankDeps: toolDeps.rerankDeps,
     });
   },
 };

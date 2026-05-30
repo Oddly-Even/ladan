@@ -246,6 +246,51 @@ export const completionModel = pgTable(
   ],
 );
 
+/**
+ * Reranking models — a cross-encoder relevance reranker registered against a
+ * provider credential, mirroring `embedding_model` / `completion_model`.
+ * Used to reorder candidate passages by relevance after the dense kNN
+ * (search_knowledge `precise` mode + deep_retrieve). The reranker rides the
+ * existing `openai-compatible` credential kind and calls the provider's
+ * Cohere-style `POST {baseUrl}/rerank` endpoint (e.g. Berget's
+ * `bge-reranker-v2-m3`).
+ *
+ * Billed per *search* (one rerank call = one search), so pricing is a single
+ * `pricePerThousandSearches` rather than per-token — see `computeCost`.
+ */
+export const rerankModel = pgTable(
+  "rerank_model",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    providerCredentialId: uuid("provider_credential_id")
+      .references(() => providerCredential.id)
+      .notNull(),
+    /** Wire-level model id, e.g. `bge-reranker-v2-m3`. */
+    modelName: text("model_name").notNull(),
+    /** Native currency per model — Ladan never converts. Both fields set together or both NULL. */
+    pricingCurrency: text("pricing_currency"),
+    pricePerThousandSearches: numeric("price_per_thousand_searches", { precision: 18, scale: 8 }),
+    /** At most one row may be the default; enforced by the partial unique index. */
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("rerank_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+    uniqueIndex("rerank_model_one_default")
+      .on(t.isDefault)
+      .where(sql`${t.isDefault} = true`),
+    check(
+      "rerank_model_pricing_currency_format",
+      sql`${t.pricingCurrency} IS NULL OR ${t.pricingCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      "rerank_model_price_currency_consistency",
+      sql`(${t.pricingCurrency} IS NULL) = (${t.pricePerThousandSearches} IS NULL)`,
+    ),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Collections & sources
 // ---------------------------------------------------------------------------
@@ -985,15 +1030,15 @@ export const usageEvent = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
-    kind: text("kind", { enum: ["embed", "complete"] }).notNull(),
+    kind: text("kind", { enum: ["embed", "complete", "rerank"] }).notNull(),
     provider: text("provider", {
       enum: ["openai", "anthropic", "openai-compatible"],
     }).notNull(),
-    modelKind: text("model_kind", { enum: ["embedding", "completion"] }).notNull(),
+    modelKind: text("model_kind", { enum: ["embedding", "completion", "rerank"] }).notNull(),
     /**
-     * Soft reference to `embedding_model.id` or `completion_model.id`
-     * depending on `modelKind`. No FK so deleting / re-registering a
-     * model row doesn't cascade into billing history.
+     * Soft reference to `embedding_model.id`, `completion_model.id`, or
+     * `rerank_model.id` depending on `modelKind`. No FK so deleting /
+     * re-registering a model row doesn't cascade into billing history.
      */
     modelId: uuid("model_id"),
     /** Denormalized wire-level model id at the time of the call (immutable in this row). */
@@ -1023,6 +1068,7 @@ export const usageEvent = pgTable(
         "summarize-reduce",
         "deep-retrieve-analyze",
         "deep-retrieve-grade",
+        "rerank",
       ],
     }).notNull(),
     mcpServerId: uuid("mcp_server_id"),

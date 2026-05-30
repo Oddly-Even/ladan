@@ -43,17 +43,29 @@ export default defineMcpTemplate({
         "Completion model that plans queries and grades passage relevance inside the deep_retrieve loop. Required when deep_retrieve is enabled.",
       required: false,
     },
+    rerank_model_id: {
+      type: "rerank_model_single",
+      label: "Rerank model",
+      description:
+        "Optional reranker. When set, search_knowledge's precise mode and deep_retrieve reorder results by relevance. Leave empty for plain dense ranking.",
+      required: false,
+    },
   },
   setup: {
     kind: "parameter_form",
   },
   materialize(params) {
     const collections = (params.collections as string[]) ?? [];
+    const rerankModelId =
+      typeof params.rerank_model_id === "string" && params.rerank_model_id.length > 0
+        ? params.rerank_model_id
+        : undefined;
     const tools: TemplateToolDef[] = [
       {
         kind: "search_knowledge",
         collections,
         resultUi: params.result_ui === true,
+        ...(rerankModelId ? { rerankModelId } : {}),
         descriptionOverride: { enabled: true, helperGeneration: true },
       },
     ];
@@ -66,6 +78,7 @@ export default defineMcpTemplate({
         kind: "deep_retrieve",
         collections,
         completionModelId: judgeModelId,
+        ...(rerankModelId ? { rerankModelId } : {}),
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }

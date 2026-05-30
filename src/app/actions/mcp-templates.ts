@@ -82,6 +82,7 @@ function previewParameterValues(template: McpTemplate): Record<string, unknown> 
         case "collection_single":
         case "completion_model_single":
         case "embedding_model_single":
+        case "rerank_model_single":
         case "municipality":
         case "secret":
         case "string":

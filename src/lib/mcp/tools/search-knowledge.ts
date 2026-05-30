@@ -21,6 +21,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { registerAppResource } from "@modelcontextprotocol/ext-apps/server";
 import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
+import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { loadAppBundle, MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
 import { SEARCH_RESULTS_APP_CSS } from "@/lib/mcp/apps/host-css";
@@ -99,6 +100,11 @@ export const SearchKnowledgeConfigSchema = z.object({
    * reach (see `resolveSearchParams`), so it lives in config.
    */
   types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
+  /**
+   * Optional rerank model. When set, `precise` mode over-fetches candidates
+   * and reranks them down to top_k. Unset → dense kNN order (current behavior).
+   */
+  rerankModelId: z.uuid().optional(),
 });
 export type SearchKnowledgeConfig = z.infer<typeof SearchKnowledgeConfigSchema>;
 
@@ -211,7 +217,13 @@ export type BuildSearchKnowledgeArgs = {
    * the pinned golden) are unchanged.
    */
   resultUi?: boolean;
+  /** Test-injection seam for the reranker (used when `config.rerankModelId` is set). */
+  rerankDeps?: RerankDeps;
 };
+
+/** Candidate over-fetch + ceiling when reranking precise-mode results. */
+const RERANK_POOL_FACTOR = 5;
+const RERANK_POOL_CEILING = 50;
 
 export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDefinition {
   const meta = TOOL_KIND_METADATA[SEARCH_KNOWLEDGE_KIND]!;
@@ -241,25 +253,35 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
             { mode, top_k, filters },
             args.config,
           );
+          const attribution = {
+            mcpServerId: args.ctx?.mcpServerId ?? null,
+            mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
+            toolName: args.toolName,
+          };
+          // Rerank only precise mode (chunk-level hits) when a model is set.
+          const reranking = (mode ?? "broad") === "precise" && !!args.config.rerankModelId;
+          const fetchK = reranking
+            ? Math.min(Math.max(topK * RERANK_POOL_FACTOR, 20), RERANK_POOL_CEILING)
+            : topK;
           const hits = await searchKnowledge(
             {
               collectionIds: args.config.collectionIds,
               query,
-              topK,
+              topK: fetchK,
               expand,
               types,
-              attribution: args.ctx
-                ? {
-                    mcpServerId: args.ctx.mcpServerId,
-                    mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
-                    toolName: args.toolName,
-                  }
-                : undefined,
+              attribution,
             },
             args.searchDeps,
           );
+          const finalHits = reranking
+            ? await rerankHits(
+                { rerankModelId: args.config.rerankModelId!, query, hits, topN: topK, attribution },
+                args.rerankDeps,
+              )
+            : hits;
           return formatSearchKnowledgeResponse(
-            hits,
+            finalHits,
             args.resultUi ? { query, resultUi: true } : undefined,
           );
         },

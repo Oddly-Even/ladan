@@ -27,6 +27,7 @@ import {
   type DeepRetrieveGraphDeps,
   type DeepRetrieveProgress,
 } from "@/lib/llm/graphs/deep-retrieve";
+import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
 import { formatSearchKnowledgeResponse } from "./search-knowledge";
 import { TOOL_KIND_METADATA } from "./tool-metadata";
 
@@ -48,6 +49,8 @@ export const DeepRetrieveConfigSchema = z.object({
   types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
   /** Max retrieval rounds. Bounds judge calls + latency. */
   maxHops: z.number().int().min(1).max(5).default(3),
+  /** Optional rerank model. When set, the final candidate pool is reranked down to top_k. */
+  rerankModelId: z.uuid().optional(),
 });
 export type DeepRetrieveConfig = z.infer<typeof DeepRetrieveConfigSchema>;
 
@@ -129,7 +132,13 @@ export type BuildDeepRetrieveArgs = {
   description?: string;
   ctx: ToolContext;
   graphDeps?: DeepRetrieveGraphDeps;
+  /** Test-injection seam for the reranker (used when `config.rerankModelId` is set). */
+  rerankDeps?: RerankDeps;
 };
+
+/** Candidate over-fetch + ceiling when reranking the deep-retrieve result. */
+const RERANK_POOL_FACTOR = 3;
+const RERANK_POOL_CEILING = 30;
 
 export function buildDeepRetrieveTool(args: BuildDeepRetrieveArgs): ToolDefinition {
   const meta = TOOL_KIND_METADATA[DEEP_RETRIEVE_KIND]!;
@@ -148,24 +157,36 @@ export function buildDeepRetrieveTool(args: BuildDeepRetrieveArgs): ToolDefiniti
         args.toolName,
         { title, description, inputSchema, annotations },
         async ({ query, top_k, filters }, extra) => {
+          const topK = top_k ?? DEFAULT_TOP_K;
+          const attribution = {
+            mcpServerId: args.ctx.mcpServerId,
+            mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
+            toolName: args.toolName,
+          };
+          // When reranking, let the loop return a larger pool, then rerank it
+          // down to top_k for the final, relevance-ordered result.
+          const reranking = !!args.config.rerankModelId;
+          const poolK = reranking ? Math.min(topK * RERANK_POOL_FACTOR, RERANK_POOL_CEILING) : topK;
           const hits = await runDeepRetrieve(
             {
               query,
               collectionIds: args.config.collectionIds,
               completionModelId: args.config.completionModelId,
-              topK: top_k ?? DEFAULT_TOP_K,
+              topK: poolK,
               maxHops: args.config.maxHops,
               types: narrowTypes(args.config.types, filters?.types),
-              attribution: {
-                mcpServerId: args.ctx.mcpServerId,
-                mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
-                toolName: args.toolName,
-              },
+              attribution,
             },
             args.graphDeps,
             progressEmitterFor(extra),
           );
-          return formatSearchKnowledgeResponse(hits);
+          const finalHits = reranking
+            ? await rerankHits(
+                { rerankModelId: args.config.rerankModelId!, query, hits, topN: topK, attribution },
+                args.rerankDeps,
+              )
+            : hits;
+          return formatSearchKnowledgeResponse(finalHits);
         },
       );
     },
