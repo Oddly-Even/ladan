@@ -18,6 +18,7 @@ import { computeSourceHealth } from "@/lib/health/source-health";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { listDataSourcesForCollection } from "@/lib/data-sources/data-sources";
@@ -67,6 +68,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     templates,
     allCollectionRows,
     models,
+    completionModels,
     usage,
     tags,
   ] = await Promise.all([
@@ -77,6 +79,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     listTemplatesAction(),
     listCollections(),
     listEmbeddingModels(),
+    listCompletionModels(),
     collectionUsageSummary(c.id),
     listResourceTagsById("collection", c.id),
   ]);
@@ -165,6 +168,24 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       sourceCrawlTypes: sourceTypesByCollection.get(col.id) ?? [],
     };
   });
+
+  // Model options for the template picker's judge/embedding selects. Mirrors
+  // mcp-servers/page.tsx so the expose-as-MCP flow offers the same choices.
+  const completionModelOptions = completionModels.map((m) => ({
+    id: m.id,
+    name: m.name,
+    modelName: m.modelName,
+    providerCredentialId: m.providerCredentialId,
+  }));
+  const embeddingModelOptions = models.map((m) => ({
+    id: m.id,
+    name: m.name,
+    modelName: m.modelName,
+    dim: m.dim,
+    providerCredentialId: m.providerCredentialId,
+  }));
+  const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
+  const defaultCompletionModelId = completionModels.find((m) => m.isDefault)?.id;
 
   return (
     <div>
@@ -386,6 +407,10 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             servers={mcpServers}
             templates={templates}
             collections={allCollections}
+            completionModels={completionModelOptions}
+            embeddingModels={embeddingModelOptions}
+            defaultEmbeddingModelId={defaultEmbeddingModelId}
+            defaultCompletionModelId={defaultCompletionModelId}
           />
         </TabsContent>
       </Tabs>

@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils";
 import {
   TemplatePickerDialog,
   type CollectionOption,
+  type CompletionModelOption,
+  type EmbeddingModelOption,
 } from "@/app/[locale]/(app)/mcp-servers/_components/template-picker-dialog";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpServerExposingCollection } from "@/lib/mcp/mcp-servers";
@@ -54,11 +56,19 @@ export function McpExposurePanel({
   servers,
   templates,
   collections,
+  completionModels,
+  embeddingModels,
+  defaultEmbeddingModelId,
+  defaultCompletionModelId,
 }: {
   collectionSlug: string;
   servers: McpServerExposingCollection[];
   templates: TemplateForUi[];
   collections: CollectionOption[];
+  completionModels: CompletionModelOption[];
+  embeddingModels: EmbeddingModelOption[];
+  defaultEmbeddingModelId?: string;
+  defaultCompletionModelId?: string;
 }) {
   const t = useTranslations("Collections.mcpExposure");
   const [exposeOpen, setExposeOpen] = useState(false);
@@ -134,6 +144,10 @@ export function McpExposurePanel({
         onOpenChange={setExposeOpen}
         templates={eligibleTemplates}
         collections={collections}
+        completionModels={completionModels}
+        embeddingModels={embeddingModels}
+        defaultEmbeddingModelId={defaultEmbeddingModelId}
+        defaultCompletionModelId={defaultCompletionModelId}
         initialParameterValues={initialParameterValues}
       />
     </aside>
