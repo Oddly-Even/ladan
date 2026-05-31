@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { loadUserById } from "@/lib/auth/users";
-import { getSession } from "@/lib/auth/session";
+import { requireSession } from "@/lib/auth/session";
 import { requireCan } from "@/lib/auth/authz";
 import { UserDetailEditor } from "./_components/user-detail-editor";
 
@@ -24,12 +24,14 @@ export async function generateMetadata({
 }
 
 export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireCan("manage", "User");
   const { id } = await params;
+  const session = await requireSession();
+  // Anyone may view their OWN page (self-service profile); viewing someone
+  // else's requires user-management rights.
+  if (session.userId !== id) await requireCan("manage", "User");
   const user = await loadUserById(id);
   if (!user) notFound();
-  const session = await getSession();
-  const isSelf = session?.userId === user.id;
+  const isSelf = session.userId === user.id;
   const tDetail = await getTranslations("Users.detail");
   const tList = await getTranslations("Users.list");
   const fmt = await getFormatter();

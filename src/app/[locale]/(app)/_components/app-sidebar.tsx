@@ -53,7 +53,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -117,6 +116,7 @@ function initialsOf(name: string): string {
 }
 
 export type AppSidebarUser = {
+  id: string;
   displayName: string;
   username: string;
   email: string | null;
@@ -326,7 +326,10 @@ function UserMenu({ user }: { user: AppSidebarUser }) {
         className="w-60 min-w-(--radix-dropdown-menu-trigger-width)"
       >
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2 py-1.5">
+          <DropdownMenuItem
+            onClick={() => router.push(`/users/${user.id}`)}
+            className="px-2 py-1.5"
+          >
             <div className="grid gap-1 leading-tight">
               <span className="text-foreground truncate text-[12px] font-medium">
                 {user.displayName}
@@ -338,7 +341,7 @@ function UserMenu({ user }: { user: AppSidebarUser }) {
                 {tRoles(user.role)}
               </span>
             </div>
-          </DropdownMenuLabel>
+          </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={openPalette}>

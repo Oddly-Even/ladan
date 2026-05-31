@@ -26,6 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <SidebarProvider>
           <AppSidebar
             user={{
+              id: user.id,
               displayName: user.displayName,
               username: user.username,
               email: user.email,
