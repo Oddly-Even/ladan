@@ -29,10 +29,11 @@ import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import {
   SEARCH_KNOWLEDGE_KIND,
-  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT,
   SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS,
 } from "./search-knowledge-meta";
 import { TOOL_KIND_METADATA } from "./tool-metadata";
+import { loadConfig } from "@/lib/config";
 
 /** `ui://` resource for the opt-in interactive search-results MCP App. */
 export const SEARCH_RESULTS_RESOURCE_URI = "ui://search-results/cards";
@@ -81,7 +82,7 @@ function registerSearchResultsApp(server: McpServer): void {
 // keep their surface. Client components should import the pure constants
 // directly from `./search-knowledge-meta` to avoid pulling this module
 // (which has Node-only transitive deps via search-service → db/client).
-export { SEARCH_KNOWLEDGE_KIND, SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES };
+export { SEARCH_KNOWLEDGE_KIND, SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT };
 
 /** Source-type literals, shared by the operator config and the caller `filters`. */
 const PAGE_TYPE_VALUES = [
@@ -119,7 +120,7 @@ const TOP_K_DEFAULT_BY_MODE: Record<SearchKnowledgeMode, number> = {
 };
 
 const DEFAULT_DESCRIPTION =
-  "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. `mode` picks the strategy: `precise` returns a few tight, chunk-level snippets (best for a specific fact or short answer); `broad` (default) expands each hit to its full source page and returns more results (best for synthesis or explanation). Optional `filters.types` narrows which source kinds are searched. Returns a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.";
+  "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. `mode` picks the strategy: `precise` returns a few tight, chunk-level snippets (best for a specific fact or short answer); `broad` (default) expands each hit to its full source page and returns more results (best for synthesis or explanation). Optional `filters.types` narrows which source kinds are searched. Returns one `resource` content block per hit; each resource's text opens with a source attribution header (title + section), and `resource.uri` + `_meta.ladan.*` carry citation metadata.";
 
 /**
  * Pinned input schema for the `search_knowledge` tool. Exported so the
@@ -297,37 +298,47 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
  *   - the operator playground action so the "LLM view" tab shows the same
  *     bytes the LLM would actually consume (after `JSON.stringify`).
  *
- * Shape: a leading `type: "text"` summary block (clean natural language, no
- * internal markup) followed by one `type: "resource"` block per hit
- * with `_meta.ladan.*` citation metadata under a namespaced key.
- * Resource URIs are the stable citation identity — `page.url` for crawl
- * hits, `ladan://collection/{slug}/file/{id}#chunk-{cid}` for
- * collection-scoped file hits.
+ * Shape: one `type: "resource"` block per hit. Each resource's `text` opens
+ * with a model-visible attribution header (`**title** — section`) and then
+ * the snippet, so a generic host surfaces the source to the LLM without
+ * depending on `_meta` (which the MCP spec does not require hosts to feed the
+ * model). `_meta.ladan.*` mirrors the same attribution for Ladan-aware
+ * clients that render structured citations; `resource.uri` is the stable
+ * citation identity — `page.url` for crawl hits,
+ * `ladan://collection/{slug}/file/{id}#chunk-{cid}` for collection-scoped
+ * file hits. A zero-hits result is a single `type: "text"` "No matches."
+ * sentinel so the model can tell "empty" from "broken".
  *
  * Truncation: when the serialized payload exceeds the cap, the lowest-score
- * resource is dropped (and rebuilt-from in the text summary) until the
- * payload fits. `_meta.ladan.truncated` flips to `true` on the
- * CallToolResult itself when any resource was dropped.
+ * resource is dropped until the payload fits. `_meta.ladan.truncated` flips
+ * to `true` on the CallToolResult itself when any resource was dropped.
  */
 export type FormatSearchKnowledgeOptions = {
   /** The query, echoed into `structuredContent` for the UI. */
   query?: string;
   /** Emit `structuredContent` (search-results MCP App). Off by default. */
   resultUi?: boolean;
+  /**
+   * Wire-format byte ceiling. Defaults to the operator-configured
+   * `SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES` (see `src/lib/config.ts`); pass an
+   * explicit value only to pin the cap in a test.
+   */
+  capBytes?: number;
 };
 
 export function formatSearchKnowledgeResponse(
   hits: SearchHit[],
   options?: FormatSearchKnowledgeOptions,
 ): CallToolResult {
+  const capBytes = options?.capBytes ?? loadConfig().SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES;
   let working = hits;
   let truncated = false;
   // Hits arrive sorted by score desc — popping from the tail drops the
   // lowest-relevance result first. `structuredContent` (when enabled) is part
   // of `result`, so it's measured by the cap loop and truncated in lockstep.
   while (true) {
-    const result = buildResult(working, truncated, options);
-    if (Buffer.byteLength(JSON.stringify(result), "utf8") <= SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES) {
+    const result = buildResult(working, truncated, capBytes, options);
+    if (Buffer.byteLength(JSON.stringify(result), "utf8") <= capBytes) {
       return result;
     }
     if (working.length === 0) return result;
@@ -348,21 +359,41 @@ function structuredContentFor(hits: SearchHit[], query: string): Record<string, 
   };
 }
 
+/**
+ * Zero-hits sentinel. A terse English marker so the LLM can detect the
+ * no-matches case unambiguously; clients can swap it for their own wording.
+ * Kept content-only (no wrapper prose) for the same locale-neutrality reason
+ * as the attribution header.
+ */
+const NO_MATCHES_TEXT = "No matches.";
+
 function buildResult(
   hits: SearchHit[],
   truncated: boolean,
+  capBytes: number,
   options?: FormatSearchKnowledgeOptions,
 ): CallToolResult {
-  const summary = buildSummaryText(hits);
-  const summaryBytes = Buffer.byteLength(JSON.stringify({ type: "text", text: summary }), "utf8");
-  const overhead = summaryBytes + 200;
-  const perResourceBudget =
-    hits.length > 0
-      ? Math.floor((SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES - overhead) / hits.length)
-      : SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS;
-  const resources = hits.map((hit) => toResourceBlock(hit, perResourceBudget));
+  // Zero hits: a single text sentinel so the model can distinguish "no
+  // matches" from an empty/failed call. With hits, attribution rides inside
+  // each resource's own text (model-visible without `_meta`), so there is no
+  // separate index block to keep in sync with the resource list.
+  if (hits.length === 0) {
+    const empty: CallToolResult = {
+      content: [{ type: "text", text: NO_MATCHES_TEXT }],
+      isError: false,
+    };
+    if (options?.resultUi) {
+      empty.structuredContent = structuredContentFor(hits, options.query ?? "");
+    }
+    return empty;
+  }
+  // Heuristic pre-trim only — the real ceiling is the drop-loop in
+  // `formatSearchKnowledgeResponse`, which measures the whole serialized
+  // payload. 200 bytes covers the `isError`/`_meta`/structuredContent wrapper.
+  const overhead = 200;
+  const perResourceBudget = Math.floor((capBytes - overhead) / hits.length);
   const result: CallToolResult = {
-    content: [{ type: "text", text: summary }, ...resources],
+    content: hits.map((hit) => toResourceBlock(hit, perResourceBudget)),
     isError: false,
   };
   if (options?.resultUi) {
@@ -374,26 +405,21 @@ function buildResult(
   return result;
 }
 
-function buildSummaryText(hits: SearchHit[]): string {
-  // Intentionally not parameterised by language. The text-block content is
-  // purely content-derived (titles, sections, page numbers) plus structural
-  // glue (numbers, arrows) — no English wrapper words ("Found", "From",
-  // "passages for"), so the same output reads naturally in any locale.
-  // Consumers needing localised framing add it client-side. Empty path
-  // emits a terse English sentinel so the LLM can detect the zero-hits
-  // case unambiguously; clients can swap it for their own wording.
-  if (hits.length === 0) return "No matches.";
-  return hits.map((hit, idx) => `${idx + 1}. ${attributionFor(hit)}`).join("\n");
-}
-
-function attributionFor(hit: SearchHit): string {
+/**
+ * Model-visible attribution prepended to each resource's `text`. This — not
+ * `_meta` — is what a generic host shows the LLM, so the source title +
+ * locator must live here for the model to cite. Content-derived only (title,
+ * section, page numbers); no English wrapper words, so it reads naturally in
+ * any locale. `_meta.ladan.*` mirrors the same fields for structured clients.
+ */
+function attributionHeader(hit: SearchHit): string {
   const label = hit.title?.trim().length ? hit.title.trim() : hostnameOf(hit.source_url);
   const locator = locatorFor(hit);
-  const base = locator ? `${label} → ${locator}` : label;
+  let head = locator ? `**${label}** — ${locator}` : `**${label}**`;
   if (hit.sourceType === "crawl-file" && hit.linkedFromTitle) {
-    return `${base} (via ${hit.linkedFromTitle})`;
+    head += ` (via ${hit.linkedFromTitle})`;
   }
-  return base;
+  return head;
 }
 
 function locatorFor(hit: SearchHit): string | null {
@@ -462,15 +488,20 @@ function toResourceBlock(hit: SearchHit, budgetChars: number): CallToolResult["c
   const headings = headingsFor(hit);
   if (headings.length > 0) meta["ladan.section"] = headings.join(" / ");
 
+  // The attribution header is model-visible text, so it counts against the
+  // per-resource budget; reserve its length and give the remainder to the
+  // snippet body.
+  const header = attributionHeader(hit);
+  const snippetBudget = Math.max(0, budgetChars - header.length);
   const maxChars = hit.expanded
-    ? budgetChars
-    : Math.min(budgetChars, SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS);
+    ? snippetBudget
+    : Math.min(snippetBudget, SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS);
   return {
     type: "resource",
     resource: {
       uri: citationUriFor(hit),
       mimeType: hit.mimeType,
-      text: truncateSnippet(hit.text, maxChars),
+      text: `${header}\n\n${truncateSnippet(hit.text, maxChars)}`,
       _meta: meta,
     },
   };

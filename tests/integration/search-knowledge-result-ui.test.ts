@@ -8,10 +8,11 @@
  *     (driven through the live endpoint with the Inspector; no crawl/embedding
  *     needed for tools/list + resources/read).
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
+import { _resetConfigCache } from "@/lib/config";
 import {
   formatSearchKnowledgeResponse,
   SEARCH_RESULTS_RESOURCE_URI,
@@ -47,11 +48,15 @@ function hit(over: Partial<SearchHit> = {}): SearchHit {
 }
 
 describe("formatSearchKnowledgeResponse — structuredContent is opt-in", () => {
-  it("omits structuredContent by default (wire shape unchanged)", () => {
+  it("omits structuredContent by default; attribution rides in the resource text", () => {
     const result = formatSearchKnowledgeResponse([hit()]);
     expect(result.structuredContent).toBeUndefined();
-    expect(result.content[0]!.type).toBe("text");
-    expect(result.content.some((b) => b.type === "resource")).toBe(true);
+    // With hits there is no separate text/index block — every content block is
+    // a resource, and the source title lives in the model-visible header.
+    expect(result.content.every((b) => b.type === "resource")).toBe(true);
+    const block = result.content[0] as { resource: { text: string } };
+    expect(block.resource.text).toMatch(/^\*\*Öppettider\*\*/);
+    expect(block.resource.text).toContain("Stadshuset har öppet");
   });
 
   it("emits structuredContent.hits when resultUi is set", () => {
@@ -73,6 +78,49 @@ describe("formatSearchKnowledgeResponse — structuredContent is opt-in", () => 
     expect(sc.hits[0]!.snippet.length).toBeGreaterThan(0);
     // The model-facing content blocks are still present alongside it.
     expect(result.content.some((b) => b.type === "resource")).toBe(true);
+  });
+});
+
+describe("formatSearchKnowledgeResponse — configurable response cap", () => {
+  // Three sizeable hits so a small cap forces the drop-loop to shed some.
+  function bigHits() {
+    const body = "x".repeat(2000);
+    return [
+      hit({ text: body, score: 0.9, title: "A", source_url: "https://k.example/a" }),
+      hit({ text: body, score: 0.5, title: "B", source_url: "https://k.example/b" }),
+      hit({ text: body, score: 0.1, title: "C", source_url: "https://k.example/c" }),
+    ];
+  }
+
+  afterEach(() => {
+    delete process.env.SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES;
+    _resetConfigCache();
+  });
+
+  it("honors an explicit capBytes — keeps all hits under a roomy cap", () => {
+    const result = formatSearchKnowledgeResponse(bigHits(), { capBytes: 64_000 });
+    expect(result.content.filter((b) => b.type === "resource")).toHaveLength(3);
+    expect(result._meta?.["ladan.truncated"]).toBeUndefined();
+  });
+
+  it("honors an explicit capBytes — drops lowest-score hits and flags truncation", () => {
+    const result = formatSearchKnowledgeResponse(bigHits(), { capBytes: 3_000 });
+    const resources = result.content.filter((b) => b.type === "resource");
+    expect(resources.length).toBeGreaterThanOrEqual(1);
+    expect(resources.length).toBeLessThan(3);
+    expect(result._meta?.["ladan.truncated"]).toBe(true);
+    // The drop-loop actually brought the serialized payload under the cap.
+    expect(Buffer.byteLength(JSON.stringify(result), "utf8")).toBeLessThanOrEqual(3_000);
+  });
+
+  it("defaults the cap from the SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES env var", () => {
+    process.env.SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES = "3000";
+    _resetConfigCache();
+    // No capBytes option → the formatter must read the configured value.
+    const result = formatSearchKnowledgeResponse(bigHits());
+    expect(result.content.filter((b) => b.type === "resource").length).toBeLessThan(3);
+    expect(result._meta?.["ladan.truncated"]).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(result), "utf8")).toBeLessThanOrEqual(3_000);
   });
 });
 

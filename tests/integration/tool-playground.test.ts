@@ -31,7 +31,7 @@ import {
 } from "@/lib/mcp/mcp-servers";
 import {
   SEARCH_KNOWLEDGE_KIND,
-  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT,
 } from "@/lib/mcp/tools/search-knowledge";
 import { runToolOnServer } from "@/lib/mcp/tools/run-tool-on-server";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -154,9 +154,9 @@ describe("tool playground: runToolOnServer", () => {
     expect(result.hits[0]!.source_url).toContain(c.sourceDomain);
     expect(Number.isFinite(result.hits[0]!.score)).toBe(true);
 
-    // LLM view: spec-conformant CallToolResult (text summary + resource blocks).
+    // LLM view: spec-conformant CallToolResult (resource blocks, attribution in each).
     expect(Buffer.byteLength(result.llmView, "utf8")).toBeLessThanOrEqual(
-      SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+      SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT,
     );
     const parsed = JSON.parse(result.llmView) as {
       content: Array<{ type: string }>;

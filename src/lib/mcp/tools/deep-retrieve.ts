@@ -6,8 +6,10 @@
  * `src/lib/llm/graphs/deep-retrieve.ts`) and returns the *ranked, grounded
  * chunks* — NOT a finished answer. The client model composes the answer
  * from these chunks, so the wire shape is byte-identical to
- * `search_knowledge` (`formatSearchKnowledgeResponse`): a text summary plus
- * one `resource` block per hit carrying `_meta.ladan.*` citation metadata.
+ * `search_knowledge` (`formatSearchKnowledgeResponse`): one `resource` block
+ * per hit whose `text` opens with a model-visible attribution header and
+ * carries `_meta.ladan.*` citation metadata (zero hits → a "No matches." text
+ * block).
  *
  * The relevance judge is the operator-configured completion model (config
  * `completionModelId`). The loop is bounded by `maxHops`. While it runs the
@@ -58,7 +60,7 @@ export type DeepRetrieveConfig = z.infer<typeof DeepRetrieveConfigSchema>;
 const DEFAULT_TOP_K = 8;
 
 const DEFAULT_DESCRIPTION =
-  "Deep, multi-hop search over a knowledge collection for hard or broad questions. Runs an internal retrieve → grade → refine loop and returns the most relevant, grounded passages — NOT a finished answer; you compose the answer from them. Prefer this over a plain search when one query is unlikely to surface everything (comparisons, multi-part questions, synthesis). Slower and more expensive than a single search, so use it when depth matters. Returns a text summary plus one `resource` content block per hit; resource URIs and `_meta.ladan.*` carry citation metadata.";
+  "Deep, multi-hop search over a knowledge collection for hard or broad questions. Runs an internal retrieve → grade → refine loop and returns the most relevant, grounded passages — NOT a finished answer; you compose the answer from them. Prefer this over a plain search when one query is unlikely to surface everything (comparisons, multi-part questions, synthesis). Slower and more expensive than a single search, so use it when depth matters. Returns one `resource` content block per hit; each resource's text opens with a source attribution header (title + section), and `resource.uri` + `_meta.ladan.*` carry citation metadata.";
 
 export const DeepRetrieveInputSchema = z.object({
   query: z

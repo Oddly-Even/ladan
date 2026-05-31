@@ -37,7 +37,7 @@ import { embeddingInputHash, putCachedEmbeddings } from "@/lib/db/chunk-embeddin
 import { reconcileCollection } from "../helpers/reconcile";
 import {
   SEARCH_KNOWLEDGE_KIND,
-  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT,
 } from "@/lib/mcp/tools/search-knowledge";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
@@ -188,7 +188,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     );
   });
 
-  it("tools/call returns text summary + resource blocks under the response cap with hits from the crawled domain", async () => {
+  it("tools/call returns resource blocks (attribution in each resource's text) under the response cap with hits from the crawled domain", async () => {
     const text = "Stadshuset har öppet måndag till fredag 08-17. Stängt på helger.";
     const { collectionId, sourceDomain } = await ingestFixture("mcp-call", `<p>${text}</p>`);
     const mcpServerId = await makeMcpServerForCollection("mcp-call-server", collectionId);
@@ -199,17 +199,19 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       arguments: { query: text, top_k: 5 },
     });
 
-    // Spec-conformant envelope: ≥1 text block + ≥1 resource block, under cap.
+    // Spec-conformant envelope: all blocks are resources (no separate
+    // summary/index block — attribution rides in each resource's text), under cap.
     const serialized = JSON.stringify(result);
     expect(Buffer.byteLength(serialized, "utf8")).toBeLessThanOrEqual(
-      SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES,
+      SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT,
     );
-    // Bare numbered list — no English wrapper. First line starts with "1. ".
-    expect(textBlock(result)).toMatch(/^1\. /);
+    expect((result as CallToolPayload).content.every((b) => b.type === "resource")).toBe(true);
 
     const resources = resourceBlocks(result);
     expect(resources.length).toBeGreaterThanOrEqual(1);
     const first = resources[0]!;
+    // Model-visible attribution header opens the resource text.
+    expect(first.resource.text).toMatch(/^\*\*Page for mcp-call\*\*/);
     expect(first.resource.uri).toContain(sourceDomain);
     expect(first.resource.mimeType).toBe("text/html");
     expect(first.resource._meta?.["ladan.sourceType"]).toBe("crawl-page");
@@ -222,7 +224,7 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     expect(typeof first.resource._meta?.["ladan.crawledAt"]).toBe("string");
   });
 
-  it("surfaces a nearest-heading 'section' in resource _meta and the TOC for crawl-page chunks", async () => {
+  it("surfaces a nearest-heading 'section' in resource _meta and the attribution header for crawl-page chunks", async () => {
     // Fixture page with distinct markdown sections — exercises both the
     // markdown-aware splitter (keeps sections together) AND the heading-
     // extraction display fallback for crawl-page hits.
@@ -257,11 +259,11 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       expect(["Måndag", "Tisdag", "Onsdag", "Säsong 2026", "Sportlov vecka 10"]).toContain(p);
     }
 
-    // TOC line carries the joined heading list after an arrow.
-    expect(textBlock(result)).toMatch(/^1\. .+ → .+ \/ /m);
+    // Attribution header on the resource carries the joined heading list.
+    expect(resources[0]!.resource.text).toMatch(/^\*\*.+\*\* — .+ \/ /);
   });
 
-  it("text block is a lean TOC (no full snippet duplication) and resource.text is capped at the snippet ceiling", async () => {
+  it("resource text opens with the attribution header and carries the (capped) snippet body", async () => {
     // A page large enough that any single chunk crosses the snippet cap —
     // forces both the no-duplication assertion (text block stays small) and
     // the truncation assertion (resource.text gets the ellipsis).
@@ -276,24 +278,22 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
       arguments: { query: "Stadshuset öppettider telefonväxel", top_k: 5 },
     });
 
-    // Text block: TOC only. The phrase "Stadshuset är öppet" appears in the
-    // chunk text — assert it does NOT leak into the summary, proving the
-    // duplication is gone. Header is just a numbered list, first line "1. ".
-    const summary = textBlock(result);
-    expect(summary).not.toContain("Stadshuset är öppet");
-    expect(summary).toMatch(/^1\. /);
+    // No separate index block — every content block is a resource.
+    expect((result as CallToolPayload).content.every((b) => b.type === "resource")).toBe(true);
 
     // Response fits within the wire-format cap.
     const responseBytes = Buffer.byteLength(JSON.stringify(result), "utf8");
     expect(responseBytes).toBeLessThanOrEqual(32_768);
 
     // Page expansion: the result carries the full page text (not a chunk
-    // fragment) and the expanded metadata flag.
+    // fragment) and the expanded metadata flag. The resource text opens with
+    // the bold attribution header, then the snippet body.
     const resources = resourceBlocks(result);
     expect(resources.length).toBeGreaterThanOrEqual(1);
     const first = resources[0]!;
     expect(first.resource._meta?.["ladan.expanded"]).toBe(true);
     expect(first.resource.text).toBeDefined();
+    expect(first.resource.text!).toMatch(/^\*\*Page for mcp-trunc\*\*/);
     expect(first.resource.text!).toContain("Stadshuset är öppet");
   });
 

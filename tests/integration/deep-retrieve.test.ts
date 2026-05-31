@@ -56,7 +56,6 @@ type ResourceBlock = {
   type: "resource";
   resource: { uri: string; mimeType?: string; text?: string; _meta?: Record<string, unknown> };
 };
-type TextBlock = { type: "text"; text: string };
 type CallToolPayload = { content: Array<{ type: string } | ResourceBlock> };
 
 function resourceBlocks(result: unknown): ResourceBlock[] {
@@ -65,13 +64,6 @@ function resourceBlocks(result: unknown): ResourceBlock[] {
     throw new Error(`unexpected content shape: ${JSON.stringify(r.content)}`);
   }
   return r.content.filter((b): b is ResourceBlock => b.type === "resource");
-}
-
-function textBlock(result: unknown): string {
-  const r = result as CallToolPayload;
-  const first = r.content.find((b): b is TextBlock => b.type === "text");
-  if (!first) throw new Error(`no text content block: ${JSON.stringify(r.content)}`);
-  return first.text;
 }
 
 /** Single-pass judge: one query, everything relevant, sufficient immediately. */
@@ -187,11 +179,12 @@ describe("deep_retrieve tool kind", () => {
       name: "deep_retrieve",
       arguments: { query: text, top_k: 5 },
     });
-    // Same wire shape as search_knowledge: a numbered text summary + resources.
-    expect(textBlock(result)).toMatch(/^1\. /);
+    // Same wire shape as search_knowledge: resource blocks whose text opens
+    // with a bold attribution header, no separate summary/index block.
     const resources = resourceBlocks(result);
     expect(resources.length).toBeGreaterThanOrEqual(1);
     const first = resources[0]!;
+    expect(first.resource.text).toMatch(/^\*\*.+\*\*/);
     expect(first.resource.uri).toContain(sourceDomain);
     expect(first.resource._meta?.["ladan.sourceType"]).toBe("crawl-page");
     expect(Number.isFinite(first.resource._meta?.["ladan.score"] as number)).toBe(true);

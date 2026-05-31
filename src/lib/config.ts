@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT } from "@/lib/mcp/tools/search-knowledge-meta";
+
 const ConfigSchema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
@@ -206,6 +208,21 @@ const ConfigSchema = z.object({
   // on audit_log rows. Off by default — operators who need exact IPs for
   // incident response keep the full address.
   AUDIT_MASK_IP: z.coerce.boolean().default(false),
+
+  // ---- MCP retrieval output ----
+  // Wire-format byte ceiling for a `search_knowledge` / `deep_retrieve` tool
+  // response. The formatter fits the answer under this cap — trimming snippets,
+  // then dropping the lowest-score hits — before returning. Lower it to satisfy
+  // an MCP host that enforces a stricter tool-output limit than Ladan's 32 KB
+  // default (some hosts reject tool output above ~10 KB). Set it too low and
+  // results collapse toward the "No matches." sentinel, so keep headroom for at
+  // least one expanded hit. Counts UTF-8 bytes — multibyte text (Swedish å/ä/ö,
+  // the "→" glyph) is larger in bytes than in characters.
+  SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1024)
+    .default(SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

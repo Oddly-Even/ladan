@@ -11,14 +11,17 @@
 export const SEARCH_KNOWLEDGE_KIND = "search_knowledge";
 
 /**
- * Wire-format byte cap for the `search_knowledge` tool response.
+ * Default wire-format byte cap for the `search_knowledge` tool response.
+ * Operators override at runtime via the `SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES`
+ * env var (see `src/lib/config.ts`) — typically lowered to fit an MCP host
+ * that enforces a stricter tool-output ceiling than 32 KB.
  *
  * 32 KB accommodates page-expanded results where each resource block
  * carries the full page text (truncated to a dynamic per-resource budget).
  * The formatter's truncation loop drops the lowest-score resource when
- * the serialized payload exceeds this cap.
+ * the serialized payload exceeds the (configured) cap.
  */
-export const SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES = 32_768;
+export const SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT = 32_768;
 
 /**
  * Per-resource snippet ceiling. The chunker emits chunks up to ~1500 chars
