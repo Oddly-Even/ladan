@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { KeyRound } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
+import { requireCan } from "@/lib/auth/authz";
 import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModelUsage, listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModelUsage, listCompletionModels } from "@/lib/providers/completion-models";
@@ -33,6 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProvidersPage() {
+  await requireCan("manage", "Provider");
   const t = await getTranslations("Providers.page");
   const [
     credentials,

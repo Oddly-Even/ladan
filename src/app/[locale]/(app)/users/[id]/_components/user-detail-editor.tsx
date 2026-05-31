@@ -9,10 +9,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { USER_ROLES, type UserRole } from "@/lib/auth/rbac";
+import {
   deleteUserAction,
   disableUserAction,
   enableUserAction,
   resetUserPasswordAction,
+  setUserRoleAction,
   updateUserProfileAction,
 } from "@/app/actions/users";
 
@@ -24,6 +33,7 @@ function translateError(message: string, t: ReturnType<typeof useTranslations>):
   if (message === "delete_self_forbidden") return t("errors.deleteSelfForbidden");
   if (message === "disable_self_forbidden") return t("errors.disableSelfForbidden");
   if (message === "idp_row_read_only") return t("errors.idpRowReadOnly");
+  if (message === "last_admin") return t("errors.lastAdmin");
   return message;
 }
 
@@ -32,6 +42,7 @@ export function UserDetailEditor({
   username,
   displayName,
   email,
+  role,
   source,
   disabled,
   isSelf,
@@ -40,12 +51,14 @@ export function UserDetailEditor({
   username: string;
   displayName: string;
   email: string | null;
+  role: UserRole;
   source: "local" | "idp";
   disabled: boolean;
   isSelf: boolean;
 }) {
   const t = useTranslations("Users");
   const tDetail = useTranslations("Users.detail");
+  const tRoles = useTranslations("Roles");
   const router = useRouter();
 
   const [editUsername, setEditUsername] = useState(username);
@@ -56,8 +69,26 @@ export function UserDetailEditor({
   const [newPassword, setNewPassword] = useState("");
   const [resetting, setResetting] = useState(false);
 
+  const [editRole, setEditRole] = useState<UserRole>(role);
+  const [savingRole, setSavingRole] = useState(false);
+
   const [disabling, setDisabling] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  async function onSaveRole(e: React.FormEvent) {
+    e.preventDefault();
+    if (editRole === role) return;
+    setSavingRole(true);
+    try {
+      await setUserRoleAction(userId, editRole);
+      toast.success(t("toast.roleSaved"));
+      router.refresh();
+    } catch (err) {
+      toast.error(translateError(err instanceof Error ? err.message : "", t));
+    } finally {
+      setSavingRole(false);
+    }
+  }
 
   const profileChanged =
     editUsername.trim() !== username ||
@@ -173,6 +204,44 @@ export function UserDetailEditor({
             </Button>
           </div>
         </form>
+      </section>
+
+      <section className="grid gap-2">
+        <h2 className="text-base font-medium tracking-[-0.01em]">{tDetail("roleSectionTitle")}</h2>
+        <p className="text-muted-foreground text-[12px]">{tDetail("roleSubtitle")}</p>
+        {source === "local" && !isSelf ? (
+          <form onSubmit={onSaveRole} className="mt-2 grid gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="u-role">{tRoles("label")}</Label>
+              <Select value={editRole} onValueChange={(v) => v && setEditRole(v as UserRole)}>
+                <SelectTrigger id="u-role">
+                  <SelectValue>{(v: unknown) => (v ? tRoles(v as UserRole) : "")}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {USER_ROLES.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {tRoles(r)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={editRole === role || savingRole}>
+                {savingRole ? tDetail("savingRole") : tDetail("saveRole")}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p className="text-foreground mt-1 text-[13px]">
+            {tRoles(role)}
+            {source === "idp"
+              ? ` · ${tDetail("roleIdpManaged")}`
+              : isSelf
+                ? ` · ${tDetail("roleSelfLocked")}`
+                : ""}
+          </p>
+        )}
       </section>
 
       {source === "local" ? (

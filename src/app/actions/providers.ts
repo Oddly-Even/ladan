@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import { ProviderCredentialCreateSchema } from "@/lib/schemas/provider-credential";
 import {
   EmbeddingModelCreateSchema,
@@ -42,17 +42,17 @@ import {
 import { withAudit } from "@/lib/audit/audited";
 
 export async function listProviderCredentialsAction() {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return listProviderCredentials();
 }
 
 export async function listEmbeddingModelsAction() {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return listEmbeddingModels();
 }
 
 export async function createProviderCredentialAction(input: unknown) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   const parsed = ProviderCredentialCreateSchema.parse(input);
   return withAudit(
     {
@@ -70,7 +70,7 @@ export async function createProviderCredentialAction(input: unknown) {
 }
 
 export async function deleteProviderCredentialAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return withAudit(
     {
       action: "admin.provider.delete",
@@ -112,7 +112,7 @@ export async function deleteProviderCredentialAction(id: string) {
 }
 
 export async function createEmbeddingModelAction(input: unknown) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   const parsed = EmbeddingModelCreateSchema.parse(input);
   return withAudit(
     {
@@ -130,7 +130,7 @@ export async function createEmbeddingModelAction(input: unknown) {
 }
 
 export async function updateEmbeddingModelAction(id: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   const parsed = EmbeddingModelUpdateSchema.parse(input);
   return withAudit(
     {
@@ -150,12 +150,12 @@ export async function updateEmbeddingModelAction(id: string, input: unknown) {
 }
 
 export async function listCompletionModelsAction() {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return listCompletionModels();
 }
 
 export async function createCompletionModelAction(input: unknown) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   const parsed = CompletionModelCreateSchema.parse(input);
   return withAudit(
     {
@@ -173,7 +173,7 @@ export async function createCompletionModelAction(input: unknown) {
 }
 
 export async function updateCompletionModelAction(id: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   const parsed = CompletionModelUpdateSchema.parse(input);
   return withAudit(
     {
@@ -193,7 +193,7 @@ export async function updateCompletionModelAction(id: string, input: unknown) {
 }
 
 export async function deleteCompletionModelAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return withAudit(
     {
       action: "admin.model.delete",
@@ -223,7 +223,7 @@ export async function deleteCompletionModelAction(id: string) {
 }
 
 export async function deleteEmbeddingModelAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return withAudit(
     {
       action: "admin.model.delete",
@@ -257,7 +257,7 @@ export async function deleteEmbeddingModelAction(id: string) {
 }
 
 export async function setEmbeddingModelDefaultAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return withAudit(
     {
       action: "admin.model.set_default",
@@ -276,7 +276,7 @@ export async function setEmbeddingModelDefaultAction(id: string) {
 }
 
 export async function setCompletionModelDefaultAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return withAudit(
     {
       action: "admin.model.set_default",
@@ -295,7 +295,7 @@ export async function setCompletionModelDefaultAction(id: string) {
 }
 
 export async function setCompletionModelHelperDefaultAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return withAudit(
     {
       action: "admin.model.set_default",
@@ -318,7 +318,7 @@ export async function setCompletionModelHelperDefaultAction(id: string) {
 // ---------------------------------------------------------------------------
 
 export async function listRerankModelsAction() {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return listRerankModels();
 }
 
@@ -332,7 +332,7 @@ export async function getModelAvailabilityAction(): Promise<{
   hasCompletionModel: boolean;
   hasRerankModel: boolean;
 }> {
-  await requireSession();
+  await requireCan("manage", "Provider");
   const [completions, reranks] = await Promise.all([listCompletionModels(), listRerankModels()]);
   return {
     hasCompletionModel: completions.length > 0,
@@ -341,7 +341,7 @@ export async function getModelAvailabilityAction(): Promise<{
 }
 
 export async function createRerankModelAction(input: unknown) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   const parsed = RerankModelCreateSchema.parse(input);
   return withAudit(
     {
@@ -359,7 +359,7 @@ export async function createRerankModelAction(input: unknown) {
 }
 
 export async function updateRerankModelAction(id: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   const parsed = RerankModelUpdateSchema.parse(input);
   return withAudit(
     {
@@ -379,7 +379,7 @@ export async function updateRerankModelAction(id: string, input: unknown) {
 }
 
 export async function deleteRerankModelAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return withAudit(
     {
       action: "admin.model.delete",
@@ -409,7 +409,7 @@ export async function deleteRerankModelAction(id: string) {
 }
 
 export async function setRerankModelDefaultAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "Provider");
   return withAudit(
     {
       action: "admin.model.set_default",

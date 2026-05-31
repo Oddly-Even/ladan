@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { CollectionCreateSchema } from "@/lib/schemas/collection";
 import { createCollectionWithPairedMcp, listCollections } from "@/lib/providers/collections";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("update", "Collection");
   if (denied) return denied;
 
   const parsed = CollectionCreateSchema.safeParse(await request.json());
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
 }
 
 export async function GET(_request: Request) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("read", "Collection");
   if (denied) return denied;
 
   const items = await listCollections();

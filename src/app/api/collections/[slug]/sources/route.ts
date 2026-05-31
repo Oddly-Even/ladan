@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { withAudit } from "@/lib/audit/audited";
 import { CollectionSourceCreateSchema } from "@/lib/schemas/data-source";
 import {
@@ -11,7 +11,7 @@ import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sourc
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("update", "Source");
   if (denied) return denied;
 
   const { slug } = await params;
@@ -53,7 +53,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("read", "Source");
   if (denied) return denied;
 
   const { slug } = await params;

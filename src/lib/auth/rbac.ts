@@ -1,0 +1,93 @@
+/**
+ * Operator role-based access control (RBAC).
+ *
+ * Ladan is single-tenant, so this is a deliberately small, **static** role
+ * model — three fixed roles, a fixed action × subject matrix, no per-row
+ * conditions and no per-collection ACLs (see the plan's non-goals). It is
+ * built on CASL (`@casl/ability`) so the same ability object enforces the
+ * server-side gates (`src/lib/auth/authz.ts`) and drives client-side UI
+ * show/hide (`@casl/react`), and so conditional/attribute rules can be added
+ * later without changing the call sites.
+ *
+ * `USER_ROLES` is the single source of truth: the `user.role` column enum in
+ * `src/lib/db/schema.ts` imports it, so the DB and the ability builder can
+ * never drift.
+ */
+import { AbilityBuilder, createMongoAbility, type MongoAbility } from "@casl/ability";
+
+export const USER_ROLES = ["admin", "editor", "viewer"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+export function isUserRole(value: unknown): value is UserRole {
+  return typeof value === "string" && (USER_ROLES as readonly string[]).includes(value);
+}
+
+/**
+ * Actions follow CASL convention: `manage` is the wildcard ("any action").
+ * The CRUD verbs map onto REST mutations and the matching server actions.
+ */
+export type Action = "manage" | "read" | "create" | "update" | "delete";
+
+/**
+ * Coarse subjects — one per administrable resource family, not per DB row.
+ * `Health` and `AuditLog` are read-only observability surfaces. `all` is the
+ * CASL wildcard subject used to grant admins everything.
+ */
+export type Subject =
+  | "Collection"
+  | "Source"
+  // Provider covers provider credentials AND the embedding/completion/rerank
+  // models registered under them — they are co-administered (all admin-only)
+  // and live on the same /providers surface, so one subject keeps the model
+  // simpler with zero authz difference.
+  | "Provider"
+  | "User"
+  | "ApiKey"
+  | "McpServer"
+  | "Health"
+  | "AuditLog"
+  | "all";
+
+export type AppAbility = MongoAbility<[Action, Subject]>;
+
+/**
+ * Build the ability for a role. Mirrors the capability matrix in the plan:
+ *   - admin  → everything
+ *   - editor → full CRUD on knowledge (collections, sources) + read observability
+ *   - viewer → read-only on knowledge + observability
+ * Editor/viewer get NO access to provider credentials, models, users, API
+ * keys, or MCP servers — those manage secrets and access, so they are
+ * admin-only (including the read paths that expose `*_preview` plaintext).
+ */
+export function defineAbilityFor(role: UserRole): AppAbility {
+  const { can, build } = new AbilityBuilder<AppAbility>(createMongoAbility);
+
+  switch (role) {
+    case "admin":
+      can("manage", "all");
+      break;
+    case "editor":
+      can(["read", "create", "update", "delete"], ["Collection", "Source"]);
+      can("read", ["Health", "AuditLog"]);
+      break;
+    case "viewer":
+      can("read", ["Collection", "Source", "Health", "AuditLog"]);
+      break;
+  }
+
+  return build();
+}
+
+// Abilities are pure functions of the role, so the three of them are built
+// once and reused. (`build()` allocates rule-index structures we don't want
+// to recompute on every request.)
+const ABILITY_CACHE = new Map<UserRole, AppAbility>();
+
+export function abilityForRole(role: UserRole): AppAbility {
+  let ability = ABILITY_CACHE.get(role);
+  if (!ability) {
+    ability = defineAbilityFor(role);
+    ABILITY_CACHE.set(role, ability);
+  }
+  return ability;
+}

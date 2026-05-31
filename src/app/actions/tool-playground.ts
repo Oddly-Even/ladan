@@ -13,7 +13,7 @@
  * the staging tier (`performStagedUpload`), the panel/dialog then drives
  * `ingest_urls` on the returned URL just like an LLM would.
  */
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import { runToolViaMcp, type PlaygroundResult } from "@/lib/mcp/tools/run-tool-via-mcp";
 import {
   performStagedUpload,
@@ -34,7 +34,7 @@ export async function runToolOnServerAction(input: {
   /** Optional override; defaults to a random per-call UUID on the server. */
   sessionId?: string;
 }): Promise<PlaygroundResult> {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   return runToolViaMcp(input);
 }
 
@@ -47,7 +47,7 @@ export async function runToolOnServerAction(input: {
  * Form fields: `file` (the bytes).
  */
 export async function uploadToStagingAction(formData: FormData): Promise<StagedUploadPublic> {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const file = formData.get("file");
   if (!(file instanceof File)) throw new Error("file required");
   if (file.size === 0) throw new Error("file is empty");
@@ -72,7 +72,7 @@ export async function uploadAndIngestForPlaygroundAction(
   serverSlug: string,
   sessionId: string,
 ): Promise<{ staged: StagedUploadPublic; ingest: PlaygroundResult }> {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const staged = await uploadToStagingAction(formData);
   const ingest = await runToolViaMcp({
     serverSlug,
@@ -93,7 +93,7 @@ export async function listFilesInPlaygroundAction(
   serverSlug: string,
   sessionId: string,
 ): Promise<McpFilePublic[]> {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const server = await loadMcpServerBySlug(serverSlug);
   if (!server) throw new Error(`MCP server "${serverSlug}" not found`);
   return listMcpFilesForSession(server.id, sessionId);
@@ -104,7 +104,7 @@ export async function deleteFileInPlaygroundAction(
   sessionId: string,
   fileId: string,
 ): Promise<{ deleted: boolean }> {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const server = await loadMcpServerBySlug(serverSlug);
   if (!server) throw new Error(`MCP server "${serverSlug}" not found`);
   return deleteMcpFileScopedToSession(fileId, server.id, sessionId);

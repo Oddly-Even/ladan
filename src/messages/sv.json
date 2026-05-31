@@ -1072,9 +1072,10 @@
       "usernameLabel": "Användarnamn",
       "displayNameLabel": "Visningsnamn",
       "emailLabel": "E-post (valfritt)",
-      "passwordLabel": "Startlösenord",
+      "passwordLabel": "Lösenord",
       "create": "Skapa användare",
-      "creating": "Skapar…"
+      "creating": "Skapar…",
+      "passwordHint": "Ett startlösenord som användaren måste byta vid första inloggningen."
     },
     "detail": {
       "backLabel": "← Användare",
@@ -1096,7 +1097,13 @@
       "deleteSubtitle": "Ta bort användaren permanent. Audit-rader som pekar på hen finns kvar; själva raden försvinner.",
       "deleteButton": "Ta bort användare",
       "deleting": "Tar bort…",
-      "deleteConfirm": "Ta bort den här användaren? Det går inte att ångra."
+      "deleteConfirm": "Ta bort den här användaren? Det går inte att ångra.",
+      "roleSectionTitle": "Roll",
+      "roleSubtitle": "Styr vad användaren kan se och hantera i operatörskonsolen.",
+      "saveRole": "Spara roll",
+      "savingRole": "Sparar…",
+      "roleIdpManaged": "hanteras av din identitetsleverantör",
+      "roleSelfLocked": "du kan inte ändra din egen roll"
     },
     "errors": {
       "usernameRequired": "Användarnamn krävs.",
@@ -1106,7 +1113,8 @@
       "notFound": "Användaren hittades inte.",
       "deleteSelfForbidden": "Du kan inte ta bort kontot du är inloggad med.",
       "disableSelfForbidden": "Du kan inte inaktivera kontot du är inloggad med.",
-      "idpRowReadOnly": "IdP-provisionerade användare kan inte byta lösenord här."
+      "idpRowReadOnly": "IdP-provisionerade användare kan inte byta lösenord här.",
+      "lastAdmin": "Det går inte att ta bort den sista aktiva administratören — gör först en annan användare till administratör."
     },
     "toast": {
       "created": "Användare skapad",
@@ -1114,7 +1122,8 @@
       "passwordReset": "Lösenord återställt",
       "disabled": "Användare inaktiverad",
       "enabled": "Användare aktiverad",
-      "deleted": "Användare borttagen"
+      "deleted": "Användare borttagen",
+      "roleSaved": "Roll uppdaterad"
     }
   },
   "ApiKeys": {
@@ -1990,5 +1999,11 @@
       "embedding_model": "Embedding-modell",
       "rerank_model": "Rerank-modell"
     }
+  },
+  "Roles": {
+    "label": "Roll",
+    "admin": "Administratör",
+    "editor": "Redaktör",
+    "viewer": "Läsare"
   }
 }

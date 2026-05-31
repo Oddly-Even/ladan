@@ -10,7 +10,7 @@
  * validation + audit semantics stay consistent.
  */
 import { NextResponse } from "next/server";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { withAudit } from "@/lib/audit/audited";
 import { McpServerFromTemplateCreateSchema } from "@/lib/schemas/mcp-server";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
@@ -19,7 +19,7 @@ import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("manage", "McpServer");
   if (denied) return denied;
 
   const items = await listMcpServers();
@@ -27,7 +27,7 @@ export async function GET(_request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("manage", "McpServer");
   if (denied) return denied;
 
   const parsed = McpServerFromTemplateCreateSchema.safeParse(await request.json());

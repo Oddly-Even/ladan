@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { RobotsSnapshot } from "@/lib/crawler/robots";
+import { USER_ROLES } from "@/lib/auth/rbac";
 import {
   bigserial,
   boolean,
@@ -1246,6 +1247,13 @@ export const user = pgTable(
     email: text("email"),
     /** argon2id; null for IdP-only users. */
     passwordHash: text("password_hash"),
+    /**
+     * Operator RBAC role. Defaults to `admin` so upgrades are zero-behavior-
+     * change — every pre-existing operator stays a full admin until demoted.
+     * Enum is sourced from `USER_ROLES` (`src/lib/auth/rbac.ts`) so the DB and
+     * the CASL ability builder never drift.
+     */
+    role: text("role", { enum: USER_ROLES }).notNull().default("admin"),
     mustChangeCredentials: boolean("must_change_credentials").notNull().default(false),
     /** IdP `sub`; null for local-only users. */
     idpSubject: text("idp_subject"),

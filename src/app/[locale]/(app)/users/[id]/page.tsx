@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { loadUserById } from "@/lib/auth/users";
 import { getSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import { UserDetailEditor } from "./_components/user-detail-editor";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export async function generateMetadata({
 }
 
 export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireCan("manage", "User");
   const { id } = await params;
   const user = await loadUserById(id);
   if (!user) notFound();
@@ -75,6 +77,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
           username={user.username}
           displayName={user.displayName}
           email={user.email}
+          role={user.role}
           source={user.source}
           disabled={user.disabledAt !== null}
           isSelf={isSelf}

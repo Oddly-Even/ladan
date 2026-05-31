@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import { CrawlSourceCreateSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
 import { PushSourceCreateSchema } from "@/lib/schemas/data-source";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
@@ -42,12 +42,12 @@ import {
 } from "@/lib/crawler/open-eplatform/municipalities";
 
 export async function listSourcesAction(collectionSlug: string) {
-  await requireSession();
+  await requireCan("read", "Source");
   return listCrawlSourcesForCollection(collectionSlug);
 }
 
 export async function createSourceAction(collectionSlug: string, input: unknown) {
-  await requireSession();
+  await requireCan("update", "Source");
   const parsed = CrawlSourceCreateSchema.parse(input);
   return withAudit(
     {
@@ -65,7 +65,7 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
 }
 
 export async function createPushSourceAction(collectionSlug: string, input: unknown) {
-  await requireSession();
+  await requireCan("update", "Source");
   const parsed = PushSourceCreateSchema.parse(input);
   return withAudit(
     {
@@ -87,7 +87,7 @@ export async function createPushSourceAction(collectionSlug: string, input: unkn
  * "Ingen samling" / "No collection" to set up a crawl for future use.
  */
 export async function createOrphanSourceAction(input: unknown) {
-  await requireSession();
+  await requireCan("update", "Source");
   const parsed = CrawlSourceCreateSchema.parse(input);
   return withAudit(
     {
@@ -104,7 +104,7 @@ export async function createOrphanSourceAction(input: unknown) {
 }
 
 export async function deleteSourceAction(collectionSlug: string, sourceId: string) {
-  await requireSession();
+  await requireCan("update", "Source");
   return withAudit(
     {
       action: "admin.crawl_source.delete",
@@ -121,7 +121,7 @@ export async function deleteSourceAction(collectionSlug: string, sourceId: strin
 }
 
 export async function deleteSourceStandaloneAction(sourceId: string) {
-  await requireSession();
+  await requireCan("update", "Source");
   return withAudit(
     {
       action: "admin.crawl_source.delete",
@@ -143,7 +143,7 @@ export async function deleteSourceStandaloneAction(sourceId: string) {
  * embeddings + cancels the scheduler).
  */
 export async function unlinkSourceAction(collectionSlug: string, sourceId: string) {
-  await requireSession();
+  await requireCan("update", "Source");
   return withAudit(
     {
       action: "admin.crawl_source.update",
@@ -160,7 +160,7 @@ export async function unlinkSourceAction(collectionSlug: string, sourceId: strin
 }
 
 export async function updateSourceAction(collectionSlug: string, sourceId: string, input: unknown) {
-  await requireSession();
+  await requireCan("update", "Source");
   const parsed = CrawlSourceUpdateSchema.parse(input);
   return withAudit(
     {
@@ -179,7 +179,7 @@ export async function updateSourceAction(collectionSlug: string, sourceId: strin
 }
 
 export async function syncRobotsAction(sourceId: string) {
-  await requireSession();
+  await requireCan("update", "Source");
   return withAudit(
     {
       action: "admin.crawl_source.update",
@@ -197,7 +197,7 @@ export async function syncRobotsAction(sourceId: string) {
 }
 
 export async function previewSourceAction(input: unknown) {
-  await requireSession();
+  await requireCan("update", "Source");
   const parsed = CrawlSourcePreviewInputSchema.parse(input);
   return previewCrawlSource(parsed);
 }
@@ -209,7 +209,7 @@ export async function previewSourceAction(input: unknown) {
  * generated yet (run `bun run update:municipalities`).
  */
 export async function searchMunicipalitiesAction(query: string) {
-  await requireSession();
+  await requireCan("update", "Source");
   if (typeof query !== "string") return [];
   return searchMunicipalities(query, 8);
 }
@@ -221,7 +221,7 @@ export async function searchMunicipalitiesAction(query: string) {
  * in the static registry.
  */
 export async function lookupMunicipalityByUrlAction(url: string) {
-  await requireSession();
+  await requireCan("update", "Source");
   if (typeof url !== "string" || !url) return null;
   return findMunicipalityByUrl(url);
 }
@@ -231,7 +231,7 @@ export async function triggerRunAction(
   sourceId: string,
   opts: { force?: boolean } = {},
 ) {
-  await requireSession();
+  await requireCan("update", "Source");
   const source = await loadCrawlSourceInCollection(collectionSlug, sourceId);
   if (!source) throw new Error(`source ${sourceId} not in collection ${collectionSlug}`);
   if (source.paused) throw new Error("Source is paused");
@@ -242,12 +242,12 @@ export async function triggerRunAction(
 }
 
 export async function listRunsAction(sourceId: string) {
-  await requireSession();
+  await requireCan("read", "Source");
   return listRunsForSource(sourceId);
 }
 
 export async function listRunsWithCountsAction(sourceId: string) {
-  await requireSession();
+  await requireCan("read", "Source");
   const runs = await listRunsForSource(sourceId);
   const ids = runs.map((r) => r.id);
   const [counts, costs] = await Promise.all([runPageCountsForRuns(ids), runCostsForRuns(ids)]);
@@ -259,7 +259,7 @@ export async function listRunsWithCountsAction(sourceId: string) {
 }
 
 export async function listRunPagesAction(runId: string) {
-  await requireSession();
+  await requireCan("read", "Source");
   return listRunPagesForRun(runId);
 }
 
@@ -272,7 +272,7 @@ export type PagePreviewContent = {
 export async function getPageContentAction(
   sourceDocumentId: string,
 ): Promise<PagePreviewContent | null> {
-  await requireSession();
+  await requireCan("read", "Source");
   const [row] = await db
     .select({ rawText: sourceDocument.rawText, metadata: sourceDocument.metadata })
     .from(sourceDocument)
@@ -291,7 +291,7 @@ export async function getPageContentAction(
 }
 
 export async function cancelRunAction(runId: string) {
-  await requireSession();
+  await requireCan("update", "Source");
   return withAudit(
     {
       action: "admin.crawl_run.cancel",
@@ -310,7 +310,7 @@ export async function cancelRunAction(runId: string) {
 }
 
 export async function pauseSourceAction(sourceId: string) {
-  await requireSession();
+  await requireCan("update", "Source");
   return withAudit(
     {
       action: "admin.crawl_source.pause",
@@ -328,7 +328,7 @@ export async function pauseSourceAction(sourceId: string) {
 }
 
 export async function resumeSourceAction(sourceId: string) {
-  await requireSession();
+  await requireCan("update", "Source");
   return withAudit(
     {
       action: "admin.crawl_source.resume",

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { deleteCollectionBySlug } from "@/lib/providers/collections";
 
 export const dynamic = "force-dynamic";
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("update", "Collection");
   if (denied) return denied;
 
   const { slug } = await params;

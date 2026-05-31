@@ -1097,9 +1097,10 @@
       "usernameLabel": "Username",
       "displayNameLabel": "Display name",
       "emailLabel": "Email (optional)",
-      "passwordLabel": "Initial password",
+      "passwordLabel": "Password",
       "create": "Create user",
-      "creating": "Creating…"
+      "creating": "Creating…",
+      "passwordHint": "An initial password — the user must change it at first login."
     },
     "detail": {
       "backLabel": "← Users",
@@ -1121,7 +1122,13 @@
       "deleteSubtitle": "Permanently delete this user. Audit history pointing at them stays; the row is gone.",
       "deleteButton": "Delete user",
       "deleting": "Deleting…",
-      "deleteConfirm": "Delete this user? This is permanent."
+      "deleteConfirm": "Delete this user? This is permanent.",
+      "roleSectionTitle": "Role",
+      "roleSubtitle": "Controls what this user can access and manage across the operator console.",
+      "saveRole": "Save role",
+      "savingRole": "Saving…",
+      "roleIdpManaged": "managed by your identity provider",
+      "roleSelfLocked": "you can't change your own role"
     },
     "errors": {
       "usernameRequired": "Username is required.",
@@ -1131,7 +1138,8 @@
       "notFound": "User not found.",
       "deleteSelfForbidden": "You can't delete the account you're signed in as.",
       "disableSelfForbidden": "You can't disable the account you're signed in as.",
-      "idpRowReadOnly": "IdP-provisioned users can't change password here."
+      "idpRowReadOnly": "IdP-provisioned users can't change password here.",
+      "lastAdmin": "Cannot remove the last active admin — promote another user to admin first."
     },
     "toast": {
       "created": "User created",
@@ -1139,7 +1147,8 @@
       "passwordReset": "Password reset",
       "disabled": "User disabled",
       "enabled": "User enabled",
-      "deleted": "User deleted"
+      "deleted": "User deleted",
+      "roleSaved": "Role updated"
     }
   },
   "ApiKeys": {
@@ -1990,5 +1999,11 @@
       "embedding_model": "Embedding model",
       "rerank_model": "Rerank model"
     }
+  },
+  "Roles": {
+    "label": "Role",
+    "admin": "Admin",
+    "editor": "Editor",
+    "viewer": "Viewer"
   }
 }

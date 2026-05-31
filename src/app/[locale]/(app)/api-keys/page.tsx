@@ -3,6 +3,7 @@ import { KeyRound } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { Link } from "@/i18n/navigation";
+import { requireCan } from "@/lib/auth/authz";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { Card } from "@/components/ui/card";
@@ -19,6 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ApiKeysPage() {
+  await requireCan("manage", "ApiKey");
   const t = await getTranslations("ApiKeys");
   const fmt = await getFormatter();
   const [keys, servers] = await Promise.all([listApiKeys(), listMcpServers()]);

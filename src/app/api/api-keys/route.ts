@@ -9,7 +9,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { createApiKey, listApiKeys } from "@/lib/auth/api-keys";
 import { withAudit } from "@/lib/audit/audited";
 
@@ -30,14 +30,14 @@ const CreateInputSchema = z.discriminatedUnion("scopeKind", [
 ]);
 
 export async function GET(_request: Request) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("manage", "ApiKey");
   if (denied) return denied;
   const items = await listApiKeys();
   return NextResponse.json({ items });
 }
 
 export async function POST(request: Request) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("manage", "ApiKey");
   if (denied) return denied;
 
   const parsed = CreateInputSchema.safeParse(await request.json());

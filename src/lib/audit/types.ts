@@ -48,6 +48,7 @@ export type AuditAction =
   | "admin.api_key.set_scope"
   | "admin.user.create"
   | "admin.user.update"
+  | "admin.user.set_role"
   | "admin.user.reset_password"
   | "admin.user.disable"
   | "admin.user.enable"

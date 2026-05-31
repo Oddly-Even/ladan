@@ -27,6 +27,13 @@ vi.mock("@/lib/auth/session", async (importOriginal) => {
   };
 });
 
+// The routes now gate on `requireCanApi` (RBAC). Stub it to land inside the
+// handler as an authorized operator; the role matrix itself is covered by
+// tests/integration/rbac.test.ts.
+vi.mock("@/lib/auth/authz", () => ({
+  requireCanApi: async () => ({ user: null, denied: null }),
+}));
+
 import { db } from "@/lib/db/client";
 import {
   auditLog,

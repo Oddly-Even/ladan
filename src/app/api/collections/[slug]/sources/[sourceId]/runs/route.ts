@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { loadCrawlSourceInCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRun, listRunsForSource } from "@/lib/sources/crawl-runs";
 
@@ -19,7 +19,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ slug: string; sourceId: string }> },
 ) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("update", "Source");
   if (denied) return denied;
 
   const parsed = ParamsSchema.safeParse(await params);
@@ -62,7 +62,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string; sourceId: string }> },
 ) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("read", "Source");
   if (denied) return denied;
 
   const parsed = ParamsSchema.safeParse(await params);

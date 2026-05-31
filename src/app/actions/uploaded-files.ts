@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import {
   deleteUploadedFile,
   listUploadedFilesForCollection,
@@ -13,12 +13,12 @@ import { performUpload } from "@/lib/files/upload";
 import { withAudit } from "@/lib/audit/audited";
 
 export async function listFilesForCollectionAction(slug: string) {
-  await requireSession();
+  await requireCan("read", "Collection");
   return listUploadedFilesForCollection(slug);
 }
 
 export async function getFilePreviewAction(slug: string, fileId: string) {
-  await requireSession();
+  await requireCan("read", "Collection");
   const preview = await loadUploadedFilePreview(slug, fileId);
   if (!preview) throw new Error(`file ${fileId} not found in collection ${slug}`);
   return preview;
@@ -30,7 +30,7 @@ export async function getFilePreviewAction(slug: string, fileId: string) {
  * any auth headers — the session cookie is attached by Next automatically.
  */
 export async function uploadFileAction(slug: string, formData: FormData) {
-  await requireSession();
+  await requireCan("update", "Collection");
   const file = formData.get("file");
   if (!(file instanceof File)) {
     throw new Error("missing `file` form field");
@@ -55,7 +55,7 @@ export async function uploadFileAction(slug: string, formData: FormData) {
 }
 
 export async function deleteFileAction(slug: string, fileId: string) {
-  await requireSession();
+  await requireCan("update", "Collection");
   const scoped = await loadUploadedFileScopedTo(slug, fileId);
   if (!scoped || !scoped.inCollection) {
     throw new Error(`file ${fileId} not found in collection ${slug}`);
@@ -85,7 +85,7 @@ export async function deleteFileAction(slug: string, fileId: string) {
  *     are now invisible until re-embedded).
  */
 export async function reingestFileAction(slug: string, fileId: string) {
-  await requireSession();
+  await requireCan("update", "Collection");
   const scoped = await loadUploadedFileScopedTo(slug, fileId);
   if (!scoped || !scoped.inCollection) {
     throw new Error(`file ${fileId} not found in collection ${slug}`);

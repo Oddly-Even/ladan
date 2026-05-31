@@ -8,19 +8,30 @@ import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { FormDialog } from "@/components/ui/form-dialog";
+import { USER_ROLES, type UserRole } from "@/lib/auth/rbac";
 import { createLocalUserAction } from "@/app/actions/users";
 
 const MIN_PASSWORD = 12;
 
 export function NewUserDialog() {
   const t = useTranslations("Users");
+  const tRoles = useTranslations("Roles");
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Least privilege by default — an admin can promote explicitly.
+  const [role, setRole] = useState<UserRole>("editor");
   const [submitting, setSubmitting] = useState(false);
 
   function reset() {
@@ -28,6 +39,7 @@ export function NewUserDialog() {
     setDisplayName("");
     setEmail("");
     setPassword("");
+    setRole("editor");
     setSubmitting(false);
   }
 
@@ -53,6 +65,7 @@ export function NewUserDialog() {
         displayName: displayName.trim() || username.trim(),
         email: email.trim() ? email.trim() : null,
         password,
+        role,
       });
       toast.success(t("toast.created"));
       close();
@@ -104,6 +117,21 @@ export function NewUserDialog() {
           />
         </div>
         <div className="grid gap-2">
+          <Label htmlFor="u-role">{tRoles("label")}</Label>
+          <Select value={role} onValueChange={(v) => v && setRole(v as UserRole)}>
+            <SelectTrigger id="u-role">
+              <SelectValue>{(v: unknown) => (v ? tRoles(v as UserRole) : "")}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {USER_ROLES.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {tRoles(r)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-2">
           <Label htmlFor="u-password">{t("newDialog.passwordLabel")}</Label>
           <Input
             id="u-password"
@@ -113,6 +141,7 @@ export function NewUserDialog() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          <p className="text-muted-foreground text-[11px]">{t("newDialog.passwordHint")}</p>
         </div>
       </FormDialog>
     </>

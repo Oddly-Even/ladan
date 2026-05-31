@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
+import { requireCan } from "@/lib/auth/authz";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModels } from "@/lib/providers/completion-models";
@@ -49,6 +50,7 @@ export default async function McpServerDetailPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
+  await requireCan("manage", "McpServer");
   const { slug } = await params;
   const t = await getTranslations("McpServers.detail");
   const tList = await getTranslations("McpServers.list");

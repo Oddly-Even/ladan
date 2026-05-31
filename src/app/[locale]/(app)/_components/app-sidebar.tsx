@@ -24,8 +24,11 @@ import {
   Webhook,
 } from "lucide-react";
 
+import { useAbility } from "@casl/react";
+
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type AppLocale } from "@/i18n/routing";
+import type { Action, AppAbility, Subject, UserRole } from "@/lib/auth/rbac";
 import { cn } from "@/lib/utils";
 import { LadanLogo } from "@/components/ladan-logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -64,30 +67,38 @@ type NavEntry = {
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   external?: boolean;
   exact?: boolean;
+  /** Capability required to see this entry. Omitted = visible to any operator. */
+  can?: [Action, Subject];
 };
 
 const TOP_LEVEL: NavEntry[] = [{ href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard }];
 
 const KNOWLEDGE: NavEntry[] = [
-  { href: "/collections", labelKey: "nav.collections", icon: Library },
-  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server },
+  { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
+  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
 ];
 
 const OPERATIONS: NavEntry[] = [
-  { href: "/sources", labelKey: "nav.sources", icon: Database, exact: true },
-  { href: "/sources/push", labelKey: "nav.pushSources", icon: Webhook },
+  {
+    href: "/sources",
+    labelKey: "nav.sources",
+    icon: Database,
+    exact: true,
+    can: ["read", "Source"],
+  },
+  { href: "/sources/push", labelKey: "nav.pushSources", icon: Webhook, can: ["read", "Source"] },
 ];
 
 const WEB_OPERATIONS: NavEntry[] = [
-  { href: "/crawls", labelKey: "nav.webSources", icon: Globe },
-  { href: "/health", labelKey: "nav.webHealth", icon: HeartPulse },
+  { href: "/crawls", labelKey: "nav.webSources", icon: Globe, can: ["read", "Source"] },
+  { href: "/health", labelKey: "nav.webHealth", icon: HeartPulse, can: ["read", "Health"] },
 ];
 
 const ADMIN: NavEntry[] = [
-  { href: "/users", labelKey: "nav.users", icon: Users },
-  { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound },
-  { href: "/providers", labelKey: "nav.providers", icon: Cpu },
-  { href: "/audit", labelKey: "nav.audit", icon: ScrollText },
+  { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
+  { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound, can: ["manage", "ApiKey"] },
+  { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
+  { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
 ];
 
 const REFERENCE: NavEntry[] = [
@@ -109,12 +120,23 @@ export type AppSidebarUser = {
   displayName: string;
   username: string;
   email: string | null;
+  role: UserRole;
 };
 
 export function AppSidebar({ user }: { user: AppSidebarUser }) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
-  const webActive = WEB_OPERATIONS.some((entry) => isHrefActive(pathname, entry.href));
+  const ability = useAbility<AppAbility>();
+  const visible = (entry: NavEntry) => !entry.can || ability.can(entry.can[0], entry.can[1]);
+
+  // Filter each group by capability so editor/viewer never see admin surfaces.
+  const knowledge = KNOWLEDGE.filter(visible);
+  const operations = OPERATIONS.filter(visible);
+  const webOps = WEB_OPERATIONS.filter(visible);
+  const admin = ADMIN.filter(visible);
+  const reference = REFERENCE.filter(visible);
+
+  const webActive = webOps.some((entry) => isHrefActive(pathname, entry.href));
   const [webMenuOpen, setWebMenuOpen] = useState(false);
   const webMenuVisible = webActive || webMenuOpen;
 
@@ -184,7 +206,7 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
             />
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <SidebarMenuSub>{WEB_OPERATIONS.map(renderSubItem)}</SidebarMenuSub>
+            <SidebarMenuSub>{webOps.map(renderSubItem)}</SidebarMenuSub>
           </CollapsibleContent>
         </SidebarMenuItem>
       </Collapsible>
@@ -207,33 +229,41 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
             <SidebarMenu>{TOP_LEVEL.map(renderItem)}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>{t("groups.knowledge")}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>{KNOWLEDGE.map(renderItem)}</SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>{t("groups.operations")}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {OPERATIONS.map(renderItem)}
-              {renderWebSubmenu()}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>{t("groups.administration")}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>{ADMIN.map(renderItem)}</SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup className="mt-auto">
-          <SidebarGroupLabel>{t("groups.reference")}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>{REFERENCE.map(renderItem)}</SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {knowledge.length > 0 ? (
+          <SidebarGroup>
+            <SidebarGroupLabel>{t("groups.knowledge")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>{knowledge.map(renderItem)}</SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
+        {operations.length > 0 || webOps.length > 0 ? (
+          <SidebarGroup>
+            <SidebarGroupLabel>{t("groups.operations")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {operations.map(renderItem)}
+                {webOps.length > 0 ? renderWebSubmenu() : null}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
+        {admin.length > 0 ? (
+          <SidebarGroup>
+            <SidebarGroupLabel>{t("groups.administration")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>{admin.map(renderItem)}</SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
+        {reference.length > 0 ? (
+          <SidebarGroup className="mt-auto">
+            <SidebarGroupLabel>{t("groups.reference")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>{reference.map(renderItem)}</SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
@@ -249,6 +279,7 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
 function UserMenu({ user }: { user: AppSidebarUser }) {
   const t = useTranslations("Sidebar.userMenu");
   const tFooter = useTranslations("Sidebar.footer");
+  const tRoles = useTranslations("Roles");
   const router = useRouter();
 
   const initials = initialsOf(user.displayName || user.username);
@@ -296,12 +327,15 @@ function UserMenu({ user }: { user: AppSidebarUser }) {
       >
         <DropdownMenuGroup>
           <DropdownMenuLabel className="px-2 py-1.5">
-            <div className="grid leading-tight">
+            <div className="grid gap-1 leading-tight">
               <span className="text-foreground truncate text-[12px] font-medium">
                 {user.displayName}
               </span>
               <span className="text-muted-foreground truncate text-[11px] font-normal">
                 @{user.username}
+              </span>
+              <span className="text-muted-foreground/80 text-[10px] font-medium tracking-wider uppercase">
+                {tRoles(user.role)}
               </span>
             </div>
           </DropdownMenuLabel>

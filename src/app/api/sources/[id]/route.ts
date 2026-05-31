@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { deleteCrawlSource } from "@/lib/sources/crawl-sources";
 
 const ParamsSchema = z.object({ id: z.uuid() });
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * Collection(s) first.
  */
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("update", "Source");
   if (denied) return denied;
 
   const parsed = ParamsSchema.safeParse(await params);

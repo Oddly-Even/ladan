@@ -11,7 +11,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { withAudit } from "@/lib/audit/audited";
 import { CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
 import {
@@ -28,7 +28,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ slug: string; sourceId: string }> },
 ) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("update", "Source");
   if (denied) return denied;
 
   const paramsParsed = ParamsSchema.safeParse(await params);
@@ -73,7 +73,7 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ slug: string; sourceId: string }> },
 ) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("update", "Source");
   if (denied) return denied;
 
   const paramsParsed = ParamsSchema.safeParse(await params);

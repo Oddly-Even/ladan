@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import { z } from "@/lib/openapi/zod";
 import { CollectionSlugSchema } from "@/lib/schemas/collection";
 import { McpToolOverridesSchema } from "@/lib/schemas/mcp-server";
@@ -93,7 +93,7 @@ function previewParameterValues(template: McpTemplate): Record<string, unknown> 
 }
 
 export async function listTemplatesAction(): Promise<TemplateForUi[]> {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   return listMcpTemplates().map(toUi);
 }
 
@@ -107,7 +107,7 @@ const CreateInputSchema = z.object({
 });
 
 export async function createServerFromTemplateAction(input: unknown) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = CreateInputSchema.parse(input);
   const template = getMcpTemplate(parsed.templateId);
   if (!template) throw new Error(`unknown template id: ${parsed.templateId}`);
@@ -145,7 +145,7 @@ const UpdateInputSchema = z.object({
 });
 
 export async function updateServerParametersAction(slug: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = UpdateInputSchema.parse(input);
   const server = await loadMcpServerBySlug(slug);
   if (!server) throw new Error(`mcp_server ${slug} not found`);
@@ -211,7 +211,7 @@ function revalidateTemplateSetupPaths(collectionSlug: string | null, serverSlug:
 }
 
 export async function createTemplateBackedMcpSetupAction(input: unknown) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = TemplateSetupCreateInputSchema.parse(input);
   const t = await getTranslations("Errors");
 

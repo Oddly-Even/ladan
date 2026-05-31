@@ -6,7 +6,7 @@
  * session auth; both paths share `performUpload` from `@/lib/files/upload`.
  */
 import { NextResponse } from "next/server";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
 import { performUpload, UploadError } from "@/lib/files/upload";
 
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 type Params = Promise<{ slug: string }>;
 
 export async function GET(request: Request, ctx: { params: Params }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("read", "Collection");
   if (denied) return denied;
   const { slug } = await ctx.params;
 
@@ -36,7 +36,7 @@ export async function GET(request: Request, ctx: { params: Params }) {
 }
 
 export async function POST(request: Request, ctx: { params: Params }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("update", "Collection");
   if (denied) return denied;
   const { slug } = await ctx.params;
 

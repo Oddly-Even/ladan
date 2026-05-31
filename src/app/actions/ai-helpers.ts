@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "@/lib/openapi/zod";
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import { withAudit } from "@/lib/audit/audited";
 import {
   generateToolDescriptionDraft,
@@ -44,7 +44,7 @@ const PersistManualInputSchema = z.object({
 });
 
 export async function generateToolDescriptionDraftAction(input: unknown) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = DraftInputSchema.parse(input);
   const t = await getTranslations("Errors");
   return withAudit(
@@ -73,7 +73,7 @@ export async function generateToolDescriptionDraftAction(input: unknown) {
 }
 
 export async function regenerateToolDescriptionAction(serverSlug: string, toolName: string) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const t = await getTranslations("Errors");
   const server = await loadMcpServerBySlug(serverSlug);
   if (!server?.templateId) throw new Error(t("toolDescriptionGenerationFailed"));
@@ -167,7 +167,7 @@ function toolDescriptionGenerationErrorMessage(
 }
 
 export async function updateTemplateToolDescriptionAction(serverSlug: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = PersistManualInputSchema.parse(input);
   const t = await getTranslations("Errors");
   const server = await loadMcpServerBySlug(serverSlug);
@@ -200,7 +200,7 @@ export async function updateTemplateToolDescriptionAction(serverSlug: string, in
 }
 
 export async function revertTemplateToolDescriptionAction(serverSlug: string, toolName: string) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const t = await getTranslations("Errors");
   const server = await loadMcpServerBySlug(serverSlug);
   if (!server?.templateId) throw new Error(t("toolDescriptionOverridesDisabled"));

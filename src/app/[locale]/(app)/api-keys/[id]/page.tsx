@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { requireCan } from "@/lib/auth/authz";
 import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { ApiKeyRevealBanner } from "./_components/api-key-reveal-banner";
@@ -24,6 +25,7 @@ export async function generateMetadata({
 }
 
 export default async function ApiKeyDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireCan("manage", "ApiKey");
   const { id } = await params;
   const [key, servers] = await Promise.all([loadApiKeyWithScope(id), listMcpServers()]);
   if (!key) notFound();

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "@/lib/openapi/zod";
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import {
   addToolToMcpServer,
   assertCollectionsShareEmbeddingModel,
@@ -67,7 +67,7 @@ export async function createSearchToolAction(
   mcpServerSlug: string,
   input: unknown,
 ): Promise<McpServerToolRow> {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = CreateSearchToolSchema.parse(input);
   const server = await loadMcpServerBySlug(mcpServerSlug);
   if (!server) throw new Error(`mcp_server ${mcpServerSlug} not found`);
@@ -112,7 +112,7 @@ export async function updateSearchToolAction(
   mcpServerSlug: string,
   input: unknown,
 ): Promise<McpServerToolRow> {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = UpdateSearchToolSchema.parse(input);
 
   await assertCollectionsShareEmbeddingModel(parsed.collectionIds);

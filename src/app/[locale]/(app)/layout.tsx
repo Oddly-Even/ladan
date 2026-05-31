@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { requireSession } from "@/lib/auth/session";
 import { loadUserById } from "@/lib/auth/users";
 import { AppSidebar } from "./_components/app-sidebar";
+import { OperatorAbilityProvider } from "./_components/ability-provider";
 import { CommandPalette } from "./_components/command-palette";
 import { Topbar } from "./_components/topbar";
 
@@ -21,21 +22,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <TooltipProvider delay={150}>
-      <SidebarProvider>
-        <AppSidebar
-          user={{
-            displayName: user.displayName,
-            username: user.username,
-            email: user.email,
-          }}
-        />
-        <SidebarInset>
-          <Topbar />
-          <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
-            {children}
-          </main>
-        </SidebarInset>
-      </SidebarProvider>
+      <OperatorAbilityProvider role={user.role}>
+        <SidebarProvider>
+          <AppSidebar
+            user={{
+              displayName: user.displayName,
+              username: user.username,
+              email: user.email,
+              role: user.role,
+            }}
+          />
+          <SidebarInset>
+            <Topbar />
+            <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
+              {children}
+            </main>
+          </SidebarInset>
+        </SidebarProvider>
+      </OperatorAbilityProvider>
       {/*
         Portals + fixed-position siblings live outside the sidebar grid so
         their mount elements (e.g. Sonner's <section>) don't auto-place as

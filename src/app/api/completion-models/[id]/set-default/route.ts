@@ -5,7 +5,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { withAudit } from "@/lib/audit/audited";
 import { setCompletionModelDefault } from "@/lib/providers/completion-models";
 
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const IdSchema = z.uuid();
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("manage", "Provider");
   if (denied) return denied;
 
   const { id } = await params;

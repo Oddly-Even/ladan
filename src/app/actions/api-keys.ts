@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "@/lib/openapi/zod";
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import { withAudit } from "@/lib/audit/audited";
 import {
   createApiKey,
@@ -45,17 +45,17 @@ const ScopeInputSchema = z.discriminatedUnion("scopeKind", [
 ]);
 
 export async function listApiKeysAction() {
-  await requireSession();
+  await requireCan("manage", "ApiKey");
   return listApiKeys();
 }
 
 export async function loadApiKeyAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "ApiKey");
   return loadApiKeyWithScope(id);
 }
 
 export async function createApiKeyAction(input: unknown) {
-  await requireSession();
+  await requireCan("manage", "ApiKey");
   const parsed = CreateInputSchema.parse(input);
   return withAudit(
     {
@@ -86,7 +86,7 @@ export async function createApiKeyAction(input: unknown) {
 }
 
 export async function updateApiKeyAction(id: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "ApiKey");
   const parsed = UpdateInputSchema.parse(input);
   return withAudit(
     {
@@ -106,7 +106,7 @@ export async function updateApiKeyAction(id: string, input: unknown) {
 }
 
 export async function setApiKeyScopeAction(id: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "ApiKey");
   const parsed = ScopeInputSchema.parse(input);
   return withAudit(
     {
@@ -130,7 +130,7 @@ export async function setApiKeyScopeAction(id: string, input: unknown) {
 }
 
 export async function rotateApiKeyAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "ApiKey");
   return withAudit(
     {
       action: "admin.api_key.rotate",
@@ -149,7 +149,7 @@ export async function rotateApiKeyAction(id: string) {
 }
 
 export async function revokeApiKeyAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "ApiKey");
   return withAudit(
     {
       action: "admin.api_key.revoke",
@@ -168,7 +168,7 @@ export async function revokeApiKeyAction(id: string) {
 }
 
 export async function deleteApiKeyAction(id: string) {
-  await requireSession();
+  await requireCan("manage", "ApiKey");
   return withAudit(
     {
       action: "admin.api_key.delete",

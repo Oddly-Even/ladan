@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 import { previewCrawlSource } from "@/lib/crawler/preview";
 
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * registering a CrawlSource. Creates no rows.
  */
 export async function POST(request: Request) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("read", "Source");
   if (denied) return denied;
 
   const parsed = CrawlSourcePreviewInputSchema.safeParse(await request.json());

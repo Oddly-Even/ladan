@@ -3,6 +3,7 @@ import { Users as UsersIcon } from "lucide-react";
 import { getFormatter, getTranslations } from "next-intl/server";
 
 import { Link } from "@/i18n/navigation";
+import { requireCan } from "@/lib/auth/authz";
 import { listUsers } from "@/lib/auth/users";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +19,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function UsersPage() {
+  await requireCan("manage", "User");
   const t = await getTranslations("Users");
+  const tRoles = await getTranslations("Roles");
   const fmt = await getFormatter();
   const users = await listUsers();
 
@@ -53,6 +56,9 @@ export default async function UsersPage() {
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
+                      <Badge variant="soft" className="font-mono text-[10px]">
+                        {tRoles(u.role)}
+                      </Badge>
                       <Badge variant="soft" className="font-mono text-[10px]">
                         {u.source === "local" ? t("list.sourceLocal") : t("list.sourceIdp")}
                       </Badge>

@@ -1,0 +1,66 @@
+/**
+ * Authorization gates — the RBAC layer on top of the binary authentication
+ * gates in `session.ts`. Two call surfaces, mirroring the two auth gates:
+ *
+ *   - `requireCan(action, subject)`     — server components / server actions
+ *     (wraps `requireSession()`; redirects on deny, like the auth gate).
+ *   - `requireCanApi(action, subject)`  — REST route handlers
+ *     (wraps `requireSessionApi()`; returns a `denied` NextResponse on deny).
+ *
+ * The role is resolved **authoritatively from the DB** on each call (one
+ * indexed PK lookup via `loadUserById`), deliberately NOT read from the
+ * session cookie: the cookie lives for 7 days, so a cookie-cached role would
+ * keep a just-demoted operator privileged until their session expired. The
+ * same lookup re-checks `disabledAt`, so disabling a user takes effect
+ * immediately too.
+ */
+import { redirect } from "next/navigation";
+import { NextResponse } from "next/server";
+import { requireSession, requireSessionApi } from "@/lib/auth/session";
+import { loadUserById, type UserPublic } from "@/lib/auth/users";
+import { abilityForRole, type Action, type AppAbility, type Subject } from "@/lib/auth/rbac";
+
+/**
+ * Resolve the current operator + their ability. Redirects to /login when the
+ * session's user row is missing or disabled (defense-in-depth beyond the
+ * cookie check the proxy already did).
+ */
+export async function authorize(): Promise<{ user: UserPublic; ability: AppAbility }> {
+  const session = await requireSession();
+  const user = await loadUserById(session.userId);
+  if (!user || user.disabledAt) redirect("/login");
+  return { user, ability: abilityForRole(user.role) };
+}
+
+/**
+ * Server-component / server-action gate. Redirects home on deny — the UI
+ * hides whatever the operator can't do, so a denial here is a defensive
+ * backstop, not the primary UX.
+ */
+export async function requireCan(action: Action, subject: Subject): Promise<UserPublic> {
+  const { user, ability } = await authorize();
+  if (!ability.can(action, subject)) redirect("/");
+  return user;
+}
+
+/**
+ * REST gate. Returns the same `{ value, denied }` shape as
+ * `requireSessionApi` so route handlers can `if (denied) return denied;`.
+ * 403 on insufficient role, 401 if the session's user vanished.
+ */
+export async function requireCanApi(
+  action: Action,
+  subject: Subject,
+): Promise<{ user: UserPublic | null; denied: NextResponse | null }> {
+  const { session, denied } = await requireSessionApi();
+  if (denied) return { user: null, denied };
+
+  const user = await loadUserById(session!.userId);
+  if (!user || user.disabledAt) {
+    return { user: null, denied: NextResponse.json({ error: "unauthenticated" }, { status: 401 }) };
+  }
+  if (!abilityForRole(user.role).can(action, subject)) {
+    return { user: null, denied: NextResponse.json({ error: "forbidden" }, { status: 403 }) };
+  }
+  return { user, denied: null };
+}

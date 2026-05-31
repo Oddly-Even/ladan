@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import { CollectionCreateWithMcpSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
 import {
   createCollectionWithOptionalMcp,
@@ -12,12 +12,12 @@ import {
 import { withAudit } from "@/lib/audit/audited";
 
 export async function listCollectionsAction() {
-  await requireSession();
+  await requireCan("read", "Collection");
   return listCollections();
 }
 
 export async function createCollectionAction(input: unknown) {
-  await requireSession();
+  await requireCan("create", "Collection");
   const parsed = CollectionCreateWithMcpSchema.parse(input);
   return withAudit(
     { action: "admin.collection.create", targetType: "collection", params: parsed },
@@ -32,7 +32,7 @@ export async function createCollectionAction(input: unknown) {
 }
 
 export async function updateCollectionAction(slug: string, input: unknown) {
-  await requireSession();
+  await requireCan("update", "Collection");
   const parsed = CollectionUpdateSchema.parse(input);
   return withAudit(
     {
@@ -53,7 +53,7 @@ export async function updateCollectionAction(slug: string, input: unknown) {
 }
 
 export async function deleteCollectionAction(slug: string) {
-  await requireSession();
+  await requireCan("delete", "Collection");
   return withAudit(
     {
       action: "admin.collection.delete",

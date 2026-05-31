@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { deleteProviderCredential } from "@/lib/providers/credentials";
 
 const ParamsSchema = z.object({ id: z.uuid() });
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("manage", "Provider");
   if (denied) return denied;
 
   const parsed = ParamsSchema.safeParse(await params);

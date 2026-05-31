@@ -73,6 +73,8 @@ describe("verifyLocalLogin", () => {
       username: "carol",
       displayName: "Carol",
       password: "right-password-12345",
+      // Non-admin so the last-active-admin guard doesn't block the disable.
+      role: "viewer",
     });
     await disableUser(user.id);
     expect(

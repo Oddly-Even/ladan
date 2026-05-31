@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/lib/auth/session";
+import { requireCan } from "@/lib/auth/authz";
 import {
   McpServerCreateSchema,
   McpServerToolAddSchema,
@@ -22,17 +22,17 @@ import {
 import { withAudit } from "@/lib/audit/audited";
 
 export async function listMcpServersAction() {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   return listMcpServers();
 }
 
 export async function loadMcpServerAction(slug: string) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   return loadMcpServerBySlug(slug);
 }
 
 export async function createMcpServerAction(input: unknown) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = McpServerCreateSchema.parse(input);
   return withAudit(
     { action: "admin.mcp_server.create", targetType: "mcp_server", params: parsed },
@@ -49,7 +49,7 @@ export async function createMcpServerAction(input: unknown) {
 }
 
 export async function updateMcpServerAction(slug: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = McpServerUpdateSchema.parse(input);
   return withAudit(
     {
@@ -68,7 +68,7 @@ export async function updateMcpServerAction(slug: string, input: unknown) {
 }
 
 export async function deleteMcpServerAction(slug: string) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   return withAudit(
     {
       action: "admin.mcp_server.delete",
@@ -85,12 +85,12 @@ export async function deleteMcpServerAction(slug: string) {
 }
 
 export async function listToolsAction(mcpServerId: string) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   return listToolsForMcpServer(mcpServerId);
 }
 
 export async function addToolAction(mcpServerId: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = McpServerToolAddSchema.parse(input);
   return withAudit(
     {
@@ -110,7 +110,7 @@ export async function addToolAction(mcpServerId: string, input: unknown) {
 }
 
 export async function updateToolAction(toolId: string, input: unknown) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   const parsed = McpServerToolUpdateSchema.parse(input);
   return withAudit(
     {
@@ -129,7 +129,7 @@ export async function updateToolAction(toolId: string, input: unknown) {
 }
 
 export async function deleteToolAction(toolId: string) {
-  await requireSession();
+  await requireCan("manage", "McpServer");
   return withAudit(
     {
       action: "admin.mcp_server.update",

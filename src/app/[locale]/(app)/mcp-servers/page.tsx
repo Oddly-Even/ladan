@@ -7,6 +7,7 @@ import {
   listToolNamesForMcpServer,
   type McpServerPublic,
 } from "@/lib/mcp/mcp-servers";
+import { requireCan } from "@/lib/auth/authz";
 import { db } from "@/lib/db/client";
 import { collectionSource, crawlSource } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -54,6 +55,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function McpServersPage({ searchParams }: { searchParams: SearchParams }) {
+  await requireCan("manage", "McpServer");
   const params = await searchParams;
   const [servers, templates, collectionRows, models, completionModels, t, tCard, tTags, tCommon] =
     await Promise.all([

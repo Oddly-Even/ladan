@@ -6,7 +6,7 @@
  *                    deletes the S3 object.
  */
 import { NextResponse } from "next/server";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import { deleteUploadedFile, loadUploadedFileScopedTo } from "@/lib/files/uploaded-files";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 type Params = Promise<{ slug: string; fileId: string }>;
 
 export async function GET(request: Request, ctx: { params: Params }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("read", "Collection");
   if (denied) return denied;
   const { slug, fileId } = await ctx.params;
 
@@ -39,7 +39,7 @@ export async function GET(request: Request, ctx: { params: Params }) {
 }
 
 export async function DELETE(request: Request, ctx: { params: Params }) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("update", "Collection");
   if (denied) return denied;
   const { slug, fileId } = await ctx.params;
 

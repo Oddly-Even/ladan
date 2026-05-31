@@ -16,16 +16,27 @@
  * artifact; we don't want to inline a fixed hash that everyone's deploy
  * shares — `ensureBootstrapUser` recomputes per-deployment).
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { user } from "@/lib/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/auth/bearer";
+import { type UserRole } from "@/lib/auth/rbac";
 import { logger } from "@/lib/logger";
 
 export type UserRow = typeof user.$inferSelect;
 export type UserPublic = Omit<UserRow, "passwordHash">;
 
-const REQUIRED_ADMIN_SCOPE = "ladan:admin";
+/**
+ * Maps OIDC scopes to an operator role. Highest scope wins. Returns null when
+ * the token carries no `ladan:*` role scope at all — the caller treats that as
+ * "not authorized to operate Ladan" and refuses to provision the user.
+ */
+export function roleFromScopes(scopes: string[]): UserRole | null {
+  if (scopes.includes("ladan:admin")) return "admin";
+  if (scopes.includes("ladan:editor")) return "editor";
+  if (scopes.includes("ladan:viewer")) return "viewer";
+  return null;
+}
 
 /**
  * Dummy hash used to keep `verifyLocalLogin` constant-time across the
@@ -52,6 +63,8 @@ export type CreateLocalUserInput = {
   displayName: string;
   email?: string | null;
   password: string;
+  /** Defaults to `admin` (matches the column default + bootstrap semantics). */
+  role?: UserRole;
   mustChangeCredentials?: boolean;
 };
 
@@ -64,6 +77,7 @@ export async function createLocalUser(input: CreateLocalUserInput): Promise<User
       displayName: input.displayName,
       email: input.email ?? null,
       passwordHash,
+      role: input.role ?? "admin",
       mustChangeCredentials: input.mustChangeCredentials ?? false,
       source: "local",
     })
@@ -124,13 +138,14 @@ export type UpsertIdpUserInput = {
  */
 export class OperatorScopeMissingError extends Error {
   constructor(public readonly scopes: string[]) {
-    super(`OIDC token missing required scope ${REQUIRED_ADMIN_SCOPE}`);
+    super("OIDC token missing a required ladan:{admin,editor,viewer} role scope");
     this.name = "OperatorScopeMissingError";
   }
 }
 
 export async function upsertIdpUser(input: UpsertIdpUserInput): Promise<UserPublic> {
-  if (!input.scopes.includes(REQUIRED_ADMIN_SCOPE)) {
+  const role = roleFromScopes(input.scopes);
+  if (!role) {
     throw new OperatorScopeMissingError(input.scopes);
   }
   const displayName = input.name?.trim() || input.email || input.sub;
@@ -145,6 +160,9 @@ export async function upsertIdpUser(input: UpsertIdpUserInput): Promise<UserPubl
     const patch: Partial<typeof user.$inferInsert> = {};
     if (displayName && displayName !== existing.displayName) patch.displayName = displayName;
     if (input.email !== existing.email) patch.email = input.email;
+    // The IdP is authoritative for role on every login — a group change in
+    // the IdP propagates on next sign-in. (Local users are managed in-app.)
+    if (role !== existing.role) patch.role = role;
     if (Object.keys(patch).length === 0) return publicShape(existing);
     const [updated] = await db.update(user).set(patch).where(eq(user.id, existing.id)).returning();
     return publicShape(updated ?? existing);
@@ -161,6 +179,7 @@ export async function upsertIdpUser(input: UpsertIdpUserInput): Promise<UserPubl
       displayName,
       email: input.email,
       passwordHash: null,
+      role,
       mustChangeCredentials: false,
       idpSubject: input.sub,
       idpIssuer: input.issuer,
@@ -222,7 +241,50 @@ export async function touchLastLogin(id: string): Promise<void> {
   }
 }
 
+/**
+ * Thrown when an operation (demote / disable / delete) would leave the
+ * deployment with zero active admins. The action layer maps this to a
+ * localized, operator-facing message.
+ */
+export class LastAdminError extends Error {
+  constructor() {
+    super("cannot remove the last active admin");
+    this.name = "LastAdminError";
+  }
+}
+
+/** Count operators who can currently administer the deployment. */
+export async function countActiveAdmins(): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(user)
+    .where(and(eq(user.role, "admin"), isNull(user.disabledAt)));
+  return row?.n ?? 0;
+}
+
+/**
+ * Reject an operation when `id` is the last active admin. Used by demote /
+ * disable / delete so the operator UI can never lock itself out.
+ */
+async function assertNotLastActiveAdmin(id: string): Promise<void> {
+  const target = await loadUserById(id);
+  if (!target || target.role !== "admin" || target.disabledAt) return;
+  if ((await countActiveAdmins()) <= 1) throw new LastAdminError();
+}
+
+/**
+ * Change an operator's role. Refuses to demote the last active admin
+ * (`LastAdminError`). Returns the updated public row, or null if `id` is
+ * unknown.
+ */
+export async function setUserRole(id: string, role: UserRole): Promise<UserPublic | null> {
+  if (role !== "admin") await assertNotLastActiveAdmin(id);
+  const [row] = await db.update(user).set({ role }).where(eq(user.id, id)).returning();
+  return row ? publicShape(row) : null;
+}
+
 export async function disableUser(id: string): Promise<UserPublic | null> {
+  await assertNotLastActiveAdmin(id);
   const [row] = await db
     .update(user)
     .set({ disabledAt: new Date() })
@@ -237,6 +299,7 @@ export async function enableUser(id: string): Promise<UserPublic | null> {
 }
 
 export async function deleteUser(id: string): Promise<boolean> {
+  await assertNotLastActiveAdmin(id);
   const deleted = await db.delete(user).where(eq(user.id, id)).returning({ id: user.id });
   return deleted.length > 0;
 }

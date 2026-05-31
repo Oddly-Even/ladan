@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { requireSessionApi } from "@/lib/auth/session";
+import { requireCanApi } from "@/lib/auth/authz";
 import type { HealthWindow } from "@/lib/health/aggregates";
 import { loadTimeseriesBundle } from "@/lib/health/timeseries";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const { denied } = await requireSessionApi();
+  const { denied } = await requireCanApi("read", "Health");
   if (denied) return denied;
 
   const window = (req.nextUrl.searchParams.get("window") ?? "24h") as HealthWindow;
