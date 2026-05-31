@@ -34,6 +34,7 @@ import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
 import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { BatchLogRecordProcessor } from "@opentelemetry/sdk-logs";
+import { BatchSpanProcessor, type SpanProcessor } from "@opentelemetry/sdk-trace-base";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import {
   ATTR_SERVICE_NAME,
@@ -58,20 +59,36 @@ export function register(): void {
   }
 
   // Plane-2 observability (Langfuse). Isolated to this file: all instrumentation
-  // elsewhere stays vendor-neutral OTel. When Langfuse keys are present, traces
+  // elsewhere stays vendor-neutral OTel. When Langfuse keys are present, LLM traces
   // stream to Langfuse (its processor masks input/output/metadata client-side via
-  // `redactAuditParams`, so PII never reaches ClickHouse); otherwise traces go to
-  // the generic OTLP endpoint (e.g. Jaeger). Metrics/logs always use the endpoint.
+  // `redactAuditParams`, so PII never reaches ClickHouse). A generic OTLP endpoint
+  // (e.g. Jaeger / Grafana Tempo) can run alongside it for full-fidelity ops traces
+  // — see the additive span-processor wiring below. Metrics/logs always use OTLP.
   const langfuse = buildLangfuseProcessor(environment);
+
+  // Trace export is additive across two planes that want different fidelity:
+  //   - Langfuse (plane 2, LLM ops): a *filtered* view — the processor's own
+  //     `shouldExportSpan` drops framework/HTTP noise so LLM traces read clean.
+  //   - Generic OTLP (Jaeger / Grafana Tempo, plane 1, general ops): the *full*
+  //     stream, untouched, so ops dashboards keep every framework/middleware span.
+  // When Langfuse is the only configured target we skip the OTLP trace exporter
+  // unless an endpoint was set explicitly, so local dev doesn't retry against the
+  // default localhost:4318 with nothing listening. Metrics/logs always use OTLP.
+  const exportFullTracesToOtlp = !langfuse || Boolean(process.env.OTEL_EXPORTER_OTLP_ENDPOINT);
+  const spanProcessors: SpanProcessor[] = [];
+  if (langfuse) spanProcessors.push(langfuse);
+  if (exportFullTracesToOtlp) {
+    spanProcessors.push(
+      new BatchSpanProcessor(new OTLPTraceExporter({ url: `${endpoint}/v1/traces`, headers })),
+    );
+  }
 
   sdk = new NodeSDK({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: serviceName,
       [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: environment,
     }),
-    ...(langfuse
-      ? { spanProcessors: [langfuse] }
-      : { traceExporter: new OTLPTraceExporter({ url: `${endpoint}/v1/traces`, headers }) }),
+    spanProcessors,
     metricReader: new PeriodicExportingMetricReader({
       exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics`, headers }),
     }),
@@ -131,14 +148,20 @@ function buildLangfuseProcessor(environment: string): LangfuseSpanProcessor | nu
     baseUrl,
     environment,
     mask: ({ data }) => redactAuditParams(data, { redactEmails }),
-    // The default filter only exports Langfuse/GenAI/known-LLM-instrumentor scopes,
-    // which would silently drop our own manually-instrumented spans (the MCP
-    // request/tool spans, the search span). Keep the default LLM detection AND
-    // export any Ladan span that carries a `langfuse.*` attribute (e.g. the
-    // session/observation attrs we set in the route + search service).
-    shouldExportSpan: ({ otelSpan }) =>
-      isDefaultExportSpan(otelSpan) ||
-      Object.keys(otelSpan.attributes).some((k) => k.startsWith("langfuse.")),
+    // Langfuse-only filtering (the generic OTLP/Grafana plane still gets these spans):
+    //   1. Drop Next.js framework spans (middleware, route resolution, "start
+    //      response", etc.) — pure request plumbing that buries the LLM pipeline in
+    //      every trace. Identified by the `next.js` instrumentation scope.
+    //   2. Otherwise keep the default LLM/GenAI scopes AND any Ladan span carrying a
+    //      `langfuse.*` attribute (the MCP request/tool spans + the search span);
+    //      the default filter alone would drop our manually-instrumented spans.
+    shouldExportSpan: ({ otelSpan }) => {
+      if (otelSpan.instrumentationScope.name === "next.js") return false;
+      return (
+        isDefaultExportSpan(otelSpan) ||
+        Object.keys(otelSpan.attributes).some((k) => k.startsWith("langfuse."))
+      );
+    },
   });
 }
 

@@ -47,14 +47,14 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the backend's OTLP/HTTP receiver. Examples:
 
 ### Env vars
 
-| Var                           | Default                 | Notes                                                      |
-| ----------------------------- | ----------------------- | ---------------------------------------------------------- |
-| `OTEL_ENABLED`                | `false`                 | Master switch. SDK is only registered when this is `true`. |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP collector base URL.                              |
-| `OTEL_EXPORTER_OTLP_HEADERS`  | unset                   | Comma-separated `k=v` pairs for backends needing auth.     |
-| `OTEL_SERVICE_NAME`           | `ladan`                 | Resource attribute.                                        |
-| `OTEL_DEPLOYMENT_ENVIRONMENT` | `production`            | E.g. `prod-malmo`, `staging`.                              |
-| `OTEL_DEBUG`                  | `false`                 | Surface the SDK's internal diagnostic logs at DEBUG.       |
+| Var                           | Default                 | Notes                                                                                                                                                                                                                                 |
+| ----------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OTEL_ENABLED`                | `false`                 | Master switch. SDK is only registered when this is `true`.                                                                                                                                                                            |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP collector base URL. Set this **explicitly** to run the ops plane alongside Langfuse — when Langfuse keys are present but this is left at the default, the OTLP trace exporter is skipped (see [Enabling it](#enabling-it)). |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | unset                   | Comma-separated `k=v` pairs for backends needing auth.                                                                                                                                                                                |
+| `OTEL_SERVICE_NAME`           | `ladan`                 | Resource attribute.                                                                                                                                                                                                                   |
+| `OTEL_DEPLOYMENT_ENVIRONMENT` | `production`            | E.g. `prod-malmo`, `staging`.                                                                                                                                                                                                         |
+| `OTEL_DEBUG`                  | `false`                 | Surface the SDK's internal diagnostic logs at DEBUG.                                                                                                                                                                                  |
 
 ### Workers
 
@@ -74,14 +74,34 @@ LANGFUSE_SECRET_KEY=sk-lf-...
 LANGFUSE_BASEURL=https://cloud.langfuse.com   # or your self-hosted instance
 ```
 
-- **Keys present** → a `LangfuseSpanProcessor` becomes the trace exporter and spans stream to Langfuse.
-- **Keys absent** → traces fall back to the generic `OTEL_EXPORTER_OTLP_ENDPOINT` (your OTLP backend; Jaeger in the devcontainer).
+Langfuse and a generic OTLP backend (Grafana/Tempo, Jaeger, …) are **additive, not either/or**: Langfuse gets a _filtered LLM view_, your ops backend gets the _full-fidelity_ stream. The two run side by side so you don't have to choose between LLM observability and general ops tracing.
+
+- **Keys present** → a `LangfuseSpanProcessor` is added; a **filtered, LLM-only** view of the traces streams to Langfuse (Next.js framework/HTTP plumbing dropped — see [What's exported](#whats-exported)).
+- **Keys present _and_ `OTEL_EXPORTER_OTLP_ENDPOINT` set explicitly** → traces **also** stream, **in full** (framework spans included), to that OTLP backend. This is the Langfuse-for-LLM + Grafana-for-ops setup. The devcontainer is exactly this case (Langfuse on, endpoint pre-set to Jaeger), so dev shows both planes live.
+- **Keys present, no explicit `OTEL_EXPORTER_OTLP_ENDPOINT`** → Langfuse only. The OTLP trace exporter is skipped rather than retrying against the unused `http://localhost:4318` default. (Metrics/logs still use that default — see below.)
+- **Keys absent** → traces go only to the generic `OTEL_EXPORTER_OTLP_ENDPOINT` (your OTLP backend; Jaeger in the devcontainer), **unfiltered**.
 - **Metrics and logs always** go to `OTEL_EXPORTER_OTLP_ENDPOINT` regardless — Langfuse only takes traces.
 - `OTEL_ENABLED=false` → nothing is registered and the keys are inert.
+
+#### What goes to which system
+
+| Signal                                                                   | Generic OTLP backend (Grafana/Tempo/Jaeger) | Langfuse                                       |
+| ------------------------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------- |
+| LLM spans (`llm.*`, `ai.*`)                                              | ✅ when endpoint set                        | ✅ (the point of it)                           |
+| MCP spans (`mcp.request`, `…handler`)                                    | ✅ when endpoint set                        | ✅ (carry `langfuse.*` attrs)                  |
+| Retrieval span (`knowledge.retrieval`)                                   | ✅ when endpoint set                        | ✅                                             |
+| HTTP / Redis / Postgres spans                                            | ✅ when endpoint set                        | ✅ (default LLM-instrumentor scope keeps HTTP) |
+| Next.js framework spans (middleware, route resolution, "start response") | ✅ when endpoint set                        | ❌ **dropped** (the noise you saw)             |
+| Metrics                                                                  | ✅ always                                   | ❌ never                                       |
+| Logs (Pino → OTel)                                                       | ✅ always                                   | ❌ never                                       |
+
+"when endpoint set" = `OTEL_EXPORTER_OTLP_ENDPOINT` is configured (always true in the devcontainer; set it explicitly in prod to run the ops plane alongside Langfuse).
 
 #### What's exported
 
 The processor exports the default GenAI/LLM-instrumentor spans **plus** any Ladan span carrying a `langfuse.*` attribute — the `mcp.request` / `mcp.tool.handler` spans and the `knowledge.retrieval` search span, which are tagged with `langfuse.observation.*` / `langfuse.trace.*` / `langfuse.session.id` so they nest correctly as observations in the Langfuse trace tree.
+
+It **drops Next.js framework spans** (instrumentation scope `next.js`: middleware, route resolution, `executing api route`, `start response`, …). These are pure request plumbing that bury the LLM pipeline under a deep generic tree in every trace — exactly the noise that makes a `search_knowledge` graph hard to read. The drop is **Langfuse-only**: the same spans still flow to the generic OTLP/ops plane, where they belong. The filter lives in `shouldExportSpan` in `src/lib/otel/bootstrap.ts` — add scopes there to thin Langfuse further.
 
 #### Privacy: client-side masking
 
