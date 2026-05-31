@@ -30,7 +30,7 @@ export type EditableRerankModel = {
   name: string;
   modelName: string;
   pricingCurrency: string | null;
-  pricePerThousandSearches: string | null;
+  inputPricePerMillion: string | null;
 };
 
 /** Strip trailing zeros so the editable field shows "2" not "2.00000000". */
@@ -53,7 +53,7 @@ export function EditRerankModelDialog({
   const router = useRouter();
   const [name, setName] = useState(model.name);
   const [pricingCurrency, setPricingCurrency] = useState<string>(model.pricingCurrency ?? "SEK");
-  const [price, setPrice] = useState<string>(formatPriceForInput(model.pricePerThousandSearches));
+  const [price, setPrice] = useState<string>(formatPriceForInput(model.inputPricePerMillion));
   const [submitting, setSubmitting] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
@@ -65,12 +65,12 @@ export function EditRerankModelDialog({
       const patch: {
         name?: string;
         pricingCurrency?: string | null;
-        pricePerThousandSearches?: string | null;
+        inputPricePerMillion?: string | null;
       } = {};
       if (name !== model.name) patch.name = name;
       if (nextCurrency !== model.pricingCurrency) patch.pricingCurrency = nextCurrency;
-      if (nextPrice !== formatPriceForInput(model.pricePerThousandSearches))
-        patch.pricePerThousandSearches = nextPrice;
+      if (nextPrice !== formatPriceForInput(model.inputPricePerMillion))
+        patch.inputPricePerMillion = nextPrice;
 
       if (Object.keys(patch).length === 0) {
         toast.info(t("toastNothingChanged"));

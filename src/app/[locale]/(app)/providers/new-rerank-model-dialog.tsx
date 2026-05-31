@@ -65,7 +65,7 @@ export function NewRerankModelForm({
         providerCredentialId,
         modelName,
         pricingCurrency: nextPrice ? pricingCurrency : null,
-        pricePerThousandSearches: nextPrice,
+        inputPricePerMillion: nextPrice,
       });
       toast.success(t("toastRegistered"));
       router.refresh();

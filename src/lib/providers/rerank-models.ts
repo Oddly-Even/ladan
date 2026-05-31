@@ -16,7 +16,7 @@ export type CreateRerankModelInput = {
   providerCredentialId: string;
   modelName: string;
   pricingCurrency?: string | null;
-  pricePerThousandSearches?: string | null;
+  inputPricePerMillion?: string | null;
 };
 
 export async function createRerankModel(input: CreateRerankModelInput): Promise<RerankModelRow> {
@@ -70,7 +70,7 @@ export async function setRerankModelDefault(id: string): Promise<RerankModelRow 
 export type UpdateRerankModelInput = {
   name?: string;
   pricingCurrency?: string | null;
-  pricePerThousandSearches?: string | null;
+  inputPricePerMillion?: string | null;
 };
 
 export async function updateRerankModel(
@@ -80,8 +80,8 @@ export async function updateRerankModel(
   const patch: Partial<typeof rerankModel.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
   if (input.pricingCurrency !== undefined) patch.pricingCurrency = input.pricingCurrency;
-  if (input.pricePerThousandSearches !== undefined)
-    patch.pricePerThousandSearches = input.pricePerThousandSearches;
+  if (input.inputPricePerMillion !== undefined)
+    patch.inputPricePerMillion = input.inputPricePerMillion;
   if (Object.keys(patch).length === 0) return loadRerankModel(id);
 
   const [updated] = await db
@@ -161,7 +161,7 @@ export async function resolveRerankModel(rerankModelId: string): Promise<Resolve
       providerCredentialId: rerankModel.providerCredentialId,
       modelName: rerankModel.modelName,
       pricingCurrency: rerankModel.pricingCurrency,
-      pricePerThousandSearches: rerankModel.pricePerThousandSearches,
+      inputPricePerMillion: rerankModel.inputPricePerMillion,
       providerKind: providerCredential.kind,
     })
     .from(rerankModel)

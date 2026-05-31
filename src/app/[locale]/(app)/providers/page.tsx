@@ -284,7 +284,7 @@ export default async function ProvidersPage() {
                                     name: m.name,
                                     modelName: m.modelName,
                                     pricingCurrency: m.pricingCurrency,
-                                    pricePerThousandSearches: m.pricePerThousandSearches,
+                                    inputPricePerMillion: m.inputPricePerMillion,
                                     isDefault: m.isDefault,
                                   }}
                                   usage={rerankUsage.get(m.id) ?? { toolCount: 0 }}

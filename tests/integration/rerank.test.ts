@@ -56,8 +56,8 @@ async function makeRerankModel() {
     name: "bge-reranker",
     providerCredentialId: cred.id,
     modelName: "bge-reranker-v2-m3",
-    pricingCurrency: "SEK",
-    pricePerThousandSearches: "2.00000000",
+    pricingCurrency: "EUR",
+    inputPricePerMillion: "0.10000000",
   });
 }
 
@@ -68,11 +68,14 @@ describe("rerankHits", () => {
 
     // Fake reranker: most relevant is c, then a, then b.
     const fake: RerankClient = {
-      rerank: async () => [
-        { index: 2, relevanceScore: 0.99 },
-        { index: 0, relevanceScore: 0.55 },
-        { index: 1, relevanceScore: 0.1 },
-      ],
+      rerank: async () => ({
+        results: [
+          { index: 2, relevanceScore: 0.99 },
+          { index: 0, relevanceScore: 0.55 },
+          { index: 1, relevanceScore: 0.1 },
+        ],
+        tokens: 100,
+      }),
     };
 
     const out = await rerankHits(
@@ -89,11 +92,11 @@ describe("rerankHits", () => {
     expect(out.map((h) => h.chunkId)).toEqual(["c", "a"]);
   });
 
-  it("records a rerank usage_event with the per-search cost", async () => {
+  it("records a rerank usage_event priced on the provider's reported tokens", async () => {
     const model = await makeRerankModel();
     const hits = [hit("a", "alpha", 0.9), hit("b", "beta", 0.8)];
     const fake: RerankClient = {
-      rerank: async () => [{ index: 0, relevanceScore: 0.9 }],
+      rerank: async () => ({ results: [{ index: 0, relevanceScore: 0.9 }], tokens: 1000 }),
     };
 
     await rerankHits(
@@ -112,11 +115,42 @@ describe("rerankHits", () => {
     const row = rows[0]!;
     expect(row.modelKind).toBe("rerank");
     expect(row.modelId).toBe(model.id);
+    expect(row.inputTokens).toBe(1000);
     expect(row.outputTokens).toBeNull();
-    expect(row.costCurrency).toBe("SEK");
-    // One search at 2.00 per 1,000 searches = 0.00200000.
-    expect(row.costTotal).toBe("0.00200000");
+    expect(row.costCurrency).toBe("EUR");
+    // 1000 input tokens at 0.10 per 1M tokens = 0.00010000.
+    expect(row.costTotal).toBe("0.00010000");
     expect(row.callPhase).toBe("rerank");
+  });
+
+  it("records the call uncosted when the provider omits token usage", async () => {
+    const model = await makeRerankModel();
+    const hits = [hit("a", "alpha", 0.9), hit("b", "beta", 0.8)];
+    // Cohere/Jina-style response: results but no `usage` block → tokens null.
+    const fake: RerankClient = {
+      rerank: async () => ({ results: [{ index: 1, relevanceScore: 0.9 }], tokens: null }),
+    };
+
+    const out = await rerankHits(
+      {
+        rerankModelId: model.id,
+        query: "q",
+        hits,
+        topN: 1,
+        attribution: { mcpServerId: null, toolName: "search_knowledge" },
+      },
+      { rerank: fake },
+    );
+
+    expect(out.map((h) => h.chunkId)).toEqual(["b"]);
+    const rows = await db.select().from(usageEvent).where(eq(usageEvent.kind, "rerank"));
+    expect(rows.length).toBe(1);
+    const row = rows[0]!;
+    // input_tokens is NOT NULL (defaults to 0); the uncosted signal is the
+    // null cost — we don't fabricate a price against an unknown token count.
+    expect(row.inputTokens).toBe(0);
+    expect(row.costCurrency).toBeNull();
+    expect(row.costTotal).toBeNull();
   });
 
   it("falls back to dense order (trimmed) when the reranker throws", async () => {

@@ -15,16 +15,31 @@ import type { ProviderCredentialRow } from "./types";
 /** One reranked document: its original index + the model's relevance score. */
 export type RerankResult = { index: number; relevanceScore: number };
 
+/**
+ * A rerank response: the reordered results plus the provider-reported input
+ * token count (`null` when the provider omits a `usage` block — e.g. a
+ * Cohere/Jina-style server). `tokens` drives per-million-token billing; a
+ * `null` records the call uncosted rather than fabricating a number.
+ */
+export type RerankResponse = { results: RerankResult[]; tokens: number | null };
+
 export type RerankClient = {
   /**
    * Rerank `documents` against `query`, returning results ordered by
    * descending relevance. `topN` caps how many the provider returns.
    */
-  rerank(query: string, documents: string[], topN?: number): Promise<RerankResult[]>;
+  rerank(query: string, documents: string[], topN?: number): Promise<RerankResponse>;
 };
 
+type RerankItem = { index?: number; relevance_score?: number; relevanceScore?: number };
 type RerankApiResponse = {
-  results?: Array<{ index?: number; relevance_score?: number; relevanceScore?: number }>;
+  // OpenAI-style list envelope (Berget, Infinity, vLLM /v1/rerank):
+  //   { object: "list", data: [{ index, relevance_score }], usage: { total_tokens } }
+  // Cohere/Jina-style: { results: [...] } with no token usage. Accept both;
+  // `usage` is read for billing when present.
+  data?: RerankItem[];
+  results?: RerankItem[];
+  usage?: { prompt_tokens?: number; total_tokens?: number };
 };
 
 function rerankEndpoint(baseUrl: string): string {
@@ -32,9 +47,11 @@ function rerankEndpoint(baseUrl: string): string {
 }
 
 /**
- * Build a Cohere-style reranker against an OpenAI-compatible base URL.
- * Posts `{ model, query, documents, top_n }`; parses
- * `{ results: [{ index, relevance_score }] }`.
+ * Build a reranker against an OpenAI-compatible base URL. Posts
+ * `{ model, query, documents, top_n }`; parses the OpenAI-style list envelope
+ * `{ data: [{ index, relevance_score }], usage: { total_tokens } }` (also
+ * tolerating the Cohere-style `{ results: [...] }`). Returns the reordered
+ * results plus the provider's input token count for per-million billing.
  */
 function openAiCompatibleReranker(
   baseUrl: string,
@@ -43,7 +60,7 @@ function openAiCompatibleReranker(
 ): RerankClient {
   return {
     async rerank(query, documents, topN) {
-      if (documents.length === 0) return [];
+      if (documents.length === 0) return { results: [], tokens: null };
       const res = await fetch(rerankEndpoint(baseUrl), {
         method: "POST",
         headers: {
@@ -62,13 +79,15 @@ function openAiCompatibleReranker(
         throw new Error(`rerank request failed: HTTP ${res.status} ${body.slice(0, 200)}`);
       }
       const json = (await res.json()) as RerankApiResponse;
-      const results = json.results ?? [];
-      return results
+      const items = json.data ?? json.results ?? [];
+      const results = items
         .map((r) => ({
           index: r.index ?? -1,
           relevanceScore: r.relevance_score ?? r.relevanceScore ?? 0,
         }))
         .filter((r) => r.index >= 0 && r.index < documents.length);
+      const tokens = json.usage?.total_tokens ?? json.usage?.prompt_tokens ?? null;
+      return { results, tokens };
     },
   };
 }

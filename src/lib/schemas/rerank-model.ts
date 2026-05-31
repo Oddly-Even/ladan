@@ -2,10 +2,10 @@ import { z } from "@/lib/openapi/zod";
 import { PRICING_CURRENCIES } from "./embedding-model";
 
 /**
- * Pricing block validation for rerank models. Reranking is billed per
- * *search* (one rerank call = one search), so a single
- * `pricePerThousandSearches` rate — currency + price supplied together or
- * both omitted. Mirrors the DB CHECK `rerank_model_price_currency_consistency`.
+ * Pricing block validation for rerank models. Reranking is input-billed per
+ * million tokens (a reranker generates no output), so a single
+ * `inputPricePerMillion` rate — currency + price supplied together or both
+ * omitted. Mirrors the DB CHECK `rerank_model_price_currency_consistency`.
  */
 const decimalPrice = z
   .string()
@@ -13,15 +13,15 @@ const decimalPrice = z
 
 const RerankPricingShape = {
   pricingCurrency: z.enum(PRICING_CURRENCIES).optional().nullable(),
-  pricePerThousandSearches: decimalPrice.optional().nullable(),
+  inputPricePerMillion: decimalPrice.optional().nullable(),
 };
 
 function refineRerankPricing<T extends z.ZodObject<typeof RerankPricingShape>>(schema: T): T {
   return schema.refine(
-    (data) => (data.pricingCurrency == null) === (data.pricePerThousandSearches == null),
+    (data) => (data.pricingCurrency == null) === (data.inputPricePerMillion == null),
     {
-      message: "currency and pricePerThousandSearches must be supplied together (or both omitted)",
-      path: ["pricePerThousandSearches"],
+      message: "currency and inputPricePerMillion must be supplied together (or both omitted)",
+      path: ["inputPricePerMillion"],
     },
   ) as unknown as T;
 }

@@ -54,12 +54,10 @@ export type UsageAttribution = {
  */
 export type ModelPricing = {
   currency: string;
-  /** Per-million-token input rate. Required for embedding + completion; absent for rerank. */
+  /** Per-million-token input rate. Required for embedding, completion, and rerank. */
   inputPerMillion?: string | null;
   outputPerMillion?: string | null;
   cachedInputPerMillion?: string | null;
-  /** Per-1,000-searches rate. Set only for rerank models (billed per call, not per token). */
-  perThousandSearches?: string | null;
 } | null;
 
 /**

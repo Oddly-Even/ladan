@@ -59,23 +59,25 @@ export async function rerankHits(
       }
 
       const startedAt = Date.now();
-      const results = await client.rerank(
+      const { results, tokens } = await client.rerank(
         query,
         hits.map((h) => h.text),
         topN,
       );
       const latencyMs = Date.now() - startedAt;
 
-      // One rerank call = one search. inputTokens carries the doc count for
-      // observability; cost is the flat per-search rate (see computeCost).
+      // Input-billed per million tokens, on the count the provider reported in
+      // its `/rerank` usage block. When the provider omits usage (`tokens` is
+      // null — e.g. a Cohere-style server), record the call uncosted by passing
+      // `pricing: null` rather than billing zero tokens against a real rate.
       await recordLlmUsage({
         kind: "rerank",
         provider: resolved.providerKind,
         modelKind: "rerank",
         modelId: resolved.rerankModelId,
         modelName: resolved.modelName,
-        pricing: resolved.pricing,
-        tokens: { inputTokens: hits.length },
+        pricing: tokens != null ? resolved.pricing : null,
+        tokens: { inputTokens: tokens ?? undefined },
         latencyMs,
         attribution: { ...input.attribution, phase: "rerank" },
       });

@@ -38,20 +38,12 @@ export function computeCost(input: {
   const outputTokens = nonNegativeInt(tokens.outputTokens);
   const cachedInputTokens = nonNegativeInt(tokens.cachedInputTokens);
 
-  // Rerank: billed per search (one call = one search), flat per-call rate.
-  // Token counts on the row are informational only and never priced.
-  if (modelKind === "rerank") {
-    if (pricing.perThousandSearches == null) {
-      return { currency: null, costInput: null, costOutput: null, costTotal: null };
-    }
-    // cost = 1 search × price ÷ 1000, exact in 10^-SCALE units.
-    const priceScaled = parseScaled(pricing.perThousandSearches);
-    const costTotal = formatDecimal(priceScaled / 1000n);
-    return { currency: pricing.currency, costInput: costTotal, costOutput: null, costTotal };
-  }
-
-  // Embedding: only input billed; output is meaningless and stays NULL.
-  if (modelKind === "embedding") {
+  // Rerank + embedding: input-billed per million tokens, output meaningless
+  // (stays NULL). A reranker generates no output; its token count comes from
+  // the provider's `/rerank` usage block (the rerank service passes pricing
+  // only when the provider reported tokens, so an unpriced/usage-less call
+  // lands in the `pricing === null` branch above).
+  if (modelKind === "rerank" || modelKind === "embedding") {
     if (pricing.inputPerMillion == null) {
       return { currency: null, costInput: null, costOutput: null, costTotal: null };
     }

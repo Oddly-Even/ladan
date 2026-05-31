@@ -33,21 +33,22 @@ export function rowToEmbeddingPricing(row: EmbeddingPricingColumns): ModelPricin
 
 type RerankPricingColumns = {
   pricingCurrency: string | null;
-  pricePerThousandSearches: string | null;
+  inputPricePerMillion: string | null;
 };
 
 /**
- * Rerank rows are billed per *search* (one rerank call = one search), not
- * per token. Returns null when unpriced (DB CHECK guarantees both columns
- * are NULL together).
+ * Rerank rows are input-billed per million tokens, like embeddings (a reranker
+ * generates no output; token counts come from the provider's `/rerank` `usage`
+ * block). Returns null when unpriced (DB CHECK guarantees both columns are NULL
+ * together).
  */
 export function rowToRerankPricing(row: RerankPricingColumns): ModelPricing {
-  if (row.pricingCurrency == null || row.pricePerThousandSearches == null) {
+  if (row.pricingCurrency == null || row.inputPricePerMillion == null) {
     return null;
   }
   return {
     currency: row.pricingCurrency,
-    perThousandSearches: row.pricePerThousandSearches,
+    inputPerMillion: row.inputPricePerMillion,
   };
 }
 

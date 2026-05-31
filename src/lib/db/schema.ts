@@ -268,8 +268,10 @@ export const completionModel = pgTable(
  * Cohere-style `POST {baseUrl}/rerank` endpoint (e.g. Berget's
  * `bge-reranker-v2-m3`).
  *
- * Billed per *search* (one rerank call = one search), so pricing is a single
- * `pricePerThousandSearches` rather than per-token — see `computeCost`.
+ * Input-billed per million tokens, mirroring `embedding_model` (a reranker
+ * generates no output). Pricing is a single `inputPricePerMillion`; token
+ * counts come from the provider's `/rerank` response `usage` block — see
+ * `computeCost`. A provider that omits `usage` records the call uncosted.
  */
 export const rerankModel = pgTable(
   "rerank_model",
@@ -283,7 +285,7 @@ export const rerankModel = pgTable(
     modelName: text("model_name").notNull(),
     /** Native currency per model — Ladan never converts. Both fields set together or both NULL. */
     pricingCurrency: text("pricing_currency"),
-    pricePerThousandSearches: numeric("price_per_thousand_searches", { precision: 18, scale: 8 }),
+    inputPricePerMillion: numeric("input_price_per_million", { precision: 18, scale: 8 }),
     /** At most one row may be the default; enforced by the partial unique index. */
     isDefault: boolean("is_default").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -299,7 +301,7 @@ export const rerankModel = pgTable(
     ),
     check(
       "rerank_model_price_currency_consistency",
-      sql`(${t.pricingCurrency} IS NULL) = (${t.pricePerThousandSearches} IS NULL)`,
+      sql`(${t.pricingCurrency} IS NULL) = (${t.inputPricePerMillion} IS NULL)`,
     ),
   ],
 );
