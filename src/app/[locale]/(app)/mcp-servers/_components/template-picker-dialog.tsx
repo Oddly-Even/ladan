@@ -181,6 +181,11 @@ export function TemplatePickerDialog({
   const selectedTemplateCopy = selectedTemplate
     ? getTemplateOperatorCopy(t, selectedTemplate)
     : null;
+  // Slug is a locale-independent URL part, so the example follows the chosen
+  // template rather than a single generic string (a transcription server
+  // shouldn't be hinted with "min-webbplats"). The template id is itself a
+  // valid slug; freeform servers fall back to the generic placeholder.
+  const slugPlaceholder = selectedTemplate?.id ?? t("slugPlaceholder");
   const collectionSourceSetup =
     selectedTemplate?.setup?.kind === "collection_source" ? selectedTemplate.setup : null;
   const parameterEntries = selectedTemplate
@@ -555,7 +560,7 @@ export function TemplatePickerDialog({
                           id="t-slug"
                           required
                           pattern="^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
-                          placeholder={t("slugPlaceholder")}
+                          placeholder={slugPlaceholder}
                           value={slug}
                           onChange={(e) => onSlugChange(e.target.value)}
                         />
