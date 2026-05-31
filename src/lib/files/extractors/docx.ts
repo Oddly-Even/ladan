@@ -25,7 +25,7 @@ const turndown = new TurndownService({
   emDelimiter: "_",
 });
 
-export const docxExtractor: FileExtractor = async (bytes) => {
+export const docxExtractor: FileExtractor = async ({ bytes }) => {
   const { value: html } = await mammoth.convertToHtml({ buffer: bytes });
   const fullMarkdown = turndown.turndown(html).trim();
 

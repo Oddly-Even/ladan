@@ -1,0 +1,154 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { useTranslations } from "next-intl";
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { updateTranscriptionModelAction } from "@/app/actions/providers";
+import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
+
+export type EditableTranscriptionModel = {
+  id: string;
+  name: string;
+  modelName: string;
+  pricingCurrency: string | null;
+  pricePerMinute: string | null;
+};
+
+/** Strip trailing zeros so the editable field shows "0.003" not "0.00300000". */
+function formatPriceForInput(v: string | null): string {
+  if (v == null) return "";
+  return v.includes(".") ? v.replace(/0+$/, "").replace(/\.$/, "") : v;
+}
+
+export function EditTranscriptionModelDialog({
+  model,
+  open,
+  onOpenChange,
+}: {
+  model: EditableTranscriptionModel;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const t = useTranslations("Providers.transcription");
+  const tCommon = useTranslations("Common");
+  const router = useRouter();
+  const [name, setName] = useState(model.name);
+  const [pricingCurrency, setPricingCurrency] = useState<string>(model.pricingCurrency ?? "EUR");
+  const [price, setPrice] = useState<string>(formatPriceForInput(model.pricePerMinute));
+  const [submitting, setSubmitting] = useState(false);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const nextPrice = price.trim() || null;
+      const nextCurrency = nextPrice ? pricingCurrency : null;
+      const patch: {
+        name?: string;
+        pricingCurrency?: string | null;
+        pricePerMinute?: string | null;
+      } = {};
+      if (name !== model.name) patch.name = name;
+      if (nextCurrency !== model.pricingCurrency) patch.pricingCurrency = nextCurrency;
+      if (nextPrice !== formatPriceForInput(model.pricePerMinute)) patch.pricePerMinute = nextPrice;
+
+      if (Object.keys(patch).length === 0) {
+        toast.info(t("toastNothingChanged"));
+        onOpenChange(false);
+        return;
+      }
+      await updateTranscriptionModelAction(model.id, patch);
+      toast.success(t("toastUpdated"));
+      router.refresh();
+      onOpenChange(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("toastUpdateFailed"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("editTitle")}</DialogTitle>
+          <DialogDescription>{t("editDescription")}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={onSubmit} className="grid gap-4">
+          <div className="grid gap-1">
+            <Label className="text-muted-foreground text-xs">{t("wireModelLabel")}</Label>
+            <div className="border-border bg-muted/30 rounded-md border px-2.5 py-1.5 font-mono text-sm">
+              {model.modelName}
+            </div>
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="tm-edit-name">{t("displayNameLabel")}</Label>
+            <Input
+              id="tm-edit-name"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+
+          <div className="grid gap-2">
+            <Label>{t("pricingLabel")}</Label>
+            <div className="grid grid-cols-[6rem_1fr] gap-2">
+              <Select value={pricingCurrency} onValueChange={(v) => v && setPricingCurrency(v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRICING_CURRENCIES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                type="text"
+                inputMode="decimal"
+                placeholder={t("pricePlaceholder")}
+                aria-label={t("priceAria")}
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+              />
+            </div>
+            <p className="text-muted-foreground text-[11px]">{t("editPricingHelp")}</p>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              {tCommon("cancel")}
+            </Button>
+            <Button type="submit" disabled={submitting || !name}>
+              {submitting ? tCommon("saving") : tCommon("save")}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

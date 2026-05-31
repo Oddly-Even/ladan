@@ -13,12 +13,14 @@ import {
   rerankModel,
   resourceTag,
   sourceDocument,
+  transcriptionModel,
 } from "@/lib/db/schema";
 
 export type ProviderCredentialRow = InferSelectModel<typeof providerCredential>;
 export type EmbeddingModelRow = InferSelectModel<typeof embeddingModel>;
 export type CompletionModelRow = InferSelectModel<typeof completionModel>;
 export type RerankModelRow = InferSelectModel<typeof rerankModel>;
+export type TranscriptionModelRow = InferSelectModel<typeof transcriptionModel>;
 export type CollectionRow = InferSelectModel<typeof collection>;
 export type CrawlSourceRow = InferSelectModel<typeof crawlSource>;
 export type CrawlRunRow = InferSelectModel<typeof crawlRun>;

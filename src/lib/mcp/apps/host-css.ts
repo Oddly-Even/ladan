@@ -117,3 +117,71 @@ ${APP_BASE_CSS}
   margin: 0;
   color: var(--color-text-secondary, color-mix(in srgb, currentColor 70%, transparent));
 }`.trim();
+
+export const TRANSCRIPT_VIEWER_APP_CSS = `
+${APP_BASE_CSS}
+#transcript { display: flex; flex-direction: column; gap: 12px; }
+.transcript__header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: var(--border-width-regular, 1px) solid
+    var(--color-border-primary, color-mix(in srgb, currentColor 14%, transparent));
+}
+.transcript__title { font-weight: var(--font-weight-semibold, 600); }
+.transcript__badge {
+  text-transform: uppercase;
+  font-size: var(--font-text-sm-size, 0.8125rem);
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: var(--border-width-regular, 1px) solid
+    var(--color-border-primary, color-mix(in srgb, currentColor 24%, transparent));
+  color: var(--color-text-secondary, color-mix(in srgb, currentColor 70%, transparent));
+}
+.transcript__meta {
+  color: var(--color-text-secondary, color-mix(in srgb, currentColor 70%, transparent));
+  font-variant-numeric: tabular-nums;
+}
+.transcript__segments {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.seg {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: start;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+.seg:hover {
+  background: var(--color-background-tertiary, color-mix(in srgb, currentColor 6%, transparent));
+}
+.seg__ts {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  padding: 0 6px;
+  color: var(--color-text-secondary, color-mix(in srgb, currentColor 70%, transparent));
+  background: transparent;
+  border: var(--border-width-regular, 1px) solid
+    var(--color-border-primary, color-mix(in srgb, currentColor 18%, transparent));
+  border-radius: 6px;
+  cursor: pointer;
+}
+.seg__ts:hover, .seg__ts[data-copied="true"] { color: var(--color-text-primary, inherit); }
+.seg__ts:focus-visible {
+  outline: 2px solid var(--color-ring-primary, currentColor);
+  outline-offset: 1px;
+}
+.seg__text { line-height: 1.6; }
+.transcript__empty {
+  margin: 0;
+  color: var(--color-text-secondary, color-mix(in srgb, currentColor 70%, transparent));
+}`.trim();

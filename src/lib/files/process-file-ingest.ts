@@ -32,6 +32,7 @@ import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { recordAudit } from "@/lib/audit/recorder";
 import { ensureManualUploadDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { getExtractor } from "./extractors";
+import type { TranscribeFn } from "./extract";
 import { getTabularKind } from "./tabular";
 import { processTabularIngest } from "./tabular/process-tabular-ingest";
 import { chunkWithLocators } from "./chunk-with-locators";
@@ -45,6 +46,9 @@ export type ProcessFileIngestDeps = {
   /** Inject the raw bytes (skips the S3 fetch). For tests + future callers
    *  who already have the bytes in memory. */
   rawBytesOverride?: Buffer;
+  /** Stub the audio transcription network call (tests). Model resolution +
+   *  usage recording stay real; only the provider request is replaced. */
+  transcribeOverride?: TranscribeFn;
 };
 
 export async function processFileIngest(
@@ -119,7 +123,17 @@ export async function processFileIngest(
     const bytes = deps.rawBytesOverride ?? (await s3GetBuffer(file.storageKey));
 
     // ---- 4. Extract ------------------------------------------------------
-    const extraction = await extractor(bytes);
+    const extraction = await extractor({
+      bytes,
+      mimeType: file.mimeType,
+      attribution: {
+        uploadedFileId: file.id,
+        collectionId: file.collectionId,
+        mcpServerId: file.mcpServerId,
+        mcpSessionId: file.mcpSessionId,
+      },
+      transcribeOverride: deps.transcribeOverride,
+    });
     if (!extraction.fullMarkdown.trim()) {
       await updateFileStatus(file.id, {
         status: "failed",
@@ -200,6 +214,9 @@ export async function processFileIngest(
       status: "ready",
       extractedMarkdown: extraction.fullMarkdown,
       pageCount: extraction.pageCount,
+      transcriptSegments: extraction.media?.segments ?? null,
+      transcriptLanguage: extraction.media?.language ?? null,
+      durationSeconds: extraction.media?.durationSeconds ?? null,
     });
 
     // Collection-owned files feed Tier-2; session/host MCP files have no

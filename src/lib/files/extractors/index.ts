@@ -9,6 +9,7 @@
  *   - application/vnd.openxmlformats-officedocument.wordprocessingml.document  (DOCX)
  *   - text/markdown
  *   - text/plain
+ *   - audio/*  (mp3, m4a, wav, ogg, flac, webm) → transcribed to text
  *
  * `getExtractor(mime)` returns null for unsupported types; the upload
  * endpoint returns 415 in that case.
@@ -17,12 +18,24 @@ import type { FileExtractor } from "../extract";
 import { pdfExtractor } from "./pdf";
 import { docxExtractor } from "./docx";
 import { markdownExtractor, plainTextExtractor } from "./plain";
+import { audioExtractor } from "./audio";
 
 const EXTRACTORS: Record<string, FileExtractor> = {
   "application/pdf": pdfExtractor,
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": docxExtractor,
   "text/markdown": markdownExtractor,
   "text/plain": plainTextExtractor,
+  // Audio → transcription. All map to the same extractor; the provider sniffs
+  // the actual codec from the bytes. `audio/mp4` / `audio/x-m4a` are the two
+  // common m4a labels; `audio/x-wav` is an older wav alias.
+  "audio/mpeg": audioExtractor,
+  "audio/mp4": audioExtractor,
+  "audio/x-m4a": audioExtractor,
+  "audio/wav": audioExtractor,
+  "audio/x-wav": audioExtractor,
+  "audio/ogg": audioExtractor,
+  "audio/flac": audioExtractor,
+  "audio/webm": audioExtractor,
 };
 
 export function getExtractor(mimeType: string): FileExtractor | null {

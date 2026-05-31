@@ -10,6 +10,7 @@ export type CallPhase =
   | "crawl-embed"
   | "crawl-file-embed"
   | "file-ingest-embed"
+  | "file-ingest-transcribe"
   | "push-ingest-embed"
   | "search-embed"
   | "helper-generate"
@@ -23,7 +24,7 @@ export type CallPhase =
 
 export type ProviderKind = "openai" | "anthropic" | "openai-compatible";
 
-export type ModelKind = "embedding" | "completion" | "rerank";
+export type ModelKind = "embedding" | "completion" | "rerank" | "transcription";
 
 /**
  * Contextual attribution carried alongside every LLM call. Optional
@@ -58,6 +59,8 @@ export type ModelPricing = {
   inputPerMillion?: string | null;
   outputPerMillion?: string | null;
   cachedInputPerMillion?: string | null;
+  /** Per-minute-of-audio rate. Required for transcription (billed by duration, not tokens). */
+  pricePerMinute?: string | null;
 } | null;
 
 /**

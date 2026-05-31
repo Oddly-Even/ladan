@@ -838,6 +838,15 @@ describe("file-workbench Phase 1", () => {
     });
   });
 
+  it("rejects audio uploads — transcription is exclusive to the audio-transcription template", async () => {
+    const { server } = await setupServer("workbench-no-audio");
+    const file = new File(["fake-mp3-bytes"], "meeting.mp3", { type: "audio/mpeg" });
+    await expect(performMcpUpload(server.slug, "session-no-audio", file)).rejects.toMatchObject({
+      status: 415,
+      name: "McpUploadError",
+    });
+  });
+
   it("performStagedUpload: rejects empty files", async () => {
     const file = new File([], "empty.txt", { type: "text/plain" });
     await expect(performStagedUpload(file)).rejects.toMatchObject({

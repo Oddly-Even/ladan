@@ -52,6 +52,25 @@ export function rowToRerankPricing(row: RerankPricingColumns): ModelPricing {
   };
 }
 
+type TranscriptionPricingColumns = {
+  pricingCurrency: string | null;
+  pricePerMinute: string | null;
+};
+
+/**
+ * Transcription rows are billed per minute of audio (not per token). Returns
+ * null when unpriced (DB CHECK guarantees both columns are NULL together).
+ */
+export function rowToTranscriptionPricing(row: TranscriptionPricingColumns): ModelPricing {
+  if (row.pricingCurrency == null || row.pricePerMinute == null) {
+    return null;
+  }
+  return {
+    currency: row.pricingCurrency,
+    pricePerMinute: row.pricePerMinute,
+  };
+}
+
 /**
  * Completion rows require currency + input + output set together.
  * `cachedInputPerMillion` is independently optional.

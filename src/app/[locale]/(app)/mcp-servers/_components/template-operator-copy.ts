@@ -20,6 +20,7 @@ type ParameterOperatorCopy = {
 const TEMPLATE_OPERATOR_COPY_IDS = new Set([
   "knowledge",
   "file-workbench",
+  "audio-transcription",
   "grounding",
   "open-eplatform",
   "apps-demo",
@@ -34,6 +35,14 @@ const TEMPLATE_PARAMETER_COPY_IDS: Record<string, ReadonlySet<string>> = {
     "rerank_model_id",
   ]),
   "file-workbench": new Set([
+    "pinned_collections",
+    "embedding_model_id",
+    "completion_model_id",
+    "file_ttl_hours",
+    "max_files_per_session",
+    "skip_session_check",
+  ]),
+  "audio-transcription": new Set([
     "pinned_collections",
     "embedding_model_id",
     "completion_model_id",

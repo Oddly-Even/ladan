@@ -4,11 +4,12 @@
  * the REST route; ingestion (extract + chunk + embed + persist) lives in
  * the worker.
  */
-import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, like, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, uploadedFile } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { buildFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
+import type { TranscriptSegment } from "./extract";
 import { s3Storage } from "./storage";
 
 export type UploadedFileRow = typeof uploadedFile.$inferSelect;
@@ -140,6 +141,9 @@ export async function listUploadedFilesForCollection(
       createdAt: uploadedFile.createdAt,
       processedAt: uploadedFile.processedAt,
       tabularMetadata: uploadedFile.tabularMetadata,
+      transcriptSegments: uploadedFile.transcriptSegments,
+      transcriptLanguage: uploadedFile.transcriptLanguage,
+      durationSeconds: uploadedFile.durationSeconds,
     })
     .from(uploadedFile)
     .innerJoin(collection, eq(collection.id, uploadedFile.collectionId))
@@ -183,6 +187,9 @@ export async function loadUploadedFilePreview(
       createdAt: uploadedFile.createdAt,
       processedAt: uploadedFile.processedAt,
       tabularMetadata: uploadedFile.tabularMetadata,
+      transcriptSegments: uploadedFile.transcriptSegments,
+      transcriptLanguage: uploadedFile.transcriptLanguage,
+      durationSeconds: uploadedFile.durationSeconds,
       extractedMarkdown: uploadedFile.extractedMarkdown,
       collectionSlug: collection.slug,
     })
@@ -227,6 +234,10 @@ export type UpdateStatusInput =
       status: "ready";
       extractedMarkdown: string;
       pageCount: number | null;
+      /** Transcribed audio only — see `TranscriptMedia`. Omitted for other formats. */
+      transcriptSegments?: TranscriptSegment[] | null;
+      transcriptLanguage?: string | null;
+      durationSeconds?: number | null;
     }
   | { status: "failed"; error: string };
 
@@ -235,6 +246,9 @@ export async function updateFileStatus(id: string, input: UpdateStatusInput): Pr
   if (input.status === "ready") {
     patch.extractedMarkdown = input.extractedMarkdown;
     patch.pageCount = input.pageCount;
+    patch.transcriptSegments = input.transcriptSegments ?? null;
+    patch.transcriptLanguage = input.transcriptLanguage ?? null;
+    patch.durationSeconds = input.durationSeconds ?? null;
     patch.processedAt = new Date();
     patch.error = null;
   } else if (input.status === "failed") {
@@ -344,6 +358,95 @@ export async function listMcpFilesForServer(mcpServerId: string): Promise<McpFil
     scope: r.mcpSessionId === null ? "host" : "session",
     created_at: r.createdAt,
   }));
+}
+
+/**
+ * A transcribed audio file plus its time-coded segments, scoped to a session.
+ * Returned by the loaders the `file_workbench_transcribe` tool uses.
+ */
+export type McpTranscriptFile = {
+  id: string;
+  name: string;
+  status: UploadedFileStatus;
+  mimeType: string;
+  error: string | null;
+  transcriptSegments: TranscriptSegment[] | null;
+  transcriptLanguage: string | null;
+  durationSeconds: number | null;
+};
+
+const TRANSCRIPT_COLUMNS = {
+  id: uploadedFile.id,
+  name: uploadedFile.name,
+  status: uploadedFile.status,
+  mimeType: uploadedFile.mimeType,
+  error: uploadedFile.error,
+  transcriptSegments: uploadedFile.transcriptSegments,
+  transcriptLanguage: uploadedFile.transcriptLanguage,
+  durationSeconds: uploadedFile.durationSeconds,
+} as const;
+
+/**
+ * (server, session) visibility filter shared by the transcript loaders:
+ * session-scoped rows for this exact session (not expired) OR host-scoped rows
+ * under the server. When `sessionId` is undefined (skip_session_check), only
+ * host-scoped rows match.
+ */
+function transcriptScopeFilter(mcpServerId: string, mcpSessionId: string | undefined) {
+  return and(eq(uploadedFile.mcpServerId, mcpServerId), sessionId(mcpSessionId));
+  function sessionId(sid: string | undefined) {
+    return sid
+      ? or(
+          and(eq(uploadedFile.mcpSessionId, sid), gt(uploadedFile.expiresAt, new Date())),
+          isNull(uploadedFile.mcpSessionId),
+        )
+      : isNull(uploadedFile.mcpSessionId);
+  }
+}
+
+/**
+ * Load one audio file by UUID, scoped to the (server, session) pair. The
+ * `audio/%` MIME filter is part of the match: a non-audio id (PDF, text) must
+ * miss here so `transcribe` rejects it as "not found" rather than answering
+ * with an empty transcript for a file that was never transcribed.
+ */
+export async function loadMcpAudioFileForSession(
+  mcpServerId: string,
+  mcpSessionId: string | undefined,
+  fileUuid: string,
+): Promise<McpTranscriptFile | null> {
+  const [row] = await db
+    .select(TRANSCRIPT_COLUMNS)
+    .from(uploadedFile)
+    .where(
+      and(
+        eq(uploadedFile.id, fileUuid),
+        like(uploadedFile.mimeType, "audio/%"),
+        transcriptScopeFilter(mcpServerId, mcpSessionId),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * Load the most-recently-uploaded audio file in the (server, session) pair —
+ * the default target when `file_workbench_transcribe` is called without a
+ * file_id. Audio is identified by an `audio/*` MIME type.
+ */
+export async function loadLatestMcpAudioFileForSession(
+  mcpServerId: string,
+  mcpSessionId: string | undefined,
+): Promise<McpTranscriptFile | null> {
+  const [row] = await db
+    .select(TRANSCRIPT_COLUMNS)
+    .from(uploadedFile)
+    .where(
+      and(like(uploadedFile.mimeType, "audio/%"), transcriptScopeFilter(mcpServerId, mcpSessionId)),
+    )
+    .orderBy(desc(uploadedFile.createdAt))
+    .limit(1);
+  return row ?? null;
 }
 
 /**

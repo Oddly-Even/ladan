@@ -7,6 +7,7 @@ import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModelUsage, listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModelUsage, listCompletionModels } from "@/lib/providers/completion-models";
 import { listRerankModelUsage, listRerankModels } from "@/lib/providers/rerank-models";
+import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import { listModelCostSummary } from "@/lib/usage/summary";
 import {
   Accordion,
@@ -24,6 +25,7 @@ import { NewModelDialog } from "./new-model-dialog";
 import { ModelRow } from "./model-row";
 import { CompletionModelRow } from "./completion-model-row";
 import { RerankModelRow } from "./rerank-model-row";
+import { TranscriptionModelRow } from "./transcription-model-row";
 import { DeleteProviderButton } from "./delete-provider-button";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +43,7 @@ export default async function ProvidersPage() {
     embeddingModels,
     completionModels,
     rerankModels,
+    transcriptionModels,
     embeddingUsage,
     completionUsage,
     rerankUsage,
@@ -50,6 +53,7 @@ export default async function ProvidersPage() {
     listEmbeddingModels(),
     listCompletionModels(),
     listRerankModels(),
+    listTranscriptionModels(),
     listEmbeddingModelUsage(),
     listCompletionModelUsage(),
     listRerankModelUsage(),
@@ -75,6 +79,13 @@ export default async function ProvidersPage() {
     rerankByCredential.set(m.providerCredentialId, list);
   }
 
+  const transcriptionByCredential = new Map<string, typeof transcriptionModels>();
+  for (const m of transcriptionModels) {
+    const list = transcriptionByCredential.get(m.providerCredentialId) ?? [];
+    list.push(m);
+    transcriptionByCredential.set(m.providerCredentialId, list);
+  }
+
   const credentialOptions = credentials.map((c) => ({ id: c.id, label: c.label, kind: c.kind }));
 
   return (
@@ -94,6 +105,7 @@ export default async function ProvidersPage() {
             const provEmbeddings = embeddingByCredential.get(c.id) ?? [];
             const provCompletions = completionByCredential.get(c.id) ?? [];
             const provReranks = rerankByCredential.get(c.id) ?? [];
+            const provTranscriptions = transcriptionByCredential.get(c.id) ?? [];
             return (
               <Card key={c.id} className="gap-0 py-0">
                 <CardHeader className="border-border bg-surface-sunken relative flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-4">
@@ -133,11 +145,15 @@ export default async function ProvidersPage() {
                       embeddingModelCount={provEmbeddings.length}
                       completionModelCount={provCompletions.length}
                       rerankModelCount={provReranks.length}
+                      transcriptionModelCount={provTranscriptions.length}
                     />
                   </div>
                 </CardHeader>
                 <CardContent className="px-0 py-1">
-                  <Accordion multiple defaultValue={["embedding", "chat", "rerank"]}>
+                  <Accordion
+                    multiple
+                    defaultValue={["embedding", "chat", "rerank", "transcription"]}
+                  >
                     <AccordionItem value="embedding">
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
                         {t("embeddingSectionTitle")}
@@ -290,6 +306,51 @@ export default async function ProvidersPage() {
                                     isDefault: m.isDefault,
                                   }}
                                   usage={rerankUsage.get(m.id) ?? { toolCount: 0 }}
+                                  cost={modelCosts.get(m.id) ?? null}
+                                />
+                              ))}
+                            </TableBody>
+                          </Table>
+                        )}
+                      </AccordionContent>
+                    </AccordionItem>
+
+                    <AccordionItem value="transcription">
+                      <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
+                        {t("transcriptionSectionTitle")}
+                      </AccordionTrigger>
+                      <AccordionContent>
+                        {provTranscriptions.length === 0 ? (
+                          <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
+                            {t("transcriptionSectionEmpty")}
+                          </div>
+                        ) : (
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="hover:bg-transparent">
+                                <TableHead className="text-muted-foreground px-4 text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.model")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground text-right text-[11px] font-normal tracking-wide uppercase">
+                                  {t("columns.cost30d")}
+                                </TableHead>
+                                <TableHead className="text-muted-foreground w-10 pr-4 text-right text-[11px] font-normal tracking-wide uppercase">
+                                  <span className="sr-only">{t("columns.actions")}</span>
+                                </TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {provTranscriptions.map((m) => (
+                                <TranscriptionModelRow
+                                  key={m.id}
+                                  model={{
+                                    id: m.id,
+                                    name: m.name,
+                                    modelName: m.modelName,
+                                    pricingCurrency: m.pricingCurrency,
+                                    pricePerMinute: m.pricePerMinute,
+                                    isDefault: m.isDefault,
+                                  }}
                                   cost={modelCosts.get(m.id) ?? null}
                                 />
                               ))}

@@ -15,7 +15,7 @@
 import { extractText } from "unpdf";
 import type { ExtractionResult, FileExtractor } from "../extract";
 
-export const pdfExtractor: FileExtractor = async (bytes) => {
+export const pdfExtractor: FileExtractor = async ({ bytes }) => {
   // unpdf accepts a Uint8Array. Buffer extends Uint8Array so this is a
   // zero-copy view; pass through directly.
   const { totalPages, text } = await extractText(

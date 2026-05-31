@@ -7,7 +7,13 @@
  */
 import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { completionModel, embeddingModel, providerCredential, rerankModel } from "@/lib/db/schema";
+import {
+  completionModel,
+  embeddingModel,
+  providerCredential,
+  rerankModel,
+  transcriptionModel,
+} from "@/lib/db/schema";
 import { encryptString, preview } from "@/lib/crypto/encryption";
 import type { ProviderCredentialRow, ProviderKind } from "./types";
 
@@ -66,10 +72,11 @@ export type ProviderCredentialUsage = {
   embeddingModelCount: number;
   completionModelCount: number;
   rerankModelCount: number;
+  transcriptionModelCount: number;
 };
 
 export async function getProviderCredentialUsage(id: string): Promise<ProviderCredentialUsage> {
-  const [embeddings, completions, reranks] = await Promise.all([
+  const [embeddings, completions, reranks, transcriptions] = await Promise.all([
     db
       .select({ n: count() })
       .from(embeddingModel)
@@ -85,11 +92,17 @@ export async function getProviderCredentialUsage(id: string): Promise<ProviderCr
       .from(rerankModel)
       .where(eq(rerankModel.providerCredentialId, id))
       .then((r) => r[0]?.n ?? 0),
+    db
+      .select({ n: count() })
+      .from(transcriptionModel)
+      .where(eq(transcriptionModel.providerCredentialId, id))
+      .then((r) => r[0]?.n ?? 0),
   ]);
   return {
     embeddingModelCount: embeddings,
     completionModelCount: completions,
     rerankModelCount: reranks,
+    transcriptionModelCount: transcriptions,
   };
 }
 
@@ -105,7 +118,8 @@ export async function deleteProviderCredential(
   if (
     usage.embeddingModelCount > 0 ||
     usage.completionModelCount > 0 ||
-    usage.rerankModelCount > 0
+    usage.rerankModelCount > 0 ||
+    usage.transcriptionModelCount > 0
   ) {
     return { deleted: false, reason: "in_use", usage };
   }

@@ -386,6 +386,10 @@
           "name": "File workbench",
           "description": "Upload files or URLs during a chat, then ask questions, summarize documents, and inspect tables."
         },
+        "audio-transcription": {
+          "name": "Audio transcription",
+          "description": "Upload an audio file (mp3, m4a, wav, …) in a chat and get it transcribed with timestamps, then ask questions or summarize. Uses the deployment's default transcription model."
+        },
         "grounding": {
           "name": "Chat grounding",
           "description": "Give the chat model today's date, timezone, language, organization name, and standing context. Use it as a lightweight context tool for assistants."
@@ -600,6 +604,34 @@
             "max_files_per_session": {
               "label": "Max concurrent files per chat session",
               "description": "Soft cap; the REST endpoint returns HTTP 429 when reached."
+            },
+            "skip_session_check": {
+              "label": "Skip session check (unsafe)",
+              "description": "For MCP clients that cannot send a stable session header. Files become host-scoped and permanent; TTL and per-session cap are ignored."
+            }
+          }
+        },
+        "audio-transcription": {
+          "parameters": {
+            "pinned_collections": {
+              "label": "Pinned collections",
+              "description": "Optional collections to blend into Q&A alongside the transcript. Must share the embedding model below."
+            },
+            "embedding_model_id": {
+              "label": "Embedding model",
+              "description": "Registered embedding model used to index transcripts (so qa works). Must match every pinned collection's embedding model."
+            },
+            "completion_model_id": {
+              "label": "Chat model",
+              "description": "Registered completion model used for qa and summarize over the transcript."
+            },
+            "file_ttl_hours": {
+              "label": "File TTL (hours)",
+              "description": "How long uploaded audio + transcripts live before automatic cleanup."
+            },
+            "max_files_per_session": {
+              "label": "Max concurrent files per chat session",
+              "description": "Soft cap; the upload endpoint returns HTTP 429 when reached."
             },
             "skip_session_check": {
               "label": "Skip session check (unsafe)",
@@ -1272,7 +1304,9 @@
         "model": "Model"
       },
       "rerankSectionTitle": "Rerank models",
-      "rerankSectionEmpty": "No rerank models for this provider yet."
+      "rerankSectionEmpty": "No rerank models for this provider yet.",
+      "transcriptionSectionTitle": "Transcription models",
+      "transcriptionSectionEmpty": "No transcription models for this provider yet."
     },
     "credential": {
       "newButton": "+ Add credential",
@@ -1295,7 +1329,8 @@
       "chatModelCount": "{count, plural, one {# chat model} other {# chat models}}",
       "toastDeleted": "Provider removed",
       "toastDeleteFailed": "Failed to delete",
-      "rerankModelCount": "{count, plural, one {# rerank model} other {# rerank models}}"
+      "rerankModelCount": "{count, plural, one {# rerank model} other {# rerank models}}",
+      "transcriptionModelCount": "{count, plural, one {# transcription model} other {# transcription models}}"
     },
     "model": {
       "addButton": "+ Add model",
@@ -1303,7 +1338,8 @@
       "addDescription": "Register an embedding model (used by Collections + file ingestion) or a chat model (used by file-workbench's qa & summarize) under this provider.",
       "tabEmbedding": "Embedding",
       "tabChat": "Chat",
-      "tabRerank": "Rerank"
+      "tabRerank": "Rerank",
+      "tabTranscription": "Transcription"
     },
     "embedding": {
       "credentialLabel": "Credential",
@@ -1442,6 +1478,40 @@
         "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
         "deleteConfirm": "Delete rerank model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Rerank model removed",
+        "toastDeleteFailed": "Failed to delete"
+      }
+    },
+    "transcription": {
+      "credentialLabel": "Provider credential",
+      "credentialPlaceholder": "Select a credential…",
+      "noEligibleCredential": "Transcription needs an OpenAI or OpenAI-compatible provider. Add or pick one of those credentials first.",
+      "displayNameLabel": "Display name",
+      "displayNamePlaceholder": "e.g. KB-Whisper Large",
+      "wireModelLabel": "Wire model id",
+      "wireModelPlaceholder": "e.g. KBLab/kb-whisper-large",
+      "pricingLabel": "Pricing (per minute of audio)",
+      "pricePlaceholder": "e.g. 0.003 (leave blank for no price)",
+      "priceAria": "Price per minute of audio",
+      "pricingHelp": "Optional. Transcription is billed per minute of audio (e.g. Berget 0.003 EUR/min). Leave empty if you don't track transcription cost.",
+      "registering": "Registering…",
+      "registerButton": "Register transcription model",
+      "toastRegistered": "Transcription model registered",
+      "toastRegisterFailed": "Failed to register transcription model",
+      "editTitle": "Edit transcription model",
+      "editDescription": "Update the display name and pricing. The provider and model id are fixed.",
+      "editPricingHelp": "Per minute of audio, in the model's native currency.",
+      "toastNothingChanged": "Nothing changed",
+      "toastUpdated": "Transcription model updated",
+      "toastUpdateFailed": "Failed to update",
+      "row": {
+        "defaultBadge": "Default",
+        "setDefault": "Set as default transcription model",
+        "ariaSetDefault": "Set {name} as the default transcription model",
+        "toastSetDefault": "Default transcription model: {name}",
+        "toastSetDefaultFailed": "Failed to set default",
+        "deleteTooltip": "Delete transcription model",
+        "deleteConfirm": "Delete transcription model \"{name}\"? This cannot be undone.",
+        "toastDeleted": "Transcription model removed",
         "toastDeleteFailed": "Failed to delete"
       }
     }

@@ -94,7 +94,11 @@ export async function processCrawlFile(
   const bytes = Buffer.from(arrayBuffer);
 
   // ---- 2. Extract text ------------------------------------------------------
-  const extraction = await extractor(bytes);
+  const extraction = await extractor({
+    bytes,
+    mimeType: data.mimeType,
+    attribution: { collectionId: data.collectionId, crawlRunId: data.crawlRunId },
+  });
 
   if (!extraction.fullMarkdown.trim()) {
     log.info("extraction produced empty markdown; skipping");

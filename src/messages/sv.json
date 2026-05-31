@@ -386,6 +386,10 @@
           "name": "Fil- och dokumentverktyg",
           "description": "Ladda upp filer eller URL:er i en chatt, ställ frågor, sammanfatta dokument och inspektera tabeller."
         },
+        "audio-transcription": {
+          "name": "Ljudtranskribering",
+          "description": "Ladda upp en ljudfil (mp3, m4a, wav, …) i en chatt och få den transkriberad med tidsstämplar, ställ sedan frågor eller sammanfatta. Använder deploymentens standard­transkriberingsmodell."
+        },
         "grounding": {
           "name": "Chattkontext",
           "description": "Ger chattmodellen dagens datum, tidszon, språk, organisationsnamn och fast kontext. Använd som ett lätt kontextverktyg för assistenter."
@@ -600,6 +604,34 @@
             "max_files_per_session": {
               "label": "Max antal samtidiga filer per chattsession",
               "description": "Mjuk gräns; REST-endpointen returnerar HTTP 429 när den nås."
+            },
+            "skip_session_check": {
+              "label": "Hoppa över sessionskontroll (osäkert)",
+              "description": "För MCP-klienter som inte kan skicka en stabil sessionsheader. Filer blir värdomfattande och permanenta; livslängd och gräns per session ignoreras."
+            }
+          }
+        },
+        "audio-transcription": {
+          "parameters": {
+            "pinned_collections": {
+              "label": "Fästa samlingar",
+              "description": "Valfria samlingar att blanda in i frågor och svar tillsammans med transkriptet. De måste dela embedding-modellen nedan."
+            },
+            "embedding_model_id": {
+              "label": "Embedding-modell",
+              "description": "Registrerad embedding-modell som används för att indexera transkript (så att frågor och svar fungerar). Måste matcha embedding-modellen för varje fäst samling."
+            },
+            "completion_model_id": {
+              "label": "Chattmodell",
+              "description": "Registrerad chattmodell som används för frågor och sammanfattningar över transkriptet."
+            },
+            "file_ttl_hours": {
+              "label": "Fillivslängd (timmar)",
+              "description": "Hur länge uppladdat ljud och transkript sparas innan automatisk rensning."
+            },
+            "max_files_per_session": {
+              "label": "Max antal samtidiga filer per chattsession",
+              "description": "Mjuk gräns; uppladdnings-endpointen returnerar HTTP 429 när den nås."
             },
             "skip_session_check": {
               "label": "Hoppa över sessionskontroll (osäkert)",
@@ -1247,7 +1279,9 @@
         "model": "Modell"
       },
       "rerankSectionTitle": "Rerank-modeller",
-      "rerankSectionEmpty": "Inga rerank-modeller för den här leverantören ännu."
+      "rerankSectionEmpty": "Inga rerank-modeller för den här leverantören ännu.",
+      "transcriptionSectionTitle": "Transkriberingsmodeller",
+      "transcriptionSectionEmpty": "Inga transkriberingsmodeller för den här leverantören ännu."
     },
     "credential": {
       "newButton": "+ Lägg till uppgift",
@@ -1270,7 +1304,8 @@
       "chatModelCount": "{count, plural, one {# chattmodell} other {# chattmodeller}}",
       "toastDeleted": "Leverantör borttagen",
       "toastDeleteFailed": "Kunde inte ta bort",
-      "rerankModelCount": "{count, plural, one {# rerank-modell} other {# rerank-modeller}}"
+      "rerankModelCount": "{count, plural, one {# rerank-modell} other {# rerank-modeller}}",
+      "transcriptionModelCount": "{count, plural, one {# transkriberingsmodell} other {# transkriberingsmodeller}}"
     },
     "model": {
       "addButton": "+ Lägg till modell",
@@ -1278,7 +1313,8 @@
       "addDescription": "Registrera en embedding-modell (används av samlingar + filimport) eller en chattmodell (används av file-workbench's qa & summarize) under denna leverantör.",
       "tabEmbedding": "Embedding",
       "tabChat": "Chatt",
-      "tabRerank": "Rerank"
+      "tabRerank": "Rerank",
+      "tabTranscription": "Transkribering"
     },
     "embedding": {
       "credentialLabel": "Uppgift",
@@ -1417,6 +1453,40 @@
         "deleteInUse": "Används av {count, plural, one {# MCP-verktyg} other {# MCP-verktyg}} — ta bort eller konfigurera om dem innan borttagning.",
         "deleteConfirm": "Ta bort rerank-modellen ”{name}”? Detta kan inte ångras.",
         "toastDeleted": "Rerank-modell borttagen",
+        "toastDeleteFailed": "Kunde inte ta bort"
+      }
+    },
+    "transcription": {
+      "credentialLabel": "Leverantörsuppgift",
+      "credentialPlaceholder": "Välj en uppgift…",
+      "noEligibleCredential": "Transkribering kräver en OpenAI- eller OpenAI-kompatibel leverantör. Lägg till eller välj en sådan uppgift först.",
+      "displayNameLabel": "Visningsnamn",
+      "displayNamePlaceholder": "t.ex. KB-Whisper Large",
+      "wireModelLabel": "Modell-id",
+      "wireModelPlaceholder": "t.ex. KBLab/kb-whisper-large",
+      "pricingLabel": "Prissättning (per ljudminut)",
+      "pricePlaceholder": "t.ex. 0,003 (lämna tomt för inget pris)",
+      "priceAria": "Pris per ljudminut",
+      "pricingHelp": "Valfritt. Transkribering debiteras per ljudminut (t.ex. Berget 0,003 EUR/min). Lämna tomt om du inte spårar transkriberingskostnad.",
+      "registering": "Registrerar…",
+      "registerButton": "Registrera transkriberingsmodell",
+      "toastRegistered": "Transkriberingsmodell registrerad",
+      "toastRegisterFailed": "Kunde inte registrera transkriberingsmodell",
+      "editTitle": "Redigera transkriberingsmodell",
+      "editDescription": "Uppdatera visningsnamnet och prissättningen. Leverantören och modell-id:t är låsta.",
+      "editPricingHelp": "Per ljudminut, i modellens egen valuta.",
+      "toastNothingChanged": "Inget ändrades",
+      "toastUpdated": "Transkriberingsmodell uppdaterad",
+      "toastUpdateFailed": "Kunde inte uppdatera",
+      "row": {
+        "defaultBadge": "Standard",
+        "setDefault": "Ange som standardmodell för transkribering",
+        "ariaSetDefault": "Ange {name} som standardmodell för transkribering",
+        "toastSetDefault": "Standardmodell för transkribering: {name}",
+        "toastSetDefaultFailed": "Kunde inte ange standard",
+        "deleteTooltip": "Ta bort transkriberingsmodell",
+        "deleteConfirm": "Ta bort transkriberingsmodellen \"{name}\"? Detta kan inte ångras.",
+        "toastDeleted": "Transkriberingsmodell borttagen",
         "toastDeleteFailed": "Kunde inte ta bort"
       }
     }

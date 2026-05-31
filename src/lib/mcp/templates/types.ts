@@ -276,6 +276,22 @@ export type FileWorkbenchSummarizeToolDef = {
   skipSessionCheck?: boolean;
 };
 
+/**
+ * file-workbench: return an uploaded audio file's transcript (text with
+ * inline [mm:ss] markers + structured per-segment timings). Transcription
+ * runs at ingest via the default transcription model; this tool reads the
+ * stored result. See `tools/file-workbench/transcribe.ts`.
+ */
+export type FileWorkbenchTranscribeToolDef = {
+  kind: "file_workbench_transcribe";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** When true, operates on host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
+};
+
 /** file-workbench: list the calling session's uploaded files. */
 export type FileWorkbenchListFilesToolDef = {
   kind: "file_workbench_list_files";
@@ -382,6 +398,7 @@ export type TemplateToolDef =
   | FileWorkbenchIngestUrlToolDef
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef
+  | FileWorkbenchTranscribeToolDef
   | FileWorkbenchListFilesToolDef
   | FileWorkbenchDeleteFileToolDef
   | FileWorkbenchInspectTableToolDef

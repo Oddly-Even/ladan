@@ -12,7 +12,7 @@
  * persist or log it anywhere.
  */
 import { createOpenAI, openai as openaiDefault } from "@ai-sdk/openai";
-import type { EmbeddingModelV3 } from "@ai-sdk/provider";
+import type { EmbeddingModelV3, TranscriptionModelV3 } from "@ai-sdk/provider";
 import { decryptString } from "@/lib/crypto/encryption";
 import type { ProviderCredentialRow } from "./types";
 
@@ -38,6 +38,41 @@ export function embeddingModelForCredential(
     case "anthropic": {
       throw new Error(
         "anthropic credentials cannot be used for embeddings; pick an OpenAI or openai-compatible provider",
+      );
+    }
+  }
+}
+
+/**
+ * Decrypt a `provider_credential` row and return a `TranscriptionModelV3`
+ * (speech-to-text) from the Vercel AI SDK.
+ *
+ *  - "openai" → `createOpenAI({ apiKey }).transcription(modelName)`
+ *  - "openai-compatible" → adds `baseURL` (Berget KB-Whisper, self-hosted
+ *    Whisper, LiteLLM-proxy — anything exposing `POST /audio/transcriptions`)
+ *  - "anthropic" → throws (no transcription endpoint)
+ */
+export function transcriptionModelForCredential(
+  cred: ProviderCredentialRow,
+  modelName: string,
+): TranscriptionModelV3 {
+  const apiKey = decryptString(cred.apiKeyEncrypted);
+
+  switch (cred.kind) {
+    case "openai": {
+      const provider = createOpenAI({ apiKey });
+      return provider.transcription(modelName);
+    }
+    case "openai-compatible": {
+      if (!cred.baseUrl) {
+        throw new Error(`provider_credential ${cred.id} is openai-compatible but has no baseUrl`);
+      }
+      const provider = createOpenAI({ apiKey, baseURL: cred.baseUrl });
+      return provider.transcription(modelName);
+    }
+    case "anthropic": {
+      throw new Error(
+        "anthropic credentials cannot be used for transcription; pick an OpenAI or openai-compatible provider (e.g. Berget KB-Whisper)",
       );
     }
   }

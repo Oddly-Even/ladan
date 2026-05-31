@@ -114,6 +114,45 @@ describe("computeCost — embedding", () => {
   });
 });
 
+describe("computeCost — transcription", () => {
+  const bergetWhisper: ModelPricing = { currency: "EUR", pricePerMinute: "0.00300000" };
+
+  it("bills per minute of audio from audioSeconds", () => {
+    // 0.003 EUR/min over 600s (10 min) = 0.03 EUR.
+    const result = computeCost({
+      modelKind: "transcription",
+      tokens: {},
+      pricing: bergetWhisper,
+      audioSeconds: 600,
+    });
+    expect(result.currency).toBe("EUR");
+    expect(result.costInput).toBe("0.03000000");
+    expect(result.costTotal).toBe("0.03000000");
+    expect(result.costOutput).toBeNull();
+  });
+
+  it("is zero for zero-length audio", () => {
+    const result = computeCost({
+      modelKind: "transcription",
+      tokens: {},
+      pricing: bergetWhisper,
+      audioSeconds: 0,
+    });
+    expect(result.costTotal).toBe("0.00000000");
+  });
+
+  it("returns all-NULL when the transcription model is unpriced", () => {
+    const result = computeCost({
+      modelKind: "transcription",
+      tokens: {},
+      pricing: null,
+      audioSeconds: 600,
+    });
+    expect(result.currency).toBeNull();
+    expect(result.costTotal).toBeNull();
+  });
+});
+
 describe("computeCost — null-price safety", () => {
   it("returns all-NULL when the model row is unpriced", () => {
     const result = computeCost({

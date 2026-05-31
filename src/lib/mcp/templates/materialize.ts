@@ -48,6 +48,10 @@ import {
   type SummarizeConfig,
 } from "@/lib/mcp/tools/file-workbench/summarize";
 import {
+  FILE_WORKBENCH_TRANSCRIBE_KIND,
+  buildFileWorkbenchTranscribeTool,
+} from "@/lib/mcp/tools/file-workbench/transcribe";
+import {
   FILE_WORKBENCH_LIST_FILES_KIND,
   buildFileWorkbenchListFilesTool,
 } from "@/lib/mcp/tools/file-workbench/list-files";
@@ -202,6 +206,13 @@ export type MaterializedToolConfig =
       skipSessionCheck: boolean;
     }
   | {
+      kind: typeof FILE_WORKBENCH_TRANSCRIBE_KIND;
+      name: string;
+      title: string | undefined;
+      description: string | undefined;
+      skipSessionCheck: boolean;
+    }
+  | {
       kind: typeof FILE_WORKBENCH_LIST_FILES_KIND;
       name: string;
       title: string | undefined;
@@ -316,6 +327,15 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         config: SummarizeConfigSchema.parse({
           completionModelId: toolDef.completionModelId,
         }),
+        description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
+      };
+    }
+    case "file_workbench_transcribe": {
+      return {
+        kind: FILE_WORKBENCH_TRANSCRIBE_KIND,
+        name: toolDef.name ?? "transcribe",
+        title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
@@ -461,6 +481,14 @@ function toToolDefinition(
         description: mat.description,
         ctx,
         graphDeps: toolDeps.summarizeGraphDeps,
+        skipSessionCheck: mat.skipSessionCheck,
+      });
+    case FILE_WORKBENCH_TRANSCRIBE_KIND:
+      return buildFileWorkbenchTranscribeTool({
+        toolName: mat.name,
+        title: mat.title,
+        description: mat.description,
+        ctx,
         skipSessionCheck: mat.skipSessionCheck,
       });
     case FILE_WORKBENCH_LIST_FILES_KIND:

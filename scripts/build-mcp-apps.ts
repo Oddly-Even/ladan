@@ -23,6 +23,7 @@ export type McpApp = { name: string; entry: string };
 export const MCP_APPS: McpApp[] = [
   { name: "greeting-card", entry: "src/mcp-apps/greeting-card/entry.ts" },
   { name: "search-results", entry: "src/mcp-apps/search-results/entry.ts" },
+  { name: "transcript-viewer", entry: "src/mcp-apps/transcript-viewer/entry.ts" },
 ];
 
 function outPathFor(app: McpApp): string {

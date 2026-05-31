@@ -128,6 +128,25 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
+  file_workbench_transcribe: {
+    defaultTitle: "Transcribe audio",
+    defaultDescription:
+      "Return the transcript of an uploaded audio file with timestamps. Pass the composite file_id, or omit it to transcribe the most recent audio file in this session. Returns the transcript text with inline [mm:ss] markers plus structured per-segment timings, language, and duration.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: false,
+        description: "file_id from ingest / list_files. Omit to use the latest audio file.",
+      },
+    ],
+  },
   file_workbench_summarize: {
     defaultTitle: "Summarize a document",
     defaultDescription:

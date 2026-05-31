@@ -27,11 +27,30 @@ export function computeCost(input: {
   modelKind: ModelKind;
   tokens: UsageTokens;
   pricing: ModelPricing;
+  /** Seconds of audio — required (and only used) for `modelKind === "transcription"`. */
+  audioSeconds?: number | null;
 }): ComputedCost {
   const { modelKind, tokens, pricing } = input;
 
   if (pricing === null) {
     return { currency: null, costInput: null, costOutput: null, costTotal: null };
+  }
+
+  // Transcription: billed per minute of audio, not per token. Output is
+  // meaningless (stays NULL). The cost lands in `costInput` so existing
+  // per-currency rollups (which sum costTotal) keep working unchanged.
+  if (modelKind === "transcription") {
+    if (pricing.pricePerMinute == null) {
+      return { currency: null, costInput: null, costOutput: null, costTotal: null };
+    }
+    const seconds = nonNegativeInt(input.audioSeconds);
+    const costInput = formatDecimal(costForSeconds(seconds, pricing.pricePerMinute));
+    return {
+      currency: pricing.currency,
+      costInput,
+      costOutput: null,
+      costTotal: costInput,
+    };
   }
 
   const inputTokens = nonNegativeInt(tokens.inputTokens);
@@ -116,6 +135,18 @@ function costForExact(tokens: number, pricePerMillion: string): bigint {
   const priceScaled = parseScaled(pricePerMillion); // price × 10^SCALE
   // (tokens × priceScaled) ÷ 1_000_000 → still in 10^-SCALE units.
   return (BigInt(tokens) * priceScaled) / 1_000_000n;
+}
+
+/**
+ * Compute `seconds ÷ 60 × pricePerMinute` exactly in bigint units of 10^-SCALE.
+ * `pricePerMinute` is a decimal string from numeric(18,8); the division by 60
+ * is integer-floored at the 10^-SCALE resolution (sub-femto-cent rounding,
+ * irrelevant for billing).
+ */
+function costForSeconds(seconds: number, pricePerMinute: string): bigint {
+  if (seconds === 0) return 0n;
+  const priceScaled = parseScaled(pricePerMinute); // price × 10^SCALE
+  return (BigInt(seconds) * priceScaled) / 60n;
 }
 
 /**

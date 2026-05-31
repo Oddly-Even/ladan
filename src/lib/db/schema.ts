@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { RobotsSnapshot } from "@/lib/crawler/robots";
+import type { TranscriptSegment } from "@/lib/files/extract";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
   bigserial,
@@ -303,6 +304,49 @@ export const rerankModel = pgTable(
     check(
       "rerank_model_price_currency_consistency",
       sql`(${t.pricingCurrency} IS NULL) = (${t.inputPricePerMillion} IS NULL)`,
+    ),
+  ],
+);
+
+/**
+ * Registered speech-to-text model. Mirrors `rerank_model` (a credential FK +
+ * wire-level model name + single default), but priced **per minute of audio**
+ * rather than per token: every transcription provider bills by duration
+ * (Berget KB-Whisper €3 / 1,000 min, OpenAI whisper-1 $0.006 / min). Cost is
+ * `durationSeconds / 60 * pricePerMinute`. Self-hosted / EU-sovereign Whisper
+ * (Berget serving KBLab's KB-Whisper) is reached through an `openai-compatible`
+ * credential's `baseUrl` → `POST {baseUrl}/audio/transcriptions`.
+ */
+export const transcriptionModel = pgTable(
+  "transcription_model",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    providerCredentialId: uuid("provider_credential_id")
+      .references(() => providerCredential.id)
+      .notNull(),
+    /** Wire-level model id, e.g. `KBLab/kb-whisper-large`, `whisper-1`, `gpt-4o-transcribe`. */
+    modelName: text("model_name").notNull(),
+    /** Native currency per model — Ladan never converts. Both fields set together or both NULL. */
+    pricingCurrency: text("pricing_currency"),
+    /** Per-minute-of-audio rate. The de facto transcription billing unit. */
+    pricePerMinute: numeric("price_per_minute", { precision: 18, scale: 8 }),
+    /** At most one row may be the default; enforced by the partial unique index. */
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("transcription_model_provider_model_uq").on(t.providerCredentialId, t.modelName),
+    uniqueIndex("transcription_model_one_default")
+      .on(t.isDefault)
+      .where(sql`${t.isDefault} = true`),
+    check(
+      "transcription_model_pricing_currency_format",
+      sql`${t.pricingCurrency} IS NULL OR ${t.pricingCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      "transcription_model_price_currency_consistency",
+      sql`(${t.pricingCurrency} IS NULL) = (${t.pricePerMinute} IS NULL)`,
     ),
   ],
 );
@@ -866,6 +910,16 @@ export const uploadedFile = pgTable(
     storageKey: text("storage_key").notNull(),
     extractedMarkdown: text("extracted_markdown"),
     contentHash: bytea("content_hash"),
+    /**
+     * Speech-to-text metadata — populated only for transcribed audio. The
+     * time-coded segments back the MCP transcribe tool's `structuredContent`;
+     * the transcript text itself lives in `extracted_markdown` + `chunk` rows.
+     */
+    transcriptSegments: jsonb("transcript_segments").$type<TranscriptSegment[]>(),
+    /** ISO-639-1 language the transcription provider detected, e.g. "sv". */
+    transcriptLanguage: text("transcript_language"),
+    /** Total audio duration in seconds (transcribed audio only). */
+    durationSeconds: integer("duration_seconds"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     processedAt: timestamp("processed_at", { withTimezone: true }),
     /** Set ⇔ MCP-owned. Cleanup job purges rows past this timestamp. */
@@ -1057,15 +1111,18 @@ export const usageEvent = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
-    kind: text("kind", { enum: ["embed", "complete", "rerank"] }).notNull(),
+    kind: text("kind", { enum: ["embed", "complete", "rerank", "transcribe"] }).notNull(),
     provider: text("provider", {
       enum: ["openai", "anthropic", "openai-compatible"],
     }).notNull(),
-    modelKind: text("model_kind", { enum: ["embedding", "completion", "rerank"] }).notNull(),
+    modelKind: text("model_kind", {
+      enum: ["embedding", "completion", "rerank", "transcription"],
+    }).notNull(),
     /**
-     * Soft reference to `embedding_model.id`, `completion_model.id`, or
-     * `rerank_model.id` depending on `modelKind`. No FK so deleting /
-     * re-registering a model row doesn't cascade into billing history.
+     * Soft reference to `embedding_model.id`, `completion_model.id`,
+     * `rerank_model.id`, or `transcription_model.id` depending on `modelKind`.
+     * No FK so deleting / re-registering a model row doesn't cascade into
+     * billing history.
      */
     modelId: uuid("model_id"),
     /** Denormalized wire-level model id at the time of the call (immutable in this row). */
@@ -1075,6 +1132,12 @@ export const usageEvent = pgTable(
     outputTokens: integer("output_tokens"),
     cachedInputTokens: integer("cached_input_tokens"),
     reasoningTokens: integer("reasoning_tokens"),
+    /**
+     * Seconds of audio processed — the billable unit for `kind = 'transcribe'`
+     * (cost = audioSeconds / 60 * transcription_model.pricePerMinute). NULL for
+     * every other kind, which bill on token counts.
+     */
+    audioSeconds: integer("audio_seconds"),
     /** ISO-4217. Denormalized from the model row at insert time. */
     costCurrency: text("cost_currency"),
     costInput: numeric("cost_input", { precision: 18, scale: 8 }),
@@ -1086,6 +1149,7 @@ export const usageEvent = pgTable(
         "crawl-embed",
         "crawl-file-embed",
         "file-ingest-embed",
+        "file-ingest-transcribe",
         "search-embed",
         "helper-generate",
         "qa-embed",

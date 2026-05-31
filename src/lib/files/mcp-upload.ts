@@ -42,6 +42,18 @@ export class McpUploadError extends Error {
 }
 
 export const FILE_WORKBENCH_TEMPLATE_ID = "file-workbench";
+export const AUDIO_TRANSCRIPTION_TEMPLATE_ID = "audio-transcription";
+
+/**
+ * Templates whose servers accept chat-scoped file uploads through this
+ * endpoint. Both file-workbench and audio-transcription carry an
+ * `embedding_model_id` parameter (transcripts are chunked + embedded so qa
+ * works) and the same session/TTL semantics, so they share this upload path.
+ */
+const FILE_UPLOAD_TEMPLATE_IDS = new Set<string>([
+  FILE_WORKBENCH_TEMPLATE_ID,
+  AUDIO_TRANSCRIPTION_TEMPLATE_ID,
+]);
 
 /**
  * Parameter shape carried in `mcp_server.parameter_values` for a
@@ -199,9 +211,9 @@ async function persistMcpUpload(input: {
   if (!server) {
     throw new McpUploadError(`MCP server ${slug} not found`, 404);
   }
-  if (server.templateId !== FILE_WORKBENCH_TEMPLATE_ID) {
+  if (!server.templateId || !FILE_UPLOAD_TEMPLATE_IDS.has(server.templateId)) {
     throw new McpUploadError(
-      `MCP server ${slug} is not a file-workbench template (got ${server.templateId ?? "freeform"})`,
+      `MCP server ${slug} does not accept file uploads (template: ${server.templateId ?? "freeform"})`,
       409,
     );
   }
@@ -214,6 +226,21 @@ async function persistMcpUpload(input: {
     throw new McpUploadError(`unsupported file type: ${mime}`, 415, {
       supported: [...SUPPORTED_MIME_TYPES, ...TABULAR_MIME_TYPES],
     });
+  }
+  // Audio → transcription is exclusive to the audio-transcription template.
+  // file-workbench handles documents + tables only; rejecting audio here keeps
+  // the (per-minute, provider-billed) transcription path from running under a
+  // server that was never set up for it.
+  if (mime.startsWith("audio/") && server.templateId !== AUDIO_TRANSCRIPTION_TEMPLATE_ID) {
+    throw new McpUploadError(
+      `MCP server ${slug} does not accept audio uploads — use an audio-transcription template server`,
+      415,
+      {
+        supported: [...SUPPORTED_MIME_TYPES, ...TABULAR_MIME_TYPES].filter(
+          (m) => !m.startsWith("audio/"),
+        ),
+      },
+    );
   }
   const maxBytes = loadConfig().MAX_UPLOAD_BYTES;
   if (bytes.length > maxBytes) {

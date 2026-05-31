@@ -13,7 +13,7 @@ function decodeAsString(bytes: Buffer): string {
   return bytes.toString("utf8").trim();
 }
 
-export const plainTextExtractor: FileExtractor = async (bytes) => {
+export const plainTextExtractor: FileExtractor = async ({ bytes }) => {
   const text = decodeAsString(bytes);
   const result: ExtractionResult = {
     fullMarkdown: text,
@@ -23,7 +23,7 @@ export const plainTextExtractor: FileExtractor = async (bytes) => {
   return result;
 };
 
-export const markdownExtractor: FileExtractor = async (bytes) => {
+export const markdownExtractor: FileExtractor = async ({ bytes }) => {
   const md = decodeAsString(bytes);
   const result: ExtractionResult = {
     fullMarkdown: md,

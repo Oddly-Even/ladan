@@ -10,12 +10,14 @@
 import { registerMcpTemplate } from "@/lib/mcp/templates";
 import knowledge from "./knowledge";
 import fileWorkbench from "./file-workbench";
+import audioTranscription from "./audio-transcription";
 import grounding from "./grounding";
 import openEplatform from "./open-eplatform";
 import appsDemo from "./apps-demo";
 
 registerMcpTemplate(knowledge);
 registerMcpTemplate(fileWorkbench);
+registerMcpTemplate(audioTranscription);
 registerMcpTemplate(grounding);
 registerMcpTemplate(openEplatform);
 

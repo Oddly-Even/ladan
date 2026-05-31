@@ -13,6 +13,10 @@ import {
 } from "@/lib/schemas/completion-model";
 import { RerankModelCreateSchema, RerankModelUpdateSchema } from "@/lib/schemas/rerank-model";
 import {
+  TranscriptionModelCreateSchema,
+  TranscriptionModelUpdateSchema,
+} from "@/lib/schemas/transcription-model";
+import {
   createProviderCredential,
   deleteProviderCredential,
   listProviderCredentials,
@@ -39,6 +43,13 @@ import {
   setRerankModelDefault,
   updateRerankModel,
 } from "@/lib/providers/rerank-models";
+import {
+  createTranscriptionModel,
+  deleteTranscriptionModel,
+  listTranscriptionModels,
+  setTranscriptionModelDefault,
+  updateTranscriptionModel,
+} from "@/lib/providers/transcription-models";
 import { withAudit } from "@/lib/audit/audited";
 
 export async function listProviderCredentialsAction() {
@@ -101,6 +112,12 @@ export async function deleteProviderCredentialAction(id: string) {
           parts.push(
             `${result.usage.rerankModelCount} rerank model${
               result.usage.rerankModelCount === 1 ? "" : "s"
+            }`,
+          );
+        if (result.usage.transcriptionModelCount > 0)
+          parts.push(
+            `${result.usage.transcriptionModelCount} transcription model${
+              result.usage.transcriptionModelCount === 1 ? "" : "s"
             }`,
           );
         throw new Error(`Provider has ${parts.join(" and ")} registered — delete those first.`);
@@ -420,6 +437,93 @@ export async function setRerankModelDefaultAction(id: string) {
     async () => {
       const updated = await setRerankModelDefault(id);
       if (!updated) throw new Error(`rerank_model ${id} not found`);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return updated;
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Transcription models
+// ---------------------------------------------------------------------------
+
+export async function listTranscriptionModelsAction() {
+  await requireCan("manage", "Provider");
+  return listTranscriptionModels();
+}
+
+export async function createTranscriptionModelAction(input: unknown) {
+  await requireCan("manage", "Provider");
+  const parsed = TranscriptionModelCreateSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.model.create",
+      targetType: "transcription_model",
+      params: { kind: "transcription", ...parsed },
+    },
+    async () => {
+      const row = await createTranscriptionModel(parsed);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return row;
+    },
+  );
+}
+
+export async function updateTranscriptionModelAction(id: string, input: unknown) {
+  await requireCan("manage", "Provider");
+  const parsed = TranscriptionModelUpdateSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.model.update",
+      targetType: "transcription_model",
+      targetId: id,
+      params: { kind: "transcription", ...parsed },
+    },
+    async () => {
+      const updated = await updateTranscriptionModel(id, parsed);
+      if (!updated) throw new Error(`transcription_model ${id} not found`);
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return updated;
+    },
+  );
+}
+
+export async function deleteTranscriptionModelAction(id: string) {
+  await requireCan("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.delete",
+      targetType: "transcription_model",
+      targetId: id,
+      params: { kind: "transcription", id },
+    },
+    async () => {
+      const result = await deleteTranscriptionModel(id);
+      if (!result.deleted) {
+        throw new Error(`transcription_model ${id} not found`);
+      }
+      revalidatePath("/providers");
+      revalidatePath("/mcp-servers");
+      return result;
+    },
+  );
+}
+
+export async function setTranscriptionModelDefaultAction(id: string) {
+  await requireCan("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.set_default",
+      targetType: "transcription_model",
+      targetId: id,
+      params: { kind: "transcription", id },
+    },
+    async () => {
+      const updated = await setTranscriptionModelDefault(id);
+      if (!updated) throw new Error(`transcription_model ${id} not found`);
       revalidatePath("/providers");
       revalidatePath("/mcp-servers");
       return updated;

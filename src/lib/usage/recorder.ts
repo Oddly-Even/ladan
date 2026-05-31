@@ -33,13 +33,15 @@ import type { ModelKind, ModelPricing, ProviderKind, UsageAttribution, UsageToke
 const log = logger.child({ component: "usage-recorder" });
 
 export type RecordLlmUsageInput = {
-  kind: "embed" | "complete" | "rerank";
+  kind: "embed" | "complete" | "rerank" | "transcribe";
   provider: ProviderKind;
   modelKind: ModelKind;
   modelId: string | null;
   modelName: string;
   pricing: ModelPricing;
   tokens: UsageTokens;
+  /** Seconds of audio — required for `kind === "transcribe"`, ignored otherwise. */
+  audioSeconds?: number | null;
   latencyMs: number;
   attribution: UsageAttribution;
   /** Set when the LLM call itself errored. Tokens may still have been billed. */
@@ -53,6 +55,7 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       modelKind: input.modelKind,
       tokens,
       pricing: input.pricing,
+      audioSeconds: input.audioSeconds,
     });
 
     const span = trace.getActiveSpan();
@@ -72,8 +75,13 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
           ? "embed"
           : input.modelKind === "rerank"
             ? "rerank"
-            : "chat",
+            : input.modelKind === "transcription"
+              ? "transcribe"
+              : "chat",
       );
+      if (input.audioSeconds != null) {
+        span.setAttribute("ladan.audio_seconds", input.audioSeconds);
+      }
       if (tokens.inputTokens != null) {
         span.setAttribute("gen_ai.usage.input_tokens", tokens.inputTokens);
       }
@@ -111,6 +119,7 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       outputTokens: input.kind === "complete" ? (tokens.outputTokens ?? null) : null,
       cachedInputTokens: tokens.cachedInputTokens ?? null,
       reasoningTokens: tokens.reasoningTokens ?? null,
+      audioSeconds: input.kind === "transcribe" ? (input.audioSeconds ?? null) : null,
       costCurrency: cost.currency,
       costInput: cost.costInput,
       // The DB CHECK allows a non-NULL output cost only for kind='complete'.
