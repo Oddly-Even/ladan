@@ -17,7 +17,7 @@ import { listCompletionModels } from "@/lib/providers/completion-models";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { loadConfig } from "@/lib/config";
-import { Card } from "@/components/ui/card";
+import { Item, ItemActions, ItemContent, ItemFooter, ItemTitle } from "@/components/ui/item";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -367,33 +367,19 @@ function ServerCard({
   const summary =
     joined.length <= SUMMARY_MAX_CHARS ? joined : `${joined.slice(0, SUMMARY_MAX_CHARS - 1)}…`;
   return (
-    <Card className="px-5 py-4">
-      <div className="grid gap-2">
-        <div className="flex items-start justify-between gap-2">
-          <Link href={`/mcp-servers/${s.slug}`} className="group/title min-w-0 flex-1 outline-none">
-            <div className="text-foreground group-hover/title:text-foreground flex items-center gap-2 transition-colors">
-              <span className="font-medium tracking-[-0.005em]">{s.name}</span>
-              {s.templateId ? (
-                <Badge variant="soft" className="font-mono text-[10px]">
-                  {s.templateId}
-                </Badge>
-              ) : null}
-              <ResourceTagBadges tags={tags} />
-              <ArrowRight
-                aria-hidden
-                className="text-muted-foreground size-4 opacity-0 transition-opacity duration-150 group-hover/title:opacity-100"
-                strokeWidth={1.75}
-              />
-            </div>
-          </Link>
-          <McpServerActions
-            slug={s.slug}
-            name={s.name}
-            toolCount={toolNames.length}
-            authMode={s.authMode}
-            requiredScopes={s.requiredScopes}
-          />
-        </div>
+    <Item variant="outline">
+      <ItemContent className="gap-2">
+        <Link href={`/mcp-servers/${s.slug}`} className="min-w-0 outline-none">
+          <div className="text-foreground flex items-center gap-2">
+            <ItemTitle className="tracking-[-0.005em]">{s.name}</ItemTitle>
+            {s.templateId ? (
+              <Badge variant="soft" className="font-mono text-[10px]">
+                {s.templateId}
+              </Badge>
+            ) : null}
+            <ResourceTagBadges tags={tags} />
+          </div>
+        </Link>
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
           <span>{s.slug}</span>
           <span aria-hidden>·</span>
@@ -421,31 +407,40 @@ function ServerCard({
             ))}
           </div>
         ) : null}
-        <div className="text-muted-foreground flex items-center justify-between gap-2 text-[12px]">
-          <span>
-            {toolNames.length === 0 ? (
-              <span className="italic">{t("noTools")}</span>
-            ) : (
-              <>
-                {t("toolCount", { count: toolNames.length })}
-                {summary ? (
-                  <>
-                    {" · "}
-                    <span className="font-mono">{summary}</span>
-                  </>
-                ) : null}
-              </>
-            )}
-          </span>
-          <Link
-            href={`/mcp-servers/${s.slug}`}
-            className="text-foreground hover:text-brand inline-flex items-center gap-1 transition-colors"
-          >
-            {t("manage")}
-            <ArrowRight className="size-3" aria-hidden />
-          </Link>
-        </div>
-      </div>
-    </Card>
+      </ItemContent>
+      <ItemActions className="self-start">
+        <McpServerActions
+          slug={s.slug}
+          name={s.name}
+          toolCount={toolNames.length}
+          authMode={s.authMode}
+          requiredScopes={s.requiredScopes}
+        />
+      </ItemActions>
+      <ItemFooter className="text-muted-foreground text-[12px]">
+        <span>
+          {toolNames.length === 0 ? (
+            <span className="italic">{t("noTools")}</span>
+          ) : (
+            <>
+              {t("toolCount", { count: toolNames.length })}
+              {summary ? (
+                <>
+                  {" · "}
+                  <span className="font-mono">{summary}</span>
+                </>
+              ) : null}
+            </>
+          )}
+        </span>
+        <Link
+          href={`/mcp-servers/${s.slug}`}
+          className="text-foreground hover:text-brand inline-flex items-center gap-1 transition-colors"
+        >
+          {t("manage")}
+          <ArrowRight className="size-3" aria-hidden />
+        </Link>
+      </ItemFooter>
+    </Item>
   );
 }

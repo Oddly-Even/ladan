@@ -1,7 +1,7 @@
 import { getFormatter, getTranslations, getNow } from "next-intl/server";
-import { AlertTriangle, ArrowRight } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { Card } from "@/components/ui/card";
+import { Item, ItemContent, ItemTitle } from "@/components/ui/item";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { CollectionWithStats } from "@/lib/providers/collections";
@@ -41,26 +41,21 @@ export async function CollectionCard({
   const shortDate = (d: Date) => format.dateTime(d, { day: "numeric", month: "short" });
 
   return (
-    <Link href={`/collections/${slug}`} className="block">
-      <Card interactive className="px-5 py-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="text-foreground truncate font-medium tracking-[-0.005em]">{name}</span>
-            {needAttention > 0 ? (
-              <Badge variant="warning" className="gap-1">
-                <AlertTriangle className="size-3" strokeWidth={1.75} />
-                <span>{t("attention", { count: needAttention })}</span>
-              </Badge>
-            ) : null}
-            <ResourceTagBadges tags={collection.tags} />
-          </div>
-          <ArrowRight
-            aria-hidden
-            className="text-muted-foreground size-4 opacity-0 transition-opacity duration-150 group-hover/card:opacity-100"
-            strokeWidth={1.75}
-          />
+    <Item variant="outline" interactive render={<Link href={`/collections/${slug}`} />}>
+      <ItemContent className="gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <ItemTitle className="text-foreground line-clamp-none block w-auto min-w-0 truncate tracking-[-0.005em]">
+            {name}
+          </ItemTitle>
+          {needAttention > 0 ? (
+            <Badge variant="warning" className="gap-1">
+              <AlertTriangle className="size-3" strokeWidth={1.75} />
+              <span>{t("attention", { count: needAttention })}</span>
+            </Badge>
+          ) : null}
+          <ResourceTagBadges tags={collection.tags} />
         </div>
-        <div className="text-muted-foreground -mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
+        <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
           <span>{slug}</span>
           {modelName ? (
             <>
@@ -90,8 +85,8 @@ export async function CollectionCard({
           </span>
           <span>{t("created", { when: shortDate(new Date(createdAt)) })}</span>
         </div>
-      </Card>
-    </Link>
+      </ItemContent>
+    </Item>
   );
 }
 

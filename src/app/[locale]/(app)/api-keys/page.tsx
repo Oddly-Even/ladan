@@ -6,7 +6,7 @@ import { Link } from "@/i18n/navigation";
 import { requireCan } from "@/lib/auth/authz";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
-import { Card } from "@/components/ui/card";
+import { Item, ItemActions, ItemContent, ItemTitle } from "@/components/ui/item";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -46,49 +46,50 @@ export default async function ApiKeysPage() {
       ) : (
         <div className="grid gap-3">
           {keys.map((k) => (
-            <Link key={k.id} href={`/api-keys/${k.id}`} className="block">
-              <Card interactive className="px-5 py-4">
-                <div className="grid gap-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-foreground font-medium tracking-[-0.005em]">
-                      {k.name}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {k.revokedAt ? (
-                        <Badge variant="outline" className="font-mono text-[10px]">
-                          {t("list.revoked")}
-                        </Badge>
-                      ) : null}
-                      <Badge variant="soft" className="font-mono text-[11px]">
-                        {k.scopeKind === "all"
-                          ? t("list.scopeAll")
-                          : t("list.scopeRestrictedCount", { count: k.mcpServerIds.length })}
-                      </Badge>
-                      {k.apiAccess ? (
-                        <Badge variant="soft" className="font-mono text-[11px]">
-                          {t("list.scopeApi")}
-                        </Badge>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px]">
-                    <span>{t("list.preview", { token: k.tokenPreview })}</span>
-                    <span aria-hidden>·</span>
-                    <span>
-                      {t("list.created", {
-                        date: fmt.dateTime(k.createdAt, { dateStyle: "short" }),
-                      })}
-                    </span>
-                    <span aria-hidden>·</span>
-                    <span>
-                      {k.lastUsedAt
-                        ? t("list.lastUsed", { date: fmt.relativeTime(k.lastUsedAt) })
-                        : t("list.lastUsedNever")}
-                    </span>
-                  </div>
+            <Item
+              key={k.id}
+              variant="outline"
+              interactive
+              render={<Link href={`/api-keys/${k.id}`} />}
+            >
+              <ItemContent className="gap-2">
+                <ItemTitle className="text-foreground line-clamp-none tracking-[-0.005em]">
+                  {k.name}
+                </ItemTitle>
+                <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px]">
+                  <span>{t("list.preview", { token: k.tokenPreview })}</span>
+                  <span aria-hidden>·</span>
+                  <span>
+                    {t("list.created", {
+                      date: fmt.dateTime(k.createdAt, { dateStyle: "short" }),
+                    })}
+                  </span>
+                  <span aria-hidden>·</span>
+                  <span>
+                    {k.lastUsedAt
+                      ? t("list.lastUsed", { date: fmt.relativeTime(k.lastUsedAt) })
+                      : t("list.lastUsedNever")}
+                  </span>
                 </div>
-              </Card>
-            </Link>
+              </ItemContent>
+              <ItemActions className="self-start">
+                {k.revokedAt ? (
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {t("list.revoked")}
+                  </Badge>
+                ) : null}
+                <Badge variant="soft" className="font-mono text-[11px]">
+                  {k.scopeKind === "all"
+                    ? t("list.scopeAll")
+                    : t("list.scopeRestrictedCount", { count: k.mcpServerIds.length })}
+                </Badge>
+                {k.apiAccess ? (
+                  <Badge variant="soft" className="font-mono text-[11px]">
+                    {t("list.scopeApi")}
+                  </Badge>
+                ) : null}
+              </ItemActions>
+            </Item>
           ))}
         </div>
       )}

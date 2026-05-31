@@ -5,7 +5,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { requireCan } from "@/lib/auth/authz";
 import { listUsers } from "@/lib/auth/users";
-import { Card } from "@/components/ui/card";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -42,46 +42,47 @@ export default async function UsersPage() {
       ) : (
         <div className="grid gap-3">
           {users.map((u) => (
-            <Link key={u.id} href={`/users/${u.id}`} className="block">
-              <Card interactive className="px-5 py-4">
-                <div className="grid gap-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="grid min-w-0 gap-0.5">
-                      <span className="text-foreground truncate text-sm font-medium tracking-[-0.005em]">
-                        {u.displayName}
-                      </span>
-                      <span className="text-muted-foreground font-mono text-[11px]">
-                        {u.username}
-                        {u.email ? ` · ${u.email}` : ""}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="soft" className="font-mono text-[10px]">
-                        {tRoles(u.role)}
-                      </Badge>
-                      <Badge variant="soft" className="font-mono text-[10px]">
-                        {u.source === "local" ? t("list.sourceLocal") : t("list.sourceIdp")}
-                      </Badge>
-                      {u.disabledAt ? (
-                        <Badge variant="outline" className="font-mono text-[10px]">
-                          {t("list.disabled")}
-                        </Badge>
-                      ) : null}
-                      {u.mustChangeCredentials ? (
-                        <Badge variant="outline" className="font-mono text-[10px]">
-                          {t("list.mustChange")}
-                        </Badge>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="text-muted-foreground font-mono text-[11px]">
-                    {u.lastLoginAt
-                      ? t("list.lastLogin", { date: fmt.relativeTime(u.lastLoginAt) })
-                      : t("list.lastLoginNever")}
-                  </div>
+            <Item
+              key={u.id}
+              variant="outline"
+              interactive
+              render={<Link href={`/users/${u.id}`} />}
+            >
+              <ItemContent className="gap-2">
+                <div className="grid min-w-0 gap-0.5">
+                  <ItemTitle className="text-foreground line-clamp-none block w-auto min-w-0 truncate tracking-[-0.005em]">
+                    {u.displayName}
+                  </ItemTitle>
+                  <ItemDescription className="line-clamp-1 font-mono text-[11px]">
+                    {u.username}
+                    {u.email ? ` · ${u.email}` : ""}
+                  </ItemDescription>
                 </div>
-              </Card>
-            </Link>
+                <div className="text-muted-foreground font-mono text-[11px]">
+                  {u.lastLoginAt
+                    ? t("list.lastLogin", { date: fmt.relativeTime(u.lastLoginAt) })
+                    : t("list.lastLoginNever")}
+                </div>
+              </ItemContent>
+              <ItemActions className="self-start">
+                <Badge variant="soft" className="font-mono text-[10px]">
+                  {tRoles(u.role)}
+                </Badge>
+                <Badge variant="soft" className="font-mono text-[10px]">
+                  {u.source === "local" ? t("list.sourceLocal") : t("list.sourceIdp")}
+                </Badge>
+                {u.disabledAt ? (
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {t("list.disabled")}
+                  </Badge>
+                ) : null}
+                {u.mustChangeCredentials ? (
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {t("list.mustChange")}
+                  </Badge>
+                ) : null}
+              </ItemActions>
+            </Item>
           ))}
         </div>
       )}
