@@ -3,11 +3,12 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/ui/page-header";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { loadUserById } from "@/lib/auth/users";
 import { requireSession } from "@/lib/auth/session";
 import { requireCan } from "@/lib/auth/authz";
+import { initialsOf } from "@/lib/utils";
 import { UserDetailEditor } from "./_components/user-detail-editor";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,13 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
         backHref="/users"
         backLabel={tDetail("backLabel")}
         title={user.displayName}
+        media={
+          <Avatar size="lg" className="rounded-md">
+            <AvatarFallback className="bg-brand-muted text-foreground rounded-md text-sm font-medium tracking-tight">
+              {initialsOf(user.displayName || user.username)}
+            </AvatarFallback>
+          </Avatar>
+        }
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
             <span>{user.username}</span>
@@ -73,7 +81,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
         }
       />
 
-      <Card className="mt-5 px-5 py-4">
+      <div className="mt-5">
         <UserDetailEditor
           userId={user.id}
           username={user.username}
@@ -84,7 +92,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
           disabled={user.disabledAt !== null}
           isSelf={isSelf}
         />
-      </Card>
+      </div>
     </div>
   );
 }

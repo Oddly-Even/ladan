@@ -6,6 +6,15 @@ import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -142,123 +151,135 @@ export function ApiKeyDetailEditor({
   }
 
   return (
-    <div className="grid gap-8">
-      <section className="grid gap-2">
-        <h2 className="text-base font-medium tracking-[-0.01em]">{t("renameSectionTitle")}</h2>
-        <p className="text-muted-foreground text-[12px]">{t("renameSubtitle")}</p>
-        <form onSubmit={onSaveName} className="mt-2 flex items-center gap-2">
-          <Input
-            value={editName}
-            onChange={(e) => setEditName(e.target.value)}
-            className="max-w-sm"
-          />
-          <Button type="submit" disabled={savingName || editName.trim() === name}>
-            {savingName ? t("savingName") : t("saveNameButton")}
-          </Button>
+    <div className="grid gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("renameSectionTitle")}</CardTitle>
+          <CardDescription>{t("renameSubtitle")}</CardDescription>
+        </CardHeader>
+        <form onSubmit={onSaveName}>
+          <CardContent>
+            <Input
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="max-w-sm"
+            />
+          </CardContent>
+          <CardFooter className="justify-end">
+            <Button type="submit" disabled={savingName || editName.trim() === name}>
+              {savingName ? t("savingName") : t("saveNameButton")}
+            </Button>
+          </CardFooter>
         </form>
-      </section>
+      </Card>
 
-      <section className="grid gap-2">
-        <h2 className="text-base font-medium tracking-[-0.01em]">{t("scopeSectionTitle")}</h2>
-        <p className="text-muted-foreground text-[12px]">{t("scopeSectionSubtitle")}</p>
-        <RadioGroup
-          value={scopeKind}
-          onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
-          className="mt-2"
-        >
-          <Label className="flex items-start gap-2 text-sm font-normal">
-            <RadioGroupItem value="all" className="mt-0.5" />
-            <span className="font-medium">{t("scopeSectionTitle")}</span>
-          </Label>
-          <Label className="flex items-start gap-2 text-sm font-normal">
-            <RadioGroupItem value="restricted" className="mt-0.5" />
-            <span className="font-medium">Restricted</span>
-          </Label>
-        </RadioGroup>
-        {scopeKind === "restricted" ? (
-          <div className="border-border bg-surface-1 mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-md border p-1">
-            {servers.length === 0 ? (
-              <p className="text-muted-foreground py-4 text-center text-[12px]">
-                No api_key-mode MCP servers exist yet.
-              </p>
-            ) : (
-              servers.map((s) => {
-                const isChecked = selected.has(s.id);
-                return (
-                  <label
-                    key={s.id}
-                    className={cn(
-                      "hover:bg-surface-2 flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-                    )}
-                  >
-                    <Checkbox
-                      checked={isChecked}
-                      onCheckedChange={() => toggleServer(s.id)}
-                      className="mt-0.5"
-                    />
-                    <div className="grid min-w-0 gap-0.5">
-                      <span className="truncate font-medium">{s.name}</span>
-                      <span className="text-muted-foreground font-mono text-[11px]">{s.slug}</span>
-                    </div>
-                  </label>
-                );
-              })
-            )}
-          </div>
-        ) : null}
-        <label className="mt-2 flex items-start gap-2 text-sm">
-          <Checkbox
-            checked={apiAccess}
-            onCheckedChange={(checked) => setApiAccess(!!checked)}
-            className="mt-0.5"
-          />
-          <div className="grid gap-0.5">
-            <span className="font-medium">{t("apiAccessLabel")}</span>
-            <span className="text-muted-foreground text-[11px]">{t("apiAccessHelp")}</span>
-          </div>
-        </label>
-        <div className="mt-2 flex justify-end">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("scopeSectionTitle")}</CardTitle>
+          <CardDescription>{t("scopeSectionSubtitle")}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-2">
+          <RadioGroup
+            value={scopeKind}
+            onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
+          >
+            <Label className="flex items-start gap-2 text-sm font-normal">
+              <RadioGroupItem value="all" className="mt-0.5" />
+              <span className="font-medium">{t("scopeSectionTitle")}</span>
+            </Label>
+            <Label className="flex items-start gap-2 text-sm font-normal">
+              <RadioGroupItem value="restricted" className="mt-0.5" />
+              <span className="font-medium">Restricted</span>
+            </Label>
+          </RadioGroup>
+          {scopeKind === "restricted" ? (
+            <div className="border-border bg-surface-1 grid max-h-56 gap-1 overflow-y-auto rounded-md border p-1">
+              {servers.length === 0 ? (
+                <p className="text-muted-foreground py-4 text-center text-[12px]">
+                  No api_key-mode MCP servers exist yet.
+                </p>
+              ) : (
+                servers.map((s) => {
+                  const isChecked = selected.has(s.id);
+                  return (
+                    <label
+                      key={s.id}
+                      className={cn(
+                        "hover:bg-surface-2 flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                      )}
+                    >
+                      <Checkbox
+                        checked={isChecked}
+                        onCheckedChange={() => toggleServer(s.id)}
+                        className="mt-0.5"
+                      />
+                      <div className="grid min-w-0 gap-0.5">
+                        <span className="truncate font-medium">{s.name}</span>
+                        <span className="text-muted-foreground font-mono text-[11px]">
+                          {s.slug}
+                        </span>
+                      </div>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+          ) : null}
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox
+              checked={apiAccess}
+              onCheckedChange={(checked) => setApiAccess(!!checked)}
+              className="mt-0.5"
+            />
+            <div className="grid gap-0.5">
+              <span className="font-medium">{t("apiAccessLabel")}</span>
+              <span className="text-muted-foreground text-[11px]">{t("apiAccessHelp")}</span>
+            </div>
+          </label>
+        </CardContent>
+        <CardFooter className="justify-end">
           <Button onClick={onSaveScope} disabled={savingScope}>
             {savingScope ? t("savingScope") : t("saveScopeButton")}
           </Button>
-        </div>
-      </section>
+        </CardFooter>
+      </Card>
 
-      <section className="grid gap-2">
-        <h2 className="text-base font-medium tracking-[-0.01em]">{t("rotateSectionTitle")}</h2>
-        <p className="text-muted-foreground text-[12px]">{t("rotateSubtitle")}</p>
-        <div className="mt-2">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("rotateSectionTitle")}</CardTitle>
+          <CardDescription>{t("rotateSubtitle")}</CardDescription>
+        </CardHeader>
+        <CardContent>
           <Button variant="outline" onClick={onRotate} disabled={rotating || revoked}>
             {rotating ? t("rotating") : t("rotateButton")}
           </Button>
-        </div>
-      </section>
+        </CardContent>
+      </Card>
 
-      {revoked ? (
-        <section className="grid gap-2">
-          <p className="text-muted-foreground text-[12px]">{t("revokedAlready")}</p>
-        </section>
-      ) : (
-        <section className="grid gap-2">
-          <h2 className="text-base font-medium tracking-[-0.01em]">{t("revokeSectionTitle")}</h2>
-          <p className="text-muted-foreground text-[12px]">{t("revokeSubtitle")}</p>
-          <div className="mt-2">
-            <Button variant="outline" onClick={onRevoke} disabled={revoking}>
-              {revoking ? t("revoking") : t("revokeButton")}
+      <DangerZone title={t("dangerZoneTitle")} description={t("dangerZoneSubtitle")}>
+        <DangerZoneRow
+          title={t("revokeSectionTitle")}
+          description={t("revokeSubtitle")}
+          action={
+            revoked ? (
+              <span className="text-muted-foreground text-[12px]">{t("revokedAlready")}</span>
+            ) : (
+              <Button variant="outline" onClick={onRevoke} disabled={revoking}>
+                {revoking ? t("revoking") : t("revokeButton")}
+              </Button>
+            )
+          }
+        />
+        <DangerZoneRow
+          title={t("deleteSectionTitle")}
+          description={t("deleteSubtitle")}
+          action={
+            <Button variant="destructive" onClick={onDelete} disabled={deleting}>
+              {deleting ? t("deleting") : t("deleteButton")}
             </Button>
-          </div>
-        </section>
-      )}
-
-      <section className="grid gap-2">
-        <h2 className="text-base font-medium tracking-[-0.01em]">{t("deleteSectionTitle")}</h2>
-        <p className="text-muted-foreground text-[12px]">{t("deleteSubtitle")}</p>
-        <div className="mt-2">
-          <Button variant="destructive" onClick={onDelete} disabled={deleting}>
-            {deleting ? t("deleting") : t("deleteButton")}
-          </Button>
-        </div>
-      </section>
+          }
+        />
+      </DangerZone>
     </div>
   );
 }

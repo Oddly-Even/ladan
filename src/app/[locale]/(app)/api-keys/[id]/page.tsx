@@ -2,9 +2,11 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
 
+import { KeyRound } from "lucide-react";
+
 import { PageHeader } from "@/components/ui/page-header";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { requireCan } from "@/lib/auth/authz";
 import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
@@ -43,6 +45,13 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
         backHref="/api-keys"
         backLabel={t("backLabel")}
         title={key.name}
+        media={
+          <Avatar size="lg" className="rounded-md">
+            <AvatarFallback className="bg-brand-muted text-foreground rounded-md">
+              <KeyRound className="size-5" strokeWidth={1.75} aria-hidden />
+            </AvatarFallback>
+          </Avatar>
+        }
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
             <span>{tList("preview", { token: key.tokenPreview })}</span>
@@ -77,7 +86,7 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
 
       <ApiKeyRevealBanner apiKeyId={key.id} />
 
-      <Card className="mt-5 px-5 py-4">
+      <div className="mt-5">
         <ApiKeyDetailEditor
           apiKeyId={key.id}
           name={key.name}
@@ -87,7 +96,7 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
           servers={apiKeyServers}
           revoked={key.revokedAt !== null}
         />
-      </Card>
+      </div>
     </div>
   );
 }

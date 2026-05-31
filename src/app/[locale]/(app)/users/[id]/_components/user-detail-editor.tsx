@@ -5,7 +5,17 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -166,52 +176,56 @@ export function UserDetailEditor({
   }
 
   return (
-    <div className="grid gap-8">
-      <section className="grid gap-2">
-        <h2 className="text-base font-medium tracking-[-0.01em]">
-          {tDetail("renameSectionTitle")}
-        </h2>
-        <p className="text-muted-foreground text-[12px]">{tDetail("renameSubtitle")}</p>
-        <form onSubmit={onSaveProfile} className="mt-2 grid gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="u-username">{t("newDialog.usernameLabel")}</Label>
-            <Input
-              id="u-username"
-              value={editUsername}
-              onChange={(e) => setEditUsername(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="u-display">{t("newDialog.displayNameLabel")}</Label>
-            <Input
-              id="u-display"
-              value={editDisplay}
-              onChange={(e) => setEditDisplay(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="u-email">{t("newDialog.emailLabel")}</Label>
-            <Input
-              id="u-email"
-              type="email"
-              value={editEmail}
-              onChange={(e) => setEditEmail(e.target.value)}
-            />
-          </div>
-          <div className="flex justify-end">
+    <div className="grid gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>{tDetail("renameSectionTitle")}</CardTitle>
+          <CardDescription>{tDetail("renameSubtitle")}</CardDescription>
+        </CardHeader>
+        <form onSubmit={onSaveProfile}>
+          <CardContent className="grid gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="u-username">{t("newDialog.usernameLabel")}</Label>
+              <Input
+                id="u-username"
+                value={editUsername}
+                onChange={(e) => setEditUsername(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="u-display">{t("newDialog.displayNameLabel")}</Label>
+              <Input
+                id="u-display"
+                value={editDisplay}
+                onChange={(e) => setEditDisplay(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="u-email">{t("newDialog.emailLabel")}</Label>
+              <Input
+                id="u-email"
+                type="email"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+              />
+            </div>
+          </CardContent>
+          <CardFooter className="justify-end">
             <Button type="submit" disabled={!profileChanged || savingProfile}>
               {savingProfile ? tDetail("savingProfile") : tDetail("saveProfile")}
             </Button>
-          </div>
+          </CardFooter>
         </form>
-      </section>
+      </Card>
 
-      <section className="grid gap-2">
-        <h2 className="text-base font-medium tracking-[-0.01em]">{tDetail("roleSectionTitle")}</h2>
-        <p className="text-muted-foreground text-[12px]">{tDetail("roleSubtitle")}</p>
+      <Card>
+        <CardHeader>
+          <CardTitle>{tDetail("roleSectionTitle")}</CardTitle>
+          <CardDescription>{tDetail("roleSubtitle")}</CardDescription>
+        </CardHeader>
         {source === "local" && !isSelf ? (
-          <form onSubmit={onSaveRole} className="mt-2 grid gap-3">
-            <div className="grid gap-1.5">
+          <form onSubmit={onSaveRole}>
+            <CardContent className="grid gap-1.5">
               <Label htmlFor="u-role">{tRoles("label")}</Label>
               <Select value={editRole} onValueChange={(v) => v && setEditRole(v as UserRole)}>
                 <SelectTrigger id="u-role">
@@ -225,33 +239,35 @@ export function UserDetailEditor({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex justify-end">
+            </CardContent>
+            <CardFooter className="justify-end">
               <Button type="submit" disabled={editRole === role || savingRole}>
                 {savingRole ? tDetail("savingRole") : tDetail("saveRole")}
               </Button>
-            </div>
+            </CardFooter>
           </form>
         ) : (
-          <p className="text-foreground mt-1 text-[13px]">
-            {tRoles(role)}
-            {source === "idp"
-              ? ` · ${tDetail("roleIdpManaged")}`
-              : isSelf
-                ? ` · ${tDetail("roleSelfLocked")}`
-                : ""}
-          </p>
+          <CardContent className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Badge variant="soft">{tRoles(role)}</Badge>
+            <span className="text-muted-foreground text-[12px]">
+              {source === "idp"
+                ? tDetail("roleIdpManaged")
+                : isSelf
+                  ? tDetail("roleSelfLocked")
+                  : ""}
+            </span>
+          </CardContent>
         )}
-      </section>
+      </Card>
 
       {source === "local" ? (
-        <section className="grid gap-2">
-          <h2 className="text-base font-medium tracking-[-0.01em]">
-            {tDetail("resetPasswordSectionTitle")}
-          </h2>
-          <p className="text-muted-foreground text-[12px]">{tDetail("resetPasswordSubtitle")}</p>
-          <form onSubmit={onResetPassword} className="mt-2 grid gap-3">
-            <div className="grid gap-1.5">
+        <Card>
+          <CardHeader>
+            <CardTitle>{tDetail("resetPasswordSectionTitle")}</CardTitle>
+            <CardDescription>{tDetail("resetPasswordSubtitle")}</CardDescription>
+          </CardHeader>
+          <form onSubmit={onResetPassword}>
+            <CardContent className="grid gap-1.5">
               <Label htmlFor="u-newpw">{tDetail("newPasswordLabel")}</Label>
               <Input
                 id="u-newpw"
@@ -260,42 +276,37 @@ export function UserDetailEditor({
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
               />
-            </div>
-            <div className="flex justify-end">
+            </CardContent>
+            <CardFooter className="justify-end">
               <Button type="submit" disabled={resetting || newPassword.length < MIN_PASSWORD}>
                 {resetting ? tDetail("resettingPassword") : tDetail("resetPasswordButton")}
               </Button>
-            </div>
+            </CardFooter>
           </form>
-        </section>
+        </Card>
       ) : null}
 
       {!isSelf ? (
-        <section className="grid gap-2">
-          <h2 className="text-base font-medium tracking-[-0.01em]">
-            {tDetail("disableSectionTitle")}
-          </h2>
-          <p className="text-muted-foreground text-[12px]">{tDetail("disableSubtitle")}</p>
-          <div className="mt-2">
-            <Button variant="outline" onClick={onToggleDisabled} disabled={disabling}>
-              {disabled ? tDetail("enableButton") : tDetail("disableButton")}
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
-      {!isSelf ? (
-        <section className="grid gap-2">
-          <h2 className="text-base font-medium tracking-[-0.01em]">
-            {tDetail("deleteSectionTitle")}
-          </h2>
-          <p className="text-muted-foreground text-[12px]">{tDetail("deleteSubtitle")}</p>
-          <div className="mt-2">
-            <Button variant="destructive" onClick={onDelete} disabled={deleting}>
-              {deleting ? tDetail("deleting") : tDetail("deleteButton")}
-            </Button>
-          </div>
-        </section>
+        <DangerZone title={tDetail("dangerZoneTitle")} description={tDetail("dangerZoneSubtitle")}>
+          <DangerZoneRow
+            title={tDetail("disableSectionTitle")}
+            description={tDetail("disableSubtitle")}
+            action={
+              <Button variant="outline" onClick={onToggleDisabled} disabled={disabling}>
+                {disabled ? tDetail("enableButton") : tDetail("disableButton")}
+              </Button>
+            }
+          />
+          <DangerZoneRow
+            title={tDetail("deleteSectionTitle")}
+            description={tDetail("deleteSubtitle")}
+            action={
+              <Button variant="destructive" onClick={onDelete} disabled={deleting}>
+                {deleting ? tDetail("deleting") : tDetail("deleteButton")}
+              </Button>
+            }
+          />
+        </DangerZone>
       ) : null}
     </div>
   );

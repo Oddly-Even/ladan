@@ -1128,7 +1128,9 @@
       "saveRole": "Save role",
       "savingRole": "Saving…",
       "roleIdpManaged": "managed by your identity provider",
-      "roleSelfLocked": "you can't change your own role"
+      "roleSelfLocked": "you can't change your own role",
+      "dangerZoneTitle": "Danger zone",
+      "dangerZoneSubtitle": "Irreversible actions. Proceed with care."
     },
     "errors": {
       "usernameRequired": "Username is required.",
@@ -1223,7 +1225,9 @@
       "deleteSubtitle": "Remove this key entirely. Audit rows pointing at it stay; the row no longer exists.",
       "deleteButton": "Delete key",
       "deleting": "Deleting…",
-      "deleteConfirm": "Delete this key? This is permanent."
+      "deleteConfirm": "Delete this key? This is permanent.",
+      "dangerZoneTitle": "Danger zone",
+      "dangerZoneSubtitle": "Irreversible actions. Proceed with care."
     },
     "errors": {
       "nameRequired": "Name is required.",

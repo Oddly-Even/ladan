@@ -29,7 +29,7 @@ import { useAbility } from "@casl/react";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type AppLocale } from "@/i18n/routing";
 import type { Action, AppAbility, Subject, UserRole } from "@/lib/auth/rbac";
-import { cn } from "@/lib/utils";
+import { cn, initialsOf } from "@/lib/utils";
 import { LadanLogo } from "@/components/ladan-logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -106,13 +106,6 @@ const REFERENCE: NavEntry[] = [
 
 function isHrefActive(pathname: string, href: string, exact = false) {
   return href === "/" || exact ? pathname === href : pathname.startsWith(href);
-}
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 0 || parts[0] === "") return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return ((parts[0]?.[0] ?? "") + (parts[parts.length - 1]?.[0] ?? "")).toUpperCase();
 }
 
 export type AppSidebarUser = {

@@ -8,14 +8,18 @@ import { cn } from "@/lib/utils";
  *  ┌────────────────────────────────────────────────────────┐
  *  │ ← Back (optional)                                      │
  *  │                                                        │
- *  │ Title (h1, -0.015em tracking)            [Action slot] │
- *  │ Subtitle (text-[13px], muted, max-w-2xl)               │
+ *  │ [media]  Title (h1, -0.015em tracking)   [Action slot] │
+ *  │          Subtitle (text-[13px], muted, max-w-2xl)      │
  *  │ ──────────────────────────────────────────────────────  │  border-b-subtle
  *  └────────────────────────────────────────────────────────┘
+ *
+ * `media` is an optional leading slot (e.g. an identity avatar) rendered to the
+ * left of the title/subtitle block.
  */
 export function PageHeader({
   title,
   subtitle,
+  media,
   backHref,
   backLabel = "Back",
   action,
@@ -23,6 +27,7 @@ export function PageHeader({
 }: {
   title: string;
   subtitle?: React.ReactNode;
+  media?: React.ReactNode;
   backHref?: string;
   backLabel?: string;
   action?: React.ReactNode;
@@ -40,13 +45,18 @@ export function PageHeader({
         </Link>
       ) : null}
       <div className="flex items-start justify-between gap-6">
-        <div className="min-w-0">
-          <h1 className="text-foreground text-[22px] leading-7 font-semibold tracking-[-0.015em]">
-            {title}
-          </h1>
-          {subtitle ? (
-            <p className="text-muted-foreground mt-1 max-w-2xl text-[13px] leading-5">{subtitle}</p>
-          ) : null}
+        <div className="flex min-w-0 items-center gap-4">
+          {media ? <div className="shrink-0">{media}</div> : null}
+          <div className="min-w-0">
+            <h1 className="text-foreground text-[22px] leading-7 font-semibold tracking-[-0.015em]">
+              {title}
+            </h1>
+            {subtitle ? (
+              <p className="text-muted-foreground mt-1 max-w-2xl text-[13px] leading-5">
+                {subtitle}
+              </p>
+            ) : null}
+          </div>
         </div>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>

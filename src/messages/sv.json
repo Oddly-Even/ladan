@@ -1103,7 +1103,9 @@
       "saveRole": "Spara roll",
       "savingRole": "Sparar…",
       "roleIdpManaged": "hanteras av din identitetsleverantör",
-      "roleSelfLocked": "du kan inte ändra din egen roll"
+      "roleSelfLocked": "du kan inte ändra din egen roll",
+      "dangerZoneTitle": "Farozon",
+      "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig."
     },
     "errors": {
       "usernameRequired": "Användarnamn krävs.",
@@ -1198,7 +1200,9 @@
       "deleteSubtitle": "Ta bort nyckeln helt. Audit-rader som pekar på den finns kvar; själva raden försvinner.",
       "deleteButton": "Ta bort nyckel",
       "deleting": "Tar bort…",
-      "deleteConfirm": "Ta bort den här nyckeln? Det går inte att ångra."
+      "deleteConfirm": "Ta bort den här nyckeln? Det går inte att ångra.",
+      "dangerZoneTitle": "Farozon",
+      "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig."
     },
     "errors": {
       "nameRequired": "Namn krävs.",
