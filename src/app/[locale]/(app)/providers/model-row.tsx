@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Pencil, Star, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Pencil, Star, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useFormatter } from "next-intl";
@@ -23,6 +23,7 @@ import {
   EditEmbeddingModelDialog,
   type EditableEmbeddingModel,
 } from "./edit-embedding-model-dialog";
+import { MigrateModelDialog, type MigrateTarget } from "./migrate-model-dialog";
 
 export type EmbeddingModelUsageView = {
   collectionCount: number;
@@ -48,17 +49,24 @@ export function ModelRow({
   model,
   usage,
   cost,
+  migrateTargets,
 }: {
   model: EditableEmbeddingModel & { isDefault: boolean };
   usage: EmbeddingModelUsageView;
   cost: ModelCostView;
+  /** Other embedding models this one can be migrated to (retire A → B). */
+  migrateTargets: MigrateTarget[];
 }) {
   const t = useTranslations("Providers.embedding.row");
   const format = useFormatter();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [migrateOpen, setMigrateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [, startTransition] = useTransition();
+  // Migration retires a model that backs collections; only meaningful when it
+  // has collection usage and there is another model to move to.
+  const canMigrate = usage.collectionCount > 0 && migrateTargets.length > 0;
 
   const inUseParts: string[] = [];
   if (usage.collectionCount > 0)
@@ -175,20 +183,47 @@ export function ModelRow({
           {cost ? formatCost(cost.costTotal, cost.currency, format) : "—"}
         </TableCell>
         <TableCell className="pr-4 text-right">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={deleteDisabledTitle}
-            title={deleteDisabledTitle}
-            onClick={onDelete}
-            disabled={busy || inUse}
-          >
-            <Trash2 className="size-4" />
-          </Button>
+          <div className="flex items-center justify-end gap-1">
+            {canMigrate ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("migrate")}
+                title={t("migrate")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMigrateOpen(true);
+                }}
+                disabled={busy}
+              >
+                <ArrowLeftRight className="size-4" />
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={deleteDisabledTitle}
+              title={deleteDisabledTitle}
+              onClick={onDelete}
+              disabled={busy || inUse}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
         </TableCell>
       </TableRow>
       <EditEmbeddingModelDialog model={model} open={open} onOpenChange={setOpen} />
+      {canMigrate ? (
+        <MigrateModelDialog
+          fromModel={{ id: model.id, name: model.name, dim: model.dim }}
+          collectionCount={usage.collectionCount}
+          targets={migrateTargets}
+          open={migrateOpen}
+          onOpenChange={setMigrateOpen}
+        />
+      ) : null}
     </>
   );
 }

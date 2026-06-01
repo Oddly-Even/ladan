@@ -1409,7 +1409,40 @@
         "uploadedFileCount": "{count, plural, one {# uppladdad fil} other {# uppladdade filer}}",
         "toolCount": "{count, plural, one {# MCP-verktyg} other {# MCP-verktyg}}",
         "prefixedBadge": "prefixad",
-        "noPrefixes": "inga"
+        "noPrefixes": "inga",
+        "migrate": "Migrera samlingar till en annan modell och avveckla"
+      }
+    },
+    "migrate": {
+      "title": "Migrera från {name}",
+      "description": "Embedda om alla samlingar som använder den här modellen ({count, plural, one {# samling} other {# samlingar}}) med en ny modell. Varje samling växlar över utan avbrott i sökningen så snart dess vektorer byggts om; den här modellen behålls för återställning tills du kör städningen.",
+      "targetLabel": "Målmodell",
+      "targetPlaceholder": "Välj en modell att migrera till",
+      "dim": "dim {dim}",
+      "note": "Omembeddningen körs i bakgrunden och kan medföra kostnad för embedding-API för innehåll som inte redan är cachat. Nya samlingar använder fortfarande den modell som är markerad som standard – sätt den nya modellen som standard separat om du avvecklar den här.",
+      "cancel": "Avbryt",
+      "start": "Starta migrering",
+      "starting": "Startar…",
+      "toastStarted": "Migrering startad för {count, plural, one {# samling} other {# samlingar}}",
+      "toastFailed": "Kunde inte starta migrering",
+      "panel": {
+        "title": "Migreringar av embedding-modell",
+        "progress": "{cutover}/{collections} samlingar överväxlade · {done}/{total} delar",
+        "rollback": "Återställ",
+        "cleanup": "Slutför städning",
+        "cleanupConfirm": "Ta bort den gamla modellens vektorer för alla migrerade samlingar? Det frigör lagring och låter dig ta bort den gamla modellen, men återställning blir då inte längre möjlig.",
+        "toastRolledBack": "Migrering återställd",
+        "toastCleaned": "Gammal modelldata uppstädad",
+        "actionFailed": "Åtgärden misslyckades",
+        "failedHint": "Migreringen misslyckades – kontrollera worker-loggarna",
+        "runningHint": "Omembeddning pågår…",
+        "status": {
+          "running": "Pågår",
+          "cutover": "Överväxlad",
+          "cleaned": "Uppstädad",
+          "failed": "Misslyckades",
+          "rolled_back": "Återställd"
+        }
       }
     },
     "completion": {

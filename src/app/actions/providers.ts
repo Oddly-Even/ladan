@@ -50,6 +50,13 @@ import {
   setTranscriptionModelDefault,
   updateTranscriptionModel,
 } from "@/lib/providers/transcription-models";
+import {
+  cleanupMigration,
+  getMigrationProgress,
+  listModelMigrations,
+  rollbackMigration,
+  startModelMigration,
+} from "@/lib/migrate/orchestrate";
 import { withAudit } from "@/lib/audit/audited";
 
 export async function listProviderCredentialsAction() {
@@ -288,6 +295,72 @@ export async function setEmbeddingModelDefaultAction(id: string) {
       revalidatePath("/providers");
       revalidatePath("/");
       return updated;
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Embedding-model migration (retire model A → model B)
+// ---------------------------------------------------------------------------
+
+export async function listModelMigrationsAction() {
+  await requireCan("manage", "Provider");
+  return listModelMigrations();
+}
+
+export async function getModelMigrationProgressAction(migrationId: string) {
+  await requireCan("manage", "Provider");
+  return getMigrationProgress(migrationId);
+}
+
+export async function startModelMigrationAction(fromModelId: string, toModelId: string) {
+  await requireCan("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.migrate.start",
+      targetType: "embedding_model",
+      targetId: fromModelId,
+      params: { kind: "embedding", fromModelId, toModelId },
+    },
+    async () => {
+      const result = await startModelMigration(fromModelId, toModelId);
+      revalidatePath("/providers");
+      return result;
+    },
+  );
+}
+
+export async function rollbackModelMigrationAction(migrationId: string) {
+  await requireCan("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.migrate.rollback",
+      targetType: "model_migration",
+      targetId: migrationId,
+      params: { migrationId },
+    },
+    async () => {
+      await rollbackMigration(migrationId);
+      revalidatePath("/providers");
+      revalidatePath("/");
+      return { ok: true };
+    },
+  );
+}
+
+export async function cleanupModelMigrationAction(migrationId: string) {
+  await requireCan("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.migrate.cleanup",
+      targetType: "model_migration",
+      targetId: migrationId,
+      params: { migrationId },
+    },
+    async () => {
+      await cleanupMigration(migrationId);
+      revalidatePath("/providers");
+      return { ok: true };
     },
   );
 }

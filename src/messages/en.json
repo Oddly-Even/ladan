@@ -1434,7 +1434,40 @@
         "uploadedFileCount": "{count, plural, one {# uploaded file} other {# uploaded files}}",
         "toolCount": "{count, plural, one {# MCP tool} other {# MCP tools}}",
         "prefixedBadge": "prefixed",
-        "noPrefixes": "none"
+        "noPrefixes": "none",
+        "migrate": "Migrate collections to another model & retire"
+      }
+    },
+    "migrate": {
+      "title": "Migrate from {name}",
+      "description": "Re-embed every collection using this model ({count, plural, one {# collection} other {# collections}}) under a new model. Each collection cuts over with no search downtime once its vectors are rebuilt; this model is kept for rollback until you finish cleanup.",
+      "targetLabel": "Target model",
+      "targetPlaceholder": "Choose a model to migrate to",
+      "dim": "dim {dim}",
+      "note": "Re-embedding runs in the background and may incur embedding-API cost for content not already cached. New collections still use whichever model is marked default — set the new model as default separately if you are retiring this one.",
+      "cancel": "Cancel",
+      "start": "Start migration",
+      "starting": "Starting…",
+      "toastStarted": "Migration started for {count, plural, one {# collection} other {# collections}}",
+      "toastFailed": "Failed to start migration",
+      "panel": {
+        "title": "Embedding-model migrations",
+        "progress": "{cutover}/{collections} collections cut over · {done}/{total} chunks",
+        "rollback": "Roll back",
+        "cleanup": "Finish cleanup",
+        "cleanupConfirm": "Drop the old model's vectors for every migrated collection? This frees storage and lets you delete the old model, but rollback will no longer be possible.",
+        "toastRolledBack": "Migration rolled back",
+        "toastCleaned": "Old model data cleaned up",
+        "actionFailed": "Action failed",
+        "failedHint": "Migration failed — check worker logs",
+        "runningHint": "Re-embedding in progress…",
+        "status": {
+          "running": "Running",
+          "cutover": "Cut over",
+          "cleaned": "Cleaned",
+          "failed": "Failed",
+          "rolled_back": "Rolled back"
+        }
       }
     },
     "completion": {

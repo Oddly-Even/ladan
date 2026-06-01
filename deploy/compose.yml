@@ -7,12 +7,12 @@
 #   docker compose --env-file .env -f deploy/compose.yml up -d
 #
 # All Ladan services run the same image with a different command.
-# `app`, `worker-crawl`, `worker-files`, and `worker-reconcile` reuse the same image tag
-# (defaults to :latest, override via IMAGE_TAG in .env).
+# `app`, `worker-crawl`, `worker-files`, `worker-reconcile`, and `worker-migrate`
+# reuse the same image tag (defaults to :latest, override via IMAGE_TAG in .env).
 #
 # Scaling — see docs/deploy.md for the full guide.
 #   Horizontal:  docker compose -f deploy/compose.yml up -d --scale worker-crawl=3 --scale worker-reconcile=2
-#   Vertical:    set CRAWL_WORKER_CONCURRENCY / FILE_INGEST_WORKER_CONCURRENCY / RECONCILE_WORKER_CONCURRENCY in .env
+#   Vertical:    set CRAWL_WORKER_CONCURRENCY / FILE_INGEST_WORKER_CONCURRENCY / RECONCILE_WORKER_CONCURRENCY / MIGRATE_WORKER_CONCURRENCY in .env
 #
 # BYO services — point DATABASE_URL / REDIS_URL at managed services
 # and remove the postgres / redis services below. S3_* vars point at
@@ -86,6 +86,19 @@ services:
   worker-reconcile:
     <<: *ladan-image
     command: ["worker-reconcile"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  worker-migrate:
+    <<: *ladan-image
+    command: ["worker-migrate"]
     depends_on:
       migrate:
         condition: service_completed_successfully

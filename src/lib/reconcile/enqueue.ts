@@ -37,3 +37,22 @@ export async function enqueueReconcileForCollections(collectionIds: string[]): P
     }
   }
 }
+
+/**
+ * Like `enqueueReconcileForCollections` but targets one EXPLICIT model rather
+ * than the collection's current active pin. Used by the embedding-model
+ * migration engine to build the target model's Tier-2 tables while the
+ * collection still serves its active model. The model must already be a
+ * `collection_embedding_model` member of the collection (the engine inserts a
+ * 'building' row first), or reconcile will treat these tuples as stale and
+ * drop the tables it just built.
+ */
+export async function enqueueReconcileForModel(
+  collectionId: string,
+  modelKey: number,
+  dim: number,
+): Promise<void> {
+  for (const type of PAGE_TYPES) {
+    await enqueueReconcileTuple({ collectionId, type, modelKey, dim });
+  }
+}

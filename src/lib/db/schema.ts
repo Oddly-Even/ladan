@@ -384,6 +384,103 @@ export const collection = pgTable("collection", {
 });
 
 /**
+ * Which embedding models have live Tier-2 (`ce_*`) tables for a collection.
+ * `collection.embedding_model_id` is the single ACTIVE model that search
+ * resolves; THIS table is the superset of models the reconcile worker must
+ * keep tables for. That lets an embedding-model migration build the target
+ * model's vectors ('building') while the active model still serves search,
+ * then flip atomically and retain the old model ('retained') for rollback.
+ *
+ * Reconcile drops any `ce_*` table whose `(collection, model)` is NOT a member
+ * here — so seeding one `active` row per existing collection is mandatory in
+ * the same migration that creates this table (see the data backfill in the
+ * generated SQL), or the first reconcile would delete every live table.
+ *
+ * Roles:
+ *  - `active`   — mirrors `collection.embedding_model_id`; search reads it.
+ *                 Exactly one per collection (partial unique index).
+ *  - `building` — a migration target being backfilled; not yet serving.
+ *  - `retained` — a former active model kept for rollback after a cutover;
+ *                 removed by the migration cleanup step (which then drops its
+ *                 `ce_*` tables + chunk rows).
+ */
+export const collectionEmbeddingModel = pgTable(
+  "collection_embedding_model",
+  {
+    collectionId: uuid("collection_id")
+      .references(() => collection.id, { onDelete: "cascade" })
+      .notNull(),
+    embeddingModelId: uuid("embedding_model_id")
+      .references(() => embeddingModel.id)
+      .notNull(),
+    role: text("role", { enum: ["active", "building", "retained"] }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.collectionId, t.embeddingModelId] }),
+    uniqueIndex("collection_embedding_model_one_active")
+      .on(t.collectionId)
+      .where(sql`${t.role} = 'active'`),
+  ],
+);
+
+/**
+ * Tracks a bulk "retire model A → model B" migration. One row per run;
+ * per-collection progress lives in `model_migration_collection`. Status walks:
+ * `running` → `cutover` (every collection flipped to B, A retained) →
+ * `cleaned` (A's vectors + chunks dropped, A now deletable). `failed` if a
+ * collection job errored irrecoverably. `rolled_back` if the operator reverted
+ * a cutover back to A.
+ */
+export const modelMigration = pgTable("model_migration", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  fromModelId: uuid("from_model_id")
+    .references(() => embeddingModel.id)
+    .notNull(),
+  toModelId: uuid("to_model_id")
+    .references(() => embeddingModel.id)
+    .notNull(),
+  status: text("status", {
+    enum: ["running", "cutover", "cleaned", "failed", "rolled_back"],
+  })
+    .notNull()
+    .default("running"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Per-collection progress for a `model_migration`. One row per (migration,
+ * collection). `chunksTotal`/`chunksDone` drive the operator progress bar
+ * during backfill. Status walks: `pending` → `backfilling` → `reconciling` →
+ * `ready` (B's tables verified populated) → `cutover` (pin flipped to B).
+ */
+export const modelMigrationCollection = pgTable(
+  "model_migration_collection",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    migrationId: uuid("migration_id")
+      .references(() => modelMigration.id, { onDelete: "cascade" })
+      .notNull(),
+    collectionId: uuid("collection_id")
+      .references(() => collection.id, { onDelete: "cascade" })
+      .notNull(),
+    status: text("status", {
+      enum: ["pending", "backfilling", "reconciling", "ready", "cutover", "failed"],
+    })
+      .notNull()
+      .default("pending"),
+    chunksTotal: integer("chunks_total").notNull().default(0),
+    chunksDone: integer("chunks_done").notNull().default(0),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("model_migration_collection_uq").on(t.migrationId, t.collectionId)],
+);
+
+/**
  * MCP server: a separately-addressable endpoint with its own tool list and
  * auth model. Slug is part of the URL: `/mcp/{slug}`.
  *
@@ -1189,6 +1286,7 @@ export const usageEvent = pgTable(
       enum: [
         "crawl-embed",
         "crawl-file-embed",
+        "migrate-embed",
         "file-ingest-embed",
         "file-ingest-transcribe",
         "search-embed",

@@ -9,6 +9,7 @@
 export type CallPhase =
   | "crawl-embed"
   | "crawl-file-embed"
+  | "migrate-embed"
   | "file-ingest-embed"
   | "file-ingest-transcribe"
   | "push-ingest-embed"

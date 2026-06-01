@@ -21,6 +21,8 @@
     "worker:files:start": "bun src/workers/file-ingest.ts",
     "worker:reconcile:dev": "bun --watch src/workers/reconcile.ts",
     "worker:reconcile:start": "bun src/workers/reconcile.ts",
+    "worker:migrate:dev": "bun --watch src/workers/migrate.ts",
+    "worker:migrate:start": "bun src/workers/migrate.ts",
     "workers:dev": "bun scripts/workers-dev.ts",
     "workers:stop": "bun scripts/workers-stop.ts",
     "db:generate": "drizzle-kit generate",

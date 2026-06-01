@@ -9,6 +9,7 @@ import { listCompletionModelUsage, listCompletionModels } from "@/lib/providers/
 import { listRerankModelUsage, listRerankModels } from "@/lib/providers/rerank-models";
 import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import { listModelCostSummary } from "@/lib/usage/summary";
+import { listModelMigrations } from "@/lib/migrate/orchestrate";
 import {
   Accordion,
   AccordionContent,
@@ -27,6 +28,7 @@ import { CompletionModelRow } from "./completion-model-row";
 import { RerankModelRow } from "./rerank-model-row";
 import { TranscriptionModelRow } from "./transcription-model-row";
 import { DeleteProviderButton } from "./delete-provider-button";
+import { ModelMigrationsPanel } from "./model-migrations-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +61,7 @@ export default async function ProvidersPage() {
     listRerankModelUsage(),
     listModelCostSummary(),
   ]);
+  const migrations = await listModelMigrations();
 
   const embeddingByCredential = new Map<string, typeof embeddingModels>();
   for (const m of embeddingModels) {
@@ -91,6 +94,15 @@ export default async function ProvidersPage() {
   return (
     <div>
       <PageHeader title={t("title")} subtitle={t("subtitle")} action={<NewCredentialDialog />} />
+
+      <ModelMigrationsPanel
+        migrations={migrations.map((m) => ({
+          id: m.id,
+          fromModelName: m.fromModelName,
+          toModelName: m.toModelName,
+          status: m.status,
+        }))}
+      />
 
       {credentials.length === 0 ? (
         <EmptyState
@@ -217,6 +229,13 @@ export default async function ProvidersPage() {
                                     }
                                   }
                                   cost={modelCosts.get(m.id) ?? null}
+                                  migrateTargets={embeddingModels
+                                    .filter((other) => other.id !== m.id)
+                                    .map((other) => ({
+                                      id: other.id,
+                                      name: other.name,
+                                      dim: other.dim,
+                                    }))}
                                 />
                               ))}
                             </TableBody>

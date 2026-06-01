@@ -2,10 +2,18 @@
  * Reconcile one Tier-2 derived table — the `(collection, type, model, dim)`
  * tuple. Computes the DESIRED set of `(chunk_id, content_hash)` (every ready
  * chunk of this type whose owner is a current member of the collection, under
- * the collection's pinned model), diffs it against the table's CURRENT
- * contents, and patches: copy missing vectors out of the Tier-1 cache, delete
- * rows whose chunk left the set. The table is dropped when the desired set is
- * empty.
+ * the tuple's model), diffs it against the table's CURRENT contents, and
+ * patches: copy missing vectors out of the Tier-1 cache, delete rows whose
+ * chunk left the set. The table is dropped when the desired set is empty.
+ *
+ * A collection may legitimately have live tables for MORE than one model at a
+ * time — an in-flight model migration backfills the target ('building') while
+ * the active model still serves search, and keeps the old model ('retained')
+ * after cutover for rollback. So the tuple's model is validated against the
+ * `collection_embedding_model` membership set, NOT against the single pinned
+ * `collection.embedding_model_id`. The desired-set query runs under the
+ * tuple's own model id + passagePrefix. A table is dropped only when its model
+ * is no longer a member (true stale: migration cleanup, or collection gone).
  *
  * Vectors are never re-embedded here — they are looked up in `embedding_cache`
  * by `(modelKey, sha256(passagePrefix ‖ chunk.text))`, the same hash the
@@ -13,9 +21,9 @@
  * reconcile races ahead of the cache write) is skipped and the tuple is
  * re-enqueued with a delay rather than fabricating a vector.
  */
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, embeddingModel, sourceDocument } from "@/lib/db/schema";
+import { collectionEmbeddingModel, embeddingModel, sourceDocument } from "@/lib/db/schema";
 import {
   deleteDerivedRowsByChunk,
   dropDerivedTable,
@@ -40,6 +48,10 @@ type DesiredRow = { chunk_id: string; content_hash: Buffer };
 export async function reconcileTuple(tuple: ReconcileTuple): Promise<void> {
   const log = logger.child({ reconcile: tuple });
 
+  // Resolve the model the tuple NAMES (by stable seq), and confirm it is a
+  // current member of this collection. Membership — not the single pinned
+  // model — is the source of truth, so a migration's 'building'/'retained'
+  // tables survive while the collection still serves a different active model.
   const [model] = await db
     .select({
       embeddingModelId: embeddingModel.id,
@@ -47,9 +59,14 @@ export async function reconcileTuple(tuple: ReconcileTuple): Promise<void> {
       dim: embeddingModel.dim,
       passagePrefix: embeddingModel.passagePrefix,
     })
-    .from(collection)
-    .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
-    .where(eq(collection.id, tuple.collectionId))
+    .from(collectionEmbeddingModel)
+    .innerJoin(embeddingModel, eq(embeddingModel.id, collectionEmbeddingModel.embeddingModelId))
+    .where(
+      and(
+        eq(collectionEmbeddingModel.collectionId, tuple.collectionId),
+        eq(embeddingModel.seq, tuple.modelKey),
+      ),
+    )
     .limit(1);
 
   const key: DerivedKey = {
@@ -59,9 +76,11 @@ export async function reconcileTuple(tuple: ReconcileTuple): Promise<void> {
     type: tuple.type,
   };
 
-  // Collection gone, or its pinned model no longer matches the tuple → the
-  // tuple is stale; drop whatever table it named.
-  if (!model || model.seq !== tuple.modelKey || model.dim !== tuple.dim) {
+  // Model is no longer a member of the collection (migration cleanup dropped
+  // its membership, or the collection itself is gone → cascade removed the
+  // row), or its registered dim no longer matches the tuple → the tuple is
+  // stale; drop whatever table it named.
+  if (!model || model.dim !== tuple.dim) {
     await dropDerivedTable(key);
     return;
   }

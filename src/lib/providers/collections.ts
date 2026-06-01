@@ -10,6 +10,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   collection,
+  collectionEmbeddingModel,
   collectionSource,
   crawlRun,
   crawlSource,
@@ -76,14 +77,34 @@ async function resolveEmbeddingModelId(
   return defaultModel.id;
 }
 
+/**
+ * Record the collection's active embedding model in the membership set. The
+ * reconcile worker keeps a `ce_*` table only while its model is a member, so
+ * every collection must carry exactly one `active` row mirroring its pinned
+ * model — the embedding-model migration engine adds `building`/`retained` rows
+ * around it. Called inside the same executor as the collection insert.
+ */
+async function insertActiveMembership(
+  executor: Executor,
+  collectionId: string,
+  embeddingModelId: string,
+): Promise<void> {
+  await executor
+    .insert(collectionEmbeddingModel)
+    .values({ collectionId, embeddingModelId, role: "active" });
+}
+
 export async function createCollection(input: CreateCollectionInput): Promise<CollectionPublic> {
-  const embeddingModelId = await resolveEmbeddingModelId(db, input.embeddingModelId);
-  const [row] = await db
-    .insert(collection)
-    .values({ ...input, embeddingModelId })
-    .returning();
-  if (!row) throw new Error("insert returned no row");
-  return row;
+  return db.transaction(async (tx) => {
+    const embeddingModelId = await resolveEmbeddingModelId(tx, input.embeddingModelId);
+    const [row] = await tx
+      .insert(collection)
+      .values({ ...input, embeddingModelId })
+      .returning();
+    if (!row) throw new Error("insert returned no row");
+    await insertActiveMembership(tx, row.id, embeddingModelId);
+    return row;
+  });
 }
 
 export type CollectionWithPairedMcp = {
@@ -125,6 +146,7 @@ export async function createCollectionWithPairedMcp(
       .values({ ...input, embeddingModelId })
       .returning();
     if (!row) throw new Error("insert returned no row");
+    await insertActiveMembership(tx, row.id, embeddingModelId);
 
     const mcp = await provisionKnowledgeMcpForCollection(
       {
@@ -166,6 +188,7 @@ export async function createCollectionWithOptionalMcp(
       })
       .returning();
     if (!row) throw new Error("insert returned no row");
+    await insertActiveMembership(tx, row.id, embeddingModelId);
 
     const mcp = await provisionKnowledgeMcpForCollection(
       {
