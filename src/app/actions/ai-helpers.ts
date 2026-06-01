@@ -51,8 +51,14 @@ export async function generateToolDescriptionDraftAction(input: unknown) {
     {
       action: "admin.ai_helper.generate",
       targetType: "mcp_server",
-      targetId: parsed.serverSlug,
-      params: { subtype: "tool_description.draft", templateId: parsed.templateId },
+      // Draft preview runs during template setup before the server is persisted,
+      // so there is no resource UUID to link — `serverSlug` is prospective. Keep
+      // it in params for context rather than storing a non-UUID in `targetId`.
+      params: {
+        subtype: "tool_description.draft",
+        serverSlug: parsed.serverSlug,
+        templateId: parsed.templateId,
+      },
     },
     async () => {
       assertToolDescriptionHelperEnabled(
@@ -82,7 +88,7 @@ export async function regenerateToolDescriptionAction(serverSlug: string, toolNa
     {
       action: "admin.ai_helper.generate",
       targetType: "mcp_server",
-      targetId: serverSlug,
+      targetId: server.id,
       params: { subtype: "tool_description.draft", toolName },
     },
     async () => {
@@ -182,7 +188,7 @@ export async function updateTemplateToolDescriptionAction(serverSlug: string, in
     {
       action: "admin.mcp_server.update",
       targetType: "mcp_server",
-      targetId: serverSlug,
+      targetId: server.id,
       params: { subtype: "tool_description.update", ...parsed },
     },
     async () => {
@@ -215,7 +221,7 @@ export async function revertTemplateToolDescriptionAction(serverSlug: string, to
     {
       action: "admin.mcp_server.update",
       targetType: "mcp_server",
-      targetId: serverSlug,
+      targetId: server.id,
       params: { subtype: "tool_description.revert", toolName },
     },
     async () => {

@@ -35,7 +35,12 @@ export async function createMcpServerAction(input: unknown) {
   await requireCan("manage", "McpServer");
   const parsed = McpServerCreateSchema.parse(input);
   return withAudit(
-    { action: "admin.mcp_server.create", targetType: "mcp_server", params: parsed },
+    {
+      action: "admin.mcp_server.create",
+      targetType: "mcp_server",
+      resolveTargetId: (c) => c.id,
+      params: parsed,
+    },
     async () => {
       const created = await createMcpServer({
         slug: parsed.slug,
@@ -55,7 +60,7 @@ export async function updateMcpServerAction(slug: string, input: unknown) {
     {
       action: "admin.mcp_server.update",
       targetType: "mcp_server",
-      targetId: slug,
+      resolveTargetId: (s) => s.id,
       params: parsed,
     },
     async () => {
@@ -73,13 +78,13 @@ export async function deleteMcpServerAction(slug: string) {
     {
       action: "admin.mcp_server.delete",
       targetType: "mcp_server",
-      targetId: slug,
+      resolveTargetId: (r) => r.id,
       params: { slug },
     },
     async () => {
       const id = await deleteMcpServerBySlug(slug);
       revalidatePath("/mcp-servers");
-      return { found: id !== null };
+      return { found: id !== null, id };
     },
   );
 }

@@ -23,6 +23,9 @@ import { AuditTable, type AuditTableRow } from "./audit-table";
 
 export const dynamic = "force-dynamic";
 
+/** Canonical UUID shape — used to route an audit `targetId` to the id vs. slug column. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Target types that have a humanized label in the `Audit.targetType` catalog. */
 const LABELLED_TARGET_TYPES = new Set([
   "mcp_server",
@@ -112,28 +115,46 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
 
   // Resolve slug-routed targets (mcp_server, collection) so the modal can name
   // them and deep-link. `targetId` is the UUID on some call sites and the slug
-  // on others, so match on either column and key the map by the raw ref.
+  // on others. We must NOT feed a slug into an `id IN (...)` clause: Postgres
+  // coerces every bound param of that list to `uuid` regardless of the OR, so a
+  // non-UUID string (e.g. "vuxenutbildning") raises 22P02 and fails the whole
+  // page. Partition refs by shape and only compare each column to refs that fit.
   const tType = await getTranslations("Audit.targetType");
   const refsOf = (type: string) =>
     Array.from(
       new Set(rows.flatMap((r) => (r.targetType === type && r.targetId ? [r.targetId] : []))),
     );
-  const serverRefs = refsOf("mcp_server");
-  const collectionRefs = refsOf("collection");
+  const isUuid = (ref: string) => UUID_RE.test(ref);
+  const partition = (refs: string[]) => ({
+    ids: refs.filter(isUuid),
+    slugs: refs.filter((r) => !isUuid(r)),
+  });
+  const serverRefs = partition(refsOf("mcp_server"));
+  const collectionRefs = partition(refsOf("collection"));
 
   const [serverRows, collectionRows] = await Promise.all([
-    serverRefs.length
+    serverRefs.ids.length || serverRefs.slugs.length
       ? db
           .select({ id: mcpServer.id, slug: mcpServer.slug, name: mcpServer.name })
           .from(mcpServer)
-          .where(or(inArray(mcpServer.id, serverRefs), inArray(mcpServer.slug, serverRefs)))
+          .where(
+            or(
+              serverRefs.ids.length ? inArray(mcpServer.id, serverRefs.ids) : undefined,
+              serverRefs.slugs.length ? inArray(mcpServer.slug, serverRefs.slugs) : undefined,
+            ),
+          )
       : Promise.resolve([]),
-    collectionRefs.length
+    collectionRefs.ids.length || collectionRefs.slugs.length
       ? db
           .select({ id: collection.id, slug: collection.slug, name: collection.name })
           .from(collection)
           .where(
-            or(inArray(collection.id, collectionRefs), inArray(collection.slug, collectionRefs)),
+            or(
+              collectionRefs.ids.length ? inArray(collection.id, collectionRefs.ids) : undefined,
+              collectionRefs.slugs.length
+                ? inArray(collection.slug, collectionRefs.slugs)
+                : undefined,
+            ),
           )
       : Promise.resolve([]),
   ]);

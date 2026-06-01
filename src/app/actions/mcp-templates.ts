@@ -163,6 +163,7 @@ export async function createServerFromTemplateAction(input: unknown) {
     {
       action: "admin.mcp_server.create",
       targetType: "mcp_server",
+      resolveTargetId: (c) => c.id,
       params: { subtype: "template.direct", ...parsed, parameterValues: validatedParams },
     },
     async () => {
@@ -262,6 +263,7 @@ export async function createTemplateBackedMcpSetupAction(input: unknown) {
       {
         action: "admin.mcp_server.create",
         targetType: "mcp_server",
+        resolveTargetId: (r) => r.mcpServer.id,
         params: { subtype: "template.setup", ...parsed },
       },
       async () => {

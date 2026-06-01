@@ -20,7 +20,12 @@ export async function createCollectionAction(input: unknown) {
   await requireCan("create", "Collection");
   const parsed = CollectionCreateWithMcpSchema.parse(input);
   return withAudit(
-    { action: "admin.collection.create", targetType: "collection", params: parsed },
+    {
+      action: "admin.collection.create",
+      targetType: "collection",
+      resolveTargetId: (c) => c.collection.id,
+      params: parsed,
+    },
     async () => {
       const created = await createCollectionWithOptionalMcp(parsed);
       revalidatePath("/");
@@ -38,7 +43,7 @@ export async function updateCollectionAction(slug: string, input: unknown) {
     {
       action: "admin.collection.update",
       targetType: "collection",
-      targetId: slug,
+      resolveTargetId: (c) => c.id,
       params: parsed,
     },
     async () => {
@@ -58,14 +63,14 @@ export async function deleteCollectionAction(slug: string) {
     {
       action: "admin.collection.delete",
       targetType: "collection",
-      targetId: slug,
+      resolveTargetId: (r) => r.id,
       params: { slug },
     },
     async () => {
       const id = await deleteCollectionBySlug(slug);
       revalidatePath("/");
       revalidatePath("/collections");
-      return { found: id !== null };
+      return { found: id !== null, id };
     },
   );
 }
