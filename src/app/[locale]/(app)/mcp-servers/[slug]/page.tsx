@@ -170,12 +170,6 @@ export default async function McpServerDetailPage({
         }
       />
 
-      {server.authMode === "api_key" ? (
-        <div className="mt-8">
-          <KeysWithAccessPanel keys={keysWithAccess} />
-        </div>
-      ) : null}
-
       <PlaygroundSessionProvider>
         {isTemplateBacked ? (
           template ? (
@@ -310,6 +304,12 @@ export default async function McpServerDetailPage({
           </section>
         )}
       </PlaygroundSessionProvider>
+
+      {server.authMode === "api_key" ? (
+        <div className="mt-8">
+          <KeysWithAccessPanel keys={keysWithAccess} />
+        </div>
+      ) : null}
 
       <div className="mt-8">
         <UsageSummarySection summary={usage} />

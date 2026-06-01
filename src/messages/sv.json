@@ -714,6 +714,9 @@
       "emptyTitle": "Inga nycklar ger åtkomst än",
       "emptyDescription": "Skapa en nyckel under API-nycklar; välj den här servern i nyckelns behörighet (eller använd en global nyckel).",
       "manageLink": "Hantera under API-nycklar →",
+      "colName": "Namn",
+      "colToken": "Token",
+      "colScope": "Behörighet",
       "globalBadge": "global",
       "restrictedBadge": "begränsad"
     }

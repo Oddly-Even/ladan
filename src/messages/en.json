@@ -714,6 +714,9 @@
       "emptyTitle": "No keys grant access yet",
       "emptyDescription": "Mint a key on the API keys page; pick this server in its scope (or use a global key).",
       "manageLink": "Manage at API keys →",
+      "colName": "Name",
+      "colToken": "Token",
+      "colScope": "Scope",
       "globalBadge": "global",
       "restrictedBadge": "restricted"
     }

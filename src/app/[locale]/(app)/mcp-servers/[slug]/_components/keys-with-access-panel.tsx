@@ -1,9 +1,17 @@
 import { getTranslations } from "next-intl/server";
-import { ArrowRight, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { ApiKeyPublic } from "@/lib/auth/api-keys";
 
 export async function KeysWithAccessPanel({ keys }: { keys: ApiKeyPublic[] }) {
@@ -34,34 +42,44 @@ export async function KeysWithAccessPanel({ keys }: { keys: ApiKeyPublic[] }) {
           </div>
         </Card>
       ) : (
-        <div className="grid gap-2">
-          {keys.map((k) => (
-            <Link key={k.id} href={`/api-keys/${k.id}`} className="block">
-              <Card interactive className="px-4 py-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="grid min-w-0 gap-0.5">
-                    <span className="text-foreground truncate text-sm font-medium tracking-[-0.005em]">
+        <div className="border-border overflow-hidden rounded-lg border">
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[42%] px-4">{t("colName")}</TableHead>
+                <TableHead className="w-[33%]" truncate>
+                  {t("colToken")}
+                </TableHead>
+                <TableHead className="w-[25%] px-4 text-right">{t("colScope")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {keys.map((k) => (
+                <TableRow key={k.id}>
+                  <TableCell truncate className="px-4 font-medium tracking-[-0.005em]">
+                    <Link href={`/api-keys/${k.id}`} className="hover:text-brand transition-colors">
                       {k.name}
-                    </span>
-                    <span className="text-muted-foreground font-mono text-[11px]">
-                      {tList("preview", { token: k.tokenPreview })}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="soft" className="font-mono text-[10px]">
-                      {k.scopeKind === "all" ? t("globalBadge") : t("restrictedBadge")}
-                    </Badge>
-                    {k.revokedAt ? (
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {tList("revoked")}
+                    </Link>
+                  </TableCell>
+                  <TableCell truncate className="text-muted-foreground font-mono text-[12px]">
+                    {tList("preview", { token: k.tokenPreview })}
+                  </TableCell>
+                  <TableCell className="px-4 text-right">
+                    <span className="inline-flex items-center gap-2">
+                      <Badge variant="soft" className="font-mono text-[10px]">
+                        {k.scopeKind === "all" ? t("globalBadge") : t("restrictedBadge")}
                       </Badge>
-                    ) : null}
-                    <ArrowRight className="text-muted-foreground size-4" strokeWidth={1.5} />
-                  </div>
-                </div>
-              </Card>
-            </Link>
-          ))}
+                      {k.revokedAt ? (
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          {tList("revoked")}
+                        </Badge>
+                      ) : null}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       )}
     </section>
