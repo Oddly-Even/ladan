@@ -655,9 +655,36 @@ export const collectionSource = pgTable(
     crawlSourceId: uuid("crawl_source_id")
       .references(() => crawlSource.id, { onDelete: "cascade" })
       .notNull(),
+    /**
+     * Sub-scope boundary. `NULL` = the crawl feeds this collection whole-site
+     * (the default). When set, it is a normalized `origin + pathname` URL and
+     * the link only ingests the parent crawl's pages under that prefix —
+     * letting a narrower collection reuse an already-crawled site without a
+     * second fetch. Compared against page URLs with `isInSeedScope`.
+     */
+    pathPrefix: text("path_prefix"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.collectionId, t.crawlSourceId] })],
+);
+
+/**
+ * In-scope HTML URLs from a sitemap crawl's last sitemap load. Persisted so a
+ * sub-scope's coverage count ("N pages in the sitemap under your prefix") is an
+ * instant indexed prefix-count instead of re-fetching the whole site sitemap in
+ * the add-source dialog. Replaced wholesale each sitemap run.
+ */
+export const sitemapUrl = pgTable(
+  "sitemap_url",
+  {
+    crawlSourceId: uuid("crawl_source_id")
+      .references(() => crawlSource.id, { onDelete: "cascade" })
+      .notNull(),
+    url: text("url").notNull(),
+  },
+  // Composite PK doubles as the (crawl_source_id, url) btree the prefix count
+  // filters on — `crawl_source_id` narrows first, then LIKE within that source.
+  (t) => [primaryKey({ columns: [t.crawlSourceId, t.url] })],
 );
 
 /**

@@ -42,9 +42,8 @@ import { loadSitemap } from "@/lib/crawler/sitemap";
 import type { SitemapLoadResult } from "@/lib/crawler/sitemap";
 import { isInSeedScope } from "@/lib/crawler/scope";
 import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/streaming";
-import { splitText } from "@/lib/indexer/chunking";
-import { embedAllCached } from "@/lib/indexer/embed-cached";
-import { persistPage } from "@/lib/indexer/persistence";
+import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
+import { replaceSitemapUrls } from "@/lib/sources/sitemap-urls";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import {
   markSourceDocumentSeenByUrl,
@@ -54,9 +53,6 @@ import {
 } from "@/lib/indexer/source-documents";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
-import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
-import { recordLlmUsage } from "@/lib/usage/recorder";
-import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
@@ -433,6 +429,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       model: embeddingModel,
       collectionId: collection.id,
       providerKind: providerCredential.kind,
+      // Sub-scope boundary: NULL = whole-site link; non-null = only ingest
+      // pages whose URL is under this prefix into the collection.
+      pathPrefix: collectionSource.pathPrefix,
     })
     .from(collectionSource)
     .innerJoin(collection, eq(collection.id, collectionSource.collectionId))
@@ -545,6 +544,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       dataSourceId: string;
       providerKind: (typeof linkRows)[0]["providerKind"];
       embedder: EmbeddingModelV3;
+      /** Sub-scope prefix, or null for a whole-site link. */
+      pathPrefix: string | null;
     };
     const resolvedModels: ResolvedModel[] = [];
     for (const target of sourceTargets) {
@@ -560,6 +561,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         dataSourceId: target.dataSource.id,
         providerKind: target.providerKind as ResolvedModel["providerKind"],
         embedder,
+        pathPrefix: target.pathPrefix,
       });
     }
 
@@ -612,6 +614,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         (e) => isInSeedScope(source.url, e.url) && !isNonHtmlUrl(e.url),
       );
       sitemapAllUrls = scopedEntries.map((e) => e.url);
+
+      // Persist the in-scope URL set (even when the run short-circuits below)
+      // so sub-scope coverage counts stay an instant DB lookup.
+      await replaceSitemapUrls(source.id, sitemapAllUrls);
 
       newSitemapState.disposition = computeSitemapDisposition(result.entries, source.url);
 
@@ -745,79 +751,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       sourceDocumentId: string;
       chunksWritten: number;
     }> {
-      const chunkHeader = `# ${chunkHeaderLabel(title, url)}\n\n`;
-      if (rawText.length > config.CRAWL_LARGE_PAGE_TEXT_WARN_CHARS) {
-        log.warn(
-          {
-            url,
-            chars: rawText.length,
-            warnChars: config.CRAWL_LARGE_PAGE_TEXT_WARN_CHARS,
-          },
-          "large crawl page text will be embedded in windows",
-        );
-      }
-
-      const splitInputs = [rawText, ...(extraChunks ?? [])];
-      const chunkLists = await Promise.all(
-        splitInputs.map((text) =>
-          splitText(text, {
-            chunkSize: rm.model.chunkSize,
-            chunkOverlap: rm.model.chunkOverlap,
-          }),
-        ),
-      );
-      const rawChunks = chunkLists.flat();
-      const chunks = rawChunks.map((c) => chunkHeader + c);
-      log.info(
-        {
-          url,
-          chunks: chunks.length,
-          model: rm.model.modelName,
-          embedBatchSize: config.CRAWL_EMBED_BATCH_SIZE,
-        },
-        "embedding",
-      );
-      const embedStart = Date.now();
-      const embedResult = await withLlmSpan("crawl-embed", async () => {
-        const result = await embedAllCached(
-          chunks,
-          rm.embedder,
-          { modelKey: rm.model.seq, passagePrefix: rm.model.passagePrefix },
-          "crawl-embed",
-          {
-            crawlRunId: run.id,
-            collectionId: rm.collectionId,
-          },
-          {
-            abortSignal: abortController.signal,
-            batchSize: config.CRAWL_EMBED_BATCH_SIZE,
-          },
-        );
-        await recordLlmUsage({
-          kind: "embed",
-          provider: rm.providerKind,
-          modelKind: "embedding",
-          modelId: rm.model.id,
-          modelName: rm.model.modelName,
-          pricing: rowToEmbeddingPricing(rm.model),
-          tokens: { inputTokens: result.inputTokens },
-          latencyMs: result.latencyMs,
-          attribution: {
-            phase: "crawl-embed",
-            crawlRunId: run.id,
-            collectionId: rm.collectionId,
-          },
-        });
-        return result;
-      });
-      log.info({ url, embedMs: Date.now() - embedStart }, "embed done");
-      // embedResult populated the Tier-1 cache; vectors land in Tier-2 via the
-      // reconcile enqueued at run completion. persistPage writes text + type.
-      void embedResult;
-      return persistPage({
-        collectionId: rm.collectionId,
-        dataSourceId: rm.dataSourceId,
-        crawlRunId: run.id,
+      return embedAndPersistPage({
         page: {
           url,
           title,
@@ -828,8 +762,17 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           metadata: metadata ?? null,
           detectedPlatforms: detectedPlatforms ?? [],
         },
-        chunks,
-        embeddingModelId: rm.model.id,
+        extraChunks,
+        target: {
+          collectionId: rm.collectionId,
+          dataSourceId: rm.dataSourceId,
+          model: rm.model,
+          providerKind: rm.providerKind,
+          embedder: rm.embedder,
+        },
+        phase: "crawl-embed",
+        crawlRunId: run.id,
+        abortSignal: abortController.signal,
         force,
       });
     }
@@ -904,6 +847,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           let sourceDocumentId: string | null = null;
           for (const rm of resolvedModels) {
             if (abortController.signal.aborted) break;
+            // Sub-scope link: only ingest pages under its prefix into that
+            // collection. Out-of-prefix pages still flow to whole-site links.
+            if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, p.url)) continue;
             const existingPage = await loadExistingPageState(rm.dataSourceId, p.url);
             const pageContentChanged =
               deps.force ||
@@ -1039,6 +985,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         let representative: ExistingPageState | null = null;
 
         for (const rm of resolvedModels) {
+          if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, u.url)) continue;
           const existingPage = await loadExistingPageState(rm.dataSourceId, u.url);
           if (!existingPage) continue;
           representative ??= existingPage;
@@ -1240,6 +1187,8 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       const maxFiles = Number(process.env.MAX_LINKED_FILES_PER_RUN ?? "50");
       for (const file of discovered.slice(0, maxFiles)) {
         for (const rm of resolvedModels) {
+          // A sub-scope only ingests files linked from pages under its prefix.
+          if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, file.linkedFromUrl)) continue;
           try {
             const jobData: CrawlFileJobData = {
               fileUrl: file.url,
@@ -1463,21 +1412,6 @@ async function resolveHttpAuth(
   if (!source.httpAuthUser || !source.httpAuthPassEncrypted) return null;
   const password = decryptString(source.httpAuthPassEncrypted);
   return { user: source.httpAuthUser, password };
-}
-
-/**
- * Label to prepend to every chunk so the embedding carries the page's
- * entity context. Prefers the extracted page title; falls back to the URL
- * hostname when extraction returned no title (listing pages, sitemaps).
- */
-function chunkHeaderLabel(title: string | null, url: string): string {
-  const trimmed = title?.trim();
-  if (trimmed) return trimmed;
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
-  }
 }
 
 type DiscoveredFile = FileLink & {

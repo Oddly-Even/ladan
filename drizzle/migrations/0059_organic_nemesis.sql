@@ -1,0 +1,1 @@
+ALTER TABLE "collection_source" ADD COLUMN "path_prefix" text;

@@ -121,6 +121,19 @@ export const CrawlSourceUpdateSchema = z
   })
   .openapi("CrawlSourceUpdate");
 
+/**
+ * Create a sub-scope: link an existing crawl to a collection for a narrower
+ * URL prefix, reusing the parent's already-fetched pages instead of crawling
+ * again. `pathPrefix` must be the parent's URL or a descendant of it.
+ */
+export const SubScopeCreateSchema = z
+  .object({
+    parentCrawlSourceId: z.uuid(),
+    pathPrefix: z.string().url(),
+  })
+  .openapi("SubScopeCreate");
+
 export type CrawlSourceCreate = z.infer<typeof CrawlSourceCreateSchema>;
 export type CrawlSourceUpdate = z.infer<typeof CrawlSourceUpdateSchema>;
 export type CrawlSourcePublicSerialized = z.infer<typeof CrawlSourcePublicSchema>;
+export type SubScopeCreate = z.infer<typeof SubScopeCreateSchema>;

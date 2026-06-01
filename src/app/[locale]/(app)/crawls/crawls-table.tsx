@@ -103,8 +103,15 @@ export function CrawlsTable({ rows }: { rows: CrawlRow[] }) {
     {
       id: "lastStatus",
       header: t("columns.lastStatus"),
+      // A `stuck` source has an orphaned `running` run (worker died mid-crawl).
+      // Showing its raw "running" status next to the "stuck" health badge reads
+      // as a contradiction, so surface it as stalled instead.
       cell: ({ row }) =>
-        row.original.runStatus ? (
+        row.original.healthKind === "stuck" ? (
+          <Badge variant="outline" className="text-muted-foreground">
+            {t("statusStalled")}
+          </Badge>
+        ) : row.original.runStatus ? (
           <RunStatusPill
             status={row.original.runStatus}
             terminationReason={row.original.runTerminationReason}

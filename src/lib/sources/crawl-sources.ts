@@ -11,6 +11,7 @@
  * sweep tick after insert refreshes them promptly.
  */
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
 import {
   collection,
@@ -19,10 +20,16 @@ import {
   crawlSource,
   dataSource,
   embeddingModel,
+  providerCredential,
   sourceDocument,
   usageEvent,
 } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
+import { ensureWebDataSourceForCollection } from "@/lib/data-sources/data-sources";
+import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
+import { compareScopes, normalizeForLookup } from "@/lib/sources/normalize-url";
+import { loadProviderCredential } from "@/lib/providers/credentials";
+import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
 import {
@@ -232,6 +239,187 @@ export async function createOrphanCrawlSource(
   return { source: toPublic(row), reused };
 }
 
+export type CreateSubScopeInput = {
+  /** The already-indexed crawl whose pages this sub-scope reuses. */
+  parentCrawlSourceId: string;
+  /** URL whose subtree the sub-scope covers. Must be under the parent's URL. */
+  pathPrefix: string;
+};
+
+export type CreateSubScopeResult = {
+  collectionId: string;
+  pathPrefix: string;
+  /** Number of the parent's existing pages copied into the target collection. */
+  backfilledPages: number;
+};
+
+export type SubScopeDeps = {
+  /** Test seam — defaults to building a real embedder from the credential. */
+  embeddingModelFactory?: (credentialId: string, modelName: string) => Promise<EmbeddingModelV3>;
+};
+
+/**
+ * Link an existing crawl to a (typically different, narrower) collection as a
+ * **sub-scope**: only the parent's pages under `pathPrefix` enter the target
+ * collection, and they are reused from what the parent already fetched — no
+ * second network crawl. The parent's fetch settings govern; see
+ * `process-run.ts` for how the prefix narrows the per-collection fan-out on
+ * subsequent runs.
+ *
+ * Backfill copies the parent's existing in-scope `source_document` rows into
+ * the target collection's data_source, re-chunking + embedding for the target
+ * model. When the target shares the parent's embedding model every chunk is a
+ * Tier-1 cache hit, so the backfill costs nothing.
+ */
+export async function createSubScopeForCollection(
+  targetCollectionSlug: string,
+  input: CreateSubScopeInput,
+  deps: SubScopeDeps = {},
+): Promise<CreateSubScopeResult> {
+  const [parent] = await db
+    .select()
+    .from(crawlSource)
+    .where(eq(crawlSource.id, input.parentCrawlSourceId))
+    .limit(1);
+  if (!parent) throw new Error(`crawl_source ${input.parentCrawlSourceId} not found`);
+
+  const typed = normalizeForLookup(input.pathPrefix);
+  if (!typed) throw new Error(`invalid sub-scope URL: ${input.pathPrefix}`);
+
+  // The parent must cover the prefix — equal or an ancestor path on the same
+  // host. `compareScopes` ignores www, so `https://example.com/...` is accepted
+  // for a parent crawled as `https://www.example.com`.
+  const relationship = compareScopes(parent.url, input.pathPrefix);
+  if (relationship !== "ancestor" && relationship !== "exact") {
+    throw new Error(
+      `sub-scope ${input.pathPrefix} is not covered by parent crawl ${parent.url} (${relationship})`,
+    );
+  }
+
+  // Build the stored prefix from the PARENT's actual origin (scheme + host,
+  // including any www) so it matches the host the parent indexes pages under.
+  // Normalizing to a www-stripped origin would make backfill's LIKE and the
+  // crawl fan-out's `isInSeedScope` (hostname equality) silently match nothing.
+  let parentOrigin: string;
+  try {
+    parentOrigin = new URL(parent.url).origin;
+  } catch {
+    throw new Error(`parent crawl ${parent.id} has an invalid URL: ${parent.url}`);
+  }
+  const prefix = `${parentOrigin}${typed.pathname}`;
+
+  const [target] = await db
+    .select({ collectionId: collection.id, embeddingModelId: collection.embeddingModelId })
+    .from(collection)
+    .where(eq(collection.slug, targetCollectionSlug))
+    .limit(1);
+  if (!target) throw new Error(`collection ${targetCollectionSlug} not found`);
+
+  // One (collection, parent) pair = one membership. A pre-existing link (whole
+  // site or another prefix) is rejected rather than modeled around the PK.
+  const [existingLink] = await db
+    .select({ pathPrefix: collectionSource.pathPrefix })
+    .from(collectionSource)
+    .where(
+      and(
+        eq(collectionSource.collectionId, target.collectionId),
+        eq(collectionSource.crawlSourceId, parent.id),
+      ),
+    )
+    .limit(1);
+  if (existingLink) {
+    throw new Error(
+      `collection ${targetCollectionSlug} is already linked to crawl ${parent.url}` +
+        ` — edit that link instead of adding a second sub-scope`,
+    );
+  }
+
+  const [modelRow] = await db
+    .select()
+    .from(embeddingModel)
+    .where(eq(embeddingModel.id, target.embeddingModelId))
+    .limit(1);
+  if (!modelRow) throw new Error(`embedding_model ${target.embeddingModelId} not found`);
+  const [cred] = await db
+    .select({ kind: providerCredential.kind })
+    .from(providerCredential)
+    .where(eq(providerCredential.id, modelRow.providerCredentialId))
+    .limit(1);
+  if (!cred) throw new Error(`provider_credential ${modelRow.providerCredentialId} not found`);
+
+  await db.insert(collectionSource).values({
+    collectionId: target.collectionId,
+    crawlSourceId: parent.id,
+    pathPrefix: prefix,
+  });
+  const targetDataSource = await ensureWebDataSourceForCollection({
+    collectionId: target.collectionId,
+    crawlSourceId: parent.id,
+    name: prefix,
+  });
+
+  // Backfill the parent's already-fetched pages under the prefix. A parent
+  // linked to several collections holds the same URL in each — dedup by URL.
+  const docs = await db
+    .select({
+      externalId: sourceDocument.externalId,
+      title: sourceDocument.title,
+      rawText: sourceDocument.rawText,
+      contentHash: sourceDocument.contentHash,
+      etag: sourceDocument.etag,
+      lastModified: sourceDocument.lastModified,
+      metadata: sourceDocument.metadata,
+    })
+    .from(sourceDocument)
+    .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
+    .where(
+      and(
+        eq(dataSource.crawlSourceId, parent.id),
+        inArray(sourceDocument.kind, ["web_page", "e_service"]),
+        sql`(${sourceDocument.externalId} = ${prefix} OR ${sourceDocument.externalId} LIKE ${prefix + "/%"})`,
+      ),
+    );
+
+  const embedder = deps.embeddingModelFactory
+    ? await deps.embeddingModelFactory(modelRow.providerCredentialId, modelRow.modelName)
+    : await (async () => {
+        const c = await loadProviderCredential(modelRow.providerCredentialId);
+        if (!c) throw new Error(`provider_credential ${modelRow.providerCredentialId} not found`);
+        return embeddingModelForCredential(c, modelRow.modelName);
+      })();
+
+  const seen = new Set<string>();
+  let backfilledPages = 0;
+  for (const doc of docs) {
+    if (seen.has(doc.externalId)) continue;
+    seen.add(doc.externalId);
+    await embedAndPersistPage({
+      page: {
+        url: doc.externalId,
+        title: doc.title,
+        rawText: doc.rawText,
+        contentHash: doc.contentHash,
+        etag: doc.etag,
+        lastModified: doc.lastModified,
+        metadata: doc.metadata ?? null,
+      },
+      target: {
+        collectionId: target.collectionId,
+        dataSourceId: targetDataSource.id,
+        model: modelRow,
+        providerKind: cred.kind,
+        embedder,
+      },
+      phase: "crawl-embed",
+    });
+    backfilledPages += 1;
+  }
+
+  await enqueueReconcileForCollections([target.collectionId]);
+
+  return { collectionId: target.collectionId, pathPrefix: prefix, backfilledPages };
+}
+
 /**
  * Deployment-wide list of every CrawlSource for the top-level /sources view.
  * Joins each source's collections + a 30-day embedding cost rollup so the
@@ -316,19 +504,28 @@ export async function listAllCrawlSources(): Promise<CrawlSourceWithCollectionRe
   });
 }
 
+/**
+ * A crawl source as seen from a specific collection, carrying the link-level
+ * `pathPrefix` (null = whole-site link; set = sub-scope) so the collection's
+ * source list can show "scoped to …" instead of the bare root URL.
+ */
+export type CrawlSourceInCollection = CrawlSourcePublic & {
+  pathPrefix: string | null;
+};
+
 export async function listCrawlSourcesForCollection(
   collectionSlug: string,
-): Promise<CrawlSourcePublic[]> {
+): Promise<CrawlSourceInCollection[]> {
   const c = await loadCollectionBySlug(collectionSlug);
   if (!c) return [];
 
   const rows = await db
-    .select({ source: crawlSource })
+    .select({ source: crawlSource, pathPrefix: collectionSource.pathPrefix })
     .from(collectionSource)
     .innerJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId))
     .where(eq(collectionSource.collectionId, c.id));
 
-  return rows.map((r) => toPublic(r.source));
+  return rows.map((r) => ({ ...toPublic(r.source), pathPrefix: r.pathPrefix }));
 }
 
 export async function loadCrawlSourceInCollection(

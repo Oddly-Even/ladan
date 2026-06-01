@@ -369,6 +369,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                           <SourceRow
                             key={s.id}
                             source={s}
+                            pathPrefix={s.pathPrefix}
                             collectionSlug={c.slug}
                             health={health}
                             statusRun={

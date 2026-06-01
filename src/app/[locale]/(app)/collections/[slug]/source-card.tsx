@@ -34,6 +34,7 @@ type SourceRunStatus = { status: RunStatus; terminationReason: string | null } |
 
 export function SourceRow({
   source,
+  pathPrefix,
   collectionSlug,
   health,
   statusRun,
@@ -41,6 +42,8 @@ export function SourceRow({
   lastFetchedAt,
 }: {
   source: SourcePublic;
+  /** Sub-scope prefix for this collection link, or null for a whole-site link. */
+  pathPrefix: string | null;
   collectionSlug: string;
   health: SourceHealth;
   statusRun: SourceRunStatus;
@@ -119,6 +122,11 @@ export function SourceRow({
           >
             {source.url}
           </Link>
+          {pathPrefix ? (
+            <span className="text-muted-foreground block truncate font-mono text-[11px]">
+              {t("scopedTo", { prefix: pathPrefix })}
+            </span>
+          ) : null}
         </TableCell>
         <TableCell className="py-2">
           {health.kind === "paused" ? (

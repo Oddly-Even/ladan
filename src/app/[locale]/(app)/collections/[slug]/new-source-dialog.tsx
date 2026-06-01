@@ -6,7 +6,7 @@ import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { Combobox } from "@base-ui/react/combobox";
-import { Check, ExternalLink, Info, Loader2, TriangleAlert } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, Info, Loader2, TriangleAlert } from "lucide-react";
 
 import {
   Dialog,
@@ -33,8 +33,10 @@ import { Badge } from "@/components/ui/badge";
 import {
   createOrphanSourceAction,
   createSourceAction,
+  createSubScopeAction,
   lookupMunicipalityByUrlAction,
   previewSourceAction,
+  sitemapCoverageAction,
   triggerRunAction,
 } from "@/app/actions/sources";
 import type { ScopeCheckResponse } from "@/lib/schemas/scope-check";
@@ -57,6 +59,11 @@ function muniKey(m: MunicipalityClient): string {
 export type AvailableCollection = { slug: string; name: string; embeddingModelName?: string };
 
 const NO_COLLECTION_VALUE = "__none__";
+
+// Refresh-cadence bounds mirror the service-layer clamp (see crawl-sources.ts).
+const DEFAULT_REFRESH_MINUTES = 1440;
+const MIN_REFRESH_MINUTES = 5;
+const MAX_REFRESH_MINUTES = 60 * 24 * 30;
 
 type ScopeState =
   | { kind: "idle" }
@@ -103,6 +110,9 @@ export function NewSourceDialog({
   const [selectedMuni, setSelectedMuni] = useState<MunicipalityClient | null>(null);
   const [manualUrlEdit, setManualUrlEdit] = useState(false);
   const skipNextUrlLookupRef = useRef(false);
+  // Set once the operator changes the crawl type by hand, so the ancestor
+  // preselect (below) stops overriding their choice.
+  const manualCrawlTypeEditRef = useRef(false);
   const isEplatform = crawlType === "open_eplatform";
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState<string>(
     collectionSlug ? "" : NO_COLLECTION_VALUE,
@@ -112,9 +122,19 @@ export function NewSourceDialog({
   const [submitting, setSubmitting] = useState(false);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(false);
   const [excludePatternsText, setExcludePatternsText] = useState("");
+  const [refreshIntervalText, setRefreshIntervalText] = useState(String(DEFAULT_REFRESH_MINUTES));
   const [maxRpmText, setMaxRpmText] = useState("");
   const [requestDelayText, setRequestDelayText] = useState("");
   const [scopeState, setScopeState] = useState<ScopeState>({ kind: "idle" });
+  // When an ancestor crawl already covers the URL, the per-crawl settings are
+  // hidden behind this opt-in: the default path reuses the ancestor as a
+  // sub-scope; opening this reveals the (divergent) separate-crawl settings.
+  const [separateCrawl, setSeparateCrawl] = useState(false);
+  // Sitemap coverage under the prefix for a sitemap ancestor — the true
+  // reuse potential when the parent is only partially indexed.
+  const [sitemapCoverage, setSitemapCoverage] = useState<
+    { kind: "idle" } | { kind: "loading" } | { kind: "ready"; count: number }
+  >({ kind: "idle" });
 
   const isOrphanMode = !collectionSlug && pickedCollectionSlug === NO_COLLECTION_VALUE;
   const effectiveSlug =
@@ -133,7 +153,10 @@ export function NewSourceDialog({
   const hasExactMatch = !!scopeResult?.sameModel.exact;
 
   function stripProtocol(raw: string): string {
-    return raw.replace(/^https?:\/\//i, "");
+    // Strip leading whitespace and one or more scheme prefixes, so a pasted
+    // "https://…" (or an accidental "https://https://…") collapses to the bare
+    // host+path the fixed "https://" addon expects.
+    return raw.replace(/^\s*(?:https?:\/\/)+/i, "");
   }
 
   function setDialogOpen(next: boolean) {
@@ -152,6 +175,9 @@ export function NewSourceDialog({
       setPickedCollectionSlug(collectionSlug ? "" : NO_COLLECTION_VALUE);
       setIndexLinkedFiles(false);
       setExcludePatternsText("");
+      setRefreshIntervalText(String(DEFAULT_REFRESH_MINUTES));
+      setSeparateCrawl(false);
+      manualCrawlTypeEditRef.current = false;
       setPreview(null);
       setSelectedMuni(null);
       setManualUrlEdit(false);
@@ -183,6 +209,15 @@ export function NewSourceDialog({
         if (!res.ok) return;
         const result = (await res.json()) as ScopeCheckResponse;
         setScopeState({ kind: "ready", result });
+        // Preselect the crawl settings from the covering root crawl so a
+        // separate crawl of a sub-path matches it by default (operator can
+        // still change them — that flips the manual flag off this path).
+        const anc = result.sameModel.exact ? null : result.sameModel.ancestor;
+        if (anc && !manualCrawlTypeEditRef.current) {
+          setCrawlType(anc.crawlType);
+          setDepth(anc.depth);
+          setCrawlScope(anc.crawlScope);
+        }
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
       }
@@ -198,6 +233,26 @@ export function NewSourceDialog({
     setCrawlType(match.crawlType);
     setDepth(match.depth);
     setCrawlScope(match.crawlScope);
+  }
+
+  // Create a sub-scope into the chosen collection that reuses the ancestor
+  // crawl's already-fetched pages under this URL — no second crawl.
+  async function onCreateSubScope(parentCrawlSourceId: string) {
+    if (!effectiveSlug) return;
+    setSubmitting(true);
+    try {
+      const result = await createSubScopeAction(effectiveSlug, {
+        parentCrawlSourceId,
+        pathPrefix: fullUrl,
+      });
+      toast.success(tScope("ancestor.created", { count: result.backfilledPages }));
+      close();
+      router.push(`/collections/${effectiveSlug}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("toastErrorFallback"));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   // Reverse URL → muni lookup so the picker stays in sync when the operator
@@ -244,6 +299,7 @@ export function NewSourceDialog({
   }
 
   function onCrawlTypeChange(next: CrawlType) {
+    manualCrawlTypeEditRef.current = true;
     setCrawlType(next);
     if (next === "open_eplatform") {
       setDepth(0);
@@ -293,6 +349,7 @@ export function NewSourceDialog({
         // no UI-driven meaning.
         depth: isEplatform ? 0 : depth,
         crawlScope: crawlType === "crawl" && !isEplatform ? crawlScope : "depth_limited",
+        refreshIntervalMinutes: parseInterval(refreshIntervalText),
         indexLinkedFiles,
         excludeUrlPatterns:
           crawlType === "crawl" && !isEplatform ? parsePatternLines(excludePatternsText) : [],
@@ -341,6 +398,60 @@ export function NewSourceDialog({
       : scopeState.kind === "loading"
         ? (scopeState.previous ?? null)
         : null;
+
+  // An ancestor crawl (same model) already covers this URL, and a target
+  // collection is chosen → the sub-scope CTA is the default and the per-crawl
+  // settings are gated behind an explicit "separate crawl" opt-in.
+  const ancestorMatch =
+    displayResult && !displayResult.sameModel.exact ? displayResult.sameModel.ancestor : null;
+  // Only steer to a sub-scope when the ancestor isn't already linked to this
+  // collection — if it is, the collection already covers the URL, so creating
+  // a sub-scope would just error. Keep the separate-crawl form available.
+  const steerToSubScope =
+    !!ancestorMatch && !ancestorMatch.linkedHere && !!effectiveSlug && !isEplatform;
+  const showCrawlSettings = !steerToSubScope || separateCrawl;
+  const rootTypeLabel = ancestorMatch
+    ? ancestorMatch.crawlType === "sitemap"
+      ? t("crawlTypeSitemap")
+      : ancestorMatch.crawlType === "open_eplatform"
+        ? t("crawlTypeOpenEplatform")
+        : t("crawlTypeFollowLinks")
+    : "";
+
+  // For a sitemap ancestor, count its in-prefix URLs (re-loading the sitemap)
+  // so the offer reflects true coverage even when the parent is only partly
+  // indexed — `pagesUnderPrefix` only counts already-fetched documents.
+  const sitemapAncestorId =
+    ancestorMatch && ancestorMatch.crawlType === "sitemap" ? ancestorMatch.id : null;
+  useEffect(() => {
+    let cancelled = false;
+    const active = Boolean(sitemapAncestorId) && urlIsValid && open;
+    // All state updates run inside the timer (never synchronously in the
+    // effect body) to avoid cascading-render churn on each keystroke.
+    const handle = setTimeout(
+      async () => {
+        if (!active || !sitemapAncestorId) {
+          if (!cancelled) setSitemapCoverage({ kind: "idle" });
+          return;
+        }
+        if (!cancelled) setSitemapCoverage({ kind: "loading" });
+        try {
+          const res = await sitemapCoverageAction(sitemapAncestorId, fullUrl);
+          if (cancelled) return;
+          setSitemapCoverage(
+            res ? { kind: "ready", count: res.sitemapUrlsUnderPrefix } : { kind: "idle" },
+          );
+        } catch {
+          if (!cancelled) setSitemapCoverage({ kind: "idle" });
+        }
+      },
+      active ? 400 : 0,
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [sitemapAncestorId, fullUrl, urlIsValid, open]);
 
   return (
     <>
@@ -520,6 +631,9 @@ export function NewSourceDialog({
                       displayResult={displayResult}
                       tScope={tScope}
                       onUseExisting={useExistingSource}
+                      onCreateSubScope={onCreateSubScope}
+                      submitting={submitting}
+                      sitemapCoverage={sitemapCoverage}
                       effectiveSlug={effectiveSlug}
                     />
                   ) : null}
@@ -527,167 +641,217 @@ export function NewSourceDialog({
                   {preview ? <PreviewAlert preview={preview} tPreview={tPreview} /> : null}
                 </FormSection>
 
-                <FormSection title={t("sectionIndexing")}>
-                  <div className={isEplatform ? "grid gap-3" : "grid gap-3 md:grid-cols-3"}>
-                    <div className="grid gap-2">
-                      <Label htmlFor="crawlType">{t("crawlTypeLabel")}</Label>
-                      <Select
-                        value={crawlType}
-                        onValueChange={(v) => v && onCrawlTypeChange(v as CrawlType)}
-                      >
-                        <SelectTrigger id="crawlType">
-                          <SelectValue>
-                            {(value: unknown) =>
-                              value === "open_eplatform"
-                                ? t("crawlTypeOpenEplatform")
-                                : value === "sitemap"
-                                  ? t("crawlTypeSitemap")
-                                  : t("crawlTypeFollowLinks")
-                            }
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
-                          <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
-                          <SelectItem value="open_eplatform">
-                            {t("crawlTypeOpenEplatform")}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    {!isEplatform && crawlType === "crawl" ? (
-                      <div className="grid gap-2">
-                        <Label htmlFor="crawlScope">{t("crawlScopeLabel")}</Label>
-                        <Select
-                          value={crawlScope}
-                          onValueChange={(v) => v && setCrawlScope(v as CrawlScope)}
-                        >
-                          <SelectTrigger id="crawlScope">
-                            <SelectValue>
-                              {(value: unknown) =>
-                                value === "path_prefix"
-                                  ? t("crawlScopePathPrefix")
-                                  : t("crawlScopeDepthLimited")
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent className="w-64 max-w-[calc(100vw-2rem)]">
-                            <SelectItem value="depth_limited">
-                              {t("crawlScopeDepthLimited")}
-                            </SelectItem>
-                            <SelectItem value="path_prefix">{t("crawlScopePathPrefix")}</SelectItem>
-                          </SelectContent>
-                        </Select>
+                {steerToSubScope && !separateCrawl ? (
+                  <button
+                    type="button"
+                    onClick={() => setSeparateCrawl(true)}
+                    className="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 text-sm"
+                  >
+                    <ChevronRight className="size-4" />
+                    {t("separateCrawlToggle")}
+                  </button>
+                ) : null}
+
+                {showCrawlSettings && ancestorMatch ? (
+                  <Alert>
+                    <TriangleAlert className="size-4" />
+                    <AlertDescription className="text-xs">
+                      {t("separateCrawlDivergence", { rootType: rootTypeLabel })}
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+
+                {showCrawlSettings ? (
+                  <>
+                    <FormSection title={t("sectionIndexing")}>
+                      <div className={isEplatform ? "grid gap-3" : "grid gap-3 md:grid-cols-3"}>
+                        <div className="grid gap-2">
+                          <Label htmlFor="crawlType">{t("crawlTypeLabel")}</Label>
+                          <Select
+                            value={crawlType}
+                            onValueChange={(v) => v && onCrawlTypeChange(v as CrawlType)}
+                          >
+                            <SelectTrigger id="crawlType">
+                              <SelectValue>
+                                {(value: unknown) =>
+                                  value === "open_eplatform"
+                                    ? t("crawlTypeOpenEplatform")
+                                    : value === "sitemap"
+                                      ? t("crawlTypeSitemap")
+                                      : t("crawlTypeFollowLinks")
+                                }
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
+                              <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
+                              <SelectItem value="open_eplatform">
+                                {t("crawlTypeOpenEplatform")}
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        {!isEplatform && crawlType === "crawl" ? (
+                          <div className="grid gap-2">
+                            <Label htmlFor="crawlScope">{t("crawlScopeLabel")}</Label>
+                            <Select
+                              value={crawlScope}
+                              onValueChange={(v) => v && setCrawlScope(v as CrawlScope)}
+                            >
+                              <SelectTrigger id="crawlScope">
+                                <SelectValue>
+                                  {(value: unknown) =>
+                                    value === "path_prefix"
+                                      ? t("crawlScopePathPrefix")
+                                      : t("crawlScopeDepthLimited")
+                                  }
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent className="w-64 max-w-[calc(100vw-2rem)]">
+                                <SelectItem value="depth_limited">
+                                  {t("crawlScopeDepthLimited")}
+                                </SelectItem>
+                                <SelectItem value="path_prefix">
+                                  {t("crawlScopePathPrefix")}
+                                </SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ) : null}
+                        {!isEplatform && crawlType === "crawl" && crawlScope === "depth_limited" ? (
+                          <div className="grid gap-2">
+                            <Label htmlFor="depth">{t("depthLabel")}</Label>
+                            <Select
+                              value={String(depth)}
+                              onValueChange={(v) => setDepth(Number(v))}
+                            >
+                              <SelectTrigger id="depth">
+                                <SelectValue>
+                                  {(value: unknown) =>
+                                    value === "0"
+                                      ? t("depth0")
+                                      : value === "1"
+                                        ? t("depth1")
+                                        : t("depth2")
+                                  }
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent className="w-auto min-w-[--anchor-width]">
+                                <SelectItem value="0">{t("depth0")}</SelectItem>
+                                <SelectItem value="1">{t("depth1")}</SelectItem>
+                                <SelectItem value="2">{t("depth2")}</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
-                    {!isEplatform && crawlType === "crawl" && crawlScope === "depth_limited" ? (
+
+                      {!isEplatform && crawlType === "crawl" ? (
+                        <p className="text-muted-foreground max-w-2xl text-[11px]">
+                          {t("crawlScopeHelp")}
+                        </p>
+                      ) : null}
+
+                      {!isEplatform && crawlType === "crawl" ? (
+                        <div className="grid gap-2">
+                          <Label htmlFor="excludeUrlPatterns">{t("excludeUrlPatternsLabel")}</Label>
+                          <Textarea
+                            id="excludeUrlPatterns"
+                            value={excludePatternsText}
+                            onChange={(e) => setExcludePatternsText(e.target.value)}
+                            placeholder={t("excludeUrlPatternsPlaceholder")}
+                            rows={3}
+                          />
+                          <p className="text-muted-foreground text-[11px]">
+                            {t("excludeUrlPatternsHelp")}
+                          </p>
+                        </div>
+                      ) : null}
+
                       <div className="grid gap-2">
-                        <Label htmlFor="depth">{t("depthLabel")}</Label>
-                        <Select value={String(depth)} onValueChange={(v) => setDepth(Number(v))}>
-                          <SelectTrigger id="depth">
-                            <SelectValue>
-                              {(value: unknown) =>
-                                value === "0"
-                                  ? t("depth0")
-                                  : value === "1"
-                                    ? t("depth1")
-                                    : t("depth2")
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent className="w-auto min-w-[--anchor-width]">
-                            <SelectItem value="0">{t("depth0")}</SelectItem>
-                            <SelectItem value="1">{t("depth1")}</SelectItem>
-                            <SelectItem value="2">{t("depth2")}</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {!isEplatform && crawlType === "crawl" ? (
-                    <p className="text-muted-foreground max-w-2xl text-[11px]">
-                      {t("crawlScopeHelp")}
-                    </p>
-                  ) : null}
-
-                  {!isEplatform && crawlType === "crawl" ? (
-                    <div className="grid gap-2">
-                      <Label htmlFor="excludeUrlPatterns">{t("excludeUrlPatternsLabel")}</Label>
-                      <Textarea
-                        id="excludeUrlPatterns"
-                        value={excludePatternsText}
-                        onChange={(e) => setExcludePatternsText(e.target.value)}
-                        placeholder={t("excludeUrlPatternsPlaceholder")}
-                        rows={3}
-                      />
-                      <p className="text-muted-foreground text-[11px]">
-                        {t("excludeUrlPatternsHelp")}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  {!isEplatform ? (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="grid gap-2">
-                        <Label htmlFor="maxRpm">{t("rateLimitLabel")}</Label>
+                        <Label htmlFor="refreshInterval">{t("refreshIntervalLabel")}</Label>
                         <Input
-                          id="maxRpm"
+                          id="refreshInterval"
                           type="number"
-                          min={1}
-                          max={600}
+                          min={MIN_REFRESH_MINUTES}
+                          max={MAX_REFRESH_MINUTES}
                           step={1}
-                          value={maxRpmText}
-                          onChange={(e) => setMaxRpmText(e.target.value)}
-                          placeholder={t("rateLimitPlaceholder")}
+                          value={refreshIntervalText}
+                          onChange={(e) => setRefreshIntervalText(e.target.value)}
+                          className="sm:w-48"
                         />
-                        <p className="text-muted-foreground text-[11px]">{t("rateLimitHelp")}</p>
+                        <p className="text-muted-foreground max-w-2xl text-[11px]">
+                          {t("refreshIntervalHelp")}
+                        </p>
                       </div>
-                      <div className="grid gap-2">
-                        <Label htmlFor="requestDelay">{t("requestDelayLabel")}</Label>
-                        <Input
-                          id="requestDelay"
-                          type="number"
-                          min={0}
-                          max={300}
-                          step={1}
-                          value={requestDelayText}
-                          onChange={(e) => setRequestDelayText(e.target.value)}
-                          placeholder={t("requestDelayPlaceholder")}
+
+                      {!isEplatform ? (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="grid gap-2">
+                            <Label htmlFor="maxRpm">{t("rateLimitLabel")}</Label>
+                            <Input
+                              id="maxRpm"
+                              type="number"
+                              min={1}
+                              max={600}
+                              step={1}
+                              value={maxRpmText}
+                              onChange={(e) => setMaxRpmText(e.target.value)}
+                              placeholder={t("rateLimitPlaceholder")}
+                            />
+                            <p className="text-muted-foreground text-[11px]">
+                              {t("rateLimitHelp")}
+                            </p>
+                          </div>
+                          <div className="grid gap-2">
+                            <Label htmlFor="requestDelay">{t("requestDelayLabel")}</Label>
+                            <Input
+                              id="requestDelay"
+                              type="number"
+                              min={0}
+                              max={300}
+                              step={1}
+                              value={requestDelayText}
+                              onChange={(e) => setRequestDelayText(e.target.value)}
+                              placeholder={t("requestDelayPlaceholder")}
+                            />
+                            <p className="text-muted-foreground text-[11px]">
+                              {t("requestDelayHelp")}
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
+                    </FormSection>
+
+                    <FormSection title={t("sectionOptions")}>
+                      <div className="flex items-start gap-2">
+                        <Checkbox
+                          id="indexLinkedFiles"
+                          checked={indexLinkedFiles}
+                          onCheckedChange={(checked) => setIndexLinkedFiles(checked === true)}
                         />
-                        <p className="text-muted-foreground text-[11px]">{t("requestDelayHelp")}</p>
+                        <Label htmlFor="indexLinkedFiles" className="cursor-pointer text-sm">
+                          {t("indexLinkedFilesLabel")}
+                        </Label>
                       </div>
-                    </div>
-                  ) : null}
-                </FormSection>
 
-                <FormSection title={t("sectionOptions")}>
-                  <div className="flex items-start gap-2">
-                    <Checkbox
-                      id="indexLinkedFiles"
-                      checked={indexLinkedFiles}
-                      onCheckedChange={(checked) => setIndexLinkedFiles(checked === true)}
-                    />
-                    <Label htmlFor="indexLinkedFiles" className="cursor-pointer text-sm">
-                      {t("indexLinkedFilesLabel")}
-                    </Label>
-                  </div>
-
-                  {isOrphanMode ? (
-                    <p className="text-muted-foreground text-[12px]">{t("orphanHelp")}</p>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        id="runNow"
-                        checked={runNow}
-                        onCheckedChange={(checked) => setRunNow(checked === true)}
-                      />
-                      <Label htmlFor="runNow" className="cursor-pointer">
-                        {t("runNowLabel")}
-                      </Label>
-                    </div>
-                  )}
-                </FormSection>
+                      {isOrphanMode ? (
+                        <p className="text-muted-foreground text-[12px]">{t("orphanHelp")}</p>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            id="runNow"
+                            checked={runNow}
+                            onCheckedChange={(checked) => setRunNow(checked === true)}
+                          />
+                          <Label htmlFor="runNow" className="cursor-pointer">
+                            {t("runNowLabel")}
+                          </Label>
+                        </div>
+                      )}
+                    </FormSection>
+                  </>
+                ) : null}
               </div>
             </div>
 
@@ -695,13 +859,15 @@ export function NewSourceDialog({
               <Button type="button" variant="ghost" onClick={close}>
                 {tCommon("cancel")}
               </Button>
-              <Button type="submit" disabled={submitting || !collectionDecided || !urlInput}>
-                {submitting
-                  ? t("submitting")
-                  : hasExactMatch
-                    ? t("submitAddExisting")
-                    : t("submit")}
-              </Button>
+              {showCrawlSettings ? (
+                <Button type="submit" disabled={submitting || !collectionDecided || !urlInput}>
+                  {submitting
+                    ? t("submitting")
+                    : hasExactMatch
+                      ? t("submitAddExisting")
+                      : t("submit")}
+                </Button>
+              ) : null}
             </div>
           </form>
         </DialogContent>
@@ -805,12 +971,18 @@ function ScopeBanner({
   displayResult,
   tScope,
   onUseExisting,
+  onCreateSubScope,
+  submitting,
+  sitemapCoverage,
   effectiveSlug,
 }: {
   state: ScopeState;
   displayResult: ScopeCheckResponse | null;
   tScope: ReturnType<typeof useTranslations>;
   onUseExisting: (match: NonNullable<ScopeCheckResponse["sameModel"]["exact"]>) => void;
+  onCreateSubScope: (parentCrawlSourceId: string) => void;
+  submitting: boolean;
+  sitemapCoverage: { kind: "idle" } | { kind: "loading" } | { kind: "ready"; count: number };
   effectiveSlug: string | null;
 }) {
   if (state.kind === "idle") return null;
@@ -897,6 +1069,33 @@ function ScopeBanner({
                 {tScope("pagesBadge", { count: sameModel.ancestor.pagesIndexed })}
               </Badge>
             </div>
+            {effectiveSlug && sameModel.ancestor.linkedHere ? (
+              <p className="text-muted-foreground">{tScope("ancestor.alreadyLinkedHere")}</p>
+            ) : (
+              <>
+                {sitemapCoverage.kind === "loading" ? (
+                  <p className="text-muted-foreground">{tScope("ancestor.sitemapCounting")}</p>
+                ) : sitemapCoverage.kind === "ready" ? (
+                  <p className="text-muted-foreground">
+                    {tScope("ancestor.sitemapCoverage", {
+                      count: sitemapCoverage.count,
+                      indexed: sameModel.pagesUnderPrefix,
+                    })}
+                  </p>
+                ) : null}
+                {effectiveSlug ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="w-fit"
+                    disabled={submitting}
+                    onClick={() => onCreateSubScope(sameModel.ancestor!.id)}
+                  >
+                    {tScope("ancestor.cta")}
+                  </Button>
+                ) : null}
+              </>
+            )}
             <Link
               href={`/crawls/${sameModel.ancestor.id}`}
               className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
@@ -977,4 +1176,13 @@ function parseOptionalRate(value: string, min: number, max: number): number | nu
   const n = Number.parseInt(trimmed, 10);
   if (!Number.isFinite(n)) return null;
   return Math.min(Math.max(n, min), max);
+}
+
+/** Empty/invalid → undefined (omit, service defaults to 1440); else clamped. */
+function parseInterval(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (trimmed === "") return undefined;
+  const n = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.min(Math.max(n, MIN_REFRESH_MINUTES), MAX_REFRESH_MINUTES);
 }

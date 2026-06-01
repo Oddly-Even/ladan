@@ -2,15 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { requireCan } from "@/lib/auth/authz";
-import { CrawlSourceCreateSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
+import {
+  CrawlSourceCreateSchema,
+  CrawlSourceUpdateSchema,
+  SubScopeCreateSchema,
+} from "@/lib/schemas/crawl-source";
 import { PushSourceCreateSchema } from "@/lib/schemas/data-source";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { sourceDocument } from "@/lib/db/schema";
+import { crawlSource, sourceDocument } from "@/lib/db/schema";
+import { countSitemapUrlsUnderPrefix } from "@/lib/sources/sitemap-urls";
+import { normalizeForLookup } from "@/lib/sources/normalize-url";
 import {
   createCrawlSourceForCollection,
   createOrphanCrawlSource,
+  createSubScopeForCollection,
   deleteCrawlSource,
   listCrawlSourcesForCollection,
   loadCrawlSourceInCollection,
@@ -62,6 +69,72 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
       return source;
     },
   );
+}
+
+/**
+ * Create a sub-scope: link an existing crawl to `targetCollectionSlug` for a
+ * narrower URL prefix, reusing the parent's already-fetched pages instead of
+ * running a second crawl. Used from the "Add source" dialog when scope-check
+ * detects an ancestor crawl already covers the typed URL.
+ */
+export async function createSubScopeAction(targetCollectionSlug: string, input: unknown) {
+  await requireCan("update", "Source");
+  const parsed = SubScopeCreateSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.crawl_source.create",
+      targetType: "crawl_source",
+      targetId: parsed.parentCrawlSourceId,
+      params: { subtype: "sub-scope", targetCollectionSlug, ...parsed },
+    },
+    async () => {
+      const result = await createSubScopeForCollection(targetCollectionSlug, parsed);
+      revalidatePath(`/collections/${targetCollectionSlug}`);
+      revalidatePath("/crawls");
+      revalidatePath(`/crawls/${parsed.parentCrawlSourceId}`);
+      return result;
+    },
+  );
+}
+
+/**
+ * How many of a sitemap crawl's URLs fall under `pathPrefix`. Lets the
+ * add-source dialog show real coverage for a sub-scope even when the parent
+ * is only partially indexed — `scope-check`'s `pagesUnderPrefix` counts
+ * already-fetched documents, which under-reports a partial crawl.
+ *
+ * Reads the URL set the crawl persisted (`sitemap_url`) — an instant indexed
+ * prefix-count, not a re-fetch of the whole site sitemap. Returns null for a
+ * non-sitemap crawl, an invalid URL, or a source that hasn't stored its sitemap
+ * yet (i.e. hasn't run since persistence landed — coverage is simply unknown).
+ */
+export async function sitemapCoverageAction(
+  ancestorSourceId: string,
+  pathPrefix: string,
+): Promise<{ sitemapUrlsUnderPrefix: number } | null> {
+  await requireCan("read", "Source");
+  const [src] = await db
+    .select({ url: crawlSource.url, crawlType: crawlSource.crawlType })
+    .from(crawlSource)
+    .where(eq(crawlSource.id, ancestorSourceId))
+    .limit(1);
+  if (!src || src.crawlType !== "sitemap") return null;
+
+  // Normalize the prefix to the parent's origin so it matches stored URLs (the
+  // crawl persists them under the parent's host; the operator may type www/apex).
+  const typed = normalizeForLookup(pathPrefix);
+  if (!typed) return null;
+  let parentOrigin: string;
+  try {
+    parentOrigin = new URL(src.url).origin;
+  } catch {
+    return null;
+  }
+  const prefix = `${parentOrigin}${typed.pathname}`;
+
+  const { total, underPrefix } = await countSitemapUrlsUnderPrefix(ancestorSourceId, prefix);
+  if (total === 0) return null;
+  return { sitemapUrlsUnderPrefix: underPrefix };
 }
 
 export async function createPushSourceAction(collectionSlug: string, input: unknown) {
