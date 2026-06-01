@@ -7,15 +7,20 @@
  * processes (a crash in one doesn't take the others down). Output is prefixed
  * per worker since all three share this terminal's stdout/stderr.
  *
- * Lifecycle / no zombies: `bun --watch` spawns the actual worker as a grandchild
- * and supervises it, so signalling the wrapper alone leaves the worker orphaned.
- * We therefore start each child as its own process-group leader (`detached`) and
- * signal the whole group (`process.kill(-pid, …)`), which reaches both the watch
- * wrapper and the worker. On Ctrl+C / SIGTERM, or if any child exits on its own,
- * we SIGTERM every group (graceful BullMQ drain), then SIGKILL anything still
- * alive after a grace window — no orphaned workers left behind.
+ * Lifecycle / no zombies: each child is started as its own process-group leader
+ * (`detached`) so we can signal the whole group (`process.kill(-pid, …)`) — this
+ * covers any subprocesses a worker spawns (crawlee, esbuild) even though current
+ * `bun --watch` reloads in place (same PID, no grandchild). On Ctrl+C / SIGTERM,
+ * or if any child exits on its own, we SIGTERM every group (graceful BullMQ
+ * drain), then SIGKILL anything still alive after a grace window — no orphans.
+ *
+ * Single-consumer guard: before spawning, we refuse to start if another worker
+ * process is already running. A leftover set (e.g. from an ad-hoc
+ * `worker:*:start` launch, or a previous `setsid nohup workers:dev`) would
+ * otherwise double-consume the queue — and if it predates a migration, run
+ * stale code against the new schema. That exact footgun has bitten us.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 
 const WORKERS = [
@@ -26,6 +31,39 @@ const WORKERS = [
 
 const GRACE_MS = 10_000;
 const children = new Map<ChildProcess, string>();
+
+/**
+ * Abort if any worker is already running (under any launcher), so we never add a
+ * second consumer to the queue. Matches the worker entry paths against the full
+ * command line, excluding our own PID. pgrep absence (non-Linux) → skip silently.
+ */
+function assertNoExistingWorkers(): void {
+  const pattern = "src/workers/(crawl|file-ingest|reconcile)\\.ts";
+  let out = "";
+  try {
+    out = execFileSync("pgrep", ["-af", pattern], { encoding: "utf8" });
+  } catch (err) {
+    // pgrep exits 1 when nothing matches — the clean case. Anything else
+    // (pgrep missing) we treat as "can't check" and proceed.
+    if ((err as { status?: number }).status === 1) return;
+    return;
+  }
+  const lines = out
+    .split("\n")
+    .filter(Boolean)
+    .filter((l) => Number(l.split(/\s+/)[0]) !== process.pid);
+  if (lines.length === 0) return;
+  console.error(
+    "[workers] refusing to start — worker processes already running:\n" +
+      lines.map((l) => `  ${l}`).join("\n") +
+      "\n[workers] stop them first (e.g. `pkill -INT -f '" +
+      pattern +
+      "'`) then retry.",
+  );
+  process.exit(1);
+}
+
+assertNoExistingWorkers();
 
 function prefix(name: string, stream: NodeJS.ReadableStream, sink: NodeJS.WriteStream): void {
   const rl = createInterface({ input: stream });

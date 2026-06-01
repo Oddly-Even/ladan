@@ -52,6 +52,10 @@ services:
       # Browser-facing URL + project id for the in-app "open full trace" deep link.
       LANGFUSE_HOST: http://localhost:3100
       LANGFUSE_PROJECT_ID: ladan-dev
+    # tini as PID 1 (instead of bare `sleep infinity`) reaps reparented
+    # zombies — bun --watch reloads and esbuild/bash subprocesses otherwise
+    # pile up as <defunct> forever — and forwards signals correctly.
+    init: true
     command: sleep infinity
 
   postgres:
