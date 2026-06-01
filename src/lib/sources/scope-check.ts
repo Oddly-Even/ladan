@@ -62,6 +62,7 @@ export async function scopeCheckForUrl(input: {
       crawlType: crawlSource.crawlType,
       depth: crawlSource.depth,
       crawlScope: crawlSource.crawlScope,
+      refreshIntervalMinutes: crawlSource.refreshIntervalMinutes,
     })
     .from(crawlSource)
     .where(
@@ -75,6 +76,7 @@ export async function scopeCheckForUrl(input: {
     crawlType: "crawl" | "sitemap" | "open_eplatform";
     depth: number;
     crawlScope: "depth_limited" | "path_prefix";
+    refreshIntervalMinutes: number;
     relationship: Exclude<ScopeRelationship, "disjoint">;
     linkedHere: boolean;
     embeddingModelId: string | null;
@@ -187,6 +189,7 @@ export async function scopeCheckForUrl(input: {
       crawlType: r.crawlType as "crawl" | "sitemap" | "open_eplatform",
       depth: r.depth,
       crawlScope: r.crawlScope,
+      refreshIntervalMinutes: r.refreshIntervalMinutes,
       pagesIndexed: pageCountBySource.get(r.id) ?? 0,
       linkedHere: r.linkedHere,
     };

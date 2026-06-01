@@ -217,6 +217,7 @@ export function NewSourceDialog({
           setCrawlType(anc.crawlType);
           setDepth(anc.depth);
           setCrawlScope(anc.crawlScope);
+          setRefreshIntervalText(String(anc.refreshIntervalMinutes));
         }
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
@@ -417,6 +418,16 @@ export function NewSourceDialog({
         ? t("crawlTypeOpenEplatform")
         : t("crawlTypeFollowLinks")
     : "";
+  // Whether the separate-crawl settings actually differ from the root's. The
+  // form is preselected from the root, so an untouched form matches → a calm
+  // notice; once something diverges (incl. toggling back) → a warning.
+  const divergesFromRoot = ancestorMatch
+    ? crawlType !== ancestorMatch.crawlType ||
+      (crawlType === "crawl" &&
+        (depth !== ancestorMatch.depth || crawlScope !== ancestorMatch.crawlScope)) ||
+      (parseInterval(refreshIntervalText) ?? DEFAULT_REFRESH_MINUTES) !==
+        ancestorMatch.refreshIntervalMinutes
+    : false;
 
   // For a sitemap ancestor, count its in-prefix URLs (re-loading the sitemap)
   // so the offer reflects true coverage even when the parent is only partly
@@ -653,12 +664,21 @@ export function NewSourceDialog({
                 ) : null}
 
                 {showCrawlSettings && ancestorMatch ? (
-                  <Alert>
-                    <TriangleAlert className="size-4" />
-                    <AlertDescription className="text-xs">
-                      {t("separateCrawlDivergence", { rootType: rootTypeLabel })}
-                    </AlertDescription>
-                  </Alert>
+                  divergesFromRoot ? (
+                    <Alert>
+                      <TriangleAlert className="size-4" />
+                      <AlertDescription className="text-xs">
+                        {t("separateCrawlDivergence", { rootType: rootTypeLabel })}
+                      </AlertDescription>
+                    </Alert>
+                  ) : (
+                    <Alert>
+                      <Info className="size-4" />
+                      <AlertDescription className="text-xs">
+                        {t("separateCrawlMatch", { rootType: rootTypeLabel })}
+                      </AlertDescription>
+                    </Alert>
+                  )
                 ) : null}
 
                 {showCrawlSettings ? (
@@ -696,7 +716,11 @@ export function NewSourceDialog({
                             <Label htmlFor="crawlScope">{t("crawlScopeLabel")}</Label>
                             <Select
                               value={crawlScope}
-                              onValueChange={(v) => v && setCrawlScope(v as CrawlScope)}
+                              onValueChange={(v) => {
+                                if (!v) return;
+                                manualCrawlTypeEditRef.current = true;
+                                setCrawlScope(v as CrawlScope);
+                              }}
                             >
                               <SelectTrigger id="crawlScope">
                                 <SelectValue>
@@ -723,7 +747,10 @@ export function NewSourceDialog({
                             <Label htmlFor="depth">{t("depthLabel")}</Label>
                             <Select
                               value={String(depth)}
-                              onValueChange={(v) => setDepth(Number(v))}
+                              onValueChange={(v) => {
+                                manualCrawlTypeEditRef.current = true;
+                                setDepth(Number(v));
+                              }}
                             >
                               <SelectTrigger id="depth">
                                 <SelectValue>

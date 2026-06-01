@@ -7,6 +7,7 @@ const SourceMatchSchema = z.object({
   crawlType: CrawlTypeSchema,
   depth: z.number().int(),
   crawlScope: CrawlScopeSchema,
+  refreshIntervalMinutes: z.number().int(),
   pagesIndexed: z.number().int(),
   linkedHere: z.boolean(),
 });
