@@ -106,6 +106,14 @@ export default async function ProvidersPage() {
             const provCompletions = completionByCredential.get(c.id) ?? [];
             const provReranks = rerankByCredential.get(c.id) ?? [];
             const provTranscriptions = transcriptionByCredential.get(c.id) ?? [];
+            // Only sections that actually have models are expanded by default;
+            // empty sections start collapsed to reduce vertical noise.
+            const defaultOpenSections = [
+              provEmbeddings.length > 0 ? "embedding" : null,
+              provCompletions.length > 0 ? "chat" : null,
+              provReranks.length > 0 ? "rerank" : null,
+              provTranscriptions.length > 0 ? "transcription" : null,
+            ].filter((v): v is string => v !== null);
             return (
               <Card key={c.id} className="gap-0 py-0">
                 <CardHeader className="border-border bg-surface-sunken relative flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-4">
@@ -150,10 +158,7 @@ export default async function ProvidersPage() {
                   </div>
                 </CardHeader>
                 <CardContent className="px-0 py-1">
-                  <Accordion
-                    multiple
-                    defaultValue={["embedding", "chat", "rerank", "transcription"]}
-                  >
+                  <Accordion multiple defaultValue={defaultOpenSections}>
                     <AccordionItem value="embedding">
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
                         {t("embeddingSectionTitle")}
