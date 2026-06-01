@@ -22,6 +22,7 @@
     "worker:reconcile:dev": "bun --watch src/workers/reconcile.ts",
     "worker:reconcile:start": "bun src/workers/reconcile.ts",
     "workers:dev": "bun scripts/workers-dev.ts",
+    "workers:stop": "bun scripts/workers-stop.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun src/lib/db/migrate.ts",
     "db:check": "drizzle-kit check",
