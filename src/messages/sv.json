@@ -867,6 +867,19 @@
       "toastUpdateFailed": "Kunde inte uppdatera samling"
     },
     "sources": {
+      "existing": {
+        "tabNew": "Ny URL",
+        "tabExisting": "Befintlig källa",
+        "pickerPlaceholder": "Sök på URL…",
+        "inCollections": "i {count, plural, one {# samling} other {# samlingar}}",
+        "loading": "Hämtar källor…",
+        "noMatches": "Inga träffar.",
+        "noneAvailable": "Alla webbkällor finns redan i den här samlingen.",
+        "submit": "Koppla",
+        "submitting": "Kopplar…",
+        "toastSuccess": "Källan kopplades till samlingen.",
+        "toastError": "Kunde inte koppla källan."
+      },
       "new": {
         "openButton": "+ Lägg till källa",
         "webOpenButton": "+ Lägg till webbkälla",
@@ -1645,6 +1658,16 @@
       "metaTitle": "Källa",
       "notLinked": "ej kopplad till någon samling",
       "inCollections": "i {count, plural, one {# samling} other {# samlingar}}",
+      "linkToCollection": {
+        "trigger": "Koppla till samling",
+        "title": "Koppla källan till en samling",
+        "description": "Sidorna som redan hämtats blir sökbara i de valda samlingarna.",
+        "submit": "Koppla",
+        "submitting": "Kopplar…",
+        "noneAvailable": "Källan finns redan i alla samlingar.",
+        "toastSuccess": "Kopplad till {count, plural, one {# samling} other {# samlingar}}.",
+        "toastError": "Kunde inte koppla källan."
+      },
       "embeddedWith": "Embeddad med",
       "embeddedWithNone": "inga embeddings än",
       "embeddedWithPending": "väntar på indexering",

@@ -28,7 +28,9 @@ import {
   createCrawlSourceForCollection,
   createSubScopeForCollection,
   deleteCrawlSource,
+  linkExistingCrawlSourceToCollection,
 } from "@/lib/sources/crawl-sources";
+import { collectionSource } from "@/lib/db/schema";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
@@ -362,5 +364,117 @@ describe("sub-scope crawl reuse", () => {
         pathPrefix: `${BASE}/section/a`,
       }),
     ).rejects.toThrow(/already linked/);
+  });
+});
+
+describe("link existing crawl source (whole-site)", () => {
+  it("backfills the whole site into a same-model collection at zero embedding cost", async () => {
+    const { model, source } = await bootstrap();
+    await runParentCrawl(source.id, PAGES);
+
+    // Sibling collection on the SAME embedding model.
+    const sibling = await createCollection({
+      slug: "link-coll",
+      name: "Sibling",
+      embeddingModelId: model.id,
+    });
+
+    const counter = countingEmbedder(DIM);
+    const result = await linkExistingCrawlSourceToCollection(sibling.slug, source.id, {
+      embeddingModelFactory: async () => counter.embedder,
+    });
+
+    expect(result.alreadyLinked).toBe(false);
+    // Whole site — every page, not a prefix subset.
+    expect(result.backfilledPages).toBe(PAGES.length);
+    // Same model + identical chunk text → every chunk is a Tier-1 cache hit.
+    expect(counter.embeddedValues()).toBe(0);
+
+    const urls = await docUrlsForCrawlSourceInCollection(source.id, sibling.id);
+    expect(urls).toEqual(PAGES.map((p) => `${BASE}${p.path}`).sort());
+  });
+
+  it("re-embeds the whole site for a different model without any network fetch", async () => {
+    const { cred, source } = await bootstrap();
+    await runParentCrawl(source.id, PAGES);
+
+    const model2 = await createEmbeddingModel({
+      name: "link-model-2",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-large",
+      dim: DIM,
+    });
+    const sibling = await createCollection({
+      slug: "link-coll-2",
+      name: "Other model",
+      embeddingModelId: model2.id,
+    });
+
+    const counter = countingEmbedder(DIM);
+    const result = await linkExistingCrawlSourceToCollection(sibling.slug, source.id, {
+      embeddingModelFactory: async () => counter.embedder,
+    });
+
+    expect(result.backfilledPages).toBe(PAGES.length);
+    expect(counter.embeddedValues()).toBeGreaterThan(0);
+  });
+
+  it("makes the linked source searchable across the whole site", async () => {
+    const { model, source } = await bootstrap();
+    await runParentCrawl(source.id, PAGES);
+
+    const sibling = await createCollection({
+      slug: "link-coll-3",
+      name: "Searchable",
+      embeddingModelId: model.id,
+    });
+    await linkExistingCrawlSourceToCollection(sibling.slug, source.id);
+    await reconcileCollection(sibling.id);
+
+    const embedder = deterministicEmbedder(DIM);
+    const hits = await searchKnowledge(
+      {
+        collectionIds: [sibling.id],
+        query: "waste collection",
+        topK: 10,
+        types: ["web_page"],
+      },
+      {
+        embedQuery: async () => {
+          const out = await embedder.doEmbed({ values: ["waste collection"] });
+          const first = out.embeddings[0];
+          if (!first) throw new Error("no embedding");
+          return first;
+        },
+      },
+    );
+
+    // Out-of-"section" page is reachable too — a whole-site link, not a prefix.
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.some((h) => h.source_url === `${BASE}/other/c`)).toBe(true);
+  });
+
+  it("is idempotent — re-linking is a no-op with no duplicate rows", async () => {
+    const { model, source } = await bootstrap();
+    await runParentCrawl(source.id, PAGES);
+
+    const sibling = await createCollection({
+      slug: "link-coll-4",
+      name: "Idempotent",
+      embeddingModelId: model.id,
+    });
+    await linkExistingCrawlSourceToCollection(sibling.slug, source.id);
+    const second = await linkExistingCrawlSourceToCollection(sibling.slug, source.id);
+
+    expect(second.alreadyLinked).toBe(true);
+    expect(second.backfilledPages).toBe(0);
+
+    const links = await db
+      .select({ crawlSourceId: collectionSource.crawlSourceId })
+      .from(collectionSource)
+      .where(
+        sql`${collectionSource.collectionId} = ${sibling.id} AND ${collectionSource.crawlSourceId} = ${source.id}`,
+      );
+    expect(links.length).toBe(1);
   });
 });

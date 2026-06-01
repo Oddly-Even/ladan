@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Link } from "@/i18n/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -16,7 +17,9 @@ import {
   sourceStats,
 } from "@/lib/sources/crawl-sources";
 import { lastRunStatusByUrl, listRunsForSource } from "@/lib/sources/crawl-runs";
+import { listCollections } from "@/lib/providers/collections";
 import { SourceStatsTiles } from "./_components/source-stats";
+import { LinkToCollectionDialog } from "./_components/link-to-collection-dialog";
 import { SourceSettings } from "./_components/source-settings";
 import { CrawlDiagnosticsCard } from "./_components/crawl-diagnostics";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
@@ -56,6 +59,7 @@ export default async function SourceDetailPage({
     embeddingModels,
     linkedFiles,
     pageStatuses,
+    allCollections,
     t,
     tSidebar,
     format,
@@ -71,10 +75,17 @@ export default async function SourceDetailPage({
     listEmbeddingModelsForSource(sourceId),
     linkedFilesForSource(sourceId),
     lastRunStatusByUrl(sourceId),
+    listCollections(),
     getTranslations("Sources.detail"),
     getTranslations("Sidebar.nav"),
     getFormatter(),
   ]);
+
+  // Collections this source is NOT yet a member of — the candidates for the
+  // "Koppla till samling" dialog. An empty list disables the trigger.
+  const linkableCollections = allCollections
+    .filter((c) => !source.collections.some((l) => l.id === c.id))
+    .map((c) => ({ slug: c.slug, name: c.name }));
 
   // Health badge: derive last-terminal + in-flight from the already-loaded
   // run history so we don't pay extra round-trips.
@@ -146,6 +157,15 @@ export default async function SourceDetailPage({
       />
 
       <SourceStatsTiles stats={stats} collectionsCount={source.collections.length} />
+
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        {source.collections.map((c) => (
+          <Badge key={c.id} variant="outline" render={<Link href={`/collections/${c.slug}`} />}>
+            {c.name}
+          </Badge>
+        ))}
+        <LinkToCollectionDialog sourceId={sourceId} collections={linkableCollections} />
+      </div>
 
       <CrawlDiagnosticsCard
         sourceId={sourceId}

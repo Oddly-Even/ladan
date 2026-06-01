@@ -133,7 +133,19 @@ export const SubScopeCreateSchema = z
   })
   .openapi("SubScopeCreate");
 
+/**
+ * Link an existing crawl source to a collection as a whole-site member,
+ * reusing whatever it has already indexed. Identifies the source by id — the
+ * operator picked it from a list rather than typing a URL.
+ */
+export const LinkExistingSourceSchema = z
+  .object({
+    crawlSourceId: z.uuid(),
+  })
+  .openapi("LinkExistingSource");
+
 export type CrawlSourceCreate = z.infer<typeof CrawlSourceCreateSchema>;
+export type LinkExistingSource = z.infer<typeof LinkExistingSourceSchema>;
 export type CrawlSourceUpdate = z.infer<typeof CrawlSourceUpdateSchema>;
 export type CrawlSourcePublicSerialized = z.infer<typeof CrawlSourcePublicSchema>;
 export type SubScopeCreate = z.infer<typeof SubScopeCreateSchema>;

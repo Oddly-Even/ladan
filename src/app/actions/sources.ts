@@ -5,6 +5,7 @@ import { requireCan } from "@/lib/auth/authz";
 import {
   CrawlSourceCreateSchema,
   CrawlSourceUpdateSchema,
+  LinkExistingSourceSchema,
   SubScopeCreateSchema,
 } from "@/lib/schemas/crawl-source";
 import { PushSourceCreateSchema } from "@/lib/schemas/data-source";
@@ -19,6 +20,8 @@ import {
   createOrphanCrawlSource,
   createSubScopeForCollection,
   deleteCrawlSource,
+  linkExistingCrawlSourceToCollection,
+  listAllCrawlSources,
   listCrawlSourcesForCollection,
   loadCrawlSourceInCollection,
   pauseSource,
@@ -95,6 +98,77 @@ export async function createSubScopeAction(targetCollectionSlug: string, input: 
       return result;
     },
   );
+}
+
+/**
+ * Link an existing crawl source to `collectionSlug` as a whole-site member.
+ * Used from the collection "Add source" dialog's "existing source" tab, where
+ * the operator browses sources already in the deployment instead of typing a
+ * URL. Reuses whatever the source has already indexed.
+ */
+export async function linkExistingSourceAction(collectionSlug: string, input: unknown) {
+  await requireCan("update", "Source");
+  const parsed = LinkExistingSourceSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.crawl_source.update",
+      targetType: "crawl_source",
+      targetId: parsed.crawlSourceId,
+      params: { subtype: "link-existing", collectionSlug, ...parsed },
+    },
+    async () => {
+      const result = await linkExistingCrawlSourceToCollection(
+        collectionSlug,
+        parsed.crawlSourceId,
+      );
+      revalidatePath(`/collections/${collectionSlug}`);
+      revalidatePath("/crawls");
+      revalidatePath(`/crawls/${parsed.crawlSourceId}`);
+      return result;
+    },
+  );
+}
+
+/**
+ * Link one source to several collections at once — the inverse direction,
+ * driven from the source detail page where the operator picks which
+ * collections should consume this crawl. Each link reconciles independently;
+ * already-linked collections are harmless no-ops.
+ */
+export async function linkSourceToCollectionsAction(sourceId: string, collectionSlugs: string[]) {
+  await requireCan("update", "Source");
+  const slugs = [...new Set(collectionSlugs.filter((s) => typeof s === "string" && s.length > 0))];
+  if (slugs.length === 0) throw new Error("No collections selected");
+  return withAudit(
+    {
+      action: "admin.crawl_source.update",
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { subtype: "link-existing", collectionSlugs: slugs },
+    },
+    async () => {
+      let linked = 0;
+      for (const slug of slugs) {
+        const result = await linkExistingCrawlSourceToCollection(slug, sourceId);
+        if (!result.alreadyLinked) linked += 1;
+        revalidatePath(`/collections/${slug}`);
+      }
+      revalidatePath(`/crawls/${sourceId}`);
+      revalidatePath("/crawls");
+      return { linked };
+    },
+  );
+}
+
+/**
+ * Crawl sources NOT yet linked to `collectionSlug` — the candidate list for
+ * the collection dialog's "existing source" picker. Carries each source's
+ * other collection links + 30-day cost so the picker can show context.
+ */
+export async function listLinkableSourcesAction(collectionSlug: string) {
+  await requireCan("read", "Source");
+  const all = await listAllCrawlSources();
+  return all.filter((s) => !s.collections.some((c) => c.slug === collectionSlug));
 }
 
 /**

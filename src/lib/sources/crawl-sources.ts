@@ -334,19 +334,6 @@ export async function createSubScopeForCollection(
     );
   }
 
-  const [modelRow] = await db
-    .select()
-    .from(embeddingModel)
-    .where(eq(embeddingModel.id, target.embeddingModelId))
-    .limit(1);
-  if (!modelRow) throw new Error(`embedding_model ${target.embeddingModelId} not found`);
-  const [cred] = await db
-    .select({ kind: providerCredential.kind })
-    .from(providerCredential)
-    .where(eq(providerCredential.id, modelRow.providerCredentialId))
-    .limit(1);
-  if (!cred) throw new Error(`provider_credential ${modelRow.providerCredentialId} not found`);
-
   await db.insert(collectionSource).values({
     collectionId: target.collectionId,
     crawlSourceId: parent.id,
@@ -358,8 +345,60 @@ export async function createSubScopeForCollection(
     name: prefix,
   });
 
-  // Backfill the parent's already-fetched pages under the prefix. A parent
-  // linked to several collections holds the same URL in each — dedup by URL.
+  const backfilledPages = await backfillPagesForLink({
+    crawlSourceId: parent.id,
+    targetCollectionId: target.collectionId,
+    targetEmbeddingModelId: target.embeddingModelId,
+    targetDataSourceId: targetDataSource.id,
+    prefix,
+    deps,
+  });
+
+  await enqueueReconcileForCollections([target.collectionId]);
+
+  return { collectionId: target.collectionId, pathPrefix: prefix, backfilledPages };
+}
+
+/**
+ * Copy a crawl source's already-fetched pages into a target collection's
+ * data_source, re-chunking + embedding for the target's model. Reused from the
+ * DB — never re-fetched. When the target shares the source's embedding model
+ * every chunk is a Tier-1 cache hit, so the backfill costs nothing.
+ *
+ * `prefix = null` backfills the whole crawl (a whole-site link); a non-null
+ * `prefix` restricts to pages at or under it (a sub-scope link). A source
+ * linked to several collections holds the same URL in each — dedup by URL.
+ *
+ * Backfill is what actually makes the pages searchable on link: the reconcile
+ * worker only consolidates `source_document` rows that already carry the
+ * target collectionId, and those rows are created here (otherwise only the
+ * source's next crawl run would fan them out).
+ */
+async function backfillPagesForLink(args: {
+  crawlSourceId: string;
+  targetCollectionId: string;
+  targetEmbeddingModelId: string;
+  targetDataSourceId: string;
+  /** null = whole site; otherwise pages at or under this origin+path prefix. */
+  prefix: string | null;
+  deps: SubScopeDeps;
+}): Promise<number> {
+  const { crawlSourceId, targetCollectionId, targetEmbeddingModelId, targetDataSourceId, prefix } =
+    args;
+
+  const [modelRow] = await db
+    .select()
+    .from(embeddingModel)
+    .where(eq(embeddingModel.id, targetEmbeddingModelId))
+    .limit(1);
+  if (!modelRow) throw new Error(`embedding_model ${targetEmbeddingModelId} not found`);
+  const [cred] = await db
+    .select({ kind: providerCredential.kind })
+    .from(providerCredential)
+    .where(eq(providerCredential.id, modelRow.providerCredentialId))
+    .limit(1);
+  if (!cred) throw new Error(`provider_credential ${modelRow.providerCredentialId} not found`);
+
   const docs = await db
     .select({
       externalId: sourceDocument.externalId,
@@ -374,14 +413,18 @@ export async function createSubScopeForCollection(
     .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
     .where(
       and(
-        eq(dataSource.crawlSourceId, parent.id),
+        eq(dataSource.crawlSourceId, crawlSourceId),
         inArray(sourceDocument.kind, ["web_page", "e_service"]),
-        sql`(${sourceDocument.externalId} = ${prefix} OR ${sourceDocument.externalId} LIKE ${prefix + "/%"})`,
+        ...(prefix === null
+          ? []
+          : [
+              sql`(${sourceDocument.externalId} = ${prefix} OR ${sourceDocument.externalId} LIKE ${prefix + "/%"})`,
+            ]),
       ),
     );
 
-  const embedder = deps.embeddingModelFactory
-    ? await deps.embeddingModelFactory(modelRow.providerCredentialId, modelRow.modelName)
+  const embedder = args.deps.embeddingModelFactory
+    ? await args.deps.embeddingModelFactory(modelRow.providerCredentialId, modelRow.modelName)
     : await (async () => {
         const c = await loadProviderCredential(modelRow.providerCredentialId);
         if (!c) throw new Error(`provider_credential ${modelRow.providerCredentialId} not found`);
@@ -404,8 +447,8 @@ export async function createSubScopeForCollection(
         metadata: doc.metadata ?? null,
       },
       target: {
-        collectionId: target.collectionId,
-        dataSourceId: targetDataSource.id,
+        collectionId: targetCollectionId,
+        dataSourceId: targetDataSourceId,
         model: modelRow,
         providerKind: cred.kind,
         embedder,
@@ -414,10 +457,7 @@ export async function createSubScopeForCollection(
     });
     backfilledPages += 1;
   }
-
-  await enqueueReconcileForCollections([target.collectionId]);
-
-  return { collectionId: target.collectionId, pathPrefix: prefix, backfilledPages };
+  return backfilledPages;
 }
 
 /**
@@ -668,6 +708,87 @@ export async function unlinkSourceFromCollection(
     return { kind: "unlinked-and-deleted" };
   }
   return { kind: "unlinked", remainingLinkCount: remaining.length };
+}
+
+export type LinkExistingResult = {
+  collectionId: string;
+  /** True when the source was already a member — the call was a no-op. */
+  alreadyLinked: boolean;
+  /** Pages copied from the source's existing crawl into the collection. */
+  backfilledPages: number;
+};
+
+/**
+ * Link an existing crawl_source to a collection as a whole-site member
+ * (`pathPrefix = null`), making whatever it has already indexed searchable in
+ * that collection right away. The whole-site analogue of
+ * `createSubScopeForCollection`: it inserts the `collection_source` + web
+ * `data_source` rows and backfills the source's existing pages via
+ * `backfillPagesForLink` (a Tier-1 cache hit when the collection shares the
+ * source's embedding model; a re-embed otherwise — never a re-fetch), then
+ * reconciles.
+ *
+ * Idempotent: a pre-existing link (whole-site or a prior sub-scope) is a no-op
+ * that returns `alreadyLinked: true` and skips the backfill + reconcile.
+ */
+export async function linkExistingCrawlSourceToCollection(
+  collectionSlug: string,
+  crawlSourceId: string,
+  deps: SubScopeDeps = {},
+): Promise<LinkExistingResult> {
+  const [source] = await db
+    .select({ id: crawlSource.id, url: crawlSource.url })
+    .from(crawlSource)
+    .where(eq(crawlSource.id, crawlSourceId))
+    .limit(1);
+  if (!source) throw new Error(`crawl_source ${crawlSourceId} not found`);
+
+  const [target] = await db
+    .select({ collectionId: collection.id, embeddingModelId: collection.embeddingModelId })
+    .from(collection)
+    .where(eq(collection.slug, collectionSlug))
+    .limit(1);
+  if (!target) throw new Error(`collection ${collectionSlug} not found`);
+
+  // One (collection, source) pair = one membership. A pre-existing link (whole
+  // site or a sub-scope) is left untouched.
+  const [existingLink] = await db
+    .select({ crawlSourceId: collectionSource.crawlSourceId })
+    .from(collectionSource)
+    .where(
+      and(
+        eq(collectionSource.collectionId, target.collectionId),
+        eq(collectionSource.crawlSourceId, source.id),
+      ),
+    )
+    .limit(1);
+  if (existingLink) {
+    return { collectionId: target.collectionId, alreadyLinked: true, backfilledPages: 0 };
+  }
+
+  await db.insert(collectionSource).values({
+    collectionId: target.collectionId,
+    crawlSourceId: source.id,
+    pathPrefix: null,
+  });
+  const targetDataSource = await ensureWebDataSourceForCollection({
+    collectionId: target.collectionId,
+    crawlSourceId: source.id,
+    name: source.url,
+  });
+
+  const backfilledPages = await backfillPagesForLink({
+    crawlSourceId: source.id,
+    targetCollectionId: target.collectionId,
+    targetEmbeddingModelId: target.embeddingModelId,
+    targetDataSourceId: targetDataSource.id,
+    prefix: null,
+    deps,
+  });
+
+  await enqueueReconcileForCollections([target.collectionId]);
+
+  return { collectionId: target.collectionId, alreadyLinked: false, backfilledPages };
 }
 
 /**

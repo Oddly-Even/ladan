@@ -892,6 +892,19 @@
       "toastUpdateFailed": "Failed to update collection"
     },
     "sources": {
+      "existing": {
+        "tabNew": "New URL",
+        "tabExisting": "Existing source",
+        "pickerPlaceholder": "Search by URL…",
+        "inCollections": "in {count, plural, one {# collection} other {# collections}}",
+        "loading": "Loading sources…",
+        "noMatches": "No matches.",
+        "noneAvailable": "Every web source is already in this collection.",
+        "submit": "Link",
+        "submitting": "Linking…",
+        "toastSuccess": "Source linked to the collection.",
+        "toastError": "Could not link the source."
+      },
       "new": {
         "openButton": "+ Add source",
         "webOpenButton": "+ Add web source",
@@ -1670,6 +1683,16 @@
       "metaTitle": "Source",
       "notLinked": "not linked to any collection",
       "inCollections": "in {count, plural, one {# collection} other {# collections}}",
+      "linkToCollection": {
+        "trigger": "Link to collection",
+        "title": "Link source to a collection",
+        "description": "The already-fetched pages become searchable in the selected collections.",
+        "submit": "Link",
+        "submitting": "Linking…",
+        "noneAvailable": "This source is already in every collection.",
+        "toastSuccess": "Linked to {count, plural, one {# collection} other {# collections}}.",
+        "toastError": "Could not link the source."
+      },
       "embeddedWith": "Embedded with",
       "embeddedWithNone": "no embeddings yet",
       "embeddedWithPending": "pending indexing",

@@ -73,7 +73,10 @@ export function CollectionListField({
       ) : null}
       <div
         className={cn(
-          "border-border grid gap-1 overflow-y-auto rounded-md border p-1",
+          // content-start: keep auto rows packed at the top. Without it a grid's
+          // align-content defaults to `stretch`, so a few items get spread to
+          // fill the panel height instead of forming a compact scrollable list.
+          "border-border grid content-start gap-1 overflow-y-auto rounded-md border p-1",
           fillAvailable ? "min-h-0" : "max-h-60",
         )}
       >
