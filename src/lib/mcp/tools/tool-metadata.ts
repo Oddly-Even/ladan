@@ -147,6 +147,25 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
+  file_workbench_audio_metadata: {
+    defaultTitle: "Audio metadata",
+    defaultDescription:
+      "Return technical metadata for an uploaded audio file — duration, container, codec, bitrate, sample rate, channel count, plus file name/size/status and any embedded tags (title/artist/…). Pass the composite file_id, or omit it for the most recent audio file in this session. Probed from the file at ingest; no transcription is performed.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: false,
+        description: "file_id from ingest / list_files. Omit to use the latest audio file.",
+      },
+    ],
+  },
   file_workbench_summarize: {
     defaultTitle: "Summarize a document",
     defaultDescription:
@@ -260,3 +279,15 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
     ],
   },
 };
+
+/**
+ * Does this tool kind take a `url` / `urls` input? Used by the playground to
+ * decide whether to offer the generic "stage a file → temp URL" affordance —
+ * any server whose tools consume a URL can use a staged `/api/uploads/{id}`
+ * URL, not just file-workbench.
+ */
+export function toolKindAcceptsUrlInput(kind: string): boolean {
+  return Boolean(
+    TOOL_KIND_METADATA[kind]?.params.some((p) => p.name === "url" || p.name === "urls"),
+  );
+}

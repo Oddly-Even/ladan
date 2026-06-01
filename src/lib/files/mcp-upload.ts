@@ -62,6 +62,8 @@ const FILE_UPLOAD_TEMPLATE_IDS = new Set<string>([
  */
 type FileWorkbenchParams = {
   embedding_model_id: string;
+  /** Audio-transcription servers only; the audio extractor requires it. */
+  transcription_model_id?: string;
   file_ttl_hours?: number;
   max_files_per_session?: number;
 };
@@ -74,6 +76,8 @@ function readParams(parameterValues: Record<string, unknown> | null): FileWorkbe
   }
   return {
     embedding_model_id,
+    transcription_model_id:
+      typeof p.transcription_model_id === "string" ? p.transcription_model_id : undefined,
     file_ttl_hours: typeof p.file_ttl_hours === "number" ? p.file_ttl_hours : 24,
     max_files_per_session:
       typeof p.max_files_per_session === "number" ? p.max_files_per_session : 20,
@@ -300,6 +304,7 @@ async function persistMcpUpload(input: {
       mimeType: mime,
       sizeBytes: bytes.length,
       embeddingModelId: params.embedding_model_id,
+      transcriptionModelId: params.transcription_model_id ?? null,
       storageKey,
       contentHash,
       expiresAt,

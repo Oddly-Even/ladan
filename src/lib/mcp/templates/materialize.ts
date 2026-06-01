@@ -52,6 +52,10 @@ import {
   buildFileWorkbenchTranscribeTool,
 } from "@/lib/mcp/tools/file-workbench/transcribe";
 import {
+  FILE_WORKBENCH_AUDIO_METADATA_KIND,
+  buildFileWorkbenchAudioMetadataTool,
+} from "@/lib/mcp/tools/file-workbench/audio-metadata";
+import {
   FILE_WORKBENCH_LIST_FILES_KIND,
   buildFileWorkbenchListFilesTool,
 } from "@/lib/mcp/tools/file-workbench/list-files";
@@ -213,6 +217,13 @@ export type MaterializedToolConfig =
       skipSessionCheck: boolean;
     }
   | {
+      kind: typeof FILE_WORKBENCH_AUDIO_METADATA_KIND;
+      name: string;
+      title: string | undefined;
+      description: string | undefined;
+      skipSessionCheck: boolean;
+    }
+  | {
       kind: typeof FILE_WORKBENCH_LIST_FILES_KIND;
       name: string;
       title: string | undefined;
@@ -335,6 +346,15 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
       return {
         kind: FILE_WORKBENCH_TRANSCRIBE_KIND,
         name: toolDef.name ?? "transcribe",
+        title: toolDef.title,
+        description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
+      };
+    }
+    case "file_workbench_audio_metadata": {
+      return {
+        kind: FILE_WORKBENCH_AUDIO_METADATA_KIND,
+        name: toolDef.name ?? "audio_metadata",
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
@@ -485,6 +505,14 @@ function toToolDefinition(
       });
     case FILE_WORKBENCH_TRANSCRIBE_KIND:
       return buildFileWorkbenchTranscribeTool({
+        toolName: mat.name,
+        title: mat.title,
+        description: mat.description,
+        ctx,
+        skipSessionCheck: mat.skipSessionCheck,
+      });
+    case FILE_WORKBENCH_AUDIO_METADATA_KIND:
+      return buildFileWorkbenchAudioMetadataTool({
         toolName: mat.name,
         title: mat.title,
         description: mat.description,

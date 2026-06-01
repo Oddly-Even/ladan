@@ -30,7 +30,7 @@ export default defineMcpTemplate({
   name: "Audio transcription",
   description:
     "Upload an audio file (mp3, m4a, wav, …) in chat and get it transcribed with timestamps, then ask questions or summarize. " +
-    "Transcription uses the deployment's default transcription model (register one under Providers — e.g. Berget KB-Whisper for Swedish audio). " +
+    "Transcription uses the transcription model selected for this server (register one under Providers — e.g. Berget KB-Whisper for Swedish audio). " +
     "Upload bytes via the file endpoint; the LLM then calls `transcribe` (or `qa` / `summarize`) referencing the file by id. " +
     "Optional `Mcp-Session-Id` header chooses session-scoped (ephemeral, TTL) vs host-scoped (permanent) storage.",
   tags: [{ key: "template:audio-transcription", label: "Audio transcription", kind: "system" }],
@@ -53,6 +53,13 @@ export default defineMcpTemplate({
       type: "completion_model_single",
       label: "Chat model",
       description: "Registered completion model used for qa and summarize over the transcript.",
+      required: true,
+    },
+    transcription_model_id: {
+      type: "transcription_model_single",
+      label: "Transcription model",
+      description:
+        "Registered transcription model that turns uploaded audio into text at ingest time (register one under Providers — e.g. Berget KB-Whisper for Swedish audio).",
       required: true,
     },
     file_ttl_hours: {
@@ -104,7 +111,7 @@ export default defineMcpTemplate({
         name: "ingest_audiofiles",
         title: "Ingest audio files",
         description:
-          "Pull one or more audio files (mp3, m4a, wav, …) into this session from HTTPS URLs — a signed URL the host minted, or a self-URL returned by the /api/files upload — and transcribe them. Pass multiple URLs to ingest in parallel. Returns a file_id per URL (composite '{name}#{uuid}'); pass it verbatim to `transcribe`, `qa`, or `summarize`. Bytes never travel over MCP; only URLs do.",
+          "Pull one or more audio files (mp3, m4a, wav, …) into this session from HTTPS URLs — a signed URL the host minted, or a self-URL from the /api/uploads staging endpoint. On ingest each file is transcribed and indexed so it's ready to use; this tool returns a file_id per URL (composite '{name}#{uuid}'), NOT the transcript. To read the transcript with timestamps call `transcribe`; to ask about or condense it call `qa` / `summarize` — pass the file_id verbatim. Multiple URLs ingest in parallel. Bytes never travel over MCP; only URLs do.",
         descriptionOverride: STATIC_TOOL_DESCRIPTION,
       },
       {
@@ -116,6 +123,12 @@ export default defineMcpTemplate({
       {
         kind: "file_workbench_transcribe",
         name: "transcribe",
+        skipSessionCheck,
+        descriptionOverride: STATIC_TOOL_DESCRIPTION,
+      },
+      {
+        kind: "file_workbench_audio_metadata",
+        name: "audio_metadata",
         skipSessionCheck,
         descriptionOverride: STATIC_TOOL_DESCRIPTION,
       },

@@ -24,7 +24,10 @@ import {
   preferredPortalFor,
   type MunicipalityClient,
 } from "@/lib/crawler/open-eplatform/municipalities.client";
-import { createTemplateBackedMcpSetupAction } from "@/app/actions/mcp-templates";
+import {
+  createTemplateBackedMcpSetupAction,
+  previewTemplateToolsAction,
+} from "@/app/actions/mcp-templates";
 import { generateToolDescriptionDraftAction } from "@/app/actions/ai-helpers";
 import { ParamField } from "./param-fields";
 import type {
@@ -32,7 +35,7 @@ import type {
   CompletionModelOption,
   EmbeddingModelOption,
 } from "./param-fields/types";
-import type { TemplateForUi } from "@/app/actions/mcp-templates";
+import type { TemplateForUi, TemplateToolForUi } from "@/app/actions/mcp-templates";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
 import {
   getTemplateOperatorCopy,
@@ -146,6 +149,10 @@ export function TemplatePickerDialog({
   const [generatingDescription, setGeneratingDescription] = useState(false);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Parameter-exact tool list for step 3, materialized from the operator's
+  // entered params (so conditional tools like deep_retrieve are accurate).
+  // `null` until loaded — the review falls back to the template's preview list.
+  const [reviewTools, setReviewTools] = useState<TemplateToolForUi[] | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -173,6 +180,7 @@ export function TemplatePickerDialog({
         setGeneratingDescription(false);
         setDescriptionError(null);
         setSubmitting(false);
+        setReviewTools(null);
       }, 200);
     }
   }, [open, eligible, initialParameterValues, initialCollectionSlug, defaultEmbeddingModelId]);
@@ -296,6 +304,7 @@ export function TemplatePickerDialog({
     if (step !== 3 || submitIntent !== "create") {
       if (canReview) {
         setStep(3);
+        void loadReviewTools();
         void generateDescriptionDraft(false);
       }
       return;
@@ -401,6 +410,23 @@ export function TemplatePickerDialog({
     };
   }
 
+  // Materialize the exact tool list for step 3 from the entered params, so the
+  // review reflects conditional tools (e.g. knowledge's deep_retrieve). Falls
+  // back to the template's preview list if materialize can't run yet.
+  async function loadReviewTools() {
+    if (!selectedTemplate) return;
+    const fallback = selectedTemplate.tools;
+    try {
+      const tools = await previewTemplateToolsAction(
+        selectedTemplate.id,
+        generationParameterValues(),
+      );
+      setReviewTools(tools.length > 0 ? tools : fallback);
+    } catch {
+      setReviewTools(fallback);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[min(90vh,780px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-5xl">
@@ -476,6 +502,7 @@ export function TemplatePickerDialog({
                                   setGeneratedDescriptionDraft(null);
                                   setDescriptionTouched(false);
                                   setDescriptionError(null);
+                                  setReviewTools(null);
                                 }}
                                 aria-pressed={isSelected}
                                 className={cn(
@@ -503,6 +530,22 @@ export function TemplatePickerDialog({
                                   <span className="text-muted-foreground text-[12px] leading-snug">
                                     {copy.description}
                                   </span>
+                                  {tpl.tools.length > 0 ? (
+                                    <span className="mt-1 flex flex-wrap items-center gap-1">
+                                      <span className="text-muted-foreground mr-0.5 font-mono text-[9px] tracking-wide uppercase">
+                                        {t("toolsLabel")}
+                                      </span>
+                                      {tpl.tools.map((tool) => (
+                                        <Badge
+                                          key={tool.toolName}
+                                          variant="soft"
+                                          className="font-mono text-[10px] font-normal"
+                                        >
+                                          {tool.toolName}
+                                        </Badge>
+                                      ))}
+                                    </span>
+                                  ) : null}
                                 </span>
                                 <code className="text-muted-foreground mt-0.5 shrink-0 font-mono text-[10px]">
                                   {tpl.id}
@@ -651,6 +694,7 @@ export function TemplatePickerDialog({
               {step === 3 && selectedTemplate ? (
                 <TemplateReview
                   template={selectedTemplate}
+                  tools={reviewTools ?? selectedTemplate.tools}
                   templateCopy={selectedTemplateCopy}
                   slug={slug}
                   name={name}
@@ -714,6 +758,7 @@ export function TemplatePickerDialog({
                     e.stopPropagation();
                     if (canReview) {
                       setStep(3);
+                      void loadReviewTools();
                       void generateDescriptionDraft(false);
                     }
                   }}
@@ -809,6 +854,7 @@ function WizardRail({
 
 function TemplateReview({
   template,
+  tools,
   templateCopy,
   slug,
   name,
@@ -833,6 +879,7 @@ function TemplateReview({
   parameterValues,
 }: {
   template: TemplateForUi;
+  tools: TemplateToolForUi[];
   templateCopy: TemplateOperatorCopy | null;
   slug: string;
   name: string;
@@ -971,6 +1018,28 @@ function TemplateReview({
               />
             ))}
           </div>
+        </ReviewCard>
+      ) : null}
+
+      {tools.length > 0 ? (
+        <ReviewCard title={t("toolsExposed.title")}>
+          <ul className="grid gap-3">
+            {tools.map((tool) => (
+              <li key={tool.toolName} className="grid min-w-0 gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium">{tool.title}</span>
+                  <code className="text-muted-foreground font-mono text-[11px]">
+                    {tool.toolName}
+                  </code>
+                </div>
+                {tool.description ? (
+                  <p className="text-muted-foreground text-[12px] leading-snug">
+                    {tool.description}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </ReviewCard>
       ) : null}
 
@@ -1210,6 +1279,8 @@ function parameterHasValue(decl: McpTemplateParameter, value: unknown): boolean 
     case "string":
     case "completion_model_single":
     case "embedding_model_single":
+    case "rerank_model_single":
+    case "transcription_model_single":
     case "municipality":
       return typeof value === "string" && value.trim().length > 0;
     case "number":

@@ -328,6 +328,7 @@
       "step1Description": "Templates are pre-built server types that define which tools the MCP exposes (semantic search, document retrieval, custom integrations). Pick one — the next step asks for its parameters.",
       "availableTemplates": "Available templates ({count})",
       "noTemplates": "No templates match this context.",
+      "toolsLabel": "Tools",
       "selectedTemplate": "Selected template",
       "next": "Next",
       "review": "Review",
@@ -353,6 +354,9 @@
       "reviewCollection": "Collection",
       "reviewParameterOnly": "This template only needs the configured parameters. No collection or crawl source will be provisioned.",
       "reviewParametersTitle": "Template parameters",
+      "toolsExposed": {
+        "title": "Tools this server exposes"
+      },
       "reviewInheritsScopes": "Uses deployment-default scopes",
       "reviewNoScopes": "No scope check",
       "toolDescriptionGenerateFailed": "Could not generate a description.",
@@ -458,27 +462,30 @@
       },
       "files": {
         "title": "Files in this session",
-        "hint": "Stages bytes, then runs `ingest_urls` — same path a chat host + an LLM take.",
-        "fileLabel": "File",
-        "uploading": "Uploading…",
-        "upload": "Upload",
-        "uploadFootnote": "The file is staged and ingested into the current playground session in one round-trip.",
+        "viewerHint": "Files ingested into this session. They appear here after you run the ingest tool on a staged URL.",
         "empty": "No files yet. Upload one above.",
         "deleteAriaLabel": "Delete file",
         "copyFileIdAriaLabel": "Copy file_id",
-        "noSession": "No playground session — open the server detail page first",
-        "pickFileFirst": "Pick a file first",
-        "ingestFailed": "Ingest failed: {error}",
-        "uploadedAndIngested": "Uploaded + ingested — {name}",
-        "uploadFailed": "Upload failed",
         "confirmDelete": "Delete this file? Cannot be undone.",
         "fileDeleted": "File deleted",
         "deleteFailed": "Delete failed",
         "listFailed": "Failed to list files",
         "copied": "{label} copied",
         "bytesLabel": "{bytes} bytes",
+        "expires": "expires {date}"
+      },
+      "staging": {
+        "title": "Temp uploads",
+        "hint": "Upload a file to get a temporary URL — the same /api/uploads staging a chat host uses. Copy it into a tool that accepts a URL (e.g. the ingest tool's `urls` field) and run it to ingest.",
+        "upload": "Upload",
+        "uploading": "Uploading…",
+        "uploaded": "Staged — {name}",
+        "uploadFailed": "Upload failed",
+        "copied": "URL copied",
+        "copyUrlAriaLabel": "Copy URL",
+        "bytesLabel": "{bytes} bytes",
         "expires": "expires {date}",
-        "noExpiry": "no expiry"
+        "empty": "No staged files yet. Upload one above."
       },
       "dialog": {
         "title": "Test · {toolName}",
@@ -532,9 +539,11 @@
       "noEmbeddingModels": "No embedding models registered yet — add one under Providers first.",
       "noCompletionModels": "No chat models registered yet — add one under Providers first.",
       "noRerankModels": "No rerank models registered. Add one under Providers first.",
+      "noTranscriptionModels": "No transcription models registered. Add one under Providers first.",
       "selectEmbeddingModel": "Select an embedding model…",
       "selectCompletionModel": "Select a chat model…",
       "selectRerankModel": "Select a rerank model…",
+      "selectTranscriptionModel": "Select a transcription model…",
       "rerankNone": "None (dense ranking)",
       "unsupportedType": "Unsupported parameter type: {type}",
       "warnings": {
@@ -624,6 +633,10 @@
             "completion_model_id": {
               "label": "Chat model",
               "description": "Registered completion model used for qa and summarize over the transcript."
+            },
+            "transcription_model_id": {
+              "label": "Transcription model",
+              "description": "Registered transcription model that turns uploaded audio into text at ingest time (register one under Providers — e.g. Berget KB-Whisper for Swedish audio)."
             },
             "file_ttl_hours": {
               "label": "File TTL (hours)",

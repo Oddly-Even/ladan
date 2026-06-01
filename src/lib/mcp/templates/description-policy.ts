@@ -27,6 +27,8 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return "summarize";
     case "file_workbench_transcribe":
       return "transcribe";
+    case "file_workbench_audio_metadata":
+      return "audio_metadata";
     case "file_workbench_list_files":
       return "list_files";
     case "file_workbench_delete_file":

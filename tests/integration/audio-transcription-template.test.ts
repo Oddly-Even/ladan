@@ -54,6 +54,30 @@ const stubTranscribe: TranscribeFn = async () => ({
   durationInSeconds: 7,
 });
 
+/** A 1-second 8 kHz mono 8-bit PCM WAV, so music-metadata has real headers to probe. */
+function minimalWav(): Buffer {
+  const sampleRate = 8000;
+  const channels = 1;
+  const bytesPerSample = 1; // 8-bit
+  const dataSize = sampleRate * channels * bytesPerSample; // 1 second
+  const buf = Buffer.alloc(44 + dataSize);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write("WAVE", 8);
+  buf.write("fmt ", 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20); // PCM
+  buf.writeUInt16LE(channels, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * channels * bytesPerSample, 28);
+  buf.writeUInt16LE(channels * bytesPerSample, 32);
+  buf.writeUInt16LE(bytesPerSample * 8, 34);
+  buf.write("data", 36);
+  buf.writeUInt32LE(dataSize, 40);
+  buf.fill(128, 44); // 8-bit PCM silence
+  return buf;
+}
+
 let serverId: string;
 let slug: string;
 let credentialId: string;
@@ -95,6 +119,7 @@ function tools() {
       parameterValues: {
         embedding_model_id: embeddingModelId,
         completion_model_id: completionModelId,
+        transcription_model_id: transcriptionModelId,
       },
     },
     toolCtx,
@@ -147,6 +172,7 @@ beforeAll(async () => {
     parameterValues: {
       embedding_model_id: embeddingModelId,
       completion_model_id: completionModelId,
+      transcription_model_id: transcriptionModelId,
     },
   });
   toolCtx = {
@@ -177,6 +203,7 @@ async function ingestAudio(): Promise<string> {
     mimeType: "audio/mpeg",
     sizeBytes: 1024,
     embeddingModelId,
+    transcriptionModelId,
     storageKey: `mcp/${serverId}/${SESSION_ID}/${fileId}/council-meeting.mp3`,
     contentHash: Buffer.from("hash"),
     expiresAt: new Date(Date.now() + 60 * 60 * 1000),
@@ -277,6 +304,56 @@ describe("audio-transcription template", () => {
     expect(res.content[0]?.text).toContain("audio file not found");
   });
 
+  it("the audio_metadata tool returns probed technical metadata", async () => {
+    const wav = minimalWav();
+    const fileId = randomUUID();
+    await createMcpUploadedFile({
+      id: fileId,
+      mcpServerId: serverId,
+      mcpSessionId: SESSION_ID,
+      name: "tone.wav",
+      mimeType: "audio/wav",
+      sizeBytes: wav.length,
+      embeddingModelId,
+      transcriptionModelId,
+      storageKey: `mcp/${serverId}/${SESSION_ID}/${fileId}/tone.wav`,
+      contentHash: Buffer.from("wavhash"),
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    await processFileIngest(fileId, {
+      rawBytesOverride: wav,
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+      transcribeOverride: stubTranscribe,
+    });
+
+    const tool = (await tools()).find((t) => t.name === "audio_metadata");
+    expect(tool).toBeTruthy();
+    const handler = captureHandler(tool!);
+    const res = await handler({ file_id: `tone.wav#${fileId}` }, { sessionId: SESSION_ID });
+    expect(res.isError).toBeFalsy();
+    const sc = res.structuredContent as {
+      file_id: string;
+      mime_type: string;
+      size_bytes: number;
+      duration_seconds: number | null;
+      audio: {
+        container: string | null;
+        sampleRate: number | null;
+        numberOfChannels: number | null;
+        durationSeconds: number | null;
+      } | null;
+    };
+    expect(sc.file_id).toBe(`tone.wav#${fileId}`);
+    expect(sc.mime_type).toBe("audio/wav");
+    expect(sc.size_bytes).toBe(wav.length);
+    // Probed from the WAV header at ingest — authoritative over the stub's 7s.
+    expect(sc.audio?.container).toBe("WAVE");
+    expect(sc.audio?.sampleRate).toBe(8000);
+    expect(sc.audio?.numberOfChannels).toBe(1);
+    expect(sc.audio?.durationSeconds).toBeCloseTo(1, 1);
+    expect(sc.duration_seconds).toBe(1);
+  });
+
   it("is self-contained: exposes the URL-ingest tool as ingest_audiofiles", async () => {
     const names = (await tools()).map((t) => t.name);
     expect(names).toContain("ingest_audiofiles");
@@ -284,7 +361,14 @@ describe("audio-transcription template", () => {
     // The whole audio surface materializes from this template alone — no
     // file-workbench server required.
     expect(names).toEqual(
-      expect.arrayContaining(["ingest_audiofiles", "list_files", "transcribe", "qa", "summarize"]),
+      expect.arrayContaining([
+        "ingest_audiofiles",
+        "list_files",
+        "transcribe",
+        "audio_metadata",
+        "qa",
+        "summarize",
+      ]),
     );
   });
 

@@ -328,6 +328,7 @@
       "step1Description": "Mallar är förbyggda servertyper som definierar vilka verktyg MCP exponerar (semantisk sökning, dokumenthämtning, anpassade integrationer). Välj en — nästa steg frågar efter dess parametrar.",
       "availableTemplates": "Tillgängliga mallar ({count})",
       "noTemplates": "Inga mallar matchar denna kontext.",
+      "toolsLabel": "Verktyg",
       "selectedTemplate": "Vald mall",
       "next": "Nästa",
       "review": "Granska",
@@ -353,6 +354,9 @@
       "reviewCollection": "Samling",
       "reviewParameterOnly": "Den här mallen behöver bara de konfigurerade parametrarna. Ingen samling eller crawl-källa skapas.",
       "reviewParametersTitle": "Mallparametrar",
+      "toolsExposed": {
+        "title": "Verktyg som servern exponerar"
+      },
       "reviewInheritsScopes": "Använder standardomfattningar",
       "reviewNoScopes": "Ingen kontroll av omfattning",
       "toolDescriptionGenerateFailed": "Kunde inte generera en beskrivning.",
@@ -458,27 +462,30 @@
       },
       "files": {
         "title": "Filer i denna session",
-        "hint": "Lagrar bytes tillfälligt och kör sedan `ingest_urls` — samma flöde som en chattbackend + en LLM använder.",
-        "fileLabel": "Fil",
-        "uploading": "Laddar upp…",
-        "upload": "Ladda upp",
-        "uploadFootnote": "Filen stagas och indexeras till den aktuella playground-sessionen i en rundtur.",
+        "viewerHint": "Filer som indexerats i denna session. De visas här när du kört ingest-verktyget på en stagad URL.",
         "empty": "Inga filer än. Ladda upp en ovan.",
         "deleteAriaLabel": "Ta bort fil",
         "copyFileIdAriaLabel": "Kopiera file_id",
-        "noSession": "Ingen playground-session — öppna serverns detaljsida först",
-        "pickFileFirst": "Välj en fil först",
-        "ingestFailed": "Indexering misslyckades: {error}",
-        "uploadedAndIngested": "Uppladdad + indexerad — {name}",
-        "uploadFailed": "Uppladdning misslyckades",
         "confirmDelete": "Ta bort denna fil? Kan inte ångras.",
         "fileDeleted": "Fil borttagen",
         "deleteFailed": "Borttagning misslyckades",
         "listFailed": "Kunde inte lista filer",
         "copied": "{label} kopierad",
         "bytesLabel": "{bytes} byte",
+        "expires": "går ut {date}"
+      },
+      "staging": {
+        "title": "Tillfälliga uppladdningar",
+        "hint": "Ladda upp en fil för att få en tillfällig URL — samma /api/uploads-staging som en chattbackend använder. Kopiera den till ett verktyg som tar en URL (t.ex. fältet `urls` i ingest-verktyget) och kör för att indexera.",
+        "upload": "Ladda upp",
+        "uploading": "Laddar upp…",
+        "uploaded": "Stagad — {name}",
+        "uploadFailed": "Uppladdning misslyckades",
+        "copied": "URL kopierad",
+        "copyUrlAriaLabel": "Kopiera URL",
+        "bytesLabel": "{bytes} byte",
         "expires": "går ut {date}",
-        "noExpiry": "ingen utgång"
+        "empty": "Inga stagade filer än. Ladda upp en ovan."
       },
       "dialog": {
         "title": "Testa · {toolName}",
@@ -532,9 +539,11 @@
       "noEmbeddingModels": "Inga embedding-modeller registrerade än — lägg till en under Leverantörer först.",
       "noCompletionModels": "Inga chattmodeller registrerade än — lägg till en under Leverantörer först.",
       "noRerankModels": "Inga rerank-modeller registrerade. Lägg till en under Leverantörer först.",
+      "noTranscriptionModels": "Inga transkriberingsmodeller registrerade. Lägg till en under Leverantörer först.",
       "selectEmbeddingModel": "Välj en embedding-modell…",
       "selectCompletionModel": "Välj en chattmodell…",
       "selectRerankModel": "Välj en rerank-modell…",
+      "selectTranscriptionModel": "Välj en transkriberingsmodell…",
       "rerankNone": "Ingen (tät rankning)",
       "unsupportedType": "Parametertyp stöds inte: {type}",
       "warnings": {
@@ -624,6 +633,10 @@
             "completion_model_id": {
               "label": "Chattmodell",
               "description": "Registrerad chattmodell som används för frågor och sammanfattningar över transkriptet."
+            },
+            "transcription_model_id": {
+              "label": "Transkriberingsmodell",
+              "description": "Registrerad transkriberingsmodell som omvandlar uppladdat ljud till text vid indexering (registrera en under Leverantörer — t.ex. Berget KB-Whisper för svenskt ljud)."
             },
             "file_ttl_hours": {
               "label": "Fillivslängd (timmar)",

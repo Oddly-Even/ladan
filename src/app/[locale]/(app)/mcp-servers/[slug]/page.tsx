@@ -24,11 +24,12 @@ import { AddSearchToolButton } from "./_components/search-tool-dialog";
 import { TemplateConfigPanel } from "./_components/template-config-panel";
 import { PlaygroundSessionBar } from "./_components/playground-session-bar";
 import { PlaygroundFilesPanel } from "./_components/playground-files-panel";
+import { PlaygroundStagingPanel } from "./_components/playground-staging-panel";
 import { AuthModeBadge } from "../auth-mode-badge";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { isSessionScopedToolKind } from "@/lib/mcp/tools/playground-config";
-import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
+import { TOOL_KIND_METADATA, toolKindAcceptsUrlInput } from "@/lib/mcp/tools/tool-metadata";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
 import { resolveToolDescriptionOverridePolicy, toolNameForTemplateTool } from "@/lib/mcp/templates";
 import { ToolSpecDisclosure } from "./_components/tool-spec-disclosure";
@@ -180,6 +181,9 @@ export default async function McpServerDetailPage({
           template ? (
             (() => {
               const hasPlayground = previewTools.some((p) => isSessionScopedToolKind(p.kind));
+              // Generic: any tool that takes a url/urls input can consume a
+              // staged /api/uploads/{id} temp URL, so offer the staging panel.
+              const hasUrlTool = previewTools.some((p) => toolKindAcceptsUrlInput(p.kind));
 
               const toolSurface = (
                 <section className="grid min-w-0 gap-3">
@@ -235,6 +239,7 @@ export default async function McpServerDetailPage({
                   </p>
                   <div className="grid min-w-0 gap-3">
                     <PlaygroundSessionBar />
+                    {hasUrlTool ? <PlaygroundStagingPanel /> : null}
                     <PlaygroundFilesPanel serverSlug={server.slug} />
                   </div>
                 </section>
@@ -250,6 +255,9 @@ export default async function McpServerDetailPage({
                       description: template.description,
                       parameters: template.parameters,
                       setup: template.setup,
+                      // Edit panel doesn't render the tool list (the surface
+                      // panel beside it does); satisfy the type with [].
+                      tools: [],
                       toolDescription: null,
                     }}
                     parameterValues={server.parameterValues ?? {}}

@@ -27,12 +27,20 @@ import { withAudit } from "@/lib/audit/audited";
 // Side-effect: register templates so listMcpTemplates returns them.
 import "@/mcp-templates";
 
+export type TemplateToolForUi = {
+  toolName: string;
+  title: string;
+  description: string | null;
+};
+
 export type TemplateForUi = {
   id: string;
   name: string;
   description: string;
   parameters: Record<string, McpTemplateParameter>;
   setup: McpTemplate["setup"];
+  /** Every tool the template exposes (with default params), for the wizard. */
+  tools: TemplateToolForUi[];
   toolDescription: {
     toolName: string;
     defaultDescription: string | null;
@@ -40,23 +48,56 @@ export type TemplateForUi = {
   } | null;
 };
 
+function toolForUi(tool: ReturnType<McpTemplate["materialize"]>[number]): TemplateToolForUi {
+  const toolName = toolNameForTemplateTool(tool);
+  return {
+    toolName,
+    title: tool.title ?? TOOL_KIND_METADATA[tool.kind]?.defaultTitle ?? toolName,
+    description: tool.description ?? TOOL_KIND_METADATA[tool.kind]?.defaultDescription ?? null,
+  };
+}
+
 function toUi(t: McpTemplate): TemplateForUi {
-  const tool = previewTemplateTools(t)[0] ?? null;
+  const tools = previewTemplateTools(t);
+  // The first tool is the "primary" one the step-3 description editor targets.
+  const primary = tools[0] ?? null;
   return {
     id: t.id,
     name: t.name,
     description: t.description,
     parameters: t.parameters,
     setup: t.setup,
-    toolDescription: tool
+    tools: tools.map(toolForUi),
+    toolDescription: primary
       ? {
-          toolName: toolNameForTemplateTool(tool),
+          toolName: toolNameForTemplateTool(primary),
           defaultDescription:
-            tool.description ?? TOOL_KIND_METADATA[tool.kind]?.defaultDescription ?? null,
-          policy: resolveToolDescriptionOverridePolicy(tool),
+            primary.description ?? TOOL_KIND_METADATA[primary.kind]?.defaultDescription ?? null,
+          policy: resolveToolDescriptionOverridePolicy(primary),
         }
       : null,
   };
+}
+
+/**
+ * Materialize a template's tool list against the operator's *actual* entered
+ * parameters (not the defaults `toUi` uses), so the step-3 review reflects
+ * conditional tools — e.g. knowledge's `deep_retrieve` only appears when the
+ * operator enabled it. Returns `[]` if the template is unknown or the params
+ * don't satisfy `materialize` (the wizard falls back to the preview list).
+ */
+export async function previewTemplateToolsAction(
+  templateId: string,
+  parameterValues: Record<string, unknown>,
+): Promise<TemplateToolForUi[]> {
+  await requireCan("manage", "McpServer");
+  const template = getMcpTemplate(templateId);
+  if (!template) return [];
+  try {
+    return template.materialize(parameterValues).map(toolForUi);
+  } catch {
+    return [];
+  }
 }
 
 function previewTemplateTools(template: McpTemplate) {
@@ -83,6 +124,7 @@ function previewParameterValues(template: McpTemplate): Record<string, unknown> 
         case "completion_model_single":
         case "embedding_model_single":
         case "rerank_model_single":
+        case "transcription_model_single":
         case "municipality":
         case "secret":
         case "string":

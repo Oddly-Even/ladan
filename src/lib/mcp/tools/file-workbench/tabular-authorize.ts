@@ -118,7 +118,24 @@ export async function loadAuthorizedTabularFile(
       },
       "tabular tool: file lookup miss — see fields to disambiguate session drift / expiry / wrong server",
     );
-    throw new FileWorkbenchAuthError(`forbidden, expired, or not-yet-ready file: ${ref.uuid}`);
+    // Tell "exists but not ready yet" apart from forbidden/missing so a
+    // freshly-uploaded table gives an actionable poll instruction. Only reveal
+    // status for an in-scope row (same server + this session or host-scoped);
+    // out-of-scope rows stay opaque (probe-resistance).
+    if (diag && diag.mcpServerId === mcpServerId && diag.status !== "ready") {
+      const inScope = diag.mcpSessionId === null || diag.mcpSessionId === sessionId;
+      if (inScope) {
+        if (diag.status === "failed") {
+          throw new FileWorkbenchAuthError(
+            `file ingest failed for ${ref.uuid} — re-upload or check the source.`,
+          );
+        }
+        throw new FileWorkbenchAuthError(
+          `file ${ref.uuid} is still ${diag.status} — poll list_files until status is "ready", then retry.`,
+        );
+      }
+    }
+    throw new FileWorkbenchAuthError(`forbidden, expired, or unknown file: ${ref.uuid}`);
   }
   if (normalizeName(ref.name) !== normalizeName(row.name)) {
     logger.warn(

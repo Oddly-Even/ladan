@@ -1,6 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { RobotsSnapshot } from "@/lib/crawler/robots";
-import type { TranscriptSegment } from "@/lib/files/extract";
+import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
   bigserial,
@@ -906,6 +906,14 @@ export const uploadedFile = pgTable(
     embeddingModelId: uuid("embedding_model_id")
       .references(() => embeddingModel.id)
       .notNull(),
+    /**
+     * Per-server transcription model, chosen on the audio-transcription
+     * template and stamped at upload from the server's params. The audio
+     * extractor resolves THIS model at ingest (no silent fallback to a
+     * deployment default). Nullable — only audio uploads carry one; file-
+     * workbench documents are parsed mechanically, not transcribed.
+     */
+    transcriptionModelId: uuid("transcription_model_id").references(() => transcriptionModel.id),
     pageCount: integer("page_count"),
     storageKey: text("storage_key").notNull(),
     extractedMarkdown: text("extracted_markdown"),
@@ -920,6 +928,12 @@ export const uploadedFile = pgTable(
     transcriptLanguage: text("transcript_language"),
     /** Total audio duration in seconds (transcribed audio only). */
     durationSeconds: integer("duration_seconds"),
+    /**
+     * Container/codec/bitrate/sample-rate/tags probed from the audio file at
+     * ingest (via music-metadata). Audio only; null for other formats and when
+     * probing fails. Surfaced by the `audio_metadata` MCP tool.
+     */
+    audioMetadata: jsonb("audio_metadata").$type<AudioMetadata>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     processedAt: timestamp("processed_at", { withTimezone: true }),
     /** Set ⇔ MCP-owned. Cleanup job purges rows past this timestamp. */

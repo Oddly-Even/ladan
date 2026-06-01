@@ -46,6 +46,7 @@ const TEMPLATE_PARAMETER_COPY_IDS: Record<string, ReadonlySet<string>> = {
     "pinned_collections",
     "embedding_model_id",
     "completion_model_id",
+    "transcription_model_id",
     "file_ttl_hours",
     "max_files_per_session",
     "skip_session_check",

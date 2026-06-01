@@ -15,6 +15,8 @@ export const SESSION_SCOPED_TOOL_KINDS: ReadonlySet<string> = new Set([
   "file_workbench_delete_file",
   "file_workbench_qa",
   "file_workbench_summarize",
+  "file_workbench_transcribe",
+  "file_workbench_audio_metadata",
   "file_workbench_inspect_table",
   "file_workbench_query_table",
 ]);

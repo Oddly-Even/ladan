@@ -9,7 +9,7 @@ import { db } from "@/lib/db/client";
 import { collection, uploadedFile } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { buildFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
-import type { TranscriptSegment } from "./extract";
+import type { AudioMetadata, TranscriptSegment } from "./extract";
 import { s3Storage } from "./storage";
 
 export type UploadedFileRow = typeof uploadedFile.$inferSelect;
@@ -20,10 +20,12 @@ export type UploadedFileStatus = UploadedFileRow["status"];
  *   - `contentHash` (Buffer; can't cross the server→client component boundary)
  *   - `storageKey` (internal S3 key; never exposed)
  *   - `extractedMarkdown` (large; loaded on demand if a UI wants it)
+ *   - `transcriptionModelId` (internal ingest wiring; the UI never needs it)
+ *   - `audioMetadata` (surfaced by the audio_metadata tool, not the file list)
  */
 export type UploadedFilePublic = Omit<
   UploadedFileRow,
-  "contentHash" | "storageKey" | "extractedMarkdown"
+  "contentHash" | "storageKey" | "extractedMarkdown" | "transcriptionModelId" | "audioMetadata"
 >;
 
 export type CreateUploadedFileInput = {
@@ -72,6 +74,8 @@ export type CreateMcpUploadedFileInput = {
   mimeType: string;
   sizeBytes: number;
   embeddingModelId: string;
+  /** Audio-transcription uploads only; resolved by the audio extractor. */
+  transcriptionModelId?: string | null;
   storageKey: string;
   contentHash: Buffer;
   /** Set ⇒ session-scoped. Null ⇒ host-scoped (never expires). */
@@ -98,6 +102,7 @@ export async function createMcpUploadedFile(
       sizeBytes: input.sizeBytes,
       status: "queued",
       embeddingModelId: input.embeddingModelId,
+      transcriptionModelId: input.transcriptionModelId ?? null,
       storageKey: input.storageKey,
       contentHash: input.contentHash,
       expiresAt: input.expiresAt,
@@ -238,6 +243,7 @@ export type UpdateStatusInput =
       transcriptSegments?: TranscriptSegment[] | null;
       transcriptLanguage?: string | null;
       durationSeconds?: number | null;
+      audioMetadata?: AudioMetadata | null;
     }
   | { status: "failed"; error: string };
 
@@ -249,6 +255,7 @@ export async function updateFileStatus(id: string, input: UpdateStatusInput): Pr
     patch.transcriptSegments = input.transcriptSegments ?? null;
     patch.transcriptLanguage = input.transcriptLanguage ?? null;
     patch.durationSeconds = input.durationSeconds ?? null;
+    patch.audioMetadata = input.audioMetadata ?? null;
     patch.processedAt = new Date();
     patch.error = null;
   } else if (input.status === "failed") {
@@ -369,10 +376,16 @@ export type McpTranscriptFile = {
   name: string;
   status: UploadedFileStatus;
   mimeType: string;
+  sizeBytes: number;
   error: string | null;
   transcriptSegments: TranscriptSegment[] | null;
   transcriptLanguage: string | null;
   durationSeconds: number | null;
+  audioMetadata: AudioMetadata | null;
+  createdAt: Date;
+  expiresAt: Date | null;
+  /** Full transcript text — fallback when the provider returned no segments. */
+  extractedMarkdown: string | null;
 };
 
 const TRANSCRIPT_COLUMNS = {
@@ -380,10 +393,15 @@ const TRANSCRIPT_COLUMNS = {
   name: uploadedFile.name,
   status: uploadedFile.status,
   mimeType: uploadedFile.mimeType,
+  sizeBytes: uploadedFile.sizeBytes,
   error: uploadedFile.error,
   transcriptSegments: uploadedFile.transcriptSegments,
   transcriptLanguage: uploadedFile.transcriptLanguage,
   durationSeconds: uploadedFile.durationSeconds,
+  audioMetadata: uploadedFile.audioMetadata,
+  createdAt: uploadedFile.createdAt,
+  expiresAt: uploadedFile.expiresAt,
+  extractedMarkdown: uploadedFile.extractedMarkdown,
 } as const;
 
 /**

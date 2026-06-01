@@ -13,7 +13,9 @@
  * model's pricing — see `recordLlmUsage({ kind: "transcribe" })`.
  */
 import { experimental_transcribe as transcribe } from "ai";
+import { parseBuffer, type ICommonTagsResult } from "music-metadata";
 import type {
+  AudioMetadata,
   FileExtractor,
   ExtractedSegment,
   RawTranscription,
@@ -21,7 +23,7 @@ import type {
 } from "../extract";
 import { transcriptionModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
-import { resolveDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
+import { resolveTranscriptionModel } from "@/lib/providers/transcription-models";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 
 /** "73" → "1:13"; ">= 1h" → "1:01:13". */
@@ -34,13 +36,35 @@ export function formatTimestamp(totalSeconds: number): string {
   return hh > 0 ? `${hh}:${pad(mm)}:${pad(ss)}` : `${mm}:${pad(ss)}`;
 }
 
-export const audioExtractor: FileExtractor = async ({ bytes, attribution, transcribeOverride }) => {
-  const resolved = await resolveDefaultTranscriptionModel();
-  if (!resolved) {
+/** Flatten the handful of common ID3/Vorbis tags worth surfacing, dropping empties. */
+function pickCommonTags(common: ICommonTagsResult): Record<string, string | number> | null {
+  const out: Record<string, string | number> = {};
+  if (common.title) out.title = common.title;
+  if (common.artist) out.artist = common.artist;
+  if (common.album) out.album = common.album;
+  if (typeof common.year === "number") out.year = common.year;
+  const genre = common.genre?.[0];
+  if (genre) out.genre = genre;
+  if (common.date) out.date = common.date;
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+export const audioExtractor: FileExtractor = async ({
+  bytes,
+  mimeType,
+  attribution,
+  transcriptionModelId,
+  transcribeOverride,
+}) => {
+  // Per-server model, stamped on the uploaded_file row at upload. No silent
+  // fallback to a deployment default — a missing id means the audio-
+  // transcription server is misconfigured.
+  if (!transcriptionModelId) {
     throw new Error(
-      "no transcription model configured — register one under Providers (e.g. Berget KB-Whisper) and set it as default before ingesting audio",
+      "no transcription model configured for this server — set a Transcription model on the audio-transcription server (under its parameters) before ingesting audio",
     );
   }
+  const resolved = await resolveTranscriptionModel(transcriptionModelId);
 
   // Resolve the credential + AI SDK model only when actually calling the
   // provider — tests inject `transcribeOverride` and skip the network entirely
@@ -79,15 +103,44 @@ export const audioExtractor: FileExtractor = async ({ bytes, attribution, transc
     throw err;
   }
 
-  const segments: TranscriptSegment[] = result.segments.map((s) => ({
-    start: s.startSecond,
-    end: s.endSecond,
-    text: s.text.trim(),
-  }));
+  let segments: TranscriptSegment[] = result.segments
+    .map((s) => ({ start: s.startSecond, end: s.endSecond, text: s.text.trim() }))
+    .filter((s) => s.text);
 
-  // Prefer provider duration; fall back to the last segment's end.
+  // Some transcription endpoints return the full text but no time-coded
+  // segments (e.g. a Whisper-compatible API answering with plain `{text}`
+  // instead of `verbose_json`). Emit one whole-clip segment so the transcript
+  // stays renderable — the transcribe tool + viewer read from segments.
+  if (segments.length === 0 && result.text.trim()) {
+    segments = [{ start: 0, end: result.durationInSeconds ?? 0, text: result.text.trim() }];
+  }
+
+  // Probe the container for technical metadata (duration/codec/bitrate/…),
+  // independent of the transcription provider. Best-effort: a parse failure
+  // (odd/corrupt file) must not fail ingest — we just store null.
+  let audioMetadata: AudioMetadata | null = null;
+  try {
+    const probed = await parseBuffer(bytes, { mimeType });
+    audioMetadata = {
+      container: probed.format.container ?? null,
+      codec: probed.format.codec ?? null,
+      durationSeconds: probed.format.duration ?? null,
+      bitrate: probed.format.bitrate ?? null,
+      sampleRate: probed.format.sampleRate ?? null,
+      numberOfChannels: probed.format.numberOfChannels ?? null,
+      lossless: probed.format.lossless ?? null,
+      tags: pickCommonTags(probed.common),
+    };
+  } catch {
+    audioMetadata = null;
+  }
+
+  // Authoritative duration: probed container > transcription provider > last
+  // segment's end. The provider frequently omits duration entirely.
   const durationSeconds =
-    result.durationInSeconds ?? (segments.length ? segments[segments.length - 1]!.end : null);
+    audioMetadata?.durationSeconds ??
+    result.durationInSeconds ??
+    (segments.length ? segments[segments.length - 1]!.end : null);
 
   await recordLlmUsage({
     kind: "transcribe",
@@ -119,6 +172,7 @@ export const audioExtractor: FileExtractor = async ({ bytes, attribution, transc
     segments: extractedSegments,
     media: {
       language: result.language ?? null,
+      audioMetadata,
       durationSeconds: durationSeconds != null ? Math.round(durationSeconds) : null,
       segments,
     },

@@ -13,6 +13,7 @@ import { ModelSelectField } from "./model-select-field";
 import { MunicipalityField } from "./municipality-field";
 import { NumberField } from "./number-field";
 import { RerankModelSingleField } from "./rerank-model-single-field";
+import { TranscriptionModelSingleField } from "./transcription-model-single-field";
 import { StringField } from "./string-field";
 import type { CollectionOption, CompletionModelOption, EmbeddingModelOption } from "./types";
 
@@ -103,6 +104,15 @@ export function ParamField({
     case "rerank_model_single":
       return (
         <RerankModelSingleField
+          paramKey={paramKey}
+          decl={operatorDecl}
+          value={typeof value === "string" ? value : ""}
+          onChange={onChange}
+        />
+      );
+    case "transcription_model_single":
+      return (
+        <TranscriptionModelSingleField
           paramKey={paramKey}
           decl={operatorDecl}
           value={typeof value === "string" ? value : ""}

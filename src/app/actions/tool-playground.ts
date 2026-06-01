@@ -9,9 +9,10 @@
  * that exercises the real tool builders + ctx wiring, so every tool kind
  * works identically here and over the wire.
  *
- * Upload affordance now mirrors the production wire shape: bytes go through
- * the staging tier (`performStagedUpload`), the panel/dialog then drives
- * `ingest_urls` on the returned URL just like an LLM would.
+ * File handling mirrors the production wire shape exactly: `uploadToStaging`
+ * only stages bytes (the `/api/uploads` tier) and hands back a temp URL; the
+ * operator then runs the server's ingest tool on that URL, just like an LLM
+ * would. Staging never triggers ingestion.
  */
 import { requireCan } from "@/lib/auth/authz";
 import { runToolViaMcp, type PlaygroundResult } from "@/lib/mcp/tools/run-tool-via-mcp";
@@ -40,9 +41,9 @@ export async function runToolOnServerAction(input: {
 
 /**
  * Stage a file via the shared `performStagedUpload` helper (same path the
- * `POST /api/uploads` route uses). Returns the staged metadata; callers are
- * expected to follow up with `runToolOnServerAction("ingest_urls", ...)` to
- * actually bring the file into an MCP session.
+ * `POST /api/uploads` route uses). Returns a temp URL + metadata; the file is
+ * NOT ingested. To bring it into a session the operator runs the server's
+ * ingest tool on `staged.url`, exactly like a chat host + LLM would.
  *
  * Form fields: `file` (the bytes).
  */
@@ -59,28 +60,6 @@ export async function uploadToStagingAction(formData: FormData): Promise<StagedU
     }
     throw err;
   }
-}
-
-/**
- * Convenience for the "Files in this session" panel: stage the file AND
- * run `ingest_urls` against the resulting URL in one server round-trip.
- * Mirrors what a chat host + LLM combination does in prod, just
- * pre-empted server-side so the operator gets a one-click upload UX.
- */
-export async function uploadAndIngestForPlaygroundAction(
-  formData: FormData,
-  serverSlug: string,
-  sessionId: string,
-): Promise<{ staged: StagedUploadPublic; ingest: PlaygroundResult }> {
-  await requireCan("manage", "McpServer");
-  const staged = await uploadToStagingAction(formData);
-  const ingest = await runToolViaMcp({
-    serverSlug,
-    toolName: "ingest_urls",
-    args: { urls: [staged.url] },
-    sessionId,
-  });
-  return { staged, ingest };
 }
 
 /**

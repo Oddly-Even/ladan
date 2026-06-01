@@ -102,6 +102,19 @@ export type RerankModelSingleParam = {
 };
 
 /**
+ * Single transcription-model pick. Operator gets a dropdown of registered
+ * `transcription_model` rows; the stored value is the row's UUID. Resolved at
+ * audio-ingest time (not at tool-call time) — the audio extractor transcribes
+ * with this model. Sibling of `embedding_model_single` / `rerank_model_single`.
+ */
+export type TranscriptionModelSingleParam = {
+  type: "transcription_model_single";
+  label: string;
+  description?: string;
+  required?: boolean;
+};
+
+/**
  * Swedish-municipality picker. Stored as the bare muni name string (same
  * shape as `StringParam` on the wire) but rendered as a Combobox backed by
  * the static SKL registry, so operators don't have to type "Sundsvalls
@@ -173,6 +186,7 @@ export type McpTemplateParameter =
   | CompletionModelSingleParam
   | EmbeddingModelSingleParam
   | RerankModelSingleParam
+  | TranscriptionModelSingleParam
   | MunicipalityParam;
 
 // ---------------------------------------------------------------------------
@@ -292,6 +306,22 @@ export type FileWorkbenchTranscribeToolDef = {
   skipSessionCheck?: boolean;
 };
 
+/**
+ * file-workbench: return technical + tag metadata for an uploaded audio file
+ * (duration, codec, bitrate, sample rate, channels, container, tags) probed
+ * from the file at ingest. Reads the stored `audio_metadata` — no transcript.
+ * See `tools/file-workbench/audio-metadata.ts`.
+ */
+export type FileWorkbenchAudioMetadataToolDef = {
+  kind: "file_workbench_audio_metadata";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** When true, operates on host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
+};
+
 /** file-workbench: list the calling session's uploaded files. */
 export type FileWorkbenchListFilesToolDef = {
   kind: "file_workbench_list_files";
@@ -399,6 +429,7 @@ export type TemplateToolDef =
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef
   | FileWorkbenchTranscribeToolDef
+  | FileWorkbenchAudioMetadataToolDef
   | FileWorkbenchListFilesToolDef
   | FileWorkbenchDeleteFileToolDef
   | FileWorkbenchInspectTableToolDef

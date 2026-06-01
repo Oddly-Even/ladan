@@ -24,6 +24,29 @@ export type TranscriptSegment = {
 };
 
 /**
+ * Technical + tag metadata probed from the audio container itself (via
+ * `music-metadata`), independent of the transcription provider. Persisted on
+ * `uploaded_file.audio_metadata` and surfaced by the `audio_metadata` tool;
+ * also the authoritative `duration` source (the transcription provider often
+ * omits it). All fields null when probing fails or the format doesn't carry them.
+ */
+export type AudioMetadata = {
+  /** Container format, e.g. "MPEG", "WAVE", "M4A". */
+  container: string | null;
+  /** Audio codec, e.g. "MPEG 1 Layer 3", "PCM", "AAC". */
+  codec: string | null;
+  durationSeconds: number | null;
+  /** Bits per second. */
+  bitrate: number | null;
+  /** Samples per second, e.g. 44100. */
+  sampleRate: number | null;
+  numberOfChannels: number | null;
+  lossless: boolean | null;
+  /** Selected common tags (title/artist/album/year/genre/…) when present. */
+  tags: Record<string, string | number> | null;
+};
+
+/**
  * Speech-to-text metadata, present only for transcribed audio. Persisted on
  * `uploaded_file` so the MCP transcribe tool can return precise per-segment
  * timestamps (the chunked transcript text already carries inline `[mm:ss]`
@@ -35,6 +58,8 @@ export type TranscriptMedia = {
   /** Total audio duration in seconds. Null when the provider omits it. */
   durationSeconds: number | null;
   segments: TranscriptSegment[];
+  /** Container/codec/bitrate/… probed from the file. Null when probing fails. */
+  audioMetadata?: AudioMetadata | null;
 };
 
 export type ExtractionResult = {
@@ -74,6 +99,12 @@ export type ExtractorContext = {
   bytes: Buffer;
   mimeType: string;
   attribution: ExtractorAttribution;
+  /**
+   * transcription_model.id to transcribe with (audio only). Resolved from the
+   * MCP server's `transcription_model_id` param at upload and carried on the
+   * `uploaded_file` row; the audio extractor requires it (no default fallback).
+   */
+  transcriptionModelId?: string | null;
   transcribeOverride?: TranscribeFn;
 };
 

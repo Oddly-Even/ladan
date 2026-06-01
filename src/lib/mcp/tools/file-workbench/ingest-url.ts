@@ -47,6 +47,12 @@ const DEFAULT_DESCRIPTION =
 
 const MAX_URLS_PER_CALL = 20;
 const DEFAULT_FANOUT_CONCURRENCY = 4;
+/**
+ * Audio transcription is far slower than text/table extraction, so give audio
+ * files a longer synchronous wait before the caller has to fall back to
+ * polling list_files. Non-audio keeps `waitForFileReady`'s default.
+ */
+const AUDIO_WAIT_TIMEOUT_MS = 120_000;
 
 export const IngestUrlsInputSchema = z.object({
   urls: z
@@ -134,6 +140,7 @@ async function ingestOne(
 ): Promise<FileResult> {
   try {
     let fileId: string;
+    let mimeType: string;
     const stagedId = resolveStagedUrlId(rawUrl, ctx);
     if (stagedId) {
       // Staging self-URL: read bytes server-side, copy into MCP scope,
@@ -142,14 +149,19 @@ async function ingestOne(
       // for the wait/lookup.
       const uploaded = await performMcpUploadFromStaging(ctx.mcpServerSlug, sessionId, stagedId);
       fileId = parseFileRef(uploaded.file_id).uuid;
+      mimeType = uploaded.mime_type;
     } else {
       // External URL: fetch via SSRF-guarded HTTP, then persist + ingest.
       const uploaded = await performMcpUploadFromUrl(ctx.mcpServerSlug, sessionId, rawUrl);
       fileId = parseFileRef(uploaded.file_id).uuid;
+      mimeType = uploaded.mime_type;
     }
 
+    // An injected timeout (tests) wins; otherwise audio gets the longer wait.
+    const effectiveTimeoutMs =
+      waitTimeoutMs ?? (mimeType.startsWith("audio/") ? AUDIO_WAIT_TIMEOUT_MS : undefined);
     const ready: UploadedFileRow = await waitForFileReady(fileId, {
-      ...(waitTimeoutMs !== undefined ? { timeoutMs: waitTimeoutMs } : {}),
+      ...(effectiveTimeoutMs !== undefined ? { timeoutMs: effectiveTimeoutMs } : {}),
     });
 
     return {

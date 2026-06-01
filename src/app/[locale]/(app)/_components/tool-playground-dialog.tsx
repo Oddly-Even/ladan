@@ -141,6 +141,12 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
     },
   ],
   file_workbench_list_files: [],
+  file_workbench_transcribe: [
+    { name: "file_id", kind: "file_select", label: "file_id (optional — newest audio if blank)" },
+  ],
+  file_workbench_audio_metadata: [
+    { name: "file_id", kind: "file_select", label: "file_id (optional — newest audio if blank)" },
+  ],
   file_workbench_delete_file: [{ name: "file_id", kind: "file_select", label: "file_id" }],
   file_workbench_qa: [
     { name: "question", kind: "textarea", label: "Question", rows: 3, max: 2000 },
@@ -339,7 +345,7 @@ export function ToolPlaygroundDialog({
           </Alert>
         ) : null}
 
-        <div className="-mx-6 flex-1 overflow-y-auto px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {running ? (
             <div className="grid gap-2 py-4">
               <Skeleton className="h-4 w-1/4" />
@@ -394,6 +400,10 @@ function projectArgs(
       out[f.name] = Array.isArray(v) ? (v as File[]) : [];
     } else if (f.kind === "file_multi_select") {
       out[f.name] = Array.isArray(v) ? v : [];
+    } else if (f.kind === "file_select") {
+      // Omit when blank so optional file_id params (transcribe) fall back to
+      // "newest audio in session" instead of failing FileRef validation on "".
+      if (typeof v === "string" && v.length > 0) out[f.name] = v;
     } else {
       out[f.name] = typeof v === "string" ? v : "";
     }

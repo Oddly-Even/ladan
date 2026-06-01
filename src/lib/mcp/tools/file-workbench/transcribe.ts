@@ -54,7 +54,9 @@ export type BuildFileWorkbenchTranscribeArgs = {
 
 function transcriptText(file: McpTranscriptFile): string {
   const segments = file.transcriptSegments ?? [];
-  if (segments.length === 0) return "";
+  // No time-coded segments (provider returned plain text) → fall back to the
+  // stored transcript so transcribe still returns the words, just untimed.
+  if (segments.length === 0) return file.extractedMarkdown?.trim() ?? "";
   return segments.map((s) => `[${formatTimestamp(s.start)}] ${s.text}`).join("\n");
 }
 

@@ -132,6 +132,7 @@ export async function processFileIngest(
         mcpServerId: file.mcpServerId,
         mcpSessionId: file.mcpSessionId,
       },
+      transcriptionModelId: file.transcriptionModelId,
       transcribeOverride: deps.transcribeOverride,
     });
     if (!extraction.fullMarkdown.trim()) {
@@ -217,6 +218,7 @@ export async function processFileIngest(
       transcriptSegments: extraction.media?.segments ?? null,
       transcriptLanguage: extraction.media?.language ?? null,
       durationSeconds: extraction.media?.durationSeconds ?? null,
+      audioMetadata: extraction.media?.audioMetadata ?? null,
     });
 
     // Collection-owned files feed Tier-2; session/host MCP files have no

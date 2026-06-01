@@ -1,0 +1,2 @@
+ALTER TABLE "uploaded_file" ADD COLUMN "transcription_model_id" uuid;--> statement-breakpoint
+ALTER TABLE "uploaded_file" ADD CONSTRAINT "uploaded_file_transcription_model_id_transcription_model_id_fk" FOREIGN KEY ("transcription_model_id") REFERENCES "public"."transcription_model"("id") ON DELETE no action ON UPDATE no action;

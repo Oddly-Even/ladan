@@ -1,22 +1,18 @@
 "use client";
 
 /**
- * "Files in this session" — playground affordance that mirrors the prod
- * wire shape. One click does what a chat host + an LLM do in two:
+ * "Files in this session" — a read-only viewer of files that have been
+ * ingested into the current playground session (the `list_files` tool's
+ * output). Files land here after the operator runs the server's ingest tool
+ * on a staged temp URL (see the "Temp uploads" panel + the tool dialog) — this
+ * panel never uploads or ingests, matching the real wire flow where ingestion
+ * is the tool's job.
  *
- *   1. Pick a file. Hit Upload.
- *   2. Server-side: bytes get staged via `performStagedUpload` (same path
- *      `POST /api/uploads` uses), then `ingest_urls` runs against the
- *      resulting URL — copying the bytes into the current playground
- *      session's MCP scope and one-shot-deleting the staged row.
- *   3. The list refreshes via `list_files` — operators see the composite
- *      file_id, status, name, expiry. Copy/delete affordances per row.
- *
- * Every file shown here is session-scoped (host-scoped uploads retired
- * along with the old `/api/files` direct path).
+ * While any file is still `queued`/`processing` the list auto-refreshes so the
+ * operator watches the status advance to `ready`/`failed` without reloading.
  */
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { ChevronDown, Copy, Trash2, Upload } from "lucide-react";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { ChevronDown, Copy, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -27,7 +23,6 @@ import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playgroun
 import {
   deleteFileInPlaygroundAction,
   listFilesInPlaygroundAction,
-  uploadAndIngestForPlaygroundAction,
 } from "@/app/actions/tool-playground";
 
 type FileRow = {
@@ -39,15 +34,16 @@ type FileRow = {
   expires_at: string | null;
 };
 
+/** Re-poll cadence while any file is still being ingested. */
+const PROCESSING_POLL_MS = 2000;
+
 export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
   const t = useTranslations("McpServers.playground.files");
   const ctx = usePlaygroundSession();
   const sessionId = ctx?.sessionId ?? "";
 
   const [files, setFiles] = useState<FileRow[]>([]);
-  const [uploading, setUploading] = useState(false);
   const [, startTransition] = useTransition();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const refresh = useCallback(async () => {
     if (!sessionId) return;
@@ -76,32 +72,15 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
     void refresh();
   }, [refresh]);
 
-  async function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (uploading) return;
-    if (!sessionId) {
-      toast.error(t("noSession"));
-      return;
-    }
-    setUploading(true);
-    try {
-      const fd = new FormData();
-      fd.set("file", file);
-      const { ingest } = await uploadAndIngestForPlaygroundAction(fd, serverSlug, sessionId);
-      if (ingest.isError) {
-        toast.error(t("ingestFailed", { error: ingest.text.slice(0, 200) }));
-      } else {
-        toast.success(t("uploadedAndIngested", { name: file.name }));
-      }
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      void refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("uploadFailed"));
-    } finally {
-      setUploading(false);
-    }
-  }
+  useEffect(() => {
+    // Ingestion (download → embed → transcribe) runs in a worker, so a file
+    // can sit in `queued`/`processing` for a while after the ingest tool
+    // returns. Poll until everything is terminal so the badge tracks reality.
+    const pending = files.some((f) => f.status === "queued" || f.status === "processing");
+    if (!pending) return;
+    const id = setTimeout(() => void refresh(), PROCESSING_POLL_MS);
+    return () => clearTimeout(id);
+  }, [files, refresh]);
 
   function copy(value: string, label: string) {
     void navigator.clipboard.writeText(value);
@@ -123,30 +102,12 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
 
   return (
     <div className="border-border bg-card ring-foreground/10 grid min-w-0 gap-3 rounded-xl px-4 py-3 ring-1">
-      <h3 className="text-[14px] font-medium tracking-[-0.005em]">{t("title")}</h3>
-
-      <div>
-        <input
-          type="file"
-          ref={fileInputRef}
-          className="sr-only"
-          onChange={onFileSelected}
-          disabled={uploading}
-        />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading || !sessionId}
-          className="border-border-subtle hover:border-border hover:bg-muted/50 flex w-full cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed px-4 py-3 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Upload className="text-muted-foreground size-4" />
-          <span className="text-[12px] font-medium">
-            {uploading ? t("uploading") : t("upload")}
-          </span>
-        </button>
+      <div className="grid gap-1">
+        <h3 className="text-[14px] font-medium tracking-[-0.005em]">{t("title")}</h3>
+        <p className="text-muted-foreground text-[11px] leading-snug">{t("viewerHint")}</p>
       </div>
 
-      <div className="border-border-subtle min-w-0 border-t pt-3">
+      <div className="min-w-0">
         {files.length === 0 ? (
           <p className="text-muted-foreground py-2 text-center text-[12px] italic">{t("empty")}</p>
         ) : (

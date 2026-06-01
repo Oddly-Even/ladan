@@ -70,8 +70,9 @@ const nextConfig = {
   ],
 
   experimental: {
-    // Allow long-running streaming responses for the MCP route.
-    // Defaults are usually fine; pinned here for clarity.
+    serverActions: {
+      bodySizeLimit: "10mb",
+    },
   },
 
   // Public `/.well-known/*` URLs that need to be reachable at the literal

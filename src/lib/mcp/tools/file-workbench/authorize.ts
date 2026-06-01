@@ -70,24 +70,41 @@ export async function assertSessionOwnsFiles(
         isNull(uploadedFile.mcpSessionId),
       )
     : isNull(uploadedFile.mcpSessionId);
+  // Select `status` rather than filtering on `status='ready'`, so a file that
+  // exists-but-isn't-ready can be told apart from one that's truly forbidden/
+  // missing. Non-ready files are still refused — just with an actionable
+  // reason ("still processing — poll list_files") instead of a vague auth
+  // error. The scope filter is unchanged, so isolation is preserved.
   const rows = await db
-    .select({ id: uploadedFile.id, name: uploadedFile.name })
+    .select({ id: uploadedFile.id, name: uploadedFile.name, status: uploadedFile.status })
     .from(uploadedFile)
     .where(
-      and(
-        inArray(uploadedFile.id, uuids),
-        eq(uploadedFile.mcpServerId, mcpServerId),
-        eq(uploadedFile.status, "ready"),
-        scopeFilter,
-      ),
+      and(inArray(uploadedFile.id, uuids), eq(uploadedFile.mcpServerId, mcpServerId), scopeFilter),
     );
-  const found = new Map(rows.map((r) => [r.id, r.name]));
-  const missing = refs.filter((r) => !found.has(r.uuid));
-  if (missing.length > 0) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const notFound = refs.filter((r) => !byId.has(r.uuid));
+  if (notFound.length > 0) {
     throw new FileWorkbenchAuthError(
-      `forbidden, expired, or not-yet-ready file(s): ${missing.map((r) => r.uuid).join(", ")}`,
+      `forbidden, expired, or unknown file(s): ${notFound.map((r) => r.uuid).join(", ")}`,
     );
   }
+  const failed = refs.filter((r) => byId.get(r.uuid)!.status === "failed");
+  if (failed.length > 0) {
+    throw new FileWorkbenchAuthError(
+      `file ingest failed for: ${failed
+        .map((r) => byId.get(r.uuid)!.name)
+        .join(", ")} — re-upload or check the source.`,
+    );
+  }
+  const notReady = refs.filter((r) => byId.get(r.uuid)!.status !== "ready");
+  if (notReady.length > 0) {
+    throw new FileWorkbenchAuthError(
+      `file(s) still processing: ${notReady
+        .map((r) => byId.get(r.uuid)!.name)
+        .join(", ")} — poll list_files until status is "ready", then retry.`,
+    );
+  }
+  const found = new Map(rows.map((r) => [r.id, r.name]));
   const mismatched = refs
     .map((r) => ({ ref: r, stored: found.get(r.uuid)! }))
     .filter(({ ref, stored }) => normalizeName(ref.name) !== normalizeName(stored));
