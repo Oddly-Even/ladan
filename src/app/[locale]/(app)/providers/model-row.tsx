@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeftRight, Pencil, Star, Trash2 } from "lucide-react";
+import { ArrowLeftRight, MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useFormatter } from "next-intl";
@@ -14,6 +14,13 @@ import { Check, Minus } from "lucide-react";
 import { matchPrefixPreset, PREFIX_PRESETS } from "./embedding-prefix-presets";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
   deleteEmbeddingModelAction,
@@ -183,35 +190,65 @@ export function ModelRow({
           {cost ? formatCost(cost.costTotal, cost.currency, format) : "—"}
         </TableCell>
         <TableCell className="pr-4 text-right">
-          <div className="flex items-center justify-end gap-1">
-            {canMigrate ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("migrate")}
-                title={t("migrate")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setMigrateOpen(true);
-                }}
-                disabled={busy}
-              >
-                <ArrowLeftRight className="size-4" />
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={deleteDisabledTitle}
-              title={deleteDisabledTitle}
-              onClick={onDelete}
-              disabled={busy || inUse}
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("actions")}
+                  // Stop the row's edit-dialog click from firing when opening the menu.
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              }
+            />
+            {/* Menu content is portaled, but React events bubble through the
+                component tree — stop here so a menu click never reaches the
+                row's edit-dialog onClick. */}
+            <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+              {canMigrate ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <DropdownMenuItem disabled={busy} onClick={() => setMigrateOpen(true)}>
+                        <ArrowLeftRight />
+                        {t("migrateAction")}
+                      </DropdownMenuItem>
+                    }
+                  />
+                  <TooltipContent side="left">{t("migrate")}</TooltipContent>
+                </Tooltip>
+              ) : null}
+              {inUse ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      // Not `disabled`: that sets pointer-events-none and kills
+                      // the hover tooltip explaining why deletion is blocked.
+                      <DropdownMenuItem
+                        variant="destructive"
+                        aria-disabled
+                        className="opacity-50"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Trash2 />
+                        {t("deleteTooltip")}
+                      </DropdownMenuItem>
+                    }
+                  />
+                  <TooltipContent side="left">{deleteDisabledTitle}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <DropdownMenuItem variant="destructive" disabled={busy} onClick={onDelete}>
+                  <Trash2 />
+                  {t("deleteTooltip")}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </TableCell>
       </TableRow>
       <EditEmbeddingModelDialog model={model} open={open} onOpenChange={setOpen} />

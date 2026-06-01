@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Pencil, Sparkles, Star, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Sparkles, Star, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useFormatter } from "next-intl";
@@ -12,6 +12,13 @@ import { formatCost } from "@/lib/format";
 import type { ModelCostView } from "./model-row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
   deleteCompletionModelAction,
@@ -170,17 +177,49 @@ export function CompletionModelRow({
           {cost ? formatCost(cost.costTotal, cost.currency, format) : "—"}
         </TableCell>
         <TableCell className="pr-4 text-right">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={deleteDisabledTitle}
-            title={deleteDisabledTitle}
-            onClick={onDelete}
-            disabled={busy || inUse}
-          >
-            <Trash2 className="size-4" />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("actions")}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              }
+            />
+            {/* Portaled, but React events bubble through the component tree —
+                stop here so a menu click never opens the row's edit dialog. */}
+            <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+              {inUse ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      // Not `disabled`: that kills the hover tooltip below.
+                      <DropdownMenuItem
+                        variant="destructive"
+                        aria-disabled
+                        className="opacity-50"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Trash2 />
+                        {t("deleteTooltip")}
+                      </DropdownMenuItem>
+                    }
+                  />
+                  <TooltipContent side="left">{deleteDisabledTitle}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <DropdownMenuItem variant="destructive" disabled={busy} onClick={onDelete}>
+                  <Trash2 />
+                  {t("deleteTooltip")}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </TableCell>
       </TableRow>
       <EditCompletionModelDialog model={model} open={open} onOpenChange={setOpen} />

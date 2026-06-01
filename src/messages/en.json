@@ -1435,7 +1435,9 @@
         "toolCount": "{count, plural, one {# MCP tool} other {# MCP tools}}",
         "prefixedBadge": "prefixed",
         "noPrefixes": "none",
-        "migrate": "Migrate collections to another model & retire"
+        "migrate": "Migrate collections to another model & retire",
+        "actions": "Actions",
+        "migrateAction": "Migrate model"
       }
     },
     "migrate": {
@@ -1516,7 +1518,8 @@
         "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
         "deleteConfirm": "Delete chat model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Chat model removed",
-        "toastDeleteFailed": "Failed to delete"
+        "toastDeleteFailed": "Failed to delete",
+        "actions": "Actions"
       }
     },
     "rerank": {
@@ -1551,7 +1554,8 @@
         "deleteInUse": "In use by {count, plural, one {# MCP tool} other {# MCP tools}} — remove or reconfigure them before deleting.",
         "deleteConfirm": "Delete rerank model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Rerank model removed",
-        "toastDeleteFailed": "Failed to delete"
+        "toastDeleteFailed": "Failed to delete",
+        "actions": "Actions"
       }
     },
     "transcription": {
@@ -1585,7 +1589,8 @@
         "deleteTooltip": "Delete transcription model",
         "deleteConfirm": "Delete transcription model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Transcription model removed",
-        "toastDeleteFailed": "Failed to delete"
+        "toastDeleteFailed": "Failed to delete",
+        "actions": "Actions"
       }
     }
   },

@@ -4,13 +4,19 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useFormatter } from "next-intl";
-import { Pencil, Star, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { formatCost } from "@/lib/format";
 import type { ModelCostView } from "./model-row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
   deleteTranscriptionModelAction,
@@ -124,17 +130,29 @@ export function TranscriptionModelRow({
           {cost ? formatCost(cost.costTotal, cost.currency, format) : "—"}
         </TableCell>
         <TableCell className="pr-4 text-right">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("deleteTooltip")}
-            title={t("deleteTooltip")}
-            onClick={onDelete}
-            disabled={busy}
-          >
-            <Trash2 className="size-4" />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("actions")}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              }
+            />
+            {/* Portaled, but React events bubble through the component tree —
+                stop here so a menu click never opens the row's edit dialog. */}
+            <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+              <DropdownMenuItem variant="destructive" disabled={busy} onClick={onDelete}>
+                <Trash2 />
+                {t("deleteTooltip")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </TableCell>
       </TableRow>
       <EditTranscriptionModelDialog model={model} open={open} onOpenChange={setOpen} />

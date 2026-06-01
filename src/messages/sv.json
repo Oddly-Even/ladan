@@ -1410,7 +1410,9 @@
         "toolCount": "{count, plural, one {# MCP-verktyg} other {# MCP-verktyg}}",
         "prefixedBadge": "prefixad",
         "noPrefixes": "inga",
-        "migrate": "Migrera samlingar till en annan modell och avveckla"
+        "migrate": "Migrera samlingar till en annan modell och avveckla",
+        "actions": "Åtgärder",
+        "migrateAction": "Migrera modell"
       }
     },
     "migrate": {
@@ -1491,7 +1493,8 @@
         "deleteInUse": "Används av {count, plural, one {# MCP-verktyg} other {# MCP-verktyg}} — ta bort eller konfigurera om dem innan borttagning.",
         "deleteConfirm": "Ta bort chattmodellen \"{name}\"? Detta kan inte ångras.",
         "toastDeleted": "Chattmodell borttagen",
-        "toastDeleteFailed": "Kunde inte ta bort"
+        "toastDeleteFailed": "Kunde inte ta bort",
+        "actions": "Åtgärder"
       }
     },
     "rerank": {
@@ -1526,7 +1529,8 @@
         "deleteInUse": "Används av {count, plural, one {# MCP-verktyg} other {# MCP-verktyg}} — ta bort eller konfigurera om dem innan borttagning.",
         "deleteConfirm": "Ta bort rerank-modellen ”{name}”? Detta kan inte ångras.",
         "toastDeleted": "Rerank-modell borttagen",
-        "toastDeleteFailed": "Kunde inte ta bort"
+        "toastDeleteFailed": "Kunde inte ta bort",
+        "actions": "Åtgärder"
       }
     },
     "transcription": {
@@ -1560,7 +1564,8 @@
         "deleteTooltip": "Ta bort transkriberingsmodell",
         "deleteConfirm": "Ta bort transkriberingsmodellen \"{name}\"? Detta kan inte ångras.",
         "toastDeleted": "Transkriberingsmodell borttagen",
-        "toastDeleteFailed": "Kunde inte ta bort"
+        "toastDeleteFailed": "Kunde inte ta bort",
+        "actions": "Åtgärder"
       }
     }
   },
