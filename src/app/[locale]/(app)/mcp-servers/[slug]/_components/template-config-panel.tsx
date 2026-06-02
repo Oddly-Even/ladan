@@ -26,6 +26,7 @@ import {
   type CollectionOption,
   type CompletionModelOption,
   type EmbeddingModelOption,
+  type ParamGroup,
 } from "../../_components/param-fields";
 import {
   getTemplateOperatorCopy,
@@ -61,6 +62,10 @@ export function TemplateConfigPanel({
   const tCommon = useTranslations("Common");
   const [editing, setEditing] = useState(false);
 
+  const groups = groupParameterEntries(Object.entries(template.parameters));
+  const collectionGroups = groups.filter((g) => g.decl.type === "collection_list");
+  const settingGroups = groups.filter((g) => g.decl.type !== "collection_list");
+
   return (
     <div className="grid gap-3">
       <div className="flex items-baseline justify-between">
@@ -70,38 +75,41 @@ export function TemplateConfigPanel({
         </Button>
       </div>
       <Card className="grid gap-3 px-4 py-3">
-        {groupParameterEntries(Object.entries(template.parameters)).map((group) => {
-          const revealed = group.decl.type === "boolean" && parameterValues[group.key] === true;
-          return (
-            <div key={group.key} className="grid gap-3">
-              <ParamValueDisplay
+        {collectionGroups.length > 0 ? (
+          <div className="grid gap-3">
+            {collectionGroups.map((group) => (
+              <ConfigGroupDisplay
+                key={group.key}
+                group={group}
                 templateId={template.id}
-                paramKey={group.key}
-                decl={group.decl}
-                value={parameterValues[group.key]}
+                parameterValues={parameterValues}
                 collections={collections}
                 embeddingModels={embeddingModels}
                 completionModels={completionModels}
               />
-              {group.dependents.length > 0 && revealed ? (
-                <div className="border-border ml-[7px] grid gap-3 border-l pl-4">
-                  {group.dependents.map(([key, decl]) => (
-                    <ParamValueDisplay
-                      key={key}
-                      templateId={template.id}
-                      paramKey={key}
-                      decl={decl}
-                      value={parameterValues[key]}
-                      collections={collections}
-                      embeddingModels={embeddingModels}
-                      completionModels={completionModels}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
+            ))}
+          </div>
+        ) : null}
+
+        {collectionGroups.length > 0 && settingGroups.length > 0 ? (
+          <div className="border-border-subtle border-t" />
+        ) : null}
+
+        {settingGroups.length > 0 ? (
+          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+            {settingGroups.map((group) => (
+              <ConfigGroupDisplay
+                key={group.key}
+                group={group}
+                templateId={template.id}
+                parameterValues={parameterValues}
+                collections={collections}
+                embeddingModels={embeddingModels}
+                completionModels={completionModels}
+              />
+            ))}
+          </div>
+        ) : null}
       </Card>
 
       <EditDialog
@@ -114,6 +122,59 @@ export function TemplateConfigPanel({
         embeddingModels={embeddingModels}
         completionModels={completionModels}
       />
+    </div>
+  );
+}
+
+/**
+ * One parameter group in the read-only config card: the top-level value plus,
+ * for a boolean controller that is on, its dependents nested under it. Shared by
+ * the full-width collections region and the settings grid so a group renders
+ * identically wherever it sits.
+ */
+function ConfigGroupDisplay({
+  group,
+  templateId,
+  parameterValues,
+  collections,
+  embeddingModels,
+  completionModels,
+}: {
+  group: ParamGroup;
+  templateId: string;
+  parameterValues: Record<string, unknown>;
+  collections: CollectionOption[];
+  embeddingModels: EmbeddingModelOption[];
+  completionModels: CompletionModelOption[];
+}) {
+  const revealed = group.decl.type === "boolean" && parameterValues[group.key] === true;
+  return (
+    <div className="grid gap-3">
+      <ParamValueDisplay
+        templateId={templateId}
+        paramKey={group.key}
+        decl={group.decl}
+        value={parameterValues[group.key]}
+        collections={collections}
+        embeddingModels={embeddingModels}
+        completionModels={completionModels}
+      />
+      {group.dependents.length > 0 && revealed ? (
+        <div className="border-border ml-[7px] grid gap-3 border-l pl-4">
+          {group.dependents.map(([key, decl]) => (
+            <ParamValueDisplay
+              key={key}
+              templateId={templateId}
+              paramKey={key}
+              decl={decl}
+              value={parameterValues[key]}
+              collections={collections}
+              embeddingModels={embeddingModels}
+              completionModels={completionModels}
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

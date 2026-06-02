@@ -593,6 +593,8 @@
     "templateConfig": {
       "title": "Konfiguration",
       "notSet": "(ej satt)",
+      "on": "På",
+      "off": "Av",
       "none": "(ingen)",
       "unknownId": "okänt id: {id}",
       "dialogTitle": "Redigera konfiguration",

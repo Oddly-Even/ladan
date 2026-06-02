@@ -593,6 +593,8 @@
     "templateConfig": {
       "title": "Configuration",
       "notSet": "(not set)",
+      "on": "On",
+      "off": "Off",
       "none": "(none)",
       "unknownId": "unknown id: {id}",
       "dialogTitle": "Edit configuration",
