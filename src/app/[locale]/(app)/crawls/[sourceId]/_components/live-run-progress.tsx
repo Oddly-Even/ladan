@@ -47,7 +47,7 @@ export function LiveRunProgress() {
   const unchanged = c?.unchanged ?? 0;
   const skipped = (c?.skipped_robots ?? 0) + (c?.skipped_unavailable ?? 0);
   const errors = c ? c.http_error + c.timeout + c.fetch_error + c.indexing_error : 0;
-  const files = run.filesEnqueued ?? 0;
+  const files = run.filesNew ?? 0;
   const processed = newPages + updated + unchanged + skipped + errors;
   const total = run.pagesToCrawl;
   const hasTotal = total != null && total > 0;

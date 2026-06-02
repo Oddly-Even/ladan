@@ -10,6 +10,7 @@ import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { persistFilePage } from "@/lib/indexer/persistence";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { markSourceDocumentSeenByUrl } from "@/lib/indexer/source-documents";
+import { recordCrawlFileOutcome } from "@/lib/sources/crawl-runs";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { logger } from "@/lib/logger";
@@ -67,6 +68,7 @@ export async function processCrawlFile(
 
   if (response.status === 304) {
     await markSourceDocumentSeenByUrl(data.dataSourceId, data.fileUrl, data.crawlRunId);
+    await recordCrawlFileOutcome(data.crawlRunId, "unchanged");
     log.info("file unchanged (304); bumped fetchedAt");
     return;
   }
@@ -176,6 +178,9 @@ export async function processCrawlFile(
     chunks: enrichedChunks,
     embeddingModelId: data.embeddingModelId,
   });
+  const outcome = result.isNew ? "new" : result.contentChanged ? "updated" : "unchanged";
+  await recordCrawlFileOutcome(data.crawlRunId, outcome);
+
   // embedResult populated the Tier-1 cache; vectors reach Tier-2 via reconcile.
   void embedResult;
 

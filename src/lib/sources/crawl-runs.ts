@@ -90,6 +90,29 @@ export async function loadRun(runId: string): Promise<CrawlRunRow | null> {
   return row ?? null;
 }
 
+export type CrawlFileOutcome = "new" | "updated" | "unchanged";
+
+/**
+ * Atomically bump one of the per-file outcome counters on a run. The
+ * file-ingest worker calls this once per linked file as it finishes — these
+ * land *after* the run is already `completed` (files process off-queue) and
+ * race across concurrent file workers, so they go through SQL (`col + 1`)
+ * rather than a read-modify-write. `files_enqueued` (set up-front by the crawl
+ * runner) is the eventual sum of these three plus skipped/failed files.
+ */
+export async function recordCrawlFileOutcome(
+  runId: string,
+  outcome: CrawlFileOutcome,
+): Promise<void> {
+  const set =
+    outcome === "new"
+      ? { filesNew: sql`${crawlRun.filesNew} + 1` }
+      : outcome === "updated"
+        ? { filesUpdated: sql`${crawlRun.filesUpdated} + 1` }
+        : { filesUnchanged: sql`${crawlRun.filesUnchanged} + 1` };
+  await db.update(crawlRun).set(set).where(eq(crawlRun.id, runId));
+}
+
 /**
  * Per-URL outcomes for one run, ordered failures-first so the operator
  * lands on the rows they probably care about. Within each group rows are
@@ -214,7 +237,7 @@ export async function liveRunsAggregate(): Promise<LiveRunsAggregate | null> {
       id: crawlRun.id,
       crawlSourceId: crawlRun.crawlSourceId,
       pagesToCrawl: crawlRun.pagesToCrawl,
-      filesEnqueued: crawlRun.filesEnqueued,
+      filesNew: crawlRun.filesNew,
     })
     .from(crawlRun)
     .where(inArray(crawlRun.status, ["queued", "running"]));
@@ -245,7 +268,7 @@ export async function liveRunsAggregate(): Promise<LiveRunsAggregate | null> {
     unchanged += runUnchanged;
     skipped += runSkipped;
     errors += runErrors;
-    files += run.filesEnqueued ?? 0;
+    files += run.filesNew ?? 0;
     processed += runIndexed + runUnchanged + runSkipped + runErrors;
     if (run.pagesToCrawl != null) total += run.pagesToCrawl;
     else allHaveTotal = false;

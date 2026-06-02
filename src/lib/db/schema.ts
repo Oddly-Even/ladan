@@ -984,6 +984,16 @@ export const crawlRun = pgTable(
     pagesToCrawl: integer("pages_to_crawl"),
     filesEnqueued: integer("files_enqueued").notNull().default(0),
     /**
+     * Per-file ingest outcomes, written by the async file-ingest worker as each
+     * linked file finishes — so these climb *after* the run flips to
+     * `completed` (files are processed off-queue, post-crawl). `files_new` is
+     * what the "Nya filer" column shows; `files_enqueued` stays the immediate
+     * count of jobs queued, the eventual denominator of new+updated+unchanged.
+     */
+    filesNew: integer("files_new").notNull().default(0),
+    filesUpdated: integer("files_updated").notNull().default(0),
+    filesUnchanged: integer("files_unchanged").notNull().default(0),
+    /**
      * URLs we declined to ingest because the response Content-Type didn't
      * match what the URL/sitemap context implied — e.g. a sitemap entry that
      * looks HTML by extension but serves PDF, or (future) a `.pdf` anchor
