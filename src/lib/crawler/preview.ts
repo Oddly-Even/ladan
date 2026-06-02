@@ -21,10 +21,10 @@ import { join } from "node:path";
 // that statically and fails the build even though we never run that path.
 import { CheerioCrawler } from "@crawlee/cheerio";
 import { Configuration, LogLevel, log as crawleeLog } from "@crawlee/core";
-import { Sitemap } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
 import { isInSeedScope, pathPrefixGlobs } from "./scope";
-import { discoverSitemapLocations } from "./sitemap";
+import { loadSitemap } from "./sitemap";
+import { canonicalizeSourceUrl } from "./canonical-url";
 import { isExcludedCrawlUrl } from "./url-exclusions";
 import { loadRobotsPolicyForUrl } from "./robots";
 
@@ -91,13 +91,22 @@ export type PreviewResult = {
 const DEFAULT_MAX_FETCHES = 50;
 
 export async function previewCrawlSource(input: PreviewInput): Promise<PreviewResult> {
+  // Mirror the real create path (`crawl-sources.ts` canonicalizes before
+  // persisting): resolve apex→www redirects up front so every probe — and
+  // especially the sitemap scope filter — runs against the host that will
+  // actually be crawled. Without this, a seed typed as `alingsas.se` keeps the
+  // apex host while the sitemap lives on `www.alingsas.se`, so `isInSeedScope`
+  // drops every URL and the preview wrongly reports "no sitemap".
+  const url = await canonicalizeSourceUrl(input.url);
+  const canonicalInput = url === input.url ? input : { ...input, url };
+
   // Fast seed check first — if it's not reachable, we still run the rest in
   // case there's e.g. a sitemap-only setup, but the result is clearly flagged.
   const [seed, robotsTxt, sitemap, sampleCrawl] = await Promise.all([
-    probeSeed(input.url, input.httpAuth ?? null),
-    probeRobots(input.url),
-    probeSitemap(input.url, input.httpAuth ?? null),
-    runSampleCrawl(input, input.maxSampleFetches ?? DEFAULT_MAX_FETCHES),
+    probeSeed(url, input.httpAuth ?? null),
+    probeRobots(url),
+    probeSitemap(url, input.httpAuth ?? null),
+    runSampleCrawl(canonicalInput, input.maxSampleFetches ?? DEFAULT_MAX_FETCHES),
   ]);
 
   return {
@@ -159,33 +168,25 @@ async function probeSeed(url: string, auth: BasicAuth | null): Promise<SeedProbe
 // ---------------------------------------------------------------------------
 
 async function probeSitemap(seedUrl: string, _auth: BasicAuth | null): Promise<SitemapProbe> {
-  const allUrls = new Set<string>();
-  let totalInSitemap = 0;
-  const workingLocations: string[] = [];
-
-  const candidates = await discoverSitemapLocations(seedUrl);
-
-  for (const smUrl of candidates) {
-    try {
-      const sm = await Sitemap.load(smUrl);
-      if (sm.urls.length > 0) {
-        workingLocations.push(smUrl);
-        totalInSitemap += sm.urls.length;
-        for (const u of sm.urls) {
-          if (isInSeedScope(seedUrl, u)) allUrls.add(u);
-        }
-      }
-    } catch (err) {
-      logger.debug({ smUrl, err: String(err) }, "sitemap not reachable");
-    }
+  // Native loader — the same path the live crawl uses (process-run →
+  // loadSitemap). Crawlee's `Sitemap.load` routes through got-scraping, whose
+  // HTTP/2 bug silently returns 0 URLs on CDN-fronted .se hosts, so the preview
+  // disagreed with both the gate probe and the real crawl.
+  const { entries, discoveredLocations } = await loadSitemap(seedUrl);
+  const inScope = new Set<string>();
+  for (const e of entries) {
+    if (isInSeedScope(seedUrl, e.url)) inScope.add(e.url);
   }
 
   return {
-    found: allUrls.size > 0,
-    locations: workingLocations,
-    urlCount: allUrls.size,
-    totalUrlsInSitemap: totalInSitemap,
-    sampleUrls: Array.from(allUrls).slice(0, 10),
+    // A sitemap was found if it resolved to any URLs at all. The in-scope
+    // subset (`urlCount`) can legitimately be smaller for a sub-path seed; it
+    // must not flip "found" to false the way the old in-scope-only check did.
+    found: entries.length > 0,
+    locations: discoveredLocations,
+    urlCount: inScope.size,
+    totalUrlsInSitemap: entries.length,
+    sampleUrls: Array.from(inScope).slice(0, 10),
   };
 }
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireCanApi } from "@/lib/auth/authz";
-import { sitemapExists } from "@/lib/crawler/sitemap";
+import { probeSitemapStatus } from "@/lib/crawler/sitemap";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +14,6 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "missing ?url parameter" }, { status: 400 });
   }
 
-  const found = await sitemapExists(url);
-  return NextResponse.json({ found });
+  const { status } = await probeSitemapStatus(url);
+  return NextResponse.json({ status });
 }

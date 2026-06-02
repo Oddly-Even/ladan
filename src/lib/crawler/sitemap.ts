@@ -30,13 +30,43 @@ import { parseSitemap } from "@crawlee/utils";
 import { logger } from "@/lib/logger";
 
 const FETCH_TIMEOUT_MS = 15_000;
-const HEAD_PROBE_TIMEOUT_MS = 4_000;
+const PROBE_TIMEOUT_MS = 4_000;
+const REACHABILITY_TIMEOUT_MS = 8_000;
 const USER_AGENT = "ladan/sitemap-loader (+https://github.com/Oddly-Even/ladan)";
 // Cap on sub-sitemaps fetched per index. Liferay/Axiell Arena inverts
 // the usual "few subs × many URLs" shape — it emits one sub-sitemap per
 // layout (≈1 page each), so a single site can list hundreds. Keep this
 // generous; truncation past it is logged (see parseOneSitemap).
 const MAX_SUB_SITEMAPS = 1000;
+// Depth cap for nested `<sitemapindex>` recursion. An index-of-indexes
+// (goodreads-style `siteindex.*.xml` shards) is legal per spec; the cap
+// guards against cycles and pathological nesting.
+const MAX_INDEX_DEPTH = 3;
+// Transient-failure retry budget (retries beyond the first attempt) and
+// per-retry backoff in ms. Only network errors / timeouts / 5xx / 429 / 202
+// are retried — a clean 404 is definitively absent and never retried.
+const RETRY_ATTEMPTS = 2;
+const RETRY_BACKOFF_MS = [400, 1000];
+// Max bytes read when body-sniffing a probe response. Enough to clear any
+// XML prolog/BOM and reach the root element.
+const PROBE_SNIFF_BYTES = 4096;
+// De-facto sitemap locations, probed (in order) only when robots.txt
+// declares none. The list mirrors the strategy validated against 122 real
+// hosts. Order matters for `sitemapExists` / `probeSitemapStatus`, which
+// sample locations[0] — but every returned candidate is body-sniff verified,
+// so any survivor is a real sitemap regardless of position.
+const DEFAULT_SITEMAP_PATHS = [
+  "/sitemap.xml",
+  "/sitemap_index.xml", // WordPress / Yoast
+  "/sitemapindex.xml", // SiteVision — common on Swedish gov/municipal sites
+  "/sitemap-index.xml",
+  "/sitemap/sitemap.xml",
+  "/sitemaps/sitemap.xml",
+  "/sitemaps/index.xml",
+  "/siteindex.xml",
+  "/wp-sitemap.xml", // WordPress 5.5+ core
+  "/sitemap.xml.gz",
+];
 
 /** One URL entry from a sub-sitemap. */
 export type SitemapEntry = {
@@ -78,51 +108,60 @@ export type SitemapLoadResult = {
   discoveredLocations: string[];
 };
 
+/** Outcome of a discovery probe — mirrors the validated four-status taxonomy. */
+export type SitemapProbeStatus = "robots" | "path" | "none" | "unreachable";
+
 /**
- * Discover sitemap URLs for a seed. Robots.txt first, then HEAD-probe
- * `/sitemap.xml`, `/sitemap_index.xml`, and `/wp-sitemap.xml`. Returns
- * the resolved sitemap URLs (not the page URLs within them).
+ * Discover sitemap URLs for a seed. Robots.txt first (authoritative —
+ * trusted as-is), then body-sniff-probe the de-facto paths in
+ * `DEFAULT_SITEMAP_PATHS`. Returns the resolved sitemap URLs (not the page
+ * URLs within them). Every probe-path candidate is verified to actually
+ * serve XML, so a soft-404 / SPA shell / bot-challenge 200 is never returned.
  */
 export async function discoverSitemapLocations(seedUrl: string): Promise<string[]> {
+  return (await probeSitemapStatus(seedUrl)).locations;
+}
+
+/**
+ * Classify a seed's sitemap availability into the four-status taxonomy and
+ * return the resolved locations. Drives the live UI gate: `path`/`robots`
+ * mean "offer the sitemap option", `none` means "up but no sitemap"
+ * (disable it), `unreachable` means "host down right now" (leave it enabled —
+ * a transient failure shouldn't lock the operator out of a real sitemap).
+ *
+ * robots.txt-declared sitemaps are trusted without sniffing (the only
+ * authoritative discovery mechanism per sitemaps.org). Probe-path candidates
+ * are body-sniffed. The reachability step only runs when nothing matched.
+ */
+export async function probeSitemapStatus(
+  seedUrl: string,
+): Promise<{ status: SitemapProbeStatus; locations: string[] }> {
   const seedOrigin = new URL(seedUrl).origin;
 
-  let candidates = await sitemapsFromRobots(seedOrigin);
+  const fromRobots = await sitemapsFromRobots(seedOrigin);
+  if (fromRobots.length > 0) return { status: "robots", locations: fromRobots };
 
-  if (candidates.length === 0) {
-    // `/wp-sitemap.xml` is WordPress core's default; it isn't always
-    // advertised in robots.txt and doesn't live at `/sitemap.xml`.
-    const defaults = [
-      `${seedOrigin}/sitemap.xml`,
-      `${seedOrigin}/sitemap_index.xml`,
-      `${seedOrigin}/wp-sitemap.xml`,
-    ];
-    candidates = (await Promise.all(defaults.map(headExists))).flatMap((ok, i) =>
-      ok && defaults[i] ? [defaults[i]] : [],
-    );
-  }
+  const candidates = DEFAULT_SITEMAP_PATHS.map((p) => `${seedOrigin}${p}`);
+  const verified = await Promise.all(candidates.map(probeSitemapXml));
+  const locations = candidates.filter((_, i) => verified[i]);
+  if (locations.length > 0) return { status: "path", locations };
 
-  return candidates;
+  // Nothing found. Distinguish "up, no sitemap" from "host unreachable" so the
+  // UI gate doesn't punish a momentarily-down host. Retry transient failures
+  // before trusting `unreachable`.
+  const reachable = await isReachable(seedOrigin);
+  return { status: reachable ? "none" : "unreachable", locations: [] };
 }
 
 /**
  * Fast "does this seed have a usable sitemap?" probe for live UI gating.
- * Discovers candidate locations, then fetches+parses only the FIRST candidate
- * to confirm it is a real sitemap (a urlset with >=1 url, or a sitemapindex
- * with >=1 sub-sitemap). Rejects the HTML soft-404 false-positive a bare HEAD
- * probe would accept. Returns false on any failure. NOT a full load — it does
- * not recurse sub-sitemaps (use `loadSitemap` for that).
+ * Thin wrapper over `probeSitemapStatus`: true only when a robots.txt
+ * directive or a body-sniff-verified path was found. Returns false for
+ * `none` and `unreachable`.
  */
 export async function sitemapExists(seedUrl: string): Promise<boolean> {
-  const locations = await discoverSitemapLocations(seedUrl);
-  const first = locations[0];
-  if (!first) return false;
-  try {
-    const { xml } = await fetchSitemapBytes(first);
-    const parsed = await parseOneSitemap(first, xml);
-    return parsed.kind === "index" ? parsed.subs.length > 0 : parsed.entries.length > 0;
-  } catch {
-    return false;
-  }
+  const { status } = await probeSitemapStatus(seedUrl);
+  return status === "robots" || status === "path";
 }
 
 /**
@@ -136,7 +175,7 @@ export async function sitemapExists(seedUrl: string): Promise<boolean> {
  */
 async function sitemapsFromRobots(origin: string): Promise<string[]> {
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), HEAD_PROBE_TIMEOUT_MS);
+  const timer = setTimeout(() => ac.abort(), PROBE_TIMEOUT_MS);
   try {
     const res = await fetch(`${origin}/robots.txt`, {
       signal: ac.signal,
@@ -159,20 +198,128 @@ async function sitemapsFromRobots(origin: string): Promise<string[]> {
   }
 }
 
-async function headExists(url: string): Promise<boolean> {
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A status worth retrying: bot-challenge (202), rate-limit (429), or 5xx. */
+function isTransientStatus(status: number): boolean {
+  return status === 202 || status === 429 || status >= 500;
+}
+
+/**
+ * `fetch` with bounded per-attempt timeout and sequential retry+backoff on
+ * transient failures (network error / abort / 5xx / 429 / 202). A clean 4xx
+ * (e.g. 404 = sitemap absent) returns immediately without retrying. Used by
+ * the loader and the reachability check — NOT by the fast path-probe, which
+ * stays single-shot to keep the debounced UI gate snappy.
+ */
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit & { timeoutMs: number },
+): Promise<Response> {
+  const { timeoutMs, ...rest } = init;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= RETRY_ATTEMPTS; attempt++) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...rest, signal: ac.signal });
+      if (isTransientStatus(res.status) && attempt < RETRY_ATTEMPTS) {
+        await delay(RETRY_BACKOFF_MS[attempt] ?? 1000);
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < RETRY_ATTEMPTS) {
+        await delay(RETRY_BACKOFF_MS[attempt] ?? 1000);
+        continue;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  // Exhausted retries on transient statuses — surface the last as a throw so
+  // callers treat it like any other fetch failure.
+  throw lastErr ?? new Error(`exhausted retries for ${url}`);
+}
+
+/** Read at most `maxBytes` of a response body, then cancel the stream. */
+async function readUpTo(res: Response, maxBytes: number): Promise<Buffer> {
+  const body = res.body;
+  if (!body) return Buffer.from(await res.arrayBuffer());
+  const reader = body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(Buffer.from(value));
+        total += value.length;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Single-shot probe: does this URL actually serve an XML sitemap? A 200 is
+ * not enough — many hosts return an HTML soft-404 / SPA shell for any path.
+ * We read the first few KB and require an XML marker. Gzip (`.gz` or
+ * `content-encoding: gzip`) can't be partial-decompressed reliably, so we
+ * accept on the gzip magic bytes and let `loadSitemap` fully decode+parse it.
+ * Rejects 202 (bot-challenge) and any non-2xx. Returns false on any failure.
+ */
+async function probeSitemapXml(url: string): Promise<boolean> {
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), HEAD_PROBE_TIMEOUT_MS);
+  const timer = setTimeout(() => ac.abort(), PROBE_TIMEOUT_MS);
   try {
     const res = await fetch(url, {
-      method: "HEAD",
       signal: ac.signal,
-      headers: { "user-agent": USER_AGENT },
+      headers: {
+        "user-agent": USER_AGENT,
+        accept: "application/xml,text/xml,*/*;q=0.5",
+        range: `bytes=0-${PROBE_SNIFF_BYTES - 1}`,
+      },
+      redirect: "follow",
     });
-    return res.ok;
+    // 202 is `res.ok` but means bot-challenge, not content — reject it.
+    if (!res.ok || res.status === 202) return false;
+    const buf = await readUpTo(res, PROBE_SNIFF_BYTES);
+    const finalUrl = (res.url || url).toLowerCase();
+    const ce = (res.headers.get("content-encoding") ?? "").toLowerCase();
+    if (finalUrl.endsWith(".gz") || ce === "gzip") {
+      return buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b;
+    }
+    const head = buf.toString("utf8");
+    return /<\?xml|<urlset|<sitemapindex|<sitemap[\s>]/i.test(head);
   } catch {
     return false;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Is the host responding at all? Any HTTP response — even 4xx/5xx — means
+ * "up". Only a persistent network failure (after retries) counts as
+ * unreachable. Used to separate `none` from `unreachable` in the gate.
+ */
+async function isReachable(origin: string): Promise<boolean> {
+  try {
+    await fetchWithRetry(`${origin}/`, {
+      method: "GET",
+      headers: { "user-agent": USER_AGENT, accept: "*/*" },
+      redirect: "follow",
+      timeoutMs: REACHABILITY_TIMEOUT_MS,
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -183,36 +330,30 @@ async function headExists(url: string): Promise<boolean> {
  * any failure — caller wraps into `SitemapLoadError`.
  */
 async function fetchSitemapBytes(url: string): Promise<{ xml: string; finalUrl: string }> {
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      signal: ac.signal,
-      headers: { "user-agent": USER_AGENT, accept: "application/xml,text/xml,*/*;q=0.5" },
-      redirect: "follow",
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} for ${url}`);
-    }
-    const finalUrl = res.url || url;
-    const buf = Buffer.from(await res.arrayBuffer());
-    // Gzip if the URL says so OR the response is encoded that way. Some
-    // CDNs strip `content-encoding` after transparent decode and serve
-    // the gzipped body anyway; the `.gz` suffix is the signal.
-    const ce = (res.headers.get("content-encoding") ?? "").toLowerCase();
-    const looksGzipped = finalUrl.toLowerCase().endsWith(".gz") || ce === "gzip";
-    if (looksGzipped) {
-      try {
-        return { xml: gunzipSync(buf).toString("utf8"), finalUrl };
-      } catch {
-        // Not actually gzipped (maybe already decoded by the runtime).
-        // Fall through to treating it as plain text.
-      }
-    }
-    return { xml: buf.toString("utf8"), finalUrl };
-  } finally {
-    clearTimeout(timer);
+  const res = await fetchWithRetry(url, {
+    headers: { "user-agent": USER_AGENT, accept: "application/xml,text/xml,*/*;q=0.5" },
+    redirect: "follow",
+    timeoutMs: FETCH_TIMEOUT_MS,
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} for ${url}`);
   }
+  const finalUrl = res.url || url;
+  const buf = Buffer.from(await res.arrayBuffer());
+  // Gzip if the URL says so OR the response is encoded that way. Some
+  // CDNs strip `content-encoding` after transparent decode and serve
+  // the gzipped body anyway; the `.gz` suffix is the signal.
+  const ce = (res.headers.get("content-encoding") ?? "").toLowerCase();
+  const looksGzipped = finalUrl.toLowerCase().endsWith(".gz") || ce === "gzip";
+  if (looksGzipped) {
+    try {
+      return { xml: gunzipSync(buf).toString("utf8"), finalUrl };
+    } catch {
+      // Not actually gzipped (maybe already decoded by the runtime).
+      // Fall through to treating it as plain text.
+    }
+  }
+  return { xml: buf.toString("utf8"), finalUrl };
 }
 
 /**
@@ -352,7 +493,18 @@ export async function loadSitemap(seedUrl: string): Promise<SitemapLoadResult> {
 
   const visited = new Set<string>();
 
-  async function processOne(url: string): Promise<void> {
+  /**
+   * Fetch + parse one sitemap document. A `<urlset>` records its entries and
+   * sub-state (keyed by its own URL, lastmod inherited from the parent index
+   * entry). A `<sitemapindex>` recurses into each sub up to `MAX_INDEX_DEPTH`
+   * — covering an index-of-indexes — past which the nesting is recorded as an
+   * error so the operator notices rather than silently truncating.
+   */
+  async function processOne(
+    url: string,
+    depth: number,
+    parentLastmod: string | null,
+  ): Promise<void> {
     if (visited.has(url)) return;
     visited.add(url);
 
@@ -391,47 +543,30 @@ export async function loadSitemap(seedUrl: string): Promise<SitemapLoadResult> {
     if (parsed.kind === "urlset") {
       allEntries.push(...parsed.entries);
       subStates[url] = {
-        // No parent <sitemap><lastmod> for top-level urlsets; sub-sitemap
-        // skipping is a no-op here, which is correct.
-        lastmod: null,
+        // lastmod from the parent `<sitemap><lastmod>`, if any. A top-level
+        // urlset has none → null, and sub-sitemap skipping is a no-op there.
+        lastmod: parentLastmod,
         urlCount: parsed.entries.length,
         hash: hashEntries(parsed.entries),
       };
       return;
     }
 
-    // Index — record sub-sitemap states then recurse.
+    // Index — recurse into each sub, depth-capped.
+    if (depth >= MAX_INDEX_DEPTH) {
+      errors.push({
+        at: new Date().toISOString(),
+        location: url,
+        message: `sitemap index nesting exceeds MAX_INDEX_DEPTH (${MAX_INDEX_DEPTH})`,
+      });
+      return;
+    }
     for (const sub of parsed.subs) {
-      try {
-        const subFetched = await fetchSitemapBytes(sub.loc);
-        const subParsed = await parseOneSitemap(sub.loc, subFetched.xml);
-        if (subParsed.kind !== "urlset") {
-          // Nested index — we don't expect this in practice on Swedish
-          // muni sites. Record an error so the operator notices.
-          errors.push({
-            at: new Date().toISOString(),
-            location: sub.loc,
-            message: "nested sitemap index — only one level of nesting is currently supported",
-          });
-          continue;
-        }
-        allEntries.push(...subParsed.entries);
-        subStates[sub.loc] = {
-          lastmod: sub.lastmod,
-          urlCount: subParsed.entries.length,
-          hash: hashEntries(subParsed.entries),
-        };
-      } catch (err) {
-        errors.push({
-          at: new Date().toISOString(),
-          location: sub.loc,
-          message: err instanceof Error ? err.message : String(err),
-        });
-      }
+      await processOne(sub.loc, depth + 1, sub.lastmod);
     }
   }
 
-  for (const loc of locations) await processOne(loc);
+  for (const loc of locations) await processOne(loc, 0, null);
 
   const hash = hashEntries(allEntries);
   return {

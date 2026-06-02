@@ -15,15 +15,25 @@
  * Coverage:
  *   - Flat urlset (EpiServer-style)
  *   - Sitemap index → sub-sitemap (Sitevision-style)
- *   - Gzipped sub-sitemap (`.xml.gz`)
+ *   - Nested index of indexes (depth-capped recursion)
+ *   - Gzipped sub-sitemap (`.xml.gz`) + gzipped path-probe discovery
  *   - No sitemap discovered (loader returns clean empty)
  *   - Partial failure: one sub 404s, the other succeeds
+ *   - Transient 5xx retried with backoff then succeeds
  *   - Hash stability across loads
+ *   - Discovery / probeSitemapStatus: SiteVision /sitemapindex.xml,
+ *     soft-404 + 202 rejection (body-sniff), and the robots/path/none/
+ *     unreachable status taxonomy
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { gzipSync } from "node:zlib";
 import { createServer, type Server } from "node:http";
-import { loadSitemap } from "../sitemap";
+import {
+  discoverSitemapLocations,
+  loadSitemap,
+  probeSitemapStatus,
+  sitemapExists,
+} from "../sitemap";
 
 type Route = {
   status: number;
@@ -34,9 +44,12 @@ type Route = {
 
 let server: Server | null = null;
 let port = 0;
-const routes = new Map<string, Route>();
+// A path maps to a single Route, or a queue of Routes consumed one per
+// request (the last entry repeats once exhausted) — used to model a host
+// that fails transiently then recovers, for the retry/backoff test.
+const routes = new Map<string, Route | Route[]>();
 
-function setRoutes(map: Record<string, Route>): void {
+function setRoutes(map: Record<string, Route | Route[]>): void {
   routes.clear();
   for (const [path, route] of Object.entries(map)) routes.set(path, route);
 }
@@ -48,7 +61,13 @@ beforeEach(async () => {
   await new Promise<void>((resolve) => {
     const s = createServer((req, res) => {
       const path = req.url ?? "/";
-      const route = routes.get(path);
+      const entry = routes.get(path);
+      let route: Route | undefined;
+      if (Array.isArray(entry)) {
+        route = entry.length > 1 ? entry.shift() : entry[0];
+      } else {
+        route = entry;
+      }
       if (!route) {
         res.statusCode = 404;
         res.end("not found");
@@ -164,7 +183,7 @@ describe("loadSitemap", () => {
   });
 
   it("dedupes when /sitemap.xml redirects to /wp-sitemap.xml (no double-count)", async () => {
-    // No robots.txt → default HEAD probes discover both `/sitemap.xml`
+    // No robots.txt → default path probes discover both `/sitemap.xml`
     // (which 301s to `/wp-sitemap.xml`) and `/wp-sitemap.xml` directly.
     // Both resolve to the same index; entries must not be counted twice.
     setRoutes({
@@ -251,5 +270,136 @@ describe("loadSitemap", () => {
     const r2 = await loadSitemap(base());
     expect(r1.hash).toBe(r2.hash);
     expect(r1.hash).not.toBe("");
+  });
+
+  it("recurses through a nested sitemap index (index of indexes)", async () => {
+    setRoutes({
+      "/sitemap.xml": xmlRoute(
+        indexXml([{ loc: `${base()}/mid.xml`, lastmod: "2025-05-25T00:00:00Z" }]),
+      ),
+      "/mid.xml": xmlRoute(
+        indexXml([{ loc: `${base()}/leaf.xml`, lastmod: "2025-05-24T00:00:00Z" }]),
+      ),
+      "/leaf.xml": xmlRoute(
+        urlsetXml([
+          { loc: "/n1", lastmod: "2025-05-20T00:00:00Z" },
+          { loc: "/n2", lastmod: "2025-05-21T00:00:00Z" },
+        ]),
+      ),
+    });
+
+    const result = await loadSitemap(base());
+    expect(result.entries.map((e) => e.url)).toEqual(["/n1", "/n2"]);
+    expect(result.errors).toEqual([]);
+    // The leaf urlset inherits the lastmod from its immediate parent index
+    // entry (mid.xml's `<sitemap><lastmod>`), not the top-level index.
+    const leafKey = `${base()}/leaf.xml`;
+    expect(result.subStates[leafKey]?.lastmod).toBe("2025-05-24T00:00:00Z");
+  });
+
+  it("retries a transient 5xx sub-sitemap then succeeds (no recorded error)", async () => {
+    setRoutes({
+      "/sitemap.xml": xmlRoute(indexXml([{ loc: `${base()}/sub.xml` }])),
+      // 503 twice, then the real urlset — exercises fetchWithRetry's budget.
+      "/sub.xml": [
+        { status: 503, contentType: "text/plain", body: "busy" },
+        { status: 503, contentType: "text/plain", body: "busy" },
+        xmlRoute(urlsetXml([{ loc: "/r1", lastmod: "2025-05-20T00:00:00Z" }])),
+      ],
+    });
+
+    const result = await loadSitemap(base());
+    expect(result.entries.map((e) => e.url)).toEqual(["/r1"]);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("discovers and loads a gzipped sitemap at /sitemap.xml.gz", async () => {
+    const gz = gzipSync(
+      Buffer.from(urlsetXml([{ loc: "/z1", lastmod: "2025-04-01T00:00:00Z" }]), "utf8"),
+    );
+    setRoutes({
+      "/sitemap.xml.gz": { status: 200, contentType: "application/gzip", body: gz },
+    });
+
+    expect(await discoverSitemapLocations(base())).toEqual([`${base()}/sitemap.xml.gz`]);
+    const result = await loadSitemap(base());
+    expect(result.entries.map((e) => e.url)).toEqual(["/z1"]);
+  });
+});
+
+describe("probeSitemapStatus / discovery", () => {
+  it("finds the SiteVision /sitemapindex.xml when /sitemap.xml is an HTML soft-404", async () => {
+    // The dominant Swedish-municipal CMS serves its sitemap at
+    // /sitemapindex.xml. A bare HEAD probe would have accepted the 200-HTML
+    // soft-404 at /sitemap.xml and made it locations[0] — body-sniffing drops
+    // it so the real index is discovered.
+    setRoutes({
+      "/sitemap.xml": { status: 200, contentType: "text/html", body: "<html>not found</html>" },
+      "/sitemapindex.xml": xmlRoute(
+        indexXml([{ loc: `${base()}/sub.xml`, lastmod: "2025-05-25T00:00:00Z" }]),
+      ),
+      "/sub.xml": xmlRoute(urlsetXml([{ loc: "/sv1", lastmod: "2025-05-20T00:00:00Z" }])),
+    });
+
+    const status = await probeSitemapStatus(base());
+    expect(status.status).toBe("path");
+    expect(status.locations).toEqual([`${base()}/sitemapindex.xml`]);
+
+    const result = await loadSitemap(base());
+    expect(result.entries.map((e) => e.url)).toEqual(["/sv1"]);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("rejects an HTML soft-404 served with status 200 at /sitemap.xml", async () => {
+    setRoutes({
+      "/sitemap.xml": {
+        status: 200,
+        contentType: "text/html",
+        body: "<html><body>Page not found</body></html>",
+      },
+      "/": { status: 200, contentType: "text/html", body: "ok" },
+    });
+    expect(await discoverSitemapLocations(base())).toEqual([]);
+    expect(await sitemapExists(base())).toBe(false);
+  });
+
+  it("rejects a 202 bot-challenge as not-a-sitemap", async () => {
+    setRoutes({
+      "/sitemap.xml": { status: 202, contentType: "text/html", body: "<html>challenge</html>" },
+      "/": { status: 200, contentType: "text/html", body: "ok" },
+    });
+    expect(await discoverSitemapLocations(base())).toEqual([]);
+    expect(await sitemapExists(base())).toBe(false);
+  });
+
+  it("status: robots when robots.txt declares a sitemap at a non-default path", async () => {
+    setRoutes({
+      "/robots.txt": {
+        status: 200,
+        contentType: "text/plain",
+        body: `User-agent: *\nSitemap: ${base()}/custom/my-sitemap.xml`,
+      },
+      "/custom/my-sitemap.xml": xmlRoute(urlsetXml([{ loc: "/c1" }])),
+    });
+    const status = await probeSitemapStatus(base());
+    expect(status.status).toBe("robots");
+    expect(status.locations).toEqual([`${base()}/custom/my-sitemap.xml`]);
+  });
+
+  it("status: none when the host is up but serves no sitemap", async () => {
+    setRoutes({ "/": { status: 200, contentType: "text/html", body: "ok" } });
+    const status = await probeSitemapStatus(base());
+    expect(status.status).toBe("none");
+    expect(status.locations).toEqual([]);
+  });
+
+  it("status: unreachable when the host does not respond", async () => {
+    // Close the fixture server so its port refuses connections, then probe it.
+    const dead = base();
+    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = null;
+    const status = await probeSitemapStatus(dead);
+    expect(status.status).toBe("unreachable");
+    expect(status.locations).toEqual([]);
   });
 });

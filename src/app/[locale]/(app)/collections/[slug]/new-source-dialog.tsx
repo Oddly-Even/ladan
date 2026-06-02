@@ -54,6 +54,7 @@ import {
   triggerRunAction,
 } from "@/app/actions/sources";
 import type { ScopeCheckResponse } from "@/lib/schemas/scope-check";
+import type { SitemapProbeStatus } from "@/lib/crawler/sitemap";
 import { Link } from "@/i18n/navigation";
 import {
   allMunicipalities,
@@ -149,13 +150,23 @@ export function NewSourceDialog({
     { kind: "idle" } | { kind: "loading" } | { kind: "ready"; count: number }
   >({ kind: "idle" });
   // Live "does this site publish a sitemap?" probe — gates the Sitemap-driven
-  // crawl type. `found` defaults true so the option stays selectable until a
-  // definitive not-found lands (never blocked mid-probe).
+  // crawl type. `status` defaults to "path" (available) so the option stays
+  // selectable until a definitive result lands (never blocked mid-probe).
   const [sitemapDetect, setSitemapDetect] = useState<{
     kind: "idle" | "loading" | "done";
-    found: boolean;
-  }>({ kind: "idle", found: true });
-  const sitemapDisabled = sitemapDetect.kind === "done" && !sitemapDetect.found;
+    status: SitemapProbeStatus;
+  }>({ kind: "idle", status: "path" });
+  // Disable the option only when the host is up but serves no sitemap (`none`).
+  // On `unreachable` (host momentarily down) keep it enabled — a transient
+  // failure shouldn't lock the operator out of a sitemap that exists.
+  const sitemapDisabled = sitemapDetect.kind === "done" && sitemapDetect.status === "none";
+  const sitemapUnreachable =
+    sitemapDetect.kind === "done" && sitemapDetect.status === "unreachable";
+  // A sitemap was positively discovered (robots.txt directive or a verified
+  // path) — drives both the auto-select default and the "recommended" notice.
+  const sitemapAvailable =
+    sitemapDetect.kind === "done" &&
+    (sitemapDetect.status === "robots" || sitemapDetect.status === "path");
   const sitemapChecking = sitemapDetect.kind === "loading";
 
   const isOrphanMode = !collectionSlug && pickedCollectionSlug === NO_COLLECTION_VALUE;
@@ -173,6 +184,10 @@ export function NewSourceDialog({
   // Derive whether an exact-match source was found (same model)
   const scopeResult = scopeState.kind === "ready" ? scopeState.result : null;
   const hasExactMatch = !!scopeResult?.sameModel.exact;
+  // An existing exact/ancestor source the form should mirror. While one is
+  // present the crawl-type is driven by that preset, so the sitemap
+  // auto-select below stands down (it must not override a reuse decision).
+  const hasSourcePreset = !!(scopeResult?.sameModel.exact ?? scopeResult?.sameModel.ancestor);
 
   function setDialogOpen(next: boolean) {
     if (controlledOpen === undefined) setUncontrolledOpen(next);
@@ -198,7 +213,7 @@ export function NewSourceDialog({
       setSelectedMuni(null);
       setManualUrlEdit(false);
       setScopeState({ kind: "idle" });
-      setSitemapDetect({ kind: "idle", found: true });
+      setSitemapDetect({ kind: "idle", status: "path" });
     }, 200);
   }
 
@@ -261,10 +276,10 @@ export function NewSourceDialog({
     const handle = setTimeout(
       async () => {
         if (!active) {
-          if (!cancelled) setSitemapDetect({ kind: "idle", found: true });
+          if (!cancelled) setSitemapDetect({ kind: "idle", status: "path" });
           return;
         }
-        if (!cancelled) setSitemapDetect((prev) => ({ kind: "loading", found: prev.found }));
+        if (!cancelled) setSitemapDetect((prev) => ({ kind: "loading", status: prev.status }));
         try {
           const params = new URLSearchParams({ url: fullUrl });
           const res = await fetch(`/api/sources/sitemap-detect?${params.toString()}`, {
@@ -272,8 +287,8 @@ export function NewSourceDialog({
             cache: "no-store",
           });
           if (!res.ok || cancelled) return;
-          const { found } = (await res.json()) as { found: boolean };
-          if (!cancelled) setSitemapDetect({ kind: "done", found });
+          const { status } = (await res.json()) as { status: SitemapProbeStatus };
+          if (!cancelled) setSitemapDetect({ kind: "done", status });
         } catch (err) {
           if (err instanceof Error && err.name === "AbortError") return;
         }
@@ -300,6 +315,22 @@ export function NewSourceDialog({
     }, 0);
     return () => clearTimeout(handle);
   }, [sitemapDisabled, crawlType, depth]);
+
+  // The inverse: when the live probe confirms the site publishes a sitemap,
+  // default the crawl type to "Sitemap-driven" — it's the higher-fidelity seed
+  // when available. Only for a brand-new source (no exact/ancestor preset to
+  // mirror) and only until the operator picks a type by hand. Deferred via a
+  // 0ms timer to keep the state update out of the effect body.
+  useEffect(() => {
+    if (!sitemapAvailable) return;
+    if (manualCrawlTypeEditRef.current || isEplatform || hasSourcePreset) return;
+    if (crawlType === "sitemap") return;
+    const handle = setTimeout(() => {
+      setCrawlType("sitemap");
+      if (depth === 0) setDepth(1);
+    }, 0);
+    return () => clearTimeout(handle);
+  }, [sitemapAvailable, hasSourcePreset, isEplatform, crawlType, depth]);
 
   function useExistingSource(match: NonNullable<ScopeCheckResponse["sameModel"]["exact"]>) {
     setUrlInput(stripProtocol(match.url));
@@ -786,9 +817,18 @@ export function NewSourceDialog({
                                 <Loader2 className="size-3 animate-spin" />
                                 {t("crawlTypeSitemapChecking")}
                               </p>
+                            ) : !isEplatform && sitemapAvailable ? (
+                              <p className="text-muted-foreground flex max-w-2xl items-center gap-1.5 text-[11px]">
+                                <Check className="size-3 text-emerald-600" />
+                                {t("crawlTypeSitemapFound")}
+                              </p>
                             ) : !isEplatform && sitemapDisabled ? (
                               <p className="text-muted-foreground max-w-2xl text-[11px]">
                                 {t("crawlTypeSitemapUnavailable")}
+                              </p>
+                            ) : !isEplatform && sitemapUnreachable ? (
+                              <p className="text-muted-foreground max-w-2xl text-[11px]">
+                                {t("crawlTypeSitemapUnreachable")}
                               </p>
                             ) : null
                           }
