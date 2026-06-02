@@ -1,0 +1,116 @@
+# Ladan — small-footprint compose stack (5 containers).
+#
+# Identical to deploy/compose.yml except the four separate worker services
+# (worker-crawl / worker-files / worker-reconcile / worker-migrate) collapse
+# into a single `worker-all` container that consumes all four queues in one
+# process. Use this when the host can't spare containers / network addresses —
+# e.g. a Podman host whose subnet_pools can't allocate 8 services.
+#
+#   Services:  migrate (one-shot) · app · worker-all · postgres · redis  = 5
+#
+# Usage (from project root):
+#
+#   cp .env.example .env
+#   # edit .env — at minimum, set APP_ENCRYPTION_KEY
+#   docker compose --env-file .env -f deploy/compose.slim.yml up -d
+#
+# Trade-off vs. deploy/compose.yml:
+#   - You lose INDEPENDENT horizontal scaling — `--scale worker-all=N` scales
+#     every queue together, not one at a time.
+#   - VERTICAL scaling is unchanged: each queue still honors its own
+#     CRAWL_WORKER_CONCURRENCY / FILE_INGEST_WORKER_CONCURRENCY /
+#     RECONCILE_WORKER_CONCURRENCY / MIGRATE_WORKER_CONCURRENCY inside the
+#     single process.
+#   Want per-queue worker containers back? Use deploy/compose.yml instead.
+#
+# BYO services — point DATABASE_URL / REDIS_URL at managed services and remove
+# the postgres / redis services below to shrink the stack to 3 containers.
+# S3_* vars point at your provider (AWS S3, Cloudflare R2, Backblaze B2, etc.).
+
+name: ladan
+
+x-ladan-image: &ladan-image
+  image: ghcr.io/oddly-even/ladan:${IMAGE_TAG:-latest}
+  env_file: .env
+  restart: unless-stopped
+
+services:
+  # ─── One-shot migrator. Runs `drizzle migrate` and exits.
+  # Other services wait on `service_completed_successfully` before they boot,
+  # so a fresh database is always schema-ready before the app accepts traffic.
+  migrate:
+    <<: *ladan-image
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    <<: *ladan-image
+    command: ["app"]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ladan.rule=Host(`ladan.sundsvall.dev`)"
+      - "traefik.http.routers.ladan.entrypoints=websecure"
+      - "traefik.http.routers.ladan.tls.certresolver=letsencrypt"
+      - "traefik.http.services.ladan.loadbalancer.server.port=3001"
+    ports:
+      - "3001:3001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ─── Combined worker: crawl + file-ingest + reconcile + embedding-migration
+  # queues in one process. Replaces the four worker-* services in compose.yml.
+  worker-all:
+    <<: *ladan-image
+    command: ["worker-all"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Workers don't bind HTTP; disable the image's default /api/healthz probe.
+    healthcheck:
+      disable: true
+
+  # ─── Backing services. Drop these and point env at managed services
+  # (RDS / ElastiCache / S3) when running in production.
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # AOF persistence so in-flight BullMQ jobs survive a Redis restart.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:
+  redis-data:

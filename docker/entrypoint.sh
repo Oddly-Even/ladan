@@ -6,6 +6,8 @@
 #   worker-files     BullMQ worker for the `file-ingest` queue
 #   worker-reconcile BullMQ worker for derived search-index reconciliation
 #   worker-migrate   BullMQ worker for embedding-model migrations (retire A → B)
+#   worker-all       All four queue workers (crawl + file-ingest + reconcile +
+#                    embedding-migration) in ONE process — small-footprint deploy
 #   migrate          Run pending drizzle migrations; exits 0 on success, 1 on failure
 #   cli ...          Invoke src/cli/bootstrap.ts with the remaining args
 #   <anything>       Exec the args as-is (useful for `docker run … sh`)
@@ -33,6 +35,9 @@ case "$1" in
     ;;
   worker-migrate)
     exec bun src/workers/migrate.ts
+    ;;
+  worker-all)
+    exec bun src/workers/all.ts
     ;;
   migrate)
     exec bun src/lib/db/migrate.ts

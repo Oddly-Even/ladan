@@ -1,15 +1,17 @@
 # Deploy Ladan in production
 
-Ladan ships as a single Docker image (`ghcr.io/oddly-even/ladan`) that runs in five roles depending on its `CMD`:
+Ladan ships as a single Docker image (`ghcr.io/oddly-even/ladan`) that runs in several roles depending on its `CMD`:
 
-| Role               | Command            | What it does                                  |
-| ------------------ | ------------------ | --------------------------------------------- |
-| `app`              | `app` (default)    | Next.js server — UI, REST API, MCP transports |
-| `worker-crawl`     | `worker-crawl`     | BullMQ worker for the `crawl` queue           |
-| `worker-files`     | `worker-files`     | BullMQ worker for the `file-ingest` queue     |
-| `worker-reconcile` | `worker-reconcile` | BullMQ worker for the `reconcile` queue       |
-| `migrate`          | `migrate`          | Apply pending drizzle migrations and exit     |
-| CLI                | `cli <args>`       | Operator CLI inside the running image         |
+| Role               | Command            | What it does                                            |
+| ------------------ | ------------------ | ------------------------------------------------------- |
+| `app`              | `app` (default)    | Next.js server — UI, REST API, MCP transports           |
+| `worker-crawl`     | `worker-crawl`     | BullMQ worker for the `crawl` queue                     |
+| `worker-files`     | `worker-files`     | BullMQ worker for the `file-ingest` queue               |
+| `worker-reconcile` | `worker-reconcile` | BullMQ worker for the `reconcile` queue                 |
+| `worker-migrate`   | `worker-migrate`   | BullMQ worker for embedding-model migrations            |
+| `worker-all`       | `worker-all`       | All four queue workers in one process (small-footprint) |
+| `migrate`          | `migrate`          | Apply pending drizzle migrations and exit               |
+| CLI                | `cli <args>`       | Operator CLI inside the running image                   |
 
 Same image for all roles — orchestrators (compose, k8s, Fly, Railway) just pick the command.
 
@@ -92,6 +94,26 @@ Then either:
 - Skip Compose entirely and use [k8s](#3-kubernetes) / [PaaS](#4-flyio--railway--render).
 
 The Postgres must support the `pgvector` extension. Managed options that ship it: AWS RDS (since 15.2), Supabase, Neon, Crunchy Bridge, Aiven. The `migrate` role runs `CREATE EXTENSION IF NOT EXISTS vector` on boot, which requires that the role connecting via `DATABASE_URL` has `CREATE` privilege on the database (or that the extension is pre-created by a superuser).
+
+### Small-footprint / constrained-network deploy
+
+`deploy/compose.yml` runs the four queue workers as four separate containers, giving you independent horizontal scaling. Some hosts can't spare that many containers — e.g. a Podman host whose `subnet_pools` can't allocate enough addresses for an 8-service stack.
+
+`deploy/compose.slim.yml` collapses the four worker services into a single `worker-all` container that consumes all four queues in one process:
+
+```sh
+docker compose --env-file .env -f deploy/compose.slim.yml up -d
+```
+
+| Stack                     | Services                                                                                           | Count |
+| ------------------------- | -------------------------------------------------------------------------------------------------- | ----- |
+| `deploy/compose.yml`      | migrate · app · worker-crawl · worker-files · worker-reconcile · worker-migrate · postgres · redis | 8     |
+| `deploy/compose.slim.yml` | migrate · app · **worker-all** · postgres · redis                                                  | 5     |
+| slim + BYO pg/redis       | migrate · app · **worker-all** (pg + redis external)                                               | 3     |
+
+**Trade-off.** `worker-all` gives up _independent_ horizontal scaling — `--scale worker-all=N` scales every queue together, not one at a time. _Vertical_ scaling is unchanged: each queue still honors its own `CRAWL_WORKER_CONCURRENCY` / `FILE_INGEST_WORKER_CONCURRENCY` / `RECONCILE_WORKER_CONCURRENCY` / `MIGRATE_WORKER_CONCURRENCY` inside the single process. When you need per-queue worker containers back, switch to `deploy/compose.yml`.
+
+> Two unrelated things are both called "migrate": the one-shot **`migrate`** role applies pending _drizzle schema_ migrations and exits; the **`worker-migrate`** queue (folded into `worker-all`) runs _embedding-model_ migrations at runtime.
 
 ---
 
