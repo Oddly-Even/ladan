@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, Pencil, Search } from "lucide-react";
+import { AlertTriangle, ChevronDown, Pencil, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Link } from "@/i18n/navigation";
 import { AuthModeBadge } from "../../auth-mode-badge";
 import { UnifiedServerDialog, type MemberCandidate } from "../../_components/unified-server-dialog";
@@ -36,6 +37,7 @@ export function UnifiedConfigPanel({
   candidates: MemberCandidate[];
 }) {
   const t = useTranslations("McpServers.unified");
+  const tCommon = useTranslations("Common");
   const [editOpen, setEditOpen] = useState(false);
 
   return (
@@ -55,9 +57,6 @@ export function UnifiedConfigPanel({
         {members.map((m) => (
           <li key={m.serverId} className="grid gap-2 px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="soft" className="font-mono text-[10px]">
-                {m.prefix}
-              </Badge>
               {m.missing ? (
                 <span className="text-destructive inline-flex items-center gap-1 text-sm font-medium">
                   <AlertTriangle className="size-3.5" />
@@ -71,18 +70,31 @@ export function UnifiedConfigPanel({
                   {m.name}
                 </Link>
               )}
+              <code className="text-muted-foreground font-mono text-[11px]">{m.prefix}</code>
               {!m.missing ? <AuthModeBadge mode={m.authMode} /> : null}
             </div>
             {m.missing ? (
               <p className="text-destructive text-[11px]">{t("memberMissing")}</p>
             ) : m.toolNames.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1">
-                {m.toolNames.map((base) => (
-                  <Badge key={base} variant="soft" className="font-mono text-[10px] font-normal">
-                    {m.prefix}__{base}
-                  </Badge>
-                ))}
-              </div>
+              <Collapsible>
+                <CollapsibleTrigger className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 text-[11px] transition-colors [&[data-panel-open]>svg]:rotate-180">
+                  <ChevronDown className="size-3.5 transition-transform" />
+                  {t("toolCount", { count: m.toolNames.length })}
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="flex flex-wrap items-center gap-1 pt-2">
+                    {m.toolNames.map((base) => (
+                      <Badge
+                        key={base}
+                        variant="soft"
+                        className="font-mono text-[10px] font-normal"
+                      >
+                        {m.prefix}__{base}
+                      </Badge>
+                    ))}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
             ) : (
               <span className="text-muted-foreground text-[11px] italic">{t("noTools")}</span>
             )}
@@ -97,6 +109,16 @@ export function UnifiedConfigPanel({
           <Badge variant={discovery?.enabled ? "default" : "soft"} className="text-[10px]">
             {discovery?.enabled ? t("discoveryOn") : t("discoveryOff")}
           </Badge>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="ml-auto"
+            onClick={() => setEditOpen(true)}
+          >
+            <Pencil className="size-3.5" />
+            {tCommon("edit")}
+          </Button>
         </div>
         <p className="text-muted-foreground text-[11px] leading-relaxed">{t("discoveryHelp")}</p>
         {discovery?.enabled && discovery.pinned.length > 0 ? (
