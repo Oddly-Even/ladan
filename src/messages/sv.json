@@ -960,6 +960,8 @@
         "crawlTypeFollowLinks": "Följ länkar",
         "crawlTypeSitemap": "Sitemap-driven",
         "crawlTypeOpenEplatform": "Nordic Peak / Open ePlatform e-tjänster",
+        "crawlTypeSitemapChecking": "Söker efter en sitemap…",
+        "crawlTypeSitemapUnavailable": "Ingen sitemap hittades för den här adressen, så det sitemap-styrda alternativet är inte tillgängligt. Använd \"Följ länkar\" i stället.",
         "crawlScopeLabel": "Länkomfång",
         "crawlScopeDepthLimited": "Begränsa med djup",
         "crawlScopePathPrefix": "Allt under den här URL:en",

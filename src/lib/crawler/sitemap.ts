@@ -105,6 +105,27 @@ export async function discoverSitemapLocations(seedUrl: string): Promise<string[
 }
 
 /**
+ * Fast "does this seed have a usable sitemap?" probe for live UI gating.
+ * Discovers candidate locations, then fetches+parses only the FIRST candidate
+ * to confirm it is a real sitemap (a urlset with >=1 url, or a sitemapindex
+ * with >=1 sub-sitemap). Rejects the HTML soft-404 false-positive a bare HEAD
+ * probe would accept. Returns false on any failure. NOT a full load — it does
+ * not recurse sub-sitemaps (use `loadSitemap` for that).
+ */
+export async function sitemapExists(seedUrl: string): Promise<boolean> {
+  const locations = await discoverSitemapLocations(seedUrl);
+  const first = locations[0];
+  if (!first) return false;
+  try {
+    const { xml } = await fetchSitemapBytes(first);
+    const parsed = await parseOneSitemap(first, xml);
+    return parsed.kind === "index" ? parsed.subs.length > 0 : parsed.entries.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Read `Sitemap:` directives from `/robots.txt` with native `fetch`.
  * Deliberately NOT Crawlee's `RobotsTxtFile.find`: that routes through
  * got-scraping, whose HTTP/2 layer hangs indefinitely on some hosts

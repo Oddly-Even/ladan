@@ -985,6 +985,8 @@
         "crawlTypeFollowLinks": "Follow links",
         "crawlTypeSitemap": "Sitemap-driven",
         "crawlTypeOpenEplatform": "Nordic Peak / Open ePlatform e-services",
+        "crawlTypeSitemapChecking": "Checking for a sitemap…",
+        "crawlTypeSitemapUnavailable": "No sitemap was found for this URL, so the sitemap-driven option is unavailable. Use \"Follow links\" instead.",
         "crawlScopeLabel": "Link scope",
         "crawlScopeDepthLimited": "Limit by depth",
         "crawlScopePathPrefix": "Everything under this URL",

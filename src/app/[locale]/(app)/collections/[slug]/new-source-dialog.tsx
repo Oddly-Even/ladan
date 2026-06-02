@@ -142,6 +142,15 @@ export function NewSourceDialog({
   const [sitemapCoverage, setSitemapCoverage] = useState<
     { kind: "idle" } | { kind: "loading" } | { kind: "ready"; count: number }
   >({ kind: "idle" });
+  // Live "does this site publish a sitemap?" probe — gates the Sitemap-driven
+  // crawl type. `found` defaults true so the option stays selectable until a
+  // definitive not-found lands (never blocked mid-probe).
+  const [sitemapDetect, setSitemapDetect] = useState<{
+    kind: "idle" | "loading" | "done";
+    found: boolean;
+  }>({ kind: "idle", found: true });
+  const sitemapDisabled = sitemapDetect.kind === "done" && !sitemapDetect.found;
+  const sitemapChecking = sitemapDetect.kind === "loading";
 
   const isOrphanMode = !collectionSlug && pickedCollectionSlug === NO_COLLECTION_VALUE;
   const effectiveSlug =
@@ -190,6 +199,7 @@ export function NewSourceDialog({
       setSelectedMuni(null);
       setManualUrlEdit(false);
       setScopeState({ kind: "idle" });
+      setSitemapDetect({ kind: "idle", found: true });
     }, 200);
   }
 
@@ -217,15 +227,18 @@ export function NewSourceDialog({
         if (!res.ok) return;
         const result = (await res.json()) as ScopeCheckResponse;
         setScopeState({ kind: "ready", result });
-        // Preselect the crawl settings from the covering root crawl so a
-        // separate crawl of a sub-path matches it by default (operator can
-        // still change them — that flips the manual flag off this path).
-        const anc = result.sameModel.exact ? null : result.sameModel.ancestor;
-        if (anc && !manualCrawlTypeEditRef.current) {
-          setCrawlType(anc.crawlType);
-          setDepth(anc.depth);
-          setCrawlScope(anc.crawlScope);
-          setRefreshIntervalText(String(anc.refreshIntervalMinutes));
+        // Preselect the crawl settings from the existing source so the form
+        // mirrors what will actually be added. An exact same-URL match wins
+        // (submit reuses that source as-is via URL-only dedup, so the form
+        // must show its real settings, not the defaults); otherwise a covering
+        // ancestor seeds a matching sub-path crawl. The operator can still
+        // change them — that flips the manual flag off this path.
+        const preset = result.sameModel.exact ?? result.sameModel.ancestor;
+        if (preset && !manualCrawlTypeEditRef.current) {
+          setCrawlType(preset.crawlType);
+          setDepth(preset.depth);
+          setCrawlScope(preset.crawlScope);
+          setRefreshIntervalText(String(preset.refreshIntervalMinutes));
         }
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
@@ -236,6 +249,58 @@ export function NewSourceDialog({
       controller.abort();
     };
   }, [fullUrl, open, effectiveSlug, urlIsValid]);
+
+  // Debounced sitemap probe. Slower (400ms) than scope-check since it makes
+  // its own network round-trip; drives the Sitemap-driven option's disabled
+  // state. Skipped for open-eplatform (no sitemap concept there). All state
+  // updates run inside the timer (never synchronously in the effect body) to
+  // satisfy the no-cascading-render rule — mirrors the sitemapCoverage effect.
+  useEffect(() => {
+    const active = open && urlIsValid && !isEplatform;
+    const controller = new AbortController();
+    let cancelled = false;
+    const handle = setTimeout(
+      async () => {
+        if (!active) {
+          if (!cancelled) setSitemapDetect({ kind: "idle", found: true });
+          return;
+        }
+        if (!cancelled) setSitemapDetect((prev) => ({ kind: "loading", found: prev.found }));
+        try {
+          const params = new URLSearchParams({ url: fullUrl });
+          const res = await fetch(`/api/sources/sitemap-detect?${params.toString()}`, {
+            signal: controller.signal,
+            cache: "no-store",
+          });
+          if (!res.ok || cancelled) return;
+          const { found } = (await res.json()) as { found: boolean };
+          if (!cancelled) setSitemapDetect({ kind: "done", found });
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") return;
+        }
+      },
+      active ? 400 : 0,
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+      controller.abort();
+    };
+  }, [fullUrl, open, urlIsValid, isEplatform]);
+
+  // If the sitemap type was preselected (e.g. from a sitemap ancestor) but the
+  // live probe finds no sitemap, fall back to the link-following crawl so the
+  // operator isn't left on a disabled-but-selected option. Deferred via a
+  // 0ms timer so the reset doesn't run synchronously in the effect body.
+  useEffect(() => {
+    if (!(sitemapDisabled && crawlType === "sitemap")) return;
+    const handle = setTimeout(() => {
+      setCrawlType("crawl");
+      setCrawlScope("path_prefix");
+      if (depth === 0) setDepth(1);
+    }, 0);
+    return () => clearTimeout(handle);
+  }, [sitemapDisabled, crawlType, depth]);
 
   function useExistingSource(match: NonNullable<ScopeCheckResponse["sameModel"]["exact"]>) {
     setUrlInput(stripProtocol(match.url));
@@ -724,6 +789,7 @@ export function NewSourceDialog({
                             <Select
                               value={crawlType}
                               onValueChange={(v) => v && onCrawlTypeChange(v as CrawlType)}
+                              disabled={sitemapChecking}
                             >
                               <SelectTrigger id="crawlType">
                                 <SelectValue>
@@ -738,7 +804,9 @@ export function NewSourceDialog({
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
-                                <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
+                                <SelectItem value="sitemap" disabled={sitemapDisabled}>
+                                  {t("crawlTypeSitemap")}
+                                </SelectItem>
                                 <SelectItem value="open_eplatform">
                                   {t("crawlTypeOpenEplatform")}
                                 </SelectItem>
@@ -808,6 +876,17 @@ export function NewSourceDialog({
                             </div>
                           ) : null}
                         </div>
+
+                        {!isEplatform && sitemapChecking ? (
+                          <p className="text-muted-foreground flex max-w-2xl items-center gap-1.5 text-[11px]">
+                            <Loader2 className="size-3 animate-spin" />
+                            {t("crawlTypeSitemapChecking")}
+                          </p>
+                        ) : !isEplatform && sitemapDisabled ? (
+                          <p className="text-muted-foreground max-w-2xl text-[11px]">
+                            {t("crawlTypeSitemapUnavailable")}
+                          </p>
+                        ) : null}
 
                         {!isEplatform && crawlType === "crawl" ? (
                           <p className="text-muted-foreground max-w-2xl text-[11px]">
