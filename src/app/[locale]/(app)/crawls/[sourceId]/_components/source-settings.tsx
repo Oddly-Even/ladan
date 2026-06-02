@@ -7,10 +7,8 @@ import { toast } from "sonner";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -18,10 +16,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  CrawlScopeFields,
+  IndexingSettingsFields,
+  IndexLinkedFilesField,
+  type CrawlScope,
+  type CrawlType,
+} from "../../../_components/crawl-config-fields";
+import {
+  MAX_REFRESH_MINUTES,
+  MAX_REQUEST_DELAY_SECONDS,
+  MAX_RPM,
+  MIN_REFRESH_MINUTES,
+  parseOptionalRate,
+  parsePatternLines,
+} from "@/lib/crawl-config-form";
 import { triggerRunAction, updateSourceAction } from "@/app/actions/sources";
-
-const MIN_CADENCE = 5;
-const MAX_CADENCE = 60 * 24 * 30;
 
 type Props = {
   sourceId: string;
@@ -45,18 +55,6 @@ type Props = {
   };
 };
 
-const MAX_RPM = 600;
-const MAX_REQUEST_DELAY_SECONDS = 300;
-
-/** Empty input → null ("use default"); otherwise a bounded integer. */
-function parseOptionalRate(value: string, min: number, max: number): number | null {
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  const n = Number.parseInt(trimmed, 10);
-  if (!Number.isFinite(n)) return null;
-  return Math.min(Math.max(n, min), max);
-}
-
 /**
  * The full edit surface for a CrawlSource — replaces the old modal dialog.
  * One card on the Source detail page with url, crawl type, depth, refresh
@@ -66,18 +64,19 @@ function parseOptionalRate(value: string, min: number, max: number): number | nu
  */
 export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   const t = useTranslations("Sources.detail.settings");
+  const tFields = useTranslations("CrawlConfig");
   const router = useRouter();
   // Open ePlatform sources can't be reclassified from this surface — the
   // crawl type is locked and `depth` doesn't apply (the eplatform runner
   // walks the catalog API, not a link graph). State still includes the
   // value so the diff/patch logic stays uniform across types.
   const isEplatform = initial.crawlType === "open_eplatform";
-  const [crawlType, setCrawlType] = useState<"crawl" | "sitemap" | "open_eplatform">(
-    initial.crawlType,
-  );
+  const [crawlType, setCrawlType] = useState<CrawlType>(initial.crawlType);
   const [depth, setDepth] = useState(initial.depth);
-  const [crawlScope, setCrawlScope] = useState<"depth_limited" | "path_prefix">(initial.crawlScope);
-  const [cadence, setCadence] = useState(initial.refreshIntervalMinutes);
+  const [crawlScope, setCrawlScope] = useState<CrawlScope>(initial.crawlScope);
+  const [refreshIntervalText, setRefreshIntervalText] = useState(
+    String(initial.refreshIntervalMinutes),
+  );
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(initial.indexLinkedFiles);
   const initialExcludeText = initial.excludeUrlPatterns.join("\n");
   const [excludePatternsText, setExcludePatternsText] = useState(initialExcludeText);
@@ -95,12 +94,13 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
 
   const nextMaxRpm = parseOptionalRate(maxRpmText, 1, MAX_RPM);
   const nextRequestDelay = parseOptionalRate(requestDelayText, 0, MAX_REQUEST_DELAY_SECONDS);
+  const nextCadence = Number.parseInt(refreshIntervalText, 10);
 
   const dirty =
     crawlType !== initial.crawlType ||
     depth !== initial.depth ||
     crawlScope !== initial.crawlScope ||
-    cadence !== initial.refreshIntervalMinutes ||
+    nextCadence !== initial.refreshIntervalMinutes ||
     indexLinkedFiles !== initial.indexLinkedFiles ||
     excludePatternsText !== initialExcludeText ||
     nextMaxRpm !== initial.maxRequestsPerMinute ||
@@ -114,15 +114,21 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
       return;
     }
     if (!dirty) return;
-    if (cadence < MIN_CADENCE || cadence > MAX_CADENCE) {
-      toast.error(t("cadenceOutOfRange", { min: MIN_CADENCE, max: MAX_CADENCE }));
+    if (
+      !Number.isFinite(nextCadence) ||
+      nextCadence < MIN_REFRESH_MINUTES ||
+      nextCadence > MAX_REFRESH_MINUTES
+    ) {
+      toast.error(t("cadenceOutOfRange", { min: MIN_REFRESH_MINUTES, max: MAX_REFRESH_MINUTES }));
       return;
     }
     const patch: Record<string, unknown> = {};
     if (crawlType !== initial.crawlType) patch.crawlType = crawlType;
     if (depth !== initial.depth) patch.depth = depth;
     if (crawlScope !== initial.crawlScope) patch.crawlScope = crawlScope;
-    if (cadence !== initial.refreshIntervalMinutes) patch.refreshIntervalMinutes = cadence;
+    if (nextCadence !== initial.refreshIntervalMinutes) {
+      patch.refreshIntervalMinutes = nextCadence;
+    }
     if (indexLinkedFiles !== initial.indexLinkedFiles) patch.indexLinkedFiles = indexLinkedFiles;
     if (excludePatternsText !== initialExcludeText) {
       patch.excludeUrlPatterns = parsePatternLines(excludePatternsText);
@@ -161,7 +167,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     });
   }
 
-  function onCrawlTypeChange(next: "crawl" | "sitemap") {
+  function onCrawlTypeChange(next: CrawlType) {
     setCrawlType(next);
     if (next === "crawl" && crawlType !== "crawl") setCrawlScope("path_prefix");
   }
@@ -172,170 +178,44 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
         <h2 className="text-base font-medium tracking-[-0.01em]">{t("title")}</h2>
 
         <div className="grid gap-1.5">
-          <Label htmlFor="src-url">{t("urlLabel")}</Label>
+          <Label htmlFor="src-url">{tFields("urlLabel")}</Label>
           <Input id="src-url" type="url" value={initial.url} disabled />
         </div>
 
         {isEplatform ? (
           <div className="text-muted-foreground text-xs">{t("eplatformLocked")}</div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="src-crawlType">{t("crawlTypeLabel")}</Label>
-              <Select
-                value={crawlType}
-                onValueChange={(v) => v && onCrawlTypeChange(v as "crawl" | "sitemap")}
-                disabled={pending || !collectionSlug}
-              >
-                <SelectTrigger id="src-crawlType">
-                  <SelectValue>
-                    {(value: unknown) =>
-                      value === "sitemap" ? t("crawlTypeSitemap") : t("crawlTypeFollowLinks")
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
-                  <SelectItem value="sitemap">{t("crawlTypeSitemap")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {crawlType === "crawl" ? (
-              <div className="grid gap-1.5">
-                <Label htmlFor="src-crawlScope">{t("crawlScopeLabel")}</Label>
-                <Select
-                  value={crawlScope}
-                  onValueChange={(v) => v && setCrawlScope(v as "depth_limited" | "path_prefix")}
-                  disabled={pending || !collectionSlug}
-                >
-                  <SelectTrigger id="src-crawlScope">
-                    <SelectValue>
-                      {(value: unknown) =>
-                        value === "path_prefix"
-                          ? t("crawlScopePathPrefix")
-                          : t("crawlScopeDepthLimited")
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="w-64 max-w-[calc(100vw-2rem)]">
-                    <SelectItem value="depth_limited">{t("crawlScopeDepthLimited")}</SelectItem>
-                    <SelectItem value="path_prefix">{t("crawlScopePathPrefix")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-            {crawlType === "crawl" && crawlScope === "depth_limited" ? (
-              <div className="grid gap-1.5">
-                <Label htmlFor="src-depth">{t("depthLabel")}</Label>
-                <Select
-                  value={String(depth)}
-                  onValueChange={(v) => setDepth(Number(v))}
-                  disabled={pending || !collectionSlug}
-                >
-                  <SelectTrigger id="src-depth">
-                    <SelectValue>
-                      {(value: unknown) =>
-                        value === "0" ? t("depth0") : value === "1" ? t("depth1") : t("depth2")
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="w-auto min-w-[--anchor-width]">
-                    <SelectItem value="0">{t("depth0")}</SelectItem>
-                    <SelectItem value="1">{t("depth1")}</SelectItem>
-                    <SelectItem value="2">{t("depth2")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-          </div>
+          <CrawlScopeFields
+            crawlType={crawlType}
+            onCrawlTypeChange={onCrawlTypeChange}
+            crawlScope={crawlScope}
+            onCrawlScopeChange={setCrawlScope}
+            depth={depth}
+            onDepthChange={setDepth}
+            disabled={pending || !collectionSlug}
+            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+          />
         )}
 
-        {!isEplatform && crawlType === "crawl" ? (
-          <p className="text-muted-foreground max-w-md text-[11px]">{t("crawlScopeHelp")}</p>
-        ) : null}
+        <IndexingSettingsFields
+          crawlType={crawlType}
+          excludePatternsText={excludePatternsText}
+          onExcludePatternsChange={setExcludePatternsText}
+          refreshIntervalText={refreshIntervalText}
+          onRefreshIntervalChange={setRefreshIntervalText}
+          maxRpmText={maxRpmText}
+          onMaxRpmChange={setMaxRpmText}
+          requestDelayText={requestDelayText}
+          onRequestDelayChange={setRequestDelayText}
+          disabled={pending || !collectionSlug}
+        />
 
-        {!isEplatform && crawlType === "crawl" ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor="src-excludeUrlPatterns">{t("excludeUrlPatternsLabel")}</Label>
-            <Textarea
-              id="src-excludeUrlPatterns"
-              value={excludePatternsText}
-              onChange={(e) => setExcludePatternsText(e.target.value)}
-              placeholder={t("excludeUrlPatternsPlaceholder")}
-              disabled={pending || !collectionSlug}
-              rows={4}
-            />
-            <p className="text-muted-foreground max-w-md text-[11px]">
-              {t("excludeUrlPatternsHelp")}
-            </p>
-          </div>
-        ) : null}
-
-        <div className="grid gap-1.5">
-          <Label htmlFor="src-cadence">{t("cadenceLabel")}</Label>
-          <Input
-            id="src-cadence"
-            type="number"
-            min={MIN_CADENCE}
-            max={MAX_CADENCE}
-            step={1}
-            value={cadence}
-            onChange={(e) => setCadence(Number.parseInt(e.target.value, 10) || 0)}
-            className="w-32"
-            disabled={pending || !collectionSlug}
-          />
-          <p className="text-muted-foreground max-w-md text-[11px]">{t("cadenceHelp")}</p>
-        </div>
-
-        {!isEplatform ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor="src-maxRpm">{t("rateLimitLabel")}</Label>
-              <Input
-                id="src-maxRpm"
-                type="number"
-                min={1}
-                max={MAX_RPM}
-                step={1}
-                value={maxRpmText}
-                onChange={(e) => setMaxRpmText(e.target.value)}
-                placeholder={t("rateLimitPlaceholder")}
-                disabled={pending || !collectionSlug}
-              />
-              <p className="text-muted-foreground text-[11px]">{t("rateLimitHelp")}</p>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="src-requestDelay">{t("requestDelayLabel")}</Label>
-              <Input
-                id="src-requestDelay"
-                type="number"
-                min={0}
-                max={MAX_REQUEST_DELAY_SECONDS}
-                step={1}
-                value={requestDelayText}
-                onChange={(e) => setRequestDelayText(e.target.value)}
-                placeholder={t("requestDelayPlaceholder")}
-                disabled={pending || !collectionSlug}
-              />
-              <p className="text-muted-foreground text-[11px]">{t("requestDelayHelp")}</p>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="src-indexLinkedFiles"
-            checked={indexLinkedFiles}
-            onCheckedChange={(checked) => setIndexLinkedFiles(checked === true)}
-            disabled={pending || !collectionSlug}
-          />
-          <div className="grid gap-0.5">
-            <Label htmlFor="src-indexLinkedFiles" className="cursor-pointer">
-              {t("indexLinkedFilesLabel")}
-            </Label>
-            <p className="text-muted-foreground text-[11px]">{t("indexLinkedFilesHelp")}</p>
-          </div>
-        </div>
+        <IndexLinkedFilesField
+          checked={indexLinkedFiles}
+          onChange={setIndexLinkedFiles}
+          showHelp
+          disabled={pending || !collectionSlug}
+        />
 
         <div className="grid gap-1.5">
           <Label htmlFor="src-authMode">{t("authLabel")}</Label>
@@ -396,16 +276,5 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
         </div>
       </form>
     </Card>
-  );
-}
-
-function parsePatternLines(value: string): string[] {
-  return Array.from(
-    new Set(
-      value
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean),
-    ),
   );
 }

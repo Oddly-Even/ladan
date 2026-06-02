@@ -18,9 +18,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -31,6 +28,21 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  CrawlScopeFields,
+  IndexingSettingsFields,
+  IndexLinkedFilesField,
+  SourceUrlField,
+  stripProtocol,
+  type CrawlScope,
+  type CrawlType,
+} from "../../_components/crawl-config-fields";
+import {
+  DEFAULT_REFRESH_MINUTES,
+  parseInterval,
+  parseOptionalRate,
+  parsePatternLines,
+} from "@/lib/crawl-config-form";
 import { ExistingSourcePicker } from "./existing-source-picker";
 import {
   createOrphanSourceAction,
@@ -51,8 +63,6 @@ import {
 } from "@/lib/crawler/open-eplatform/municipalities.client";
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
-type CrawlType = "crawl" | "sitemap" | "open_eplatform";
-type CrawlScope = "depth_limited" | "path_prefix";
 
 function muniKey(m: MunicipalityClient): string {
   return m.orgNumber ?? m.name;
@@ -61,11 +71,6 @@ function muniKey(m: MunicipalityClient): string {
 export type AvailableCollection = { slug: string; name: string; embeddingModelName?: string };
 
 const NO_COLLECTION_VALUE = "__none__";
-
-// Refresh-cadence bounds mirror the service-layer clamp (see crawl-sources.ts).
-const DEFAULT_REFRESH_MINUTES = 1440;
-const MIN_REFRESH_MINUTES = 5;
-const MAX_REFRESH_MINUTES = 60 * 24 * 30;
 
 type ScopeState =
   | { kind: "idle" }
@@ -93,6 +98,7 @@ export function NewSourceDialog({
   openButtonLabel?: string;
 }) {
   const t = useTranslations("Collections.sources.new");
+  const tFields = useTranslations("CrawlConfig");
   const tExisting = useTranslations("Collections.sources.existing");
   const tScope = useTranslations("Collections.sources.new.scope");
   const tPreview = useTranslations("Collections.sources.new.preview");
@@ -167,13 +173,6 @@ export function NewSourceDialog({
   // Derive whether an exact-match source was found (same model)
   const scopeResult = scopeState.kind === "ready" ? scopeState.result : null;
   const hasExactMatch = !!scopeResult?.sameModel.exact;
-
-  function stripProtocol(raw: string): string {
-    // Strip leading whitespace and one or more scheme prefixes, so a pasted
-    // "https://…" (or an accidental "https://https://…") collapses to the bare
-    // host+path the fixed "https://" addon expects.
-    return raw.replace(/^\s*(?:https?:\/\/)+/i, "");
-  }
 
   function setDialogOpen(next: boolean) {
     if (controlledOpen === undefined) setUncontrolledOpen(next);
@@ -683,39 +682,20 @@ export function NewSourceDialog({
                       </div>
                     ) : null}
 
-                    <div className="grid gap-2">
-                      <Label htmlFor="url">
-                        {isEplatform ? t("eplatformPortalLabel") : t("urlLabel")}
-                      </Label>
-                      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                        <InputGroup>
-                          <InputGroupAddon>
-                            <span className="text-xs">https://</span>
-                          </InputGroupAddon>
-                          <InputGroupInput
-                            id="url"
-                            type="text"
-                            required
-                            placeholder={
-                              isEplatform ? t("eplatformPortalPlaceholder") : t("urlPlaceholder")
-                            }
-                            value={urlInput}
-                            onChange={(e) => {
-                              setUrlInput(stripProtocol(e.target.value));
-                              if (isEplatform) setManualUrlEdit(true);
-                            }}
-                            onPaste={(e) => {
-                              const pasted = e.clipboardData.getData("text");
-                              if (/^https?:\/\//i.test(pasted)) {
-                                e.preventDefault();
-                                setUrlInput(stripProtocol(pasted));
-                                if (isEplatform) setManualUrlEdit(true);
-                              }
-                            }}
-                            autoComplete="off"
-                          />
-                        </InputGroup>
-                        {!isEplatform ? (
+                    <SourceUrlField
+                      id="url"
+                      required
+                      label={isEplatform ? t("eplatformPortalLabel") : tFields("urlLabel")}
+                      placeholder={
+                        isEplatform ? t("eplatformPortalPlaceholder") : tFields("urlPlaceholder")
+                      }
+                      value={urlInput}
+                      onChange={(stripped) => {
+                        setUrlInput(stripped);
+                        if (isEplatform) setManualUrlEdit(true);
+                      }}
+                      rightSlot={
+                        !isEplatform ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -724,16 +704,16 @@ export function NewSourceDialog({
                           >
                             {previewing ? t("previewing") : t("previewButton")}
                           </Button>
-                        ) : null}
-                      </div>
-                      {isEplatform ? (
-                        <p className="text-muted-foreground text-xs">
-                          {manualUrlEdit
+                        ) : undefined
+                      }
+                      helpText={
+                        isEplatform
+                          ? manualUrlEdit
                             ? t("eplatformPortalManualHelp")
-                            : t("eplatformPortalDefaultHelp")}
-                        </p>
-                      ) : null}
-                    </div>
+                            : t("eplatformPortalDefaultHelp")
+                          : undefined
+                      }
+                    />
 
                     {urlIsValid && !isEplatform ? (
                       <ScopeBanner
@@ -783,201 +763,55 @@ export function NewSourceDialog({
                   {showCrawlSettings ? (
                     <>
                       <FormSection title={t("sectionIndexing")}>
-                        <div className={isEplatform ? "grid gap-3" : "grid gap-3 md:grid-cols-3"}>
-                          <div className="grid gap-2">
-                            <Label htmlFor="crawlType">{t("crawlTypeLabel")}</Label>
-                            <Select
-                              value={crawlType}
-                              onValueChange={(v) => v && onCrawlTypeChange(v as CrawlType)}
-                              disabled={sitemapChecking}
-                            >
-                              <SelectTrigger id="crawlType">
-                                <SelectValue>
-                                  {(value: unknown) =>
-                                    value === "open_eplatform"
-                                      ? t("crawlTypeOpenEplatform")
-                                      : value === "sitemap"
-                                        ? t("crawlTypeSitemap")
-                                        : t("crawlTypeFollowLinks")
-                                  }
-                                </SelectValue>
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="crawl">{t("crawlTypeFollowLinks")}</SelectItem>
-                                <SelectItem value="sitemap" disabled={sitemapDisabled}>
-                                  {t("crawlTypeSitemap")}
-                                </SelectItem>
-                                <SelectItem value="open_eplatform">
-                                  {t("crawlTypeOpenEplatform")}
-                                </SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          {!isEplatform && crawlType === "crawl" ? (
-                            <div className="grid gap-2">
-                              <Label htmlFor="crawlScope">{t("crawlScopeLabel")}</Label>
-                              <Select
-                                value={crawlScope}
-                                onValueChange={(v) => {
-                                  if (!v) return;
-                                  manualCrawlTypeEditRef.current = true;
-                                  setCrawlScope(v as CrawlScope);
-                                }}
-                              >
-                                <SelectTrigger id="crawlScope">
-                                  <SelectValue>
-                                    {(value: unknown) =>
-                                      value === "path_prefix"
-                                        ? t("crawlScopePathPrefix")
-                                        : t("crawlScopeDepthLimited")
-                                    }
-                                  </SelectValue>
-                                </SelectTrigger>
-                                <SelectContent className="w-64 max-w-[calc(100vw-2rem)]">
-                                  <SelectItem value="depth_limited">
-                                    {t("crawlScopeDepthLimited")}
-                                  </SelectItem>
-                                  <SelectItem value="path_prefix">
-                                    {t("crawlScopePathPrefix")}
-                                  </SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          ) : null}
-                          {!isEplatform &&
-                          crawlType === "crawl" &&
-                          crawlScope === "depth_limited" ? (
-                            <div className="grid gap-2">
-                              <Label htmlFor="depth">{t("depthLabel")}</Label>
-                              <Select
-                                value={String(depth)}
-                                onValueChange={(v) => {
-                                  manualCrawlTypeEditRef.current = true;
-                                  setDepth(Number(v));
-                                }}
-                              >
-                                <SelectTrigger id="depth">
-                                  <SelectValue>
-                                    {(value: unknown) =>
-                                      value === "0"
-                                        ? t("depth0")
-                                        : value === "1"
-                                          ? t("depth1")
-                                          : t("depth2")
-                                    }
-                                  </SelectValue>
-                                </SelectTrigger>
-                                <SelectContent className="w-auto min-w-[--anchor-width]">
-                                  <SelectItem value="0">{t("depth0")}</SelectItem>
-                                  <SelectItem value="1">{t("depth1")}</SelectItem>
-                                  <SelectItem value="2">{t("depth2")}</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          ) : null}
-                        </div>
-
-                        {!isEplatform && sitemapChecking ? (
-                          <p className="text-muted-foreground flex max-w-2xl items-center gap-1.5 text-[11px]">
-                            <Loader2 className="size-3 animate-spin" />
-                            {t("crawlTypeSitemapChecking")}
-                          </p>
-                        ) : !isEplatform && sitemapDisabled ? (
-                          <p className="text-muted-foreground max-w-2xl text-[11px]">
-                            {t("crawlTypeSitemapUnavailable")}
-                          </p>
-                        ) : null}
-
-                        {!isEplatform && crawlType === "crawl" ? (
-                          <p className="text-muted-foreground max-w-2xl text-[11px]">
-                            {t("crawlScopeHelp")}
-                          </p>
-                        ) : null}
-
-                        {!isEplatform && crawlType === "crawl" ? (
-                          <div className="grid gap-2">
-                            <Label htmlFor="excludeUrlPatterns">
-                              {t("excludeUrlPatternsLabel")}
-                            </Label>
-                            <Textarea
-                              id="excludeUrlPatterns"
-                              value={excludePatternsText}
-                              onChange={(e) => setExcludePatternsText(e.target.value)}
-                              placeholder={t("excludeUrlPatternsPlaceholder")}
-                              rows={3}
-                            />
-                            <p className="text-muted-foreground text-[11px]">
-                              {t("excludeUrlPatternsHelp")}
-                            </p>
-                          </div>
-                        ) : null}
-
-                        <div className="grid gap-2">
-                          <Label htmlFor="refreshInterval">{t("refreshIntervalLabel")}</Label>
-                          <Input
-                            id="refreshInterval"
-                            type="number"
-                            min={MIN_REFRESH_MINUTES}
-                            max={MAX_REFRESH_MINUTES}
-                            step={1}
-                            value={refreshIntervalText}
-                            onChange={(e) => setRefreshIntervalText(e.target.value)}
-                            className="sm:w-48"
-                          />
-                          <p className="text-muted-foreground max-w-2xl text-[11px]">
-                            {t("refreshIntervalHelp")}
-                          </p>
-                        </div>
-
-                        {!isEplatform ? (
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div className="grid gap-2">
-                              <Label htmlFor="maxRpm">{t("rateLimitLabel")}</Label>
-                              <Input
-                                id="maxRpm"
-                                type="number"
-                                min={1}
-                                max={600}
-                                step={1}
-                                value={maxRpmText}
-                                onChange={(e) => setMaxRpmText(e.target.value)}
-                                placeholder={t("rateLimitPlaceholder")}
-                              />
-                              <p className="text-muted-foreground text-[11px]">
-                                {t("rateLimitHelp")}
+                        <CrawlScopeFields
+                          crawlType={crawlType}
+                          onCrawlTypeChange={onCrawlTypeChange}
+                          crawlScope={crawlScope}
+                          onCrawlScopeChange={(next) => {
+                            manualCrawlTypeEditRef.current = true;
+                            setCrawlScope(next);
+                          }}
+                          depth={depth}
+                          onDepthChange={(next) => {
+                            manualCrawlTypeEditRef.current = true;
+                            setDepth(next);
+                          }}
+                          includeOpenEplatform
+                          crawlTypeDisabled={sitemapChecking}
+                          sitemapOptionDisabled={sitemapDisabled}
+                          className={isEplatform ? "grid gap-3" : "grid gap-3 md:grid-cols-3"}
+                          hint={
+                            !isEplatform && sitemapChecking ? (
+                              <p className="text-muted-foreground flex max-w-2xl items-center gap-1.5 text-[11px]">
+                                <Loader2 className="size-3 animate-spin" />
+                                {t("crawlTypeSitemapChecking")}
                               </p>
-                            </div>
-                            <div className="grid gap-2">
-                              <Label htmlFor="requestDelay">{t("requestDelayLabel")}</Label>
-                              <Input
-                                id="requestDelay"
-                                type="number"
-                                min={0}
-                                max={300}
-                                step={1}
-                                value={requestDelayText}
-                                onChange={(e) => setRequestDelayText(e.target.value)}
-                                placeholder={t("requestDelayPlaceholder")}
-                              />
-                              <p className="text-muted-foreground text-[11px]">
-                                {t("requestDelayHelp")}
+                            ) : !isEplatform && sitemapDisabled ? (
+                              <p className="text-muted-foreground max-w-2xl text-[11px]">
+                                {t("crawlTypeSitemapUnavailable")}
                               </p>
-                            </div>
-                          </div>
-                        ) : null}
+                            ) : null
+                          }
+                        />
+
+                        <IndexingSettingsFields
+                          crawlType={crawlType}
+                          excludePatternsText={excludePatternsText}
+                          onExcludePatternsChange={setExcludePatternsText}
+                          refreshIntervalText={refreshIntervalText}
+                          onRefreshIntervalChange={setRefreshIntervalText}
+                          maxRpmText={maxRpmText}
+                          onMaxRpmChange={setMaxRpmText}
+                          requestDelayText={requestDelayText}
+                          onRequestDelayChange={setRequestDelayText}
+                        />
                       </FormSection>
 
                       <FormSection title={t("sectionOptions")}>
-                        <div className="flex items-start gap-2">
-                          <Checkbox
-                            id="indexLinkedFiles"
-                            checked={indexLinkedFiles}
-                            onCheckedChange={(checked) => setIndexLinkedFiles(checked === true)}
-                          />
-                          <Label htmlFor="indexLinkedFiles" className="cursor-pointer text-sm">
-                            {t("indexLinkedFilesLabel")}
-                          </Label>
-                        </div>
+                        <IndexLinkedFilesField
+                          checked={indexLinkedFiles}
+                          onChange={setIndexLinkedFiles}
+                        />
 
                         {isOrphanMode ? (
                           <p className="text-muted-foreground text-[12px]">{t("orphanHelp")}</p>
@@ -1301,33 +1135,4 @@ function ScopeBanner({
       ) : null}
     </div>
   );
-}
-
-function parsePatternLines(value: string): string[] {
-  return Array.from(
-    new Set(
-      value
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean),
-    ),
-  );
-}
-
-/** Empty input → null ("use default"); otherwise a bounded integer. */
-function parseOptionalRate(value: string, min: number, max: number): number | null {
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  const n = Number.parseInt(trimmed, 10);
-  if (!Number.isFinite(n)) return null;
-  return Math.min(Math.max(n, min), max);
-}
-
-/** Empty/invalid → undefined (omit, service defaults to 1440); else clamped. */
-function parseInterval(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (trimmed === "") return undefined;
-  const n = Number.parseInt(trimmed, 10);
-  if (!Number.isFinite(n)) return undefined;
-  return Math.min(Math.max(n, MIN_REFRESH_MINUTES), MAX_REFRESH_MINUTES);
 }

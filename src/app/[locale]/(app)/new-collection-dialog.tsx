@@ -26,6 +26,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  CrawlScopeFields,
+  IndexLinkedFilesField,
+  SourceUrlField,
+  type CrawlScope,
+  type CrawlType,
+} from "./_components/crawl-config-fields";
 import { createCollectionAction } from "@/app/actions/collections";
 import { createSourceAction } from "@/app/actions/sources";
 
@@ -60,7 +67,7 @@ export function NewCollectionDialog({
 }) {
   const router = useRouter();
   const t = useTranslations("Collections.newDialog");
-  const tSource = useTranslations("Collections.sources.new");
+  const tFields = useTranslations("CrawlConfig");
   const tCommon = useTranslations("Common");
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -68,9 +75,10 @@ export function NewCollectionDialog({
   const [name, setName] = useState("");
   const [modelId, setModelId] = useState(defaultEmbeddingModelId ?? "");
   const [addSource, setAddSource] = useState(true);
+  // Bare host+path; `https://` is a fixed visual prefix in SourceUrlField.
   const [sourceUrl, setSourceUrl] = useState("");
-  const [crawlType, setCrawlType] = useState<"crawl" | "sitemap">("crawl");
-  const [crawlScope, setCrawlScope] = useState<"depth_limited" | "path_prefix">("path_prefix");
+  const [crawlType, setCrawlType] = useState<CrawlType>("crawl");
+  const [crawlScope, setCrawlScope] = useState<CrawlScope>("path_prefix");
   const [depth, setDepth] = useState(1);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(false);
   const [exposeMcp, setExposeMcp] = useState(true);
@@ -116,7 +124,7 @@ export function NewCollectionDialog({
       });
       if (addSource && sourceUrl.trim()) {
         await createSourceAction(result.collection.slug, {
-          url: sourceUrl.trim(),
+          url: `https://${sourceUrl.trim()}`,
           crawlType,
           crawlScope,
           depth,
@@ -220,105 +228,32 @@ export function NewCollectionDialog({
                 </label>
                 {addSource ? (
                   <>
-                    <div className="grid gap-2">
-                      <Label htmlFor="src-url">{tSource("urlLabel")}</Label>
-                      <Input
-                        id="src-url"
-                        type="url"
-                        placeholder={tSource("urlPlaceholder")}
-                        value={sourceUrl}
-                        onChange={(e) => setSourceUrl(e.target.value)}
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="grid gap-2">
-                        <Label htmlFor="src-crawl-type">{tSource("crawlTypeLabel")}</Label>
-                        <Select
-                          value={crawlType}
-                          onValueChange={(value) =>
-                            value && setCrawlType(value as typeof crawlType)
-                          }
-                        >
-                          <SelectTrigger id="src-crawl-type">
-                            <SelectValue>
-                              {(value: unknown) =>
-                                value === "sitemap"
-                                  ? tSource("crawlTypeSitemap")
-                                  : tSource("crawlTypeFollowLinks")
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="crawl">{tSource("crawlTypeFollowLinks")}</SelectItem>
-                            <SelectItem value="sitemap">{tSource("crawlTypeSitemap")}</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      {crawlType === "crawl" ? (
-                        <div className="grid gap-2">
-                          <Label htmlFor="src-crawl-scope">{tSource("crawlScopeLabel")}</Label>
-                          <Select
-                            value={crawlScope}
-                            onValueChange={(value) =>
-                              value && setCrawlScope(value as typeof crawlScope)
-                            }
-                          >
-                            <SelectTrigger id="src-crawl-scope">
-                              <SelectValue>
-                                {(value: unknown) =>
-                                  value === "path_prefix"
-                                    ? tSource("crawlScopePathPrefix")
-                                    : tSource("crawlScopeDepthLimited")
-                                }
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="path_prefix">
-                                {tSource("crawlScopePathPrefix")}
-                              </SelectItem>
-                              <SelectItem value="depth_limited">
-                                {tSource("crawlScopeDepthLimited")}
-                              </SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      ) : null}
-                    </div>
-                    {crawlType === "crawl" && crawlScope === "depth_limited" ? (
-                      <div className="grid gap-2">
-                        <Label htmlFor="src-depth">{tSource("depthLabel")}</Label>
-                        <Select
-                          value={String(depth)}
-                          onValueChange={(value) => setDepth(Number(value))}
-                        >
-                          <SelectTrigger id="src-depth">
-                            <SelectValue>
-                              {(value: unknown) =>
-                                value === "0"
-                                  ? tSource("depth0")
-                                  : value === "1"
-                                    ? tSource("depth1")
-                                    : tSource("depth2")
-                              }
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="0">{tSource("depth0")}</SelectItem>
-                            <SelectItem value="1">{tSource("depth1")}</SelectItem>
-                            <SelectItem value="2">{tSource("depth2")}</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    ) : null}
-                    <label className="flex items-center gap-2">
-                      <Checkbox
-                        checked={indexLinkedFiles}
-                        onCheckedChange={(checked) => setIndexLinkedFiles(checked === true)}
-                      />
-                      <span className="text-sm font-medium">
-                        {tSource("indexLinkedFilesLabel")}
-                      </span>
-                    </label>
+                    <SourceUrlField
+                      id="src-url"
+                      label={tFields("urlLabel")}
+                      placeholder={tFields("urlPlaceholder")}
+                      value={sourceUrl}
+                      onChange={setSourceUrl}
+                    />
+                    <CrawlScopeFields
+                      crawlType={crawlType}
+                      onCrawlTypeChange={(next) => {
+                        setCrawlType(next);
+                        if (next === "crawl") {
+                          setCrawlScope("path_prefix");
+                          if (depth === 0) setDepth(1);
+                        }
+                      }}
+                      crawlScope={crawlScope}
+                      onCrawlScopeChange={setCrawlScope}
+                      depth={depth}
+                      onDepthChange={setDepth}
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                    />
+                    <IndexLinkedFilesField
+                      checked={indexLinkedFiles}
+                      onChange={setIndexLinkedFiles}
+                    />
                   </>
                 ) : null}
               </>
