@@ -10,6 +10,26 @@ Three independent auth surfaces - don't confuse them:
 
 For OAuth-mode MCP servers, see [OAuth resource-server setup](./oauth.md).
 
+## Operator roles (RBAC)
+
+Operator accounts carry one of three roles, enforced with [CASL](https://casl.js.org). The role lives on `user.role` and defaults to `admin`, so existing accounts keep full access across an upgrade.
+
+| Role     | Knowledge (Collections, Sources) | Observability (Health, Audit log) | Admin (Providers, Users, API keys, MCP servers) |
+| -------- | -------------------------------- | --------------------------------- | ----------------------------------------------- |
+| `admin`  | full                             | read                              | full                                            |
+| `editor` | full                             | read                              | —                                               |
+| `viewer` | read                             | read                              | —                                               |
+
+Enforcement is **authoritative from the database on every request** — the role is never trusted from a cookie:
+
+- **Server components and actions** call `requireCan(action, subject)`; a denied check redirects home.
+- **REST routes** call `requireCanApi(action, subject)`, returning `403` (wrong role) or `401` (missing/disabled user).
+- **The operator UI** gates navigation and controls through a client `AbilityProvider`, so a viewer never sees the Providers or Users sections.
+
+Both server gates re-check `user.disabledAt`, so disabling an account takes effect immediately. Roles are assigned on a user's detail page (`setUserRoleAction`, audited as `admin.user.set_role`); the form blocks editing your own role, blocks demoting the **last admin**, and is read-only for IdP-sourced users (whose role derives from IdP scopes).
+
+Source: `src/lib/auth/rbac.ts` (role/ability matrix), `src/lib/auth/authz.ts` (gates).
+
 ## Integrating with an upstream host
 
 Ladan is single-tenant per deployment. A multi-tenant upstream host can still share one Ladan instance across its tenants: the host holds one operator-minted API key and proxies create/edit/delete calls on its users' behalf, enforcing tenant + space isolation on its own side via a small ownership map. Ladan stores no upstream-side identifiers.

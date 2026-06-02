@@ -99,6 +99,15 @@ If a script is broken upstream (e.g. `next lint` removed in Next 16), report it 
 - **Parent company is Oddly Even AB.** npm scope `@oddlyeven/*`, copyright "Oddly Even AB", contact `contact@oddlyeven.se`.
 - **Prefer existing primitives over custom solutions.** Before building UI from scratch, check `src/components/ui/**` and the shadcn registry — install the primitive (`bunx shadcn@latest add <name>`) instead of hand-rolling a clone. Same rule for icons (lucide-react), date/number formatting (next-intl `useFormatter`), and forms (`react-hook-form` + `zod` via the existing `form.tsx`). A custom build is justified only when no primitive fits the requirement; when you do go custom, leave a one-line comment explaining the _why_ so reviewers don't strip it as duplication.
 
+## Documentation
+
+**Every new user-facing feature ships with documentation in the same PR.** New templates, MCP server types, crawl types, model kinds, operator workflows, env vars, or auth surfaces are not "done" until the docs reflect them. This is a review gate, not a follow-up.
+
+- Docs live in `docs/**` and are linked from the `README.md` "Documentation" index. Add the feature to an existing topic doc when one fits (e.g. retrieval → `docs/rag-retrieval-modes.md`, deployment → `docs/deploy.md`); create a new `docs/<topic>.md` and link it from the README index only when no existing doc fits.
+- Match the house style of the existing docs: concise, technical, operator-facing, with a `Source:` pointer to the authoritative files (paths, not line numbers — they drift).
+- New env vars go in `docs/configuration.md`; new runtime roles / worker queues go in `docs/deploy.md`.
+- Docs are English-only (they are not part of the `next-intl` operator UI). The i18n rules below do **not** apply to `docs/**` or `README.md`.
+
 ## Internationalization (i18n)
 
 The operator UI ships in **Swedish (default) and English** via [`next-intl`](https://next-intl.dev). Every new user-facing string must be added to BOTH locale catalogs and pulled through a translation hook — hardcoded English strings will fail review.

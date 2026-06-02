@@ -2,7 +2,7 @@
 
 ## Collection file uploads
 
-Every Collection accepts file uploads alongside crawled pages. The two content sources share the embedding pipeline and the same `chunk` / `chunk_embedding_{dim}` tables - `search_knowledge` returns hits from both in one ranked list, with citations that point at the right page of a PDF or section of a DOCX.
+Every Collection accepts file uploads alongside crawled pages. The two content sources share the embedding pipeline and the same two-tier embedding store (see [Architecture](./architecture.md)) - `search_knowledge` returns hits from both in one ranked list, with citations that point at the right page of a PDF or section of a DOCX.
 
 **Supported MIME types** (v1): `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (DOCX), `text/markdown`, `text/plain`.
 

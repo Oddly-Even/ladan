@@ -1,0 +1,82 @@
+# MCP servers
+
+Ladan publishes knowledge to AI clients as **MCP servers** — each one a standards-compliant Streamable HTTP endpoint at `/mcp/{slug}`. This page covers the two kinds of server (template-backed and gateway), the built-in templates, progressive tool discovery, and the optional `clarify` tool.
+
+For the retrieval strategies the knowledge tools implement, see [RAG retrieval modes](./rag-retrieval-modes.md). For how callers authenticate, see [Integrations and authentication model](./integrations.md) and [OAuth setup](./oauth.md).
+
+## Two kinds of server
+
+| Kind                | What it is                                                                                                   | `members` column |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------- |
+| **Template-backed** | A server materialized from one template (knowledge, file-workbench, …) that owns its own tools.              | `NULL`           |
+| **Gateway**         | A composite endpoint that re-exposes the tools of one or more existing servers under a single `/mcp/{slug}`. | non-empty array  |
+
+The server list under `/mcp-servers` has type tabs — **All · Servers · Gateways** — that filter on this distinction (`type` query param). A gateway carries a **Gateway** badge.
+
+## Templates
+
+A template defines a parameter form and the set of tools a server exposes. The built-ins:
+
+| Template (`id`)       | Name                                  | Tools exposed                                                                        |
+| --------------------- | ------------------------------------- | ------------------------------------------------------------------------------------ |
+| `knowledge`           | Knowledge search                      | `search_knowledge`, optional `deep_retrieve`, optional `clarify`                     |
+| `file-workbench`      | File workbench                        | `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`                        |
+| `audio-transcription` | Audio transcription                   | `ingest_audiofiles`, `transcribe`, `audio_metadata`, `list_files`, `qa`, `summarize` |
+| `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                 |
+| `open-eplatform`      | Municipal e-services (Open ePlatform) | `search_eservices`                                                                   |
+
+- **`knowledge`** — semantic search over a set of Collections. See [RAG retrieval modes](./rag-retrieval-modes.md). All referenced Collections must share one embedding model.
+- **`file-workbench`** — ad-hoc file Q&A and summarization for chat-style hosts. See [File uploads and file-workbench](./file-workbench.md).
+- **`audio-transcription`** — upload audio in chat, transcribe with timestamps, then ask questions. See [Audio transcription](./audio-transcription.md).
+- **`grounding`** — `get_chat_grounding` returns today's date plus operator-configured organization context (name, language, timezone, free-form extras), so a chat LLM answers date- and org-sensitive questions correctly. No retrieval, no model required.
+- **`open-eplatform`** — `search_eservices` over an Open ePlatform municipal e-service Collection, returning structured service records.
+
+> A development-only `apps-demo` template exists for exercising the MCP Apps flow; it is never registered in production (`NODE_ENV === "production"` skips it), so it never appears in the operator template list.
+
+Adding a template is a one-file change in `src/mcp-templates/` plus a `registerMcpTemplate(...)` line in `src/mcp-templates/index.ts`.
+
+## Gateway (unified) servers
+
+A **gateway** server bundles the tools of several existing servers behind one endpoint. The operator picks member servers and gives each a short **prefix**; the gateway re-exposes every member tool as `prefix__toolName` so bundles from different members never collide. A gateway owns no template of its own — only a `members` array and an optional `discoveryConfig`.
+
+Why use one:
+
+- **One connection, many corpora.** A client connects to a single `/mcp/{slug}` instead of juggling N separate bearers and URLs.
+- **No re-templating.** Compose servers you already run; add or remove members without changing the gateway's URL.
+- **Non-escalating access.** A member's tools appear to a caller **only if that caller's own credential would independently pass the member's auth check**. A bearer scoped to the gateway plus `kb-sales` sees `sales__*` tools but never `kb-eng__*`. There is no privilege escalation through composition.
+
+Constraints enforced at save time:
+
+- At least one member; prefixes match `^[a-z0-9_]{1,32}$` and are unique.
+- Each member must exist and be **non-unified** — gateways cannot nest.
+- No two members may produce the same final tool name.
+- Members deleted after creation are skipped at request time with a warning (the `members` jsonb holds no FK).
+
+Create or edit a gateway from the **New** menu on the `/mcp-servers` page (member picker + prefix inputs), or the **Edit members** panel on a gateway's detail page. Member tools execute under their **own** server identity (slug, storage, parameter resolution) — the gateway is a façade, not a re-owner.
+
+## Progressive tool discovery
+
+A gateway can carry a large catalog. Rather than flood `tools/list`, enable **progressive tool discovery** (`discoveryConfig.enabled`) — Ladan's server-side mirror of the Tool Search Tool pattern:
+
+1. `tools/list` initially returns only two meta-tools, **`search_tools`** and **`load_tools`**, plus any **pinned** tools (`discoveryConfig.pinned`, always visible).
+2. The model calls `search_tools` with keywords → a BM25-ranked shortlist (top 5) of matching tools with descriptions. This is read-only; it does not change visibility.
+3. The model calls `load_tools` with the exact names it wants → those tools are enabled and a `notifications/tools/list_changed` fires.
+4. The next `tools/list` includes the loaded tools; the model calls them.
+
+The loaded set is persisted in Redis keyed by `Mcp-Session-Id` (60-minute TTL, matching the MCP session idle window), so the stateless OAuth reconstitute path re-enables the same tools on a rebuilt server instance without the model re-calling `load_tools`. Leaving discovery off exposes every member tool flat.
+
+Source: `src/lib/mcp/discovery.ts`, `src/lib/mcp/tool-registry.ts`, schema columns `mcp_server.members` / `mcp_server.discovery_config`.
+
+## The `clarify` tool
+
+`clarify` is an optional tool on the `knowledge` template (toggle: **Enable clarify**) that lets the model **ask the user a multiple-choice question** when a request is ambiguous, instead of guessing.
+
+- **Input** — `question` (≤500 chars), `options` (2–8 `{ label, value, description? }`), `allowOther` (default `true`, shows a free-text field), and a `selected` field used when the tool is re-invoked with the user's pick.
+- **Rendering** — in MCP Apps-capable hosts it renders an interactive card (`ui://knowledge/clarify`) of option buttons plus an optional "Other" input; on click the tool re-invokes with `selected` set and shows a confirmed "Du valde: …" state. Non-Apps hosts get a plain text list.
+- **No backend dependency** — the model supplies all content; the toggle only controls whether the tool is materialized. The tool name is fixed (`clarify`) and is not prefixed inside a gateway, so the interactive callback wire stays intact.
+
+Source: `src/lib/mcp/tools/clarify.ts`, `src/mcp-apps/clarify/view.ts`.
+
+## Auth, bearers, and rotation
+
+Each template-backed and gateway server has its own auth mode (`api_key` | `oauth` | `none`). API keys and operator sessions are **not** valid for `/mcp/{slug}` — only a per-server bearer or an OAuth token is. Rotate a lost bearer with `POST /api/mcp-servers/{id}/rotate-bearer`. See [Integrations](./integrations.md) and [OAuth setup](./oauth.md) for the full model.

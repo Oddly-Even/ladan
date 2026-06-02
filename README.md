@@ -56,22 +56,27 @@ Bring your own embedding and completion models from any OpenAI-compatible provid
 
 ## Features at a glance
 
-| Category               | Capabilities                                                                                                                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source                                                                                      |
-| **Search & Retrieval** | Precise & broad retrieval modes · Hybrid search (dense + Swedish keyword via RRF) · Multi-hop `deep_retrieve` · Optional reranking · Citation metadata on every result · Section-level granularity ([details](docs/rag-retrieval-modes.md)) |
-| **MCP Server**         | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Server templates (knowledge, file-workbench, grounding) · Tool spec transparency                                                                                           |
-| **Operator UI**        | Collection & source management · Health dashboard (pages/hr, success rate, costs) · Provider & model config · MCP playground · User & API key management                                                                                    |
-| **Observability**      | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · OpenTelemetry-compatible traces & logs (export to any OTLP backend) · Opt-in Langfuse LLM observability with client-side PII masking                               |
-| **i18n**               | Swedish (default) + English · Locale-aware dates and numbers                                                                                                                                                                                |
-| **Deployment**         | Single multi-arch Docker image · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency                                                                                                                        |
+| Category               | Capabilities                                                                                                                                                                                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source                                                                                                           |
+| **Search & Retrieval** | Precise & broad retrieval modes · Hybrid search (dense + Swedish keyword via RRF) · Multi-hop `deep_retrieve` · Optional reranking · Citation metadata on every result · Section-level granularity ([details](docs/rag-retrieval-modes.md))                      |
+| **MCP Server**         | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Templates (knowledge, file-workbench, audio-transcription, grounding, e-services) · Gateway servers with progressive tool discovery · Tool spec transparency ([details](docs/mcp-servers.md))   |
+| **Operator UI**        | Collection & source management · Sitemap auto-discovery & sub-scope crawl reuse · Admin/editor/viewer RBAC · Health dashboard (pages/hr, success rate, costs) · Provider & model config · Embedding-model migration · MCP playground · User & API key management |
+| **Observability**      | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · OpenTelemetry-compatible traces & logs (export to any OTLP backend) · Opt-in Langfuse LLM observability with client-side PII masking                                                    |
+| **i18n**               | Swedish (default) + English · Locale-aware dates and numbers                                                                                                                                                                                                     |
+| **Deployment**         | Single multi-arch Docker image · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency                                                                                                                                             |
 
-## MCP templates
+## MCP servers and templates
 
-Two MCP server templates ship today:
+Every published endpoint is an MCP server at `/mcp/{slug}`, minted from a template. The built-ins:
 
-- **`knowledge`** - operator pins Collections; one or more `search_knowledge` tools surface the retrievable corpus. Collections combine crawled web pages and operator-uploaded files into a single ranked search.
+- **`knowledge`** - operator pins Collections; one or more `search_knowledge` tools surface the retrievable corpus. Collections combine crawled web pages and operator-uploaded files into a single ranked search. Optional `deep_retrieve` and a `clarify` tool (ask the user a multiple-choice question).
 - **`file-workbench`** - ad-hoc file Q&A and summarization. The LLM ingests files via `ingest_urls`, then `qa`, `summarize`, `list_files`, and `delete_file` operate on session-scoped `file_id`s.
+- **`audio-transcription`** - upload audio in chat, `transcribe` with timestamps (plus `audio_metadata`), then `qa` / `summarize` over the transcript.
+- **`grounding`** - `get_chat_grounding` returns today's date and operator-configured organization context.
+- **`open-eplatform`** - `search_eservices` over Open ePlatform municipal e-service Collections.
+
+**Gateway servers** compose several existing servers behind one endpoint, with non-escalating per-member access and optional progressive tool discovery. See [MCP servers](docs/mcp-servers.md).
 
 ## Tech stack
 
@@ -121,11 +126,14 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 
 - [Production deployment](docs/deploy.md)
 - [Configuration reference](docs/configuration.md)
+- [MCP servers (templates, gateways, clarify)](docs/mcp-servers.md)
 - [RAG retrieval modes](docs/rag-retrieval-modes.md)
+- [Web crawling and sources](docs/crawling.md)
+- [File uploads and file-workbench](docs/file-workbench.md)
+- [Audio transcription](docs/audio-transcription.md)
 - [OAuth setup](docs/oauth.md)
 - [Observability and audit log](docs/observability.md)
-- [File uploads and file-workbench](docs/file-workbench.md)
-- [Integrations and authentication model](docs/integrations.md)
+- [Integrations, authentication, and roles](docs/integrations.md)
 - [Architecture](docs/architecture.md)
 - [Local development](docs/development.md)
 
