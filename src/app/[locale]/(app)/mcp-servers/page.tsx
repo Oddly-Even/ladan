@@ -28,6 +28,7 @@ import { ResourceTagBadges, resourceTagFilterOptions } from "../_components/reso
 import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerActions } from "./mcp-server-actions";
 import { AuthModeBadge } from "./auth-mode-badge";
+import { UnifiedBadge } from "./unified-badge";
 
 export const dynamic = "force-dynamic";
 
@@ -121,6 +122,17 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
       toolNamesByServer[s.id] = await listToolNamesForMcpServer(s);
     }),
   );
+
+  // Candidates for a unified server: any server that isn't itself unified.
+  const memberCandidates = servers
+    .filter((s) => s.members == null)
+    .map((s) => ({
+      id: s.id,
+      slug: s.slug,
+      name: s.name,
+      authMode: s.authMode,
+      toolNames: toolNamesByServer[s.id] ?? [],
+    }));
 
   const collectionRefsByServer = new Map<string, Array<{ slug: string; name: string }>>();
   await Promise.all(
@@ -219,6 +231,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
             embeddingModels={embeddingModelOptions}
             defaultEmbeddingModelId={defaultEmbeddingModelId}
             defaultCompletionModelId={defaultCompletionModelId}
+            memberCandidates={memberCandidates}
           />
         }
       />
@@ -236,6 +249,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
               embeddingModels={embeddingModelOptions}
               defaultEmbeddingModelId={defaultEmbeddingModelId}
               defaultCompletionModelId={defaultCompletionModelId}
+              memberCandidates={memberCandidates}
             />
           }
         />
@@ -377,6 +391,7 @@ function ServerCard({
                 {s.templateId}
               </Badge>
             ) : null}
+            {s.members ? <UnifiedBadge label={t("unified")} /> : null}
             <ResourceTagBadges tags={tags} />
           </div>
         </Link>

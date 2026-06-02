@@ -17,6 +17,8 @@ import type { DeepRetrieveGraphDeps } from "@/lib/llm/graphs/deep-retrieve";
 import type { RerankDeps } from "./rerank-service";
 import type { IngestUrlDeps } from "./tools/file-workbench/ingest-url";
 import type { ToolContext } from "./templates/types";
+import type { McpCallerAccess } from "./mcp-servers";
+import { loadDiscoverySettings, registerUnifiedServerWithDiscovery } from "./discovery";
 
 /**
  * Per-tool-kind test-injection seams. Production callers (the MCP route
@@ -42,12 +44,30 @@ export type CreateMcpServerOptions = {
    */
   ctx: ToolContext;
   toolDeps?: ToolDeps;
+  /**
+   * Caller credential context. Only consulted for unified ("composite")
+   * servers, where it decides which member servers' tools the caller may see.
+   * Non-unified servers ignore it. Omit for tests / non-route callers — the
+   * unified path then falls back to `ctx.caller` (api keys unknown).
+   */
+  access?: McpCallerAccess;
+  /**
+   * Client `Mcp-Session-Id` (build hint). Only used by unified servers in
+   * discovery mode, to restore the session's previously-loaded tools from
+   * Redis when the instance is rebuilt (the stateless reconstitute path).
+   * Undefined at `initialize` (the id is minted during that request).
+   */
+  sessionId?: string;
   /** @deprecated Pass via `toolDeps.searchDeps` — kept for back-compat. */
   searchDeps?: SearchDeps;
 };
 
 export async function createMcpServerInstance(opts: CreateMcpServerOptions): Promise<McpServer> {
-  const server = new McpServer({ name: "ladan", version: "0.1.0" });
+  // Identify the server by slug so a client connected to several Ladan MCP
+  // servers at once can tell them apart (a bare "ladan" collides). Tools are
+  // still namespaced per-member on unified servers — this is the transport-
+  // level server identity, not the tool names.
+  const server = new McpServer({ name: `ladan-${opts.ctx.mcpServerSlug}`, version: "0.1.0" });
   // Patch registerTool so every tool handler runs inside a
   // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
   instrumentToolHandlers(server);
@@ -59,7 +79,21 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     rerankDeps: opts.toolDeps?.rerankDeps,
     ingestUrlDeps: opts.toolDeps?.ingestUrlDeps,
   };
-  const tools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps);
-  for (const tool of tools) tool.register(server);
+  const tools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps, {
+    access: opts.access,
+  });
+  // Unified servers with discovery enabled register behind the search_tools /
+  // load_tools surface (most tools hidden until loaded); everything else
+  // registers flat.
+  const discovery = await loadDiscoverySettings(opts.mcpServerId);
+  if (discovery) {
+    await registerUnifiedServerWithDiscovery(server, tools, {
+      pinned: discovery.pinned,
+      serverId: opts.mcpServerId,
+      sessionId: opts.sessionId,
+    });
+  } else {
+    for (const tool of tools) tool.register(server);
+  }
   return server;
 }

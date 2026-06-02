@@ -194,6 +194,8 @@ async function handle(
             const mcpServer = await createMcpServerInstance({
               mcpServerId: resolved.id,
               ctx,
+              access: { apiKeyId: resolved.apiKeyId, identity: resolved.identity },
+              sessionId: sessionHeader,
             });
             const transport = new WebStandardStreamableHTTPServerTransport({
               // Stateless: no `initialize` enforcement, no session lifecycle. Per
@@ -238,6 +240,8 @@ async function handle(
           const mcpServer = await createMcpServerInstance({
             mcpServerId: resolved.id,
             ctx,
+            access: { apiKeyId: resolved.apiKeyId, identity: resolved.identity },
+            sessionId: sessionHeader,
           });
           const transport = new WebStandardStreamableHTTPServerTransport({
             sessionIdGenerator: () => crypto.randomUUID(),

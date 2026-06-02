@@ -595,7 +595,7 @@ registry.registerPath({
   description:
     "Auth: any non-revoked api_key bearer. Hosts already hold an api_key to call `/mcp/{slug}` and reuse it here. Staging doesn't bind to any specific MCP server, so any global or restricted key works.\n\n" +
     "Body: `multipart/form-data` with a `file` field. Accepted MIME types: `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `text/markdown`, `text/plain`.\n\n" +
-    "Lifecycle: staged rows live until either `ingest_urls` consumes them (immediate delete) or the TTL (`STAGED_FILE_TTL_HOURS`, default 24) elapses (cleanup job purges).",
+    "Lifecycle: staged rows persist until the TTL (`STAGED_FILE_TTL_HOURS`, default 24) elapses (cleanup job purges). `ingest_urls` copies the bytes without consuming the staged row, so the same staging URL can be re-ingested until it expires.",
   security: [{ [mcpBearerAuth.name]: [] }],
   request: {
     body: {

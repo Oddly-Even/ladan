@@ -227,7 +227,8 @@
       "tokenLabel": "token …{token}",
       "noTools": "Inga verktyg kopplade",
       "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
-      "manage": "Hantera"
+      "manage": "Hantera",
+      "unified": "Enhetlig"
     },
     "actions": {
       "ariaLabel": "MCP-serveråtgärder",
@@ -258,7 +259,8 @@
       "templateMissing": "Mallen <code>{templateId}</code> är inte registrerad. Servern kan inte leverera verktyg förrän mallen återställts.",
       "toolsHeading": "Verktyg ({count})",
       "playgroundTitle": "Sandlåda",
-      "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om."
+      "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om.",
+      "unifiedBadge": "Enhetlig"
     },
     "toolSpec": {
       "displayName": "Visningsnamn",
@@ -303,7 +305,11 @@
       "toastRevertFailed": "Kunde inte återställa beskrivningen"
     },
     "newDialog": {
-      "openButton": "+ Ny MCP-server"
+      "openButton": "+ Ny MCP-server",
+      "fromTemplate": "Från en mall",
+      "fromTemplateHelp": "Konfigurera en verktygsuppsättning (kunskap, filer, grounding …).",
+      "unified": "Enhetlig server",
+      "unifiedHelp": "Samla flera befintliga servrars verktyg bakom en endpoint."
     },
     "authMode": {
       "label": "Autentisering",
@@ -719,6 +725,39 @@
       "colScope": "Behörighet",
       "globalBadge": "global",
       "restrictedBadge": "begränsad"
+    },
+    "unified": {
+      "createTitle": "Ny enhetlig server",
+      "editTitle": "Redigera enhetlig server",
+      "description": "Sätt samman verktygen från befintliga MCP-servrar bakom en endpoint. Varje medlem får ett prefix så att verktygen inte krockar.",
+      "slugLabel": "Slug",
+      "slugHelp": "Endpointen nås på {pattern}.",
+      "nameLabel": "Namn",
+      "namePlaceholder": "Assistent",
+      "membersTitle": "Medlemmar",
+      "membersHelp": "Välj servrarna du vill samla. Varje server får ett prefix på sina verktygsnamn. En anropare ser bara en medlems verktyg om dess behörighet räcker för att nå medlemmen direkt.",
+      "noCandidates": "Det finns inga andra servrar att sätta samman ännu. Skapa några först.",
+      "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
+      "noTools": "Inga verktyg",
+      "prefixLabel": "Prefix",
+      "prefixDuplicate": "Prefixet används redan av en annan medlem.",
+      "prefixInvalid": "Använd a–z, 0–9 eller _ (max 32 tecken).",
+      "discoveryLabel": "Verktygsupptäckt",
+      "discoveryHelp": "Visa först bara paret search_tools/load_tools; medlemmarnas verktyg är dolda tills modellen laddar dem. Hindrar stora paket från att fylla klientens kontext.",
+      "pinnedLabel": "Alltid synliga verktyg",
+      "pinnedHelp": "Markerade verktyg ligger alltid kvar i verktygslistan. Övriga är dolda tills modellen hittar dem med search_tools och laddar dem. Lämna allt omarkerat för att dölja alla medlemsverktyg bakom upptäckten.",
+      "creating": "Skapar…",
+      "create": "Skapa server",
+      "toastUpdated": "Enhetlig server uppdaterad",
+      "toastFailed": "Kunde inte spara den enhetliga servern",
+      "panelTitle": "Sammansatta medlemmar",
+      "panelSubtitle": "Servrar vars verktyg den här endpointen återexponerar, med prefix per medlem.",
+      "editMembers": "Redigera medlemmar",
+      "memberMissing": "Den här medlemmen finns inte längre – dess verktyg hoppas över.",
+      "discoveryPanelTitle": "Verktygsupptäckt",
+      "discoveryOn": "På",
+      "discoveryOff": "Av",
+      "pinnedPickerLabel": "Fäst verktyg som alltid ska visas"
     }
   },
   "Collections": {

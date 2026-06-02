@@ -13,9 +13,10 @@
  *   1. Add an entry to `TOOL_KIND_BUILDERS` below.
  *   2. Define the kind's config schema + handler in `src/lib/mcp/tools/...`.
  */
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
+import { logger } from "@/lib/logger";
 import {
   SEARCH_KNOWLEDGE_KIND,
   SearchKnowledgeConfigSchema,
@@ -31,7 +32,7 @@ import {
   DeepRetrieveConfigSchema,
   buildDeepRetrieveTool,
 } from "./tools/deep-retrieve";
-import { listToolsForMcpServer } from "./mcp-servers";
+import { listToolsForMcpServer, callerCanAccessMember, type McpCallerAccess } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
 import type { ToolContext } from "./templates/types";
@@ -91,24 +92,50 @@ export function isKnownToolKind(kind: string): boolean {
   return kind in TOOL_KIND_BUILDERS;
 }
 
+export type ToolsForServerOptions = {
+  /**
+   * Namespace prefix applied to every emitted wire tool name. Set by the
+   * unified-server path when materializing a member's tools.
+   */
+  namePrefix?: string;
+  /**
+   * Caller credential context, used by the unified path to decide which
+   * member servers' tools the caller may see. Omitted for non-unified servers.
+   */
+  access?: McpCallerAccess;
+};
+
 export async function toolsForMcpServer(
   mcpServerId: string,
   ctx: ToolContext,
   toolDeps: ToolDeps = {},
+  opts: ToolsForServerOptions = {},
 ): Promise<ToolDefinition[]> {
-  // Look the server up first so we can route by `templateId`. One round-trip
-  // we'd be doing anyway for either path (template lookup or tool-row query).
+  // Look the server up first so we can route by shape. One round-trip we'd be
+  // doing anyway for any path (unified members, template lookup, or tool rows).
   const [server] = await db
     .select({
       id: mcpServer.id,
       templateId: mcpServer.templateId,
       parameterValues: mcpServer.parameterValues,
       toolOverrides: mcpServer.toolOverrides,
+      members: mcpServer.members,
     })
     .from(mcpServer)
     .where(eq(mcpServer.id, mcpServerId))
     .limit(1);
   if (!server) return [];
+
+  // Unified ("composite") server: re-expose member servers' tools, prefixed.
+  if (server.members) {
+    const access: McpCallerAccess = opts.access ?? { apiKeyId: null, identity: ctx.caller };
+    return materializeUnifiedServerTools(
+      { id: server.id, members: server.members },
+      ctx,
+      access,
+      toolDeps,
+    );
+  }
 
   if (server.templateId) {
     return materializeServerTools(
@@ -120,6 +147,7 @@ export async function toolsForMcpServer(
       },
       ctx,
       toolDeps,
+      { namePrefix: opts.namePrefix },
     );
   }
 
@@ -132,7 +160,83 @@ export async function toolsForMcpServer(
       console.warn(`Unknown MCP tool kind "${row.toolKind}" on server ${mcpServerId}; skipping.`);
       continue;
     }
-    tools.push(build(row.toolName, row.config, row.description, row.title, ctx, toolDeps));
+    const wireName = opts.namePrefix ? `${opts.namePrefix}__${row.toolName}` : row.toolName;
+    tools.push(build(wireName, row.config, row.description, row.title, ctx, toolDeps));
+  }
+  return tools;
+}
+
+/**
+ * Materialize a unified server's tools: for each member the caller may access,
+ * resolve that member's tools through the normal per-server path with the
+ * member's namespace prefix, then concatenate. Dangling members (deleted) and
+ * accidentally-nested members (a member that is itself unified) are skipped
+ * with a warning rather than failing the whole list.
+ */
+async function materializeUnifiedServerTools(
+  unified: { id: string; members: Array<{ serverId: string; prefix: string }> },
+  ctx: ToolContext,
+  access: McpCallerAccess,
+  toolDeps: ToolDeps,
+): Promise<ToolDefinition[]> {
+  if (unified.members.length === 0) return [];
+  const memberIds = unified.members.map((m) => m.serverId);
+  const rows = await db
+    .select({
+      id: mcpServer.id,
+      slug: mcpServer.slug,
+      authMode: mcpServer.authMode,
+      requiredScopes: mcpServer.requiredScopes,
+      members: mcpServer.members,
+    })
+    .from(mcpServer)
+    .where(inArray(mcpServer.id, memberIds));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+
+  const tools: ToolDefinition[] = [];
+  const seen = new Set<string>();
+  for (const member of unified.members) {
+    const row = byId.get(member.serverId);
+    if (!row) {
+      logger.warn(
+        { unifiedServerId: unified.id, memberServerId: member.serverId },
+        "unified mcp server references a deleted member; skipping",
+      );
+      continue;
+    }
+    if (row.members) {
+      logger.warn(
+        { unifiedServerId: unified.id, memberServerId: member.serverId },
+        "unified mcp server member is itself unified (nesting unsupported); skipping",
+      );
+      continue;
+    }
+    if (!(await callerCanAccessMember(access, row))) continue;
+    // Member tools execute under the MEMBER server's identity (its slug + id),
+    // not the unified façade's. File-workbench upload/ingest, per-server file
+    // storage scoping, and template/param resolution all key off the server the
+    // tool actually belongs to — only the wire name is namespaced. publicBaseUrl
+    // and the authenticated caller carry over from the inbound request.
+    const memberCtx: ToolContext = {
+      mcpServerId: row.id,
+      mcpServerSlug: row.slug,
+      publicBaseUrl: ctx.publicBaseUrl,
+      caller: ctx.caller,
+    };
+    const memberTools = await toolsForMcpServer(member.serverId, memberCtx, toolDeps, {
+      namePrefix: member.prefix,
+    });
+    for (const t of memberTools) {
+      if (seen.has(t.name)) {
+        logger.warn(
+          { unifiedServerId: unified.id, toolName: t.name },
+          "unified mcp server tool name collision; skipping duplicate",
+        );
+        continue;
+      }
+      seen.add(t.name);
+      tools.push(t);
+    }
   }
   return tools;
 }

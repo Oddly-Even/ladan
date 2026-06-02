@@ -27,7 +27,7 @@ import { SUPPORTED_MIME_TYPES, getExtractor } from "./extractors";
 import { TABULAR_MIME_TYPES, getTabularKind } from "./tabular";
 import { fileContentHash } from "./process-file-ingest";
 import { fetchFileFromUrl, UrlIngestError } from "./url-ingest";
-import { deleteStagedFile, loadStagedFile } from "./staged-files";
+import { loadStagedFile } from "./staged-files";
 import { logger } from "@/lib/logger";
 
 export class McpUploadError extends Error {
@@ -118,9 +118,10 @@ export async function performMcpUpload(
 
 /**
  * Staging-tier sibling of `performMcpUpload`. Reads bytes from a pre-staged
- * `staged_file` row + S3 object, copies them into the MCP-scoped layer, then
- * one-shot-deletes the staging row. Called from `ingest_urls` when the LLM
- * hands us a self-URL pointing at `/api/uploads/<id>`.
+ * `staged_file` row + S3 object and copies them into the MCP-scoped layer.
+ * Called from `ingest_urls` when the LLM hands us a self-URL pointing at
+ * `/api/uploads/<id>`. The staged row is left in place (re-ingestable until
+ * its TTL purge), not consumed.
  *
  * The staged row carries the original MIME + filename, so this function
  * doesn't re-validate via `fetchFileFromUrl`'s heuristics — the shared
@@ -153,11 +154,9 @@ export async function performMcpUploadFromStaging(
     mime: staged.mimeType,
     filename: staged.name,
   });
-  // One-shot consume: drop the staged row + S3 object. Best-effort — an
-  // orphan staging object is bounded (TTL purge catches it eventually).
-  await deleteStagedFile(stagedId).catch((err) => {
-    logger.warn({ stagedId, err }, "post-consume staged_file delete failed");
-  });
+  // Non-destructive: leave the staged row + S3 object in place so the same
+  // staging URL can be re-ingested (e.g. into another collection/server) until
+  // it expires. The TTL purge (`STAGED_FILE_TTL_HOURS`) reclaims it.
   return result;
 }
 

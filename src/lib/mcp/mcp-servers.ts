@@ -156,6 +156,146 @@ export async function createMcpServerFromTemplate(
   return publicShape(row);
 }
 
+// ---------------------------------------------------------------------------
+// Unified ("composite") servers — bundle existing servers' tools under one slug
+// ---------------------------------------------------------------------------
+
+export type UnifiedMember = { serverId: string; prefix: string };
+export type UnifiedDiscoveryConfig = { enabled: boolean; pinned: string[] };
+
+export type CreateUnifiedMcpServerInput = {
+  slug: string;
+  name: string;
+  members: UnifiedMember[];
+  discoveryConfig?: UnifiedDiscoveryConfig | null;
+  auth?: McpServerAuthInput;
+};
+
+const MEMBER_PREFIX_RE = /^[a-z0-9_]{1,32}$/;
+// MCP wire tool-name charset/length (see modelcontextprotocol spec).
+const MCP_TOOL_NAME_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * Validate a unified server's member list and return the set of final
+ * (prefixed) wire tool names it would expose. Enforces: ≥1 member; valid +
+ * unique prefixes; every member exists and is itself non-unified (no nesting);
+ * and that no two members produce the same final tool name or one that breaks
+ * the MCP name charset/length. Throws with an operator-readable message.
+ */
+async function validateUnifiedMembers(members: UnifiedMember[]): Promise<Set<string>> {
+  if (members.length === 0) throw new Error("a unified MCP server needs at least one member");
+  const prefixes = new Set<string>();
+  for (const m of members) {
+    if (!MEMBER_PREFIX_RE.test(m.prefix)) {
+      throw new Error(`invalid member prefix "${m.prefix}" (allowed: a-z, 0-9, _, max 32 chars)`);
+    }
+    if (prefixes.has(m.prefix)) throw new Error(`duplicate member prefix "${m.prefix}"`);
+    prefixes.add(m.prefix);
+  }
+  const ids = members.map((m) => m.serverId);
+  const rows = await db
+    .select({
+      id: mcpServer.id,
+      slug: mcpServer.slug,
+      templateId: mcpServer.templateId,
+      parameterValues: mcpServer.parameterValues,
+      members: mcpServer.members,
+    })
+    .from(mcpServer)
+    .where(inArray(mcpServer.id, ids));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+
+  const finalNames = new Set<string>();
+  for (const m of members) {
+    const row = byId.get(m.serverId);
+    if (!row) throw new Error(`member mcp_server ${m.serverId} not found`);
+    if (row.members) {
+      throw new Error(
+        `member mcp_server ${row.slug} is itself a unified server (nesting is unsupported)`,
+      );
+    }
+    const names = await listToolNamesForMcpServer({
+      id: row.id,
+      templateId: row.templateId,
+      parameterValues: row.parameterValues,
+    });
+    for (const base of names) {
+      const final = `${m.prefix}__${base}`;
+      if (!MCP_TOOL_NAME_RE.test(final)) {
+        throw new Error(`composed tool name "${final}" is not a valid MCP tool name`);
+      }
+      if (finalNames.has(final)) {
+        throw new Error(`duplicate composed tool name "${final}" across members`);
+      }
+      finalNames.add(final);
+    }
+  }
+  return finalNames;
+}
+
+function validateDiscoveryConfig(
+  finalNames: Set<string>,
+  discoveryConfig: UnifiedDiscoveryConfig | null | undefined,
+): void {
+  if (!discoveryConfig) return;
+  for (const name of discoveryConfig.pinned) {
+    if (!finalNames.has(name)) {
+      throw new Error(`pinned tool "${name}" is not exposed by any member`);
+    }
+  }
+}
+
+export async function createUnifiedMcpServer(
+  input: CreateUnifiedMcpServerInput,
+): Promise<McpServerPublic> {
+  const finalNames = await validateUnifiedMembers(input.members);
+  validateDiscoveryConfig(finalNames, input.discoveryConfig);
+  const columns = buildAuthColumns(input.auth);
+  const [row] = await db
+    .insert(mcpServer)
+    .values({
+      slug: input.slug,
+      name: input.name,
+      ...columns,
+      members: input.members,
+      discoveryConfig: input.discoveryConfig ?? null,
+    })
+    .returning();
+  if (!row) throw new Error("insert returned no row");
+  return publicShape(row);
+}
+
+/**
+ * Replace a unified server's members (and optionally its discovery config).
+ * Refuses to run against a non-unified row so this can't silently convert a
+ * template-backed server into a composite one.
+ */
+export async function updateUnifiedMembers(
+  slug: string,
+  members: UnifiedMember[],
+  discoveryConfig?: UnifiedDiscoveryConfig | null,
+): Promise<McpServerPublic | null> {
+  const [existing] = await db
+    .select({ id: mcpServer.id, members: mcpServer.members })
+    .from(mcpServer)
+    .where(eq(mcpServer.slug, slug))
+    .limit(1);
+  if (!existing) return null;
+  if (!existing.members) {
+    throw new Error(`mcp_server ${slug} is not a unified server`);
+  }
+  const finalNames = await validateUnifiedMembers(members);
+  validateDiscoveryConfig(finalNames, discoveryConfig);
+  const patch: Partial<typeof mcpServer.$inferInsert> = { members };
+  if (discoveryConfig !== undefined) patch.discoveryConfig = discoveryConfig;
+  const [updated] = await db
+    .update(mcpServer)
+    .set(patch)
+    .where(eq(mcpServer.slug, slug))
+    .returning();
+  return updated ? publicShape(updated) : null;
+}
+
 /**
  * Replace a template-backed server's parameter values. Caller is
  * responsible for validating against the template's schema. Invalidates the
@@ -502,6 +642,41 @@ function audienceFor(slug: string): string {
 }
 
 /**
+ * Caller credential context for unified-server member-access checks. Built by
+ * the route handler from the resolved auth of the inbound request.
+ */
+export type McpCallerAccess = {
+  /** Resolved api_key.id when the caller authenticated with an api key. */
+  apiKeyId: string | null;
+  /** OAuth identity (with scopes) when the caller authenticated via JWT. */
+  identity: CallerIdentity | null;
+};
+
+/**
+ * Whether a unified-server caller may see a given member server's tools. The
+ * rule is "no escalation": a member's tools are included only if the caller's
+ * own credential would independently pass that member's auth check.
+ *   - member `none`    → always accessible.
+ *   - member `api_key` → caller presented an api key scoped to the member.
+ *   - member `oauth`   → caller's JWT identity carries the member's effective
+ *                        required scopes (NULL inherits OAUTH_DEFAULT_SCOPES).
+ */
+export async function callerCanAccessMember(
+  access: McpCallerAccess,
+  member: { id: string; authMode: "api_key" | "oauth" | "none"; requiredScopes: string[] | null },
+): Promise<boolean> {
+  if (member.authMode === "none") return true;
+  if (member.authMode === "api_key") {
+    return access.apiKeyId !== null && (await apiKeyHasAccessToMcp(access.apiKeyId, member.id));
+  }
+  // oauth
+  if (!access.identity) return false;
+  const required = resolveEffectiveScopes(member.requiredScopes, loadConfig().OAUTH_DEFAULT_SCOPES);
+  const have = new Set(access.identity.scopes);
+  return required.every((s) => have.has(s));
+}
+
+/**
  * List every oauth-mode server's slug + effective scopes. Used by the PRM
  * endpoints; isolated here so the resolution rule stays in one place.
  */
@@ -656,7 +831,35 @@ export async function listToolNamesForMcpServer(server: {
   id: string;
   templateId: string | null;
   parameterValues: Record<string, unknown> | null;
+  members?: Array<{ serverId: string; prefix: string }> | null;
 }): Promise<string[]> {
+  // Unified server: concatenate each member's (prefixed) tool names.
+  if (server.members) {
+    const ids = server.members.map((m) => m.serverId);
+    if (ids.length === 0) return [];
+    const rows = await db
+      .select({
+        id: mcpServer.id,
+        templateId: mcpServer.templateId,
+        parameterValues: mcpServer.parameterValues,
+        members: mcpServer.members,
+      })
+      .from(mcpServer)
+      .where(inArray(mcpServer.id, ids));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const out: string[] = [];
+    for (const m of server.members) {
+      const row = byId.get(m.serverId);
+      if (!row || row.members) continue; // skip dangling / nested members
+      const names = await listToolNamesForMcpServer({
+        id: row.id,
+        templateId: row.templateId,
+        parameterValues: row.parameterValues,
+      });
+      for (const base of names) out.push(`${m.prefix}__${base}`);
+    }
+    return out;
+  }
   if (server.templateId) {
     const { getMcpTemplate } = await import("./templates/registry");
     await import("@/mcp-templates"); // side-effect: register built-ins
@@ -664,7 +867,10 @@ export async function listToolNamesForMcpServer(server: {
     if (!template) return [];
     try {
       const defs = template.materialize(server.parameterValues ?? {});
-      return defs.map((d) => d.name ?? d.kind);
+      // Use the same naming function the runtime registers with, so a kind whose
+      // default wire name differs from its kind (e.g. grounding → get_chat_grounding)
+      // shows the real tool name — and unified prefixing/validation stays consistent.
+      return defs.map((d) => toolNameForTemplateTool(d));
     } catch {
       // Template params may be invalid (operator hasn't finished setup);
       // surface 0 tools rather than crashing the list view.
@@ -708,6 +914,8 @@ export async function listMcpServersForCollection(
       templateId: mcpServer.templateId,
       parameterValues: mcpServer.parameterValues,
       toolOverrides: mcpServer.toolOverrides,
+      members: mcpServer.members,
+      discoveryConfig: mcpServer.discoveryConfig,
       externallyManaged: mcpServer.externallyManaged,
       createdAt: mcpServer.createdAt,
       toolId: mcpServerTool.id,
@@ -735,6 +943,8 @@ export async function listMcpServersForCollection(
         templateId: r.templateId,
         parameterValues: r.parameterValues,
         toolOverrides: r.toolOverrides,
+        members: r.members,
+        discoveryConfig: r.discoveryConfig,
         externallyManaged: r.externallyManaged,
         createdAt: r.createdAt,
         mcpEndpoint: mcpEndpointFor(r.slug),

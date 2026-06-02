@@ -540,6 +540,29 @@ export const mcpServer = pgTable("mcp_server", {
    */
   toolOverrides: jsonb("tool_overrides").$type<Record<string, unknown>>().notNull().default({}),
   /**
+   * Unified ("composite") server membership. Non-null marks this row as a
+   * unified server: it owns no template/tools itself, but re-exposes the
+   * tools of the referenced member servers under one `/mcp/{slug}` endpoint.
+   * Each member's tools are materialized in-process through that member's own
+   * config and namespaced with `prefix` (final wire name `${prefix}__${tool}`)
+   * so bundles from different members can't collide. `serverId` references
+   * another `mcp_server.id`; there is no FK (jsonb) so the materializer skips
+   * (and warns about) members that were deleted. A unified server's own
+   * `templateId` stays null; nesting (a member that is itself unified) is
+   * rejected at write time.
+   */
+  members: jsonb("members").$type<Array<{ serverId: string; prefix: string }>>(),
+  /**
+   * Progressive tool discovery for unified servers (server-side mirror of the
+   * Tool Search Tool). When `enabled`, the endpoint initially exposes only the
+   * `search_tools` + `load_tools` meta-tools plus any `pinned` tools; the rest
+   * stay hidden from `tools/list` until `load_tools` activates them for the
+   * session (revealed via `notifications/tools/list_changed`). `pinned` holds
+   * final prefixed tool names that are always visible. Null / `{enabled:false}`
+   * ⇒ expose every member tool flat. Only meaningful when `members` is set.
+   */
+  discoveryConfig: jsonb("discovery_config").$type<{ enabled: boolean; pinned: string[] }>(),
+  /**
    * Lifecycle hint, not an authorization gate. `true` means an upstream
    * integration provisioned this server and expects it to stay consistent
    * with its own state — the operator UI still allows edits + deletes
@@ -1098,12 +1121,13 @@ export const uploadedFile = pgTable(
  * Generic byte-storage staging tier. Decoupled from any MCP server scope:
  * a host POSTs bytes to `/api/uploads` and gets a URL handle;
  * the LLM later calls `ingest_urls(url)` which recognizes the self-URL,
- * reads the bytes from S3, persists them into a real MCP-scoped
- * `uploaded_file` row, indexes them, and one-shot-deletes the staging row.
+ * reads the bytes from S3, and persists them into a real MCP-scoped
+ * `uploaded_file` row, indexing them. The staging row is left intact.
  *
- * Lifecycle: insert on upload → consume by `ingest_urls` (delete row + S3
- * object) OR expire after `STAGED_FILE_TTL_HOURS` (cleanup job purges).
- * The tier never accumulates beyond TTL.
+ * Lifecycle: insert on upload → `ingest_urls` copies the bytes
+ * (non-destructively, so it can be re-ingested) → expire after
+ * `STAGED_FILE_TTL_HOURS` (cleanup job purges). The tier never accumulates
+ * beyond TTL.
  *
  * No status / no MCP fields — these are bytes-only. Validation (MIME / size)
  * happens at upload time; ingestion semantics belong to the consumer side.

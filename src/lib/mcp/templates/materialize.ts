@@ -590,10 +590,21 @@ export type TemplateBackedServerRow = {
  * validate — the caller (`toolsForMcpServer`) handles the error by logging
  * + returning an empty list so the route can respond with a clear failure.
  */
+export type MaterializeOptions = {
+  /**
+   * Namespace applied to every emitted wire tool name (`${namePrefix}__${base}`).
+   * Set by the unified-server path so each member's tools can't collide. The
+   * member's description overrides are still read by its own (unprefixed) tool
+   * name, since that is how they are keyed on the member row.
+   */
+  namePrefix?: string;
+};
+
 export async function materializeServerTools(
   server: TemplateBackedServerRow,
   ctx: ToolContext,
   toolDeps: ToolDeps = {},
+  opts: MaterializeOptions = {},
 ): Promise<ToolDefinition[]> {
   const template = getMcpTemplate(server.templateId);
   if (!template) {
@@ -607,12 +618,17 @@ export async function materializeServerTools(
   const resolved = await resolveParameters(server.id, template, server.parameterValues ?? {});
   const toolDefs = template.materialize(resolved);
   return toolDefs.map((td) => {
-    const name = toolNameForTemplateTool(td);
+    const baseName = toolNameForTemplateTool(td);
+    const wireName = opts.namePrefix ? `${opts.namePrefix}__${baseName}` : baseName;
     const policy = resolveToolDescriptionOverridePolicy(td);
     const description =
-      (policy.enabled ? descriptionOverrideFor(server.toolOverrides, name) : undefined) ??
+      (policy.enabled ? descriptionOverrideFor(server.toolOverrides, baseName) : undefined) ??
       td.description;
-    return toToolDefinition({ ...td, description } as TemplateToolDef, ctx, toolDeps);
+    return toToolDefinition(
+      { ...td, name: wireName, description } as TemplateToolDef,
+      ctx,
+      toolDeps,
+    );
   });
 }
 

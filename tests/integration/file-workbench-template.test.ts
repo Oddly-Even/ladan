@@ -944,7 +944,7 @@ describe("file-workbench Phase 1", () => {
     });
   });
 
-  it("ingest_urls: consumes a staged file (one-shot delete), produces a chunked MCP-scoped row", async () => {
+  it("ingest_urls: ingests a staged file non-destructively (staged row survives for re-ingest)", async () => {
     const { server } = await setupServer("workbench-stage-consume");
     const sessionId = "session-stage-consume";
 
@@ -996,10 +996,11 @@ describe("file-workbench Phase 1", () => {
     const chunks = await db.select().from(chunk).where(eq(chunk.uploadedFileId, newUuid));
     expect(chunks.length).toBeGreaterThan(0);
 
-    // Staged row + S3 object gone (one-shot consume).
+    // Staged row + S3 object survive ingest — the staging URL stays valid until
+    // its TTL so it can be re-ingested (non-destructive consume).
     const [stagedAfter] = await db.select().from(stagedFile).where(eq(stagedFile.id, staged.id));
-    expect(stagedAfter).toBeUndefined();
-    await expect(s3Storage().get(stagedKey)).rejects.toThrow();
+    expect(stagedAfter).toBeDefined();
+    await expect(s3Storage().get(stagedKey)).resolves.toBeDefined();
   });
 
   it("ingest_urls: surfaces a per-URL 404 when a staging id doesn't exist; other URLs unaffected", async () => {

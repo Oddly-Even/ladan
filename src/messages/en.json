@@ -227,7 +227,8 @@
       "tokenLabel": "token …{token}",
       "noTools": "No tools attached",
       "toolCount": "{count, plural, one {# tool} other {# tools}}",
-      "manage": "Manage"
+      "manage": "Manage",
+      "unified": "Unified"
     },
     "actions": {
       "ariaLabel": "MCP server actions",
@@ -258,7 +259,8 @@
       "templateMissing": "Template <code>{templateId}</code> is not registered. The server cannot serve tools until the template is restored.",
       "toolsHeading": "Tools ({count})",
       "playgroundTitle": "Playground",
-      "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh."
+      "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh.",
+      "unifiedBadge": "Unified"
     },
     "toolSpec": {
       "displayName": "Display name",
@@ -303,7 +305,11 @@
       "toastRevertFailed": "Could not revert description"
     },
     "newDialog": {
-      "openButton": "+ New MCP server"
+      "openButton": "+ New MCP server",
+      "fromTemplate": "From a template",
+      "fromTemplateHelp": "Configure one tool set (knowledge, files, grounding …).",
+      "unified": "Unified server",
+      "unifiedHelp": "Bundle several existing servers' tools behind one endpoint."
     },
     "authMode": {
       "label": "Authentication",
@@ -719,6 +725,39 @@
       "colScope": "Scope",
       "globalBadge": "global",
       "restrictedBadge": "restricted"
+    },
+    "unified": {
+      "createTitle": "New unified server",
+      "editTitle": "Edit unified server",
+      "description": "Compose the tools of existing MCP servers behind one endpoint. Each member is namespaced so its tools can't collide.",
+      "slugLabel": "Slug",
+      "slugHelp": "The endpoint is served at {pattern}.",
+      "nameLabel": "Name",
+      "namePlaceholder": "Assistant",
+      "membersTitle": "Members",
+      "membersHelp": "Pick the servers to bundle. Each gets a prefix added to its tool names. A caller only sees a member's tools if their credential could reach that member directly.",
+      "noCandidates": "There are no other servers to compose yet. Create some first.",
+      "toolCount": "{count, plural, one {# tool} other {# tools}}",
+      "noTools": "No tools",
+      "prefixLabel": "Prefix",
+      "prefixDuplicate": "Prefix already used by another member.",
+      "prefixInvalid": "Use a–z, 0–9 or _ (max 32 characters).",
+      "discoveryLabel": "Tool discovery",
+      "discoveryHelp": "Start with only a search_tools/load_tools pair exposed; members' tools stay hidden until the model loads them. Keeps large bundles from flooding the client's context.",
+      "pinnedLabel": "Always-visible tools",
+      "pinnedHelp": "Selected tools stay in the tool list at all times. Everything else is hidden until the model finds it with search_tools and loads it. Leave all unselected to hide every member tool behind discovery.",
+      "creating": "Creating…",
+      "create": "Create server",
+      "toastUpdated": "Unified server updated",
+      "toastFailed": "Could not save the unified server",
+      "panelTitle": "Composed members",
+      "panelSubtitle": "Servers whose tools this endpoint re-exposes, namespaced by prefix.",
+      "editMembers": "Edit members",
+      "memberMissing": "This member no longer exists — its tools are skipped.",
+      "discoveryPanelTitle": "Tool discovery",
+      "discoveryOn": "On",
+      "discoveryOff": "Off",
+      "pinnedPickerLabel": "Pin tools to keep visible"
     }
   },
   "SearchHits": {
