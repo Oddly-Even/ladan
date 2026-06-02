@@ -43,6 +43,9 @@ import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { deterministicChatModel } from "../helpers/deterministic-chat";
 
 const DIM = 1536;
+/** 1×1 PNG — exercises the image-rehost path without a real fixture file. */
+const PNG_1PX_B64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 /** Build the composite '{name}#{uuid}' file_id used by qa/summarize/delete_file. */
 function composite(uuid: string, name: string): string {
@@ -408,16 +411,64 @@ describe("file-workbench Phase 1", () => {
       },
     });
 
-    const result = await client.callTool({
+    const result = (await client.callTool({
       name: "qa",
       arguments: { question: "What is the capital of France?", file_ids: [upload.file_id] },
+    })) as { content: Array<{ type: string; text?: string }>; structuredContent?: unknown };
+    // The answer Markdown is the text content block (rendered generically by a host);
+    const answer = textPayload(result);
+    expect(answer).toContain("FW-QA:");
+    expect(answer).toContain("[1]");
+    // …structured data (citations) rides in structuredContent.
+    const sc = result.structuredContent as { citations: Array<{ n: number }> };
+    expect(sc.citations.length).toBeGreaterThan(0);
+    expect(sc.citations[0]!.n).toBe(1);
+  });
+
+  it("qa: attaches a cited document's figure as a resource_link image block", async () => {
+    const { server } = await setupServer("workbench-qa-img");
+    const sessionId = "session-qa-img";
+
+    // Markdown with an embedded image → rehosted to /api/assets at ingest.
+    const md = `# Reset guide\n\nPress the button shown below.\n\n![the reset button](data:image/png;base64,${PNG_1PX_B64})`;
+    const file = new File([md], "guide.md", { type: "text/markdown" });
+    const upload = await performMcpUpload(server.slug, sessionId, file);
+    await processFileIngest(uuidOf(upload.file_id), {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
     });
-    const payload = textPayload(result);
-    const parsed = JSON.parse(payload) as { answer: string; citations: Array<{ n: number }> };
-    expect(parsed.answer).toContain("FW-QA:");
-    expect(parsed.answer).toContain("[1]");
-    expect(parsed.citations.length).toBeGreaterThan(0);
-    expect(parsed.citations[0]!.n).toBe(1);
+
+    const { client } = await connectedClient(server.id, server.slug, sessionId, {
+      searchDeps: {
+        embedQuery: async (_c, q) => {
+          const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
+          return out.embeddings[0]!;
+        },
+      },
+      qaGraphDeps: {
+        buildChatModel: () => deterministicChatModel({ responsePrefix: "FW-QA:" }),
+      },
+    });
+
+    const result = (await client.callTool({
+      name: "qa",
+      arguments: { question: "how do I reset?", file_ids: [upload.file_id] },
+    })) as {
+      content: Array<{
+        type: string;
+        text?: string;
+        uri?: string;
+        mimeType?: string;
+        annotations?: { audience?: string[] };
+      }>;
+    };
+
+    // Prose is a text block; the figure follows as a typed image resource_link.
+    const text = result.content.find((b) => b.type === "text");
+    expect(text?.text).toContain("FW-QA:");
+    const link = result.content.find((b) => b.type === "resource_link");
+    expect(link?.uri).toMatch(/\/api\/assets\/[0-9a-f-]+(\.\w+)?\?sig=/);
+    expect(link?.mimeType).toBe("image/png");
+    expect(link?.annotations?.audience).toEqual(["user"]);
   });
 
   it("qa: rejects a file_id from a different session (cross-session isolation)", async () => {
@@ -510,16 +561,54 @@ describe("file-workbench Phase 1", () => {
       summarizeGraphDeps: { buildChatModel: () => chatModel },
     });
 
-    const result = await client.callTool({
+    const result = (await client.callTool({
       name: "summarize",
       arguments: { file_id: upload.file_id, style: "bullets" },
-    });
-    const payload = textPayload(result);
-    const parsed = JSON.parse(payload) as { summary: string; chunkCount: number };
-    expect(parsed.chunkCount).toBeGreaterThan(0);
-    expect(parsed.summary).toContain("SUM-REDUCE-");
+    })) as { content: Array<{ type: string; text?: string }>; structuredContent?: unknown };
+    // The summary Markdown is the text content block;
+    const summary = textPayload(result);
+    expect(summary).toContain("SUM-REDUCE-");
+    // …structured data (chunkCount) rides in structuredContent.
+    const sc = result.structuredContent as { chunkCount: number };
+    expect(sc.chunkCount).toBeGreaterThan(0);
     // The reduce call happened at least once; the map calls preceded it.
-    expect(callIndex).toBeGreaterThanOrEqual(parsed.chunkCount + 1);
+    expect(callIndex).toBeGreaterThanOrEqual(sc.chunkCount + 1);
+  });
+
+  it("summarize: attaches the document's figure as a resource_link image block", async () => {
+    const { server } = await setupServer("workbench-sum-img");
+    const sessionId = "session-sum-img";
+
+    const md = `# Reset guide\n\nPress the button shown below.\n\n![the reset button](data:image/png;base64,${PNG_1PX_B64})`;
+    const file = new File([md], "guide.md", { type: "text/markdown" });
+    const upload = await performMcpUpload(server.slug, sessionId, file);
+    await processFileIngest(uuidOf(upload.file_id), {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    });
+
+    const { client } = await connectedClient(server.id, server.slug, sessionId, {
+      summarizeGraphDeps: { buildChatModel: () => deterministicChatModel() },
+    });
+
+    const result = (await client.callTool({
+      name: "summarize",
+      arguments: { file_id: upload.file_id },
+    })) as {
+      content: Array<{
+        type: string;
+        text?: string;
+        uri?: string;
+        mimeType?: string;
+        annotations?: { audience?: string[] };
+      }>;
+    };
+
+    // Prose is a text block; the figure follows as a typed image resource_link.
+    expect(result.content.find((b) => b.type === "text")?.text).toBeTruthy();
+    const link = result.content.find((b) => b.type === "resource_link");
+    expect(link?.uri).toMatch(/\/api\/assets\/[0-9a-f-]+(\.\w+)?\?sig=/);
+    expect(link?.mimeType).toBe("image/png");
+    expect(link?.annotations?.audience).toEqual(["user"]);
   });
 
   it("summarize: rejects a file_id from a different session", async () => {

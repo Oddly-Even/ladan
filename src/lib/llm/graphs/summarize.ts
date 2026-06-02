@@ -29,6 +29,7 @@ import {
   type ResolvedCompletionModel,
 } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
+import { extractImageRefs, type ImageRef } from "@/lib/files/image-rewrite";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
@@ -64,6 +65,12 @@ export type SummarizeGraphResult = {
   summary: string;
   /** Total chunk count, surfaced so the LLM client can show "summarized N passages". */
   chunkCount: number;
+  /**
+   * Distinct images referenced anywhere in the document (inline `![alt](url)`
+   * tokens across all chunks). Lets a summary of an illustrated doc surface its
+   * figures — the `summarize` tool emits them as typed `resource_link` blocks.
+   */
+  images: ImageRef[];
 };
 
 // ---------------------------------------------------------------------------
@@ -269,8 +276,21 @@ export async function runSummarize(
 ): Promise<SummarizeGraphResult> {
   const graph = buildSummarizeGraph(deps);
   const final = await graph.invoke(input);
+  const chunks = final.chunks ?? [];
+  // Collect every image across the document, deduped by URL (the same figure
+  // can recur across chunks). Order follows first appearance.
+  const seen = new Set<string>();
+  const images: ImageRef[] = [];
+  for (const c of chunks) {
+    for (const ref of extractImageRefs(c.text)) {
+      if (seen.has(ref.url)) continue;
+      seen.add(ref.url);
+      images.push(ref);
+    }
+  }
   return {
     summary: final.summary ?? "",
-    chunkCount: final.chunks?.length ?? 0,
+    chunkCount: chunks.length,
+    images,
   };
 }

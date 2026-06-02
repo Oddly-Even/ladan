@@ -57,6 +57,20 @@ export type ExtractedContent = {
  */
 const READABILITY_MIN_CHARS = 200;
 
+/**
+ * Resolve a possibly-relative URL to absolute against the page URL. Leaves
+ * `data:` URIs and already-absolute URLs untouched; returns null for values
+ * that can't be parsed (the caller then keeps the original).
+ */
+function toAbsoluteUrl(src: string | undefined, pageUrl: string): string | null {
+  if (!src || src.startsWith("data:")) return null;
+  try {
+    return new URL(src, pageUrl).href;
+  } catch {
+    return null;
+  }
+}
+
 export function extractContent(html: string, url: string): ExtractedContent {
   // ---- Readability path ---------------------------------------------------
   try {
@@ -90,6 +104,13 @@ export function extractContent(html: string, url: string): ExtractedContent {
   // some sites put scripts in head — just being explicit.
   const title = $("title").first().text().trim() || null;
   $("script, style, noscript, svg, iframe, link, meta, nav, footer, aside, header").remove();
+  // Absolutize image URLs so crawled content embeds full image URLs (we keep
+  // the origin's URL — no download). The Readability path above already does
+  // this via its own relative-URI fixup; cheerio doesn't, so do it by hand.
+  $("img[src]").each((_, el) => {
+    const abs = toAbsoluteUrl($(el).attr("src"), url);
+    if (abs) $(el).attr("src", abs);
+  });
   const bodyHtml = $("body").html() ?? "";
   return {
     title,

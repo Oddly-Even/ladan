@@ -30,6 +30,7 @@ import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
+import { extractImageRefs, type ImageRef } from "@/lib/files/image-rewrite";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { llmTelemetry } from "@/lib/usage/telemetry";
@@ -71,6 +72,13 @@ export type Citation = {
   page_range: string | null | undefined;
   section: string | null | undefined;
   score: number;
+  /**
+   * Images referenced by this cited passage (inline `![alt](url)` tokens from
+   * the chunk text). Lets the answer surface figures from an uploaded document
+   * — the calling assistant can inline them, and the `qa` tool also emits them
+   * as typed `resource_link` blocks for hosts that render image content.
+   */
+  images: ImageRef[];
 };
 
 export type QaGraphResult = {
@@ -229,6 +237,7 @@ async function synthesizeNode(
     page_range: h.pageRange,
     section: h.section,
     score: h.score,
+    images: extractImageRefs(h.text),
   }));
 
   const resolved = await resolveCompletionModel(state.completionModelId);

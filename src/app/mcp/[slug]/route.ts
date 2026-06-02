@@ -102,7 +102,7 @@ async function handle(
     return wwwAuthenticateError(resolved);
   }
 
-  const sessionHeader = request.headers.get("mcp-session-id") ?? undefined;
+  const sessionHeader = readClientSessionId(request);
 
   // Parse body once at the top so both the audit prelude and the
   // reconstitute / initialize branches share one decode. The Streamable
@@ -398,6 +398,26 @@ function extractToolCall(body: unknown): { name: string; arguments: unknown } | 
  * behavior. The header is opaque to the protocol but lands in S3 storage
  * keys, log lines, and tool responses — bound the length and shape.
  */
+/**
+ * Read the `Mcp-Session-Id` request header, tolerating the case where a
+ * client (or an intermediary) sends the header more than once. Per RFC 9110
+ * repeated headers are folded into a single comma-joined value, so a client
+ * that attaches the same session id twice arrives here as `"<id>, <id>"` —
+ * which would otherwise fail `isValidClientSessionId` (no comma/space allowed)
+ * and 400 the whole call. Collapse identical repeats to the single value;
+ * leave genuinely-conflicting ids untouched so they still fail validation.
+ */
+function readClientSessionId(request: Request): string | undefined {
+  const raw = request.headers.get("mcp-session-id");
+  if (raw === null) return undefined;
+  if (!raw.includes(",")) return raw;
+  const parts = raw.split(",").map((p) => p.trim());
+  const distinct = new Set(parts.filter((p) => p.length > 0));
+  // All copies agree → use the one id. Disagreement (or empties) → return the
+  // raw value so isValidClientSessionId rejects it as before.
+  return distinct.size === 1 ? [...distinct][0] : raw;
+}
+
 function isValidClientSessionId(value: string): boolean {
   if (value.length === 0 || value.length > 200) return false;
   // Printable ASCII only — no control chars, no path/quote characters that

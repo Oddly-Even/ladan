@@ -10,6 +10,11 @@ import { collection, uploadedFile } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { buildFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
 import type { AudioMetadata, TranscriptSegment } from "./extract";
+import {
+  assetStorageKeysForFiles,
+  deleteAssetObjects,
+  deleteAssetObjectsForFiles,
+} from "./asset-store";
 import { s3Storage } from "./storage";
 
 export type UploadedFileRow = typeof uploadedFile.$inferSelect;
@@ -509,11 +514,16 @@ export async function deleteMcpFileScopedToSession(
       return { deleted: false };
     }
   }
+  // Capture asset keys before the cascade removes the file_asset rows; only
+  // delete the objects once the scoped row delete actually succeeds (the scope
+  // filter may match nothing, in which case the file — and its assets — stay).
+  const assetKeys = await assetStorageKeysForFiles([fileId]);
   const [row] = await db
     .delete(uploadedFile)
     .where(and(eq(uploadedFile.id, fileId), eq(uploadedFile.mcpServerId, mcpServerId), scopeFilter))
     .returning({ storageKey: uploadedFile.storageKey });
   if (!row) return { deleted: false };
+  await deleteAssetObjects(assetKeys);
   try {
     await s3Storage().delete(row.storageKey);
   } catch (err) {
@@ -533,6 +543,8 @@ export async function deleteMcpFileScopedToSession(
  * orphan object is bounded and cleanable via bucket lifecycle rules.
  */
 export async function deleteUploadedFile(id: string): Promise<{ deleted: boolean }> {
+  // Read + delete asset objects before the cascade removes the file_asset rows.
+  await deleteAssetObjectsForFiles([id]);
   const [row] = await db
     .delete(uploadedFile)
     .where(eq(uploadedFile.id, id))

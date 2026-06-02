@@ -6,6 +6,9 @@
  * the chunker uses to attach citation locators (`pageRange`, `section`) to
  * each chunk.
  */
+// type-only import — erased at runtime, so the extract → asset-store → schema
+// → extract cycle never materializes as a runtime require loop.
+import type { ImageSink } from "./asset-store";
 
 export type ExtractedSegment = {
   /** Markdown content for this segment (one PDF page, one DOCX heading cluster, etc.). */
@@ -106,6 +109,15 @@ export type ExtractorContext = {
    */
   transcriptionModelId?: string | null;
   transcribeOverride?: TranscribeFn;
+  /**
+   * Sink for images pulled out of a document (DOCX embedded media, PDF page
+   * images, markdown data-URIs / remote `<img>`). The extractor calls
+   * `store()` per image; the sink uploads to S3 and returns a stable signed
+   * URL to embed in the markdown. Undefined for callers without S3 (and for
+   * the audio/plain-text extractors, which have no images) — extractors that
+   * use it must no-op gracefully when it's absent. See `asset-store.ts`.
+   */
+  imageSink?: ImageSink;
 };
 
 export type ExtractorAttribution = {

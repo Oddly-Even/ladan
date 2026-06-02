@@ -59,6 +59,36 @@ describe("formatSearchKnowledgeResponse — structuredContent is opt-in", () => 
     expect(block.resource.text).toContain("Stadshuset har öppet");
   });
 
+  it("mirrors each inline image as a typed resource_link (audience user, dedup-able by url)", () => {
+    const imgUrl = "https://host.example/api/assets/abc.png?sig=zzz";
+    const result = formatSearchKnowledgeResponse([
+      hit({ text: `Se bilden nedan.\n\n![En ritning](${imgUrl})` }),
+    ]);
+
+    // The citation resource is audience user+assistant and keeps the inline token.
+    const res = result.content.find((b) => b.type === "resource") as {
+      annotations?: { audience?: string[] };
+      resource: { mimeType?: string; text: string };
+    };
+    expect(res.annotations?.audience).toEqual(["user", "assistant"]);
+    expect(res.resource.mimeType).toBe("text/markdown");
+    expect(res.resource.text).toContain(`![En ritning](${imgUrl})`);
+
+    // …plus a typed resource_link for the image: same URL verbatim (so a host
+    // can dedup against the inline token), image mimeType, display-only.
+    const link = result.content.find((b) => b.type === "resource_link") as {
+      uri: string;
+      name: string;
+      mimeType?: string;
+      annotations?: { audience?: string[] };
+    };
+    expect(link).toBeTruthy();
+    expect(link.uri).toBe(imgUrl);
+    expect(link.name).toBe("En ritning");
+    expect(link.mimeType).toBe("image/png");
+    expect(link.annotations?.audience).toEqual(["user"]);
+  });
+
   it("emits structuredContent.hits when resultUi is set", () => {
     const result = formatSearchKnowledgeResponse(
       [hit(), hit({ title: "Kontakt", source_url: "https://kommun.example/kontakt", score: 0.4 })],

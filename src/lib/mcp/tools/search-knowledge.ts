@@ -33,6 +33,8 @@ import {
   SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS,
 } from "./search-knowledge-meta";
 import { TOOL_KIND_METADATA } from "./tool-metadata";
+import { extractImageRefs } from "@/lib/files/image-rewrite";
+import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
 import { loadConfig } from "@/lib/config";
 
 /** `ui://` resource for the opt-in interactive search-results MCP App. */
@@ -392,8 +394,15 @@ function buildResult(
   // payload. 200 bytes covers the `isError`/`_meta`/structuredContent wrapper.
   const overhead = 200;
   const perResourceBudget = Math.floor((capBytes - overhead) / hits.length);
+  // Per hit: the Markdown citation block, then a typed `resource_link` for each
+  // image it references. The link reuses the inline URL verbatim so a host can
+  // dedup the typed block against the inline `![](…)` token (inline wins); when
+  // the snippet is truncated past an image, the link is the only surface left.
   const result: CallToolResult = {
-    content: hits.map((hit) => toResourceBlock(hit, perResourceBudget)),
+    content: hits.flatMap((hit) => [
+      toResourceBlock(hit, perResourceBudget),
+      ...imageLinkBlocks(hit),
+    ]),
     isError: false,
   };
   if (options?.resultUi) {
@@ -467,6 +476,10 @@ function toResourceBlock(hit: SearchHit, budgetChars: number): CallToolResult["c
     "ladan.sourceType": hit.sourceType,
     "ladan.sourceId": hit.sourceId,
     "ladan.score": hit.score,
+    // The original source's MIME type (text/html, application/pdf, …). The
+    // resource block's own `mimeType` describes the payload we embed — which is
+    // always Markdown — so the source type lives here instead.
+    "ladan.sourceMimeType": hit.mimeType,
   };
   if (hit.sourceType === "file" || hit.sourceType === "document") {
     meta["ladan.chunkId"] = hit.chunkId;
@@ -498,13 +511,28 @@ function toResourceBlock(hit: SearchHit, budgetChars: number): CallToolResult["c
     : Math.min(snippetBudget, SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS);
   return {
     type: "resource",
+    // Citation snippet for both the model (to ground its answer) and the user
+    // (rendered as Markdown). `audience` is the spec's display/consumption gate.
+    annotations: { audience: ["user", "assistant"] },
     resource: {
       uri: citationUriFor(hit),
-      mimeType: hit.mimeType,
+      // Describes the embedded `text` payload, which is Markdown for every hit
+      // (the indexer converts HTML/PDF/DOCX → Markdown). NOT the source's type —
+      // that's surfaced as `_meta["ladan.sourceMimeType"]`.
+      mimeType: "text/markdown",
       text: `${header}\n\n${truncateSnippet(hit.text, maxChars)}`,
       _meta: meta,
     },
   };
+}
+
+/**
+ * Typed `resource_link` blocks mirroring the inline Markdown images in a hit —
+ * the by-the-book structured signal for hosts that render image content blocks
+ * (the inline `![](…)` token stays in the resource text for Markdown hosts).
+ */
+function imageLinkBlocks(hit: SearchHit): CallToolResult["content"] {
+  return imageRefsToResourceLinks(extractImageRefs(hit.text));
 }
 
 function truncateSnippet(text: string, maxChars: number): string {

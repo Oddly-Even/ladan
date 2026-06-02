@@ -213,7 +213,9 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     // Model-visible attribution header opens the resource text.
     expect(first.resource.text).toMatch(/^\*\*Page for mcp-call\*\*/);
     expect(first.resource.uri).toContain(sourceDomain);
-    expect(first.resource.mimeType).toBe("text/html");
+    // The embedded payload is Markdown; the source's own type is in _meta.
+    expect(first.resource.mimeType).toBe("text/markdown");
+    expect(first.resource._meta?.["ladan.sourceMimeType"]).toBe("text/html");
     expect(first.resource._meta?.["ladan.sourceType"]).toBe("crawl-page");
     // Score is a valid cosine similarity. Tighter bound (>0) would couple
     // the test to deterministic-embedder hash behaviour — the chunker

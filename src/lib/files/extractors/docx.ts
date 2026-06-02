@@ -25,8 +25,28 @@ const turndown = new TurndownService({
   emDelimiter: "_",
 });
 
-export const docxExtractor: FileExtractor = async ({ bytes }) => {
-  const { value: html } = await mammoth.convertToHtml({ buffer: bytes });
+export const docxExtractor: FileExtractor = async ({ bytes, imageSink }) => {
+  // Custom image handler: upload each embedded image to S3 via the sink and
+  // emit a signed asset URL as the `<img src>`. mammoth's DEFAULT inlines images
+  // as base64 data URIs, which turndown would then bloat into giant
+  // `![](data:…)` chunks — this intercepts before any base64 is produced. SVG is
+  // skipped (not rehosted) to avoid serving inline-scriptable markup; without a
+  // sink, images are dropped entirely (empty src → turndown emits nothing).
+  const convertImage = imageSink
+    ? mammoth.images.imgElement(async (image) => {
+        if (image.contentType === "image/svg+xml") return { src: "" };
+        const buffer = await image.readAsBuffer();
+        const { url } = await imageSink.store({
+          bytes: buffer,
+          mimeType: image.contentType,
+          sourceRef: "docx-embedded",
+        });
+        // mammoth fills `alt` from the drawing's own alt text; we only set src.
+        return { src: url };
+      })
+    : mammoth.images.imgElement(async () => ({ src: "" }));
+
+  const { value: html } = await mammoth.convertToHtml({ buffer: bytes }, { convertImage });
   const fullMarkdown = turndown.turndown(html).trim();
 
   const segments = splitByHeadings(fullMarkdown);

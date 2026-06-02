@@ -128,6 +128,41 @@ export function storageKeyForStagedFile(id: string, filename: string): string {
   return `staged/${id}/${safeName}`;
 }
 
+/** Map an image MIME type to a file extension for cosmetic S3 key readability. */
+export function extForImageMime(mimeType: string): string {
+  switch (mimeType) {
+    case "image/png":
+      return "png";
+    case "image/jpeg":
+      return "jpg";
+    case "image/gif":
+      return "gif";
+    case "image/webp":
+      return "webp";
+    case "image/svg+xml":
+      return "svg";
+    default:
+      return "bin";
+  }
+}
+
+/**
+ * Key for an image asset extracted from a document. Sits as a content-addressed
+ * sibling of the owning file's object, mirroring `storageKeyForSheetCsv`:
+ * `{parentDir}/assets/{hash}.{ext}`. Deriving from the parent key means
+ * collection-scoped (`collections/{cid}/files/{fileId}/…`) and MCP-scoped
+ * (`mcp/{srv}/{ses}/{fileId}/…`) files get the right subtree with no branching.
+ */
+export function storageKeyForAsset(
+  parentStorageKey: string,
+  assetHashHex: string,
+  mimeType: string,
+): string {
+  const lastSlash = parentStorageKey.lastIndexOf("/");
+  const dir = lastSlash >= 0 ? parentStorageKey.slice(0, lastSlash) : parentStorageKey;
+  return `${dir}/assets/${assetHashHex}.${extForImageMime(mimeType)}`;
+}
+
 /**
  * Per-sheet CSV key for an XLSX upload. Sits as a sibling of the file's
  * own object: `mcp/{srv}/{ses}/{fileId}/{filename}.xlsx` →

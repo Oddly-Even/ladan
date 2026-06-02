@@ -43,6 +43,10 @@ const PUBLIC_API_PREFIXES = [
   "/api/readyz",
   "/api/openapi.json",
   "/api/uploads",
+  // Document image assets — signature-gated in the route handler (HMAC over
+  // the asset id), not session-gated: MCP hosts GET these to render answer
+  // markdown without an operator cookie.
+  "/api/assets",
 ];
 const CHANGE_CREDENTIALS_API_PATHS = ["/api/auth/change-credentials"];
 

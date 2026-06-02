@@ -33,6 +33,8 @@ import { recordAudit } from "@/lib/audit/recorder";
 import { ensureManualUploadDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { getExtractor } from "./extractors";
 import type { TranscribeFn } from "./extract";
+import { createImageSink, type ImageSink } from "./asset-store";
+import { embeddableText } from "./image-rewrite";
 import { getTabularKind } from "./tabular";
 import { processTabularIngest } from "./tabular/process-tabular-ingest";
 import { chunkWithLocators } from "./chunk-with-locators";
@@ -49,6 +51,8 @@ export type ProcessFileIngestDeps = {
   /** Stub the audio transcription network call (tests). Model resolution +
    *  usage recording stay real; only the provider request is replaced. */
   transcribeOverride?: TranscribeFn;
+  /** Inject an in-memory image sink in tests (skips S3 + the file_asset writes). */
+  imageSinkOverride?: ImageSink;
 };
 
 export async function processFileIngest(
@@ -123,6 +127,11 @@ export async function processFileIngest(
     const bytes = deps.rawBytesOverride ?? (await s3GetBuffer(file.storageKey));
 
     // ---- 4. Extract ------------------------------------------------------
+    // Image-bearing extractors (docx/pdf/markdown) rehost embedded images to S3
+    // through this sink and rewrite the markdown to signed asset URLs.
+    const imageSink =
+      deps.imageSinkOverride ??
+      createImageSink({ uploadedFileId: file.id, parentStorageKey: file.storageKey });
     const extraction = await extractor({
       bytes,
       mimeType: file.mimeType,
@@ -134,6 +143,7 @@ export async function processFileIngest(
       },
       transcriptionModelId: file.transcriptionModelId,
       transcribeOverride: deps.transcribeOverride,
+      imageSink,
     });
     if (!extraction.fullMarkdown.trim()) {
       await updateFileStatus(file.id, {
@@ -159,6 +169,11 @@ export async function processFileIngest(
     }
 
     // ---- 6. Embed --------------------------------------------------------
+    // Embed a cleaned variant of each chunk (image markdown collapsed to its
+    // alt text) so signed asset URLs don't pollute the vector — but keep the
+    // cache keyed on the persisted `chunk.text` (the exact key the reconcile
+    // worker recomputes). The persisted text retains the inline `![alt](url)`
+    // so search hosts can still render images.
     const embedResult = await withLlmSpan("file-ingest-embed", async () => {
       const r = await embedAllCached(
         chunks.map((c) => c.text),
@@ -171,6 +186,8 @@ export async function processFileIngest(
           mcpServerId: file.mcpServerId,
           mcpSessionId: file.mcpSessionId,
         },
+        {},
+        chunks.map((c) => embeddableText(c.text)),
       );
       await recordLlmUsage({
         kind: "embed",

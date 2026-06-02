@@ -11,6 +11,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
+import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
 import { assertNoTabularFiles } from "./tabular-authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
@@ -26,7 +27,7 @@ export const QaConfigSchema = z.object({
 export type QaConfig = z.infer<typeof QaConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Ask a question against uploaded files (referenced by file_id) and the server's pinned collections. Returns a grounded answer with numbered citations.";
+  "Ask a question against uploaded files (referenced by file_id) and the server's pinned collections. Returns a grounded answer with numbered citations; figures from the cited passages are attached as image links.";
 
 export const QaInputSchema = z.object({
   question: z.string().min(1).max(2000).describe("The user's question (1-2000 chars)."),
@@ -95,7 +96,18 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
               },
               args.graphDeps,
             );
-            return { content: [{ type: "text", text: JSON.stringify(result) }] };
+            // Standard MCP shape: the answer prose is a `text` block; figures
+            // from the cited passages follow as typed `resource_link` image
+            // blocks (audience-gated, deduped by URL) — the reliable channel for
+            // hosts to render images. `structuredContent` mirrors both for
+            // programmatic consumers.
+            return {
+              content: [
+                { type: "text", text: result.answer },
+                ...imageRefsToResourceLinks(result.citations.flatMap((c) => c.images)),
+              ],
+              structuredContent: { answer: result.answer, citations: result.citations },
+            };
           } catch (err) {
             if (err instanceof FileWorkbenchAuthError) {
               return {

@@ -36,9 +36,21 @@ export async function embedAllCached(
   telemetryPhase?: CallPhase,
   telemetryAttribution?: Omit<UsageAttribution, "phase">,
   options: EmbedAllOptions = {},
+  /**
+   * Optional parallel array: the string actually sent to the embedding API for
+   * each entry, while the cache key/hash is still derived from `texts[i]`. Used
+   * by file-ingest to embed a cleaned variant (image markdown collapsed to alt
+   * text) while keeping the cache addressed by the persisted `chunk.text` — the
+   * exact key the reconcile worker recomputes. When omitted, the cache content
+   * IS the cache key (the normal case). Must match `texts` in length.
+   */
+  embedInputs?: string[],
 ): Promise<EmbedAllResult> {
   if (texts.length === 0) {
     return { embeddings: [], inputTokens: 0, latencyMs: 0 };
+  }
+  if (embedInputs && embedInputs.length !== texts.length) {
+    throw new Error("embedAllCached: embedInputs length must match texts length");
   }
 
   const hashes = texts.map((t) => embeddingInputHash(cache.passagePrefix, t));
@@ -52,7 +64,7 @@ export async function embedAllCached(
     const hex = hashes[i]!.toString("hex");
     if (byHash.has(hex) || seen.has(hex)) continue;
     seen.add(hex);
-    missTexts.push(texts[i]!);
+    missTexts.push((embedInputs ?? texts)[i]!);
     missHashes.push(hashes[i]!);
   }
 

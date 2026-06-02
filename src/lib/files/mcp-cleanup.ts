@@ -12,6 +12,7 @@ import { and, isNotNull, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { uploadedFile } from "@/lib/db/schema";
 import { s3Storage } from "./storage";
+import { deleteAssetObjects, assetStorageKeysForFiles } from "./asset-store";
 import { logger } from "@/lib/logger";
 
 export type CleanupResult = {
@@ -43,6 +44,12 @@ export async function cleanupExpiredMcpFiles(
       .limit(batchSize);
     if (rows.length === 0) break;
 
+    const ids = rows.map((r) => r.id);
+
+    // Image assets cascade-delete with the row; remove their S3 objects too
+    // (keys captured before the DELETE below removes the file_asset rows).
+    await deleteAssetObjects(await assetStorageKeysForFiles(ids));
+
     for (const r of rows) {
       result.s3Attempts++;
       try {
@@ -56,7 +63,6 @@ export async function cleanupExpiredMcpFiles(
       }
     }
 
-    const ids = rows.map((r) => r.id);
     await db.execute(
       sql`DELETE FROM ${uploadedFile} WHERE id = ANY(${sql.raw(`ARRAY[${ids.map((id) => `'${id}'`).join(",")}]::uuid[]`)})`,
     );

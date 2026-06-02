@@ -12,6 +12,7 @@ import {
   type SummarizeGraphDeps,
   type SummarizeStyle,
 } from "@/lib/llm/graphs/summarize";
+import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
 import { assertNoTabularFiles } from "./tabular-authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
@@ -25,7 +26,7 @@ export const SummarizeConfigSchema = z.object({
 export type SummarizeConfig = z.infer<typeof SummarizeConfigSchema>;
 
 const DEFAULT_DESCRIPTION =
-  "Summarize a single uploaded file via map-reduce. Pass the composite file_id from ingest_urls / list_files. Choose a style: executive | bullets | section_by_section.";
+  "Summarize a single uploaded file via map-reduce. Pass the composite file_id from ingest_urls / list_files. Choose a style: executive | bullets | section_by_section. Figures from the document are attached as image links.";
 
 const STYLES: readonly SummarizeStyle[] = ["executive", "bullets", "section_by_section"];
 
@@ -88,8 +89,22 @@ export function buildFileWorkbenchSummarizeTool(
               },
               args.graphDeps,
             );
+            // Standard MCP shape: the summary prose is a `text` block; the
+            // document's figures follow as typed `resource_link` image blocks
+            // (audience-gated, deduped by URL) — the reliable channel for hosts
+            // to render images. `structuredContent` mirrors both for
+            // programmatic consumers.
             return {
-              content: [{ type: "text", text: JSON.stringify({ ...result, name: ref.name }) }],
+              content: [
+                { type: "text", text: result.summary },
+                ...imageRefsToResourceLinks(result.images),
+              ],
+              structuredContent: {
+                summary: result.summary,
+                chunkCount: result.chunkCount,
+                images: result.images,
+                name: ref.name,
+              },
             };
           } catch (err) {
             if (err instanceof FileWorkbenchAuthError) {

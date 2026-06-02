@@ -1125,6 +1125,43 @@ export const stagedFile = pgTable(
 );
 
 /**
+ * An image extracted from an uploaded document (DOCX embedded media, PDF page
+ * images, markdown data-URIs / remote `<img>` references). The bytes live in
+ * S3 under `storageKey`; the markdown stored in `uploaded_file.extracted_markdown`
+ * (and copied into `chunk.text`) references the asset by a signed URL pointing
+ * at `/api/assets/{id}` so a search host can render the image inline next to
+ * the relevant passage. See `src/lib/files/asset-store.ts`.
+ *
+ * Dedup is scoped to the owning file (`uploaded_file_id, content_hash` unique):
+ * the same image used twice in one document → one row / one S3 object / two
+ * markdown refs. Cross-file dedup is intentionally NOT done — assets share their
+ * file's lifecycle (FK cascade) and collection-vs-MCP-session scope differs, so
+ * sharing one object across files would break cleanup.
+ */
+export const fileAsset = pgTable(
+  "file_asset",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    uploadedFileId: uuid("uploaded_file_id")
+      .references(() => uploadedFile.id, { onDelete: "cascade" })
+      .notNull(),
+    /** sha256 of the image bytes — dedup key within the owning file. */
+    contentHash: bytea("content_hash").notNull(),
+    /** Served back as `Content-Type` by the asset route, e.g. "image/png". */
+    mimeType: text("mime_type").notNull(),
+    storageKey: text("storage_key").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    /** Original reference for debugging — docx rel name, remote URL, or `pdf:page-N`. */
+    sourceRef: text("source_ref"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("file_asset_file_hash_uq").on(t.uploadedFileId, t.contentHash),
+    index("file_asset_uploaded_file_idx").on(t.uploadedFileId),
+  ],
+);
+
+/**
  * One chunk of an indexed content unit. Collection-backed content uses
  * `sourceDocumentId`; MCP-scoped/host-scoped uploads that do not belong to a
  * collection use `uploadedFileId`. The CHECK constraint enforces exactly-one-set.
