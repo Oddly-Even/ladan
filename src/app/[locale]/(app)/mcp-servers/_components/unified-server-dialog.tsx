@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
-import { Layers, Loader2 } from "lucide-react";
+import { ChevronDown, Layers, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -17,6 +17,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { createUnifiedServerAction, updateUnifiedMembersAction } from "@/app/actions/mcp-unified";
 import { AuthSection, type AuthMode } from "./auth-section";
@@ -80,6 +89,7 @@ export function UnifiedServerDialog({
   const [members, setMembers] = useState<SelectedMember[]>(initialMembers ?? []);
   const [discoveryEnabled, setDiscoveryEnabled] = useState(initialDiscovery?.enabled ?? false);
   const [pinned, setPinned] = useState<string[]>(initialDiscovery?.pinned ?? []);
+  const [expandedTools, setExpandedTools] = useState<Set<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -93,6 +103,7 @@ export function UnifiedServerDialog({
         setMembers(initialMembers ?? []);
         setDiscoveryEnabled(initialDiscovery?.enabled ?? false);
         setPinned(initialDiscovery?.pinned ?? []);
+        setExpandedTools(new Set());
         setSubmitting(false);
       }, 200);
     }
@@ -150,6 +161,15 @@ export function UnifiedServerDialog({
 
   function setPrefix(serverId: string, prefix: string) {
     setMembers((prev) => prev.map((m) => (m.serverId === serverId ? { ...m, prefix } : m)));
+  }
+
+  function toggleToolRow(serverId: string) {
+    setExpandedTools((prev) => {
+      const next = new Set(prev);
+      if (next.has(serverId)) next.delete(serverId);
+      else next.add(serverId);
+      return next;
+    });
   }
 
   const prefixesValid = members.every(
@@ -264,76 +284,136 @@ export function UnifiedServerDialog({
                   {t("noCandidates")}
                 </p>
               ) : (
-                <ul className="border-border bg-background divide-border divide-y overflow-hidden rounded-lg border">
-                  {candidates.map((cand) => {
-                    const selected = selectedById.get(cand.id);
-                    const isSelected = Boolean(selected);
-                    const dupPrefix =
-                      selected && prefixCounts.get(selected.prefix)! > 1 ? true : false;
-                    const badPrefix = selected ? !PREFIX_RE.test(selected.prefix) : false;
-                    return (
-                      <li key={cand.id} className="grid gap-2 px-3 py-3">
-                        <label className="flex cursor-pointer items-start gap-3">
-                          <input
-                            type="checkbox"
-                            className="accent-brand mt-1"
-                            checked={isSelected}
-                            onChange={(e) => toggleMember(cand, e.target.checked)}
-                          />
-                          <span className="grid min-w-0 flex-1 gap-1">
-                            <span className="flex items-center gap-2">
-                              <span className="truncate text-sm font-medium">{cand.name}</span>
-                              <AuthModeBadge mode={cand.authMode} />
-                            </span>
-                            <span className="text-muted-foreground font-mono text-[11px]">
-                              {cand.slug}
-                              {cand.toolNames.length > 0
-                                ? ` · ${t("toolCount", { count: cand.toolNames.length })}`
-                                : ` · ${t("noTools")}`}
-                            </span>
-                          </span>
-                        </label>
-
-                        {isSelected ? (
-                          <div className="ml-7 grid gap-2 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-start">
-                            <div className="grid gap-1">
-                              <Label htmlFor={`prefix-${cand.id}`} className="text-[11px]">
-                                {t("prefixLabel")}
-                              </Label>
-                              <Input
-                                id={`prefix-${cand.id}`}
-                                value={selected!.prefix}
-                                aria-invalid={dupPrefix || badPrefix || undefined}
-                                className="h-8 font-mono text-[12px]"
-                                onChange={(e) => setPrefix(cand.id, e.target.value)}
-                              />
-                              {dupPrefix ? (
-                                <p className="text-destructive text-[10px]">
-                                  {t("prefixDuplicate")}
-                                </p>
-                              ) : badPrefix ? (
-                                <p className="text-destructive text-[10px]">{t("prefixInvalid")}</p>
-                              ) : null}
-                            </div>
-                            {cand.toolNames.length > 0 ? (
-                              <div className="flex flex-wrap items-center gap-1 self-center">
-                                {cand.toolNames.map((base) => (
-                                  <Badge
-                                    key={base}
-                                    variant="soft"
-                                    className="font-mono text-[10px] font-normal"
+                <div className="border-border bg-background overflow-hidden rounded-lg border">
+                  <Table className="table-fixed">
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="w-10 pl-4">
+                          <span className="sr-only">{t("membersTitle")}</span>
+                        </TableHead>
+                        <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
+                          {t("colServer")}
+                        </TableHead>
+                        <TableHead className="text-muted-foreground w-36 text-[11px] font-normal tracking-wide uppercase">
+                          {t("colTools")}
+                        </TableHead>
+                        <TableHead className="text-muted-foreground w-[240px] pr-4 text-[11px] font-normal tracking-wide uppercase">
+                          {t("prefixLabel")}
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {candidates.map((cand) => {
+                        const selected = selectedById.get(cand.id);
+                        const isSelected = Boolean(selected);
+                        const dupPrefix =
+                          selected && prefixCounts.get(selected.prefix)! > 1 ? true : false;
+                        const badPrefix = selected ? !PREFIX_RE.test(selected.prefix) : false;
+                        const hasTools = cand.toolNames.length > 0;
+                        const toolsOpen = expandedTools.has(cand.id);
+                        return (
+                          <Fragment key={cand.id}>
+                            <TableRow
+                              data-state={isSelected ? "selected" : undefined}
+                              className={toolsOpen ? "border-b-0" : undefined}
+                            >
+                              <TableCell className="w-10 pt-3 pl-4 align-top">
+                                <Checkbox
+                                  checked={isSelected}
+                                  onCheckedChange={(checked) =>
+                                    toggleMember(cand, checked === true)
+                                  }
+                                  aria-label={cand.name}
+                                  className="mt-0.5"
+                                />
+                              </TableCell>
+                              <TableCell truncate className="align-top">
+                                <div className="grid min-w-0 gap-0.5">
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <span className="truncate text-sm font-medium">
+                                      {cand.name}
+                                    </span>
+                                    <AuthModeBadge mode={cand.authMode} />
+                                  </div>
+                                  <span className="text-muted-foreground truncate font-mono text-[11px]">
+                                    {cand.slug}
+                                  </span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="w-36 align-top">
+                                {hasTools ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleToolRow(cand.id)}
+                                    aria-expanded={toolsOpen}
+                                    className="text-muted-foreground hover:text-foreground -ml-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] transition-colors"
                                   >
-                                    {selected!.prefix}__{base}
-                                  </Badge>
-                                ))}
-                              </div>
+                                    <ChevronDown
+                                      className={cn(
+                                        "size-3.5 transition-transform",
+                                        toolsOpen && "rotate-180",
+                                      )}
+                                    />
+                                    {t("toolCount", { count: cand.toolNames.length })}
+                                  </button>
+                                ) : (
+                                  <span className="text-muted-foreground text-[11px] italic">
+                                    {t("noTools")}
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell className="w-[240px] pr-4 align-top">
+                                {isSelected ? (
+                                  <div className="grid gap-1">
+                                    <Input
+                                      id={`prefix-${cand.id}`}
+                                      value={selected!.prefix}
+                                      aria-label={t("prefixLabel")}
+                                      aria-invalid={dupPrefix || badPrefix || undefined}
+                                      className="h-8 w-full font-mono text-[12px]"
+                                      onChange={(e) => setPrefix(cand.id, e.target.value)}
+                                    />
+                                    {dupPrefix ? (
+                                      <p className="text-destructive text-[10px] whitespace-normal">
+                                        {t("prefixDuplicate")}
+                                      </p>
+                                    ) : badPrefix ? (
+                                      <p className="text-destructive text-[10px] whitespace-normal">
+                                        {t("prefixInvalid")}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground/60 text-[12px]">—</span>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                            {toolsOpen && hasTools ? (
+                              <TableRow
+                                data-state={isSelected ? "selected" : undefined}
+                                className="hover:bg-transparent"
+                              >
+                                <TableCell colSpan={4} className="bg-muted/30 px-4 pt-0 pb-3">
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {cand.toolNames.map((base) => (
+                                      <Badge
+                                        key={base}
+                                        variant="soft"
+                                        className="font-mono text-[10px] font-normal"
+                                      >
+                                        {isSelected ? `${selected!.prefix}__${base}` : base}
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                </TableCell>
+                              </TableRow>
                             ) : null}
-                          </div>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
+                          </Fragment>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
               )}
             </section>
 

@@ -779,6 +779,8 @@
       "nameLabel": "Namn",
       "namePlaceholder": "Assistent",
       "membersTitle": "Medlemmar",
+      "colServer": "Server",
+      "colTools": "Verktyg",
       "membersHelp": "Välj servrarna du vill samla. Varje server får ett prefix på sina verktygsnamn. En anropare ser bara en medlems verktyg om dess behörighet räcker för att nå medlemmen direkt.",
       "noCandidates": "Det finns inga andra servrar att sätta samman ännu. Skapa några först.",
       "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
