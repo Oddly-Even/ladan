@@ -50,6 +50,13 @@ export default defineMcpTemplate({
         "Optional reranker. When set, search_knowledge's precise mode and deep_retrieve reorder results by relevance. Leave empty for plain dense ranking.",
       required: false,
     },
+    enable_clarify: {
+      type: "boolean",
+      label: "Expose clarify",
+      description:
+        "Add a clarify tool the model can call to ask the user a single multiple-choice question when a request is ambiguous. Renders as an interactive card in hosts that support MCP Apps; other hosts show the question and options as text. No model required.",
+      defaultValue: false,
+    },
   },
   setup: {
     kind: "parameter_form",
@@ -79,6 +86,12 @@ export default defineMcpTemplate({
         collections,
         completionModelId: judgeModelId,
         ...(rerankModelId ? { rerankModelId } : {}),
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
+    if (params.enable_clarify === true) {
+      tools.push({
+        kind: "clarify",
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }

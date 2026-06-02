@@ -422,9 +422,24 @@ export type AppsDemoGreetingToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
 };
 
+/**
+ * clarify: a model-driven elicitation primitive. The calling model passes a
+ * question + options as tool input; the tool renders them as an interactive
+ * `ui://knowledge/clarify` card and returns the user's pick. No backend
+ * dependencies (no collections, models, or storage) — see `tools/clarify.ts`.
+ */
+export type ClarifyToolDef = {
+  kind: "clarify";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+};
+
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | DeepRetrieveToolDef
+  | ClarifyToolDef
   | FileWorkbenchIngestUrlToolDef
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef

@@ -84,6 +84,7 @@ import {
   type SearchEservicesConfig,
 } from "@/lib/mcp/tools/search-eservices";
 import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
+import { CLARIFY_KIND, buildClarifyTool } from "@/lib/mcp/tools/clarify";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
@@ -270,6 +271,12 @@ export type MaterializedToolConfig =
       name: string;
       title: string | undefined;
       description: string | undefined;
+    }
+  | {
+      kind: typeof CLARIFY_KIND;
+      name: string;
+      title: string | undefined;
+      description: string | undefined;
     };
 
 /**
@@ -427,6 +434,14 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         description: toolDef.description,
       };
     }
+    case "clarify": {
+      return {
+        kind: CLARIFY_KIND,
+        name: toolDef.name ?? "clarify",
+        title: toolDef.title,
+        description: toolDef.description,
+      };
+    }
   }
 }
 
@@ -569,6 +584,12 @@ function toToolDefinition(
       });
     case APPS_DEMO_GREETING_KIND:
       return buildAppsDemoGreetingTool({
+        toolName: mat.name,
+        title: mat.title,
+        description: mat.description,
+      });
+    case CLARIFY_KIND:
+      return buildClarifyTool({
         toolName: mat.name,
         title: mat.title,
         description: mat.description,
