@@ -66,14 +66,14 @@ export function municipalityRegistryGeneratedAt(): string | null {
  * Splits the query into whitespace-separated tokens, then keeps every
  * municipality where *every* token matches a prefix of either the name or
  * the city (tokens that match neither are ignored). This way:
- *   - "Sundsvall"          → "Sundsvalls" / city "Sundsvall"  ✓
- *   - "Sundsvalls"         → "Sundsvalls"                     ✓
- *   - "Sundsvalls kommun"  → "Sundsvalls" + ignore "kommun"   ✓
- *   - "kommun"             → all (every name was once "X kommun"); we filter
- *                            this case out to avoid 290-row dumps
+ *   - "Sundsvall"          → name "Sundsvalls kommun" / city "Sundsvall" ✓
+ *   - "Sundsvalls"         → name "Sundsvalls kommun"                     ✓
+ *   - "Sundsvalls kommun"  → "Sundsvalls" + ignore "kommun"              ✓
+ *   - "kommun"             → no tokens left → empty (avoids 290-row dumps)
  *
- * Words like "kommun" / "stad" carry no signal once the registry has
- * stripped them, so we drop them from the query before matching.
+ * Names carry the "kommun" / "stad" suffix, but matching is prefix-based,
+ * so a trailing "kommun" / "stad" token would never prefix-match the name
+ * and would wrongly exclude every row. We drop those tokens before matching.
  */
 const NOISE_TOKENS = new Set(["kommun", "stad", "kommuns"]);
 

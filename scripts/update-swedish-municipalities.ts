@@ -73,10 +73,6 @@ function portalCandidates(domain: string | null): string[] {
   return PORTAL_PREFIXES.map((prefix) => `https://${prefix}.${domain}`);
 }
 
-function shortName(raw: string): string {
-  return raw.replace(/\s+(kommun|stad)$/i, "").trim();
-}
-
 function titleCase(raw: string): string {
   return raw
     .toLowerCase()
@@ -188,7 +184,7 @@ async function main(): Promise<void> {
       if (!rawName) return null;
       const domain = extractDomain(row.webbadress);
       return {
-        name: shortName(rawName),
+        name: rawName,
         city: titleCase((row.ort ?? "").trim()),
         domain,
         email: (row["e-post"] ?? "").trim() || null,
