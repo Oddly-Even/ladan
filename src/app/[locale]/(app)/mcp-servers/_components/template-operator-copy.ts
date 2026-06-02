@@ -30,9 +30,11 @@ const TEMPLATE_PARAMETER_COPY_IDS: Record<string, ReadonlySet<string>> = {
   knowledge: new Set([
     "collections",
     "result_ui",
+    "rerank_model_id",
     "enable_deep_retrieve",
     "judge_model_id",
-    "rerank_model_id",
+    "deep_retrieve_rerank_model_id",
+    "enable_clarify",
   ]),
   "file-workbench": new Set([
     "pinned_collections",

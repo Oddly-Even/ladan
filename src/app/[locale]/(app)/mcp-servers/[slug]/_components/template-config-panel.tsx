@@ -20,7 +20,9 @@ import { updateServerParametersAction } from "@/app/actions/mcp-templates";
 import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import {
   ParamField,
+  ParamFieldGroup,
   ParamValueDisplay,
+  groupParameterEntries,
   type CollectionOption,
   type CompletionModelOption,
   type EmbeddingModelOption,
@@ -68,18 +70,38 @@ export function TemplateConfigPanel({
         </Button>
       </div>
       <Card className="grid gap-3 px-4 py-3">
-        {Object.entries(template.parameters).map(([key, decl]) => (
-          <ParamValueDisplay
-            key={key}
-            templateId={template.id}
-            paramKey={key}
-            decl={decl}
-            value={parameterValues[key]}
-            collections={collections}
-            embeddingModels={embeddingModels}
-            completionModels={completionModels}
-          />
-        ))}
+        {groupParameterEntries(Object.entries(template.parameters)).map((group) => {
+          const revealed = group.decl.type === "boolean" && parameterValues[group.key] === true;
+          return (
+            <div key={group.key} className="grid gap-3">
+              <ParamValueDisplay
+                templateId={template.id}
+                paramKey={group.key}
+                decl={group.decl}
+                value={parameterValues[group.key]}
+                collections={collections}
+                embeddingModels={embeddingModels}
+                completionModels={completionModels}
+              />
+              {group.dependents.length > 0 && revealed ? (
+                <div className="border-border ml-[7px] grid gap-3 border-l pl-4">
+                  {group.dependents.map(([key, decl]) => (
+                    <ParamValueDisplay
+                      key={key}
+                      templateId={template.id}
+                      paramKey={key}
+                      decl={decl}
+                      value={parameterValues[key]}
+                      collections={collections}
+                      embeddingModels={embeddingModels}
+                      completionModels={completionModels}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
       </Card>
 
       <EditDialog
@@ -261,19 +283,20 @@ function EditDialogForm({
               </section>
             ) : (
               <section className="grid gap-4">
-                {settingsEntries.map(({ key, decl }) => (
-                  <ParamField
-                    key={key}
-                    templateId={template.id}
-                    paramKey={key}
-                    decl={decl}
-                    value={values[key]}
-                    collections={collections}
-                    embeddingModels={embeddingModels}
-                    completionModels={completionModels}
-                    onChange={(v) => setParamValue(key, v)}
-                  />
-                ))}
+                {groupParameterEntries(settingsEntries.map(({ key, decl }) => [key, decl])).map(
+                  (group) => (
+                    <ParamFieldGroup
+                      key={group.key}
+                      group={group}
+                      templateId={template.id}
+                      values={values}
+                      collections={collections}
+                      embeddingModels={embeddingModels}
+                      completionModels={completionModels}
+                      onParamChange={setParamValue}
+                    />
+                  ),
+                )}
               </section>
             )}
           </div>

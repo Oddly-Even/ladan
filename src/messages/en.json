@@ -613,17 +613,25 @@
               "label": "Interactive result cards",
               "description": "Attach an MCP App that renders results as clickable cards in hosts that support MCP Apps. Other hosts are unaffected."
             },
+            "rerank_model_id": {
+              "label": "Rerank model",
+              "description": "Optional reranker for search_knowledge's precise mode. When set, precise-mode results are reordered by relevance. Leave empty for plain dense ranking."
+            },
             "enable_deep_retrieve": {
               "label": "Expose deep_retrieve",
               "description": "Add a multi-hop deep_retrieve tool (retrieve → grade → refine loop) alongside search_knowledge, for hard or broad questions. Requires a judge model below."
             },
             "judge_model_id": {
-              "label": "Deep-retrieve judge model",
+              "label": "Judge model",
               "description": "Completion model that plans queries and grades passage relevance inside the deep_retrieve loop. Required when deep_retrieve is enabled."
             },
-            "rerank_model_id": {
+            "deep_retrieve_rerank_model_id": {
               "label": "Rerank model",
-              "description": "Optional reranker. When set, search_knowledge's precise mode and deep_retrieve reorder results by relevance. Leave empty for plain dense ranking."
+              "description": "Optional reranker for the deep_retrieve candidate pool. When set, the final candidates are reordered by relevance. Leave empty for plain dense ranking."
+            },
+            "enable_clarify": {
+              "label": "Expose clarify",
+              "description": "Add a clarify tool the model can call to ask the user a single multiple-choice question when a request is ambiguous. Renders as an interactive card in hosts that support MCP Apps; other hosts show the question and options as text. No model required."
             }
           }
         },

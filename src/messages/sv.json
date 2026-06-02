@@ -613,17 +613,25 @@
               "label": "Interaktiva resultatkort",
               "description": "Koppla på en MCP App som visar resultat som klickbara kort i värdar som stöder MCP Apps. Andra värdar påverkas inte."
             },
+            "rerank_model_id": {
+              "label": "Rerank-modell",
+              "description": "Valfri rerank-modell för search_knowledges precisa läge. När den är satt ordnas resultaten i precist läge om efter relevans. Lämna tomt för vanlig tät rankning."
+            },
             "enable_deep_retrieve": {
               "label": "Exponera deep_retrieve",
               "description": "Lägg till ett flerstegsverktyg deep_retrieve (hämta → bedöm → förfina) vid sidan av search_knowledge, för svåra eller breda frågor. Kräver en bedömningsmodell nedan."
             },
             "judge_model_id": {
-              "label": "Bedömningsmodell för deep-retrieve",
+              "label": "Bedömningsmodell",
               "description": "Chattmodell som planerar sökningar och bedömer passagers relevans i deep_retrieve-loopen. Krävs när deep_retrieve är aktiverat."
             },
-            "rerank_model_id": {
+            "deep_retrieve_rerank_model_id": {
               "label": "Rerank-modell",
-              "description": "Valfri rerank. När den är satt ordnar search_knowledges precisa läge och deep_retrieve om resultaten efter relevans. Lämna tomt för vanlig tät rankning."
+              "description": "Valfri rerank-modell för deep_retrieves kandidatpool. När den är satt ordnas de slutliga kandidaterna om efter relevans. Lämna tomt för vanlig tät rankning."
+            },
+            "enable_clarify": {
+              "label": "Exponera clarify",
+              "description": "Lägg till ett clarify-verktyg som modellen kan anropa för att ställa en flervalsfråga till användaren när en förfrågan är tvetydig. Visas som ett interaktivt kort i värdar som stöder MCP Apps; andra värdar visar frågan och alternativen som text. Ingen modell krävs."
             }
           }
         },

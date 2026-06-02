@@ -63,7 +63,7 @@ Reranking is a **post-retrieval** reorder, layered on top of a strategy rather t
 
 It is best-effort quality: if the rerank call fails, retrieval falls back to the input (dense / fused) order — a reranker outage degrades quality, never availability.
 
-Reranking needs an **`openai-compatible` provider** exposing a Cohere-style `POST {baseUrl}/rerank` endpoint (Berget, vLLM, GPUStack, Cohere-compatible gateways). `openai` and `anthropic` credentials have no rerank endpoint and are rejected. Configure it once via `Rerank model` on the `knowledge` template (`rerank_model_id`); it then applies to both precise mode and deep retrieve. Source: `src/lib/mcp/rerank-service.ts` and `src/lib/providers/reranker.ts`.
+Reranking needs an **`openai-compatible` provider** exposing a Cohere-style `POST {baseUrl}/rerank` endpoint (Berget, vLLM, GPUStack, Cohere-compatible gateways). `openai` and `anthropic` credentials have no rerank endpoint and are rejected. Each tool carries its own reranker on the `knowledge` template: `Rerank model` under `search_knowledge` (`rerank_model_id`, applied to precise mode) and a separate `Rerank model` nested under deep_retrieve (`deep_retrieve_rerank_model_id`, applied to the deep_retrieve pool). Both are optional. Source: `src/lib/mcp/rerank-service.ts` and `src/lib/providers/reranker.ts`.
 
 ## Specialized: search_eservices
 

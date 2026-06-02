@@ -29,6 +29,13 @@ export default defineMcpTemplate({
         "Attach an MCP App that renders results as clickable cards in hosts that support MCP Apps. Other hosts are unaffected.",
       defaultValue: false,
     },
+    rerank_model_id: {
+      type: "rerank_model_single",
+      label: "Rerank model",
+      description:
+        "Optional reranker for search_knowledge's precise mode. When set, precise-mode results are reordered by relevance. Leave empty for plain dense ranking.",
+      required: false,
+    },
     enable_deep_retrieve: {
       type: "boolean",
       label: "Expose deep_retrieve",
@@ -38,17 +45,19 @@ export default defineMcpTemplate({
     },
     judge_model_id: {
       type: "completion_model_single",
-      label: "Deep-retrieve judge model",
+      label: "Judge model",
       description:
         "Completion model that plans queries and grades passage relevance inside the deep_retrieve loop. Required when deep_retrieve is enabled.",
       required: false,
+      dependsOn: "enable_deep_retrieve",
     },
-    rerank_model_id: {
+    deep_retrieve_rerank_model_id: {
       type: "rerank_model_single",
       label: "Rerank model",
       description:
-        "Optional reranker. When set, search_knowledge's precise mode and deep_retrieve reorder results by relevance. Leave empty for plain dense ranking.",
+        "Optional reranker for the deep_retrieve candidate pool. When set, the final candidates are reordered by relevance. Leave empty for plain dense ranking.",
       required: false,
+      dependsOn: "enable_deep_retrieve",
     },
     enable_clarify: {
       type: "boolean",
@@ -63,16 +72,18 @@ export default defineMcpTemplate({
   },
   materialize(params) {
     const collections = (params.collections as string[]) ?? [];
-    const rerankModelId =
-      typeof params.rerank_model_id === "string" && params.rerank_model_id.length > 0
-        ? params.rerank_model_id
-        : undefined;
+    const asModelId = (value: unknown): string | undefined =>
+      typeof value === "string" && value.length > 0 ? value : undefined;
+    // Rerank is per-tool: search_knowledge and deep_retrieve each carry their
+    // own optional reranker so each tool's settings stay self-contained.
+    const searchRerankModelId = asModelId(params.rerank_model_id);
+    const deepRerankModelId = asModelId(params.deep_retrieve_rerank_model_id);
     const tools: TemplateToolDef[] = [
       {
         kind: "search_knowledge",
         collections,
         resultUi: params.result_ui === true,
-        ...(rerankModelId ? { rerankModelId } : {}),
+        ...(searchRerankModelId ? { rerankModelId: searchRerankModelId } : {}),
         descriptionOverride: { enabled: true, helperGeneration: true },
       },
     ];
@@ -85,7 +96,7 @@ export default defineMcpTemplate({
         kind: "deep_retrieve",
         collections,
         completionModelId: judgeModelId,
-        ...(rerankModelId ? { rerankModelId } : {}),
+        ...(deepRerankModelId ? { rerankModelId: deepRerankModelId } : {}),
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }

@@ -176,7 +176,21 @@ export type ParameterFormTemplateSetup = {
 
 export type McpTemplateSetup = CollectionSourceTemplateSetup | ParameterFormTemplateSetup;
 
-export type McpTemplateParameter =
+/**
+ * Fields shared by every parameter declaration, regardless of `type`.
+ */
+export type CommonParameterFields = {
+  /**
+   * Operator-UI only: key of a boolean parameter this field is a dependent of.
+   * The parameter form nests this field under that toggle and reveals it only
+   * when the toggle is on (so a tool's settings stay visually tied to the
+   * toggle that exposes the tool). Purely presentational — `materialize` still
+   * decides whether to read the value based on the toggle itself.
+   */
+  dependsOn?: string;
+};
+
+export type McpTemplateParameter = (
   | CollectionListParam
   | CollectionSingleParam
   | SecretParam
@@ -187,7 +201,9 @@ export type McpTemplateParameter =
   | EmbeddingModelSingleParam
   | RerankModelSingleParam
   | TranscriptionModelSingleParam
-  | MunicipalityParam;
+  | MunicipalityParam
+) &
+  CommonParameterFields;
 
 // ---------------------------------------------------------------------------
 // Tool declarations — what `materialize` returns
