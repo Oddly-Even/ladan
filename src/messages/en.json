@@ -250,6 +250,11 @@
         "previous": "Previous",
         "next": "Next",
         "page": "Go to page {page}"
+      },
+      "tabs": {
+        "all": "All",
+        "gateways": "Gateways",
+        "servers": "Servers"
       }
     },
     "card": {
@@ -257,7 +262,7 @@
       "noTools": "No tools attached",
       "toolCount": "{count, plural, one {# tool} other {# tools}}",
       "manage": "Manage",
-      "unified": "Unified"
+      "unified": "Gateway"
     },
     "actions": {
       "ariaLabel": "MCP server actions",
@@ -289,7 +294,7 @@
       "toolsHeading": "Tools ({count})",
       "playgroundTitle": "Playground",
       "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh.",
-      "unifiedBadge": "Unified"
+      "unifiedBadge": "Gateway"
     },
     "toolSpec": {
       "displayName": "Display name",
@@ -337,7 +342,7 @@
       "openButton": "+ New MCP server",
       "fromTemplate": "From a template",
       "fromTemplateHelp": "Configure one tool set (knowledge, files, grounding …).",
-      "unified": "Unified server",
+      "unified": "Gateway server",
       "unifiedHelp": "Bundle several existing servers' tools behind one endpoint."
     },
     "authMode": {

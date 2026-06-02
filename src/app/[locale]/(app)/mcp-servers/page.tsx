@@ -24,6 +24,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
 import { ListFilterControls } from "../_components/list-filter-controls";
 import { ListPagination } from "../_components/list-pagination";
+import { ListTabs } from "../_components/list-tabs";
 import { ResourceTagBadges, resourceTagFilterOptions } from "../_components/resource-tag-badges";
 import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerActions } from "./mcp-server-actions";
@@ -153,6 +154,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const authFilter = option(firstParam(params.auth), new Set(["all", "api_key", "oauth", "none"]));
   const templateFilter = option(firstParam(params.template), templateIds);
   const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator", "external"]));
+  const typeFilter = option(firstParam(params.type), new Set(["all", "gateway", "server"]));
   const requestedPage = positiveInt(firstParam(params.page));
   const normalizedQuery = query.trim().toLowerCase();
   const rows = servers.map((server) => ({
@@ -179,7 +181,10 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     firstParam(params.tag),
     new Set(tagOptions.map((tagOption) => tagOption.value)),
   );
-  const filteredRows = rows.filter(({ server, toolNames, collections, tags }) => {
+  // Every filter except the Gateway/Server type tab. Rows passing this set the
+  // per-tab counts, so each tab shows how many endpoints it would reveal under
+  // the currently active filters.
+  const matchesFilters = ({ server, toolNames, collections, tags }: (typeof rows)[number]) => {
     if (normalizedQuery) {
       const haystack = [
         server.name,
@@ -208,12 +213,24 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     if (ownerFilter === "external" && !server.externallyManaged) return false;
     if (tagFilter !== "all" && !tags.some((tag) => tag.key === tagFilter)) return false;
     return true;
+  };
+  const nonTypeRows = rows.filter(matchesFilters);
+  // A row is a Gateway iff it re-exposes member servers (`members` non-null).
+  const tabCounts = {
+    all: nonTypeRows.length,
+    gateway: nonTypeRows.filter((row) => row.server.members != null).length,
+    server: nonTypeRows.filter((row) => row.server.members == null).length,
+  };
+  const filteredRows = nonTypeRows.filter(({ server }) => {
+    if (typeFilter === "gateway" && server.members == null) return false;
+    if (typeFilter === "server" && server.members != null) return false;
+    return true;
   });
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "collection", "auth", "template", "owner", "tag"] as const) {
+  for (const key of ["q", "collection", "auth", "template", "owner", "tag", "type"] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
@@ -255,6 +272,17 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
         />
       ) : (
         <>
+          <ListTabs
+            pathname="/mcp-servers"
+            searchParams={paginationParams}
+            paramName="type"
+            activeValue={typeFilter}
+            tabs={[
+              { value: "all", label: t("tabs.all"), count: tabCounts.all },
+              { value: "server", label: t("tabs.servers"), count: tabCounts.server },
+              { value: "gateway", label: t("tabs.gateways"), count: tabCounts.gateway },
+            ]}
+          />
           <ListFilterControls
             key={`${query}|${collectionFilter}|${authFilter}|${templateFilter}|${ownerFilter}|${tagFilter}`}
             query={query}

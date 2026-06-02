@@ -250,6 +250,11 @@
         "previous": "Föregående",
         "next": "Nästa",
         "page": "Gå till sida {page}"
+      },
+      "tabs": {
+        "all": "Alla",
+        "gateways": "Gateways",
+        "servers": "Servrar"
       }
     },
     "card": {
@@ -257,7 +262,7 @@
       "noTools": "Inga verktyg kopplade",
       "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
       "manage": "Hantera",
-      "unified": "Enhetlig"
+      "unified": "Gateway"
     },
     "actions": {
       "ariaLabel": "MCP-serveråtgärder",
@@ -289,7 +294,7 @@
       "toolsHeading": "Verktyg ({count})",
       "playgroundTitle": "Sandlåda",
       "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om.",
-      "unifiedBadge": "Enhetlig"
+      "unifiedBadge": "Gateway"
     },
     "toolSpec": {
       "displayName": "Visningsnamn",
@@ -337,7 +342,7 @@
       "openButton": "+ Ny MCP-server",
       "fromTemplate": "Från en mall",
       "fromTemplateHelp": "Konfigurera en verktygsuppsättning (kunskap, filer, grounding …).",
-      "unified": "Enhetlig server",
+      "unified": "Gateway-server",
       "unifiedHelp": "Samla flera befintliga servrars verktyg bakom en endpoint."
     },
     "authMode": {
