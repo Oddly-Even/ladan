@@ -36,6 +36,7 @@ import {
   enqueueRun,
   listRunPagesForRun,
   listRunsForSource,
+  liveRunsAggregate,
   runCostsForRuns,
   runPageCountsForRuns,
 } from "@/lib/sources/crawl-runs";
@@ -403,6 +404,11 @@ export async function listRunsWithCountsAction(sourceId: string) {
     counts: counts.get(r.id) ?? null,
     cost: costs.get(r.id) ?? null,
   }));
+}
+
+export async function liveRunsAggregateAction() {
+  await requireCan("read", "Source");
+  return liveRunsAggregate();
 }
 
 export async function listRunPagesAction(runId: string) {

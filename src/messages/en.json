@@ -1699,6 +1699,10 @@
       "noCollections": "unlinked",
       "actionsAriaLabel": "Source actions",
       "delete": "Delete",
+      "liveSummary": {
+        "title": "{count, plural, one {# run in progress} other {# runs in progress}}",
+        "acrossSources": "across {count, plural, one {# source} other {# sources}}"
+      },
       "summary": {
         "inFlight": "In flight",
         "inFlightDetail": "Queued or running right now",
@@ -1797,6 +1801,9 @@
       "pausedCannotRun": "Resume source to start indexing",
       "recentRuns": "Recent runs",
       "noRuns": "No runs yet.",
+      "liveRun": {
+        "pagesProcessed": "pages processed"
+      },
       "runCol": {
         "status": "Status",
         "new": "New",

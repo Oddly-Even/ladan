@@ -24,6 +24,8 @@ import { SourceSettings } from "./_components/source-settings";
 import { CrawlDiagnosticsCard } from "./_components/crawl-diagnostics";
 import { IndexedPagesTable } from "./_components/indexed-pages-table";
 import { SourceRunActions, TriggerRunSection } from "./_components/trigger-run-button";
+import { RunPollProvider } from "./_components/run-poll-context";
+import { LiveRunProgress } from "./_components/live-run-progress";
 
 export const dynamic = "force-dynamic";
 
@@ -128,7 +130,7 @@ export default async function SourceDetailPage({
   const actionCollectionSlug = fromCollection?.slug ?? source.collections[0]?.slug ?? null;
 
   return (
-    <div>
+    <RunPollProvider sourceId={sourceId}>
       <PageHeader
         backHref={backHref}
         backLabel={backLabel}
@@ -155,6 +157,8 @@ export default async function SourceDetailPage({
           />
         }
       />
+
+      <LiveRunProgress />
 
       <SourceStatsTiles stats={stats} collectionsCount={source.collections.length} />
 
@@ -245,6 +249,6 @@ export default async function SourceDetailPage({
           pageStatuses={Object.fromEntries(pageStatuses)}
         />
       </section>
-    </div>
+    </RunPollProvider>
   );
 }

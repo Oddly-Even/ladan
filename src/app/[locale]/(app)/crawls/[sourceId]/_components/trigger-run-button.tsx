@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { ChevronDown, ExternalLink, FileText, Loader2, Play, Square, X } from "lucide-react";
@@ -29,51 +29,14 @@ import {
   cancelRunAction,
   getPageContentAction,
   listRunPagesAction,
-  listRunsWithCountsAction,
   pauseSourceAction,
   resumeSourceAction,
   triggerRunAction,
 } from "@/app/actions/sources";
 import { formatCost } from "@/lib/format";
-import type { CrawlRunRow } from "@/lib/providers/types";
-import type { CrawlRunPageRow, RunCost, RunPageCounts } from "@/lib/sources/crawl-runs";
-
-type RunWithCounts = CrawlRunRow & { counts: RunPageCounts | null; cost: RunCost | null };
-
-function formatDuration(ms: number): string {
-  const totalSec = Math.floor(ms / 1000);
-  if (totalSec < 60) return `${totalSec}s`;
-  const min = Math.floor(totalSec / 60);
-  const sec = totalSec % 60;
-  if (min < 60) return `${min}m ${sec}s`;
-  const hr = Math.floor(min / 60);
-  const remainMin = min % 60;
-  return `${hr}h ${remainMin}m`;
-}
-
-function RunDuration({ run }: { run: CrawlRunRow }) {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (run.status !== "running" || !run.startedAt) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [run.status, run.startedAt]);
-
-  if (!run.startedAt) return <span className="text-muted-foreground">—</span>;
-
-  if (run.status === "running") {
-    const elapsed = now - new Date(run.startedAt).getTime();
-    return <span>{formatDuration(elapsed)}</span>;
-  }
-
-  if (run.finishedAt) {
-    const duration = new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime();
-    return <span>{formatDuration(duration)}</span>;
-  }
-
-  return <span className="text-muted-foreground">—</span>;
-}
+import type { CrawlRunPageRow } from "@/lib/sources/crawl-runs";
+import { useRunPoll } from "./run-poll-context";
+import { RunDuration } from "./run-duration";
 
 type UrlFilter = "indexed" | "unchanged" | "errors" | "new" | "skipped";
 
@@ -267,6 +230,7 @@ export function SourceRunActions({
 }) {
   const t = useTranslations("Sources.detail");
   const router = useRouter();
+  const { refreshNow } = useRunPoll();
   const [pending, startTransition] = useTransition();
   const [isPaused, setIsPaused] = useState(paused);
   const [currentActiveRunId, setCurrentActiveRunId] = useState(activeRunId);
@@ -286,6 +250,7 @@ export function SourceRunActions({
         const run = await triggerRunAction(collectionSlug, sourceId, { force });
         setCurrentActiveRunId(run.id);
         toast.success(force ? t("toastForceQueued") : t("toastRunQueued"));
+        refreshNow();
         router.refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("toastRunFailed"));
@@ -299,6 +264,7 @@ export function SourceRunActions({
         await cancelRunAction(runId);
         setCurrentActiveRunId(null);
         toast.success(t("toastRunCancelled"));
+        refreshNow();
         router.refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("toastCancelFailed"));
@@ -402,36 +368,12 @@ export function TriggerRunSection({ sourceId }: { sourceId: string }) {
   const format = useFormatter();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [runs, setRuns] = useState<RunWithCounts[]>([]);
+  const { runs, refreshNow } = useRunPoll();
 
   const [urlDialogOpen, setUrlDialogOpen] = useState(false);
   const [urlDialogPages, setUrlDialogPages] = useState<CrawlRunPageRow[]>([]);
   const [urlDialogFilter, setUrlDialogFilter] = useState<UrlFilter>("indexed");
   const [urlDialogLoading, setUrlDialogLoading] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    let wasActive = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    async function poll() {
-      try {
-        const next = await listRunsWithCountsAction(sourceId);
-        if (!alive) return;
-        setRuns(next);
-        const active = next.some((r) => r.status === "queued" || r.status === "running");
-        if (active || (wasActive && !active)) router.refresh();
-        wasActive = active;
-        timer = setTimeout(poll, active ? 5_000 : 30_000);
-      } catch {
-        if (alive) timer = setTimeout(poll, 30_000);
-      }
-    }
-    poll();
-    return () => {
-      alive = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [sourceId, router]);
 
   function showUrls(runId: string, filter: UrlFilter) {
     setUrlDialogFilter(filter);
@@ -452,8 +394,7 @@ export function TriggerRunSection({ sourceId }: { sourceId: string }) {
       try {
         await cancelRunAction(runId);
         toast.success(t("toastRunCancelled"));
-        const next = await listRunsWithCountsAction(sourceId);
-        setRuns(next);
+        refreshNow();
         router.refresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t("toastCancelFailed"));

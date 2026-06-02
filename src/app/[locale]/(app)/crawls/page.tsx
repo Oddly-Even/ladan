@@ -17,6 +17,7 @@ import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination
 import { resourceTagFilterOptions } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-source-dialog";
 import { CrawlsTable, type CrawlRow } from "./crawls-table";
+import { LiveRunsSummary } from "./_components/live-runs-summary";
 
 export const dynamic = "force-dynamic";
 
@@ -223,6 +224,8 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
         />
       ) : (
         <div className="grid gap-4">
+          <LiveRunsSummary />
+
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <CrawlSummaryCard
               icon={RefreshCw}

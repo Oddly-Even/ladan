@@ -187,6 +187,84 @@ export async function runPageCountsForRuns(runIds: string[]): Promise<Map<string
   return out;
 }
 
+export type LiveRunsAggregate = {
+  jobs: number;
+  sources: number;
+  processed: number;
+  /** Summed `pagesToCrawl`, or null when any in-flight run's extent is unknown. */
+  total: number | null;
+  newPages: number;
+  updated: number;
+  unchanged: number;
+  skipped: number;
+  errors: number;
+  files: number;
+};
+
+/**
+ * Combined progress across every in-flight (queued/running) run in the
+ * deployment — feeds the crawls-index live summary. Returns null when nothing
+ * is running. `total` is the summed `pagesToCrawl` only when *every* in-flight
+ * run has a known extent; otherwise null (indeterminate) so we never render a
+ * misleading aggregate percentage.
+ */
+export async function liveRunsAggregate(): Promise<LiveRunsAggregate | null> {
+  const runs = await db
+    .select({
+      id: crawlRun.id,
+      crawlSourceId: crawlRun.crawlSourceId,
+      pagesToCrawl: crawlRun.pagesToCrawl,
+      filesEnqueued: crawlRun.filesEnqueued,
+    })
+    .from(crawlRun)
+    .where(inArray(crawlRun.status, ["queued", "running"]));
+
+  if (runs.length === 0) return null;
+
+  const counts = await runPageCountsForRuns(runs.map((r) => r.id));
+
+  let processed = 0;
+  let total = 0;
+  let newPages = 0;
+  let updated = 0;
+  let unchanged = 0;
+  let skipped = 0;
+  let errors = 0;
+  let files = 0;
+  let allHaveTotal = true;
+
+  for (const run of runs) {
+    const c = counts.get(run.id);
+    const runNew = c?.newPages ?? 0;
+    const runIndexed = c?.indexed ?? 0;
+    const runUnchanged = c?.unchanged ?? 0;
+    const runSkipped = (c?.skipped_robots ?? 0) + (c?.skipped_unavailable ?? 0);
+    const runErrors = c ? c.http_error + c.timeout + c.fetch_error + c.indexing_error : 0;
+    newPages += runNew;
+    updated += runIndexed - runNew;
+    unchanged += runUnchanged;
+    skipped += runSkipped;
+    errors += runErrors;
+    files += run.filesEnqueued ?? 0;
+    processed += runIndexed + runUnchanged + runSkipped + runErrors;
+    if (run.pagesToCrawl != null) total += run.pagesToCrawl;
+    else allHaveTotal = false;
+  }
+
+  return {
+    jobs: runs.length,
+    sources: new Set(runs.map((r) => r.crawlSourceId)).size,
+    processed,
+    total: allHaveTotal ? total : null,
+    newPages,
+    updated,
+    unchanged,
+    skipped,
+    errors,
+    files,
+  };
+}
+
 export type RunCost = { costTotal: number; currency: string };
 
 export async function runCostsForRuns(runIds: string[]): Promise<Map<string, RunCost>> {

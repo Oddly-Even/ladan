@@ -1674,6 +1674,10 @@
       "noCollections": "okopplad",
       "actionsAriaLabel": "Källåtgärder",
       "delete": "Ta bort",
+      "liveSummary": {
+        "title": "{count, plural, one {# pågående körning} other {# pågående körningar}}",
+        "acrossSources": "över {count, plural, one {# källa} other {# källor}}"
+      },
       "summary": {
         "inFlight": "Pågår",
         "inFlightDetail": "Köade eller körs just nu",
@@ -1772,6 +1776,9 @@
       "pausedCannotRun": "Återaktivera källa för att starta indexering",
       "recentRuns": "Senaste körningar",
       "noRuns": "Inga körningar än.",
+      "liveRun": {
+        "pagesProcessed": "sidor behandlade"
+      },
       "runCol": {
         "status": "Status",
         "new": "Nya",
