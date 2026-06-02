@@ -1250,6 +1250,10 @@ export const chunk = pgTable(
  *   - `timeout`        — request handler timed out.
  *   - `fetch_error`    — other Crawlee-side failure (DNS, malformed, etc).
  *   - `indexing_error` — fetched OK but chunking/embedding/persist failed.
+ *   - `skipped_unavailable` — discovered link returned a deterministic client
+ *     error (401/403 auth-gated, 404/410 gone). Not retried, not counted as a
+ *     run failure; `http_status` set so the operator can tell which. An outbound
+ *     link to a login-gated e-service is an expected outcome, not a crawl error.
  *
  * `source_document_id` links to the persisted source document row (null for failures).
  * FK uses `SET NULL` so pruning documents does not blow away historic event rows.
@@ -1270,6 +1274,7 @@ export const crawlRunPage = pgTable(
         "fetch_error",
         "indexing_error",
         "skipped_robots",
+        "skipped_unavailable",
       ],
     }).notNull(),
     httpStatus: integer("http_status"),

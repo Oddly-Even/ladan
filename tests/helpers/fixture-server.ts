@@ -17,6 +17,8 @@ export type Fixture = {
   rawBody?: string;
   /** ETag to return in the response header. */
   etag?: string;
+  /** Override the response status code (e.g. 401/403 to simulate auth-gated links). Defaults to 200. */
+  status?: number;
 };
 
 export type SitemapEntry = {
@@ -119,7 +121,7 @@ export async function startFixtureServer(
       "Content-Type": f.contentType ?? "text/html; charset=utf-8",
     };
     if (f.etag) headers["ETag"] = f.etag;
-    res.writeHead(200, headers);
+    res.writeHead(f.status ?? 200, headers);
     res.end(
       f.rawBody ??
         `<!doctype html><html><head><title>${f.title}</title></head><body>${f.bodyHtml}</body></html>`,

@@ -121,6 +121,14 @@ export type CrawlOutcome = {
    */
   skippedByContentType: number;
   /**
+   * Discovered links that returned a deterministic client error
+   * (`NON_RETRYABLE_STATUSES`: 401/403 auth-gated, 404/410 gone). These are not
+   * crawl failures — an outbound link to a login-gated e-service or a dead page
+   * is an expected outcome — so they are recorded per-URL as `skipped_unavailable`
+   * and kept out of `failedCount`. Optional: `open_eplatform` outcomes omit it.
+   */
+  skippedUnavailableCount?: number;
+  /**
    * Snapshot of the robots.txt evaluation for this run, persisted to
    * `crawl_source.robots_state`. Null for `open_eplatform` (no robots fetch)
    * and undefined when the run aborted before robots was loaded.
@@ -166,6 +174,11 @@ export type CrawlRunnerInput = {
   onPage?: (page: CrawlPage) => Promise<void>;
   onUnchanged?: (url: UnchangedUrl) => Promise<void>;
   onFailed?: (failure: FailedUrl) => Promise<void>;
+  /**
+   * Called for a discovered link that returned a deterministic client error
+   * (`NON_RETRYABLE_STATUSES`). Recorded as `skipped_unavailable`, not a failure.
+   */
+  onSkippedUnavailable?: (skipped: { url: string; httpStatus: number }) => Promise<void>;
   onSkippedRobots?: (skipped: SkippedRobotsUrl) => Promise<void>;
   /** Called immediately after robots.txt is loaded, before page crawling starts. */
   onRobotsLoaded?: (robots: RobotsSnapshot) => Promise<void>;
@@ -189,6 +202,12 @@ const DOCUMENT_MIME_TYPES = new Set([
 // honor `Retry-After` before Crawlee's retry instead of hammering through the
 // remaining `maxRequestRetries` back-to-back.
 const RATE_LIMIT_STATUSES = new Set([429, 503]);
+
+// Deterministic client errors that won't change on retry — fail fast instead of
+// burning all `maxRequestRetries`. 401/403 (auth-gated, e.g. e-tjänst overview
+// pages) and 404/410 (gone) return the identical response every time, so the
+// retries only add load and delay the `failedRequestHandler` classification.
+const NON_RETRYABLE_STATUSES = new Set([401, 403, 404, 410]);
 const DEFAULT_RATE_LIMIT_BACKOFF_MS = 10_000;
 const MAX_RATE_LIMIT_BACKOFF_MS = 120_000;
 
@@ -250,6 +269,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
   let okCount = 0;
   let unchangedCount = 0;
   let failedCount = 0;
+  let skippedUnavailable = 0;
   let skippedByContentType = 0;
   let skippedCount = 0;
   let skippedRobotsCount = 0;
@@ -511,6 +531,13 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           error as { response?: { statusCode?: number; headers?: Record<string, unknown> } }
         )?.response;
         const status = response?.statusCode ?? errResponse?.statusCode;
+        // Deterministic client errors won't change on retry — short-circuit the
+        // remaining `maxRequestRetries` so the request goes straight to
+        // `failedRequestHandler` (where it's recorded as skipped, not failed).
+        if (status !== undefined && NON_RETRYABLE_STATUSES.has(status)) {
+          request.noRetry = true;
+          return;
+        }
         if (status === undefined || !RATE_LIMIT_STATUSES.has(status)) return;
         const headers = (response?.headers ?? errResponse?.headers ?? {}) as Record<
           string,
@@ -535,6 +562,18 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           return;
         }
         const errorMessage = error instanceof Error ? error.message : String(error);
+        const httpStatus = response?.statusCode;
+        // Deterministic client errors on a discovered link (401/403 auth-gated,
+        // 404/410 gone) aren't crawl failures — `errorHandler` already marked
+        // them `noRetry`. Record them as skipped, not failed. Checked BEFORE the
+        // MIME guard below: a 404/410 often serves a non-HTML body (a `text/plain`
+        // "not found"), and the status code is the more meaningful signal than the
+        // content-type abort it would otherwise be miscounted as.
+        if (httpStatus !== undefined && NON_RETRYABLE_STATUSES.has(httpStatus)) {
+          skippedUnavailable += 1;
+          await input.onSkippedUnavailable?.({ url, httpStatus });
+          return;
+        }
         // Crawlee aborts before requestHandler when the response Content-Type
         // isn't HTML/XML/JSON. The sitemap loader's extension-based filter
         // can't catch these (no extension on the URL, or an unusual one
@@ -543,7 +582,6 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
           skippedByContentType += 1;
           return;
         }
-        const httpStatus = response?.statusCode;
         const cls = classifyError(error, httpStatus);
         failedCount += 1;
         await input.onFailed?.({
@@ -606,6 +644,7 @@ export async function runCrawl(input: CrawlRunnerInput): Promise<CrawlOutcome> {
     skippedRobotsCount,
     robotsBlockedSeed: false,
     skippedByContentType,
+    skippedUnavailableCount: skippedUnavailable,
     robots: robotsSnapshot,
   };
 }

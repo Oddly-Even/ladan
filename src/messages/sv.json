@@ -1940,6 +1940,7 @@
         "fetch_error": "Hämtningsfel",
         "indexing_error": "Indexeringsfel",
         "skipped_robots": "Blockerad av robots.txt",
+        "skipped_unavailable": "Hoppades över – länk otillgänglig (inloggning eller borttagen)",
         "unknown": "Ingen status"
       },
       "preview": {

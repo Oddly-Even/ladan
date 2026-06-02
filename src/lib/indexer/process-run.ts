@@ -87,6 +87,7 @@ async function loadResumeSet(runId: string): Promise<{
     failed: number;
     indexingError: number;
     skippedRobots: number;
+    skippedUnavailable: number;
   };
 }> {
   const rows = await db
@@ -95,13 +96,21 @@ async function loadResumeSet(runId: string): Promise<{
     .where(eq(crawlRunPage.crawlRunId, runId));
 
   const urls = new Set<string>();
-  const counts = { indexed: 0, unchanged: 0, failed: 0, indexingError: 0, skippedRobots: 0 };
+  const counts = {
+    indexed: 0,
+    unchanged: 0,
+    failed: 0,
+    indexingError: 0,
+    skippedRobots: 0,
+    skippedUnavailable: 0,
+  };
   for (const r of rows) {
     urls.add(r.url);
     if (r.status === "indexed") counts.indexed++;
     else if (r.status === "unchanged") counts.unchanged++;
     else if (r.status === "indexing_error") counts.indexingError++;
     else if (r.status === "skipped_robots") counts.skippedRobots++;
+    else if (r.status === "skipped_unavailable") counts.skippedUnavailable++;
     else counts.failed++;
   }
   return { urls, counts };
@@ -722,6 +731,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     let indexingErrorCount = resume.counts.indexingError;
     let failedCount = resume.counts.failed;
     let nonRemovableFailedCount = resume.counts.failed;
+    let skippedUnavailableCount = resume.counts.skippedUnavailable;
     let processedCount = resume.urls.size;
     const discoveredFiles = new Map<string, DiscoveredFile>();
     const touchedHtmlUrls = new Set<string>();
@@ -1115,6 +1125,34 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         failedCount += 1;
       },
 
+      async onSkippedUnavailable(s) {
+        // 404/410: the page is gone — drop any stale source document, mirroring
+        // the removable-failure path. 401/403: auth-gated now, but the content
+        // may still exist; keep the document and mark it seen so the post-run
+        // prune doesn't treat it as an orphan.
+        if (isRemovableHttpFailure(s.httpStatus)) {
+          for (const dataSourceId of dataSourceIds) {
+            await removeSourceDocumentByUrl(dataSourceId, s.url);
+          }
+        } else {
+          for (const dataSourceId of dataSourceIds) {
+            await markSourceDocumentSeenByUrl(dataSourceId, s.url, run.id);
+          }
+        }
+        await db
+          .insert(crawlRunPage)
+          .values({
+            crawlRunId: run.id,
+            url: s.url,
+            status: "skipped_unavailable",
+            httpStatus: s.httpStatus,
+          })
+          .onConflictDoNothing({
+            target: [crawlRunPage.crawlRunId, crawlRunPage.url],
+          });
+        skippedUnavailableCount += 1;
+      },
+
       async onSkippedRobots(s) {
         let sourceDocumentId: string | null = null;
         for (const dataSourceId of dataSourceIds) {
@@ -1150,6 +1188,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         skippedCount: outcome.skippedCount,
         skippedRobotsCount: skippedRobotsOutcome,
         skippedByContentType: outcome.skippedByContentType,
+        skippedUnavailable: outcome.skippedUnavailableCount ?? 0,
       },
       "crawl finished",
     );
@@ -1321,6 +1360,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           unchangedCount,
           indexingErrorCount,
           fetchFailedCount: failedCount,
+          skippedUnavailableCount,
           filesEnqueued,
           filesOrphaned,
           pagesPruned,

@@ -126,7 +126,8 @@ function RunUrlsDialog({
     if (filter === "new") return p.isNewPage;
     if (filter === "indexed") return p.status === "indexed" && !p.isNewPage;
     if (filter === "unchanged") return p.status === "unchanged";
-    if (filter === "skipped") return p.status === "skipped_robots";
+    if (filter === "skipped")
+      return p.status === "skipped_robots" || p.status === "skipped_unavailable";
     return ["http_error", "timeout", "fetch_error", "indexing_error"].includes(p.status);
   });
 
@@ -496,7 +497,7 @@ export function TriggerRunSection({ sourceId }: { sourceId: string }) {
                 const newPages = c?.newPages ?? 0;
                 const updated = c ? c.indexed - newPages : 0;
                 const unchanged = c?.unchanged ?? 0;
-                const skipped = c?.skipped_robots ?? 0;
+                const skipped = (c?.skipped_robots ?? 0) + (c?.skipped_unavailable ?? 0);
                 const errors = c ? c.http_error + c.timeout + c.fetch_error + c.indexing_error : 0;
                 const files = r.filesEnqueued ?? 0;
                 const isCancellable = r.status === "queued" || r.status === "running";

@@ -98,6 +98,53 @@ describe("crawl depth", () => {
     }
   });
 
+  it("records auth-gated/gone discovered links as skipped, not failed, without retrying", async () => {
+    const gatedServer = await startFixtureServer([
+      {
+        path: "/",
+        title: "Root",
+        bodyHtml:
+          '<a href="/ok">OK</a><a href="/gated">Gated</a><a href="/forbidden">Forbidden</a><a href="/gone">Gone</a>',
+      },
+      { path: "/ok", title: "OK", bodyHtml: "<p>OK</p>" },
+      { path: "/gated", title: "Gated", bodyHtml: "<p>Login required</p>", status: 401 },
+      { path: "/forbidden", title: "Forbidden", bodyHtml: "<p>Nope</p>", status: 403 },
+      // `/gone` is intentionally absent from the fixture map → 404.
+    ]);
+    try {
+      const visited: string[] = [];
+      const failed: string[] = [];
+      const skippedUnavailable: { path: string; httpStatus: number }[] = [];
+      const outcome = await runCrawl({
+        seedUrl: gatedServer.url,
+        crawlType: "crawl",
+        depth: 1,
+        maxRequestsPerMinute: 600,
+        onPage: async (page) => {
+          visited.push(new URL(page.url).pathname);
+        },
+        onFailed: async (failure) => {
+          failed.push(new URL(failure.url).pathname);
+        },
+        onSkippedUnavailable: async (s) => {
+          skippedUnavailable.push({ path: new URL(s.url).pathname, httpStatus: s.httpStatus });
+        },
+      });
+
+      expect(visited.sort()).toEqual(["/", "/ok"]);
+      expect(failed).toEqual([]);
+      expect(outcome.failedCount).toBe(0);
+      expect(outcome.skippedUnavailableCount).toBe(3);
+      expect(skippedUnavailable.sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+        { path: "/forbidden", httpStatus: 403 },
+        { path: "/gated", httpStatus: 401 },
+        { path: "/gone", httpStatus: 404 },
+      ]);
+    } finally {
+      await gatedServer.close();
+    }
+  });
+
   it("treats no-extension CSV responses as skipped content, not failed retries", async () => {
     const csvServer = await startFixtureServer([
       {

@@ -1965,6 +1965,7 @@
         "fetch_error": "Fetch error",
         "indexing_error": "Indexing error",
         "skipped_robots": "Skipped by robots.txt",
+        "skipped_unavailable": "Skipped — link unavailable (auth or gone)",
         "unknown": "No status"
       },
       "preview": {

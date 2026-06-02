@@ -689,9 +689,13 @@ function StatusDot({ status, labels }: { status: string | null; labels: Record<s
   const dotClass =
     status === "indexed" || status === "unchanged"
       ? "bg-success"
-      : status
-        ? "bg-destructive"
-        : "bg-muted-foreground/20";
+      : status?.startsWith("skipped_")
+        ? // Skipped (robots-disallowed, or an auth-gated/gone discovered link) is
+          // an expected outcome, not a crawl error — amber, not red.
+          "bg-warning"
+        : status
+          ? "bg-destructive"
+          : "bg-muted-foreground/20";
   const label = (status && labels[status]) || labels["unknown"] || "";
 
   return (
