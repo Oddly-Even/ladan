@@ -23,7 +23,9 @@ Caller inputs:
 - `query` — 3–10 words describing the topic (not the verbatim question).
 - `mode` — `precise` | `broad` (default `broad`).
 - `top_k` — 1–25; defaults to 5 (precise) or 10 (broad).
+- `sort` — `relevance` (default) | `recency` (see [Temporal filtering and recency](#temporal-filtering-and-recency)).
 - `filters.types` — narrow which source kinds are searched (see [Filtering by source type](#filtering-by-source-type)).
+- `filters.date_from` / `filters.date_to` — bound results to a content-date window (see [Temporal filtering and recency](#temporal-filtering-and-recency)).
 
 The LLM chooses `mode` from the tool description; operators don't configure it. Source of truth: `SEARCH_KNOWLEDGE_MODES` and `TOP_K_DEFAULT_BY_MODE` in `src/lib/mcp/tools/search-knowledge.ts`; mode resolution in `resolveSearchParams()`.
 
@@ -82,6 +84,19 @@ Every Collection can hold multiple source kinds — `web_page`, `file`, `documen
 
 The ceiling is authoritative: a caller filter that lands fully outside it is ignored (the ceiling wins) rather than returning nothing. The same rule applies to both `search_knowledge` and `deep_retrieve` (`resolveSearchParams()` / `narrowTypes()`).
 
+## Temporal filtering and recency
+
+"Senaste om X", "vad är nytt sedan förra veckan", "X under det senaste året" — recency questions need retrieval to filter and order by _when the content is from_, not just how well it matches. Ladan answers these from a single sortable column, **`source_document.effective_date`**.
+
+`effective_date` is computed at ingest by `computeEffectiveDate()` (`src/lib/mcp/page-dates.ts`): the freshest content signal the crawler's enricher extracted — `article` / schema.org JSON-LD `modified`, then `published`, then Dublin Core `dcterms:modified` — falling back to when the page was fetched. Unlike those date strings (which live in `metadata` jsonb in mixed formats and aren't indexable), `effective_date` is a single indexed `timestamptz`, so a date filter is a cheap range scan. It's never null on a fresh write; an unchanged page keeps its date across refresh sweeps (the fetch time is never substituted for a real content date on re-crawl).
+
+Two caller controls, both on `search_knowledge` (and mirrored on `deep_retrieve`'s `filters`):
+
+- **`filters.date_from` / `filters.date_to`** — inclusive ISO-8601 bounds (`2026-01-31` or `2026-01-31T00:00:00Z`). Either or both. Applied as a `WHERE effective_date …` predicate alongside the type filter, so out-of-window pages never enter ranking. Session-uploaded files carry no content date and are excluded when a bound is set.
+- **`sort`** — `relevance` (default) keeps the dense/fused rank; **`recency`** reorders the retrieved candidates newest-first by `effective_date` before trimming to `top_k`. Relevance still gates _what_ is retrieved; recency only reorders the survivors. A recency sort skips the reranker (it would undo the date order).
+
+The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "what's new about X, in this period" query. Source: `effectiveDateFilter()`, `byRecency()`, and the `SearchKnowledgeOptions` `dateFrom`/`dateTo`/`sort` fields in `src/lib/mcp/search-service.ts`; schema + resolution in `src/lib/mcp/tools/search-knowledge.ts`.
+
 ## Choosing a strategy
 
 | You need…                                          | Use                              |
@@ -92,6 +107,8 @@ The ceiling is authoritative: a caller filter that lands fully outside it is ign
 | A list of e-services to surface or link            | `search_eservices`               |
 | Sharper ordering on precise / deep results         | enable a rerank model            |
 | To restrict a tool to certain source kinds         | `types` config / `filters.types` |
+| The latest / most recent content on a topic        | `sort: recency`                  |
+| Results from a specific time window                | `filters.date_from` / `date_to`  |
 
 ## Extending the retrieval set
 

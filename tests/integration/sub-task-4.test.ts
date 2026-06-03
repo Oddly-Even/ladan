@@ -619,6 +619,121 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
     expect(precise.map((h) => h.title).sort()).toEqual(["Dense match", "Keyword match"]);
   });
 
+  it("temporal: date_from/date_to bound the window and sort:recency reorders by content date", async () => {
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "temporal-cred",
+      apiKey: "sk-test-temporal-XXXX",
+    });
+    const model = await createEmbeddingModel({
+      name: "temporal-model",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-small",
+      dim: 3,
+    });
+    const collection = await createCollection({
+      slug: "temporal",
+      name: "Temporal",
+      embeddingModelId: model.id,
+    });
+    const { source } = await createCrawlSourceForCollection(collection.slug, {
+      url: "https://example.test/",
+      crawlType: "crawl",
+      depth: 0,
+    });
+    const [ds] = await db
+      .select({ id: dataSource.id })
+      .from(dataSource)
+      .where(sql`${dataSource.crawlSourceId} = ${source.id}::uuid`)
+      .limit(1);
+    if (!ds) throw new Error("expected web data_source");
+    const dataSourceId = ds.id;
+
+    // Three pages that all match the query vector, but with DESCENDING dense
+    // similarity as the content date ASCENDS — so relevance order (Jan→Mar) is
+    // the reverse of recency order (Mar→Jan), making the sort observable. The
+    // content date rides in metadata (`article.modifiedAt`), which
+    // `computeEffectiveDate` writes to `source_document.effective_date`.
+    async function addDatedPage(
+      slug: string,
+      title: string,
+      modifiedAt: string,
+      embedding: number[],
+    ) {
+      const text = `kommunal information ${title}`;
+      await persistPage({
+        collectionId: collection.id,
+        dataSourceId,
+        page: {
+          url: `https://example.test/${slug}`,
+          title,
+          rawText: text,
+          contentHash: Buffer.from(slug),
+          etag: null,
+          lastModified: null,
+          metadata: { article: { modifiedAt } },
+        },
+        chunks: [text],
+        embeddingModelId: model.id,
+      });
+      await putCachedEmbeddings(model.seq, [
+        {
+          contentHash: embeddingInputHash(model.passagePrefix, text),
+          embedding,
+          dim: embedding.length,
+        },
+      ]);
+    }
+
+    await addDatedPage("jan", "January", "2026-01-01T00:00:00Z", [1, 0, 0]);
+    await addDatedPage("feb", "February", "2026-02-01T00:00:00Z", [0.9, 0.1, 0]);
+    await addDatedPage("mar", "March", "2026-03-01T00:00:00Z", [0.8, 0.2, 0]);
+    await reconcileCollection(collection.id);
+
+    const queryVec = [1, 0, 0];
+
+    // Baseline: relevance order tracks dense similarity (January first).
+    const relevance = await searchKnowledge(
+      { collectionIds: [collection.id], query: "kommunal", topK: 5 },
+      { embedQuery: async () => queryVec },
+    );
+    expect(relevance.map((h) => h.title)).toEqual(["January", "February", "March"]);
+
+    // recency reorders the same survivors newest-first, independent of score.
+    const recency = await searchKnowledge(
+      { collectionIds: [collection.id], query: "kommunal", topK: 5, sort: "recency" },
+      { embedQuery: async () => queryVec },
+    );
+    expect(recency.map((h) => h.title)).toEqual(["March", "February", "January"]);
+    expect(recency[0]?.effectiveDate?.slice(0, 10)).toBe("2026-03-01");
+
+    // date_from + date_to bound the window inclusively: only February survives.
+    const windowed = await searchKnowledge(
+      {
+        collectionIds: [collection.id],
+        query: "kommunal",
+        topK: 5,
+        dateFrom: "2026-01-15",
+        dateTo: "2026-02-15",
+      },
+      { embedQuery: async () => queryVec },
+    );
+    expect(windowed.map((h) => h.title)).toEqual(["February"]);
+
+    // date_from alone keeps February + March, recency-ordered when asked.
+    const fromOnly = await searchKnowledge(
+      {
+        collectionIds: [collection.id],
+        query: "kommunal",
+        topK: 5,
+        dateFrom: "2026-01-15",
+        sort: "recency",
+      },
+      { embedQuery: async () => queryVec },
+    );
+    expect(fromOnly.map((h) => h.title)).toEqual(["March", "February"]);
+  });
+
   it("mode: broad expands hits to full page; precise returns chunk-level snippets", async () => {
     const longParagraph =
       "Stadshuset är öppet vardagar 08–17. Telefonväxeln nås 060-19 10 00. ".repeat(40);

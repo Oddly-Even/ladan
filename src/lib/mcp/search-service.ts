@@ -98,6 +98,13 @@ export type SearchHit = {
    */
   publishedAt: string | null;
   modifiedAt: string | null;
+  /**
+   * `source_document.effective_date` as an ISO-8601 string — the single
+   * sortable/filterable content date (see `computeEffectiveDate`). Drives the
+   * `sort: "recency"` reorder and the `dateFrom`/`dateTo` filter. Null for
+   * session-file hits (Tier-1 cache rows have no source document).
+   */
+  effectiveDate: string | null;
   /** `collection.slug` for file hits (used to build the citation URI), null for crawl-page hits. */
   collectionSlug: string | null;
   /** Page URL where a crawled file was discovered. Set for crawl-file hits only. */
@@ -151,6 +158,21 @@ export type SearchKnowledgeOptions = {
    * query). Omit to search every type present in the collection(s).
    */
   types?: PageType[];
+  /**
+   * ISO-8601 inclusive bounds on `source_document.effective_date`. Filters
+   * collection content (crawled pages, crawled files, manual uploads);
+   * session-file hits carry no content date and are excluded when either bound
+   * is set. Omit both to search every date.
+   */
+  dateFrom?: string;
+  dateTo?: string;
+  /**
+   * Ordering of the retrieved candidates. `relevance` (default) keeps the
+   * dense/fused rank; `recency` reorders the survivors by `effective_date`
+   * descending (most recent first) before trimming to `topK` — relevance still
+   * gates *what* is retrieved, recency reorders it.
+   */
+  sort?: "relevance" | "recency";
   /**
    * Collapse crawl-document hits to their full source page (the `broad`
    * strategy). Default `true` — the long-standing behavior. Set `false`
@@ -356,6 +378,12 @@ export async function searchKnowledge(
   // page and trims to topK. No per-page SQL collapse needed.
   const innerLimit = topK * 4;
 
+  // Date-range predicate on `source_document.effective_date`, shared by every
+  // per-table SELECT (they all alias source_document as `sd`). Empty when no
+  // bound is set, so nothing is filtered. Threaded like `keywordFilter`.
+  const dateFilter = effectiveDateFilter(options.dateFrom, options.dateTo);
+  const sort = options.sort ?? "relevance";
+
   // Resolve which Tier-2 derived tables exist for (collection × type), keeping
   // only those that physically exist. Collection / model / type scope is
   // encoded in the table identity, so each per-table query needs no membership
@@ -379,10 +407,10 @@ export async function searchKnowledge(
   const derivedParts = (ranking: Ranking): SQL[] =>
     derivedTables.map(({ name, collectionId, type }) =>
       type === "file"
-        ? fileTableSelect(name, collectionId, ranking, innerLimit)
+        ? fileTableSelect(name, collectionId, ranking, innerLimit, dateFilter)
         : type === "document"
-          ? documentTableSelect(name, collectionId, ranking, innerLimit)
-          : pageTableSelect(name, collectionId, ranking, innerLimit),
+          ? documentTableSelect(name, collectionId, ranking, innerLimit, dateFilter)
+          : pageTableSelect(name, collectionId, ranking, innerLimit, dateFilter),
     );
 
   const runUnion = async (parts: SQL[]): Promise<SearchRow[]> => {
@@ -401,7 +429,11 @@ export async function searchKnowledge(
   // QA over session/host files). Cache-file hits ride along in the dense pass
   // only; the keyword pass is derived-table scoped.
   const denseParts = derivedParts({ mode: "dense", literal });
-  if (uploadedFileIds.length > 0) {
+  // Session/host cache files have no source_document and thus no
+  // effective_date; a date filter is a content-recency query that can't apply
+  // to them, so drop them from the union when either bound is set.
+  const dateFilterActive = !!(options.dateFrom || options.dateTo);
+  if (uploadedFileIds.length > 0 && !dateFilterActive) {
     denseParts.push(
       cacheFileSelect(
         uploadedFileIds,
@@ -437,10 +469,10 @@ export async function searchKnowledge(
       if (options.expand === false) {
         const keywordRows =
           derivedTables.length > 0 ? await runUnion(derivedParts({ mode: "keyword", query })) : [];
-        rankedHits = fuseRrf(denseRows, keywordRows, topK);
+        rankedHits = fuseRrf(denseRows, keywordRows, topK, sort);
       } else {
         const rawHits: SearchHit[] = denseRows.map((r) => rowToHit(r));
-        rankedHits = await expandSourceDocumentHits(rawHits, topK);
+        rankedHits = await expandSourceDocumentHits(rawHits, topK, sort);
       }
 
       // Record the retrieved chunk *references* (not full text) as the output —
@@ -467,6 +499,38 @@ export async function searchKnowledge(
 
 /** RRF constant — the standard 60; dampens the weight of low-rank hits. */
 const RRF_K = 60;
+
+type SortMode = "relevance" | "recency";
+
+/**
+ * Inclusive `source_document.effective_date` range predicate, threaded into
+ * each per-table SELECT next to `keywordFilter`. References the `sd` alias
+ * every builder uses. Returns an empty fragment when neither bound is set, so
+ * the WHERE clause is unchanged for non-temporal queries. The bounds are
+ * already Zod-validated ISO-8601 strings at the tool layer; cast to timestamptz
+ * server-side. A NULL `sd` (session-file rows in the file table) fails the
+ * comparison and drops out — the intended behaviour for a content-date filter.
+ */
+function effectiveDateFilter(dateFrom?: string, dateTo?: string): SQL {
+  const clauses: SQL[] = [];
+  if (dateFrom) clauses.push(sql` AND sd.effective_date >= ${dateFrom}::timestamptz`);
+  if (dateTo) clauses.push(sql` AND sd.effective_date <= ${dateTo}::timestamptz`);
+  return clauses.length > 0 ? sql.join(clauses, sql``) : sql.empty();
+}
+
+/**
+ * Comparator for `sort: "recency"` — newest `effectiveDate` first, rows without
+ * a date sorted last, ties broken by the existing relevance score. Used to
+ * reorder the retrieved candidate set before trimming to topK.
+ */
+function byRecency(a: SearchHit, b: SearchHit): number {
+  const ta = a.effectiveDate ? Date.parse(a.effectiveDate) : NaN;
+  const tb = b.effectiveDate ? Date.parse(b.effectiveDate) : NaN;
+  const va = Number.isNaN(ta) ? -Infinity : ta;
+  const vb = Number.isNaN(tb) ? -Infinity : tb;
+  if (va !== vb) return vb - va;
+  return b.score - a.score;
+}
 
 /**
  * How a per-table SELECT ranks and filters its rows.
@@ -511,6 +575,7 @@ function rowToHit(r: SearchRow, scoreOverride?: number): SearchHit {
     crawledAt: normalizeIsoTimestamp(r.crawled_at),
     publishedAt: dates.publishedAt,
     modifiedAt: dates.modifiedAt,
+    effectiveDate: normalizeIsoTimestamp(r.effective_date),
     collectionSlug: r.collection_slug,
     linkedFromUrl: r.linked_from_url,
     linkedFromTitle: r.linked_from_title,
@@ -527,8 +592,17 @@ function rowToHit(r: SearchRow, scoreOverride?: number): SearchHit {
  * exactly one collection × type table), so ranks are unambiguous. A chunk that
  * appears in only one list still competes on that list's contribution alone,
  * so an empty keyword list degrades gracefully to dense-only ordering.
+ *
+ * `sort: "recency"` reorders the fused hits by `effective_date` (the fused RRF
+ * score is preserved on each hit either way) before trimming to topK, so a
+ * temporal query returns the most recent of the relevant candidates.
  */
-function fuseRrf(denseRows: SearchRow[], keywordRows: SearchRow[], topK: number): SearchHit[] {
+function fuseRrf(
+  denseRows: SearchRow[],
+  keywordRows: SearchRow[],
+  topK: number,
+  sort: SortMode,
+): SearchHit[] {
   const fused = new Map<string, { row: SearchRow; rrf: number }>();
   const accumulate = (rows: SearchRow[]) => {
     rows.forEach((row, i) => {
@@ -540,10 +614,11 @@ function fuseRrf(denseRows: SearchRow[], keywordRows: SearchRow[], topK: number)
   };
   accumulate(denseRows);
   accumulate(keywordRows);
-  return [...fused.values()]
+  const hits = [...fused.values()]
     .sort((a, b) => b.rrf - a.rrf)
-    .slice(0, topK)
     .map(({ row, rrf }) => rowToHit(row, rrf));
+  if (sort === "recency") hits.sort(byRecency);
+  return hits.slice(0, topK);
 }
 
 /** Raw row shape returned by the derived-table / cache kNN union. */
@@ -560,6 +635,7 @@ type SearchRow = {
   source_document_id: string | null;
   mime_type: string;
   crawled_at: string | null;
+  effective_date: string | null;
   page_metadata: Record<string, unknown> | null;
   collection_slug: string | null;
   linked_from_url: string | null;
@@ -571,7 +647,13 @@ type SearchRow = {
  * web_page — always crawled HTML). The LATERAL picks one owning crawl_source
  * within this collection for the `ladan.sourceId` telemetry attribute.
  */
-function pageTableSelect(name: string, collectionId: string, ranking: Ranking, limit: number): SQL {
+function pageTableSelect(
+  name: string,
+  collectionId: string,
+  ranking: Ranking,
+  limit: number,
+  dateFilter: SQL,
+): SQL {
   const r = rankExprs(ranking);
   return sql`(
     SELECT
@@ -587,6 +669,7 @@ function pageTableSelect(name: string, collectionId: string, ranking: Ranking, l
       sd.id::text AS source_document_id,
       sd.mime_type AS mime_type,
       COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
+      sd.effective_date AS effective_date,
       sd.metadata AS page_metadata,
       NULL::text AS collection_slug,
       NULL::text AS linked_from_url,
@@ -596,7 +679,7 @@ function pageTableSelect(name: string, collectionId: string, ranking: Ranking, l
     INNER JOIN source_document sd ON sd.id = c.source_document_id
     LEFT JOIN data_source ds ON ds.id = sd.data_source_id
     WHERE sd.collection_id = ${collectionId}::uuid
-      AND sd.status = 'ready'${r.keywordFilter}
+      AND sd.status = 'ready'${r.keywordFilter}${dateFilter}
     ORDER BY ${r.order}
     LIMIT ${limit}
   )`;
@@ -607,6 +690,7 @@ function documentTableSelect(
   collectionId: string,
   ranking: Ranking,
   limit: number,
+  dateFilter: SQL,
 ): SQL {
   const r = rankExprs(ranking);
   return sql`(
@@ -636,6 +720,7 @@ function documentTableSelect(
       CASE WHEN sd.kind IN ('web_page', 'e_service') THEN sd.id::text ELSE NULL::text END AS source_document_id,
       COALESCE(sd.mime_type, uf.mime_type) AS mime_type,
       COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
+      sd.effective_date AS effective_date,
       sd.metadata AS page_metadata,
       col.slug AS collection_slug,
       sd.metadata->>'linkedFromUrl' AS linked_from_url,
@@ -647,7 +732,7 @@ function documentTableSelect(
     LEFT JOIN uploaded_file uf ON uf.id = NULLIF(sd.metadata #>> '{legacy,uploadedFileId}', '')::uuid
     LEFT JOIN data_source ds ON ds.id = sd.data_source_id
     WHERE sd.collection_id = ${collectionId}::uuid
-      AND sd.status = 'ready'${r.keywordFilter}
+      AND sd.status = 'ready'${r.keywordFilter}${dateFilter}
     ORDER BY ${r.order}
     LIMIT ${limit}
   )`;
@@ -659,7 +744,13 @@ function documentTableSelect(
  * LEFT JOIN both parents and branch on the non-null one for the citation
  * fields — merging what used to be two separate SELECT branches.
  */
-function fileTableSelect(name: string, collectionId: string, ranking: Ranking, limit: number): SQL {
+function fileTableSelect(
+  name: string,
+  collectionId: string,
+  ranking: Ranking,
+  limit: number,
+  dateFilter: SQL,
+): SQL {
   const r = rankExprs(ranking);
   return sql`(
     SELECT
@@ -679,6 +770,7 @@ function fileTableSelect(name: string, collectionId: string, ranking: Ranking, l
       CASE WHEN sd.kind = 'file' THEN sd.id::text ELSE NULL::text END AS source_document_id,
       COALESCE(uf.mime_type, sd.mime_type) AS mime_type,
       COALESCE(sd.fetched_at, sd.updated_at) AS crawled_at,
+      sd.effective_date AS effective_date,
       sd.metadata AS page_metadata,
       col.slug AS collection_slug,
       sd.metadata->>'linkedFromUrl' AS linked_from_url,
@@ -689,7 +781,7 @@ function fileTableSelect(name: string, collectionId: string, ranking: Ranking, l
     LEFT JOIN uploaded_file uf ON uf.id = COALESCE(c.uploaded_file_id, NULLIF(sd.metadata #>> '{legacy,uploadedFileId}', '')::uuid)
     LEFT JOIN collection col ON col.id = COALESCE(uf.collection_id, sd.collection_id)
     LEFT JOIN data_source ds ON ds.id = sd.data_source_id
-    WHERE true${r.keywordFilter}
+    WHERE true${r.keywordFilter}${dateFilter}
     ORDER BY ${r.order}
     LIMIT ${limit}
   )`;
@@ -727,6 +819,7 @@ function cacheFileSelect(
       NULL::text AS source_document_id,
       uf.mime_type AS mime_type,
       NULL::timestamptz AS crawled_at,
+      NULL::timestamptz AS effective_date,
       NULL::jsonb AS page_metadata,
       col.slug AS collection_slug,
       NULL::text AS linked_from_url,
@@ -747,7 +840,11 @@ function cacheFileSelect(
 
 const SOURCE_DOCUMENT_TEXT_CEILING_CHARS = 12_000;
 
-async function expandSourceDocumentHits(rawHits: SearchHit[], topK: number): Promise<SearchHit[]> {
+async function expandSourceDocumentHits(
+  rawHits: SearchHit[],
+  topK: number,
+  sort: SortMode,
+): Promise<SearchHit[]> {
   const documentHits: SearchHit[] = [];
   const fileHits: SearchHit[] = [];
   for (const hit of rawHits) {
@@ -759,6 +856,7 @@ async function expandSourceDocumentHits(rawHits: SearchHit[], topK: number): Pro
   }
 
   if (documentHits.length === 0) {
+    if (sort === "recency") return [...rawHits].sort(byRecency).slice(0, topK);
     return rawHits.slice(0, topK);
   }
 
@@ -805,9 +903,10 @@ async function expandSourceDocumentHits(rawHits: SearchHit[], topK: number): Pro
     }
   }
 
-  // Merge expanded source-document hits + untouched file hits, sort by score, trim.
+  // Merge expanded source-document hits + untouched file hits, order by the
+  // requested sort, trim. `recency` ranks by effective_date; otherwise score.
   const merged = [...expandedHits, ...fileHits];
-  merged.sort((a, b) => b.score - a.score);
+  merged.sort(sort === "recency" ? byRecency : (a, b) => b.score - a.score);
   return merged.slice(0, topK);
 }
 

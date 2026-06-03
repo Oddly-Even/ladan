@@ -41,6 +41,7 @@ function hit(id: string, text: string, score: number): SearchHit {
     crawledAt: null,
     publishedAt: null,
     modifiedAt: null,
+    effectiveDate: null,
     collectionSlug: null,
   };
 }

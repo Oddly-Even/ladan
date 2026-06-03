@@ -907,6 +907,7 @@ export async function listPagesForSource(
       createdAt: sourceDocument.createdAt,
       updatedAt: sourceDocument.updatedAt,
       indexedAt: sourceDocument.indexedAt,
+      effectiveDate: sourceDocument.effectiveDate,
     })
     .from(sourceDocument)
     .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))

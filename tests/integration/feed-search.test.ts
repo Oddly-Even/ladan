@@ -67,6 +67,7 @@ async function setup() {
       contentHash: Buffer.from(input.id),
       embeddingModelId: model.id,
       status: "ready",
+      effectiveDate: new Date(input.published),
       metadata: {
         provider: FEED_PROVIDER,
         link: `https://example.se/${input.id}`,

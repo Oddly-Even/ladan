@@ -10,6 +10,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument } from "@/lib/db/schema";
+import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import type { LocatedChunk } from "./chunk-with-locators";
 
 export type PersistFileChunksInput = {
@@ -41,6 +42,10 @@ export async function persistFileChunks(
       input.rawText &&
       input.contentHash
     ) {
+      // Manual uploads carry no publish/modify signal — effective_date falls
+      // back to the write time so the document still sorts/filters by recency.
+      const now = new Date();
+      const effectiveDate = computeEffectiveDate(null, { updatedAt: now });
       const [doc] = await tx
         .insert(sourceDocument)
         .values({
@@ -57,8 +62,9 @@ export async function persistFileChunks(
           status: "ready",
           error: null,
           embeddingModelId: input.embeddingModelId,
-          updatedAt: new Date(),
-          indexedAt: new Date(),
+          updatedAt: now,
+          indexedAt: now,
+          effectiveDate,
         })
         .onConflictDoUpdate({
           target: [sourceDocument.dataSourceId, sourceDocument.externalId],
@@ -73,8 +79,9 @@ export async function persistFileChunks(
             status: "ready",
             error: null,
             embeddingModelId: input.embeddingModelId,
-            updatedAt: new Date(),
-            indexedAt: new Date(),
+            updatedAt: now,
+            indexedAt: now,
+            effectiveDate,
           },
         })
         .returning({ id: sourceDocument.id });

@@ -126,6 +126,20 @@ const DEFAULT_DESCRIPTION =
   "Semantic search over a knowledge collection. Pass a concise query (3-10 words) that captures the topic — do NOT echo the question verbatim and do NOT repeat words. `mode` picks the strategy: `precise` returns a few tight, chunk-level snippets (best for a specific fact or short answer); `broad` (default) expands each hit to its full source page and returns more results (best for synthesis or explanation). Optional `filters.types` narrows which source kinds are searched. Returns one `resource` content block per hit; each resource's text opens with a source attribution header (title + section), and `resource.uri` + `_meta.ladan.*` carry citation metadata.";
 
 /**
+ * An ISO-8601 date (`2026-01-31`) or date-time (`2026-01-31T00:00:00Z`). Kept
+ * permissive — any string `Date.parse` accepts — because the value is bound as
+ * a SQL parameter and re-validated by the `::timestamptz` cast server-side, so
+ * there's no injection surface and Postgres is the authority on the format.
+ */
+const IsoDateString = z
+  .string()
+  .min(1)
+  .max(40)
+  .refine((v) => !Number.isNaN(Date.parse(v)), {
+    message: "must be an ISO-8601 date or date-time",
+  });
+
+/**
  * Pinned input schema for the `search_knowledge` tool. Exported so the
  * operator playground (`src/app/actions/tool-playground.ts`) can parse
  * incoming params against the SAME constraints the MCP wire uses — no
@@ -154,6 +168,12 @@ export const SearchKnowledgeInputSchema = z.object({
     .describe(
       "Number of results to return (1-25). Defaults to 5 in precise mode, 10 in broad mode.",
     ),
+  sort: z
+    .enum(["relevance", "recency"])
+    .default("relevance")
+    .describe(
+      "Result ordering. `relevance` (default) ranks by match quality. `recency` returns the most recent matching content first, by publish/modify date — use it for 'latest', 'senaste' or 'what's new' questions. Combine with `filters.date_from`/`date_to` to bound a window.",
+    ),
   filters: z
     .object({
       types: z
@@ -163,6 +183,12 @@ export const SearchKnowledgeInputSchema = z.object({
         .describe(
           "Restrict to these source kinds. Narrows within the tool's configured types; values outside that set are ignored.",
         ),
+      date_from: IsoDateString.optional().describe(
+        "Only content dated on or after this ISO-8601 date (inclusive). Filters by publish/modify date, falling back to when the page was fetched.",
+      ),
+      date_to: IsoDateString.optional().describe(
+        "Only content dated on or before this ISO-8601 date (inclusive). Pair with `date_from` for a window.",
+      ),
     })
     .optional()
     .describe("Optional metadata filters applied before ranking."),
@@ -181,12 +207,25 @@ export const SearchKnowledgeInputSchema = z.object({
  *   ignored (we fall back to the ceiling) rather than returning nothing.
  */
 export function resolveSearchParams(
-  params: { mode?: SearchKnowledgeMode; top_k?: number; filters?: { types?: PageType[] } },
+  params: {
+    mode?: SearchKnowledgeMode;
+    top_k?: number;
+    sort?: "relevance" | "recency";
+    filters?: { types?: PageType[]; date_from?: string; date_to?: string };
+  },
   config: { types?: PageType[] },
-): { topK: number; expand: boolean; types: PageType[] | undefined } {
+): {
+  topK: number;
+  expand: boolean;
+  types: PageType[] | undefined;
+  sort: "relevance" | "recency";
+  dateFrom: string | undefined;
+  dateTo: string | undefined;
+} {
   const mode = params.mode ?? "broad";
   const topK = params.top_k ?? TOP_K_DEFAULT_BY_MODE[mode];
   const expand = mode === "broad";
+  const sort = params.sort ?? "relevance";
 
   const ceiling = config.types;
   const requested = params.filters?.types;
@@ -199,7 +238,14 @@ export function resolveSearchParams(
     const narrowed = requested.filter((t) => ceiling.includes(t));
     types = narrowed.length > 0 ? narrowed : ceiling;
   }
-  return { topK, expand, types };
+  return {
+    topK,
+    expand,
+    types,
+    sort,
+    dateFrom: params.filters?.date_from,
+    dateTo: params.filters?.date_to,
+  };
 }
 
 export type BuildSearchKnowledgeArgs = {
@@ -252,18 +298,27 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
           annotations,
           ...(args.resultUi ? { _meta: { ui: { resourceUri: SEARCH_RESULTS_RESOURCE_URI } } } : {}),
         },
-        async ({ query, mode, top_k, filters }, extra) => {
-          const { topK, expand, types } = resolveSearchParams(
-            { mode, top_k, filters },
-            args.config,
-          );
+        async ({ query, mode, top_k, sort, filters }, extra) => {
+          const {
+            topK,
+            expand,
+            types,
+            sort: resolvedSort,
+            dateFrom,
+            dateTo,
+          } = resolveSearchParams({ mode, top_k, sort, filters }, args.config);
           const attribution = {
             mcpServerId: args.ctx?.mcpServerId ?? null,
             mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
             toolName: args.toolName,
           };
           // Rerank only precise mode (chunk-level hits) when a model is set.
-          const reranking = (mode ?? "broad") === "precise" && !!args.config.rerankModelId;
+          // A recency sort is the caller's explicit ordering, so skip the
+          // relevance rerank — it would undo the date ordering.
+          const reranking =
+            (mode ?? "broad") === "precise" &&
+            !!args.config.rerankModelId &&
+            resolvedSort !== "recency";
           const fetchK = reranking
             ? Math.min(Math.max(topK * RERANK_POOL_FACTOR, 20), RERANK_POOL_CEILING)
             : topK;
@@ -274,6 +329,9 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
               topK: fetchK,
               expand,
               types,
+              dateFrom,
+              dateTo,
+              sort: resolvedSort,
               attribution,
             },
             args.searchDeps,

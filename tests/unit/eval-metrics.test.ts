@@ -27,6 +27,7 @@ function hit(opts: {
     crawledAt: null,
     publishedAt: null,
     modifiedAt: null,
+    effectiveDate: null,
     collectionSlug: null,
   };
 }

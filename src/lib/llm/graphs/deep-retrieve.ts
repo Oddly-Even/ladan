@@ -191,6 +191,8 @@ const DeepRetrieveState = Annotation.Root({
   collectionIds: Annotation<string[]>(),
   embeddingModelId: Annotation<string | undefined>(),
   types: Annotation<PageType[] | undefined>(),
+  dateFrom: Annotation<string | undefined>(),
+  dateTo: Annotation<string | undefined>(),
   topK: Annotation<number>(),
   maxHops: Annotation<number>(),
   candidatePoolPerQuery: Annotation<number>(),
@@ -266,6 +268,8 @@ async function retrieveNode(
         topK: state.candidatePoolPerQuery,
         expand: false, // chunk-level hits are what the judge grades
         types: state.types,
+        dateFrom: state.dateFrom,
+        dateTo: state.dateTo,
         embeddingModelId: state.embeddingModelId,
         attribution: state.attribution,
       },
@@ -379,6 +383,9 @@ export type DeepRetrieveInput = {
   maxHops: number;
   /** Optional page-type filter (already narrowed against the operator ceiling). */
   types?: PageType[];
+  /** Optional ISO-8601 content-date bounds, forwarded to each inner search. */
+  dateFrom?: string;
+  dateTo?: string;
   attribution: Omit<UsageAttribution, "phase">;
 };
 
@@ -405,6 +412,8 @@ export async function runDeepRetrieve(
     collectionIds: input.collectionIds,
     embeddingModelId: input.embeddingModelId,
     types: input.types,
+    dateFrom: input.dateFrom,
+    dateTo: input.dateTo,
     topK: input.topK,
     maxHops: input.maxHops,
     candidatePoolPerQuery: Math.max(input.topK, 8),

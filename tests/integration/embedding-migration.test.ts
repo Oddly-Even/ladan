@@ -115,6 +115,7 @@ async function seed() {
       contentHash: Buffer.from("a"),
       embeddingModelId: modelA.id,
       fetchedAt: new Date(),
+      effectiveDate: new Date(),
     })
     .returning({ id: sourceDocument.id });
   await db.insert(chunk).values({

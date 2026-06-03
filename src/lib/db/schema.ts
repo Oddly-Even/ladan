@@ -903,12 +903,22 @@ export const sourceDocument = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     indexedAt: timestamp("indexed_at", { withTimezone: true }),
+    /**
+     * Sortable/filterable content date — the freshest signal the enricher
+     * extracted (`article`/JSON-LD/Dublin Core modified-then-published),
+     * falling back to `fetched_at` / `updated_at`. Computed at write time by
+     * `computeEffectiveDate` (src/lib/mcp/page-dates.ts). Backs the temporal
+     * `search_knowledge` filter and the recent-changes feed; unlike the jsonb
+     * date strings it's indexable. Never null on a fresh write.
+     */
+    effectiveDate: timestamp("effective_date", { withTimezone: true }).notNull(),
   },
   (t) => [
     uniqueIndex("source_document_source_external_uq").on(t.dataSourceId, t.externalId),
     index("source_document_collection_status_idx").on(t.collectionId, t.status),
     index("source_document_data_source_idx").on(t.dataSourceId),
     index("source_document_seen_run_idx").on(t.dataSourceId, t.lastSeenCrawlRunId),
+    index("source_document_effective_date_idx").on(t.collectionId, t.effectiveDate),
   ],
 );
 

@@ -45,6 +45,7 @@ import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/stream
 import { runFeedAsStreaming } from "@/lib/crawler/feed/streaming";
 import { isFeedMetadata } from "@/lib/crawler/feed/types";
 import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
+import { contentDateFromMetadata } from "@/lib/mcp/page-dates";
 import { replaceSitemapUrls } from "@/lib/sources/sitemap-urls";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import {
@@ -893,6 +894,11 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
                     }
                   : {}),
               };
+              // Content is unchanged, so only refresh effective_date when the
+              // (possibly re-enriched) metadata carries an explicit content
+              // date — never fall back to the fetch time here, or an unmodified
+              // page would look freshly dated after every refresh sweep.
+              const refreshedContentDate = contentDateFromMetadata(metadata);
               await db
                 .update(sourceDocument)
                 .set({
@@ -903,6 +909,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
                   lastSeenAt: new Date(),
                   lastSeenCrawlRunId: run.id,
                   updatedAt: new Date(),
+                  ...(refreshedContentDate ? { effectiveDate: refreshedContentDate } : {}),
                 })
                 .where(eq(sourceDocument.id, existingPage!.id));
               continue;

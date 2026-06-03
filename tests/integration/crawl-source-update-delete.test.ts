@@ -147,6 +147,7 @@ describe("source page listing", () => {
           rawText: "page with file",
           embeddingModelId: collectionRow.embeddingModelId,
           fetchedAt: new Date("2026-01-01T00:00:00Z"),
+          effectiveDate: new Date("2026-01-01T00:00:00Z"),
         },
         {
           collectionId: ds.collectionId,
@@ -159,6 +160,7 @@ describe("source page listing", () => {
           rawText: "plain page",
           embeddingModelId: collectionRow.embeddingModelId,
           fetchedAt: new Date("2026-01-02T00:00:00Z"),
+          effectiveDate: new Date("2026-01-02T00:00:00Z"),
         },
         {
           collectionId: ds.collectionId,
@@ -173,6 +175,7 @@ describe("source page listing", () => {
           metadata: { linkedFromUrl: withFileUrl },
           embeddingModelId: collectionRow.embeddingModelId,
           fetchedAt: new Date("2026-01-03T00:00:00Z"),
+          effectiveDate: new Date("2026-01-03T00:00:00Z"),
         },
       ])
       .returning();

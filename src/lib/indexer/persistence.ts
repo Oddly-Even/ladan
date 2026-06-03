@@ -12,6 +12,7 @@ import { FEED_PROVIDER, isFeedMetadata } from "@/lib/crawler/feed/types";
 import type { DetectorMatch } from "@/lib/crawler/detectors";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
+import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 
 export type PersistInput = {
   collectionId: string;
@@ -70,6 +71,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
     isFeedMetadata(input.page.metadata) && input.page.metadata.link
       ? input.page.metadata.link
       : input.page.url;
+  const effectiveDate = computeEffectiveDate(metadata, { fetchedAt: now, updatedAt: now });
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -110,6 +112,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
         lastSeenAt: now,
         updatedAt: now,
         indexedAt: now,
+        effectiveDate,
       })
       .onConflictDoUpdate({
         target: [sourceDocument.dataSourceId, sourceDocument.externalId],
@@ -131,6 +134,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           lastSeenAt: now,
           updatedAt: now,
           indexedAt: now,
+          effectiveDate,
         },
       })
       .returning({ id: sourceDocument.id });
@@ -224,6 +228,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
     linkedFromUrl: input.page.linkedFromUrl,
     linkedFromTitle: input.page.linkedFromTitle,
   };
+  const effectiveDate = computeEffectiveDate(metadata, { fetchedAt: now, updatedAt: now });
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -264,6 +269,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
         lastSeenAt: now,
         updatedAt: now,
         indexedAt: now,
+        effectiveDate,
       })
       .onConflictDoUpdate({
         target: [sourceDocument.dataSourceId, sourceDocument.externalId],
@@ -285,6 +291,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
           lastSeenAt: now,
           updatedAt: now,
           indexedAt: now,
+          effectiveDate,
         },
       })
       .returning({ id: sourceDocument.id });

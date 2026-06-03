@@ -57,6 +57,50 @@ export function extractPageDates(metadata: unknown): PageDates {
   return { publishedAt, modifiedAt };
 }
 
+/**
+ * The single sortable/filterable content date written to
+ * `source_document.effective_date` at ingest. Prefers the freshest content
+ * signal the enricher extracted (`modifiedAt`, then `publishedAt`) so the
+ * temporal `search_knowledge` filter and the recent-changes feed rank by when
+ * the *content* changed, not when Ladan happened to fetch it. Falls back to
+ * `fetchedAt` (crawls), then `updatedAt`, then now — so the column is never
+ * null on a fresh write. `modifiedAt` is preferred over `publishedAt` because
+ * it has wider coverage (Dublin Core `dcterms:modified` only feeds the modified
+ * slot) and is always ≥ the publish date.
+ */
+export function computeEffectiveDate(
+  metadata: unknown,
+  fallback: { fetchedAt?: Date | null; updatedAt?: Date | null },
+): Date {
+  return (
+    contentDateFromMetadata(metadata) ?? fallback.fetchedAt ?? fallback.updatedAt ?? new Date()
+  );
+}
+
+/**
+ * The explicit content date the enricher extracted, or null when the page
+ * carries no date signal. Use this (not `computeEffectiveDate`) on the
+ * unchanged-content refresh path: there, a null must LEAVE `effective_date`
+ * alone rather than fall back to the fetch time — otherwise every refresh
+ * sweep would bump an unmodified page's date to "now" and it would look
+ * perpetually fresh.
+ */
+export function contentDateFromMetadata(metadata: unknown): Date | null {
+  const { modifiedAt, publishedAt } = extractPageDates(metadata);
+  return parseLooseDate(modifiedAt) ?? parseLooseDate(publishedAt);
+}
+
+/**
+ * Parse the verbatim date strings the enricher stores — ISO-8601 with timezone
+ * (`article:*` / JSON-LD) or bare `YYYY-MM-DD` (Dublin Core). Both go through
+ * `Date` cleanly; anything unparseable returns null so the caller falls back.
+ */
+function parseLooseDate(value: string | null): Date | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function asObject(v: unknown): Record<string, unknown> | undefined {
   return v && typeof v === "object" && !Array.isArray(v)
     ? (v as Record<string, unknown>)

@@ -78,6 +78,7 @@ async function seed() {
       contentHash: Buffer.from("a"),
       embeddingModelId: model.id,
       fetchedAt: new Date(),
+      effectiveDate: new Date(),
     })
     .returning({ id: sourceDocument.id });
   const [ch] = await db
@@ -139,6 +140,7 @@ describe("reconcileTuple", () => {
         contentHash: Buffer.from("b"),
         embeddingModelId: model.id,
         fetchedAt: new Date(),
+        effectiveDate: new Date(),
       })
       .returning({ id: sourceDocument.id });
     const [ch2] = await db

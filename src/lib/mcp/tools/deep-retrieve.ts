@@ -85,6 +85,26 @@ export const DeepRetrieveInputSchema = z.object({
         .describe(
           "Restrict to these source kinds. Narrows within the tool's configured types; values outside that set are ignored.",
         ),
+      date_from: z
+        .string()
+        .min(1)
+        .max(40)
+        .refine((v) => !Number.isNaN(Date.parse(v)), {
+          message: "must be an ISO-8601 date or date-time",
+        })
+        .optional()
+        .describe(
+          "Only research content dated on or after this ISO-8601 date (inclusive). Filters by publish/modify date, falling back to fetch time.",
+        ),
+      date_to: z
+        .string()
+        .min(1)
+        .max(40)
+        .refine((v) => !Number.isNaN(Date.parse(v)), {
+          message: "must be an ISO-8601 date or date-time",
+        })
+        .optional()
+        .describe("Only research content dated on or before this ISO-8601 date (inclusive)."),
     })
     .optional()
     .describe("Optional metadata filters applied before ranking."),
@@ -178,6 +198,8 @@ export function buildDeepRetrieveTool(args: BuildDeepRetrieveArgs): ToolDefiniti
               topK: poolK,
               maxHops: args.config.maxHops,
               types: narrowTypes(args.config.types, filters?.types),
+              dateFrom: filters?.date_from,
+              dateTo: filters?.date_to,
               attribution,
             },
             args.graphDeps,

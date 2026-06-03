@@ -12,6 +12,7 @@ import {
 } from "@/lib/db/schema";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
+import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
@@ -185,6 +186,10 @@ export async function upsertPushDocument(
     metadata: input.metadata,
   });
 
+  // Push payloads may carry article / Dublin Core dates in `metadata`; fall
+  // back to the write time when they don't (push has no fetch signal).
+  const now = new Date();
+  const effectiveDate = computeEffectiveDate(input.metadata ?? null, { updatedAt: now });
   const doc = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(sourceDocument)
@@ -202,8 +207,9 @@ export async function upsertPushDocument(
         status: "ready",
         error: null,
         embeddingModelId: model.id,
-        updatedAt: new Date(),
-        indexedAt: new Date(),
+        updatedAt: now,
+        indexedAt: now,
+        effectiveDate,
       })
       .onConflictDoUpdate({
         target: [sourceDocument.dataSourceId, sourceDocument.externalId],
@@ -217,8 +223,9 @@ export async function upsertPushDocument(
           status: "ready",
           error: null,
           embeddingModelId: model.id,
-          updatedAt: new Date(),
-          indexedAt: new Date(),
+          updatedAt: now,
+          indexedAt: now,
+          effectiveDate,
         },
       })
       .returning();
