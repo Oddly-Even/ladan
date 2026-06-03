@@ -34,7 +34,7 @@ export function UnifiedConfigPanel({
   serverSlug: string;
   serverName: string;
   members: UnifiedMemberView[];
-  discovery: { enabled: boolean; pinned: string[] } | null;
+  discovery: { enabled: boolean; pinned: string[]; mode?: "discovery" | "code" } | null;
   candidates: MemberCandidate[];
 }) {
   const t = useTranslations("McpServers.unified");
@@ -105,7 +105,8 @@ export function UnifiedConfigPanel({
       <DiscoveryPanel
         enabled={!!discovery?.enabled}
         pinned={discovery?.pinned ?? []}
-        help={t("discoveryHelp")}
+        mode={discovery?.mode}
+        help={discovery?.mode === "code" ? t("exposureCodeHelp") : t("discoveryHelp")}
         onEdit={() => setEditOpen(true)}
       />
 

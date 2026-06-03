@@ -158,6 +158,7 @@ const MemberSchema = z.object({
 const DiscoveryConfigSchema = z.object({
   enabled: z.boolean(),
   pinned: z.array(z.string()).default([]),
+  mode: z.enum(["discovery", "code"]).optional(),
 });
 
 export const CreateUnifiedInputShape = {

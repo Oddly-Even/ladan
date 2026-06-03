@@ -1,0 +1,85 @@
+# Code mode (gateway exposure)
+
+A gateway (unified) MCP server can present its members' tools in one of three
+ways. **Code mode** is the third, alongside flat and discovery:
+
+| Mode          | Wire surface                                                | Use when                                 |
+| ------------- | ----------------------------------------------------------- | ---------------------------------------- |
+| **Flat**      | every member tool listed                                    | few tools                                |
+| **Discovery** | `search_tools` + `load_tools` (members hidden until loaded) | many tools, one-at-a-time calls          |
+| **Code**      | `search_docs` + `run_code`                                  | many fine-grained tools, multi-step work |
+
+In code mode the model doesn't call members directly. It reads their TypeScript
+signatures with `search_docs`, then writes a short JavaScript program with
+`run_code` that orchestrates them in a single call — loops, joins, filtering,
+and branching without a round trip per tool.
+
+Source: `src/lib/mcp/code-mode.ts`, `src/lib/codemode/**`, `src/lib/mcp/server.ts`.
+
+## The two tools
+
+- **`search_docs(query?)`** — ranks the members' tools (BM25, shared with
+  discovery's `search_tools`) and returns their signatures as a `codemode.*`
+  TypeScript API. With no query it returns the whole API when it is small.
+
+  ```ts
+  declare namespace codemode {
+    namespace billing {
+      /** Find a customer by email. */
+      function findCustomer(args: { email: string }): Promise<unknown>;
+      /** List a customer's invoices. */
+      function listInvoices(args: { customerId: string }): Promise<unknown>;
+    }
+  }
+  ```
+
+  Member prefixes become namespaces: a gateway member tool `billing__findCustomer`
+  is called as `codemode.billing.findCustomer(...)`.
+
+- **`run_code(code)`** — runs the JavaScript body in an in-process sandbox.
+  `await codemode.<member>.<tool>(args)` and `return` the result:
+
+  ```js
+  const c = await codemode.billing.findCustomer({ email: "alice@example.com" });
+  const invoices = await codemode.billing.listInvoices({ customerId: c.id });
+  return invoices.filter((i) => i.status === "overdue").map((i) => i.id);
+  ```
+
+  A tool that errors throws inside the program, so it can be caught with
+  `try/catch`. `console.log` output is captured (bounded) and returned alongside
+  the result.
+
+## Enabling it
+
+Code mode is a gateway setting. Create a gateway (operator UI → MCP servers →
+New → Unified server), pick the members, and under **Tool exposure** choose
+**Code mode**. Existing gateways can switch via Edit. It is stored on the
+server's `discovery_config` as `{ enabled: true, mode: "code" }`.
+
+The operator playground exercises code mode directly: the chat against a
+code-mode gateway sees `search_docs` + `run_code`, so you can test the flow
+before pointing a real client at `/mcp/<slug>`.
+
+## Sandbox and limits
+
+`run_code` runs in a self-hosted QuickJS/WASM sandbox (`quickjs-emscripten`),
+in-process, with no ambient capabilities — no network, filesystem, imports,
+`process`, `fetch`, or environment access. Only the explicit `codemode.*` tool
+namespaces are reachable. Limits are enforced per call and tunable via env
+(see `docs/configuration.md`): wall-clock timeout, per-tool timeout, memory,
+tool-call count, and output/log byte caps.
+
+Source: `src/lib/codemode/quickjs-executor.ts`.
+
+## Authorization and limitations
+
+- **Auth is not re-implemented.** `run_code` invokes the same member tool
+  handlers as any other call, so each member's authorization and audit apply
+  unchanged. A gateway whose members need a caller identity (e.g. the management
+  template) must therefore use `auth_mode: api_key`, not `none` — over a no-auth
+  endpoint those member tools fail safe (deny).
+- **Elicitation is unavailable.** Code mode is non-interactive orchestration;
+  tools that rely on `elicitation` (e.g. `ask_user`) don't work inside
+  `run_code`.
+- **Member-tool calls inside `run_code` are not separately traced** (the
+  `run_code` call itself is).

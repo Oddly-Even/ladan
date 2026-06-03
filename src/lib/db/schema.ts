@@ -569,8 +569,17 @@ export const mcpServer = pgTable("mcp_server", {
    * session (revealed via `notifications/tools/list_changed`). `pinned` holds
    * final prefixed tool names that are always visible. Null / `{enabled:false}`
    * ⇒ expose every member tool flat. Only meaningful when `members` is set.
+   *
+   * `mode` refines the exposure when `enabled`: `"discovery"` (default, the
+   * `search_tools`/`load_tools` flow above) or `"code"` (expose `search_docs` +
+   * `run_code` instead, so the model writes JS that orchestrates the member
+   * tools — see `src/lib/mcp/code-mode.ts`). `pinned` is unused in `code` mode.
    */
-  discoveryConfig: jsonb("discovery_config").$type<{ enabled: boolean; pinned: string[] }>(),
+  discoveryConfig: jsonb("discovery_config").$type<{
+    enabled: boolean;
+    pinned: string[];
+    mode?: "discovery" | "code";
+  }>(),
   /**
    * Lifecycle hint, not an authorization gate. `true` means an upstream
    * integration provisioned this server and expects it to stay consistent

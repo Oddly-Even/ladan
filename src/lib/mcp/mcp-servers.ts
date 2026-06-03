@@ -163,7 +163,11 @@ export async function createMcpServerFromTemplate(
 // ---------------------------------------------------------------------------
 
 export type UnifiedMember = { serverId: string; prefix: string };
-export type UnifiedDiscoveryConfig = { enabled: boolean; pinned: string[] };
+export type UnifiedDiscoveryConfig = {
+  enabled: boolean;
+  pinned: string[];
+  mode?: "discovery" | "code";
+};
 
 export type CreateUnifiedMcpServerInput = {
   slug: string;

@@ -165,6 +165,17 @@ const ConfigSchema = z.object({
   // hosted model; raise it for a slow self-hosted one.
   EVAL_JUDGE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
 
+  // ---- Code mode (gateway `mode: "code"`) ----
+  // Limits for the in-process QuickJS sandbox that runs model-written
+  // orchestration JS (the `run_code` tool). See src/lib/mcp/code-mode.ts and
+  // src/lib/codemode/quickjs-executor.ts.
+  CODEMODE_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2000),
+  CODEMODE_MAX_TOOL_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
+  CODEMODE_MEMORY_LIMIT_MB: z.coerce.number().int().min(8).max(512).default(64),
+  CODEMODE_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(1000).default(50),
+  CODEMODE_MAX_OUTPUT_BYTES: z.coerce.number().int().min(1024).default(100_000),
+  CODEMODE_MAX_LOG_BYTES: z.coerce.number().int().min(256).default(20_000),
+
   // ---- Crawl rate limiting ----
   // Max HTTP requests per minute the crawler makes against a single source.
   // First crawl (no existing pages) uses the initial rate; subsequent

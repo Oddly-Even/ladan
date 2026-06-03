@@ -73,7 +73,7 @@ export function UnifiedServerDialog({
   slug?: string;
   initialName?: string;
   initialMembers?: SelectedMember[];
-  initialDiscovery?: { enabled: boolean; pinned: string[] } | null;
+  initialDiscovery?: { enabled: boolean; pinned: string[]; mode?: "discovery" | "code" } | null;
 }) {
   const t = useTranslations("McpServers.unified");
   const tCommon = useTranslations("Common");
@@ -87,7 +87,9 @@ export function UnifiedServerDialog({
   const [inheritScopes, setInheritScopes] = useState(true);
   const [scopesOverride, setScopesOverride] = useState<string[]>([]);
   const [members, setMembers] = useState<SelectedMember[]>(initialMembers ?? []);
-  const [discoveryEnabled, setDiscoveryEnabled] = useState(initialDiscovery?.enabled ?? false);
+  const [exposureMode, setExposureMode] = useState<"flat" | "discovery" | "code">(
+    !initialDiscovery?.enabled ? "flat" : (initialDiscovery.mode ?? "discovery"),
+  );
   const [pinned, setPinned] = useState<string[]>(initialDiscovery?.pinned ?? []);
   const [expandedTools, setExpandedTools] = useState<Set<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);
@@ -101,7 +103,9 @@ export function UnifiedServerDialog({
         setInheritScopes(true);
         setScopesOverride([]);
         setMembers(initialMembers ?? []);
-        setDiscoveryEnabled(initialDiscovery?.enabled ?? false);
+        setExposureMode(
+          !initialDiscovery?.enabled ? "flat" : (initialDiscovery.mode ?? "discovery"),
+        );
         setPinned(initialDiscovery?.pinned ?? []);
         setExpandedTools(new Set());
         setSubmitting(false);
@@ -184,7 +188,12 @@ export function UnifiedServerDialog({
     if (!canSubmit) return;
     setSubmitting(true);
     try {
-      const discoveryConfig = discoveryEnabled ? { enabled: true, pinned: effectivePinned } : null;
+      const discoveryConfig =
+        exposureMode === "flat"
+          ? null
+          : exposureMode === "code"
+            ? { enabled: true, pinned: [], mode: "code" as const }
+            : { enabled: true, pinned: effectivePinned, mode: "discovery" as const };
       if (mode === "create") {
         const auth =
           authMode === "api_key"
@@ -418,22 +427,33 @@ export function UnifiedServerDialog({
             </section>
 
             <section className="border-border grid gap-3 rounded-lg border p-4">
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={discoveryEnabled}
-                  onChange={(e) => setDiscoveryEnabled(e.target.checked)}
-                />
-                <div className="grid gap-0.5">
-                  <span className="font-medium">{t("discoveryLabel")}</span>
-                  <span className="text-muted-foreground text-[11px] leading-relaxed">
-                    {t("discoveryHelp")}
-                  </span>
-                </div>
-              </label>
+              <div className="grid gap-0.5">
+                <span className="font-medium">{t("exposureLabel")}</span>
+                <span className="text-muted-foreground text-[11px] leading-relaxed">
+                  {t("exposureHelp")}
+                </span>
+              </div>
+              <div className="grid gap-2">
+                {(["flat", "discovery", "code"] as const).map((m) => (
+                  <label key={m} className="flex items-start gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="exposure-mode"
+                      className="mt-0.5"
+                      checked={exposureMode === m}
+                      onChange={() => setExposureMode(m)}
+                    />
+                    <div className="grid gap-0.5">
+                      <span className="font-medium">{t(`exposureMode_${m}_label`)}</span>
+                      <span className="text-muted-foreground text-[11px] leading-relaxed">
+                        {t(`exposureMode_${m}_help`)}
+                      </span>
+                    </div>
+                  </label>
+                ))}
+              </div>
 
-              {discoveryEnabled && finalNames.length > 0 ? (
+              {exposureMode === "discovery" && finalNames.length > 0 ? (
                 <div className="border-border bg-surface-2/40 grid gap-2 rounded-md border p-3">
                   <div className="grid gap-0.5">
                     <span className="text-xs font-medium">{t("pinnedPickerLabel")}</span>

@@ -78,7 +78,7 @@ Every published endpoint is an MCP server at `/mcp/{slug}`, minted from a templa
 - **`open-eplatform`** - `search_eservices` over Open ePlatform municipal e-service Collections.
 - **`feeds`** - `search_feeds` over RSS/Atom feed Collections: topical search plus a recency listing with publish-date and category filters.
 
-**Gateway servers** compose several existing servers behind one endpoint, with non-escalating per-member access and optional progressive tool discovery. See [MCP servers](docs/mcp-servers.md).
+**Gateway servers** compose several existing servers behind one endpoint, with non-escalating per-member access and a choice of tool exposure — flat, progressive discovery, or [code mode](docs/codemode.md) (the model writes JavaScript that orchestrates members' tools in one call). See [MCP servers](docs/mcp-servers.md).
 
 ## Tech stack
 

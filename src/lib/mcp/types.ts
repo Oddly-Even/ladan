@@ -21,5 +21,12 @@ export type ToolDefinition = {
   description: string;
   annotations?: ToolAnnotations;
   inputSchema: Record<string, z.ZodTypeAny>;
+  /**
+   * Optional result schema (a full Zod type — object, array, union, …).
+   * Consumed only by code mode's `search_docs` to render a tool's `Promise<…>`
+   * return type (instead of `Promise<unknown>`); tools that don't declare it
+   * stay `unknown`.
+   */
+  outputSchema?: z.ZodTypeAny;
   register(server: McpServer): void;
 };

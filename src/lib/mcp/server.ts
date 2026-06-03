@@ -19,6 +19,7 @@ import type { IngestUrlDeps } from "./tools/file-workbench/ingest-url";
 import type { ToolContext } from "./templates/types";
 import type { McpCallerAccess } from "./mcp-servers";
 import { loadDiscoverySettings, registerUnifiedServerWithDiscovery } from "./discovery";
+import { codeModeLimitsFromConfig, registerUnifiedServerWithCodeMode } from "./code-mode";
 
 /**
  * Per-tool-kind test-injection seams. Production callers (the MCP route
@@ -98,14 +99,21 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     access: opts.access,
     bypassMemberAccess: opts.bypassMemberAccess,
   });
-  // Unified servers with discovery enabled register behind the search_tools /
-  // load_tools surface (most tools hidden until loaded); everything else
-  // registers flat. The operator playground opts out (`flattenDiscovery`) so
-  // every member tool is directly callable in-process.
-  const discovery = opts.flattenDiscovery ? null : await loadDiscoverySettings(opts.mcpServerId);
-  if (discovery) {
+  // Unified servers pick a managed exposure: `discovery` hides member tools
+  // behind search_tools / load_tools; `code` replaces them with search_docs /
+  // run_code. Everything else registers flat. The operator playground opts out
+  // of the discovery handshake (`flattenDiscovery`) so member tools are directly
+  // testable — but code mode is the operator's chosen surface, so it still
+  // applies in the playground (the chat exercises search_docs / run_code).
+  const exposure = await loadDiscoverySettings(opts.mcpServerId);
+  if (exposure?.mode === "code") {
+    registerUnifiedServerWithCodeMode(server, tools, {
+      sessionId: opts.sessionId,
+      limits: codeModeLimitsFromConfig(),
+    });
+  } else if (exposure && !opts.flattenDiscovery) {
     await registerUnifiedServerWithDiscovery(server, tools, {
-      pinned: discovery.pinned,
+      pinned: exposure.pinned,
       serverId: opts.mcpServerId,
       sessionId: opts.sessionId,
     });

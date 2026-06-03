@@ -126,9 +126,14 @@ export default async function McpServerDetailPage({
   );
 
   // A gateway tool, ready for the testable tool surface. `pinned` marks tools
-  // always visible on the wire; `testable` is false for the discovery meta-tools
-  // (they aren't registered on the flattened in-process server).
-  type GatewayTool = ToolSpecItem & { pinned: boolean; testable: boolean };
+  // always visible on the wire; `testable` is false for the meta-tools and (in
+  // code mode) the member tools, which aren't directly callable on the wire.
+  // `reach` labels how a non-testable tool is reached.
+  type GatewayTool = ToolSpecItem & {
+    pinned: boolean;
+    testable: boolean;
+    reach?: "discovery" | "code";
+  };
 
   // The two discovery meta-tools, surfaced so the operator sees the real wire
   // shape. Shared by the gateway and management surfaces; they aren't testable.
@@ -193,8 +198,15 @@ export default async function McpServerDetailPage({
       m.missing ? [] : m.toolNames.map((b) => `${m.prefix}__${b}`),
     );
 
+    // The gateway's exposure mode: null (flat), "discovery", or "code".
+    const exposureMode = server.discoveryConfig?.enabled
+      ? (server.discoveryConfig.mode ?? "discovery")
+      : null;
+    const codeMode = exposureMode === "code";
+
     // Materialize every member's tools (with kind, for the Test dialog),
-    // prefixed by the member's namespace, marking pinned ones.
+    // prefixed by the member's namespace, marking pinned ones. In code mode the
+    // member tools aren't on the wire (reached from run_code), so not testable.
     const pinnedSet = new Set(server.discoveryConfig?.pinned ?? []);
     const memberTools: GatewayTool[] = [];
     for (const m of server.members ?? []) {
@@ -214,7 +226,8 @@ export default async function McpServerDetailPage({
             annotations: meta?.defaultAnnotations ?? null,
             params: meta?.params ?? [],
             pinned: pinnedSet.has(name),
-            testable: true,
+            testable: !codeMode,
+            reach: codeMode ? "code" : undefined,
           });
         }
       } else {
@@ -229,16 +242,47 @@ export default async function McpServerDetailPage({
             annotations: meta?.defaultAnnotations ?? null,
             params: meta?.params ?? [],
             pinned: pinnedSet.has(name),
-            testable: true,
+            testable: !codeMode,
+            reach: codeMode ? "code" : undefined,
           });
         }
       }
     }
+    // The gateway wire's meta-tools depend on the mode: code mode exposes
+    // search_docs/run_code, discovery exposes search_tools/load_tools, flat none.
+    const metaTools: GatewayTool[] = codeMode
+      ? (["search_docs", "run_code"] as const).map((name) => ({
+          name,
+          kind: "code",
+          title: name,
+          description: t(name === "search_docs" ? "codeSearchDocsDesc" : "codeRunCodeDesc"),
+          annotations: null,
+          params: [],
+          pinned: false,
+          testable: false,
+          reach: "code",
+        }))
+      : exposureMode === "discovery"
+        ? (["search_tools", "load_tools"] as const).map((name) => ({
+            name,
+            kind: "discovery",
+            title: name,
+            description: t(
+              name === "search_tools" ? "discoverySearchToolsDesc" : "discoveryLoadToolsDesc",
+            ),
+            annotations: null,
+            params: [],
+            pinned: false,
+            testable: false,
+            reach: "discovery",
+          }))
+        : [];
+
     unifiedData = {
       members: memberViews,
       candidates,
       toolNames,
-      gatewayTools: [...discoveryMetaTools, ...memberTools],
+      gatewayTools: [...metaTools, ...memberTools],
     };
   }
   const setupReadiness = await loadTemplateSetupReadinessForServer(server);
@@ -355,7 +399,9 @@ export default async function McpServerDetailPage({
             <section className="grid min-w-0 gap-3">
               <h2 className="text-base font-medium tracking-[-0.01em]">{t("toolSurfaceTitle")}</h2>
               <p className="text-muted-foreground text-[11px] leading-snug">
-                {t("gatewayToolSurfaceHint")}
+                {server.discoveryConfig?.mode === "code"
+                  ? t("gatewayToolSurfaceHintCode")
+                  : t("gatewayToolSurfaceHint")}
               </p>
               {unifiedData!.gatewayTools.length === 0 ? (
                 <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
@@ -381,7 +427,7 @@ export default async function McpServerDetailPage({
                             />
                           ) : (
                             <Badge variant="outline" className="text-[10px]">
-                              {t("discoveryBadge")}
+                              {t(tool.reach === "code" ? "codeBadge" : "discoveryBadge")}
                             </Badge>
                           )}
                         </>

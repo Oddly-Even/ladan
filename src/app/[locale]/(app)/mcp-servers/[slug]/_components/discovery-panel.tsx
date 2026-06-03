@@ -17,11 +17,14 @@ export function DiscoveryPanel({
   enabled,
   pinned,
   help,
+  mode,
   onEdit,
 }: {
   enabled: boolean;
   pinned: string[];
   help: string;
+  /** Exposure mode when enabled — `"code"` shows a Code badge instead of On. */
+  mode?: "discovery" | "code";
   onEdit?: () => void;
 }) {
   const t = useTranslations("McpServers.unified");
@@ -32,7 +35,7 @@ export function DiscoveryPanel({
         <Search className="text-muted-foreground size-4" />
         <span className="text-sm font-medium">{t("discoveryPanelTitle")}</span>
         <Badge variant={enabled ? "default" : "soft"} className="text-[10px]">
-          {enabled ? t("discoveryOn") : t("discoveryOff")}
+          {!enabled ? t("discoveryOff") : mode === "code" ? t("exposureCodeBadge") : t("discoveryOn")}
         </Badge>
         {onEdit ? (
           <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={onEdit}>

@@ -99,6 +99,15 @@ The loaded set is persisted in Redis keyed by `Mcp-Session-Id` (60-minute TTL, m
 
 Source: `src/lib/mcp/discovery.ts`, `src/lib/mcp/tool-registry.ts`, schema columns `mcp_server.members` / `mcp_server.discovery_config`.
 
+## Code mode
+
+Discovery is one of three **tool-exposure** modes a gateway can choose (the
+selector replaces the old discovery toggle). The third, **code mode**, exposes
+`search_docs` + `run_code` instead of listing tools: the model reads members'
+TypeScript signatures and writes a short JavaScript program that orchestrates
+them in one call — best for large, fine-grained gateways where many round trips
+hurt. Stored as `discovery_config.mode = "code"`. See [Code mode](./codemode.md).
+
 ## The `ask_user` tool
 
 `ask_user` is an optional tool on the `knowledge` template (toggle: **Enable "Ask the user"**) that lets the model **ask the user a multiple-choice question** when it needs their input to proceed — to disambiguate a request, confirm an action, or have them choose among options — instead of guessing.
