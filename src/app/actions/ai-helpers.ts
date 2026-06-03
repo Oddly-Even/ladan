@@ -5,10 +5,9 @@ import { getTranslations } from "next-intl/server";
 import { z } from "@/lib/openapi/zod";
 import { requireCan } from "@/lib/auth/authz";
 import { withAudit } from "@/lib/audit/audited";
-import {
-  generateToolDescriptionDraft,
-  ToolDescriptionGenerationError,
-} from "@/lib/ai-helpers/tool-descriptions";
+import { generateToolDescriptionDraft } from "@/lib/ai-helpers/tool-descriptions";
+import { generateServerDescriptionDraft } from "@/lib/ai-helpers/server-descriptions";
+import { HelperCompletionError } from "@/lib/ai-helpers/helper-completion";
 import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { updateTemplateToolDescriptionOverride } from "@/lib/mcp/mcp-servers";
 import {
@@ -116,6 +115,51 @@ export async function regenerateToolDescriptionAction(serverSlug: string, toolNa
   );
 }
 
+const ServerDescriptionLocaleSchema = z.enum(["sv", "en"]).catch("en");
+
+/**
+ * Draft an operator-facing description for an existing MCP server. Works for
+ * every server type (template-backed, gateway, freeform). `locale` is the
+ * operator's current UI locale — the draft is human-facing chrome, so it's
+ * written in their language rather than the English LLM-facing tool copy.
+ */
+export async function generateServerDescriptionDraftAction(serverSlug: string, locale: unknown) {
+  await requireCan("manage", "McpServer");
+  const t = await getTranslations("Errors");
+  const parsedLocale = ServerDescriptionLocaleSchema.parse(locale);
+  const server = await loadMcpServerBySlug(serverSlug);
+  if (!server) throw new Error(`mcp_server ${serverSlug} not found`);
+
+  return withAudit(
+    {
+      action: "admin.ai_helper.generate",
+      targetType: "mcp_server",
+      targetId: server.id,
+      params: { subtype: "server_description.draft", serverSlug },
+    },
+    async () => {
+      const draft = await generateServerDescriptionDraft({
+        server,
+        locale: parsedLocale,
+      }).catch((err) => {
+        throw new Error(serverDescriptionGenerationErrorMessage(t, err));
+      });
+      if (!draft.ok) throw new Error(t("helperModelNotConfigured"));
+      return draft;
+    },
+  );
+}
+
+function serverDescriptionGenerationErrorMessage(
+  t: Awaited<ReturnType<typeof getTranslations<"Errors">>>,
+  err: unknown,
+) {
+  if (err instanceof HelperCompletionError && err.reason === "timeout") {
+    return t("serverDescriptionGenerationTimedOut");
+  }
+  return t("serverDescriptionGenerationFailed");
+}
+
 function assertToolDescriptionHelperEnabled(
   templateId: string,
   parameterValues: Record<string, unknown>,
@@ -166,7 +210,7 @@ function toolDescriptionGenerationErrorMessage(
   t: Awaited<ReturnType<typeof getTranslations<"Errors">>>,
   err: unknown,
 ) {
-  if (err instanceof ToolDescriptionGenerationError && err.reason === "timeout") {
+  if (err instanceof HelperCompletionError && err.reason === "timeout") {
     return t("toolDescriptionGenerationTimedOut");
   }
   return t("toolDescriptionGenerationFailed");

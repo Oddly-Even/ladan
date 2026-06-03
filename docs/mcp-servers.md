@@ -45,6 +45,14 @@ Whether a server **accepts file uploads** is derived from its tools, not from a 
 
 Source: `src/lib/mcp/tools/capabilities.ts`, `src/mcp-templates/shared/file-tools.ts`, `src/lib/mcp/templates/collection-derived-models.ts`, `src/lib/files/mcp-upload.ts`.
 
+## Server description
+
+Every server carries an optional **operator-facing description** (`mcp_server.description`) — a free-text summary of what the server is for. It is purely admin-UI chrome: shown on the server list card and detail page, and folded into the list search box so operators can filter a crowded deployment by purpose, not just by name. It is **never sent over the `/mcp/{slug}` wire** — the MCP `initialize` response is left to `serverInfo` (name/version), and the LLM-facing surface stays governed by per-tool descriptions. (The protocol's optional `instructions` field is deliberately not populated from it; operator chrome and LLM guidance are kept separate.)
+
+A **description assistant** drafts one on demand from the detail page: it gathers what the server exposes (template + materialized tools + collection/source context for template-backed servers, member servers for gateways, tool rows for freeform servers) and asks the deployment helper model for a short summary, pre-filling the editor with a word-level diff for the operator to review and commit. Unlike tool descriptions (English, LLM-facing), the draft is written in the operator's current UI locale, since it is human-facing. The assistant requires a helper completion model configured under Providers; without one the generate action surfaces a "choose a helper model" error.
+
+Source: `src/lib/ai-helpers/server-descriptions.ts`, `src/lib/ai-helpers/helper-completion.ts`, `src/app/[locale]/(app)/mcp-servers/[slug]/_components/server-description-actions.tsx`, schema column `mcp_server.description`.
+
 ## Gateway (unified) servers
 
 A **gateway** server bundles the tools of several existing servers behind one endpoint. The operator picks member servers and gives each a short **prefix**; the gateway re-exposes every member tool as `prefix__toolName` so bundles from different members never collide. A gateway owns no template of its own — only a `members` array and an optional `discoveryConfig`.

@@ -378,6 +378,26 @@
       "toastReverted": "Beskrivningen återställd",
       "toastRevertFailed": "Kunde inte återställa beskrivningen"
     },
+    "serverDescription": {
+      "empty": "Ingen beskrivning ännu. Skriv en eller låt assistenten ta fram ett utkast.",
+      "generate": "Generera",
+      "generating": "Genererar…",
+      "edit": "Redigera beskrivning",
+      "editTitle": "Redigera serverbeskrivning",
+      "editDescription": "En beskrivning för operatörer som visas i serverlistan och används för filtrering. Den skickas aldrig över MCP-anslutningen.",
+      "reviewGeneratedTitle": "Granska genererad beskrivning",
+      "descriptionLabel": "Beskrivning",
+      "placeholder": "Vad används den här servern till? Vad kan en ansluten AI-klient göra med den?",
+      "count": "{count}/2000 tecken",
+      "unsavedDraft": "Endast genererat utkast. Klicka på Spara för att behålla det.",
+      "diffTitle": "Ändringar mot sparad beskrivning",
+      "diffAdded": "Tillagt",
+      "diffRemoved": "Borttaget",
+      "toastGenerated": "Beskrivning genererad",
+      "toastGenerateFailed": "Kunde inte generera beskrivning",
+      "toastSaved": "Beskrivning sparad",
+      "toastSaveFailed": "Kunde inte spara beskrivning"
+    },
     "newDialog": {
       "openButton": "+ Ny MCP-server",
       "fromTemplate": "Från en mall",
@@ -2194,6 +2214,8 @@
     "helperModelNotConfigured": "Välj en hjälpmodell under Leverantörer först.",
     "toolDescriptionGenerationFailed": "Kunde inte generera en verktygsbeskrivning.",
     "toolDescriptionGenerationTimedOut": "Genereringen av verktygsbeskrivningen tog för lång tid. Försök igen eller välj en snabbare hjälpmodell under Leverantörer.",
+    "serverDescriptionGenerationFailed": "Kunde inte generera en serverbeskrivning.",
+    "serverDescriptionGenerationTimedOut": "Genereringen av serverbeskrivningen tog för lång tid. Försök igen eller välj en snabbare hjälpmodell under Leverantörer.",
     "toolDescriptionGenerationDisabled": "Det här verktyget stöder inte genererade beskrivningar.",
     "toolDescriptionOverridesDisabled": "Det här verktyget använder mallens beskrivning och kan inte anpassas."
   },

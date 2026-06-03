@@ -376,6 +376,8 @@ export async function loadMcpServerBySlug(slug: string): Promise<McpServerPublic
 
 export type UpdateMcpServerInput = {
   name?: string;
+  /** Operator-facing free-text summary. Empty string clears it. */
+  description?: string;
   /**
    * Patch the per-server OAuth scope requirements. Only meaningful when
    * the row's auth_mode is already 'oauth' — silently no-ops on
@@ -392,6 +394,7 @@ export async function updateMcpServer(
 ): Promise<McpServerPublic | null> {
   const patch: Partial<typeof mcpServer.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
+  if (input.description !== undefined) patch.description = input.description;
   if (input.requiredScopes !== undefined) {
     // Only honour scope edits on oauth-mode rows. Skip silently otherwise —
     // scopes on an api_key-mode server would be misleading (api_keys
@@ -912,6 +915,7 @@ export async function listMcpServersForCollection(
       id: mcpServer.id,
       slug: mcpServer.slug,
       name: mcpServer.name,
+      description: mcpServer.description,
       authMode: mcpServer.authMode,
       requiredScopes: mcpServer.requiredScopes,
       templateId: mcpServer.templateId,
@@ -941,6 +945,7 @@ export async function listMcpServersForCollection(
         id: r.id,
         slug: r.slug,
         name: r.name,
+        description: r.description,
         authMode: r.authMode,
         requiredScopes: r.requiredScopes,
         templateId: r.templateId,

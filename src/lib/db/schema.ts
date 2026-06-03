@@ -501,6 +501,13 @@ export const mcpServer = pgTable("mcp_server", {
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   /**
+   * Operator-facing free-text summary of what this server is for. Used only by
+   * the admin UI (listing, filtering, detail page) — never sent over the MCP
+   * wire. The `/mcp/{slug}` surface stays governed by per-tool descriptions.
+   * Empty string = no description written yet.
+   */
+  description: text("description").notNull().default(""),
+  /**
    * Authentication mode for the `/mcp/{slug}` endpoint:
    *   - `api_key` — caller presents an `api_key` row's cleartext token as a
    *     bearer. The key's scope (global or restricted to specific MCP servers)

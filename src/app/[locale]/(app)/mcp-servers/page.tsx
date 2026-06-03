@@ -188,6 +188,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     if (normalizedQuery) {
       const haystack = [
         server.name,
+        server.description,
         server.slug,
         server.templateId ?? "",
         ...toolNames,
@@ -432,6 +433,11 @@ function ServerCard({
             {baseUrl}/mcp/{s.slug}
           </span>
         </div>
+        {s.description ? (
+          <p className="text-muted-foreground line-clamp-2 max-w-prose text-[13px] leading-snug">
+            {s.description}
+          </p>
+        ) : null}
         {collections.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {collections.map((collection) => (

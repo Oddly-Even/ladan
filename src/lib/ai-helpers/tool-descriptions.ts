@@ -1,21 +1,17 @@
-import { generateText } from "ai";
 import { eq, inArray, or, type SQL } from "drizzle-orm";
-import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
 import { collection, collectionSource, crawlSource } from "@/lib/db/schema";
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import type { TemplateToolDef } from "@/lib/mcp/templates";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import { loadDefaultHelperCompletionModel } from "@/lib/providers/completion-models";
-import { loadProviderCredential } from "@/lib/providers/credentials";
-import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
-import { recordLlmUsage } from "@/lib/usage/recorder";
-import { llmTelemetry } from "@/lib/usage/telemetry";
-import { withLlmSpan } from "@/lib/usage/with-llm-span";
-import type { UsageAttribution } from "@/lib/usage/types";
+import {
+  type HelperCompletionDeps,
+  runHelperCompletion,
+  sanitizeDescription,
+} from "@/lib/ai-helpers/helper-completion";
 
 const MAX_DESCRIPTION_CHARS = 1000;
-const HELPER_GENERATE_TIMEOUT_MS = 45_000;
 const MAX_CONTEXT_COLLECTIONS = 8;
 const MAX_CONTEXT_SOURCE_ROWS = 40;
 const MAX_CONTEXT_SOURCE_URLS_PER_COLLECTION = 5;
@@ -47,6 +43,17 @@ export type ToolDescriptionDraft =
     }
   | { ok: false; reason: "no_helper_model" | "template_not_found" | "tool_not_found" };
 
+/**
+ * Knowledge/source context for one collection, used to ground description
+ * generation. Shared with the server-level description generator.
+ */
+export type CollectionContext = {
+  slug: string;
+  name: string;
+  crawlTypes: string[];
+  sourceUrls: string[];
+};
+
 export type ToolDescriptionContext = {
   templateId: string;
   templateName: string;
@@ -57,28 +64,8 @@ export type ToolDescriptionContext = {
   toolTitle: string;
   defaultDescription: string;
   parameterValues: Record<string, unknown>;
-  collections: Array<{
-    slug: string;
-    name: string;
-    crawlTypes: string[];
-    sourceUrls: string[];
-  }>;
+  collections: CollectionContext[];
 };
-
-export class ToolDescriptionGenerationError extends Error {
-  constructor(
-    public readonly reason: "timeout" | "provider_error",
-    options?: ErrorOptions,
-  ) {
-    super(
-      reason === "timeout"
-        ? "Tool description generation timed out"
-        : "Tool description generation failed",
-      options,
-    );
-    this.name = "ToolDescriptionGenerationError";
-  }
-}
 
 export function buildToolDescriptionPrompt(ctx: ToolDescriptionContext): {
   system: string;
@@ -126,9 +113,7 @@ export function buildToolDescriptionPrompt(ctx: ToolDescriptionContext): {
 
 export async function generateToolDescriptionDraft(
   input: ToolDescriptionContextInput,
-  deps: {
-    buildChatModel?: (providerCredentialId: string, modelName: string) => Promise<LanguageModelV3>;
-  } = {},
+  deps: HelperCompletionDeps = {},
 ): Promise<ToolDescriptionDraft> {
   const helper = await loadDefaultHelperCompletionModel();
   if (!helper) return { ok: false, reason: "no_helper_model" };
@@ -139,71 +124,24 @@ export async function generateToolDescriptionDraft(
     return { ok: false, reason: template ? "tool_not_found" : "template_not_found" };
   }
 
-  const resolved = await resolveCompletionModel(helper.id);
-  const chatModel = deps.buildChatModel
-    ? await deps.buildChatModel(resolved.providerCredentialId, resolved.modelName)
-    : await buildDefaultChatModel(resolved.providerCredentialId, resolved.modelName);
   const { system, prompt } = buildToolDescriptionPrompt(context);
-  const attribution: UsageAttribution = {
-    phase: "helper-generate",
-    toolName: context.toolName,
-  };
-
-  return withLlmSpan("helper-generate", async () => {
-    const startedAt = Date.now();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), HELPER_GENERATE_TIMEOUT_MS);
-    const result = await generateText({
-      model: chatModel,
+  const completion = await runHelperCompletion(
+    {
+      helperModelId: helper.id,
       system,
       prompt,
-      temperature: 0.2,
-      maxOutputTokens: 220,
-      abortSignal: controller.signal,
-      experimental_telemetry: llmTelemetry("helper-generate", attribution),
-    })
-      .catch((err: unknown) => {
-        throw new ToolDescriptionGenerationError(
-          controller.signal.aborted || isAbortError(err) ? "timeout" : "provider_error",
-          { cause: err },
-        );
-      })
-      .finally(() => clearTimeout(timeout));
-    const latencyMs = Date.now() - startedAt;
-    await recordLlmUsage({
-      kind: "complete",
-      provider: resolved.providerKind,
-      modelKind: "completion",
-      modelId: resolved.completionModelId,
-      modelName: resolved.modelName,
-      pricing: resolved.pricing,
-      tokens: {
-        inputTokens: result.usage.inputTokens,
-        outputTokens: result.usage.outputTokens,
-        cachedInputTokens: result.usage.inputTokenDetails?.cacheReadTokens,
-        reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens,
-      },
-      latencyMs,
-      attribution,
-    });
-
-    return {
-      ok: true,
-      toolName: context.toolName,
-      description: sanitizeDescription(result.text),
-      modelId: resolved.completionModelId,
-      generatedAt: new Date().toISOString(),
-    };
-  });
-}
-
-function isAbortError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "name" in err &&
-    (err as { name?: unknown }).name === "AbortError"
+      attribution: { phase: "helper-generate", toolName: context.toolName },
+    },
+    deps,
   );
+
+  return {
+    ok: true,
+    toolName: context.toolName,
+    description: sanitizeDescription(completion.text, MAX_DESCRIPTION_CHARS),
+    modelId: completion.modelId,
+    generatedAt: completion.generatedAt,
+  };
 }
 
 export async function buildToolDescriptionContext(
@@ -237,7 +175,7 @@ export async function buildToolDescriptionContext(
   };
 }
 
-function collectionRefsForTool(tool: TemplateToolDef): string[] {
+export function collectionRefsForTool(tool: TemplateToolDef): string[] {
   if ("collections" in tool && Array.isArray(tool.collections)) return tool.collections;
   if ("pinnedCollectionIds" in tool && Array.isArray(tool.pinnedCollectionIds)) {
     return tool.pinnedCollectionIds;
@@ -245,12 +183,17 @@ function collectionRefsForTool(tool: TemplateToolDef): string[] {
   return [];
 }
 
-async function loadCollectionContexts(
+/**
+ * Resolve `refs` (collection ids or slugs) plus any prospective `pending`
+ * collections into grounding context: name, crawl types, and a few source
+ * URLs each. Shared by the tool- and server-level description generators.
+ */
+export async function loadCollectionContexts(
   refs: string[],
-  pending: PendingCollectionContext[],
-): Promise<ToolDescriptionContext["collections"]> {
+  pending: PendingCollectionContext[] = [],
+): Promise<CollectionContext[]> {
   const pendingBySlug = new Map(pending.map((p) => [p.slug, p]));
-  const out = new Map<string, ToolDescriptionContext["collections"][number]>();
+  const out = new Map<string, CollectionContext>();
   for (const p of pending.slice(0, MAX_CONTEXT_COLLECTIONS)) {
     out.set(p.slug, {
       slug: p.slug,
@@ -291,7 +234,7 @@ async function loadCollectionContexts(
         name: row.name,
         crawlTypes: [],
         sourceUrls: [],
-      } satisfies ToolDescriptionContext["collections"][number]);
+      } satisfies CollectionContext);
     if (row.crawlType && !existing.crawlTypes.includes(row.crawlType)) {
       existing.crawlTypes.push(row.crawlType);
     }
@@ -312,22 +255,4 @@ function trimContextUrl(url: string): string {
   return url.length > MAX_CONTEXT_SOURCE_URL_CHARS
     ? `${url.slice(0, MAX_CONTEXT_SOURCE_URL_CHARS - 3)}...`
     : url;
-}
-
-function sanitizeDescription(text: string): string {
-  return text
-    .trim()
-    .replace(/^["']+|["']+$/g, "")
-    .replace(/\s+/g, " ")
-    .slice(0, MAX_DESCRIPTION_CHARS)
-    .trim();
-}
-
-async function buildDefaultChatModel(
-  providerCredentialId: string,
-  modelName: string,
-): Promise<LanguageModelV3> {
-  const cred = await loadProviderCredential(providerCredentialId);
-  if (!cred) throw new Error(`provider_credential ${providerCredentialId} not found`);
-  return chatModelForCredential(cred, modelName);
 }

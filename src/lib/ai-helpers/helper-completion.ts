@@ -1,0 +1,138 @@
+/**
+ * Shared scaffolding for the deployment-wide "helper" completion model — the
+ * small model operators configure to draft text in the admin UI (tool
+ * descriptions, server descriptions, …). Centralizes the model resolution,
+ * the abort-based timeout, telemetry, and usage recording so each generator
+ * only has to build a system/user prompt and sanitize the result.
+ */
+import { generateText } from "ai";
+import type { LanguageModelV3 } from "@ai-sdk/provider";
+import { loadProviderCredential } from "@/lib/providers/credentials";
+import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
+import { recordLlmUsage } from "@/lib/usage/recorder";
+import { llmTelemetry } from "@/lib/usage/telemetry";
+import { withLlmSpan } from "@/lib/usage/with-llm-span";
+import type { UsageAttribution } from "@/lib/usage/types";
+
+const HELPER_GENERATE_TIMEOUT_MS = 45_000;
+const DEFAULT_MAX_OUTPUT_TOKENS = 220;
+const DEFAULT_TEMPERATURE = 0.2;
+
+export class HelperCompletionError extends Error {
+  constructor(
+    public readonly reason: "timeout" | "provider_error",
+    options?: ErrorOptions,
+  ) {
+    super(
+      reason === "timeout" ? "Helper completion timed out" : "Helper completion failed",
+      options,
+    );
+    this.name = "HelperCompletionError";
+  }
+}
+
+export type HelperCompletionDeps = {
+  buildChatModel?: (providerCredentialId: string, modelName: string) => Promise<LanguageModelV3>;
+};
+
+export type HelperCompletionInput = {
+  /** `completion_model` id of the resolved deployment helper model. */
+  helperModelId: string;
+  system: string;
+  prompt: string;
+  attribution: UsageAttribution;
+  maxOutputTokens?: number;
+  temperature?: number;
+};
+
+/**
+ * Run a single helper-model completion with a hard timeout, recording usage
+ * under the supplied attribution. Throws {@link HelperCompletionError} on
+ * timeout / provider failure. Callers resolve the helper model first (so they
+ * own the "no helper configured" early-return) and pass its id here.
+ */
+export async function runHelperCompletion(
+  input: HelperCompletionInput,
+  deps: HelperCompletionDeps = {},
+): Promise<{ text: string; modelId: string; generatedAt: string }> {
+  const resolved = await resolveCompletionModel(input.helperModelId);
+  const chatModel = deps.buildChatModel
+    ? await deps.buildChatModel(resolved.providerCredentialId, resolved.modelName)
+    : await buildDefaultChatModel(resolved.providerCredentialId, resolved.modelName);
+
+  return withLlmSpan("helper-generate", async () => {
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), HELPER_GENERATE_TIMEOUT_MS);
+    const result = await generateText({
+      model: chatModel,
+      system: input.system,
+      prompt: input.prompt,
+      temperature: input.temperature ?? DEFAULT_TEMPERATURE,
+      maxOutputTokens: input.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+      abortSignal: controller.signal,
+      experimental_telemetry: llmTelemetry("helper-generate", input.attribution),
+    })
+      .catch((err: unknown) => {
+        throw new HelperCompletionError(
+          controller.signal.aborted || isAbortError(err) ? "timeout" : "provider_error",
+          { cause: err },
+        );
+      })
+      .finally(() => clearTimeout(timeout));
+    const latencyMs = Date.now() - startedAt;
+    await recordLlmUsage({
+      kind: "complete",
+      provider: resolved.providerKind,
+      modelKind: "completion",
+      modelId: resolved.completionModelId,
+      modelName: resolved.modelName,
+      pricing: resolved.pricing,
+      tokens: {
+        inputTokens: result.usage.inputTokens,
+        outputTokens: result.usage.outputTokens,
+        cachedInputTokens: result.usage.inputTokenDetails?.cacheReadTokens,
+        reasoningTokens: result.usage.outputTokenDetails?.reasoningTokens,
+      },
+      latencyMs,
+      attribution: input.attribution,
+    });
+
+    return {
+      text: result.text,
+      modelId: resolved.completionModelId,
+      generatedAt: new Date().toISOString(),
+    };
+  });
+}
+
+function isAbortError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "name" in err &&
+    (err as { name?: unknown }).name === "AbortError"
+  );
+}
+
+async function buildDefaultChatModel(
+  providerCredentialId: string,
+  modelName: string,
+): Promise<LanguageModelV3> {
+  const cred = await loadProviderCredential(providerCredentialId);
+  if (!cred) throw new Error(`provider_credential ${providerCredentialId} not found`);
+  return chatModelForCredential(cred, modelName);
+}
+
+/**
+ * Normalize a model's free-text reply into a single-line description: strip
+ * wrapping quotes, collapse whitespace, and clamp to `maxChars`.
+ */
+export function sanitizeDescription(text: string, maxChars: number): string {
+  return text
+    .trim()
+    .replace(/^["']+|["']+$/g, "")
+    .replace(/\s+/g, " ")
+    .slice(0, maxChars)
+    .trim();
+}

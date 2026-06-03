@@ -84,6 +84,10 @@ export const McpServerPublicSchema = z
     id: z.uuid(),
     slug: z.string(),
     name: z.string(),
+    description: z.string().openapi({
+      description:
+        "Operator-facing free-text summary, shown in the admin UI listing/detail and used for filtering. Never sent over the MCP wire. Empty string when unset.",
+    }),
     authMode: z.enum(["api_key", "oauth", "none"]).openapi({
       description:
         "How `/mcp/{slug}` authenticates callers. `api_key` accepts `api_key` rows; `oauth` validates JWTs and honours `requiredScopes` (null = inherit deployment defaults); `none` is publicly callable with no auth.",
@@ -167,6 +171,11 @@ export const McpServerToolPublicSchema = z
 export const McpServerUpdateSchema = z
   .object({
     name: z.string().min(1).max(200).optional(),
+    /**
+     * Operator-facing free-text summary. Empty string clears it. Admin-UI
+     * only — never reaches the `/mcp/{slug}` wire.
+     */
+    description: z.string().max(2000).optional(),
     /**
      * Edit per-server OAuth scope requirements (only meaningful when the
      * row is already authMode='oauth'). Pass `null` to inherit the

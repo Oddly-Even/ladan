@@ -378,6 +378,26 @@
       "toastReverted": "Description reverted",
       "toastRevertFailed": "Could not revert description"
     },
+    "serverDescription": {
+      "empty": "No description yet. Write one or let the assistant draft it.",
+      "generate": "Generate",
+      "generating": "Generating…",
+      "edit": "Edit description",
+      "editTitle": "Edit server description",
+      "editDescription": "An operator-facing summary shown in the server list and used for filtering. It is never sent over the MCP connection.",
+      "reviewGeneratedTitle": "Review generated description",
+      "descriptionLabel": "Description",
+      "placeholder": "What is this server for? What can a connected AI client do with it?",
+      "count": "{count}/2000 characters",
+      "unsavedDraft": "Generated draft only. Click Save to keep it.",
+      "diffTitle": "Changes from saved description",
+      "diffAdded": "Added",
+      "diffRemoved": "Removed",
+      "toastGenerated": "Description generated",
+      "toastGenerateFailed": "Could not generate description",
+      "toastSaved": "Description saved",
+      "toastSaveFailed": "Could not save description"
+    },
     "newDialog": {
       "openButton": "+ New MCP server",
       "fromTemplate": "From a template",
@@ -2194,6 +2214,8 @@
     "helperModelNotConfigured": "Choose a helper chat model under Providers first.",
     "toolDescriptionGenerationFailed": "Could not generate a tool description.",
     "toolDescriptionGenerationTimedOut": "Tool description generation timed out. Try again, or choose a faster helper model under Providers.",
+    "serverDescriptionGenerationFailed": "Could not generate a server description.",
+    "serverDescriptionGenerationTimedOut": "Server description generation timed out. Try again, or choose a faster helper model under Providers.",
     "toolDescriptionGenerationDisabled": "This tool does not support generated descriptions.",
     "toolDescriptionOverridesDisabled": "This tool uses its template description and cannot be customized."
   },
