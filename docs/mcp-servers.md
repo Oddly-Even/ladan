@@ -25,6 +25,7 @@ A template defines a parameter form and the set of tools a server exposes. The b
 | `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                 |
 | `open-eplatform`      | Municipal e-services (Open ePlatform) | `search_eservices`                                                                   |
 | `feeds`               | RSS/Atom feeds                        | `search_feeds`                                                                       |
+| `management`          | Management (admin control plane)      | ~80 operator tools behind discovery (`list_collections`, `create_mcp_server`, …)     |
 
 - **`knowledge`** — semantic search over a set of Collections. See [RAG retrieval modes](./rag-retrieval-modes.md). All referenced Collections must share one embedding model. Can optionally **accept file uploads** too (`enable_file_upload` — adds `ingest_urls`/`qa`/`summarize` over ad-hoc files, blended with the server's collections). Toggle **Expose search_feeds** to add the feed tool alongside `search_knowledge` for a mixed Collection.
 - **`file-workbench`** — ad-hoc file Q&A and summarization for chat-style hosts. See [File uploads and file-workbench](./file-workbench.md).
@@ -32,6 +33,7 @@ A template defines a parameter form and the set of tools a server exposes. The b
 - **`grounding`** — `get_chat_grounding` returns today's date plus operator-configured organization context (name, language, timezone, free-form extras), so a chat LLM answers date- and org-sensitive questions correctly. No retrieval, no model required.
 - **`open-eplatform`** — `search_eservices` over an Open ePlatform municipal e-service Collection, returning structured service records.
 - **`feeds`** — `search_feeds` over a Collection of RSS/Atom feed sources: topical search plus a recency listing (latest first) with publish-date and category filters, returning structured per-entry records. Setup either creates a `crawlType=feed` source from a feed URL (or a page that autodiscovers one), or — when reusing a collection that already holds feed sources — binds to it with no URL needed. See [Feeds](./crawling.md#feeds-rssatom).
+- **`management`** — the operator control plane over MCP: ~80 tools that do anything the admin UI can (manage collections, sources, MCP servers, API keys, providers/models, users, evaluations, files). Admin-only, behind progressive discovery, with elicitation-gated destructive actions. Attach only to an `api_key`-auth server (a key granted access carries admin authority). See [Management MCP server](./management-mcp.md).
 
 > A development-only `apps-demo` template exists for exercising the MCP Apps flow; it is never registered in production (`NODE_ENV === "production"` skips it), so it never appears in the operator template list.
 

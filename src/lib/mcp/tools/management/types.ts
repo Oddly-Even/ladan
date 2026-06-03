@@ -1,0 +1,126 @@
+/**
+ * Management tool kind — exposes the operator command layer
+ * (`src/lib/commands/**`) as focused MCP tools so an agent can manage Ladan
+ * (collections, sources, MCP servers, API keys, providers/models, users,
+ * evaluations, files) the same way the web UI does. Both views call the same
+ * commands; only the actor differs (operator session vs admin api-key).
+ *
+ * One tool *kind* (`management_op`) backs every operation: the template
+ * materializes one def per registry entry, and the builder looks the entry up
+ * by name to wire its input schema + handler. Adding an operation is a single
+ * registry entry — no new kind, no stored tool rows.
+ */
+import { z } from "zod";
+import type { AuthzContext } from "@/lib/auth/authz-context";
+
+export const MANAGEMENT_OP_KIND = "management_op" as const;
+
+export type ZodShape = Record<string, z.ZodTypeAny>;
+
+export type ManagementOp<T = unknown> = {
+  /** Stable registry key === default wire tool name (e.g. "create_collection"). */
+  name: string;
+  /** Coarse resource family, for grouping/search only. */
+  resource: string;
+  title: string;
+  /** LLM-facing description (English only, per i18n rules for MCP surfaces). */
+  description: string;
+  /** Reads nothing; sets `readOnlyHint`. List/get ops are read-only. */
+  readOnly: boolean;
+  /** Irreversible or access-revoking; gated by an elicitation confirm. */
+  destructive?: boolean;
+  /** Wire input schema (LLM-facing). The command re-validates via `parse`. */
+  inputSchema: ZodShape;
+  /** Validate the raw wire args into the typed shape the command expects. */
+  parse: (raw: unknown) => T;
+  /** One-line summary shown in the destructive confirm prompt. */
+  confirmSummary?: (args: T) => string;
+  /** Execute the operation through the shared command, with typed input. */
+  run: (authz: AuthzContext, args: T) => Promise<unknown>;
+};
+
+/**
+ * Identity helper that erases the generic for storage in the registry array
+ * while type-checking each definition site: TS infers `T` from `parse`'s
+ * return and checks `run`/`confirmSummary` against it.
+ */
+export function defineOp<T>(def: ManagementOp<T>): ManagementOp {
+  return def as ManagementOp;
+}
+
+type OpBase = { name: string; resource: string; title: string; description: string };
+
+/** No-argument read op (`list_*`). */
+export function listOp(base: OpBase, run: (authz: AuthzContext) => Promise<unknown>): ManagementOp {
+  return defineOp<Record<string, never>>({
+    ...base,
+    readOnly: true,
+    inputSchema: {},
+    parse: () => ({}),
+    run: (authz) => run(authz),
+  });
+}
+
+/** Single named string argument (id / slug / setId / …). */
+export function argOp(
+  base: OpBase,
+  field: string,
+  fieldSchema: z.ZodType<string>,
+  opts: { readOnly?: boolean; destructive?: boolean; confirmSummary?: (v: string) => string },
+  run: (authz: AuthzContext, value: string) => Promise<unknown>,
+): ManagementOp {
+  const shape: ZodShape = { [field]: fieldSchema };
+  const schema = z.object(shape);
+  return defineOp<Record<string, string>>({
+    ...base,
+    readOnly: opts.readOnly ?? false,
+    destructive: opts.destructive,
+    inputSchema: shape,
+    parse: (raw) => schema.parse(raw) as Record<string, string>,
+    confirmSummary: opts.confirmSummary ? (a) => opts.confirmSummary!(a[field]!) : undefined,
+    run: (authz, a) => run(authz, a[field]!),
+  });
+}
+
+/** Whole-input-is-one-schema op (typically `create_*`). */
+export function bodyOp<S extends z.ZodTypeAny>(
+  base: OpBase,
+  schema: S,
+  inputSchema: ZodShape,
+  opts: { readOnly?: boolean; destructive?: boolean; confirmSummary?: (v: z.infer<S>) => string },
+  run: (authz: AuthzContext, input: z.infer<S>) => Promise<unknown>,
+): ManagementOp {
+  return defineOp<z.infer<S>>({
+    ...base,
+    readOnly: opts.readOnly ?? false,
+    destructive: opts.destructive,
+    inputSchema,
+    parse: (raw) => schema.parse(raw),
+    confirmSummary: opts.confirmSummary,
+    run,
+  });
+}
+
+/** One path arg + a body schema flattened into the wire input (`update_*`). */
+export function pathBodyOp<S extends z.ZodTypeAny>(
+  base: OpBase,
+  pathField: string,
+  pathSchema: z.ZodType<string>,
+  bodySchema: S,
+  bodyInputShape: ZodShape,
+  opts: { destructive?: boolean },
+  run: (authz: AuthzContext, pathValue: string, body: z.infer<S>) => Promise<unknown>,
+): ManagementOp {
+  return defineOp<{ path: string; body: z.infer<S> }>({
+    ...base,
+    readOnly: false,
+    destructive: opts.destructive,
+    inputSchema: { [pathField]: pathSchema, ...bodyInputShape },
+    parse: (raw) => ({
+      path: pathSchema.parse((raw as Record<string, unknown> | null)?.[pathField]),
+      // bodySchema strips the path key (Zod drops unknown keys by default).
+      body: bodySchema.parse(raw),
+    }),
+    run: (authz, { path, body }) => run(authz, path, body),
+  });
+}

@@ -14,6 +14,7 @@ import audioTranscription from "./audio-transcription";
 import grounding from "./grounding";
 import openEplatform from "./open-eplatform";
 import feeds from "./feeds";
+import management from "./management";
 import appsDemo from "./apps-demo";
 
 registerMcpTemplate(knowledge);
@@ -22,6 +23,7 @@ registerMcpTemplate(audioTranscription);
 registerMcpTemplate(grounding);
 registerMcpTemplate(openEplatform);
 registerMcpTemplate(feeds);
+registerMcpTemplate(management);
 
 // apps-demo is a development aid for exercising the MCP Apps flow; keep it
 // out of production so it never appears in the operator's template list.

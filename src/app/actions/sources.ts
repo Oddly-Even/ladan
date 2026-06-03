@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireCan } from "@/lib/auth/authz";
+import { authzFromSession, requireCan } from "@/lib/auth/authz";
+import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 import {
   CrawlSourceCreateSchema,
   CrawlSourceUpdateSchema,
@@ -9,39 +10,12 @@ import {
   SubScopeCreateSchema,
 } from "@/lib/schemas/crawl-source";
 import { PushSourceCreateSchema } from "@/lib/schemas/data-source";
-import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { crawlSource, sourceDocument } from "@/lib/db/schema";
 import { countSitemapUrlsUnderPrefix } from "@/lib/sources/sitemap-urls";
 import { normalizeForLookup } from "@/lib/sources/normalize-url";
-import {
-  createCrawlSourceForCollection,
-  createOrphanCrawlSource,
-  createSubScopeForCollection,
-  deleteCrawlSource,
-  linkExistingCrawlSourceToCollection,
-  listAllCrawlSources,
-  listCrawlSourcesForCollection,
-  loadCrawlSourceInCollection,
-  pauseSource,
-  resumeSource,
-  syncRobotsForSource,
-  unlinkSourceFromCollection,
-  updateCrawlSource,
-} from "@/lib/sources/crawl-sources";
-import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
-import {
-  cancelRun,
-  enqueueRun,
-  listRunPagesForRun,
-  listRunsForSource,
-  liveRunsAggregate,
-  runCostsForRuns,
-  runPageCountsForRuns,
-} from "@/lib/sources/crawl-runs";
 import { previewCrawlSource } from "@/lib/crawler/preview";
-import { withAudit } from "@/lib/audit/audited";
 import {
   isOpenEplatformMetadata,
   OpenEplatformPageMetadataSchema,
@@ -51,28 +25,43 @@ import {
   findMunicipalityByUrl,
   searchMunicipalities,
 } from "@/lib/crawler/open-eplatform/municipalities";
+import {
+  cancelRunCommand,
+  createOrphanSourceCommand,
+  createPushSourceCommand,
+  createSourceCommand,
+  createSubScopeCommand,
+  deleteSourceCommand,
+  deleteSourceStandaloneCommand,
+  linkExistingSourceCommand,
+  linkSourceToCollectionsCommand,
+  listLinkableSourcesCommand,
+  listRunPagesCommand,
+  listRunsCommand,
+  listRunsWithCountsCommand,
+  listSourcesCommand,
+  liveRunsAggregateCommand,
+  pauseSourceCommand,
+  resumeSourceCommand,
+  syncRobotsCommand,
+  triggerRunCommand,
+  unlinkSourceCommand,
+  updateSourceCommand,
+} from "@/lib/commands/sources";
 
 export async function listSourcesAction(collectionSlug: string) {
-  await requireCan("read", "Source");
-  return listCrawlSourcesForCollection(collectionSlug);
+  return listSourcesCommand(await authzFromSession(), collectionSlug);
 }
 
 export async function createSourceAction(collectionSlug: string, input: unknown) {
-  await requireCan("update", "Source");
-  const parsed = CrawlSourceCreateSchema.parse(input);
-  return withAudit(
-    {
-      action: "admin.crawl_source.create",
-      targetType: "crawl_source",
-      params: { collectionSlug, ...parsed },
-    },
-    async () => {
-      const { source } = await createCrawlSourceForCollection(collectionSlug, parsed);
-      revalidatePath(`/collections/${collectionSlug}`);
-      revalidatePath("/crawls");
-      return source;
-    },
+  const source = await createSourceCommand(
+    await authzFromSession(),
+    collectionSlug,
+    CrawlSourceCreateSchema.parse(input),
   );
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/crawls");
+  return source;
 }
 
 /**
@@ -82,23 +71,14 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
  * detects an ancestor crawl already covers the typed URL.
  */
 export async function createSubScopeAction(targetCollectionSlug: string, input: unknown) {
-  await requireCan("update", "Source");
-  const parsed = SubScopeCreateSchema.parse(input);
-  return withAudit(
-    {
-      action: "admin.crawl_source.create",
-      targetType: "crawl_source",
-      targetId: parsed.parentCrawlSourceId,
-      params: { subtype: "sub-scope", targetCollectionSlug, ...parsed },
-    },
-    async () => {
-      const result = await createSubScopeForCollection(targetCollectionSlug, parsed);
-      revalidatePath(`/collections/${targetCollectionSlug}`);
-      revalidatePath("/crawls");
-      revalidatePath(`/crawls/${parsed.parentCrawlSourceId}`);
-      return result;
-    },
+  const result = await createSubScopeCommand(
+    await authzFromSession(),
+    targetCollectionSlug,
+    SubScopeCreateSchema.parse(input),
   );
+  revalidatePath(`/collections/${targetCollectionSlug}`);
+  revalidatePath("/crawls");
+  return result;
 }
 
 /**
@@ -108,26 +88,14 @@ export async function createSubScopeAction(targetCollectionSlug: string, input: 
  * URL. Reuses whatever the source has already indexed.
  */
 export async function linkExistingSourceAction(collectionSlug: string, input: unknown) {
-  await requireCan("update", "Source");
-  const parsed = LinkExistingSourceSchema.parse(input);
-  return withAudit(
-    {
-      action: "admin.crawl_source.update",
-      targetType: "crawl_source",
-      targetId: parsed.crawlSourceId,
-      params: { subtype: "link-existing", collectionSlug, ...parsed },
-    },
-    async () => {
-      const result = await linkExistingCrawlSourceToCollection(
-        collectionSlug,
-        parsed.crawlSourceId,
-      );
-      revalidatePath(`/collections/${collectionSlug}`);
-      revalidatePath("/crawls");
-      revalidatePath(`/crawls/${parsed.crawlSourceId}`);
-      return result;
-    },
+  const result = await linkExistingSourceCommand(
+    await authzFromSession(),
+    collectionSlug,
+    LinkExistingSourceSchema.parse(input),
   );
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/crawls");
+  return result;
 }
 
 /**
@@ -137,28 +105,15 @@ export async function linkExistingSourceAction(collectionSlug: string, input: un
  * already-linked collections are harmless no-ops.
  */
 export async function linkSourceToCollectionsAction(sourceId: string, collectionSlugs: string[]) {
-  await requireCan("update", "Source");
-  const slugs = [...new Set(collectionSlugs.filter((s) => typeof s === "string" && s.length > 0))];
-  if (slugs.length === 0) throw new Error("No collections selected");
-  return withAudit(
-    {
-      action: "admin.crawl_source.update",
-      targetType: "crawl_source",
-      targetId: sourceId,
-      params: { subtype: "link-existing", collectionSlugs: slugs },
-    },
-    async () => {
-      let linked = 0;
-      for (const slug of slugs) {
-        const result = await linkExistingCrawlSourceToCollection(slug, sourceId);
-        if (!result.alreadyLinked) linked += 1;
-        revalidatePath(`/collections/${slug}`);
-      }
-      revalidatePath(`/crawls/${sourceId}`);
-      revalidatePath("/crawls");
-      return { linked };
-    },
+  const result = await linkSourceToCollectionsCommand(
+    await authzFromSession(),
+    sourceId,
+    collectionSlugs,
   );
+  for (const slug of result.slugs) revalidatePath(`/collections/${slug}`);
+  revalidatePath(`/crawls/${sourceId}`);
+  revalidatePath("/crawls");
+  return { linked: result.linked };
 }
 
 /**
@@ -167,9 +122,7 @@ export async function linkSourceToCollectionsAction(sourceId: string, collection
  * other collection links + 30-day cost so the picker can show context.
  */
 export async function listLinkableSourcesAction(collectionSlug: string) {
-  await requireCan("read", "Source");
-  const all = await listAllCrawlSources();
-  return all.filter((s) => !s.collections.some((c) => c.slug === collectionSlug));
+  return listLinkableSourcesCommand(await authzFromSession(), collectionSlug);
 }
 
 /**
@@ -213,20 +166,13 @@ export async function sitemapCoverageAction(
 }
 
 export async function createPushSourceAction(collectionSlug: string, input: unknown) {
-  await requireCan("update", "Source");
-  const parsed = PushSourceCreateSchema.parse(input);
-  return withAudit(
-    {
-      action: "admin.data_source.create",
-      targetType: "data_source",
-      params: { collectionSlug, ...parsed },
-    },
-    async () => {
-      const source = await createPushDataSourceForCollection(collectionSlug, parsed);
-      revalidatePath(`/collections/${collectionSlug}`);
-      return source;
-    },
+  const source = await createPushSourceCommand(
+    await authzFromSession(),
+    collectionSlug,
+    PushSourceCreateSchema.parse(input),
   );
+  revalidatePath(`/collections/${collectionSlug}`);
+  return source;
 }
 
 /**
@@ -235,54 +181,24 @@ export async function createPushSourceAction(collectionSlug: string, input: unkn
  * "Ingen samling" / "No collection" to set up a crawl for future use.
  */
 export async function createOrphanSourceAction(input: unknown) {
-  await requireCan("update", "Source");
-  const parsed = CrawlSourceCreateSchema.parse(input);
-  return withAudit(
-    {
-      action: "admin.crawl_source.create",
-      targetType: "crawl_source",
-      params: { subtype: "orphan", ...parsed },
-    },
-    async () => {
-      const { source } = await createOrphanCrawlSource(parsed);
-      revalidatePath("/crawls");
-      return source;
-    },
+  const source = await createOrphanSourceCommand(
+    await authzFromSession(),
+    CrawlSourceCreateSchema.parse(input),
   );
+  revalidatePath("/crawls");
+  return source;
 }
 
 export async function deleteSourceAction(collectionSlug: string, sourceId: string) {
-  await requireCan("update", "Source");
-  return withAudit(
-    {
-      action: "admin.crawl_source.delete",
-      targetType: "crawl_source",
-      targetId: sourceId,
-      params: { collectionSlug, sourceId },
-    },
-    async () => {
-      const result = await deleteCrawlSource(sourceId);
-      revalidatePath(`/collections/${collectionSlug}`);
-      return result;
-    },
-  );
+  const result = await deleteSourceCommand(await authzFromSession(), collectionSlug, sourceId);
+  revalidatePath(`/collections/${collectionSlug}`);
+  return result;
 }
 
 export async function deleteSourceStandaloneAction(sourceId: string) {
-  await requireCan("update", "Source");
-  return withAudit(
-    {
-      action: "admin.crawl_source.delete",
-      targetType: "crawl_source",
-      targetId: sourceId,
-      params: { sourceId },
-    },
-    async () => {
-      const result = await deleteCrawlSource(sourceId);
-      revalidatePath("/crawls");
-      return result;
-    },
-  );
+  const result = await deleteSourceStandaloneCommand(await authzFromSession(), sourceId);
+  revalidatePath("/crawls");
+  return result;
 }
 
 /**
@@ -291,57 +207,26 @@ export async function deleteSourceStandaloneAction(sourceId: string) {
  * embeddings + cancels the scheduler).
  */
 export async function unlinkSourceAction(collectionSlug: string, sourceId: string) {
-  await requireCan("update", "Source");
-  return withAudit(
-    {
-      action: "admin.crawl_source.update",
-      targetType: "crawl_source",
-      targetId: sourceId,
-      params: { subtype: "unlink", collectionSlug, sourceId },
-    },
-    async () => {
-      const result = await unlinkSourceFromCollection(collectionSlug, sourceId);
-      revalidatePath(`/collections/${collectionSlug}`);
-      return result;
-    },
-  );
+  const result = await unlinkSourceCommand(await authzFromSession(), collectionSlug, sourceId);
+  revalidatePath(`/collections/${collectionSlug}`);
+  return result;
 }
 
 export async function updateSourceAction(collectionSlug: string, sourceId: string, input: unknown) {
-  await requireCan("update", "Source");
-  const parsed = CrawlSourceUpdateSchema.parse(input);
-  return withAudit(
-    {
-      action: "admin.crawl_source.update",
-      targetType: "crawl_source",
-      targetId: sourceId,
-      params: { collectionSlug, ...parsed },
-    },
-    async () => {
-      const updated = await updateCrawlSource(sourceId, parsed);
-      if (!updated) throw new Error(`source ${sourceId} not found`);
-      revalidatePath(`/collections/${collectionSlug}`);
-      return updated;
-    },
+  const updated = await updateSourceCommand(
+    await authzFromSession(),
+    collectionSlug,
+    sourceId,
+    CrawlSourceUpdateSchema.parse(input),
   );
+  revalidatePath(`/collections/${collectionSlug}`);
+  return updated;
 }
 
 export async function syncRobotsAction(sourceId: string) {
-  await requireCan("update", "Source");
-  return withAudit(
-    {
-      action: "admin.crawl_source.update",
-      targetType: "crawl_source",
-      targetId: sourceId,
-      params: { subtype: "robots-sync", sourceId },
-    },
-    async () => {
-      const snapshot = await syncRobotsForSource(sourceId);
-      if (!snapshot) throw new Error(`source ${sourceId} not found`);
-      revalidatePath(`/crawls/${sourceId}`);
-      return snapshot;
-    },
-  );
+  const snapshot = await syncRobotsCommand(await authzFromSession(), sourceId);
+  revalidatePath(`/crawls/${sourceId}`);
+  return snapshot;
 }
 
 export async function previewSourceAction(input: unknown) {
@@ -379,41 +264,25 @@ export async function triggerRunAction(
   sourceId: string,
   opts: { force?: boolean } = {},
 ) {
-  await requireCan("update", "Source");
-  const source = await loadCrawlSourceInCollection(collectionSlug, sourceId);
-  if (!source) throw new Error(`source ${sourceId} not in collection ${collectionSlug}`);
-  if (source.paused) throw new Error("Source is paused");
-  const run = await enqueueRun(source.id, { force: opts.force });
-  if (!run) throw new Error("A run is already queued or in progress");
+  const run = await triggerRunCommand(await authzFromSession(), collectionSlug, sourceId, opts);
   revalidatePath(`/collections/${collectionSlug}`);
   return run;
 }
 
 export async function listRunsAction(sourceId: string) {
-  await requireCan("read", "Source");
-  return listRunsForSource(sourceId);
+  return listRunsCommand(await authzFromSession(), sourceId);
 }
 
 export async function listRunsWithCountsAction(sourceId: string) {
-  await requireCan("read", "Source");
-  const runs = await listRunsForSource(sourceId);
-  const ids = runs.map((r) => r.id);
-  const [counts, costs] = await Promise.all([runPageCountsForRuns(ids), runCostsForRuns(ids)]);
-  return runs.map((r) => ({
-    ...r,
-    counts: counts.get(r.id) ?? null,
-    cost: costs.get(r.id) ?? null,
-  }));
+  return listRunsWithCountsCommand(await authzFromSession(), sourceId);
 }
 
 export async function liveRunsAggregateAction() {
-  await requireCan("read", "Source");
-  return liveRunsAggregate();
+  return liveRunsAggregateCommand(await authzFromSession());
 }
 
 export async function listRunPagesAction(runId: string) {
-  await requireCan("read", "Source");
-  return listRunPagesForRun(runId);
+  return listRunPagesCommand(await authzFromSession(), runId);
 }
 
 export type PagePreviewContent = {
@@ -444,56 +313,19 @@ export async function getPageContentAction(
 }
 
 export async function cancelRunAction(runId: string) {
-  await requireCan("update", "Source");
-  return withAudit(
-    {
-      action: "admin.crawl_run.cancel",
-      targetType: "crawl_run",
-      targetId: runId,
-      params: { runId },
-    },
-    async () => {
-      const result = await cancelRun(runId);
-      if (result === "not-found") throw new Error("Run not found");
-      if (result === "not-cancellable") throw new Error("Run is not queued or running");
-      revalidatePath("/crawls");
-      return result;
-    },
-  );
+  const result = await cancelRunCommand(await authzFromSession(), runId);
+  revalidatePath("/crawls");
+  return result;
 }
 
 export async function pauseSourceAction(sourceId: string) {
-  await requireCan("update", "Source");
-  return withAudit(
-    {
-      action: "admin.crawl_source.pause",
-      targetType: "crawl_source",
-      targetId: sourceId,
-      params: { sourceId },
-    },
-    async () => {
-      const result = await pauseSource(sourceId);
-      if (!result) throw new Error("Source not found");
-      revalidatePath("/crawls");
-      return result;
-    },
-  );
+  const result = await pauseSourceCommand(await authzFromSession(), sourceId);
+  revalidatePath("/crawls");
+  return result;
 }
 
 export async function resumeSourceAction(sourceId: string) {
-  await requireCan("update", "Source");
-  return withAudit(
-    {
-      action: "admin.crawl_source.resume",
-      targetType: "crawl_source",
-      targetId: sourceId,
-      params: { sourceId },
-    },
-    async () => {
-      const result = await resumeSource(sourceId);
-      if (!result) throw new Error("Source not found");
-      revalidatePath("/crawls");
-      return result;
-    },
-  );
+  const result = await resumeSourceCommand(await authzFromSession(), sourceId);
+  revalidatePath("/crawls");
+  return result;
 }

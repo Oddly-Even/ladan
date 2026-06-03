@@ -521,6 +521,23 @@ export type AskUserToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
 };
 
+/**
+ * management_op: one focused operator-management tool (create/list/update/
+ * delete a collection, MCP server, API key, model, user, …). The `op` field
+ * is the registry key in `src/lib/mcp/tools/management/registry.ts`, which
+ * carries the tool's input schema + handler. The management template emits one
+ * of these per registry entry. See `tools/management/build.ts`.
+ */
+export type ManagementToolDef = {
+  kind: "management_op";
+  /** Registry key (operation name); also the default wire tool name. */
+  op: string;
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+};
+
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | DeepRetrieveToolDef
@@ -538,7 +555,8 @@ export type TemplateToolDef =
   | SearchEservicesToolDef
   | SearchFeedsToolDef
   | ListRecentChangesToolDef
-  | AppsDemoGreetingToolDef;
+  | AppsDemoGreetingToolDef
+  | ManagementToolDef;
 
 // ---------------------------------------------------------------------------
 // Template definition
@@ -560,6 +578,13 @@ export type McpTemplate = {
    * the setup without hardcoding a template id in the provisioning service.
    */
   setup?: McpTemplateSetup;
+  /**
+   * Opt a template's servers into progressive tool discovery (`search_tools` /
+   * `load_tools`) without a per-row config — `loadDiscoverySettings` reads this
+   * when the row has no `discoveryConfig`. Used by the management template,
+   * whose ~50 tools would otherwise flood `tools/list`.
+   */
+  discoveryConfig?: { enabled: boolean; pinned: string[] };
   /**
    * Pure function — called at every /mcp/{slug} request with resolved
    * parameter values. Must be cheap (no I/O); the runtime caches `collections`
@@ -600,12 +625,21 @@ export type McpToolResult = CallToolResult;
  * sees its own `caller` — hot-session caching is bypassed there.
  */
 import type { CallerIdentity } from "@/lib/auth/oauth/types";
+import type { ToolCallerActor } from "@/lib/auth/authz-context";
 
 export type ToolContext = {
   mcpServerId: string;
   mcpServerSlug: string;
   publicBaseUrl: string;
   caller: CallerIdentity | null;
+  /**
+   * The acting principal, for tools that perform privileged operations (the
+   * management server). Populated by the `/mcp/{slug}` route from the bearer/
+   * OAuth handshake and by the in-process playground from the operator session;
+   * `null`/absent for `none`-auth servers and most read-only retrieval servers.
+   * Management tools build an `AuthzContext` from it via `authzFromActor`.
+   */
+  actor?: ToolCallerActor | null;
   /**
    * The connected client declared the MCP `elicitation` capability AND this
    * session's transport can carry a server→client roundtrip mid-tool-call.

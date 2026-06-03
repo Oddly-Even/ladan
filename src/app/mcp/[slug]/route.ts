@@ -53,6 +53,7 @@ import { httpStatusForCode } from "@/lib/auth/oauth/types";
 import type { CallerIdentity } from "@/lib/auth/oauth/types";
 import type { ActorKind } from "@/lib/audit/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
+import type { ToolCallerActor } from "@/lib/auth/authz-context";
 
 export const dynamic = "force-dynamic";
 
@@ -190,6 +191,7 @@ async function handle(
               mcpServerSlug: slug,
               publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
               caller: resolved.identity,
+              actor: toolActorFor(resolved),
             };
             const mcpServer = await createMcpServerInstance({
               mcpServerId: resolved.id,
@@ -247,6 +249,7 @@ async function handle(
             publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
             caller: null,
             supportsElicitation,
+            actor: toolActorFor(resolved),
           };
           const mcpServer = await createMcpServerInstance({
             mcpServerId: resolved.id,
@@ -390,6 +393,21 @@ function describeActor(
   }
   // Reached for auth_mode='none' servers, where no credential is presented.
   return { kind: "anonymous", ref: mcpServerId, callerParams: { mcpServerId } };
+}
+
+/**
+ * The privileged caller threaded onto `ToolContext.actor` for management tools.
+ * api-key → admin authority (a key granted access to the management server is
+ * itself an admin grant); oauth carries the `sub` but is rejected by the
+ * management authz path in v1; `none`-auth servers get `null` (deny → fail safe).
+ */
+function toolActorFor(resolved: {
+  identity: CallerIdentity | null;
+  apiKeyId: string | null;
+}): ToolCallerActor | null {
+  if (resolved.apiKeyId) return { kind: "api-key", apiKeyId: resolved.apiKeyId };
+  if (resolved.identity) return { kind: "oauth", sub: resolved.identity.sub };
+  return null;
 }
 
 /**

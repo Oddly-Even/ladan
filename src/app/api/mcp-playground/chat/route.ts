@@ -158,8 +158,12 @@ function reconstructForm(params: ElicitRequest["params"]): {
 }
 
 export async function POST(request: Request) {
-  const { denied } = await requireCanApi("manage", "McpServer");
+  const { user, denied } = await requireCanApi("manage", "McpServer");
   if (denied) return denied;
+  // Thread the authenticated operator so privileged tools (the management
+  // server) authorize against the real session + RBAC role over the in-memory
+  // transport. The route is already admin-gated above.
+  const operator = user ? { userId: user.id, role: user.role } : undefined;
 
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -199,6 +203,7 @@ export async function POST(request: Request) {
     sessionId,
     flatten: false,
     onElicit,
+    operator,
   });
   const liveDefs = await listToolsSafe(connection.client);
   const discovery = await loadDiscoverySettings(connection.mcpServerId);
@@ -210,7 +215,12 @@ export async function POST(request: Request) {
   let toolDefs: McpToolDef[] = liveDefs;
   let activeTools: string[] | undefined;
   if (discovery) {
-    const flat = await connectPlaygroundMcpClient({ serverSlug, sessionId, flatten: true });
+    const flat = await connectPlaygroundMcpClient({
+      serverSlug,
+      sessionId,
+      flatten: true,
+      operator,
+    });
     const catalog = await listToolsSafe(flat.client);
     await flat.close();
     const byName = new Map<string, McpToolDef>();

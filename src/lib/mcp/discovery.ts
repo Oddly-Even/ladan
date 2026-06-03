@@ -23,6 +23,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
 import { redisConnection } from "@/lib/queue/connection";
+import { getMcpTemplate } from "./templates/registry";
 import type { ToolDefinition } from "./types";
 
 /** Matches the route handler's session idle TTL so loaded-sets age out together. */
@@ -126,17 +127,28 @@ type ToolHandle = ReturnType<RegisterTool>;
 export type DiscoverySettings = { pinned: string[] };
 
 /**
- * Load the discovery settings for a server. Returns null unless the row is a
- * unified server with `discoveryConfig.enabled`.
+ * Load the discovery settings for a server. Discovery is enabled when the row
+ * carries `discoveryConfig.enabled` (unified gateways set this) OR the server's
+ * template declares `discoveryConfig.enabled` (the management template, whose
+ * ~50 tools would otherwise flood `tools/list`). Returns null otherwise.
  */
 export async function loadDiscoverySettings(serverId: string): Promise<DiscoverySettings | null> {
   const [row] = await db
-    .select({ members: mcpServer.members, discoveryConfig: mcpServer.discoveryConfig })
+    .select({
+      templateId: mcpServer.templateId,
+      discoveryConfig: mcpServer.discoveryConfig,
+    })
     .from(mcpServer)
     .where(eq(mcpServer.id, serverId))
     .limit(1);
-  if (!row || !row.members || !row.discoveryConfig?.enabled) return null;
-  return { pinned: row.discoveryConfig.pinned ?? [] };
+  if (!row) return null;
+  if (row.discoveryConfig?.enabled) return { pinned: row.discoveryConfig.pinned ?? [] };
+  if (row.templateId) {
+    const template = getMcpTemplate(row.templateId);
+    if (template?.discoveryConfig?.enabled)
+      return { pinned: template.discoveryConfig.pinned ?? [] };
+  }
+  return null;
 }
 
 /**

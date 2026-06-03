@@ -99,6 +99,17 @@ If a script is broken upstream (e.g. `next lint` removed in Next 16), report it 
 - **Parent company is Oddly Even AB.** npm scope `@oddlyeven/*`, copyright "Oddly Even AB", contact `contact@oddlyeven.se`.
 - **Prefer existing primitives over custom solutions.** Before building UI from scratch, check `src/components/ui/**` and the shadcn registry — install the primitive (`bunx shadcn@latest add <name>`) instead of hand-rolling a clone. Same rule for icons (lucide-react), date/number formatting (next-intl `useFormatter`), and forms (`react-hook-form` + `zod` via the existing `form.tsx`). A custom build is justified only when no primitive fits the requirement; when you do go custom, leave a one-line comment explaining the _why_ so reviewers don't strip it as duplication.
 
+## Command layer (web UI + MCP share one model)
+
+Operator operations live in a transport-agnostic **command layer** — `src/lib/commands/<resource>.ts` — that BOTH the web UI and the management MCP server call, so behaviour, validation, and audit can never drift (MVC: the server action and the MCP tool are two view layers over one model). See `docs/management-mcp.md`.
+
+- A command takes an `AuthzContext` (`src/lib/auth/authz-context.ts`) + already-validated typed input, and owns the RBAC check (`authz.require`), `withAudit` (with the explicit actor from the context), and the service call. It does NOT parse, read the ambient session, or call `revalidatePath`.
+- The two adapters build the `AuthzContext` and parse, then call the command:
+  - **Web** — server actions in `src/app/actions/**`: `authzFromSession()` → `Schema.parse(raw)` → command → `revalidatePath`. Signatures stay stable so UI components don't change.
+  - **MCP** — the management registry (`src/lib/mcp/tools/management/registry.ts`, one entry per op): `authzFromActor(ctx.actor)` → parse → command.
+- The MCP `inputSchema` is **derived from the same Zod schema** the command validates with (`Schema.shape`, or an exported raw `*Shape` for `.refine`-wrapped schemas in `src/lib/schemas/**`) — never hand-written.
+- **When adding a new operator capability**: add the command, then wire both the web action and a management registry entry to it. Do not put logic directly in the action.
+
 ## Documentation
 
 **Every new user-facing feature ships with documentation in the same PR.** New templates, MCP server types, crawl types, model kinds, operator workflows, env vars, or auth surfaces are not "done" until the docs reflect them. This is a review gate, not a follow-up.

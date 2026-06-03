@@ -256,6 +256,7 @@ async function materializeUnifiedServerTools(
       mcpServerSlug: row.slug,
       publicBaseUrl: ctx.publicBaseUrl,
       caller: ctx.caller,
+      actor: ctx.actor,
     };
     const memberTools = await toolsForMcpServer(member.serverId, memberCtx, toolDeps, {
       namePrefix: member.prefix,

@@ -19,6 +19,7 @@ import { NextResponse } from "next/server";
 import { requireSession, requireSessionApi } from "@/lib/auth/session";
 import { loadUserById, type UserPublic } from "@/lib/auth/users";
 import { abilityForRole, type Action, type AppAbility, type Subject } from "@/lib/auth/rbac";
+import { makeAuthzContext, type AuthzContext } from "@/lib/auth/authz-context";
 
 /**
  * Resolve the current operator + their ability. Redirects to /login when the
@@ -41,6 +42,18 @@ export async function requireCan(action: Action, subject: Subject): Promise<User
   const { user, ability } = await authorize();
   if (!ability.can(action, subject)) redirect("/");
   return user;
+}
+
+/**
+ * Web-view adapter into the transport-agnostic command layer. Resolves the
+ * operator authoritatively from the DB (redirecting to /login on a missing or
+ * disabled session, like `requireCan`) and packages them as an `AuthzContext`
+ * the commands in `src/lib/commands/**` consume. The MCP view builds the same
+ * shape from its caller via `authzFromActor`.
+ */
+export async function authzFromSession(): Promise<AuthzContext> {
+  const { user, ability } = await authorize();
+  return makeAuthzContext({ actorKind: "operator", actorRef: user.id, ability });
 }
 
 /**

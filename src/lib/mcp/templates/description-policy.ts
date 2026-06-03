@@ -41,6 +41,10 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return "get_chat_grounding";
     case "apps_demo_greeting":
       return "show_greeting";
+    case "management_op":
+      // Management defs always set `name` (the early return above handles them);
+      // fall back to the kind so the switch stays total.
+      return toolDef.kind;
     case "search_knowledge":
     case "deep_retrieve":
     case "search_eservices":

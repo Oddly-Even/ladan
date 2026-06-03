@@ -6,13 +6,15 @@ export const ProviderKindSchema = z
     description: "Which API surface to use when decrypting the credential into an AI SDK client.",
   });
 
+export const ProviderCredentialCreateShape = {
+  kind: ProviderKindSchema,
+  label: z.string().min(1).max(120),
+  baseUrl: z.string().url().nullish(),
+  apiKey: z.string().min(1),
+};
+
 export const ProviderCredentialCreateSchema = z
-  .object({
-    kind: ProviderKindSchema,
-    label: z.string().min(1).max(120),
-    baseUrl: z.string().url().nullish(),
-    apiKey: z.string().min(1),
-  })
+  .object(ProviderCredentialCreateShape)
   .refine((v) => v.kind !== "openai-compatible" || !!v.baseUrl, {
     message: "openai-compatible credentials require a baseUrl",
     path: ["baseUrl"],

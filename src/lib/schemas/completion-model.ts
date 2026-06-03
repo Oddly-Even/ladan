@@ -42,21 +42,21 @@ function refineCompletionPricing<T extends z.ZodObject<typeof CompletionPricingS
   ) as unknown as T;
 }
 
+export const CompletionModelCreateShape = {
+  name: z.string().min(1).max(120),
+  providerCredentialId: z.uuid(),
+  /**
+   * Wire-level model id passed to the provider. Examples:
+   *   - OpenAI: `gpt-4o-mini`, `gpt-4o`, `o1-mini`
+   *   - Anthropic: `claude-3-5-sonnet-latest`, `claude-3-5-haiku-latest`
+   *   - openai-compatible (vLLM/Ollama/LiteLLM): any model the proxy exposes
+   */
+  modelName: z.string().min(1).max(120),
+  ...CompletionPricingShape,
+};
+
 export const CompletionModelCreateSchema = refineCompletionPricing(
-  z
-    .object({
-      name: z.string().min(1).max(120),
-      providerCredentialId: z.uuid(),
-      /**
-       * Wire-level model id passed to the provider. Examples:
-       *   - OpenAI: `gpt-4o-mini`, `gpt-4o`, `o1-mini`
-       *   - Anthropic: `claude-3-5-sonnet-latest`, `claude-3-5-haiku-latest`
-       *   - openai-compatible (vLLM/Ollama/LiteLLM): any model the proxy exposes
-       */
-      modelName: z.string().min(1).max(120),
-      ...CompletionPricingShape,
-    })
-    .openapi("CompletionModelCreate"),
+  z.object(CompletionModelCreateShape).openapi("CompletionModelCreate"),
 );
 
 /**
@@ -67,13 +67,13 @@ export const CompletionModelCreateSchema = refineCompletionPricing(
  * operator's downstream MCP servers actually call. Operators who need a
  * different model should register a new row.
  */
+export const CompletionModelUpdateShape = {
+  name: z.string().min(1).max(120).optional(),
+  ...CompletionPricingShape,
+};
+
 export const CompletionModelUpdateSchema = refineCompletionPricing(
-  z
-    .object({
-      name: z.string().min(1).max(120).optional(),
-      ...CompletionPricingShape,
-    })
-    .openapi("CompletionModelUpdate"),
+  z.object(CompletionModelUpdateShape).openapi("CompletionModelUpdate"),
 );
 
 export type CompletionModelUpdate = z.infer<typeof CompletionModelUpdateSchema>;

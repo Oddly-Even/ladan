@@ -17,6 +17,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadConfig } from "@/lib/config";
+import type { UserRole } from "@/lib/auth/rbac";
 import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import type { ToolContext } from "@/lib/mcp/templates/types";
@@ -59,6 +60,13 @@ export type ConnectPlaygroundMcpInput = {
    * set whenever a handler is provided.
    */
   onElicit?: ElicitationHandler;
+  /**
+   * The authenticated operator, threaded onto `ctx.actor` so privileged tools
+   * (the management server) authorize against the real session + RBAC role.
+   * The chat / per-tool-test routes resolve this via `requireCanApi`; omit it
+   * for non-privileged servers (management tools then deny → fail safe).
+   */
+  operator?: { userId: string; role: UserRole };
 };
 
 /**
@@ -82,6 +90,11 @@ export async function connectPlaygroundMcpClient(
     // The in-memory transport carries a server→client roundtrip, so elicitation
     // works here whenever the caller wired a handler to surface it.
     supportsElicitation: input.onElicit !== undefined,
+    // Privileged tools (management) authorize against the operator's session +
+    // role. Absent for non-privileged test runs → those tools deny.
+    actor: input.operator
+      ? { kind: "operator", userId: input.operator.userId, role: input.operator.role }
+      : null,
   };
 
   const sessionId = input.sessionId ?? randomUUID();

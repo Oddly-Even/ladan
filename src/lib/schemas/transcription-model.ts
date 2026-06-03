@@ -25,16 +25,16 @@ function refineTranscriptionPricing<T extends z.ZodObject<typeof TranscriptionPr
   }) as unknown as T;
 }
 
+export const TranscriptionModelCreateShape = {
+  name: z.string().min(1).max(120),
+  providerCredentialId: z.uuid(),
+  /** Wire-level model id, e.g. `KBLab/kb-whisper-large`, `whisper-1`. */
+  modelName: z.string().min(1).max(120),
+  ...TranscriptionPricingShape,
+};
+
 export const TranscriptionModelCreateSchema = refineTranscriptionPricing(
-  z
-    .object({
-      name: z.string().min(1).max(120),
-      providerCredentialId: z.uuid(),
-      /** Wire-level model id, e.g. `KBLab/kb-whisper-large`, `whisper-1`. */
-      modelName: z.string().min(1).max(120),
-      ...TranscriptionPricingShape,
-    })
-    .openapi("TranscriptionModelCreate"),
+  z.object(TranscriptionModelCreateShape).openapi("TranscriptionModelCreate"),
 );
 
 /**
@@ -42,13 +42,13 @@ export const TranscriptionModelCreateSchema = refineTranscriptionPricing(
  * name + pricing. The (provider credential, model name) pair is immutable —
  * register a new row to point at a different model.
  */
+export const TranscriptionModelUpdateShape = {
+  name: z.string().min(1).max(120).optional(),
+  ...TranscriptionPricingShape,
+};
+
 export const TranscriptionModelUpdateSchema = refineTranscriptionPricing(
-  z
-    .object({
-      name: z.string().min(1).max(120).optional(),
-      ...TranscriptionPricingShape,
-    })
-    .openapi("TranscriptionModelUpdate"),
+  z.object(TranscriptionModelUpdateShape).openapi("TranscriptionModelUpdate"),
 );
 
 export type TranscriptionModelCreate = z.infer<typeof TranscriptionModelCreateSchema>;

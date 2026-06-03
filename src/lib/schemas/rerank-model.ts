@@ -26,16 +26,16 @@ function refineRerankPricing<T extends z.ZodObject<typeof RerankPricingShape>>(s
   ) as unknown as T;
 }
 
+export const RerankModelCreateShape = {
+  name: z.string().min(1).max(120),
+  providerCredentialId: z.uuid(),
+  /** Wire-level model id, e.g. `bge-reranker-v2-m3`. */
+  modelName: z.string().min(1).max(120),
+  ...RerankPricingShape,
+};
+
 export const RerankModelCreateSchema = refineRerankPricing(
-  z
-    .object({
-      name: z.string().min(1).max(120),
-      providerCredentialId: z.uuid(),
-      /** Wire-level model id, e.g. `bge-reranker-v2-m3`. */
-      modelName: z.string().min(1).max(120),
-      ...RerankPricingShape,
-    })
-    .openapi("RerankModelCreate"),
+  z.object(RerankModelCreateShape).openapi("RerankModelCreate"),
 );
 
 /**
@@ -43,13 +43,13 @@ export const RerankModelCreateSchema = refineRerankPricing(
  * pricing. The (provider credential, model name) pair is immutable — register
  * a new row to point at a different model.
  */
+export const RerankModelUpdateShape = {
+  name: z.string().min(1).max(120).optional(),
+  ...RerankPricingShape,
+};
+
 export const RerankModelUpdateSchema = refineRerankPricing(
-  z
-    .object({
-      name: z.string().min(1).max(120).optional(),
-      ...RerankPricingShape,
-    })
-    .openapi("RerankModelUpdate"),
+  z.object(RerankModelUpdateShape).openapi("RerankModelUpdate"),
 );
 
 export type RerankModelCreate = z.infer<typeof RerankModelCreateSchema>;

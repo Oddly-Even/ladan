@@ -12,11 +12,11 @@ Every mutation must land a row in `audit_log` via `withAudit(...)` (or `recordAu
 **Convention: wrap at the call site, not in the provider layer.**
 
 - REST: inside the route handler (`src/app/api/**/route.ts`), right after validation, around the service call.
-- Server action: inside the `"use server"` function (`src/app/actions/*.ts`), around the service call.
+- Server action: inside the `"use server"` function (`src/app/actions/*.ts`), around the service call — **unless the resource has a command** in `src/lib/commands/**`. Operator resources (collections, sources, MCP servers, API keys, providers/models, users, evaluations, files) wrap in the **command**, which both the web action and the management MCP tool call. The command passes the explicit actor from its `AuthzContext` (`...actorFields(authz)`) — see the auth-conventions skill — instead of letting `withAudit` auto-fill from the session. Don't add a second wrap in the action.
 - BullMQ worker: around the job processor in `src/lib/files/process-file-ingest.ts` / `src/lib/indexer/process-run.ts`.
-- MCP `tools/call`: handled centrally in `src/app/mcp/[slug]/route.ts` — do not double-audit from inside a tool.
+- MCP `tools/call`: the route (`src/app/mcp/[slug]/route.ts`) centrally writes the `mcp.tool.call` envelope — never add a second `mcp.tool.call` from inside a tool. (A management tool also lands the domain row — `admin.collection.create`, etc. — via its command; that's the intended pair, not a double-audit.)
 
-Why the call site: `recordAudit` reads the active OTel span for `traceId`/`spanId`. That context is set by the request handler, not the provider, so wrapping deeper loses linkage.
+Why the call site / command: `recordAudit` reads the active OTel span for `traceId`/`spanId`. That context is set by the request handler, not the provider, so wrapping deeper than the command loses linkage.
 
 > **Known gap**: some routes still don't audit (e.g. `POST /api/collections`). Don't cargo-cult those — add the wrap when you touch them.
 

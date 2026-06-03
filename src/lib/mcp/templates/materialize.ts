@@ -97,6 +97,9 @@ import {
 } from "@/lib/mcp/tools/list-recent-changes";
 import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
 import { ASK_USER_KIND, buildAskUserTool } from "@/lib/mcp/tools/ask-user";
+import { MANAGEMENT_OP_KIND } from "@/lib/mcp/tools/management/types";
+import { buildManagementTool } from "@/lib/mcp/tools/management/build";
+import { MANAGEMENT_OPS_BY_NAME } from "@/lib/mcp/tools/management/registry";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
@@ -376,6 +379,14 @@ export type MaterializedToolConfig =
       name: string;
       title: string | undefined;
       description: string | undefined;
+    }
+  | {
+      kind: typeof MANAGEMENT_OP_KIND;
+      name: string;
+      /** Registry key for the operation; the builder looks the handler up by it. */
+      op: string;
+      title: string | undefined;
+      description: string | undefined;
     };
 
 /**
@@ -563,6 +574,15 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         description: toolDef.description,
       };
     }
+    case "management_op": {
+      return {
+        kind: MANAGEMENT_OP_KIND,
+        name: toolDef.name ?? toolDef.op,
+        op: toolDef.op,
+        title: toolDef.title,
+        description: toolDef.description,
+      };
+    }
   }
 }
 
@@ -735,6 +755,11 @@ function toToolDefinition(
         description: mat.description,
         enableElicitation: ctx.supportsElicitation,
       });
+    case MANAGEMENT_OP_KIND: {
+      const op = MANAGEMENT_OPS_BY_NAME.get(mat.op);
+      if (!op) throw new Error(`unknown management op "${mat.op}"`);
+      return buildManagementTool({ toolName: mat.name, op, ctx });
+    }
   }
 }
 

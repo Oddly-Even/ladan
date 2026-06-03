@@ -29,6 +29,19 @@ Per-server discriminator chosen at creation. Stored as plain `text` (TS-level en
 
 The dialog at `/mcp-servers` (and `/api/mcp-servers`) accepts any of the three. The detail page only renders the "Keys with access" panel for `api_key` rows.
 
+## Authorization context (commands shared by UI + MCP)
+
+Operator operations run through a transport-agnostic **command layer** (`src/lib/commands/**`) that both the web UI and the management MCP server call. A command authorizes via an `AuthzContext` (`src/lib/auth/authz-context.ts`) — `actorKind` + `actorRef` + a CASL `ability` + `require(action, subject)` — instead of reaching for the ambient session. Build it per surface:
+
+| Surface    | Builder                                        | Actor                                                   |
+| ---------- | ---------------------------------------------- | ------------------------------------------------------- |
+| Web action | `authzFromSession()` (in `authz.ts`)           | `operator` + role from the DB (redirects if no session) |
+| MCP tool   | `authzFromActor(ctx.actor)` (in authz-context) | `operator` (playground) / `api-key` (admin) — see below |
+
+`authz.require(...)` throws `AuthzError` (not a redirect); the MCP builder maps it to an `isError` result, the action lets it surface. RBAC is the same `abilityForRole` matrix as `requireCan`.
+
+**Management admin authority.** `ctx.actor` is threaded onto `ToolContext` by the `/mcp/{slug}` route (api_key → `{kind:"api-key"}`, oauth → `{kind:"oauth"}`, none → `null`) and by the playground (`{kind:"operator"}`). `authzFromActor` grants an **`api-key` actor full admin authority** — a key with access to the management server is itself an admin grant. `oauth` and a missing actor are **denied** (so a `none`-auth management server fails safe). Do not attach the `management` template to a `none`-auth server.
+
 ## API keys (`src/lib/auth/api-keys.ts`)
 
 - Cleartext is returned **exactly once** at creation (`mintBearer()`); after that only the argon2 hash + 4-char preview persist.
@@ -87,3 +100,4 @@ When adding a new auth mode, update both `buildAuthColumns` in `mcp-servers.ts` 
 - ❌ Adding a route to `src/app/api/**` without a `requireSessionApi()` call at the top. Even GET-only listings are session-gated.
 - ✅ When adding a new MCP server with custom scopes, use `resolveEffectiveScopes(server.requiredScopes, deploymentConfig.defaultScopes)` to compute the gate — both the verifier and the PRM endpoints must agree, or clients will hit `insufficient_scope` after a successful PRM lookup.
 - ✅ When you need caller identity in an MCP tool, read `ctx.caller` from the `ToolContext`. It's `null` for api_key servers (no per-request identity) and the verified `CallerIdentity` for OAuth servers.
+- ✅ For a **privileged** MCP tool (one that mutates operator state, e.g. the management server), don't read `ctx.caller` — build an `AuthzContext` from `ctx.actor` via `authzFromActor(...)` and call a command in `src/lib/commands/**`. That's the same command the web action calls, so authz + audit can't drift.
