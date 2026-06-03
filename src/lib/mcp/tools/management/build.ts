@@ -14,6 +14,7 @@ import { authzFromActor, AuthzError } from "@/lib/auth/authz-context";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ManagementOp } from "./types";
+import { MANAGEMENT_OUTPUT_SCHEMAS } from "./output-schemas";
 import { confirmElicitParams, isConfirmAccepted, needsConfirmResult, textResult } from "./confirm";
 
 const CONFIRM_FIELD: Record<string, z.ZodTypeAny> = {
@@ -60,6 +61,8 @@ export function buildManagementTool(args: BuildManagementToolArgs): ToolDefiniti
     description: op.description,
     annotations,
     inputSchema,
+    outputSchema:
+      op.outputSchema ?? (MANAGEMENT_OUTPUT_SCHEMAS as Record<string, z.ZodTypeAny>)[op.name],
     register(server: McpServer) {
       server.registerTool(
         args.toolName,

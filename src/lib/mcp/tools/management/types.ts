@@ -31,6 +31,12 @@ export type ManagementOp<T = unknown> = {
   destructive?: boolean;
   /** Wire input schema (LLM-facing). The command re-validates via `parse`. */
   inputSchema: ZodShape;
+  /**
+   * Optional result schema modeling the JSON-serialized return (dates/decimals
+   * are strings on the wire). Code mode's `search_docs` renders it as the tool's
+   * `Promise<…>` return type. See `./output-schemas.ts`.
+   */
+  outputSchema?: z.ZodTypeAny;
   /** Validate the raw wire args into the typed shape the command expects. */
   parse: (raw: unknown) => T;
   /** One-line summary shown in the destructive confirm prompt. */
@@ -51,11 +57,16 @@ export function defineOp<T>(def: ManagementOp<T>): ManagementOp {
 type OpBase = { name: string; resource: string; title: string; description: string };
 
 /** No-argument read op (`list_*`). */
-export function listOp(base: OpBase, run: (authz: AuthzContext) => Promise<unknown>): ManagementOp {
+export function listOp(
+  base: OpBase,
+  run: (authz: AuthzContext) => Promise<unknown>,
+  output?: z.ZodTypeAny,
+): ManagementOp {
   return defineOp<Record<string, never>>({
     ...base,
     readOnly: true,
     inputSchema: {},
+    outputSchema: output,
     parse: () => ({}),
     run: (authz) => run(authz),
   });
@@ -66,7 +77,12 @@ export function argOp(
   base: OpBase,
   field: string,
   fieldSchema: z.ZodType<string>,
-  opts: { readOnly?: boolean; destructive?: boolean; confirmSummary?: (v: string) => string },
+  opts: {
+    readOnly?: boolean;
+    destructive?: boolean;
+    confirmSummary?: (v: string) => string;
+    output?: z.ZodTypeAny;
+  },
   run: (authz: AuthzContext, value: string) => Promise<unknown>,
 ): ManagementOp {
   const shape: ZodShape = { [field]: fieldSchema };
@@ -76,6 +92,7 @@ export function argOp(
     readOnly: opts.readOnly ?? false,
     destructive: opts.destructive,
     inputSchema: shape,
+    outputSchema: opts.output,
     parse: (raw) => schema.parse(raw) as Record<string, string>,
     confirmSummary: opts.confirmSummary ? (a) => opts.confirmSummary!(a[field]!) : undefined,
     run: (authz, a) => run(authz, a[field]!),
@@ -87,7 +104,12 @@ export function bodyOp<S extends z.ZodTypeAny>(
   base: OpBase,
   schema: S,
   inputSchema: ZodShape,
-  opts: { readOnly?: boolean; destructive?: boolean; confirmSummary?: (v: z.infer<S>) => string },
+  opts: {
+    readOnly?: boolean;
+    destructive?: boolean;
+    confirmSummary?: (v: z.infer<S>) => string;
+    output?: z.ZodTypeAny;
+  },
   run: (authz: AuthzContext, input: z.infer<S>) => Promise<unknown>,
 ): ManagementOp {
   return defineOp<z.infer<S>>({
@@ -95,6 +117,7 @@ export function bodyOp<S extends z.ZodTypeAny>(
     readOnly: opts.readOnly ?? false,
     destructive: opts.destructive,
     inputSchema,
+    outputSchema: opts.output,
     parse: (raw) => schema.parse(raw),
     confirmSummary: opts.confirmSummary,
     run,
@@ -108,13 +131,14 @@ export function pathBodyOp<S extends z.ZodTypeAny>(
   pathSchema: z.ZodType<string>,
   bodySchema: S,
   bodyInputShape: ZodShape,
-  opts: { destructive?: boolean },
+  opts: { destructive?: boolean; output?: z.ZodTypeAny },
   run: (authz: AuthzContext, pathValue: string, body: z.infer<S>) => Promise<unknown>,
 ): ManagementOp {
   return defineOp<{ path: string; body: z.infer<S> }>({
     ...base,
     readOnly: false,
     destructive: opts.destructive,
+    outputSchema: opts.output,
     inputSchema: { [pathField]: pathSchema, ...bodyInputShape },
     parse: (raw) => ({
       path: pathSchema.parse((raw as Record<string, unknown> | null)?.[pathField]),
