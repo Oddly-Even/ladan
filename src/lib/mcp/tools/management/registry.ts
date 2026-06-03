@@ -149,6 +149,10 @@ import {
   updateSourceCommand,
 } from "@/lib/commands/sources";
 import {
+  searchMunicipalities,
+  type Municipality,
+} from "@/lib/crawler/open-eplatform/municipalities";
+import {
   deleteFileCommand,
   getFilePreviewCommand,
   listFilesForCollectionCommand,
@@ -200,6 +204,35 @@ const slug = (desc: string): z.ZodType<string> => z.string().describe(desc);
 
 const COLLECTION_SLUG = "Collection slug.";
 const SOURCE_ID = "Crawl source id (UUID).";
+
+// Municipality e-service-portal lookup. Mirrors the "Add source" form's muni
+// autocomplete so an agent uses the canonical Open ePlatform URL instead of
+// guessing it. Static reference data (no command/DB), so `run` reads it directly.
+const MunicipalitySearchSchema = z.object({
+  query: z.string().min(1).describe("Municipality name, e.g. 'Sundsvall'."),
+  limit: z.number().int().min(1).max(25).optional().describe("Max results (default 10)."),
+});
+const MunicipalityResultSchema = z.object({
+  name: z.string(),
+  city: z.string(),
+  region: z.string().nullable(),
+  domain: z.string().nullable(),
+  /** Canonical e-service portal URL — use as the source `url` with `crawlType: "open_eplatform"`. */
+  preferredPortal: z.string().nullable(),
+  verifiedPortals: z.array(z.string()),
+  portalCandidates: z.array(z.string()),
+});
+function toMunicipalityResult(m: Municipality): z.infer<typeof MunicipalityResultSchema> {
+  return {
+    name: m.name,
+    city: m.city,
+    region: m.region,
+    domain: m.domain,
+    preferredPortal: m.verifiedPortals[0] ?? m.portalCandidates[0] ?? null,
+    verifiedPortals: m.verifiedPortals,
+    portalCandidates: m.portalCandidates,
+  };
+}
 
 export const MANAGEMENT_OPS: ManagementOp[] = [
   // -------------------------------------------------------------------------
@@ -903,12 +936,29 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     { readOnly: true },
     (authz, s) => listLinkableSourcesCommand(authz, s),
   ),
+  bodyOp(
+    {
+      name: "search_municipalities",
+      resource: "sources",
+      title: "Search municipalities (e-service portals)",
+      description:
+        "Look up a Swedish municipality's canonical Open ePlatform e-service portal URL from the bundled registry. Use the returned `preferredPortal` as the source `url` together with `crawlType: \"open_eplatform\"` — don't guess the URL.",
+    },
+    MunicipalitySearchSchema,
+    MunicipalitySearchSchema.shape,
+    { readOnly: true, output: z.array(MunicipalityResultSchema) },
+    (_authz, input) =>
+      Promise.resolve(
+        searchMunicipalities(input.query, input.limit ?? 10).map(toMunicipalityResult),
+      ),
+  ),
   pathBodyOp(
     {
       name: "create_source",
       resource: "sources",
       title: "Create source",
-      description: "Create a crawl/sitemap/open_eplatform/feed source for a collection.",
+      description:
+        "Create a crawl/sitemap/open_eplatform/feed source for a collection. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities` rather than guessing.",
     },
     "collectionSlug",
     slug(COLLECTION_SLUG),
@@ -922,7 +972,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "create_orphan_source",
       resource: "sources",
       title: "Create orphan source",
-      description: "Create an unlinked crawl source for later use.",
+      description:
+        "Create an unlinked crawl source for later use. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities` rather than guessing.",
     },
     CrawlSourceCreateSchema,
     CrawlSourceCreateSchema.shape,
@@ -999,7 +1050,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     name: "update_source",
     resource: "sources",
     title: "Update source",
-    description: "Edit a crawl source's settings within a collection.",
+    description:
+      'Edit a crawl source\'s settings within a collection. When switching to `crawlType: "open_eplatform"` (municipal e-services), get the canonical `url` from `search_municipalities` rather than guessing.',
     readOnly: false,
     inputSchema: {
       collectionSlug: slug(COLLECTION_SLUG),

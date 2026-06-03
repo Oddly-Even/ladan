@@ -21,6 +21,8 @@ Because both views call the identical command, behaviour, validation (the same `
 
 One MCP tool _kind_ (`management_op`) backs every operation; the template materializes one focused tool per entry in `src/lib/mcp/tools/management/registry.ts` (`list_collections`, `create_collection`, `delete_collection`, `rotate_api_key`, `create_embedding_model`, …). Tools are computed from the registry at request time — there are no stored tool rows, so adding an operation is a single registry entry.
 
+A few ops surface reference data rather than wrap a command: `search_municipalities` returns a Swedish municipality's canonical Open ePlatform e-service portal URL (the same registry the "Add source" form autocompletes from), so an agent uses the correct `url` + `crawlType: "open_eplatform"` instead of guessing.
+
 The surface is large (~80 tools), so the management server runs with **progressive tool discovery** (the same `search_tools` / `load_tools` flow as gateway servers). `tools/list` starts with the two meta-tools plus two pinned orientation tools (`list_collections`, `list_mcp_servers`); the model calls `search_tools` to find what it needs, then `load_tools` to activate them. Source: `src/lib/mcp/discovery.ts` (the management template declares `discoveryConfig.enabled`).
 
 ## Authorization
