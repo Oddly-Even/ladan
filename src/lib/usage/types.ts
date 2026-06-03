@@ -21,6 +21,7 @@ export type CallPhase =
   | "summarize-reduce"
   | "deep-retrieve-analyze"
   | "deep-retrieve-grade"
+  | "eval-score-faithfulness"
   | "rerank";
 
 export type ProviderKind = "openai" | "anthropic" | "openai-compatible";
@@ -41,6 +42,7 @@ export type UsageAttribution = {
   collectionId?: string | null;
   uploadedFileId?: string | null;
   crawlRunId?: string | null;
+  evalRunId?: string | null;
   departmentId?: string | null;
 };
 

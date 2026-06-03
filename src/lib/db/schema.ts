@@ -1376,6 +1376,7 @@ export const usageEvent = pgTable(
         "summarize-reduce",
         "deep-retrieve-analyze",
         "deep-retrieve-grade",
+        "eval-score-faithfulness",
         "rerank",
       ],
     }).notNull(),
@@ -1385,6 +1386,8 @@ export const usageEvent = pgTable(
     collectionId: uuid("collection_id"),
     uploadedFileId: uuid("uploaded_file_id"),
     crawlRunId: uuid("crawl_run_id"),
+    /** Owning eval run, for per-run cost rollups. No FK (orphans are safe). */
+    evalRunId: uuid("eval_run_id"),
     /** Reserved for the future per-department cost-attribution feature. */
     departmentId: uuid("department_id"),
     /** W3C TraceContext ids. NULL until the OTel SDK is registered (Plan A). */
@@ -1399,6 +1402,7 @@ export const usageEvent = pgTable(
     index("usage_event_server_ts_idx").on(t.mcpServerId, t.ts),
     index("usage_event_coll_ts_idx").on(t.collectionId, t.ts),
     index("usage_event_model_ts_idx").on(t.modelId, t.ts),
+    index("usage_event_eval_run_ts_idx").on(t.evalRunId, t.ts),
     index("usage_event_dept_ts_idx").on(t.departmentId, t.ts),
     check(
       "usage_event_cost_currency_format",

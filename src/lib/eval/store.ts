@@ -3,9 +3,16 @@
  * pages go through. Kept separate from the actions so the same queries can be
  * unit/integration-tested without the `"use server"` + auth wrapper.
  */
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, evalQuestion, evalResult, evalRun, evalSet } from "@/lib/db/schema";
+import {
+  collection,
+  evalQuestion,
+  evalResult,
+  evalRun,
+  evalSet,
+  usageEvent,
+} from "@/lib/db/schema";
 import type { EvalConfig, EvalRunProgress, ExpectedSource, MatchGrain } from "./types";
 
 export type CollectionOption = { id: string; slug: string; name: string };
@@ -200,6 +207,46 @@ export async function getRunResults(runId: string) {
     .innerJoin(evalQuestion, eq(evalResult.evalQuestionId, evalQuestion.id))
     .where(eq(evalResult.evalRunId, runId))
     .orderBy(evalQuestion.createdAt, evalResult.variant);
+}
+
+export type RunCost = { costTotal: number; currency: string };
+
+/**
+ * Summed LLM cost (embed + rerank + judge) per eval run, from `usage_event`
+ * rows stamped with `eval_run_id`. Mirrors the crawl `runCostsForRuns`: groups
+ * by currency and keeps the dominant one (single-currency in practice).
+ */
+export async function evalRunCosts(runIds: string[]): Promise<Map<string, RunCost>> {
+  if (runIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      runId: usageEvent.evalRunId,
+      currency: usageEvent.costCurrency,
+      costTotal: sql<number>`COALESCE(SUM(${usageEvent.costTotal}), 0)::float8`,
+    })
+    .from(usageEvent)
+    .where(
+      and(
+        inArray(usageEvent.evalRunId, runIds),
+        isNotNull(usageEvent.evalRunId),
+        isNotNull(usageEvent.costCurrency),
+      ),
+    )
+    .groupBy(usageEvent.evalRunId, usageEvent.costCurrency);
+
+  const out = new Map<string, RunCost>();
+  for (const r of rows) {
+    if (!r.runId || !r.currency) continue;
+    const existing = out.get(r.runId);
+    if (!existing || r.costTotal > existing.costTotal) {
+      out.set(r.runId, { costTotal: r.costTotal, currency: r.currency });
+    }
+  }
+  return out;
+}
+
+export async function getRunCost(runId: string): Promise<RunCost | null> {
+  return (await evalRunCosts([runId])).get(runId) ?? null;
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   upsertQuestion,
 } from "@/lib/eval/store";
 import { previewEvalSearch } from "@/lib/eval/preview";
+import { cancelEvalRun } from "@/lib/eval/cancel-run";
 import type { PreviewHit } from "@/lib/eval/types";
 
 const EvalConfigSchema = z.object({
@@ -178,6 +179,24 @@ export async function startEvalRunAction(input: unknown) {
       await enqueueEvalRun(run.id);
       revalidatePath(`/evaluations/${parsed.evalSetId}`);
       return run;
+    },
+  );
+}
+
+export async function cancelEvalRunAction(input: { runId: string; setId: string }) {
+  await requireCan("manage", "Evaluation");
+  const parsed = z.object({ runId: z.uuid(), setId: z.uuid() }).parse(input);
+  return withAudit(
+    {
+      action: "admin.eval_run.cancel",
+      targetType: "eval_run",
+      targetId: parsed.runId,
+      params: parsed,
+    },
+    async () => {
+      const result = await cancelEvalRun(parsed.runId);
+      revalidatePath(`/evaluations/${parsed.setId}`);
+      return { result };
     },
   );
 }

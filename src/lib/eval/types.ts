@@ -68,6 +68,8 @@ export type EvalRunSummary = {
   a: ArmRollup;
   b?: ArmRollup;
   questionCount: number;
+  /** Count of (question × variant) judge calls that errored. Omitted when none. */
+  judgeFailures?: number;
 };
 
 export type EvalRunStatus = "queued" | "running" | "completed" | "failed" | "cancelled";

@@ -58,6 +58,7 @@ export function usageMetadata(
   set("ladan.collection_id", attribution.collectionId);
   set("ladan.uploaded_file_id", attribution.uploadedFileId);
   set("ladan.crawl_run_id", attribution.crawlRunId);
+  set("ladan.eval_run_id", attribution.evalRunId);
   set("ladan.department_id", attribution.departmentId);
   if ("phase" in attribution && attribution.phase) {
     out["ladan.call_phase"] = attribution.phase;

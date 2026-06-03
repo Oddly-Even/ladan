@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import {
   BookText,
   Cpu,
+  FlaskConical,
   Globe,
   HeartPulse,
   KeyRound,
@@ -31,6 +32,7 @@ type Entry = {
   labelKey:
     | "dashboard"
     | "collections"
+    | "evaluations"
     | "crawls"
     | "health"
     | "mcpServers"
@@ -49,6 +51,7 @@ type Entry = {
 const ENTRIES: Entry[] = [
   { labelKey: "dashboard", href: "/", icon: LayoutDashboard, section: "knowledge" },
   { labelKey: "collections", href: "/collections", icon: Library, section: "knowledge" },
+  { labelKey: "evaluations", href: "/evaluations", icon: FlaskConical, section: "knowledge" },
   { labelKey: "mcpServers", href: "/mcp-servers", icon: Server, section: "knowledge" },
   { labelKey: "crawls", href: "/crawls", icon: Globe, section: "operations" },
   { labelKey: "health", href: "/health", icon: HeartPulse, section: "operations" },

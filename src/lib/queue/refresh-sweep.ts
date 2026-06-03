@@ -20,6 +20,7 @@ import { and, eq, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { crawlRun, crawlSource, queueMetricSnapshot, uploadedFile } from "@/lib/db/schema";
 import { enqueueRun } from "@/lib/sources/crawl-runs";
+import { recoverOrphanedEvalRuns } from "@/lib/eval/orphans";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
@@ -159,6 +160,14 @@ export async function runRefreshSweep(): Promise<{ enqueued: number }> {
   const staleFilesRecovered = await recoverStaleFiles();
   if (staleFilesRecovered > 0) {
     log.info({ staleFilesRecovered }, "recovered stale file-ingest jobs");
+  }
+
+  const evalOrphansRecovered = await recoverOrphanedEvalRuns().catch((err) => {
+    log.warn({ err }, "eval orphan recovery failed");
+    return 0;
+  });
+  if (evalOrphansRecovered > 0) {
+    log.info({ evalOrphansRecovered }, "recovered orphaned eval runs");
   }
 
   const stale = await db

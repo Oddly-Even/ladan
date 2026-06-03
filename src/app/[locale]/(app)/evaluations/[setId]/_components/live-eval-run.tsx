@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { CircleCheck, Loader2 } from "lucide-react";
+import { CircleCheck, Loader2, X } from "lucide-react";
+import { toast } from "sonner";
 
 import { useRouter } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ProgressBar } from "@/app/[locale]/(app)/crawls/_components/run-progress-parts";
 import type { EvalRunProgress, EvalRunStatus } from "@/lib/eval/types";
-import { latestEvalRunAction } from "@/app/actions/evaluations";
+import { cancelEvalRunAction, latestEvalRunAction } from "@/app/actions/evaluations";
 
 const STATUS_VARIANT: Record<EvalRunStatus, "soft" | "success" | "warning" | "destructive"> = {
   queued: "soft",
@@ -35,6 +37,7 @@ export function LiveEvalRun({ setId, signal }: { setId: string; signal: number }
   const router = useRouter();
   const [latest, setLatest] = useState<EvalRunProgress | null>(null);
   const [trackedId, setTrackedId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -87,6 +90,20 @@ export function LiveEvalRun({ setId, signal }: { setId: string; signal: number }
   if (!run) return null;
 
   const { status, done, total } = run;
+  const cancellable = status === "queued" || status === "running";
+
+  async function onCancel(runId: string) {
+    setCancelling(true);
+    try {
+      await cancelEvalRunAction({ runId, setId });
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("live.cancelError"));
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   const running = status === "running";
   const indeterminate = status === "queued" || (running && total === 0);
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
@@ -116,6 +133,19 @@ export function LiveEvalRun({ setId, signal }: { setId: string; signal: number }
         <Badge variant={STATUS_VARIANT[status]} className="text-[10px]">
           {t(`status.${status}`)}
         </Badge>
+        {cancellable ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground hover:text-destructive ml-auto"
+            disabled={cancelling}
+            onClick={() => void onCancel(run.runId)}
+          >
+            <X className="size-3.5" />
+            {t("live.cancel")}
+          </Button>
+        ) : null}
       </div>
 
       <div className="grid gap-1">

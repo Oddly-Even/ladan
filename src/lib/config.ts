@@ -138,6 +138,12 @@ const ConfigSchema = z.object({
   // judge per question × variant). Default 1 so concurrent runs don't saturate
   // the provider; the per-run jobId already prevents a run executing twice.
   EVAL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+  // Per-call ceiling on the eval LLM judge. Generous by default — a self-hosted
+  // model doing structured (JSON-schema) output can be slow on the first call
+  // (e.g. vLLM compiling the grammar). On timeout the judge fails open: that
+  // question gets no judge score and the run still finishes. Lower it for a fast
+  // hosted model; raise it for a slow self-hosted one.
+  EVAL_JUDGE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
 
   // ---- Crawl rate limiting ----
   // Max HTTP requests per minute the crawler makes against a single source.

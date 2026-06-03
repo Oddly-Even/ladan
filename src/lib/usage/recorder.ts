@@ -102,6 +102,8 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
         span.setAttribute("ladan.uploaded_file_id", input.attribution.uploadedFileId);
       if (input.attribution.crawlRunId)
         span.setAttribute("ladan.crawl_run_id", input.attribution.crawlRunId);
+      if (input.attribution.evalRunId)
+        span.setAttribute("ladan.eval_run_id", input.attribution.evalRunId);
       if (cost.currency) span.setAttribute("ladan.cost.currency", cost.currency);
       if (cost.costInput) span.setAttribute("ladan.cost.input", cost.costInput);
       if (cost.costOutput) span.setAttribute("ladan.cost.output", cost.costOutput);
@@ -133,6 +135,7 @@ export async function recordLlmUsage(input: RecordLlmUsageInput): Promise<void> 
       collectionId: input.attribution.collectionId ?? null,
       uploadedFileId: input.attribution.uploadedFileId ?? null,
       crawlRunId: input.attribution.crawlRunId ?? null,
+      evalRunId: input.attribution.evalRunId ?? null,
       departmentId: input.attribution.departmentId ?? null,
       traceId,
       spanId,

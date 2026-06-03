@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { EvalRunSummary } from "@/lib/eval/types";
+import { formatCost } from "@/lib/format";
 import { startEvalRunAction } from "@/app/actions/evaluations";
 import { LiveEvalRun } from "./live-eval-run";
 
@@ -33,6 +34,7 @@ export type RunView = {
   hasB: boolean;
   hasJudge: boolean;
   summary: EvalRunSummary | null;
+  cost: { costTotal: number; currency: string } | null;
   createdAt: string;
 };
 
@@ -51,10 +53,12 @@ export function RunsPanel({
   setId,
   canRun,
   runs,
+  judgeModels,
 }: {
   setId: string;
   canRun: boolean;
   runs: RunView[];
+  judgeModels: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const t = useTranslations("Evaluations.detail.runs");
@@ -65,6 +69,8 @@ export function RunsPanel({
   const [enableB, setEnableB] = useState(false);
   const [modeB, setModeB] = useState<"precise" | "broad">("precise");
   const [topKB, setTopKB] = useState(10);
+  // "" = no judge (positional metrics only).
+  const [judgeModelId, setJudgeModelId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   // Bumped on a new run so the live banner polls immediately (shows it at once).
   const [runSignal, setRunSignal] = useState(0);
@@ -75,6 +81,7 @@ export function RunsPanel({
     setEnableB(false);
     setModeB("precise");
     setTopKB(10);
+    setJudgeModelId("");
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -85,6 +92,7 @@ export function RunsPanel({
         evalSetId: setId,
         configA: { mode: modeA, topK: topKA },
         configB: enableB ? { mode: modeB, topK: topKB } : null,
+        judgeCompletionModelId: judgeModelId || null,
       });
       toast.success(t("toastStarted"));
       setRunSignal((s) => s + 1);
@@ -144,9 +152,14 @@ export function RunsPanel({
                           A/B
                         </Badge>
                       ) : null}
+                      {run.summary?.judgeFailures ? (
+                        <Badge variant="warning" className="text-[10px]">
+                          {t("judgeFailedBadge", { count: run.summary.judgeFailures })}
+                        </Badge>
+                      ) : null}
                     </div>
                   </div>
-                  <div className="text-muted-foreground shrink-0 text-right font-mono text-[12px]">
+                  <div className="text-muted-foreground grid shrink-0 justify-items-end gap-0.5 text-right font-mono text-[12px]">
                     {run.summary ? (
                       <span>
                         {t("pAt1")}{" "}
@@ -155,6 +168,11 @@ export function RunsPanel({
                     ) : (
                       <span>—</span>
                     )}
+                    {run.cost && run.cost.costTotal > 0 ? (
+                      <span className="text-[11px]">
+                        {formatCost(run.cost.costTotal, run.cost.currency, format)}
+                      </span>
+                    ) : null}
                   </div>
                 </Card>
               </Link>
@@ -196,6 +214,28 @@ export function RunsPanel({
             onTopK={setTopKB}
           />
         ) : null}
+
+        <div className="grid gap-2">
+          <Label htmlFor="run-judge">{t("judgeLabel")}</Label>
+          <Select value={judgeModelId} onValueChange={(v) => setJudgeModelId((v as string) ?? "")}>
+            <SelectTrigger id="run-judge" className="w-full">
+              <SelectValue placeholder={t("judgeNone")}>
+                {(value: unknown) =>
+                  judgeModels.find((m) => m.id === value)?.name ?? t("judgeNone")
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">{t("judgeNone")}</SelectItem>
+              {judgeModels.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {m.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-muted-foreground text-[11px]">{t("judgeHint")}</p>
+        </div>
       </FormDialog>
     </div>
   );

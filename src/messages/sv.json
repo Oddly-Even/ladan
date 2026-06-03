@@ -154,7 +154,9 @@
       "users": "Användare",
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
-      "sources": "Översikt"
+      "sources": "Översikt",
+      "evaluations": "Utvärdering",
+      "runs": "Körningar"
     }
   },
   "Dashboard": {
@@ -2302,8 +2304,11 @@
         "intro": "Varje körning mäter uppsättningen mot en sökkonfiguration och redovisar P@k, MRR och nDCG. Lägg till en andra konfiguration för att jämföra två inställningar sida vid sida (A/B).",
         "newRun": "Ny körning",
         "live": {
-          "resultsLabel": "resultat utvärderade"
+          "resultsLabel": "resultat utvärderade",
+          "cancel": "Avbryt",
+          "cancelError": "Det gick inte att avbryta körningen"
         },
+        "judgeFailedBadge": "{count, plural, =1 {Domare misslyckades} other {Domare misslyckades ×#}}",
         "emptyTitle": "Inga körningar ännu",
         "emptyDescription": "Starta en körning för att mäta uppsättningen mot en sökkonfiguration.",
         "emptyNoQuestions": "Lägg till minst en fråga innan du kör.",
@@ -2329,7 +2334,10 @@
         "topKLabel": "Antal träffar (topp K)",
         "configA": "Konfiguration A",
         "configB": "Konfiguration B",
-        "enableBLabel": "Jämför med en andra konfiguration (A/B)"
+        "enableBLabel": "Jämför med en andra konfiguration (A/B)",
+        "judgeLabel": "LLM-domare (valfritt)",
+        "judgeNone": "Ingen domare",
+        "judgeHint": "Bedömer 0–1 om de hämtade styckena troget besvarar varje fråga. Lägger till ett anrop till en kompletteringsmodell (och kostnad) per fråga."
       }
     },
     "run": {
@@ -2345,6 +2353,11 @@
         "cancelled": "Avbruten"
       },
       "summaryLabel": "Sammanfattning",
+      "costLabel": "Kostnad",
+      "judgeFailed": "domaren misslyckades för {count, plural, =1 {1 fråga} other {# frågor}}",
+      "judgeLink": "Domarbedömning",
+      "judgeFailedLink": "Domare misslyckades",
+      "verdictTitle": "Domarbedömning",
       "armLabel": "Variant {variant}",
       "comparison": {
         "title": "A/B-jämförelse",
@@ -2355,7 +2368,14 @@
       "metrics": {
         "pAt1": "P@1",
         "mrr": "MRR",
-        "ndcg": "nDCG"
+        "ndcg": "nDCG",
+        "judge": "Domare",
+        "explain": {
+          "pAt1": "Precision@1 — andelen frågor där den högst rankade träffen var en förväntad källa. 1,00 betyder att den första träffen alltid var relevant.",
+          "mrr": "Mean Reciprocal Rank — medelvärdet av 1/rang för den första förväntade källan. 1,00 = den rankades alltid först; 0,50 = i genomsnitt tvåa.",
+          "ndcg": "Normalized Discounted Cumulative Gain — övergripande rankningskvalitet från 0 till 1 som belönar att förväntade källor placeras högre. 1,00 = perfekt ordning.",
+          "judge": "LLM-domarens trohetsbedömning från 0 till 1 — hur väl de hämtade styckena faktiskt besvarar varje fråga, bedömt av domarmodellen. Oberoende av käll-måtten."
+        }
       },
       "columns": {
         "query": "Fråga",
@@ -2365,6 +2385,7 @@
         "pAt5": "P@5",
         "mrr": "MRR",
         "ndcg": "nDCG",
+        "judge": "Domare",
         "latency": "Svarstid"
       },
       "emptyResults": "Inga resultat ännu — körningen kan fortfarande vara i kö eller pågå."

@@ -12,9 +12,10 @@
  * provider). Per-question failures are fail-open: a zeroed result is recorded
  * and the run continues, rather than failing the whole run on one bad query.
  */
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { evalQuestion, evalResult, evalRun, evalSet } from "@/lib/db/schema";
+import { clearEvalCancelKey, isEvalCancelRequested } from "@/lib/queue/cancel";
 import {
   searchKnowledge,
   type SearchDeps,
@@ -23,7 +24,10 @@ import {
 } from "@/lib/mcp/search-service";
 import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
 import { tracer } from "@/lib/otel";
+import { logger } from "@/lib/logger";
+import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { scoreArm } from "./metrics";
+import { createEvalJudge, type EvalJudge } from "./judge";
 import type { ArmRollup, EvalConfig, EvalRunSummary, MatchGrain, ScoredArm } from "./types";
 
 export type RunEvalDeps = {
@@ -31,6 +35,13 @@ export type RunEvalDeps = {
   searchDeps?: SearchDeps;
   /** Inject a deterministic reranker in tests. */
   rerankDeps?: RerankDeps;
+  /** Inject a deterministic judge in tests (bypasses the completion model). */
+  judge?: EvalJudge;
+  /** Seam for the production judge to use a fake chat model in tests. */
+  buildChatModel?: (
+    providerCredentialId: string,
+    modelName: string,
+  ) => Promise<LanguageModelV3> | LanguageModelV3;
 };
 
 type Variant = "a" | "b";
@@ -42,6 +53,7 @@ function configToOptions(
   config: EvalConfig,
   query: string,
   collectionId: string,
+  runId: string,
 ): SearchKnowledgeOptions {
   return {
     collectionIds: [collectionId],
@@ -50,39 +62,46 @@ function configToOptions(
     expand: config.mode === "broad",
     types: config.types ?? undefined,
     embeddingModelId: config.embeddingModelId ?? undefined,
-    attribution: { collectionId, toolName: "eval" },
+    attribution: { collectionId, toolName: "eval", evalRunId: runId },
   };
 }
 
-/** Run one arm's retrieval, capturing a trace id and wall-clock latency. */
+/**
+ * Run one arm's retrieval, capturing a trace id and split timings so the worker
+ * log can show where the time goes (embed+kNN vs rerank).
+ */
 async function runArm(
   config: EvalConfig,
   query: string,
   collectionId: string,
+  runId: string,
   deps: RunEvalDeps,
-): Promise<{ hits: SearchHit[]; traceId: string | null; latencyMs: number }> {
+): Promise<{ hits: SearchHit[]; traceId: string | null; latencyMs: number; rerankMs: number }> {
   const startedAt = Date.now();
   return tracer.startActiveSpan("eval.retrieve", async (span) => {
     try {
       const tid = span.spanContext().traceId;
       const traceId = tid && tid !== ZERO_TRACE ? tid : null;
       let hits = await searchKnowledge(
-        configToOptions(config, query, collectionId),
+        configToOptions(config, query, collectionId, runId),
         deps.searchDeps,
       );
+      let rerankMs = 0;
       if (config.rerankModelId) {
+        const rerankStart = Date.now();
         hits = await rerankHits(
           {
             rerankModelId: config.rerankModelId,
             query,
             hits,
             topN: config.topK,
-            attribution: { collectionId, toolName: "eval" },
+            attribution: { collectionId, toolName: "eval", evalRunId: runId },
           },
           deps.rerankDeps,
         );
+        rerankMs = Date.now() - rerankStart;
       }
-      return { hits, traceId, latencyMs: Date.now() - startedAt };
+      return { hits, traceId, latencyMs: Date.now() - startedAt, rerankMs };
     } finally {
       span.end();
     }
@@ -90,7 +109,12 @@ async function runArm(
 }
 
 /** Per-variant accumulator for the run rollup. */
-type ArmAccumulator = { metrics: ScoredArm[]; latencies: number[]; topK: number };
+type ArmAccumulator = {
+  metrics: ScoredArm[];
+  latencies: number[];
+  judgeScores: number[];
+  topK: number;
+};
 
 function rollup(acc: ArmAccumulator): ArmRollup {
   const n = acc.metrics.length || 1;
@@ -105,6 +129,11 @@ function rollup(acc: ArmAccumulator): ArmRollup {
     meanPrecisionAtK,
     meanMrr: mean((m) => m.mrr),
     meanNdcg: mean((m) => m.ndcg),
+    // Averaged over the questions the judge actually scored (a judge failure
+    // skips that question rather than counting as zero). Omitted when no judge.
+    ...(acc.judgeScores.length > 0
+      ? { meanJudgeScore: acc.judgeScores.reduce((s, v) => s + v, 0) / acc.judgeScores.length }
+      : {}),
     meanLatencyMs: acc.latencies.reduce((s, l) => s + l, 0) / n,
   };
 }
@@ -123,32 +152,108 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
     .where(eq(evalQuestion.evalSetId, run.evalSetId))
     .orderBy(evalQuestion.createdAt, evalQuestion.id);
 
+  const arms: { variant: Variant; config: EvalConfig }[] = [{ variant: "a", config: run.configA }];
+  if (run.configB) arms.push({ variant: "b", config: run.configB });
+
+  const accumulators = new Map<Variant, ArmAccumulator>(
+    arms.map((a) => [
+      a.variant,
+      { metrics: [], latencies: [], judgeScores: [], topK: a.config.topK },
+    ]),
+  );
+
   await db
     .update(evalRun)
     .set({ status: "running", startedAt: new Date() })
     .where(eq(evalRun.id, runId));
 
-  const arms: { variant: Variant; config: EvalConfig }[] = [{ variant: "a", config: run.configA }];
-  if (run.configB) arms.push({ variant: "b", config: run.configB });
-
-  const accumulators = new Map<Variant, ArmAccumulator>(
-    arms.map((a) => [a.variant, { metrics: [], latencies: [], topK: a.config.topK }]),
-  );
-
+  const log = logger.child({ component: "eval", runId });
+  const runStartedAt = Date.now();
+  let cancelled = false;
+  let judgeFailures = 0;
   try {
+    // Opt-in LLM judge, resolved once. Inside the try so a model/credential
+    // failure marks the run `failed` instead of leaving it stuck `running`.
+    const judge: EvalJudge | null = run.judgeCompletionModelId
+      ? (deps.judge ??
+        (await createEvalJudge(
+          run.judgeCompletionModelId,
+          { collectionId: run.collectionId, toolName: "eval", evalRunId: runId },
+          deps.buildChatModel,
+        )))
+      : null;
+    log.info(
+      { questions: questions.length, arms: arms.length, judge: judge != null },
+      "eval run started",
+    );
+
     for (const question of questions) {
+      // Cooperative cancellation: a cancel request stops the run at the next
+      // question boundary (the judge's own timeout bounds the current one).
+      if (await isEvalCancelRequested(runId)) {
+        cancelled = true;
+        break;
+      }
       for (const { variant, config } of arms) {
         const acc = accumulators.get(variant)!;
         try {
-          const { hits, traceId, latencyMs } = await runArm(
+          const { hits, traceId, latencyMs, rerankMs } = await runArm(
             config,
             question.query,
             run.collectionId,
+            runId,
             deps,
           );
           const scored = scoreArm(hits, question.expectedSourceIds, config.topK, grain);
           acc.metrics.push(scored);
           acc.latencies.push(latencyMs);
+
+          // Judge in its own try/catch so a grading failure never discards the
+          // deterministic retrieval metrics we already computed.
+          let judgeScore: number | null = null;
+          let judgeReasoning: string | null = null;
+          let judgeMs = 0;
+          if (judge) {
+            const judgeStart = Date.now();
+            try {
+              const verdict = await judge.scoreFaithfulness(
+                question.query,
+                hits,
+                question.expectedSources,
+              );
+              judgeMs = Date.now() - judgeStart;
+              judgeScore = verdict.score;
+              judgeReasoning = verdict.reasoning;
+              acc.judgeScores.push(verdict.score);
+            } catch (judgeErr) {
+              judgeMs = Date.now() - judgeStart;
+              judgeFailures += 1;
+              const m = judgeErr instanceof Error ? judgeErr.message : String(judgeErr);
+              log.warn({ questionId: question.id, variant, judgeMs, err: m }, "eval judge failed");
+              // Surface the failure in the results table (score stays null, so it
+              // doesn't skew the mean). A null score + a reasoning is the UI's
+              // signal to render this as an error, not a grade.
+              judgeReasoning = /timed out|timeout|aborted/i.test(m)
+                ? "Judge timed out"
+                : `Judge unavailable: ${m.slice(0, 160)}`;
+            }
+          }
+
+          // Per-(question, variant) timings — the worker log to spot the
+          // bottleneck: retrieval (embed+kNN) vs rerank vs judge.
+          log.info(
+            {
+              questionId: question.id,
+              variant,
+              hits: hits.length,
+              retrieveMs: latencyMs - rerankMs,
+              rerankMs,
+              judgeMs,
+              judgeScore,
+            },
+            "eval result",
+          );
+
           await db.insert(evalResult).values({
             evalRunId: runId,
             evalQuestionId: question.id,
@@ -159,6 +264,8 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
             precisionAtK: scored.precisionAtK,
             mrr: scored.mrr,
             ndcg: scored.ndcg,
+            judgeScore,
+            judgeReasoning,
             traceId,
             latencyMs,
           });
@@ -166,7 +273,7 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
           // Fail-open: record a zeroed result so the question still shows in the
           // table and the run completes, rather than aborting on one bad query.
           const message = err instanceof Error ? err.message : String(err);
-          console.error(`[eval] run ${runId} question ${question.id} variant ${variant}:`, message);
+          log.warn({ questionId: question.id, variant, err: message }, "eval question failed");
           const zeros = new Array<number>(config.topK).fill(0);
           acc.metrics.push({ hitIds: [], hitScores: [], precisionAtK: zeros, mrr: 0, ndcg: 0 });
           acc.latencies.push(0);
@@ -187,21 +294,39 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
       }
     }
 
+    if (cancelled) {
+      // `cancelEvalRun` already flipped the row, but set it here too (guarded)
+      // so a cancel that only set the flag still ends the run cleanly.
+      await db
+        .update(evalRun)
+        .set({ status: "cancelled", finishedAt: new Date() })
+        .where(and(eq(evalRun.id, runId), eq(evalRun.status, "running")));
+      log.info({ totalMs: Date.now() - runStartedAt }, "eval run cancelled");
+      return;
+    }
+
     const summary: EvalRunSummary = {
       a: rollup(accumulators.get("a")!),
       ...(accumulators.has("b") ? { b: rollup(accumulators.get("b")!) } : {}),
       questionCount: questions.length,
+      ...(judgeFailures > 0 ? { judgeFailures } : {}),
     };
     await db
       .update(evalRun)
       .set({ status: "completed", finishedAt: new Date(), summary })
       .where(eq(evalRun.id, runId));
+    log.info({ totalMs: Date.now() - runStartedAt }, "eval run completed");
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    log.error({ totalMs: Date.now() - runStartedAt, err: message }, "eval run failed");
     await db
       .update(evalRun)
       .set({ status: "failed", finishedAt: new Date(), error: message.slice(0, 1000) })
       .where(eq(evalRun.id, runId));
     throw err;
+  } finally {
+    // Best-effort: drop the cancel flag so a later run for the same set isn't
+    // pre-cancelled by a stale key (the key also TTLs out on its own).
+    await clearEvalCancelKey(runId).catch(() => {});
   }
 }

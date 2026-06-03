@@ -82,6 +82,8 @@ export type AuditAction =
   | "admin.eval_question.upsert"
   | "admin.eval_question.delete"
   | "admin.eval_run.start"
+  | "admin.eval_run.cancel"
+  | "admin.eval_run.orphan-recovered"
   | "admin.audit.view";
 
 export type AuditResult = "ok" | "error";

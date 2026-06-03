@@ -40,7 +40,7 @@ const children = new Map<ChildProcess, string>();
  * command line, excluding our own PID. pgrep absence (non-Linux) → skip silently.
  */
 function assertNoExistingWorkers(): void {
-  const pattern = "src/workers/(crawl|file-ingest|reconcile)\\.ts";
+  const pattern = "src/workers/(crawl|file-ingest|reconcile|migrate|eval)\\.ts";
   let out = "";
   try {
     out = execFileSync("pgrep", ["-af", pattern], { encoding: "utf8" });

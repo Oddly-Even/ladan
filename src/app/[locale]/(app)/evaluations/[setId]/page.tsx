@@ -4,7 +4,8 @@ import { getTranslations } from "next-intl/server";
 
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
-import { getEvalSet, listQuestions, listRuns } from "@/lib/eval/store";
+import { evalRunCosts, getEvalSet, listQuestions, listRuns } from "@/lib/eval/store";
+import { listCompletionModels } from "@/lib/providers/completion-models";
 import { EvalSetTabs, type EvalTab } from "./_components/eval-set-tabs";
 import { QuestionsPanel, type QuestionView } from "./_components/questions-panel";
 import { RunsPanel, type RunView } from "./_components/runs-panel";
@@ -35,11 +36,13 @@ export default async function EvalSetPage({
   const set = await getEvalSet(setId);
   if (!set) notFound();
 
-  const [questions, runs, t] = await Promise.all([
+  const [questions, runs, completionModels, t] = await Promise.all([
     listQuestions(setId),
     listRuns(setId),
+    listCompletionModels(),
     getTranslations("Evaluations.detail"),
   ]);
+  const judgeModels = completionModels.map((m) => ({ id: m.id, name: m.name }));
 
   const questionViews: QuestionView[] = questions.map((q) => ({
     id: q.id,
@@ -48,12 +51,14 @@ export default async function EvalSetPage({
     expectedSources: q.expectedSources,
   }));
 
+  const costs = await evalRunCosts(runs.map((r) => r.id));
   const runViews: RunView[] = runs.map((r) => ({
     id: r.id,
     status: r.status,
     hasB: r.configB != null,
     hasJudge: r.judgeCompletionModelId != null,
     summary: r.summary,
+    cost: costs.get(r.id) ?? null,
     createdAt: r.createdAt.toISOString(),
   }));
 
@@ -73,7 +78,14 @@ export default async function EvalSetPage({
         questions={
           <QuestionsPanel setId={setId} matchGrain={set.matchGrain} questions={questionViews} />
         }
-        runs={<RunsPanel setId={setId} canRun={questionViews.length > 0} runs={runViews} />}
+        runs={
+          <RunsPanel
+            setId={setId}
+            canRun={questionViews.length > 0}
+            runs={runViews}
+            judgeModels={judgeModels}
+          />
+        }
       />
     </div>
   );
