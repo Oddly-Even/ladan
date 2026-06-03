@@ -248,6 +248,22 @@ export type FileWorkbenchIngestUrlToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
   /** When true, session ID is not required and files are stored host-scoped. */
   skipSessionCheck?: boolean;
+  /**
+   * Resolved upload-pipeline config carried on the intake tool def. The ingest
+   * tool *builder* ignores these (it only needs name/desc/skipSessionCheck) —
+   * they exist so the upload path (`POST /api/mcp/{slug}/files`) can read the
+   * embedding/transcription model + TTL + cap off the server's materialized
+   * intake tool instead of guessing parameter names. This is the single source
+   * of truth that makes "accepts file uploads" a derive-from-tools capability:
+   * any template that emits this kind must populate `embeddingModelId`.
+   */
+  embeddingModelId?: string;
+  /** Set only for audio intake; its presence is what lets the server accept audio. */
+  transcriptionModelId?: string;
+  /** Hours an uploaded file lives before cleanup (session-scoped uploads). */
+  fileTtlHours?: number;
+  /** Soft per-session file cap; the upload endpoint returns 429 when reached. */
+  maxFilesPerSession?: number;
 };
 
 /**

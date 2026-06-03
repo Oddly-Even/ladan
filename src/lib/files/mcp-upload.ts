@@ -28,7 +28,18 @@ import { TABULAR_MIME_TYPES, getTabularKind } from "./tabular";
 import { fileContentHash } from "./process-file-ingest";
 import { fetchFileFromUrl, UrlIngestError } from "./url-ingest";
 import { loadStagedFile } from "./staged-files";
+import {
+  materializeServerToolConfigs,
+  type MaterializedToolConfig,
+} from "@/lib/mcp/templates/materialize";
+import { isFileIntakeToolKind } from "@/lib/mcp/tools/capabilities";
 import { logger } from "@/lib/logger";
+
+/** The materialized file-intake tool config — the upload path's source of truth. */
+type MaterializedIngestConfig = Extract<
+  MaterializedToolConfig,
+  { kind: "file_workbench_ingest_url" }
+>;
 
 export class McpUploadError extends Error {
   readonly status: number;
@@ -41,47 +52,57 @@ export class McpUploadError extends Error {
   }
 }
 
-export const FILE_WORKBENCH_TEMPLATE_ID = "file-workbench";
-export const AUDIO_TRANSCRIPTION_TEMPLATE_ID = "audio-transcription";
-
 /**
- * Templates whose servers accept chat-scoped file uploads through this
- * endpoint. Both file-workbench and audio-transcription carry an
- * `embedding_model_id` parameter (transcripts are chunked + embedded so qa
- * works) and the same session/TTL semantics, so they share this upload path.
+ * Resolve the server's file-intake config from its MATERIALIZED tools — the
+ * single source of truth for "does this server accept uploads" and which
+ * models/TTL/cap the pipeline uses. Replaces the old template-id allowlist:
+ * any template that emits the intake kind (with a resolved embedding model) now
+ * accepts uploads, with zero coupling to specific template ids.
+ *
+ * Throws `McpUploadError` (409) when the server exposes no intake tool, or when
+ * the intake tool is misconfigured (no embedding model).
  */
-const FILE_UPLOAD_TEMPLATE_IDS = new Set<string>([
-  FILE_WORKBENCH_TEMPLATE_ID,
-  AUDIO_TRANSCRIPTION_TEMPLATE_ID,
-]);
-
-/**
- * Parameter shape carried in `mcp_server.parameter_values` for a
- * file-workbench server. Parsed defensively per upload — defaults are
- * applied here in case an older row predates a parameter addition.
- */
-type FileWorkbenchParams = {
-  embedding_model_id: string;
-  /** Audio-transcription servers only; the audio extractor requires it. */
-  transcription_model_id?: string;
-  file_ttl_hours?: number;
-  max_files_per_session?: number;
-};
-
-function readParams(parameterValues: Record<string, unknown> | null): FileWorkbenchParams {
-  const p = (parameterValues ?? {}) as Record<string, unknown>;
-  const embedding_model_id = typeof p.embedding_model_id === "string" ? p.embedding_model_id : "";
-  if (!embedding_model_id) {
-    throw new McpUploadError("file-workbench server missing embedding_model_id parameter", 409);
+async function resolveIntakeConfig(
+  slug: string,
+  server: {
+    id: string;
+    templateId: string | null;
+    parameterValues: Record<string, unknown> | null;
+  },
+): Promise<MaterializedIngestConfig> {
+  // Freeform / unified servers have no template to materialize → never accept uploads.
+  if (!server.templateId) {
+    throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);
   }
-  return {
-    embedding_model_id,
-    transcription_model_id:
-      typeof p.transcription_model_id === "string" ? p.transcription_model_id : undefined,
-    file_ttl_hours: typeof p.file_ttl_hours === "number" ? p.file_ttl_hours : 24,
-    max_files_per_session:
-      typeof p.max_files_per_session === "number" ? p.max_files_per_session : 20,
-  };
+  let configs: MaterializedToolConfig[];
+  try {
+    configs = await materializeServerToolConfigs({
+      id: server.id,
+      templateId: server.templateId,
+      parameterValues: server.parameterValues,
+    });
+  } catch (err) {
+    // A server whose tools can't be materialized cannot accept an upload — from
+    // the client's view that's "does not accept file uploads" (409), not a
+    // server fault. Log the cause for diagnosability.
+    logger.warn({ err, slug }, "mcp upload: tool materialization failed; rejecting upload");
+    throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);
+  }
+  const intake = configs.find(
+    // The file-intake capability set currently contains exactly this kind
+    // (`capabilities.ts`); the kind equality both classifies and narrows.
+    (c): c is MaterializedIngestConfig => c.kind === "file_workbench_ingest_url",
+  );
+  if (!intake || !isFileIntakeToolKind(intake.kind)) {
+    throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);
+  }
+  if (!intake.embeddingModelId) {
+    throw new McpUploadError(
+      `MCP server ${slug} file intake is misconfigured (no embedding model)`,
+      409,
+    );
+  }
+  return intake;
 }
 
 export type McpUploadResult = {
@@ -214,14 +235,10 @@ async function persistMcpUpload(input: {
   if (!server) {
     throw new McpUploadError(`MCP server ${slug} not found`, 404);
   }
-  if (!server.templateId || !FILE_UPLOAD_TEMPLATE_IDS.has(server.templateId)) {
-    throw new McpUploadError(
-      `MCP server ${slug} does not accept file uploads (template: ${server.templateId ?? "freeform"})`,
-      409,
-    );
-  }
-
-  const params = readParams(server.parameterValues);
+  // 1b. Derive the upload capability + pipeline config from the server's
+  //     materialized tools (not a template-id allowlist). Throws 409 if the
+  //     server exposes no file-intake tool or it's misconfigured.
+  const intake = await resolveIntakeConfig(slug, server);
 
   // 2. Validate MIME + size. Accept either a text-extractor MIME (chunk +
   //    embed pipeline) OR a tabular MIME (SQL-backed inspect/query path).
@@ -230,13 +247,13 @@ async function persistMcpUpload(input: {
       supported: [...SUPPORTED_MIME_TYPES, ...TABULAR_MIME_TYPES],
     });
   }
-  // Audio → transcription is exclusive to the audio-transcription template.
-  // file-workbench handles documents + tables only; rejecting audio here keeps
-  // the (per-minute, provider-billed) transcription path from running under a
-  // server that was never set up for it.
-  if (mime.startsWith("audio/") && server.templateId !== AUDIO_TRANSCRIPTION_TEMPLATE_ID) {
+  // Audio → transcription is gated on the intake tool carrying a transcription
+  // model (the derive-from-tools equivalent of the old template-id check). This
+  // keeps the per-minute, provider-billed transcription path off servers that
+  // were never set up for it.
+  if (mime.startsWith("audio/") && !intake.transcriptionModelId) {
     throw new McpUploadError(
-      `MCP server ${slug} does not accept audio uploads — use an audio-transcription template server`,
+      `MCP server ${slug} does not accept audio uploads — its file intake has no transcription model`,
       415,
       {
         supported: [...SUPPORTED_MIME_TYPES, ...TABULAR_MIME_TYPES].filter(
@@ -256,7 +273,7 @@ async function persistMcpUpload(input: {
   // 3. Enforce per-session cap (only for session-scoped uploads; host-scoped
   //    uploads bypass the cap — operators manage retention manually).
   if (!hostScoped) {
-    const cap = params.max_files_per_session ?? 20;
+    const cap = intake.maxFilesPerSession ?? 20;
     const [countRow] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(uploadedFile)
@@ -289,7 +306,7 @@ async function persistMcpUpload(input: {
   }
 
   // 5. DB insert + enqueue ingest. Roll back the S3 object on insert failure.
-  const ttlHours = params.file_ttl_hours ?? 24;
+  const ttlHours = intake.fileTtlHours ?? 24;
   const expiresAt = hostScoped ? null : new Date(Date.now() + ttlHours * 60 * 60 * 1000);
   const contentHash = fileContentHash(bytes);
 
@@ -302,8 +319,8 @@ async function persistMcpUpload(input: {
       name: filename,
       mimeType: mime,
       sizeBytes: bytes.length,
-      embeddingModelId: params.embedding_model_id,
-      transcriptionModelId: params.transcription_model_id ?? null,
+      embeddingModelId: intake.embeddingModelId!,
+      transcriptionModelId: intake.transcriptionModelId ?? null,
       storageKey,
       contentHash,
       expiresAt,

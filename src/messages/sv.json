@@ -265,7 +265,8 @@
       "noTools": "Inga verktyg kopplade",
       "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
       "manage": "Hantera",
-      "unified": "Gateway"
+      "unified": "Gateway",
+      "fileUpload": "tar emot filer"
     },
     "actions": {
       "ariaLabel": "MCP-serveråtgärder",
@@ -302,7 +303,8 @@
       "toolsHeading": "Verktyg ({count})",
       "playgroundTitle": "Sandlåda",
       "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om.",
-      "unifiedBadge": "Gateway"
+      "unifiedBadge": "Gateway",
+      "fileUploadBadge": "tar emot filuppladdningar"
     },
     "chat": {
       "widgetTitle": "Chattförhandsvisning",
@@ -685,6 +687,18 @@
             "enable_ask_user": {
               "label": "Aktivera \"Fråga användaren\"",
               "description": "Lägg till ett ask_user-verktyg som modellen kan anropa för att ställa en flervalsfråga till användaren när den behöver indata — för att reda ut en otydlig förfrågan, bekräfta en åtgärd eller låta användaren välja bland alternativ. Klienter som stöder elicitation visar ett formulär; värdar med MCP Apps visar ett interaktivt kort; andra värdar visar frågan och alternativen som text. Ingen modell krävs."
+            },
+            "enable_file_upload": {
+              "label": "Ta emot filuppladdningar",
+              "description": "Låt anropare ladda upp tillfälliga filer i en chattsession (ingest_urls) och ställa frågor om dem med qa/summarize, sammanvävt med serverns samlingar. Kräver de två modellerna nedan."
+            },
+            "file_embedding_model_id": {
+              "label": "Embedding-modell för uppladdade filer",
+              "description": "Embedding-modell som används för att indexera uppladdade filer. Måste matcha den embedding-modell dina samlingar delar, annars går sökning över uppladdade filer och samlingar inte att jämföra."
+            },
+            "file_completion_model_id": {
+              "label": "Chattmodell för uppladdade filer",
+              "description": "Chattmodell som används för qa och summarize över uppladdade filer."
             }
           }
         },

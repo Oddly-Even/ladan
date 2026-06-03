@@ -13,8 +13,7 @@
  * memory: project-file-workbench-template + project-mcp-session-header.
  */
 import { defineMcpTemplate } from "@/lib/mcp/templates";
-
-const STATIC_TOOL_DESCRIPTION = { enabled: false, helperGeneration: false } as const;
+import { fileToolDefs } from "@/mcp-templates/shared/file-tools";
 
 export default defineMcpTemplate({
   id: "file-workbench",
@@ -87,54 +86,18 @@ export default defineMcpTemplate({
     const completion_model_id =
       typeof params.completion_model_id === "string" ? params.completion_model_id : "";
     const skipSessionCheck = params.skip_session_check === true;
+    const fileTtlHours = typeof params.file_ttl_hours === "number" ? params.file_ttl_hours : 24;
+    const maxFilesPerSession =
+      typeof params.max_files_per_session === "number" ? params.max_files_per_session : 20;
 
-    return [
-      {
-        kind: "file_workbench_ingest_url",
-        name: "ingest_urls",
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_list_files",
-        name: "list_files",
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_delete_file",
-        name: "delete_file",
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_qa",
-        name: "qa",
-        pinnedCollectionIds,
-        embeddingModelId: embedding_model_id,
-        completionModelId: completion_model_id,
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_summarize",
-        name: "summarize",
-        completionModelId: completion_model_id,
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_inspect_table",
-        name: "inspect_table",
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_query_table",
-        name: "query_table",
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-    ];
+    return fileToolDefs({
+      consumers: ["ingest", "list", "delete", "qa", "summarize", "tabular"],
+      embeddingModelId: embedding_model_id,
+      completionModelId: completion_model_id,
+      pinnedCollectionIds,
+      fileTtlHours,
+      maxFilesPerSession,
+      skipSessionCheck,
+    });
   },
 });

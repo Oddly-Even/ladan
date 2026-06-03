@@ -12,6 +12,7 @@ export {
 export { buildParameterSchema } from "./schema";
 export { materializeServerTools, invalidateResolutionCache } from "./materialize";
 export {
+  assertUniqueTemplateToolNames,
   resolveToolDescriptionOverridePolicy,
   toolNameForTemplateTool,
   validateToolDescriptionOverridesForTemplate,

@@ -13,7 +13,11 @@
 import { type DB, db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
-import { getMcpTemplate, validateToolDescriptionOverridesForTemplate } from "@/lib/mcp/templates";
+import {
+  assertUniqueTemplateToolNames,
+  getMcpTemplate,
+  validateToolDescriptionOverridesForTemplate,
+} from "@/lib/mcp/templates";
 import { buildParameterSchema } from "@/lib/mcp/templates/schema";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
@@ -114,6 +118,7 @@ export async function provisionMcpFromTemplate(
     const msg = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`invalid parameterValues for template ${args.templateId}: ${msg}`);
   }
+  assertUniqueTemplateToolNames(template, parsed.data);
   const toolOverrides = validateToolDescriptionOverridesForTemplate(
     template,
     parsed.data,

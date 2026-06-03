@@ -25,7 +25,7 @@ A template defines a parameter form and the set of tools a server exposes. The b
 | `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                 |
 | `open-eplatform`      | Municipal e-services (Open ePlatform) | `search_eservices`                                                                   |
 
-- **`knowledge`** — semantic search over a set of Collections. See [RAG retrieval modes](./rag-retrieval-modes.md). All referenced Collections must share one embedding model.
+- **`knowledge`** — semantic search over a set of Collections. See [RAG retrieval modes](./rag-retrieval-modes.md). All referenced Collections must share one embedding model. Can optionally **accept file uploads** too (`enable_file_upload` — adds `ingest_urls`/`qa`/`summarize` over ad-hoc files, blended with the server's collections).
 - **`file-workbench`** — ad-hoc file Q&A and summarization for chat-style hosts. See [File uploads and file-workbench](./file-workbench.md).
 - **`audio-transcription`** — upload audio in chat, transcribe with timestamps, then ask questions. See [Audio transcription](./audio-transcription.md).
 - **`grounding`** — `get_chat_grounding` returns today's date plus operator-configured organization context (name, language, timezone, free-form extras), so a chat LLM answers date- and org-sensitive questions correctly. No retrieval, no model required.
@@ -34,6 +34,14 @@ A template defines a parameter form and the set of tools a server exposes. The b
 > A development-only `apps-demo` template exists for exercising the MCP Apps flow; it is never registered in production (`NODE_ENV === "production"` skips it), so it never appears in the operator template list.
 
 Adding a template is a one-file change in `src/mcp-templates/` plus a `registerMcpTemplate(...)` line in `src/mcp-templates/index.ts`.
+
+### File intake is a capability, not a template
+
+Whether a server **accepts file uploads** is derived from its tools, not from a hardcoded template list: a server accepts uploads iff its materialized tool set includes a file-intake tool (`ingest_urls`). Any template can opt in by emitting the shared file-tools bundle (`fileToolDefs` in `src/mcp-templates/shared/file-tools.ts`) — `file-workbench` and `audio-transcription` are built on it, and `knowledge` opts in via `enable_file_upload`. There is no per-server toggle to flip and no template id to add to an allowlist; the operator UI shows a derived **"accepts file uploads"** badge wherever an intake tool is exposed.
+
+A template that emits the intake tool must declare the embedding model uploaded files are indexed with (the upload pipeline reads it off the materialized tool). Audio acceptance is likewise derived: a server accepts audio only when its intake tool carries a transcription model. Template-materialized tool names are checked for uniqueness at save time, so two file-capable features in one server can't collide.
+
+Source: `src/lib/mcp/tools/capabilities.ts`, `src/mcp-templates/shared/file-tools.ts`, `src/lib/files/mcp-upload.ts`.
 
 ## Gateway (unified) servers
 

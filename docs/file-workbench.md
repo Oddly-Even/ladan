@@ -31,6 +31,8 @@ Ad-hoc file Q&A and summarization for chat-style hosts. Each `file-workbench` MC
 
 CSV and XLSX files are queryable via DuckDB, so structured data can be analyzed with natural language prompts without a separate warehouse.
 
+These tools are not exclusive to this template. File intake is a **shared, opt-in capability**: any template emits the same tool set via the `fileToolDefs` bundle (`src/mcp-templates/shared/file-tools.ts`), and "accepts file uploads" is derived from whether a server exposes the `ingest_urls` intake tool — not from the template id. `audio-transcription` is the same bundle with a transcription model and audio-specific copy; `knowledge` opts in via `enable_file_upload`. The upload endpoint accepts audio only when the server's intake tool carries a transcription model. See [MCP servers → File intake is a capability](./mcp-servers.md).
+
 **File identifiers:** `file_id` is the composite `{name}#{uuid}` (e.g. `employees.docx#a1b2c3d4-...`). The LLM passes it verbatim from `ingest_urls` / `list_files` to `qa` / `summarize` / `delete_file`. The UUID suffix keeps it unguessable; the name prefix makes chat-UI tool-call traces legible (so a user reviewing `qa({file_ids: ["employees.docx#..."]})` can see which uploaded file the LLM picked). The server NFC-normalizes and validates the name part against `uploaded_file.name` on every call - name mismatches surface as explicit errors (qa/summarize) or silent `{deleted: false}` (delete_file, to avoid leaking that the UUID exists under a different name).
 
 **Two ways bytes get in:**
@@ -60,13 +62,13 @@ Source: `src/lib/files/staged-files.ts`, `src/lib/files/mcp-upload.ts` (`perform
 
 The reuse story above can read as if session ownership is no longer needed - "if the URL is the shared handle, why does each server still own a copy?" It is needed, because two different things both get called "the file", and they live on different layers:
 
-| | **Staging row** (`staged_file`) | **Ingested file** (`uploaded_file`) |
-| --- | --- | --- |
-| What it is | The raw bytes the user uploaded | The processed artifact: chunks, embeddings, extracted markdown, DuckDB tabular metadata, transcript |
-| Scope | MCP-scope-less (no server, no session) | Bound to `(mcpServerId, mcpSessionId)` - or host-scoped `(mcpServerId)` under `skip_session_check` |
-| Role | Portable **input** handle - the thing you ingest _from_ | The thing `qa` / `summarize` / `query_table` / `list_files` actually read |
-| Lifetime | Short TTL (`STAGED_FILE_TTL_HOURS`) | The session's working set; TTL'd per `file_ttl_hours` |
-| Cost to make | Cheap (one S3 PUT) | Expensive (extract + chunk + embed) |
+|              | **Staging row** (`staged_file`)                         | **Ingested file** (`uploaded_file`)                                                                 |
+| ------------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| What it is   | The raw bytes the user uploaded                         | The processed artifact: chunks, embeddings, extracted markdown, DuckDB tabular metadata, transcript |
+| Scope        | MCP-scope-less (no server, no session)                  | Bound to `(mcpServerId, mcpSessionId)` - or host-scoped `(mcpServerId)` under `skip_session_check`  |
+| Role         | Portable **input** handle - the thing you ingest _from_ | The thing `qa` / `summarize` / `query_table` / `list_files` actually read                           |
+| Lifetime     | Short TTL (`STAGED_FILE_TTL_HOURS`)                     | The session's working set; TTL'd per `file_ttl_hours`                                               |
+| Cost to make | Cheap (one S3 PUT)                                      | Expensive (extract + chunk + embed)                                                                 |
 
 The cross-server reuse pattern operates entirely on the **left** column; ownership governs the **right**. A staging URL lets you _seed_ many ingested copies from one set of bytes - it is not itself an ingested copy, and it does not replace ownership. What ownership still buys, none of it replaceable by a URL:
 

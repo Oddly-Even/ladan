@@ -49,6 +49,30 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
   }
 }
 
+/**
+ * Assert a template's materialized tool names are unique for the given
+ * parameters. Template-materialized tools (unlike freeform `mcp_server_tool`
+ * rows and gateway-composed names) had no uniqueness guard — and now that file
+ * intake is a reusable bundle any template can opt into, a template could emit
+ * two `ingest_urls` / `qa`. Run at provision + save so the collision surfaces
+ * before it reaches a live `/mcp/{slug}`. Cheap + pure (no config-schema parse).
+ */
+export function assertUniqueTemplateToolNames(
+  template: McpTemplate,
+  parameterValues: Record<string, unknown>,
+): void {
+  const seen = new Set<string>();
+  for (const def of template.materialize(parameterValues)) {
+    const name = toolNameForTemplateTool(def);
+    if (seen.has(name)) {
+      throw new Error(
+        `template ${template.id} produces duplicate tool name "${name}" for the given parameters`,
+      );
+    }
+    seen.add(name);
+  }
+}
+
 export function validateToolDescriptionOverridesForTemplate(
   template: McpTemplate,
   parameterValues: Record<string, unknown>,

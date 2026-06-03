@@ -13,17 +13,17 @@
  *     (and any pinned collections), reusing the file-workbench graphs.
  *   - `ingest_audiofiles` / `list_files` — pull audio from URLs, see session files.
  *
- * Self-contained: it materializes its own tool set from the shared
- * `file_workbench_*` tool kinds (the kinds are implementations, not a
- * dependency on a file-workbench *server*), so an operator never has to stand
- * up a file-workbench server alongside it. Distinct from `file-workbench` only
- * in intent + default tool surface; it shares the upload path (see
- * `FILE_UPLOAD_TEMPLATE_IDS` in mcp-upload.ts) and the same session/TTL
- * semantics.
+ * Self-contained: it builds its own tool set from the shared `fileToolDefs`
+ * helper (the file tool kinds are implementations, not a dependency on a
+ * file-workbench *server*), so an operator never has to stand up a
+ * file-workbench server alongside it. Distinct from `file-workbench` only in
+ * intent + default tool surface. It accepts uploads because it emits the file
+ * intake kind (the upload gate derives "accepts uploads" from the tools, not a
+ * template id), and it accepts AUDIO specifically because its intake tool
+ * carries a `transcriptionModelId`.
  */
 import { defineMcpTemplate } from "@/lib/mcp/templates";
-
-const STATIC_TOOL_DESCRIPTION = { enabled: false, helperGeneration: false } as const;
+import { fileToolDefs } from "@/mcp-templates/shared/file-tools";
 
 export default defineMcpTemplate({
   id: "audio-transcription",
@@ -99,55 +99,30 @@ export default defineMcpTemplate({
       typeof params.embedding_model_id === "string" ? params.embedding_model_id : "";
     const completion_model_id =
       typeof params.completion_model_id === "string" ? params.completion_model_id : "";
+    const transcription_model_id =
+      typeof params.transcription_model_id === "string" ? params.transcription_model_id : "";
     const skipSessionCheck = params.skip_session_check === true;
+    const fileTtlHours = typeof params.file_ttl_hours === "number" ? params.file_ttl_hours : 24;
+    const maxFilesPerSession =
+      typeof params.max_files_per_session === "number" ? params.max_files_per_session : 20;
 
-    return [
-      {
-        // Proxy of the file-workbench URL-ingest tool, exposed under an
-        // audio-specific name so this template is self-contained — an operator
-        // setting up an audio-transcription server never has to also enable a
-        // file-workbench server to get audio in.
-        kind: "file_workbench_ingest_url",
-        name: "ingest_audiofiles",
-        title: "Ingest audio files",
-        description:
-          "Pull one or more audio files (mp3, m4a, wav, …) into this session from HTTPS URLs — a signed URL the host minted, or a self-URL from the /api/uploads staging endpoint. On ingest each file is transcribed and indexed so it's ready to use; this tool returns a file_id per URL (composite '{name}#{uuid}'), NOT the transcript. To read the transcript with timestamps call `transcribe`; to ask about or condense it call `qa` / `summarize` — pass the file_id verbatim. Multiple URLs ingest in parallel. Bytes never travel over MCP; only URLs do.",
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_list_files",
-        name: "list_files",
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_transcribe",
-        name: "transcribe",
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_audio_metadata",
-        name: "audio_metadata",
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_qa",
-        name: "qa",
-        pinnedCollectionIds,
-        embeddingModelId: embedding_model_id,
-        completionModelId: completion_model_id,
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-      {
-        kind: "file_workbench_summarize",
-        name: "summarize",
-        completionModelId: completion_model_id,
-        skipSessionCheck,
-        descriptionOverride: STATIC_TOOL_DESCRIPTION,
-      },
-    ];
+    // The intake tool carries `transcriptionModelId`, which is what lets the
+    // upload gate accept audio for this server. Exposed under an audio-specific
+    // name + copy so an operator never has to also stand up a file-workbench
+    // server to get audio in.
+    return fileToolDefs({
+      consumers: ["ingest", "list", "transcribe", "audioMetadata", "qa", "summarize"],
+      embeddingModelId: embedding_model_id,
+      completionModelId: completion_model_id,
+      transcriptionModelId: transcription_model_id,
+      pinnedCollectionIds,
+      fileTtlHours,
+      maxFilesPerSession,
+      skipSessionCheck,
+      names: { ingest: "ingest_audiofiles" },
+      ingestTitle: "Ingest audio files",
+      ingestDescription:
+        "Pull one or more audio files (mp3, m4a, wav, …) into this session from HTTPS URLs — a signed URL the host minted, or a self-URL from the /api/uploads staging endpoint. On ingest each file is transcribed and indexed so it's ready to use; this tool returns a file_id per URL (composite '{name}#{uuid}'), NOT the transcript. To read the transcript with timestamps call `transcribe`; to ask about or condense it call `qa` / `summarize` — pass the file_id verbatim. Multiple URLs ingest in parallel. Bytes never travel over MCP; only URLs do.",
+    });
   },
 });

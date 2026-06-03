@@ -1,0 +1,162 @@
+/**
+ * `fileToolDefs` — the reusable file-tools building block any template can emit
+ * to gain file intake. It returns the `TemplateToolDef[]` for a chosen set of
+ * consumers, stamping the resolved models / TTL / cap onto the intake tool def
+ * (so the upload path can read them — see `FileWorkbenchIngestUrlToolDef`) and
+ * onto qa / summarize (as the templates did inline before).
+ *
+ * "Accepts file uploads" is derived from the presence of the intake kind in a
+ * server's materialized tools (`src/lib/mcp/tools/capabilities.ts`), so a
+ * template opts into uploads simply by including `"ingest"` here — no template
+ * id needs to be added to any allowlist.
+ *
+ * `file-workbench`, `audio-transcription`, and any opt-in template (e.g.
+ * `knowledge`) all go through this one helper so their tool surfaces can't drift.
+ */
+import type { TemplateToolDef, ToolDescriptionOverridePolicy } from "@/lib/mcp/templates/types";
+
+export type FileToolConsumer =
+  | "ingest"
+  | "list"
+  | "delete"
+  | "qa"
+  | "summarize"
+  | "tabular"
+  | "transcribe"
+  | "audioMetadata";
+
+export type FileToolDefsOpts = {
+  /** Which tools to emit, in the order the server should expose them. */
+  consumers: FileToolConsumer[];
+  /** Embedding model uploaded files are chunked + embedded with. Required whenever `ingest` is present. */
+  embeddingModelId: string;
+  /** Completion model for qa / summarize. Required iff `qa` or `summarize` is requested. */
+  completionModelId?: string;
+  /** Transcription model — set ONLY for audio servers; its presence is what lets the upload gate accept audio. */
+  transcriptionModelId?: string;
+  /** Collection ids blended into qa retrieval alongside uploaded files. */
+  pinnedCollectionIds?: string[];
+  fileTtlHours?: number;
+  maxFilesPerSession?: number;
+  /** Host-scope files (no session). Applied uniformly to every emitted tool. */
+  skipSessionCheck?: boolean;
+  /** Description-override policy applied to every emitted tool. Defaults to static (operator/helper copy off). */
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Per-consumer wire-name overrides (e.g. audio's `ingest_audiofiles`). */
+  names?: Partial<Record<FileToolConsumer, string>>;
+  /** Custom title/description for the intake tool (audio ships its own copy). */
+  ingestTitle?: string;
+  ingestDescription?: string;
+};
+
+const STATIC_TOOL_DESCRIPTION: ToolDescriptionOverridePolicy = {
+  enabled: false,
+  helperGeneration: false,
+};
+
+export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
+  const {
+    consumers,
+    embeddingModelId,
+    completionModelId,
+    transcriptionModelId,
+    pinnedCollectionIds = [],
+    fileTtlHours,
+    maxFilesPerSession,
+    skipSessionCheck = false,
+    descriptionOverride = STATIC_TOOL_DESCRIPTION,
+    names = {},
+    ingestTitle,
+    ingestDescription,
+  } = opts;
+
+  const defs: TemplateToolDef[] = [];
+  for (const consumer of consumers) {
+    switch (consumer) {
+      case "ingest":
+        defs.push({
+          kind: "file_workbench_ingest_url",
+          name: names.ingest ?? "ingest_urls",
+          ...(ingestTitle ? { title: ingestTitle } : {}),
+          ...(ingestDescription ? { description: ingestDescription } : {}),
+          skipSessionCheck,
+          embeddingModelId,
+          ...(transcriptionModelId ? { transcriptionModelId } : {}),
+          ...(fileTtlHours !== undefined ? { fileTtlHours } : {}),
+          ...(maxFilesPerSession !== undefined ? { maxFilesPerSession } : {}),
+          descriptionOverride,
+        });
+        break;
+      case "list":
+        defs.push({
+          kind: "file_workbench_list_files",
+          name: names.list ?? "list_files",
+          skipSessionCheck,
+          descriptionOverride,
+        });
+        break;
+      case "delete":
+        defs.push({
+          kind: "file_workbench_delete_file",
+          name: names.delete ?? "delete_file",
+          skipSessionCheck,
+          descriptionOverride,
+        });
+        break;
+      case "qa":
+        defs.push({
+          kind: "file_workbench_qa",
+          name: names.qa ?? "qa",
+          pinnedCollectionIds,
+          embeddingModelId,
+          completionModelId: completionModelId ?? "",
+          skipSessionCheck,
+          descriptionOverride,
+        });
+        break;
+      case "summarize":
+        defs.push({
+          kind: "file_workbench_summarize",
+          name: names.summarize ?? "summarize",
+          completionModelId: completionModelId ?? "",
+          skipSessionCheck,
+          descriptionOverride,
+        });
+        break;
+      case "tabular":
+        // CSV/XLSX path is two tools: schema/sample inspection + SQL query.
+        defs.push(
+          {
+            kind: "file_workbench_inspect_table",
+            name: "inspect_table",
+            skipSessionCheck,
+            descriptionOverride,
+          },
+          {
+            kind: "file_workbench_query_table",
+            name: "query_table",
+            skipSessionCheck,
+            descriptionOverride,
+          },
+        );
+        break;
+      case "transcribe":
+        defs.push({
+          kind: "file_workbench_transcribe",
+          name: names.transcribe ?? "transcribe",
+          skipSessionCheck,
+          descriptionOverride,
+        });
+        break;
+      case "audioMetadata":
+        defs.push({
+          kind: "file_workbench_audio_metadata",
+          name: names.audioMetadata ?? "audio_metadata",
+          skipSessionCheck,
+          descriptionOverride,
+        });
+        break;
+    }
+  }
+  return defs;
+}

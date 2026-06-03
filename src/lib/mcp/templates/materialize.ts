@@ -193,6 +193,15 @@ export type MaterializedToolConfig =
       title: string | undefined;
       description: string | undefined;
       skipSessionCheck: boolean;
+      /**
+       * Resolved upload-pipeline config (see `FileWorkbenchIngestUrlToolDef`).
+       * The upload path reads these off the server's materialized intake tool;
+       * the tool builder ignores them.
+       */
+      embeddingModelId: string | undefined;
+      transcriptionModelId: string | undefined;
+      fileTtlHours: number | undefined;
+      maxFilesPerSession: number | undefined;
     }
   | {
       kind: typeof FILE_WORKBENCH_QA_KIND;
@@ -321,6 +330,10 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
+        embeddingModelId: toolDef.embeddingModelId,
+        transcriptionModelId: toolDef.transcriptionModelId,
+        fileTtlHours: toolDef.fileTtlHours,
+        maxFilesPerSession: toolDef.maxFilesPerSession,
       };
     }
     case "file_workbench_qa": {

@@ -8,6 +8,7 @@
  */
 import { defineMcpTemplate } from "@/lib/mcp/templates";
 import type { TemplateToolDef } from "@/lib/mcp/templates/types";
+import { fileToolDefs } from "@/mcp-templates/shared/file-tools";
 
 export default defineMcpTemplate({
   id: "knowledge",
@@ -66,6 +67,28 @@ export default defineMcpTemplate({
         "Add an ask_user tool the model can call to ask the user a single multiple-choice question when it needs their input — to disambiguate a request, confirm an action, or choose among options. Elicitation-capable clients render a form; MCP Apps hosts render an interactive card; other hosts show the question and options as text. No model required.",
       defaultValue: false,
     },
+    enable_file_upload: {
+      type: "boolean",
+      label: "Accept file uploads",
+      description:
+        "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's collections. Requires the two models below.",
+      defaultValue: false,
+    },
+    file_embedding_model_id: {
+      type: "embedding_model_single",
+      label: "Uploaded-file embedding model",
+      description:
+        "Embedding model used to index uploaded files. Must match the embedding model your collections share, or retrieval over uploaded files and collections won't be comparable.",
+      required: false,
+      dependsOn: "enable_file_upload",
+    },
+    file_completion_model_id: {
+      type: "completion_model_single",
+      label: "Uploaded-file chat model",
+      description: "Completion model used for qa and summarize over uploaded files.",
+      required: false,
+      dependsOn: "enable_file_upload",
+    },
   },
   setup: {
     kind: "parameter_form",
@@ -105,6 +128,25 @@ export default defineMcpTemplate({
         kind: "ask_user",
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
+    }
+    if (params.enable_file_upload === true) {
+      const fileEmbeddingModelId = asModelId(params.file_embedding_model_id);
+      const fileCompletionModelId = asModelId(params.file_completion_model_id);
+      if (!fileEmbeddingModelId || !fileCompletionModelId) {
+        throw new Error(
+          "enable_file_upload requires an embedding model (file_embedding_model_id) and a chat model (file_completion_model_id)",
+        );
+      }
+      // Pin this server's collections so qa blends them with uploaded files.
+      tools.push(
+        ...fileToolDefs({
+          consumers: ["ingest", "list", "delete", "qa", "summarize"],
+          embeddingModelId: fileEmbeddingModelId,
+          completionModelId: fileCompletionModelId,
+          pinnedCollectionIds: collections,
+          descriptionOverride: { enabled: true, helperGeneration: true },
+        }),
+      );
     }
     return tools;
   },

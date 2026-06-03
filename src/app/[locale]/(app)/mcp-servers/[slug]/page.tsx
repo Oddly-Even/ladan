@@ -32,6 +32,8 @@ import { PlaygroundFilesPanel } from "./_components/playground-files-panel";
 import { PlaygroundStagingPanel } from "./_components/playground-staging-panel";
 import { AuthModeBadge } from "../auth-mode-badge";
 import { UnifiedBadge } from "../unified-badge";
+import { FileUploadBadge } from "../file-upload-badge";
+import { isFileIntakeToolKind } from "@/lib/mcp/tools/capabilities";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
@@ -258,6 +260,13 @@ export default async function McpServerDetailPage({
   // Legacy/freeform path: load tool rows for the existing panel.
   const legacyTools = isTemplateBacked ? [] : await listToolsForMcpServer(server.id);
 
+  // Derived capability: does this server expose a file-intake tool? (template
+  // tools or, for a gateway, any member's tools.) Drives the header badge — no
+  // stored flag.
+  const acceptsFileUpload =
+    previewTools.some((tool) => isFileIntakeToolKind(tool.kind)) ||
+    (unifiedData?.gatewayTools.some((tool) => isFileIntakeToolKind(tool.kind)) ?? false);
+
   // File-upload surface (session id + temp uploads + ingested files). Shown for
   // every server — the chat preview can stage/ingest files regardless of the
   // server's per-tool surface, and gateways flatten member tools that may
@@ -296,6 +305,7 @@ export default async function McpServerDetailPage({
                 </Badge>
               ) : null}
               {isUnified ? <UnifiedBadge label={t("unifiedBadge")} /> : null}
+              {acceptsFileUpload ? <FileUploadBadge label={t("fileUploadBadge")} /> : null}
               <AuthModeBadge mode={server.authMode} />
               <ResourceTagBadges tags={tags} />
             </span>

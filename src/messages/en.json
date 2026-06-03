@@ -265,7 +265,8 @@
       "noTools": "No tools attached",
       "toolCount": "{count, plural, one {# tool} other {# tools}}",
       "manage": "Manage",
-      "unified": "Gateway"
+      "unified": "Gateway",
+      "fileUpload": "accepts files"
     },
     "actions": {
       "ariaLabel": "MCP server actions",
@@ -302,7 +303,8 @@
       "toolsHeading": "Tools ({count})",
       "playgroundTitle": "Playground",
       "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh.",
-      "unifiedBadge": "Gateway"
+      "unifiedBadge": "Gateway",
+      "fileUploadBadge": "accepts file uploads"
     },
     "chat": {
       "widgetTitle": "Chat preview",
@@ -685,6 +687,18 @@
             "enable_ask_user": {
               "label": "Enable \"Ask the user\"",
               "description": "Add an ask_user tool the model can call to ask the user a single multiple-choice question when it needs their input — to disambiguate a request, confirm an action, or choose among options. Elicitation-capable clients render a form; MCP Apps hosts render an interactive card; other hosts show the question and options as text. No model required."
+            },
+            "enable_file_upload": {
+              "label": "Accept file uploads",
+              "description": "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's collections. Requires the two models below."
+            },
+            "file_embedding_model_id": {
+              "label": "Uploaded-file embedding model",
+              "description": "Embedding model used to index uploaded files. Must match the embedding model your collections share, or retrieval over uploaded files and collections won't be comparable."
+            },
+            "file_completion_model_id": {
+              "label": "Uploaded-file chat model",
+              "description": "Completion model used for qa and summarize over uploaded files."
             }
           }
         },
