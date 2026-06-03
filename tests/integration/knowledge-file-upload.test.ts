@@ -1,11 +1,14 @@
 /**
- * `knowledge` template opting into file intake via `enable_file_upload` — proves
- * the capability is derive-from-tools, not template-id bound:
- *   - a knowledge server WITH the toggle accepts an upload, stamps the chosen
- *     file embedding model, and ingests; audio is rejected (no transcription
- *     model);
- *   - a knowledge server WITHOUT the toggle rejects uploads (409) even though
- *     it's the same template.
+ * File-upload coherence across templates (provisioned through the real
+ * `provisionMcpFromTemplate` path, which runs the collection-bound model
+ * derivation):
+ *   - a `knowledge` server with `enable_file_upload` accepts an upload, and the
+ *     uploaded-file embedding model is DERIVED from its collection (never
+ *     supplied by the operator); audio is rejected (no transcription model);
+ *   - without the toggle, the same template rejects uploads (409);
+ *   - a `file-workbench` server with a pinned collection derives the embedding
+ *     model from the collection even if a different one was supplied;
+ *   - pinning collections that don't share an embedding model fails at provision.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
@@ -16,7 +19,7 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
 import { createCollection } from "@/lib/providers/collections";
-import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { performMcpUpload, McpUploadError } from "@/lib/files/mcp-upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -37,7 +40,7 @@ beforeEach(async () => {
   );
 });
 
-async function knowledgeServer(slug: string, enableFileUpload: boolean) {
+async function fixtures(slug: string) {
   const cred = await createProviderCredential({
     kind: "openai",
     label: `${slug}-cred`,
@@ -54,42 +57,38 @@ async function knowledgeServer(slug: string, enableFileUpload: boolean) {
     providerCredentialId: cred.id,
     modelName: "gpt-4o-mini",
   });
-  const collection = await createCollection({
-    slug: `${slug}-col`,
-    name: `Collection ${slug}`,
-    embeddingModelId: model.id,
-  });
-  const server = await createMcpServerFromTemplate({
-    slug,
-    name: `Knowledge ${slug}`,
-    templateId: "knowledge",
-    parameterValues: {
-      collections: [collection.slug],
-      ...(enableFileUpload
-        ? {
-            enable_file_upload: true,
-            file_embedding_model_id: model.id,
-            file_completion_model_id: chatModel.id,
-          }
-        : {}),
-    },
-    auth: { mode: "none" },
-  });
-  return { server, model };
+  return { cred, model, chatModel };
 }
 
 describe("knowledge template — enable_file_upload", () => {
-  it("accepts + ingests a text upload, stamping the chosen file embedding model", async () => {
-    const { server, model } = await knowledgeServer("kb-files", true);
-    const file = new File(["Knowledge upload fixture.\n"], "notes.txt", { type: "text/plain" });
+  it("derives the uploaded-file embedding model from the collection (operator never picks it)", async () => {
+    const { model, chatModel } = await fixtures("kb-files");
+    const collection = await createCollection({
+      slug: "kb-files-col",
+      name: "KB files",
+      embeddingModelId: model.id,
+    });
+    // Note: no file_embedding_model_id supplied — it must be derived.
+    const server = await provisionMcpFromTemplate({
+      slug: "kb-files",
+      name: "Knowledge kb-files",
+      templateId: "knowledge",
+      parameterValues: {
+        collections: [collection.slug],
+        enable_file_upload: true,
+        file_completion_model_id: chatModel.id,
+      },
+      auth: { mode: "none" },
+    });
 
+    const file = new File(["Knowledge upload fixture.\n"], "notes.txt", { type: "text/plain" });
     const result = await performMcpUpload(server.slug, "session-kb", file);
     expect(result.status).toBe("queued");
 
     const uuid = parseFileRef(result.file_id).uuid;
-    const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, uuid));
-    expect(row?.mcpServerId).toBe(server.id);
-    expect(row?.embeddingModelId).toBe(model.id);
+    const [uploaded] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, uuid));
+    expect(uploaded?.mcpServerId).toBe(server.id);
+    expect(uploaded?.embeddingModelId).toBe(model.id); // === the collection's model
 
     await processFileIngest(uuid, {
       embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
@@ -99,7 +98,23 @@ describe("knowledge template — enable_file_upload", () => {
   });
 
   it("rejects an audio upload (no transcription model)", async () => {
-    const { server } = await knowledgeServer("kb-noaudio", true);
+    const { model, chatModel } = await fixtures("kb-noaudio");
+    const collection = await createCollection({
+      slug: "kb-noaudio-col",
+      name: "KB noaudio",
+      embeddingModelId: model.id,
+    });
+    const server = await provisionMcpFromTemplate({
+      slug: "kb-noaudio",
+      name: "Knowledge kb-noaudio",
+      templateId: "knowledge",
+      parameterValues: {
+        collections: [collection.slug],
+        enable_file_upload: true,
+        file_completion_model_id: chatModel.id,
+      },
+      auth: { mode: "none" },
+    });
     const audio = new File([new Uint8Array([0, 1, 2, 3])], "clip.mp3", { type: "audio/mpeg" });
     await expect(performMcpUpload(server.slug, "session-kb", audio)).rejects.toMatchObject({
       status: 415,
@@ -107,7 +122,19 @@ describe("knowledge template — enable_file_upload", () => {
   });
 
   it("rejects uploads when the toggle is off (same template, derived capability)", async () => {
-    const { server } = await knowledgeServer("kb-nofiles", false);
+    const { model } = await fixtures("kb-nofiles");
+    const collection = await createCollection({
+      slug: "kb-nofiles-col",
+      name: "KB nofiles",
+      embeddingModelId: model.id,
+    });
+    const server = await provisionMcpFromTemplate({
+      slug: "kb-nofiles",
+      name: "Knowledge kb-nofiles",
+      templateId: "knowledge",
+      parameterValues: { collections: [collection.slug] },
+      auth: { mode: "none" },
+    });
     const file = new File(["x"], "x.txt", { type: "text/plain" });
     await expect(performMcpUpload(server.slug, "session-kb", file)).rejects.toBeInstanceOf(
       McpUploadError,
@@ -115,5 +142,71 @@ describe("knowledge template — enable_file_upload", () => {
     await expect(performMcpUpload(server.slug, "session-kb", file)).rejects.toMatchObject({
       status: 409,
     });
+  });
+});
+
+describe("file-workbench — embedding model follows pinned collections", () => {
+  it("derives the embedding model from a pinned collection, overriding the supplied one", async () => {
+    const { cred, model, chatModel } = await fixtures("fw-pinned");
+    // A second, different embedding model the operator might wrongly pick.
+    const otherModel = await createEmbeddingModel({
+      name: "fw-other-model",
+      providerCredentialId: cred.id,
+      modelName: "fake-embed-1536-other",
+      dim: DIM,
+    });
+    const collection = await createCollection({
+      slug: "fw-pinned-col",
+      name: "FW pinned",
+      embeddingModelId: model.id,
+    });
+    const server = await provisionMcpFromTemplate({
+      slug: "fw-pinned",
+      name: "Workbench fw-pinned",
+      templateId: "file-workbench",
+      parameterValues: {
+        pinned_collections: [collection.slug],
+        embedding_model_id: otherModel.id, // deliberately NOT the collection's model
+        completion_model_id: chatModel.id,
+      },
+      auth: { mode: "none" },
+    });
+    const file = new File(["pinned fixture\n"], "p.txt", { type: "text/plain" });
+    const result = await performMcpUpload(server.slug, "session-fw", file);
+    const uuid = parseFileRef(result.file_id).uuid;
+    const [uploaded] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, uuid));
+    expect(uploaded?.embeddingModelId).toBe(model.id); // derived from the collection
+  });
+
+  it("fails at provision when pinned collections don't share an embedding model", async () => {
+    const { cred, model, chatModel } = await fixtures("fw-mismatch");
+    const otherModel = await createEmbeddingModel({
+      name: "fw-mismatch-other",
+      providerCredentialId: cred.id,
+      modelName: "fake-embed-1536-other",
+      dim: DIM,
+    });
+    const colA = await createCollection({
+      slug: "fw-mismatch-a",
+      name: "A",
+      embeddingModelId: model.id,
+    });
+    const colB = await createCollection({
+      slug: "fw-mismatch-b",
+      name: "B",
+      embeddingModelId: otherModel.id,
+    });
+    await expect(
+      provisionMcpFromTemplate({
+        slug: "fw-mismatch",
+        name: "Workbench fw-mismatch",
+        templateId: "file-workbench",
+        parameterValues: {
+          pinned_collections: [colA.slug, colB.slug],
+          completion_model_id: chatModel.id,
+        },
+        auth: { mode: "none" },
+      }),
+    ).rejects.toThrow(/share the same embedding model/);
   });
 });

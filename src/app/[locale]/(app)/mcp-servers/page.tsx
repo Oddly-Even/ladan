@@ -5,10 +5,8 @@ import {
   listMcpServers,
   listMcpServersForCollection,
   listToolNamesForMcpServer,
-  listToolKindsForMcpServer,
   type McpServerPublic,
 } from "@/lib/mcp/mcp-servers";
-import { serverToolKindsAcceptFiles } from "@/lib/mcp/tools/capabilities";
 import { requireCan } from "@/lib/auth/authz";
 import { db } from "@/lib/db/client";
 import { collectionSource, crawlSource } from "@/lib/db/schema";
@@ -32,7 +30,6 @@ import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerActions } from "./mcp-server-actions";
 import { AuthModeBadge } from "./auth-mode-badge";
 import { UnifiedBadge } from "./unified-badge";
-import { FileUploadBadge } from "./file-upload-badge";
 
 export const dynamic = "force-dynamic";
 
@@ -121,15 +118,9 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const defaultCompletionModelId = completionModels.find((m) => m.isDefault)?.id;
 
   const toolNamesByServer: Record<string, string[]> = {};
-  const acceptsFileUploadByServer: Record<string, boolean> = {};
   await Promise.all(
     servers.map(async (s) => {
-      const [names, kinds] = await Promise.all([
-        listToolNamesForMcpServer(s),
-        listToolKindsForMcpServer(s),
-      ]);
-      toolNamesByServer[s.id] = names;
-      acceptsFileUploadByServer[s.id] = serverToolKindsAcceptFiles(kinds);
+      toolNamesByServer[s.id] = await listToolNamesForMcpServer(s);
     }),
   );
 
@@ -169,7 +160,6 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const rows = servers.map((server) => ({
     server,
     toolNames: toolNamesByServer[server.id] ?? [],
-    acceptsFileUpload: acceptsFileUploadByServer[server.id] ?? false,
     collections: collectionRefsByServer.get(server.id) ?? [],
     tags: [] as ResourceTagRow[],
   }));
@@ -363,12 +353,11 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
 
           {pageRows.length > 0 ? (
             <div className="grid gap-3">
-              {pageRows.map(({ server, toolNames, acceptsFileUpload, collections, tags }) => (
+              {pageRows.map(({ server, toolNames, collections, tags }) => (
                 <ServerCard
                   key={server.id}
                   server={server}
                   toolNames={toolNames}
-                  acceptsFileUpload={acceptsFileUpload}
                   collections={collections}
                   tags={tags}
                   baseUrl={baseUrl}
@@ -404,7 +393,6 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
 function ServerCard({
   server: s,
   toolNames,
-  acceptsFileUpload,
   collections,
   tags,
   baseUrl,
@@ -412,7 +400,6 @@ function ServerCard({
 }: {
   server: McpServerPublic;
   toolNames: string[];
-  acceptsFileUpload: boolean;
   collections: Array<{ slug: string; name: string }>;
   tags: ResourceTagRow[];
   baseUrl: string;
@@ -433,7 +420,6 @@ function ServerCard({
               </Badge>
             ) : null}
             {s.members ? <UnifiedBadge label={t("unified")} /> : null}
-            {acceptsFileUpload ? <FileUploadBadge label={t("fileUpload")} /> : null}
             <ResourceTagBadges tags={tags} />
           </div>
         </Link>

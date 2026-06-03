@@ -37,11 +37,13 @@ Adding a template is a one-file change in `src/mcp-templates/` plus a `registerM
 
 ### File intake is a capability, not a template
 
-Whether a server **accepts file uploads** is derived from its tools, not from a hardcoded template list: a server accepts uploads iff its materialized tool set includes a file-intake tool (`ingest_urls`). Any template can opt in by emitting the shared file-tools bundle (`fileToolDefs` in `src/mcp-templates/shared/file-tools.ts`) — `file-workbench` and `audio-transcription` are built on it, and `knowledge` opts in via `enable_file_upload`. There is no per-server toggle to flip and no template id to add to an allowlist; the operator UI shows a derived **"accepts file uploads"** badge wherever an intake tool is exposed.
+Whether a server **accepts file uploads** is derived from its tools, not from a hardcoded template list: a server accepts uploads iff its materialized tool set includes a file-intake tool (`ingest_urls`). Any template can opt in by emitting the shared file-tools bundle (`fileToolDefs` in `src/mcp-templates/shared/file-tools.ts`) — `file-workbench` and `audio-transcription` are built on it, and `knowledge` opts in via `enable_file_upload`. There is no template id to add to an allowlist.
 
-A template that emits the intake tool must declare the embedding model uploaded files are indexed with (the upload pipeline reads it off the materialized tool). Audio acceptance is likewise derived: a server accepts audio only when its intake tool carries a transcription model. Template-materialized tool names are checked for uniqueness at save time, so two file-capable features in one server can't collide.
+**Uniform configuration.** Every file-capable template presents file upload the same way: an "Accept file uploads" toggle in the config box with the file settings (models, TTL, cap, session behaviour) nested beneath it. On `knowledge` the toggle is switchable; on `file-workbench`/`audio-transcription` it is **locked on** (file upload is the template's purpose — always on, can't be deactivated).
 
-Source: `src/lib/mcp/tools/capabilities.ts`, `src/mcp-templates/shared/file-tools.ts`, `src/lib/files/mcp-upload.ts`.
+**The embedding model follows the collections.** Uploaded files and a server's collections are searched together, so they must share one embedding model. The uploaded-file embedding model is therefore **derived from the server's collections whenever it has any** — `knowledge` (always has collections) never asks for it; `file-workbench`/`audio` derive it from pinned collections and only ask when there are none. Pinning collections that don't share a model is rejected at save (`deriveFromCollections` flag + `deriveCollectionBoundModels`). Audio acceptance is likewise derived: a server accepts audio only when its intake tool carries a transcription model. Template-materialized tool names are checked for uniqueness at save time, so two file-capable features in one server can't collide.
+
+Source: `src/lib/mcp/tools/capabilities.ts`, `src/mcp-templates/shared/file-tools.ts`, `src/lib/mcp/templates/collection-derived-models.ts`, `src/lib/files/mcp-upload.ts`.
 
 ## Gateway (unified) servers
 

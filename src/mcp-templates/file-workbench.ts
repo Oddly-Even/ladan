@@ -30,21 +30,36 @@ export default defineMcpTemplate({
       type: "collection_list",
       label: "Pinned collections",
       description:
-        "Optional collections to blend into Q&A alongside uploaded files. Must share the embedding model below.",
+        "Optional collections to blend into Q&A alongside uploaded files. Their embedding model is used for uploaded files too.",
       required: false,
+    },
+    // Locked on: file upload IS this template. Declared as a parameter (not just
+    // a badge) so it presents identically to knowledge's switchable toggle, with
+    // the file settings nested beneath it. `materialize` always emits the file
+    // tools regardless of this flag.
+    enable_file_upload: {
+      type: "boolean",
+      label: "Accept file uploads",
+      description:
+        "Callers ingest files into a chat session and ask about them with qa/summarize. Always on for this template.",
+      defaultValue: true,
+      locked: true,
     },
     embedding_model_id: {
       type: "embedding_model_single",
       label: "Embedding model",
       description:
-        "Registered embedding model used for uploaded files. Must match every pinned collection's embedding model.",
+        "Registered embedding model used for uploaded files. When you pin collections it is taken from them automatically.",
       required: true,
+      dependsOn: "enable_file_upload",
+      deriveFromCollections: "pinned_collections",
     },
     completion_model_id: {
       type: "completion_model_single",
       label: "Chat model",
       description: "Registered completion model used for qa and summarize.",
       required: true,
+      dependsOn: "enable_file_upload",
     },
     file_ttl_hours: {
       type: "number",
@@ -54,6 +69,7 @@ export default defineMcpTemplate({
       defaultValue: 24,
       min: 1,
       max: 24 * 30,
+      dependsOn: "enable_file_upload",
     },
     max_files_per_session: {
       type: "number",
@@ -63,6 +79,7 @@ export default defineMcpTemplate({
       defaultValue: 20,
       min: 1,
       max: 200,
+      dependsOn: "enable_file_upload",
     },
     skip_session_check: {
       type: "boolean",
@@ -70,6 +87,7 @@ export default defineMcpTemplate({
       description:
         "For MCP clients that cannot send a stable session header. Files become host-scoped and permanent; TTL and per-session cap are ignored.",
       defaultValue: false,
+      dependsOn: "enable_file_upload",
     },
   },
   setup: {

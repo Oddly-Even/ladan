@@ -39,21 +39,34 @@ export default defineMcpTemplate({
       type: "collection_list",
       label: "Pinned collections",
       description:
-        "Optional collections to blend into Q&A alongside the transcript. Must share the embedding model below.",
+        "Optional collections to blend into Q&A alongside the transcript. Their embedding model is used for transcripts too.",
       required: false,
+    },
+    // Locked on: audio intake IS this template. Declared as a parameter so it
+    // presents like knowledge's switchable toggle, with the settings nested.
+    enable_file_upload: {
+      type: "boolean",
+      label: "Accept file uploads",
+      description:
+        "Callers upload audio into a chat session; it's transcribed and indexed for transcribe/qa/summarize. Always on for this template.",
+      defaultValue: true,
+      locked: true,
     },
     embedding_model_id: {
       type: "embedding_model_single",
       label: "Embedding model",
       description:
-        "Registered embedding model used to index transcripts (so qa works). Must match every pinned collection's embedding model.",
+        "Registered embedding model used to index transcripts (so qa works). When you pin collections it is taken from them automatically.",
       required: true,
+      dependsOn: "enable_file_upload",
+      deriveFromCollections: "pinned_collections",
     },
     completion_model_id: {
       type: "completion_model_single",
       label: "Chat model",
       description: "Registered completion model used for qa and summarize over the transcript.",
       required: true,
+      dependsOn: "enable_file_upload",
     },
     transcription_model_id: {
       type: "transcription_model_single",
@@ -61,6 +74,7 @@ export default defineMcpTemplate({
       description:
         "Registered transcription model that turns uploaded audio into text at ingest time (register one under Providers — e.g. Berget KB-Whisper for Swedish audio).",
       required: true,
+      dependsOn: "enable_file_upload",
     },
     file_ttl_hours: {
       type: "number",
@@ -70,6 +84,7 @@ export default defineMcpTemplate({
       defaultValue: 24,
       min: 1,
       max: 24 * 30,
+      dependsOn: "enable_file_upload",
     },
     max_files_per_session: {
       type: "number",
@@ -79,6 +94,7 @@ export default defineMcpTemplate({
       defaultValue: 20,
       min: 1,
       max: 200,
+      dependsOn: "enable_file_upload",
     },
     skip_session_check: {
       type: "boolean",
@@ -86,6 +102,7 @@ export default defineMcpTemplate({
       description:
         "For MCP clients that cannot send a stable session header. Files become host-scoped and permanent; TTL and per-session cap are ignored.",
       defaultValue: false,
+      dependsOn: "enable_file_upload",
     },
   },
   setup: {

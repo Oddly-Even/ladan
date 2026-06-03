@@ -19,6 +19,10 @@ import {
   validateToolDescriptionOverridesForTemplate,
 } from "@/lib/mcp/templates";
 import { buildParameterSchema } from "@/lib/mcp/templates/schema";
+import {
+  deriveCollectionBoundModels,
+  isParamActive,
+} from "@/lib/mcp/templates/collection-derived-models";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
 import { addResourceTags } from "@/lib/resource-tags";
@@ -50,6 +54,9 @@ async function fillModelDefaults(
   const out: Record<string, unknown> = { ...raw };
   for (const [key, decl] of Object.entries(template.parameters)) {
     if (out[key] !== undefined) continue;
+    // Don't default a field that's nested behind an off toggle (e.g. a paired
+    // knowledge MCP's uploaded-file model when file upload is disabled).
+    if (!isParamActive(template, decl, out)) continue;
     if (decl.type === "embedding_model_single") {
       const def = await loadDefaultEmbeddingModel();
       if (def) out[key] = def.id;
@@ -112,8 +119,12 @@ export async function provisionMcpFromTemplate(
   // servers without having to hardcode model ids — operators set the
   // defaults once at /providers.
   const withDefaults = await fillModelDefaults(template, args.parameterValues);
+  // Derive collection-bound models (uploaded-file embedding model follows the
+  // collections) before validating — fills a required derived field when
+  // collections are present.
+  const withDerived = await deriveCollectionBoundModels(template, withDefaults);
 
-  const parsed = buildParameterSchema(template).safeParse(withDefaults);
+  const parsed = buildParameterSchema(template).safeParse(withDerived);
   if (!parsed.success) {
     const msg = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
     throw new Error(`invalid parameterValues for template ${args.templateId}: ${msg}`);

@@ -15,6 +15,30 @@ export type ParamGroup = {
 };
 
 /**
+ * Drop parameters that are DERIVED from the current values rather than
+ * operator-input. Today: an `embedding_model_single` flagged
+ * `deriveFromCollections` is hidden once its named collection param has ≥1
+ * value (the model follows the collections — see
+ * `collection-derived-models.ts`). When the collection param is empty the field
+ * is shown (the operator picks the model directly). Apply BEFORE grouping in
+ * both the create wizard and the edit/read-only panels so all surfaces agree.
+ */
+export function visibleParameterEntries(
+  entries: ParamEntry[],
+  values: Record<string, unknown>,
+): ParamEntry[] {
+  return entries.filter(([, decl]) => {
+    if (decl.type === "embedding_model_single" && decl.deriveFromCollections) {
+      const col = values[decl.deriveFromCollections];
+      const hasCollections =
+        Array.isArray(col) && col.some((s) => typeof s === "string" && s.length > 0);
+      return !hasCollections;
+    }
+    return true;
+  });
+}
+
+/**
  * Fold a flat parameter list into top-level groups, attaching each dependent
  * (a param whose `dependsOn` names a boolean param in the same list) under its
  * controller. Declaration order is preserved for both top-level entries and

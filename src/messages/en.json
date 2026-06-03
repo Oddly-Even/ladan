@@ -265,8 +265,7 @@
       "noTools": "No tools attached",
       "toolCount": "{count, plural, one {# tool} other {# tools}}",
       "manage": "Manage",
-      "unified": "Gateway",
-      "fileUpload": "accepts files"
+      "unified": "Gateway"
     },
     "actions": {
       "ariaLabel": "MCP server actions",
@@ -303,8 +302,7 @@
       "toolsHeading": "Tools ({count})",
       "playgroundTitle": "Playground",
       "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh.",
-      "unifiedBadge": "Gateway",
-      "fileUploadBadge": "accepts file uploads"
+      "unifiedBadge": "Gateway"
     },
     "chat": {
       "widgetTitle": "Chat preview",
@@ -634,6 +632,7 @@
       "selectTranscriptionModel": "Select a transcription model…",
       "rerankNone": "None (dense ranking)",
       "unsupportedType": "Unsupported parameter type: {type}",
+      "alwaysOn": "Always on for this template.",
       "warnings": {
         "skipSessionCheck": "Disables per-session file isolation. Any caller holding the bearer token can list, read, and delete every file on this server. Only enable for MCP clients that cannot send a stable Mcp-Session-Id header, and pair with a trusted bearer (auth_mode=api_key)."
       }
@@ -690,11 +689,7 @@
             },
             "enable_file_upload": {
               "label": "Accept file uploads",
-              "description": "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's collections. Requires the two models below."
-            },
-            "file_embedding_model_id": {
-              "label": "Uploaded-file embedding model",
-              "description": "Embedding model used to index uploaded files. Must match the embedding model your collections share, or retrieval over uploaded files and collections won't be comparable."
+              "description": "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's collections. Uploaded files use the collections' embedding model; pick a chat model below."
             },
             "file_completion_model_id": {
               "label": "Uploaded-file chat model",
@@ -706,11 +701,15 @@
           "parameters": {
             "pinned_collections": {
               "label": "Pinned collections",
-              "description": "Optional collections to blend into Q&A alongside uploaded files. Must share the embedding model below."
+              "description": "Optional collections to blend into Q&A alongside uploaded files. Their embedding model is used for uploaded files too."
+            },
+            "enable_file_upload": {
+              "label": "Accept file uploads",
+              "description": "Callers ingest files into a chat session and ask about them with qa/summarize. Always on for this template."
             },
             "embedding_model_id": {
               "label": "Embedding model",
-              "description": "Registered embedding model used for uploaded files. Must match every pinned collection's embedding model."
+              "description": "Registered embedding model used for uploaded files. When you pin collections it is taken from them automatically."
             },
             "completion_model_id": {
               "label": "Chat model",
@@ -734,11 +733,15 @@
           "parameters": {
             "pinned_collections": {
               "label": "Pinned collections",
-              "description": "Optional collections to blend into Q&A alongside the transcript. Must share the embedding model below."
+              "description": "Optional collections to blend into Q&A alongside the transcript. Their embedding model is used for transcripts too."
+            },
+            "enable_file_upload": {
+              "label": "Accept file uploads",
+              "description": "Callers upload audio into a chat session; it's transcribed and indexed for transcribe/qa/summarize. Always on for this template."
             },
             "embedding_model_id": {
               "label": "Embedding model",
-              "description": "Registered embedding model used to index transcripts (so qa works). Must match every pinned collection's embedding model."
+              "description": "Registered embedding model used to index transcripts (so qa works). When you pin collections it is taken from them automatically."
             },
             "completion_model_id": {
               "label": "Chat model",

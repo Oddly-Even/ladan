@@ -14,6 +14,7 @@ import {
   toolNameForTemplateTool,
   type ResolvedToolDescriptionOverridePolicy,
 } from "@/lib/mcp/templates";
+import { deriveCollectionBoundModels } from "@/lib/mcp/templates/collection-derived-models";
 import type { McpTemplate, McpTemplateParameter } from "@/lib/mcp/templates";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import {
@@ -154,10 +155,13 @@ export async function createServerFromTemplateAction(input: unknown) {
   const template = getMcpTemplate(parsed.templateId);
   if (!template) throw new Error(`unknown template id: ${parsed.templateId}`);
 
-  // Re-validate parameter values against the template's own schema (the
-  // generic Zod above only enforces shape; this enforces semantics).
+  // Derive collection-bound models (uploaded-file embedding model = collections'
+  // shared model) BEFORE validation, so a required derived field is filled when
+  // collections are present. Then re-validate against the template's own schema
+  // (the generic Zod above only enforces shape; this enforces semantics).
+  const derivedParams = await deriveCollectionBoundModels(template, parsed.parameterValues);
   const paramSchema = buildParameterSchema(template);
-  const validatedParams = paramSchema.parse(parsed.parameterValues);
+  const validatedParams = paramSchema.parse(derivedParams);
 
   return withAudit(
     {
@@ -199,7 +203,8 @@ export async function updateServerParametersAction(slug: string, input: unknown)
   }
   const template = getMcpTemplate(server.templateId);
   if (!template) throw new Error(`template ${server.templateId} not registered`);
-  const validated = buildParameterSchema(template).parse(parsed.parameterValues);
+  const derived = await deriveCollectionBoundModels(template, parsed.parameterValues);
+  const validated = buildParameterSchema(template).parse(derived);
   return withAudit(
     {
       action: "admin.mcp_server.update",

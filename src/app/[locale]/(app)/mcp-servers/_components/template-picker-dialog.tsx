@@ -29,7 +29,12 @@ import {
   previewTemplateToolsAction,
 } from "@/app/actions/mcp-templates";
 import { generateToolDescriptionDraftAction } from "@/app/actions/ai-helpers";
-import { ParamField, ParamFieldGroup, groupParameterEntries } from "./param-fields";
+import {
+  ParamField,
+  ParamFieldGroup,
+  groupParameterEntries,
+  visibleParameterEntries,
+} from "./param-fields";
 import { AuthSection } from "./auth-section";
 import type {
   CollectionOption,
@@ -674,7 +679,9 @@ export function TemplatePickerDialog({
                       />
                     ) : null}
 
-                    {groupParameterEntries(remainingParameterEntries).map((group) => (
+                    {groupParameterEntries(
+                      visibleParameterEntries(remainingParameterEntries, effectiveParamValues),
+                    ).map((group) => (
                       <ParamFieldGroup
                         key={group.key}
                         group={group}

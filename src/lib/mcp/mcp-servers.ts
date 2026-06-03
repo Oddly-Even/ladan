@@ -884,61 +884,6 @@ export async function listToolNamesForMcpServer(server: {
   return rows.map((r) => r.toolName);
 }
 
-/**
- * Sibling of `listToolNamesForMcpServer` that returns tool KINDS (not wire
- * names). Used to derive capabilities for list-view summaries — e.g. the
- * "accepts file uploads" badge via `serverToolKindsAcceptFiles`. Unions member
- * kinds for unified servers; kinds aren't namespaced (capability is the same
- * regardless of a member's prefix).
- */
-export async function listToolKindsForMcpServer(server: {
-  id: string;
-  templateId: string | null;
-  parameterValues: Record<string, unknown> | null;
-  members?: Array<{ serverId: string; prefix: string }> | null;
-}): Promise<string[]> {
-  if (server.members) {
-    const ids = server.members.map((m) => m.serverId);
-    if (ids.length === 0) return [];
-    const rows = await db
-      .select({
-        id: mcpServer.id,
-        templateId: mcpServer.templateId,
-        parameterValues: mcpServer.parameterValues,
-        members: mcpServer.members,
-      })
-      .from(mcpServer)
-      .where(inArray(mcpServer.id, ids));
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    const out: string[] = [];
-    for (const m of server.members) {
-      const row = byId.get(m.serverId);
-      if (!row || row.members) continue; // skip dangling / nested members
-      out.push(
-        ...(await listToolKindsForMcpServer({
-          id: row.id,
-          templateId: row.templateId,
-          parameterValues: row.parameterValues,
-        })),
-      );
-    }
-    return out;
-  }
-  if (server.templateId) {
-    const { getMcpTemplate } = await import("./templates/registry");
-    await import("@/mcp-templates"); // side-effect: register built-ins
-    const template = getMcpTemplate(server.templateId);
-    if (!template) return [];
-    try {
-      return template.materialize(server.parameterValues ?? {}).map((d) => d.kind);
-    } catch {
-      return [];
-    }
-  }
-  const rows = await listToolsForMcpServer(server.id);
-  return rows.map((r) => r.toolKind);
-}
-
 export type McpServerExposingCollection = McpServerPublic & {
   mcpEndpoint: string;
   tools: Array<{

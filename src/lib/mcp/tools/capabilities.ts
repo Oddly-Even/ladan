@@ -22,12 +22,6 @@ export function isFileIntakeToolKind(kind: string): boolean {
   return FILE_INTAKE_TOOL_KINDS.has(kind);
 }
 
-/** True if any of the given tool kinds intakes files (server accepts uploads). */
-export function serverToolKindsAcceptFiles(kinds: Iterable<string>): boolean {
-  for (const k of kinds) if (FILE_INTAKE_TOOL_KINDS.has(k)) return true;
-  return false;
-}
-
 /**
  * Tool kinds whose handlers consume `ctx.sessionId`. The playground surfaces a
  * shared Mcp-Session-Id bar when any tool on the server is in this set, so all

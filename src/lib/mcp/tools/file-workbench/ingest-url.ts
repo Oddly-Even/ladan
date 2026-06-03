@@ -53,7 +53,7 @@ import { TOOL_KIND_METADATA } from "../tool-metadata";
 export const FILE_WORKBENCH_INGEST_URL_KIND = "file_workbench_ingest_url" as const;
 
 const DEFAULT_DESCRIPTION =
-  "Fetch one or more files from (signed) HTTPS URLs, index them, and return a file_id per URL usable by qa/summarize/list_files/delete_file in the same session. Pass multiple URLs to ingest them in parallel. Each `file_id` is the composite '{name}#{uuid}' — pass it verbatim to downstream tools. Bytes never travel over MCP — only URLs do.";
+  "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — into this chat session from (signed) HTTPS URLs, so you can ask about them with qa/summarize. Use this when the user attaches or links a file to work with. Returns a file_id per URL (the composite '{name}#{uuid}') to pass verbatim to qa/summarize/list_files/delete_file. Multiple URLs ingest in parallel; bytes never travel over MCP — only URLs do.";
 
 const MAX_URLS_PER_CALL = 20;
 const DEFAULT_FANOUT_CONCURRENCY = 4;

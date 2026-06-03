@@ -102,9 +102,11 @@ function renderValue(
   completionModels: CompletionModelOption[],
 ): React.ReactNode {
   // Booleans resolve before the generic not-set check: an unset toggle is
-  // simply "off", so it renders the Av pill rather than "(ej satt)".
+  // simply "off", so it renders the Av pill rather than "(ej satt)". A locked
+  // toggle always shows its defaultValue (it can't be changed), so an old row
+  // missing the key still reads "On".
   if (decl.type === "boolean") {
-    const on = value === true;
+    const on = decl.locked ? decl.defaultValue !== false : value === true;
     return on ? (
       <Badge variant="success" className="gap-1.5 font-medium">
         <span className="bg-success size-1.5 rounded-full" />

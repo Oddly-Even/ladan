@@ -265,8 +265,7 @@
       "noTools": "Inga verktyg kopplade",
       "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
       "manage": "Hantera",
-      "unified": "Gateway",
-      "fileUpload": "tar emot filer"
+      "unified": "Gateway"
     },
     "actions": {
       "ariaLabel": "MCP-serveråtgärder",
@@ -303,8 +302,7 @@
       "toolsHeading": "Verktyg ({count})",
       "playgroundTitle": "Sandlåda",
       "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om.",
-      "unifiedBadge": "Gateway",
-      "fileUploadBadge": "tar emot filuppladdningar"
+      "unifiedBadge": "Gateway"
     },
     "chat": {
       "widgetTitle": "Chattförhandsvisning",
@@ -634,6 +632,7 @@
       "selectTranscriptionModel": "Välj en transkriberingsmodell…",
       "rerankNone": "Ingen (tät rankning)",
       "unsupportedType": "Parametertyp stöds inte: {type}",
+      "alwaysOn": "Alltid på för den här mallen.",
       "warnings": {
         "skipSessionCheck": "Stänger av per-session-isolering av filer. Alla anropare som har bearer-token kan se, läsa och radera alla filer på den här servern. Använd bara om din MCP-klient inte kan skicka en stabil Mcp-Session-Id, och para gärna med en betrodd bearer (auth_mode=api_key)."
       }
@@ -690,11 +689,7 @@
             },
             "enable_file_upload": {
               "label": "Ta emot filuppladdningar",
-              "description": "Låt anropare ladda upp tillfälliga filer i en chattsession (ingest_urls) och ställa frågor om dem med qa/summarize, sammanvävt med serverns samlingar. Kräver de två modellerna nedan."
-            },
-            "file_embedding_model_id": {
-              "label": "Embedding-modell för uppladdade filer",
-              "description": "Embedding-modell som används för att indexera uppladdade filer. Måste matcha den embedding-modell dina samlingar delar, annars går sökning över uppladdade filer och samlingar inte att jämföra."
+              "description": "Låt anropare ladda upp tillfälliga filer i en chattsession (ingest_urls) och ställa frågor om dem med qa/summarize, sammanvävt med serverns samlingar. Uppladdade filer använder samlingarnas embedding-modell; välj en chattmodell nedan."
             },
             "file_completion_model_id": {
               "label": "Chattmodell för uppladdade filer",
@@ -706,11 +701,15 @@
           "parameters": {
             "pinned_collections": {
               "label": "Fästa samlingar",
-              "description": "Valfria samlingar att blanda in i frågor och svar tillsammans med uppladdade filer. De måste dela embedding-modellen nedan."
+              "description": "Valfria samlingar att blanda in i frågor och svar tillsammans med uppladdade filer. Deras embedding-modell används även för uppladdade filer."
+            },
+            "enable_file_upload": {
+              "label": "Ta emot filuppladdningar",
+              "description": "Anropare laddar upp filer i en chattsession och ställer frågor om dem med qa/summarize. Alltid på för den här mallen."
             },
             "embedding_model_id": {
               "label": "Embedding-modell",
-              "description": "Registrerad embedding-modell som används för uppladdade filer. Måste matcha embedding-modellen för varje fäst samling."
+              "description": "Registrerad embedding-modell som används för uppladdade filer. När du fäster samlingar tas den från dem automatiskt."
             },
             "completion_model_id": {
               "label": "Chattmodell",
@@ -734,11 +733,15 @@
           "parameters": {
             "pinned_collections": {
               "label": "Fästa samlingar",
-              "description": "Valfria samlingar att blanda in i frågor och svar tillsammans med transkriptet. De måste dela embedding-modellen nedan."
+              "description": "Valfria samlingar att blanda in i frågor och svar tillsammans med transkriptet. Deras embedding-modell används även för transkript."
+            },
+            "enable_file_upload": {
+              "label": "Ta emot filuppladdningar",
+              "description": "Anropare laddar upp ljud i en chattsession; det transkriberas och indexeras för transcribe/qa/summarize. Alltid på för den här mallen."
             },
             "embedding_model_id": {
               "label": "Embedding-modell",
-              "description": "Registrerad embedding-modell som används för att indexera transkript (så att frågor och svar fungerar). Måste matcha embedding-modellen för varje fäst samling."
+              "description": "Registrerad embedding-modell som används för att indexera transkript (så att frågor och svar fungerar). När du fäster samlingar tas den från dem automatiskt."
             },
             "completion_model_id": {
               "label": "Chattmodell",

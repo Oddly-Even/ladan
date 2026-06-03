@@ -81,7 +81,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
   file_workbench_ingest_url: {
     defaultTitle: "Ingest files from URLs",
     defaultDescription:
-      "Fetch one or more files from (signed) HTTPS URLs, index them, and return a file_id per URL usable by qa/summarize/list_files/delete_file in the same session.",
+      "Ingest documents and data files — PDF, DOCX, Markdown, plain text, CSV, XLSX — from (signed) HTTPS URLs so you can ask about them with qa/summarize. Returns a file_id per URL usable by qa/summarize/list_files/delete_file in the same session.",
     defaultAnnotations: {
       readOnlyHint: false,
       destructiveHint: false,

@@ -34,14 +34,20 @@ export function BooleanField({
   disabledHint?: string;
 }) {
   const tWarn = useTranslations("McpServers.paramFields.warnings");
+  const tFields = useTranslations("McpServers.paramFields");
   const warningKey = BOOLEAN_PARAM_WARNINGS[paramKey];
+  // A locked toggle is fixed at its defaultValue (always on for the template that
+  // declares it) — rendered checked + disabled with a muted "always on" hint, so
+  // it presents uniformly next to switchable toggles.
+  const locked = decl.locked === true;
+  const effectiveChecked = locked ? decl.defaultValue !== false : value;
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex min-w-0 items-start gap-2">
         <Checkbox
           id={paramKey}
-          checked={value}
-          disabled={disabled}
+          checked={effectiveChecked}
+          disabled={disabled || locked}
           onCheckedChange={(next) => onChange(next === true)}
           className="mt-0.5"
         />
@@ -54,7 +60,11 @@ export function BooleanField({
               {decl.description}
             </p>
           ) : null}
-          {disabled && disabledHint ? (
+          {locked ? (
+            <p className="text-muted-foreground text-[11px] [overflow-wrap:anywhere]">
+              {tFields("alwaysOn")}
+            </p>
+          ) : disabled && disabledHint ? (
             <p className="text-destructive text-[11px] [overflow-wrap:anywhere]">{disabledHint}</p>
           ) : null}
         </div>

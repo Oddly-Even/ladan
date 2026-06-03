@@ -26,6 +26,7 @@ import {
   ParamValue,
   ParamValueDisplay,
   groupParameterEntries,
+  visibleParameterEntries,
   type CollectionOption,
   type CompletionModelOption,
   type EmbeddingModelOption,
@@ -65,7 +66,9 @@ export function TemplateConfigPanel({
   const tCommon = useTranslations("Common");
   const [editing, setEditing] = useState(false);
 
-  const groups = groupParameterEntries(Object.entries(template.parameters));
+  const groups = groupParameterEntries(
+    visibleParameterEntries(Object.entries(template.parameters), parameterValues),
+  );
   const collectionGroups = groups.filter((g) => g.decl.type === "collection_list");
   const settingGroups = groups.filter((g) => g.decl.type !== "collection_list");
 
@@ -128,7 +131,7 @@ export function TemplateConfigPanel({
 
   return (
     <div className="grid gap-3">
-      <div className="flex items-baseline justify-between">
+      <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-base font-medium tracking-[-0.01em]">{t("title")}</h2>
         <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
           <Pencil className="size-3" /> {tCommon("edit")}
@@ -249,11 +252,16 @@ function EditDialogForm({
   const router = useRouter();
   const [values, setValues] = useState<Record<string, unknown>>(parameterValues);
   const [submitting, setSubmitting] = useState(false);
-  const parameterEntries = Object.entries(template.parameters).map(([key, decl]) => ({
-    key,
-    decl,
-    operatorDecl: withTemplateParameterOperatorCopy(tParameter, template.id, key, decl),
-  }));
+  // Hide derived-from-collections fields once collections are selected — the
+  // model follows the collections, so there's nothing to pick. Reactive to
+  // `values` so the field appears/disappears as collections change.
+  const parameterEntries = visibleParameterEntries(Object.entries(template.parameters), values).map(
+    ([key, decl]) => ({
+      key,
+      decl,
+      operatorDecl: withTemplateParameterOperatorCopy(tParameter, template.id, key, decl),
+    }),
+  );
   const collectionEntries = parameterEntries.filter(({ operatorDecl }) => {
     return operatorDecl.type === "collection_list";
   });

@@ -62,6 +62,14 @@ export type BooleanParam = {
   label: string;
   description?: string;
   defaultValue?: boolean;
+  /**
+   * Operator-UI only: when true the toggle is fixed at `defaultValue` and
+   * cannot be changed (rendered checked + disabled). Use for a capability a
+   * template always exposes but still wants to present uniformly alongside
+   * optional ones — e.g. `enable_file_upload` on `file-workbench` (always on)
+   * shown the same as the switchable toggle on `knowledge`.
+   */
+  locked?: boolean;
 };
 
 /**
@@ -87,6 +95,15 @@ export type EmbeddingModelSingleParam = {
   label: string;
   description?: string;
   required?: boolean;
+  /**
+   * Names a `collection_list` parameter this embedding model must match. When
+   * that collection param has ≥1 value, the model is DERIVED from the
+   * collections' shared embedding model (set server-side at save/provision)
+   * and the field is hidden from the operator — uploads and collections always
+   * share one model, so picking it would be ambiguous. When the collection
+   * param is empty, the field renders normally and `required` applies.
+   */
+  deriveFromCollections?: string;
 };
 
 /**

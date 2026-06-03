@@ -74,13 +74,17 @@ export default defineMcpTemplate({
         "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's collections. Requires the two models below.",
       defaultValue: false,
     },
+    // Derived, never picked: uploaded files are indexed with the same embedding
+    // model the server's collections share (resolved at save). Hidden from the
+    // form via `deriveFromCollections`; `collections` is required so it always
+    // resolves.
     file_embedding_model_id: {
       type: "embedding_model_single",
       label: "Uploaded-file embedding model",
-      description:
-        "Embedding model used to index uploaded files. Must match the embedding model your collections share, or retrieval over uploaded files and collections won't be comparable.",
+      description: "Derived from the server's collections.",
       required: false,
       dependsOn: "enable_file_upload",
+      deriveFromCollections: "collections",
     },
     file_completion_model_id: {
       type: "completion_model_single",
@@ -130,11 +134,13 @@ export default defineMcpTemplate({
       });
     }
     if (params.enable_file_upload === true) {
+      // The embedding model is derived from the collections at save time
+      // (`deriveFromCollections`); the operator only picks the chat model.
       const fileEmbeddingModelId = asModelId(params.file_embedding_model_id);
       const fileCompletionModelId = asModelId(params.file_completion_model_id);
       if (!fileEmbeddingModelId || !fileCompletionModelId) {
         throw new Error(
-          "enable_file_upload requires an embedding model (file_embedding_model_id) and a chat model (file_completion_model_id)",
+          "enable_file_upload requires collections (for the embedding model) and a chat model (file_completion_model_id)",
         );
       }
       // Pin this server's collections so qa blends them with uploaded files.
