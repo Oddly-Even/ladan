@@ -58,6 +58,21 @@ export type CreateMcpServerOptions = {
    * Undefined at `initialize` (the id is minted during that request).
    */
   sessionId?: string;
+  /**
+   * Skip the unified-server discovery gating and register every member tool
+   * flat. The operator playground sets this so a gateway is fully testable
+   * in-process (the model / per-tool dialog can call any member tool directly,
+   * without the `search_tools` / `load_tools` handshake — a wire optimization
+   * that the in-process surface doesn't need). The real `/mcp/{slug}` endpoint
+   * never sets it, so the wire still uses discovery.
+   */
+  flattenDiscovery?: boolean;
+  /**
+   * Skip the unified-server per-member access check and expose every member's
+   * tools. Set by the operator playground (no bearer, but manage permission on
+   * the gateway). The real `/mcp/{slug}` endpoint never sets it.
+   */
+  bypassMemberAccess?: boolean;
   /** @deprecated Pass via `toolDeps.searchDeps` — kept for back-compat. */
   searchDeps?: SearchDeps;
 };
@@ -81,11 +96,13 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   };
   const tools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps, {
     access: opts.access,
+    bypassMemberAccess: opts.bypassMemberAccess,
   });
   // Unified servers with discovery enabled register behind the search_tools /
   // load_tools surface (most tools hidden until loaded); everything else
-  // registers flat.
-  const discovery = await loadDiscoverySettings(opts.mcpServerId);
+  // registers flat. The operator playground opts out (`flattenDiscovery`) so
+  // every member tool is directly callable in-process.
+  const discovery = opts.flattenDiscovery ? null : await loadDiscoverySettings(opts.mcpServerId);
   if (discovery) {
     await registerUnifiedServerWithDiscovery(server, tools, {
       pinned: discovery.pinned,

@@ -22,6 +22,7 @@ export type CallPhase =
   | "deep-retrieve-analyze"
   | "deep-retrieve-grade"
   | "eval-score-faithfulness"
+  | "mcp-chat-synth"
   | "rerank";
 
 export type ProviderKind = "openai" | "anthropic" | "openai-compatible";

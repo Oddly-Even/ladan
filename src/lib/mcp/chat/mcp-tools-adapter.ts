@@ -1,0 +1,77 @@
+/**
+ * Bridge a connected MCP `Client` into a Vercel AI SDK `ToolSet` so an LLM can
+ * discover and call the server's tools in a `streamText` loop — the chat
+ * preview's whole point: exercise the tools the way a real host would, instead
+ * of the operator hand-filling args.
+ *
+ * AI SDK v6 has no MCP integration, so we map each advertised MCP tool to a
+ * `dynamicTool` (its input schema is only known at runtime, from `listTools`):
+ *   - `inputSchema: jsonSchema(tool.inputSchema)` — MCP advertises JSON Schema,
+ *     which `jsonSchema()` accepts verbatim (no Zod reconstruction).
+ *   - `execute` → `client.callTool`, concatenating the text content blocks
+ *     exactly like `runToolViaMcp`, surfacing `isError` as a readable prefix so
+ *     the model can recover or report the failure.
+ *
+ * Re-reading `listTools()` per request keeps the unified-server discovery flow
+ * intact: the catalog starts as just `search_tools` / `load_tools`, and the
+ * model activates tools mid-conversation — mirroring production.
+ */
+import type { JSONSchema7 } from "json-schema";
+import { dynamicTool, jsonSchema, type ToolSet } from "ai";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+
+type McpToolResult = {
+  content?: Array<{ type: string; text?: string }>;
+  isError?: boolean;
+};
+
+function textFromResult(result: McpToolResult): string {
+  const text = (result.content ?? [])
+    .filter((c) => c.type === "text" && typeof c.text === "string")
+    .map((c) => c.text as string)
+    .join("\n");
+  return result.isError ? `Tool error: ${text || "(no message)"}` : text;
+}
+
+export type McpToolDef = Awaited<ReturnType<Client["listTools"]>>["tools"][number];
+
+/**
+ * List a server's tools, tolerating the -32601 a tool-less server throws (it has
+ * no `tools/list` handler) — return `[]` rather than failing the chat request.
+ */
+export async function listToolsSafe(client: Client): Promise<McpToolDef[]> {
+  try {
+    return (await client.listTools()).tools;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Build the AI SDK tool set from explicit tool definitions, executing each via
+ * `execClient`. Separating "which tools exist" (defs) from "what runs them"
+ * (execClient) lets the chat define a gateway's full catalog up front — needed
+ * so `activeTools` can gate it through the discovery flow — while still running
+ * calls against the live discovery connection. The `execute` closures hold
+ * `execClient`, so keep it open until the `streamText` run finishes.
+ */
+export function buildAiSdkToolsFromDefs(execClient: Client, defs: McpToolDef[]): ToolSet {
+  const tools: ToolSet = {};
+  for (const def of defs) {
+    tools[def.name] = dynamicTool({
+      // MCP `title` is the human label (e.g. "Ingest files from URLs"); the AI
+      // SDK forwards it onto the streamed tool part so the chat can show it.
+      title: def.title ?? def.name,
+      description: def.description ?? def.name,
+      inputSchema: jsonSchema((def.inputSchema ?? { type: "object" }) as JSONSchema7),
+      execute: async (input) => {
+        const result = (await execClient.callTool({
+          name: def.name,
+          arguments: (input ?? {}) as Record<string, unknown>,
+        })) as McpToolResult;
+        return textFromResult(result);
+      },
+    });
+  }
+  return tools;
+}

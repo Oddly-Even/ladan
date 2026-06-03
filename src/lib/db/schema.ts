@@ -1377,6 +1377,7 @@ export const usageEvent = pgTable(
         "deep-retrieve-analyze",
         "deep-retrieve-grade",
         "eval-score-faithfulness",
+        "mcp-chat-synth",
         "rerank",
       ],
     }).notNull(),

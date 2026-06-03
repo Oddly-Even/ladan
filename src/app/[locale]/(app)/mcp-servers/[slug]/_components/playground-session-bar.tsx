@@ -1,10 +1,12 @@
 "use client";
 
-import { Copy, RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { Copy, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playground-session-context";
 
 /**
@@ -18,6 +20,8 @@ import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playgroun
  */
 export function PlaygroundSessionBar() {
   const t = useTranslations("McpServers.playground.sessionBar");
+  const tReset = useTranslations("McpServers.playground.resetConfirm");
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const ctx = usePlaygroundSession();
   if (!ctx) return null;
 
@@ -56,14 +60,24 @@ export function PlaygroundSessionBar() {
           type="button"
           size="sm"
           variant="outline"
-          onClick={regenerate}
+          onClick={() => setConfirmOpen(true)}
           aria-label={t("regenerateAriaLabel")}
           className="flex-1"
         >
-          <RefreshCw className="size-3.5" />
+          <RotateCcw className="size-3.5" />
           {t("regenerate")}
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={tReset("title")}
+        description={tReset("description")}
+        confirmLabel={tReset("confirm")}
+        cancelLabel={tReset("cancel")}
+        onConfirm={regenerate}
+      />
     </div>
   );
 }

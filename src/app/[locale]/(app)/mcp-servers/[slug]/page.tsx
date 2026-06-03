@@ -34,15 +34,15 @@ import { AuthModeBadge } from "../auth-mode-badge";
 import { UnifiedBadge } from "../unified-badge";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
-import { isSessionScopedToolKind } from "@/lib/mcp/tools/playground-config";
-import { TOOL_KIND_METADATA, toolKindAcceptsUrlInput } from "@/lib/mcp/tools/tool-metadata";
+import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
 import { resolveToolDescriptionOverridePolicy, toolNameForTemplateTool } from "@/lib/mcp/templates";
-import { ToolSpecDisclosure } from "./_components/tool-spec-disclosure";
+import { ToolSpecDisclosure, type ToolSpecItem } from "./_components/tool-spec-disclosure";
 import { TemplateToolDescriptionActions } from "./_components/template-tool-description-actions";
 import { loadTemplateSetupReadinessForServer } from "@/lib/mcp/template-setup";
 import { TemplateSetupReadinessPanel } from "./_components/template-setup-readiness-panel";
 import { UnifiedConfigPanel, type UnifiedMemberView } from "./_components/unified-config-panel";
+import { PlaygroundChatLauncher } from "./_components/playground-chat-launcher";
 // Side-effect: register templates so getMcpTemplate resolves them.
 import "@/mcp-templates";
 
@@ -110,6 +110,11 @@ export default async function McpServerDetailPage({
   const isTemplateBacked = !isUnified && server.templateId !== null;
   const template = server.templateId ? getMcpTemplate(server.templateId) : null;
 
+  // A gateway tool, ready for the testable tool surface. `pinned` marks tools
+  // always visible on the wire; `testable` is false for the discovery meta-tools
+  // (they aren't registered on the flattened in-process server).
+  type GatewayTool = ToolSpecItem & { pinned: boolean; testable: boolean };
+
   // Unified server: resolve member display info + candidates for the editor.
   let unifiedData: {
     members: UnifiedMemberView[];
@@ -121,6 +126,7 @@ export default async function McpServerDetailPage({
       toolNames: string[];
     }>;
     toolNames: string[];
+    gatewayTools: GatewayTool[];
   } | null = null;
   if (isUnified) {
     const allServers = await listMcpServers();
@@ -154,7 +160,71 @@ export default async function McpServerDetailPage({
     const toolNames = memberViews.flatMap((m) =>
       m.missing ? [] : m.toolNames.map((b) => `${m.prefix}__${b}`),
     );
-    unifiedData = { members: memberViews, candidates, toolNames };
+
+    // Materialize every member's tools (with kind, for the Test dialog),
+    // prefixed by the member's namespace, marking pinned ones.
+    const pinnedSet = new Set(server.discoveryConfig?.pinned ?? []);
+    const memberTools: GatewayTool[] = [];
+    for (const m of server.members ?? []) {
+      const ms = byId.get(m.serverId);
+      if (!ms || ms.members != null) continue;
+      if (ms.templateId) {
+        const tpl = getMcpTemplate(ms.templateId);
+        if (!tpl) continue;
+        for (const def of tpl.materialize(ms.parameterValues ?? {})) {
+          const name = `${m.prefix}__${toolNameForTemplateTool(def)}`;
+          const meta = TOOL_KIND_METADATA[def.kind];
+          memberTools.push({
+            name,
+            kind: def.kind,
+            title: def.title ?? meta?.defaultTitle ?? def.kind,
+            description: def.description ?? meta?.defaultDescription ?? null,
+            annotations: meta?.defaultAnnotations ?? null,
+            params: meta?.params ?? [],
+            pinned: pinnedSet.has(name),
+            testable: true,
+          });
+        }
+      } else {
+        for (const row of await listToolsForMcpServer(ms.id)) {
+          const name = `${m.prefix}__${row.toolName}`;
+          const meta = TOOL_KIND_METADATA[row.toolKind];
+          memberTools.push({
+            name,
+            kind: row.toolKind,
+            title: row.title ?? meta?.defaultTitle ?? row.toolKind,
+            description: row.description ?? meta?.defaultDescription ?? null,
+            annotations: meta?.defaultAnnotations ?? null,
+            params: meta?.params ?? [],
+            pinned: pinnedSet.has(name),
+            testable: true,
+          });
+        }
+      }
+    }
+    // With discovery on, the wire also exposes the two meta-tools — surface them
+    // so the operator sees the full picture (they aren't individually testable).
+    const discoveryMetaTools: GatewayTool[] = server.discoveryConfig?.enabled
+      ? (["search_tools", "load_tools"] as const).map((name) => ({
+          name,
+          kind: "discovery",
+          title: name,
+          description: t(
+            name === "search_tools" ? "discoverySearchToolsDesc" : "discoveryLoadToolsDesc",
+          ),
+          annotations: null,
+          params: [],
+          pinned: false,
+          testable: false,
+        }))
+      : [];
+
+    unifiedData = {
+      members: memberViews,
+      candidates,
+      toolNames,
+      gatewayTools: [...discoveryMetaTools, ...memberTools],
+    };
   }
   const setupReadiness = await loadTemplateSetupReadinessForServer(server);
 
@@ -187,6 +257,22 @@ export default async function McpServerDetailPage({
 
   // Legacy/freeform path: load tool rows for the existing panel.
   const legacyTools = isTemplateBacked ? [] : await listToolsForMcpServer(server.id);
+
+  // File-upload surface (session id + temp uploads + ingested files). Shown for
+  // every server — the chat preview can stage/ingest files regardless of the
+  // server's per-tool surface, and gateways flatten member tools that may
+  // accept files. Harmless when no tool consumes files; it just sits there.
+  const filePanels = (
+    <section className="grid min-w-0 gap-3">
+      <h2 className="text-base font-medium tracking-[-0.01em]">{t("playgroundTitle")}</h2>
+      <p className="text-muted-foreground text-[11px] leading-snug">{t("playgroundSubtitle")}</p>
+      <div className="grid min-w-0 gap-3">
+        <PlaygroundSessionBar />
+        <PlaygroundStagingPanel />
+        <PlaygroundFilesPanel serverSlug={server.slug} />
+      </div>
+    </section>
+  );
 
   return (
     <div>
@@ -233,23 +319,66 @@ export default async function McpServerDetailPage({
       />
 
       {isUnified ? (
-        <UnifiedConfigPanel
-          serverSlug={server.slug}
-          serverName={server.name}
-          members={unifiedData!.members}
-          discovery={server.discoveryConfig}
-          candidates={unifiedData!.candidates}
-        />
+        <PlaygroundSessionProvider>
+          <UnifiedConfigPanel
+            serverSlug={server.slug}
+            serverName={server.name}
+            members={unifiedData!.members}
+            discovery={server.discoveryConfig}
+            candidates={unifiedData!.candidates}
+          />
+          <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <section className="grid min-w-0 gap-3">
+              <h2 className="text-base font-medium tracking-[-0.01em]">{t("toolSurfaceTitle")}</h2>
+              <p className="text-muted-foreground text-[11px] leading-snug">
+                {t("gatewayToolSurfaceHint")}
+              </p>
+              {unifiedData!.gatewayTools.length === 0 ? (
+                <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
+              ) : (
+                <div className="grid gap-2">
+                  {unifiedData!.gatewayTools.map((tool, i) => (
+                    <ToolSpecDisclosure
+                      key={`${tool.name}-${i}`}
+                      tool={tool}
+                      actions={
+                        <>
+                          {tool.pinned ? (
+                            <Badge variant="soft" className="text-[10px]">
+                              {t("pinnedBadge")}
+                            </Badge>
+                          ) : null}
+                          {tool.testable ? (
+                            <TestToolButton
+                              serverSlug={server.slug}
+                              toolName={tool.name}
+                              toolKind={tool.kind}
+                              description={tool.description}
+                            />
+                          ) : (
+                            <Badge variant="outline" className="text-[10px]">
+                              {t("discoveryBadge")}
+                            </Badge>
+                          )}
+                        </>
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+            {filePanels}
+          </div>
+          <PlaygroundChatLauncher
+            serverSlug={server.slug}
+            completionModels={completionModelOptions}
+          />
+        </PlaygroundSessionProvider>
       ) : (
         <PlaygroundSessionProvider>
           {isTemplateBacked ? (
             template ? (
               (() => {
-                const hasPlayground = previewTools.some((p) => isSessionScopedToolKind(p.kind));
-                // Generic: any tool that takes a url/urls input can consume a
-                // staged /api/uploads/{id} temp URL, so offer the staging panel.
-                const hasUrlTool = previewTools.some((p) => toolKindAcceptsUrlInput(p.kind));
-
                 const toolSurface = (
                   <section className="grid min-w-0 gap-3">
                     <h2 className="text-base font-medium tracking-[-0.01em]">
@@ -296,22 +425,6 @@ export default async function McpServerDetailPage({
                   </section>
                 );
 
-                const playground = hasPlayground ? (
-                  <section className="grid min-w-0 gap-3">
-                    <h2 className="text-base font-medium tracking-[-0.01em]">
-                      {t("playgroundTitle")}
-                    </h2>
-                    <p className="text-muted-foreground text-[11px] leading-snug">
-                      {t("playgroundSubtitle")}
-                    </p>
-                    <div className="grid min-w-0 gap-3">
-                      <PlaygroundSessionBar />
-                      {hasUrlTool ? <PlaygroundStagingPanel /> : null}
-                      <PlaygroundFilesPanel serverSlug={server.slug} />
-                    </div>
-                  </section>
-                ) : null;
-
                 return (
                   <div className="mt-8 grid gap-8">
                     <TemplateConfigPanel
@@ -335,14 +448,14 @@ export default async function McpServerDetailPage({
                     {setupReadiness ? (
                       <TemplateSetupReadinessPanel readiness={setupReadiness} />
                     ) : null}
-                    {hasPlayground ? (
-                      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-                        {toolSurface}
-                        {playground}
-                      </div>
-                    ) : (
-                      toolSurface
-                    )}
+                    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+                      {toolSurface}
+                      {filePanels}
+                    </div>
+                    <PlaygroundChatLauncher
+                      serverSlug={server.slug}
+                      completionModels={completionModelOptions}
+                    />
                   </div>
                 );
               })()
@@ -355,26 +468,35 @@ export default async function McpServerDetailPage({
               </Card>
             )
           ) : (
-            <section className="mt-8 grid gap-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-medium tracking-[-0.01em]">
-                  {t("toolsHeading", { count: legacyTools.length })}
-                </h2>
-                <AddSearchToolButton serverSlug={server.slug} collections={collections} />
+            <div className="mt-8">
+              <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+                <section className="grid min-w-0 gap-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-medium tracking-[-0.01em]">
+                      {t("toolsHeading", { count: legacyTools.length })}
+                    </h2>
+                    <AddSearchToolButton serverSlug={server.slug} collections={collections} />
+                  </div>
+                  <McpServerToolsPanel
+                    serverSlug={server.slug}
+                    tools={legacyTools.map((leg) => ({
+                      id: leg.id,
+                      toolKind: leg.toolKind,
+                      toolName: leg.toolName,
+                      title: leg.title,
+                      description: leg.description,
+                      config: leg.config,
+                    }))}
+                    collections={collections}
+                  />
+                </section>
+                {filePanels}
               </div>
-              <McpServerToolsPanel
+              <PlaygroundChatLauncher
                 serverSlug={server.slug}
-                tools={legacyTools.map((leg) => ({
-                  id: leg.id,
-                  toolKind: leg.toolKind,
-                  toolName: leg.toolName,
-                  title: leg.title,
-                  description: leg.description,
-                  config: leg.config,
-                }))}
-                collections={collections}
+                completionModels={completionModelOptions}
               />
-            </section>
+            </div>
           )}
         </PlaygroundSessionProvider>
       )}

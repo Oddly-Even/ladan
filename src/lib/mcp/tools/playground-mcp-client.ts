@@ -1,0 +1,102 @@
+/**
+ * Shared in-memory MCP client for the operator playground (per-tool Test
+ * dialog AND the chat preview). Both surfaces drive the real tool builders +
+ * ctx wiring through an `InMemoryTransport` pair — same code as production,
+ * different transport — so behaviour matches the wire (incl. unified-server
+ * tool discovery) without a bearer/OAuth handshake.
+ *
+ * The InMemoryTransport's `sessionId` is what the SDK exposes to tool
+ * callbacks as `extra.sessionId`. The protocol's real session machinery
+ * lives in the Streamable HTTP transport (initialize handshake → server
+ * mints id → client echoes); for the in-process playground we skip the
+ * handshake and set the id directly. The same value reaches the tools.
+ */
+import { randomUUID } from "node:crypto";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { loadConfig } from "@/lib/config";
+import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
+import { createMcpServerInstance } from "@/lib/mcp/server";
+import type { ToolContext } from "@/lib/mcp/templates/types";
+
+export type PlaygroundMcpConnection = {
+  /** Connected MCP client — call `listTools()` / `callTool()` on it. */
+  client: Client;
+  /** The MCP server's stable id (for usage attribution). */
+  mcpServerId: string;
+  /** The session id threaded to tools as `extra.sessionId`. */
+  sessionId: string;
+  /** Tears down the client + transports. Always call when done. */
+  close: () => Promise<void>;
+};
+
+export type ConnectPlaygroundMcpInput = {
+  serverSlug: string;
+  /**
+   * Operator-supplied or synthesized session id. file-workbench tools
+   * require it; search tools ignore it. Defaults to a random UUID so casual
+   * test runs don't have to supply one.
+   */
+  sessionId?: string;
+  /**
+   * Flatten a gateway's discovery (expose every member tool directly). Default
+   * `true` — the per-tool dialog and the catalog-enumeration path want the full
+   * set. The chat passes `false` so it drives the real `search_tools` /
+   * `load_tools` discovery flow (and surfaces those calls).
+   */
+  flatten?: boolean;
+};
+
+/**
+ * Open a connected in-memory MCP client against the named server. The caller
+ * owns the lifecycle — invoke `close()` once all tool calls are done (after a
+ * streaming response finishes, not before).
+ */
+export async function connectPlaygroundMcpClient(
+  input: ConnectPlaygroundMcpInput,
+): Promise<PlaygroundMcpConnection> {
+  const server = await loadMcpServerBySlug(input.serverSlug);
+  if (!server) throw new Error(`MCP server "${input.serverSlug}" not found`);
+
+  const ctx: ToolContext = {
+    mcpServerId: server.id,
+    mcpServerSlug: server.slug,
+    publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
+    // Operator-facing playground: no real OAuth caller. Tools that read
+    // `ctx.caller` (e.g. grounding) fall back to the no-caller variant.
+    caller: null,
+  };
+
+  const sessionId = input.sessionId ?? randomUUID();
+  const mcpServer = await createMcpServerInstance({
+    mcpServerId: server.id,
+    ctx,
+    // Operator playground: expose a gateway's full tool catalog flat (per-tool
+    // dialog / catalog enumeration) — unless the caller wants the real discovery
+    // surface (the chat, to exercise + show search_tools / load_tools).
+    flattenDiscovery: input.flatten ?? true,
+    // Always across api_key/oauth members, which the operator (no bearer here,
+    // but manage permission on the gateway) should still be able to test.
+    bypassMemberAccess: true,
+    // Discovery's per-session loaded set keys off this id (Redis restore).
+    sessionId,
+  });
+
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  // Set BEFORE connect: the SDK captures the transport reference at connect
+  // time and reads `transport.sessionId` when populating `extra.sessionId`.
+  serverTransport.sessionId = sessionId;
+  await mcpServer.connect(serverTransport);
+
+  const client = new Client({ name: "playground", version: "1.0.0" });
+  await client.connect(clientTransport);
+
+  return {
+    client,
+    mcpServerId: server.id,
+    sessionId,
+    close: async () => {
+      await client.close().catch(() => {});
+    },
+  };
+}

@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -14,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Markdown } from "@/components/ui/markdown";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getFilePreviewAction } from "@/app/actions/uploaded-files";
 
@@ -24,10 +23,9 @@ type Preview = Awaited<ReturnType<typeof getFilePreviewAction>>;
  * doesn't fetch — the effect kicks the request only after `open` flips to
  * true, so file rows don't generate fan-out queries when the panel renders.
  *
- * Rendered with `react-markdown` + `remark-gfm` (tables, strikethrough,
- * task lists) using inline component overrides — no `@tailwindcss/typography`
- * plugin needed for this scope. The markdown the LLM sees is exactly what
- * we render here, which makes the dialog double as an extraction-quality
+ * Rendered with the shared `<Markdown>` component (`react-markdown` +
+ * `remark-gfm` — tables, strikethrough, task lists). The markdown the LLM sees
+ * is exactly what we render here, which makes the dialog double as an extraction-quality
  * debugging tool: if a table comes back as garbled text in `search_knowledge`
  * results, the operator can open the preview and confirm where it broke.
  */
@@ -93,7 +91,7 @@ export function FilePreviewDialog({
           ) : !preview.extractedMarkdown ? (
             <p className="text-muted-foreground py-8 text-center text-sm">{t("noMarkdown")}</p>
           ) : (
-            <MarkdownBody markdown={preview.extractedMarkdown} />
+            <Markdown className="py-2">{preview.extractedMarkdown}</Markdown>
           )}
         </div>
       </DialogContent>
@@ -137,80 +135,6 @@ function NotReadyState({ status, error }: { status: Preview["status"]; error: st
         {status}
       </Badge>
       <p className="text-muted-foreground text-sm">{t("notReadyDescription")}</p>
-    </div>
-  );
-}
-
-function MarkdownBody({ markdown }: { markdown: string }) {
-  return (
-    <div className="text-foreground py-2 text-sm leading-relaxed">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          h1: (props) => (
-            <h1 className="mt-6 mb-2 text-xl font-semibold tracking-[-0.01em]" {...props} />
-          ),
-          h2: (props) => (
-            <h2 className="mt-6 mb-2 text-lg font-semibold tracking-[-0.01em]" {...props} />
-          ),
-          h3: (props) => <h3 className="mt-4 mb-1 text-base font-semibold" {...props} />,
-          h4: (props) => <h4 className="mt-3 mb-1 text-sm font-semibold" {...props} />,
-          p: (props) => <p className="my-2 whitespace-pre-wrap" {...props} />,
-          ul: (props) => <ul className="my-2 ml-5 list-disc space-y-1" {...props} />,
-          ol: (props) => <ol className="my-2 ml-5 list-decimal space-y-1" {...props} />,
-          li: (props) => <li className="leading-relaxed" {...props} />,
-          a: (props) => (
-            <a
-              className="text-brand underline-offset-2 hover:underline"
-              target="_blank"
-              rel="noreferrer"
-              {...props}
-            />
-          ),
-          code: ({ className, children, ...props }) => {
-            const isBlock = className?.startsWith("language-");
-            if (isBlock) {
-              return (
-                <code className="font-mono text-xs" {...props}>
-                  {children}
-                </code>
-              );
-            }
-            return (
-              <code className="bg-muted rounded px-1 py-0.5 font-mono text-xs" {...props}>
-                {children}
-              </code>
-            );
-          },
-          pre: (props) => (
-            <pre
-              className="bg-muted/60 my-3 overflow-x-auto rounded-md p-3 font-mono text-xs"
-              {...props}
-            />
-          ),
-          blockquote: (props) => (
-            <blockquote
-              className="border-border text-muted-foreground my-3 border-l-2 pl-3 italic"
-              {...props}
-            />
-          ),
-          table: (props) => (
-            <div className="my-3 overflow-x-auto">
-              <table className="border-border w-full border-collapse border text-xs" {...props} />
-            </div>
-          ),
-          th: (props) => (
-            <th
-              className="border-border bg-muted/50 border px-2 py-1 text-left font-semibold"
-              {...props}
-            />
-          ),
-          td: (props) => <td className="border-border border px-2 py-1 align-top" {...props} />,
-          hr: () => <hr className="border-border my-4" />,
-        }}
-      >
-        {markdown}
-      </ReactMarkdown>
     </div>
   );
 }

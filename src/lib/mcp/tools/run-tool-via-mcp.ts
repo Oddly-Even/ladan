@@ -1,8 +1,12 @@
 /**
- * Playground dispatcher that runs a tool through the actual MCP wire
+ * Playground dispatcher that runs a single tool through the actual MCP wire
  * (InMemoryTransport pair → McpServer → Client.callTool). This is the
- * canonical path for the operator playground: same code as production,
- * different transport.
+ * canonical path for the operator per-tool Test dialog: same code as
+ * production, different transport.
+ *
+ * The connect/teardown lives in `connectPlaygroundMcpClient` so the chat
+ * preview (which needs `listTools()` + a long-lived client across a streaming
+ * tool loop) shares one code path with this one-shot dispatcher.
  *
  * Why this beats the older `runToolOnServer` for new tool kinds:
  *   - No per-kind dispatch table to maintain (`runTool` has a switch).
@@ -11,21 +15,7 @@
  *   - Result shape is uniform across all kinds — the raw MCP text content,
  *     plus an `isError` flag the SDK already surfaces.
  */
-import { randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { loadConfig } from "@/lib/config";
-import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
-import { createMcpServerInstance } from "@/lib/mcp/server";
-import type { ToolContext } from "@/lib/mcp/templates/types";
-
-/**
- * The InMemoryTransport's `sessionId` is what the SDK exposes to tool
- * callbacks as `extra.sessionId`. The protocol's real session machinery
- * lives in the Streamable HTTP transport (initialize handshake → server
- * mints id → client echoes); for the in-process playground we skip the
- * handshake and just set the id directly. Same value reaches the tools.
- */
+import { connectPlaygroundMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
 
 export type PlaygroundResult = {
   /** Concatenated text content from the MCP tool response. */
@@ -52,31 +42,10 @@ export type RunToolViaMcpInput = {
 };
 
 export async function runToolViaMcp(input: RunToolViaMcpInput): Promise<PlaygroundResult> {
-  const server = await loadMcpServerBySlug(input.serverSlug);
-  if (!server) throw new Error(`MCP server "${input.serverSlug}" not found`);
-
-  const ctx: ToolContext = {
-    mcpServerId: server.id,
-    mcpServerSlug: server.slug,
-    publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
-    // Operator-facing playground: no real OAuth caller. Tools that read
-    // `ctx.caller` (e.g. grounding) fall back to the no-caller variant.
-    caller: null,
-  };
-
-  const mcpServer = await createMcpServerInstance({
-    mcpServerId: server.id,
-    ctx,
+  const { client, close } = await connectPlaygroundMcpClient({
+    serverSlug: input.serverSlug,
+    sessionId: input.sessionId,
   });
-
-  const sessionId = input.sessionId ?? randomUUID();
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  // Set BEFORE connect: the SDK captures the transport reference at connect
-  // time and reads `transport.sessionId` when populating `extra.sessionId`.
-  serverTransport.sessionId = sessionId;
-  await mcpServer.connect(serverTransport);
-  const client = new Client({ name: "playground", version: "1.0.0" });
-  await client.connect(clientTransport);
 
   try {
     const result = (await client.callTool({
@@ -89,6 +58,6 @@ export async function runToolViaMcp(input: RunToolViaMcpInput): Promise<Playgrou
       .join("\n");
     return { text, isError: !!result.isError };
   } finally {
-    await client.close().catch(() => {});
+    await close();
   }
 }

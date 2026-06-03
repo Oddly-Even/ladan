@@ -103,6 +103,13 @@ export type ToolsForServerOptions = {
    * member servers' tools the caller may see. Omitted for non-unified servers.
    */
   access?: McpCallerAccess;
+  /**
+   * Skip the per-member access check on a unified server and expose every
+   * member's tools. Set by the operator playground (which has no bearer/api key
+   * but does have manage permission on the gateway) so a gateway is fully
+   * testable in-process. The real `/mcp/{slug}` endpoint never sets it.
+   */
+  bypassMemberAccess?: boolean;
 };
 
 export async function toolsForMcpServer(
@@ -134,6 +141,7 @@ export async function toolsForMcpServer(
       ctx,
       access,
       toolDeps,
+      opts.bypassMemberAccess ?? false,
     );
   }
 
@@ -178,6 +186,7 @@ async function materializeUnifiedServerTools(
   ctx: ToolContext,
   access: McpCallerAccess,
   toolDeps: ToolDeps,
+  bypassMemberAccess: boolean,
 ): Promise<ToolDefinition[]> {
   if (unified.members.length === 0) return [];
   const memberIds = unified.members.map((m) => m.serverId);
@@ -211,7 +220,7 @@ async function materializeUnifiedServerTools(
       );
       continue;
     }
-    if (!(await callerCanAccessMember(access, row))) continue;
+    if (!bypassMemberAccess && !(await callerCanAccessMember(access, row))) continue;
     // Member tools execute under the MEMBER server's identity (its slug + id),
     // not the unified façade's. File-workbench upload/ingest, per-server file
     // storage scoping, and template/param resolution all key off the server the

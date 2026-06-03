@@ -1,0 +1,484 @@
+"use client";
+
+/**
+ * Chat preview for the MCP server playground. Wires an operator-picked
+ * completion model to the server's tools (via `/api/mcp-playground/chat`) so
+ * the operator can see how a real LLM host drives the server — which tool the
+ * model picks from a natural question, and the synthesized answer. This is
+ * what validates the tool *descriptions*, which the per-tool Test dialog can't.
+ *
+ * Shares the page's `PlaygroundSessionContext` session id, so files ingested
+ * via the staging/files panels are reachable from the chat too.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { ChevronRight, Loader2, Paperclip, RotateCcw, Send, Wrench, X } from "lucide-react";
+
+import { Link } from "@/i18n/navigation";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Markdown } from "@/components/ui/markdown";
+import { Textarea } from "@/components/ui/textarea";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playground-session-context";
+import { uploadToStagingAction } from "@/app/actions/tool-playground";
+import type { StagedUploadPublic } from "@/lib/files/staged-files";
+
+export type PlaygroundChatModelOption = { id: string; name: string };
+
+export function PlaygroundChatPanel({
+  serverSlug,
+  completionModels,
+}: {
+  serverSlug: string;
+  completionModels: PlaygroundChatModelOption[];
+}) {
+  const t = useTranslations("McpServers.chat");
+  const tReset = useTranslations("McpServers.playground.resetConfirm");
+  const session = usePlaygroundSession();
+  const sessionId = session?.sessionId ?? "";
+
+  const [modelId, setModelId] = useState<string>(completionModels[0]?.id ?? "");
+  const [input, setInput] = useState("");
+  // Files the operator attached: staged via the generic /api/uploads tier, then
+  // handed to the model as URLs so IT ingests them via the server's own tool —
+  // mirroring how a real MCP host piggybacks on Ladan for temp uploads. We never
+  // ingest server-side here.
+  const [attachments, setAttachments] = useState<StagedUploadPublic[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const threadRef = useRef<HTMLDivElement | null>(null);
+  const seenToolCallsRef = useRef<Set<string>>(new Set());
+
+  // Lazy useState holds one stable transport instance for the component's life
+  // (the body is static; per-request fields go through sendMessage's `body`).
+  const [transport] = useState(() => new DefaultChatTransport({ api: "/api/mcp-playground/chat" }));
+  const { messages, sendMessage, setMessages, stop, status, error, clearError } = useChat({
+    transport,
+  });
+
+  const clearConversation = useCallback(() => {
+    void stop();
+    setMessages([]);
+    setInput("");
+    setAttachments([]);
+    seenToolCallsRef.current.clear();
+    clearError();
+  }, [stop, setMessages, clearError]);
+
+  // The shared session id is the single reset point: when it changes (the bar's
+  // or the chat's Reset button regenerated it), wipe the conversation too.
+  const prevSessionIdRef = useRef(sessionId);
+  useEffect(() => {
+    if (prevSessionIdRef.current && sessionId && prevSessionIdRef.current !== sessionId) {
+      clearConversation();
+    }
+    prevSessionIdRef.current = sessionId;
+  }, [sessionId, clearConversation]);
+
+  // Keep the thread pinned to the bottom as content streams in, but only when
+  // the user is already near the bottom — don't yank them down if they've
+  // scrolled up to read an earlier message or a tool's output.
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+  }, [messages, status]);
+
+  // Refresh the shared Files panel as soon as *any* tool call finishes (not at
+  // turn end) — a tool like `ingest_urls` adds a file to the session mid-stream,
+  // before the model writes its final answer, so it should appear immediately.
+  useEffect(() => {
+    let newlyFinished = false;
+    for (const m of messages) {
+      if (m.role !== "assistant") continue;
+      for (const p of m.parts) {
+        if (
+          p.type === "dynamic-tool" &&
+          (p.state === "output-available" || p.state === "output-error") &&
+          !seenToolCallsRef.current.has(p.toolCallId)
+        ) {
+          seenToolCallsRef.current.add(p.toolCallId);
+          newlyFinished = true;
+        }
+      }
+    }
+    if (newlyFinished) session?.bumpFiles();
+  }, [messages, session]);
+
+  if (completionModels.length === 0) {
+    return (
+      <EmptyState
+        icon={<Wrench />}
+        size="sm"
+        title={t("noModelsTitle")}
+        description={t("noModelsDescription")}
+        primaryAction={
+          <Button size="sm" render={<Link href="/providers" />}>
+            {t("noModelsCta")}
+          </Button>
+        }
+      />
+    );
+  }
+
+  const busy = status === "submitted" || status === "streaming";
+  const canSend =
+    (input.trim().length > 0 || attachments.length > 0) &&
+    !!modelId &&
+    !!sessionId &&
+    !busy &&
+    !uploading;
+
+  async function onFilesSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (files.length === 0 || uploading) return;
+    setUploading(true);
+    try {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.set("file", file);
+        const staged = await uploadToStagingAction(fd);
+        setAttachments((prev) => [...prev, staged]);
+        // Surface it in the shared "Temp uploads" panel as soon as it's staged.
+        session?.addStagedFiles([staged]);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("attachFailed"));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  const canReset =
+    messages.length > 0 || input.trim().length > 0 || attachments.length > 0 || !!error;
+
+  // Reset = full session reset (new id → clears chat, staged uploads, files).
+  // Falls back to a local clear if somehow rendered without a session provider.
+  function confirmReset() {
+    if (session) session.regenerate();
+    else clearConversation();
+  }
+
+  function submit() {
+    if (!canSend) return;
+    const typed = input.trim();
+    const names = attachments.map((a) => a.name);
+    // Visible bubble shows the typed text plus a compact 📎 filename line so the
+    // thread records what was attached; the actionable URLs ride in `body`.
+    const text = [typed, names.length ? `📎 ${names.join(", ")}` : ""].filter(Boolean).join("\n\n");
+    const sentAttachments = attachments.map((a) => ({ name: a.name, url: a.url }));
+    setInput("");
+    setAttachments([]);
+    void sendMessage(
+      { text },
+      {
+        body: {
+          serverSlug,
+          sessionId,
+          completionModelId: modelId,
+          attachments: sentAttachments,
+        },
+      },
+    );
+  }
+
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <Select value={modelId} onValueChange={(v) => setModelId((v as string) ?? "")}>
+          <SelectTrigger size="sm" className="w-full">
+            <SelectValue placeholder={t("modelPlaceholder")}>
+              {(value: unknown) =>
+                completionModels.find((m) => m.id === value)?.name ?? t("modelPlaceholder")
+              }
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {completionModels.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="outline"
+                onClick={() => setConfirmOpen(true)}
+                disabled={!canReset}
+                aria-label={t("reset")}
+              >
+                <RotateCcw />
+              </Button>
+            }
+          />
+          <TooltipContent side="top">{t("reset")}</TooltipContent>
+        </Tooltip>
+      </div>
+
+      <div
+        ref={threadRef}
+        className="bg-surface-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-lg border p-3"
+      >
+        {messages.length === 0 ? (
+          <p className="text-muted-foreground m-auto max-w-xs text-center text-[12px] leading-snug">
+            {t("threadEmpty")}
+          </p>
+        ) : (
+          messages.map((m) => <ChatMessage key={m.id} message={m} />)
+        )}
+        {status === "submitted" ? (
+          <div className="text-muted-foreground flex items-center gap-2 text-[12px]">
+            <Loader2 className="size-3.5 animate-spin" />
+            {t("thinking")}
+          </div>
+        ) : null}
+      </div>
+
+      {error ? <p className="text-destructive text-[12px]">{t("streamError")}</p> : null}
+
+      {attachments.length > 0 || uploading ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {attachments.map((a) => (
+            <span
+              key={a.id}
+              className="border-border-subtle bg-surface-1 inline-flex max-w-[14rem] items-center gap-1.5 rounded-md border py-0.5 pr-1 pl-2 text-[12px]"
+            >
+              <Paperclip className="text-muted-foreground size-3 shrink-0" />
+              <span className="truncate font-medium">{a.name}</span>
+              <button
+                type="button"
+                onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))}
+                aria-label={t("removeAttachment")}
+                className="hover:text-foreground text-muted-foreground inline-flex size-4 shrink-0 items-center justify-center rounded"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
+          {uploading ? (
+            <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[12px]">
+              <Loader2 className="size-3 animate-spin" />
+              {t("attaching")}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      <input
+        type="file"
+        multiple
+        ref={fileInputRef}
+        className="sr-only"
+        onChange={onFilesSelected}
+        disabled={uploading}
+      />
+      <div className="flex items-end gap-2">
+        <Button
+          size="icon"
+          variant="outline"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploading || busy}
+          aria-label={t("attach")}
+          title={t("attach")}
+        >
+          <Paperclip />
+        </Button>
+        <Textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+          placeholder={t("inputPlaceholder")}
+          rows={2}
+          className="min-h-0 resize-none"
+        />
+        <Button size="icon" onClick={submit} disabled={!canSend} aria-label={t("send")}>
+          {busy ? <Loader2 className="animate-spin" /> : <Send />}
+        </Button>
+      </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={tReset("title")}
+        description={tReset("description")}
+        confirmLabel={tReset("confirm")}
+        cancelLabel={tReset("cancel")}
+        onConfirm={confirmReset}
+      />
+    </div>
+  );
+}
+
+type ChatUIMessage = ReturnType<typeof useChat>["messages"][number];
+type ToolPart = Extract<ChatUIMessage["parts"][number], { type: "dynamic-tool" }>;
+
+function ChatMessage({ message }: { message: ChatUIMessage }) {
+  const t = useTranslations("McpServers.chat");
+  const isUser = message.role === "user";
+  // Surface when the assistant answered from its own knowledge without calling
+  // a tool — important test feedback (tool descriptions/prompt didn't compel it,
+  // or the model/provider can't tool-call). Tool calls precede the final text in
+  // a step, so by the time text exists this check is reliable.
+  const usedTool = message.parts.some((p) => p.type === "dynamic-tool");
+  const hasText = message.parts.some((p) => p.type === "text" && p.text.trim().length > 0);
+  return (
+    <div className={isUser ? "flex justify-end" : "flex justify-start"}>
+      <div
+        className={
+          isUser
+            ? "bg-primary text-primary-foreground max-w-[85%] rounded-lg px-3 py-2 text-[13px] leading-snug"
+            : "grid w-full max-w-[90%] min-w-0 gap-2"
+        }
+      >
+        {(() => {
+          // Render parts in order, but tie a run of consecutive tool calls
+          // together with a short connector line under the icon column.
+          const blocks: React.ReactNode[] = [];
+          const parts = message.parts;
+          // Between tool calls the AI SDK emits separators — `step-start` parts
+          // and empty text parts. Treat both as non-rendering separators so a run
+          // of tool calls stays one connected group (and the empty text blocks
+          // don't add gaps).
+          const isSeparator = (p: (typeof parts)[number] | undefined) =>
+            p?.type === "step-start" || (p?.type === "text" && p.text.trim() === "");
+          for (let i = 0; i < parts.length; ) {
+            const part = parts[i];
+            if (!part || isSeparator(part)) {
+              i++;
+              continue;
+            }
+            if (part.type === "text") {
+              // User input isn't markdown (and carries the literal "📎 filename"
+              // line); the assistant's answer is markdown — render it.
+              blocks.push(
+                isUser ? (
+                  <span key={i} className="whitespace-pre-wrap">
+                    {part.text}
+                  </span>
+                ) : (
+                  <Markdown key={i} className="text-[13px] leading-snug [&>*:first-child]:mt-0">
+                    {part.text}
+                  </Markdown>
+                ),
+              );
+              i++;
+            } else if (part.type === "dynamic-tool") {
+              const start = i;
+              const group: ToolPart[] = [];
+              while (
+                i < parts.length &&
+                (parts[i]?.type === "dynamic-tool" || isSeparator(parts[i]))
+              ) {
+                const p = parts[i];
+                if (p?.type === "dynamic-tool") group.push(p as ToolPart);
+                i++;
+              }
+              blocks.push(
+                <div key={`tools-${start}`} className="grid">
+                  {group.map((p, j) => (
+                    <div key={p.toolCallId || j}>
+                      {j > 0 ? (
+                        <span aria-hidden className="bg-border ml-[17px] block h-2 w-px" />
+                      ) : null}
+                      <ToolCallStep part={p} />
+                    </div>
+                  ))}
+                </div>,
+              );
+            } else {
+              i++;
+            }
+          }
+          return blocks;
+        })()}
+        {!isUser && hasText && !usedTool ? (
+          <p className="text-muted-foreground flex items-center gap-1 text-[11px] italic">
+            <Wrench className="size-3 shrink-0" />
+            {t("noToolsUsed")}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ToolCallStep({ part }: { part: ToolPart }) {
+  const t = useTranslations("McpServers.chat");
+  // Tool still executing while the model is producing / has just produced its
+  // args; "done" once an output (or error) is back.
+  const running = part.state === "input-streaming" || part.state === "input-available";
+  // Colour by lifecycle: yellow while running → green on success → red on error.
+  const tone =
+    part.state === "output-error"
+      ? { card: "border-destructive/30 bg-destructive/10", icon: "text-destructive" }
+      : part.state === "output-available"
+        ? { card: "border-success/30 bg-success-muted/40", icon: "text-success" }
+        : { card: "border-warning/30 bg-warning-muted/40", icon: "text-warning" };
+
+  // Compact by default: the box is one line (title + status) and expands to
+  // reveal input/output. Collapsed-while-running also avoids the box jittering
+  // as the args stream in.
+  return (
+    <Collapsible className={cn("w-full min-w-0 rounded-md border text-[12px]", tone.card)}>
+      <CollapsibleTrigger className="group flex w-full items-center gap-2 px-2.5 py-1.5 text-left">
+        {running ? (
+          <Loader2 className={cn("size-3.5 shrink-0 animate-spin", tone.icon)} />
+        ) : (
+          <Wrench className={cn("size-3.5 shrink-0", tone.icon)} />
+        )}
+        {/* MCP human title, falling back to the machine name. */}
+        <span className="min-w-0 truncate font-medium">{part.title ?? part.toolName}</span>
+        <span className="text-muted-foreground ml-auto shrink-0">
+          {running ? t("toolRunning") : t("toolDone")}
+        </span>
+        <ChevronRight className="text-muted-foreground size-3 shrink-0 transition-transform group-aria-expanded:rotate-90" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="grid gap-2 px-2.5 pb-2.5">
+        {/* Wrap long unbreakable values (e.g. staged upload URLs) with break-all. */}
+        <div className="grid gap-1">
+          <span className="text-muted-foreground text-[11px]">{t("toolInput")}</span>
+          <pre className="bg-background/60 rounded p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
+            {JSON.stringify(part.input ?? {}, null, 2)}
+          </pre>
+        </div>
+        {part.state === "output-available" ? (
+          <div className="grid gap-1">
+            <span className="text-muted-foreground text-[11px]">{t("toolOutput")}</span>
+            <pre className="bg-background/60 max-h-60 overflow-auto rounded p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
+              {typeof part.output === "string" ? part.output : JSON.stringify(part.output, null, 2)}
+            </pre>
+          </div>
+        ) : null}
+        {part.state === "output-error" ? (
+          <p className="text-destructive text-[11px]">{part.errorText}</p>
+        ) : null}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}

@@ -17,13 +17,16 @@ import { toast } from "sonner";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { uploadToStagingAction } from "@/app/actions/tool-playground";
-import type { StagedUploadPublic } from "@/lib/files/staged-files";
+import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playground-session-context";
 
 export function PlaygroundStagingPanel() {
   const t = useTranslations("McpServers.playground.staging");
   const format = useFormatter();
 
-  const [staged, setStaged] = useState<StagedUploadPublic[]>([]);
+  // The staged list lives on the shared session context so files staged here
+  // and files attached in the chat appear in one place.
+  const session = usePlaygroundSession();
+  const staged = session?.stagedFiles ?? [];
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -36,7 +39,7 @@ export function PlaygroundStagingPanel() {
       const fd = new FormData();
       fd.set("file", file);
       const result = await uploadToStagingAction(fd);
-      setStaged((prev) => [result, ...prev]);
+      session?.addStagedFiles([result]);
       toast.success(t("uploaded", { name: file.name }));
       if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err) {

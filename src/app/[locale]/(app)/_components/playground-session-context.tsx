@@ -24,10 +24,27 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { StagedUploadPublic } from "@/lib/files/staged-files";
 
 type PlaygroundSession = {
   sessionId: string;
   regenerate: () => void;
+  /**
+   * Bumped to ask session-scoped views (the Files panel) to re-fetch. The chat
+   * widget bumps it when a turn finishes, so a file ingested by a tool there
+   * shows up in the shared Files panel without a manual reload — the chat and
+   * the per-tool playground run in the same session.
+   */
+  filesNonce: number;
+  bumpFiles: () => void;
+  /**
+   * Temp uploads staged this visit (the `/api/uploads` tier) — shared so a file
+   * attached in the chat shows up in the "Temp uploads" panel and vice versa.
+   * Staging is server/session-agnostic and TTL'd, so this is just an in-memory
+   * record of what was staged (there is no list-staged API).
+   */
+  stagedFiles: StagedUploadPublic[];
+  addStagedFiles: (files: StagedUploadPublic[]) => void;
 };
 
 const PlaygroundSessionContext = createContext<PlaygroundSession | null>(null);
@@ -46,13 +63,26 @@ export function PlaygroundSessionProvider({ children }: { children: ReactNode })
     setSessionId((current) => (current ? current : crypto.randomUUID()));
   }, []);
 
+  const [filesNonce, setFilesNonce] = useState(0);
+  const bumpFiles = useCallback(() => setFilesNonce((n) => n + 1), []);
+
+  const [stagedFiles, setStagedFiles] = useState<StagedUploadPublic[]>([]);
+  const addStagedFiles = useCallback(
+    (files: StagedUploadPublic[]) => setStagedFiles((prev) => [...files, ...prev]),
+    [],
+  );
+
+  // Full reset: a fresh session id plus an empty staged list. The Files panel
+  // re-fetches on the new id (→ empty), and the chat clears its conversation
+  // when it sees the id change. This is what both "Reset" buttons trigger.
   const regenerate = useCallback(() => {
     setSessionId(crypto.randomUUID());
+    setStagedFiles([]);
   }, []);
 
   const value = useMemo<PlaygroundSession>(
-    () => ({ sessionId, regenerate }),
-    [sessionId, regenerate],
+    () => ({ sessionId, regenerate, filesNonce, bumpFiles, stagedFiles, addStagedFiles }),
+    [sessionId, regenerate, filesNonce, bumpFiles, stagedFiles, addStagedFiles],
   );
 
   return (

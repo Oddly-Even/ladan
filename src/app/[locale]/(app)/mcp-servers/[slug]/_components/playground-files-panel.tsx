@@ -41,6 +41,7 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
   const t = useTranslations("McpServers.playground.files");
   const ctx = usePlaygroundSession();
   const sessionId = ctx?.sessionId ?? "";
+  const filesNonce = ctx?.filesNonce ?? 0;
 
   const [files, setFiles] = useState<FileRow[]>([]);
   const [, startTransition] = useTransition();
@@ -65,12 +66,14 @@ export function PlaygroundFilesPanel({ serverSlug }: { serverSlug: string }) {
   }, [serverSlug, sessionId, t]);
 
   useEffect(() => {
-    // Load on mount + whenever the session id changes. setState inside the
-    // effect is the canonical pattern for "fetch data on mount"; the rule
-    // exists to flag accidental cascading renders, not legitimate loads.
+    // Load on mount, whenever the session id changes, and whenever the chat
+    // signals a possible change (`filesNonce`) — e.g. it ingested a file in
+    // the shared session. setState inside the effect is the canonical pattern
+    // for "fetch data on mount"; the rule exists to flag accidental cascading
+    // renders, not legitimate loads.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
-  }, [refresh]);
+  }, [refresh, filesNonce]);
 
   useEffect(() => {
     // Ingestion (download → embed → transcribe) runs in a worker, so a file

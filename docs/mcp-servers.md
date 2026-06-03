@@ -77,6 +77,19 @@ Source: `src/lib/mcp/discovery.ts`, `src/lib/mcp/tool-registry.ts`, schema colum
 
 Source: `src/lib/mcp/tools/clarify.ts`, `src/mcp-apps/clarify/view.ts`.
 
+## Playground & chat preview
+
+Each server's detail page has a **playground** for verifying tools before a client ever connects, in two complementary forms:
+
+- **Per-tool inspector** (the tool surface) — pick a tool, hand-fill its arguments, and read back the raw MCP response. Deterministic and free; the right tool for _"does this tool return the right rows for these exact arguments?"_ — debugging retrieval, file ingestion, or SQL table queries.
+- **Chat preview** — a floating chat widget launched from the bottom-right chat bubble, styled like a deployed website chatbot. Pick a completion model and ask a natural question; the model **discovers and calls the server's tools itself** and synthesizes an answer, exactly how a chat host (e.g. a downstream assistant) would drive the server. This is the only way to validate the **tool descriptions** — the model chooses tools from those descriptions — and the end-to-end answer quality. Each tool call is shown as a collapsible step (title, input, output); minimizing the widget preserves the conversation. On a **gateway** with discovery enabled, the chat runs the real handshake — the model first sees only `search_tools` / `load_tools`, calls them (visible as steps), and the loaded member tools become callable — so the discovery flow itself is testable end-to-end. (The per-tool **Test** dialog instead flattens discovery, exposing every member tool directly for one-off calls.)
+
+The chat composer has an **attach-file** button. Attaching stages the bytes through the generic `/api/uploads` tier (no ingestion) and hands the resulting temp URL to the model, which then ingests it with the server's own ingest tool before answering — the chat never ingests server-side. This is the same upload-then-model-ingests flow a real MCP host uses; the per-tool **Temp uploads** panel does the manual version of it.
+
+Both modes run through the **same in-memory MCP transport** as production tool code (`caller: null`, no bearer), so behaviour matches the wire. The chat shares the page's session id, so files ingested via the staging/files panels are reachable from the chat too. Chat token usage is recorded to `usage_event` under phase `mcp-chat-synth`, attributed to the server.
+
+Source: `src/app/api/mcp-playground/chat/route.ts`, `src/lib/mcp/chat/mcp-tools-adapter.ts`, `src/lib/mcp/tools/playground-mcp-client.ts`, `src/app/[locale]/(app)/mcp-servers/[slug]/_components/playground-chat-launcher.tsx` + `…/playground-chat-panel.tsx`.
+
 ## Auth, bearers, and rotation
 
 Each template-backed and gateway server has its own auth mode (`api_key` | `oauth` | `none`). API keys and operator sessions are **not** valid for `/mcp/{slug}` — only a per-server bearer or an OAuth token is. Rotate a lost bearer with `POST /api/mcp-servers/{id}/rotate-bearer`. See [Integrations](./integrations.md) and [OAuth setup](./oauth.md) for the full model.
