@@ -9,6 +9,7 @@ import { Play } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
@@ -58,9 +59,20 @@ export function RunsPanel({
   const t = useTranslations("Evaluations.detail.runs");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<"precise" | "broad">("broad");
-  const [topK, setTopK] = useState(10);
+  const [modeA, setModeA] = useState<"precise" | "broad">("broad");
+  const [topKA, setTopKA] = useState(10);
+  const [enableB, setEnableB] = useState(false);
+  const [modeB, setModeB] = useState<"precise" | "broad">("precise");
+  const [topKB, setTopKB] = useState(10);
   const [submitting, setSubmitting] = useState(false);
+
+  function resetForm() {
+    setModeA("broad");
+    setTopKA(10);
+    setEnableB(false);
+    setModeB("precise");
+    setTopKB(10);
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -68,11 +80,13 @@ export function RunsPanel({
     try {
       await startEvalRunAction({
         evalSetId: setId,
-        configA: { mode, topK },
+        configA: { mode: modeA, topK: topKA },
+        configB: enableB ? { mode: modeB, topK: topKB } : null,
       });
       toast.success(t("toastStarted"));
       router.refresh();
       setOpen(false);
+      setTimeout(resetForm, 200);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastError"));
     } finally {
@@ -82,8 +96,9 @@ export function RunsPanel({
 
   return (
     <div className="grid gap-4">
-      <div className="flex justify-end">
-        <Button size="sm" onClick={() => setOpen(true)} disabled={!canRun}>
+      <div className="flex items-start justify-between gap-4">
+        <p className="text-muted-foreground max-w-2xl text-[13px] leading-5">{t("intro")}</p>
+        <Button size="sm" className="shrink-0" onClick={() => setOpen(true)} disabled={!canRun}>
           <Play className="size-3.5" />
           {t("newRun")}
         </Button>
@@ -101,39 +116,42 @@ export function RunsPanel({
             const p = run.summary?.a.meanPrecisionAtK;
             const pAt1 = p && p.length > 0 ? p[0] : null;
             return (
-              <Card key={run.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                <div className="grid min-w-0 gap-1">
-                  <Link
-                    href={`/evaluations/${setId}/runs/${run.id}`}
-                    className="text-foreground hover:text-brand text-[13px] font-medium underline-offset-4 hover:underline"
-                  >
-                    {format.dateTime(new Date(run.createdAt), {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  </Link>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={STATUS_VARIANT[run.status]} className="text-[10px]">
-                      {t(`status.${run.status}`)}
-                    </Badge>
-                    {run.hasB ? (
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        A/B
-                      </Badge>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="text-muted-foreground shrink-0 text-right font-mono text-[12px]">
-                  {run.summary ? (
-                    <span>
-                      {t("pAt1")}{" "}
-                      {pAt1 != null ? format.number(pAt1, { maximumFractionDigits: 2 }) : "—"}
+              <Link
+                key={run.id}
+                href={`/evaluations/${setId}/runs/${run.id}`}
+                className="focus-visible:ring-brand-ring block rounded-xl focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <Card interactive className="flex-row items-center justify-between gap-4 px-4 py-3">
+                  <div className="grid min-w-0 gap-1">
+                    <span className="text-foreground text-[13px] font-medium">
+                      {format.dateTime(new Date(run.createdAt), {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
                     </span>
-                  ) : (
-                    <span>—</span>
-                  )}
-                </div>
-              </Card>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={STATUS_VARIANT[run.status]} className="text-[10px]">
+                        {t(`status.${run.status}`)}
+                      </Badge>
+                      {run.hasB ? (
+                        <Badge variant="outline" className="font-mono text-[10px]">
+                          A/B
+                        </Badge>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="text-muted-foreground shrink-0 text-right font-mono text-[12px]">
+                    {run.summary ? (
+                      <span>
+                        {t("pAt1")}{" "}
+                        {pAt1 != null ? format.number(pAt1, { maximumFractionDigits: 2 }) : "—"}
+                      </span>
+                    ) : (
+                      <span>—</span>
+                    )}
+                  </div>
+                </Card>
+              </Link>
             );
           })}
         </div>
@@ -148,30 +166,82 @@ export function RunsPanel({
         submitLabel={submitting ? t("starting") : t("start")}
         submitting={submitting}
       >
-        <div className="grid gap-2">
-          <Label htmlFor="run-mode">{t("modeLabel")}</Label>
-          <Select value={mode} onValueChange={(v) => v && setMode(v as "precise" | "broad")}>
-            <SelectTrigger id="run-mode" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="broad">{t("mode.broad")}</SelectItem>
-              <SelectItem value="precise">{t("mode.precise")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="run-topk">{t("topKLabel")}</Label>
-          <Input
-            id="run-topk"
-            type="number"
-            min={1}
-            max={25}
-            value={topK}
-            onChange={(e) => setTopK(Math.max(1, Math.min(25, Number(e.target.value) || 1)))}
+        <ConfigFields
+          idPrefix="run-a"
+          heading={enableB ? t("configA") : undefined}
+          mode={modeA}
+          onMode={setModeA}
+          topK={topKA}
+          onTopK={setTopKA}
+        />
+
+        <label className="flex items-center gap-2">
+          <Checkbox checked={enableB} onCheckedChange={(c) => setEnableB(c === true)} />
+          <span className="text-sm font-medium">{t("enableBLabel")}</span>
+        </label>
+
+        {enableB ? (
+          <ConfigFields
+            idPrefix="run-b"
+            heading={t("configB")}
+            mode={modeB}
+            onMode={setModeB}
+            topK={topKB}
+            onTopK={setTopKB}
           />
-        </div>
+        ) : null}
       </FormDialog>
+    </div>
+  );
+}
+
+/** One retrieval config's fields (mode + top_k). Reused for arm A and arm B. */
+function ConfigFields({
+  idPrefix,
+  heading,
+  mode,
+  onMode,
+  topK,
+  onTopK,
+}: {
+  idPrefix: string;
+  heading?: string;
+  mode: "precise" | "broad";
+  onMode: (m: "precise" | "broad") => void;
+  topK: number;
+  onTopK: (k: number) => void;
+}) {
+  const t = useTranslations("Evaluations.detail.runs");
+  return (
+    <div className="grid gap-3">
+      {heading ? (
+        <div className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+          {heading}
+        </div>
+      ) : null}
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-mode`}>{t("modeLabel")}</Label>
+        <Select value={mode} onValueChange={(v) => v && onMode(v as "precise" | "broad")}>
+          <SelectTrigger id={`${idPrefix}-mode`} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="broad">{t("mode.broad")}</SelectItem>
+            <SelectItem value="precise">{t("mode.precise")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-topk`}>{t("topKLabel")}</Label>
+        <Input
+          id={`${idPrefix}-topk`}
+          type="number"
+          min={1}
+          max={25}
+          value={topK}
+          onChange={(e) => onTopK(Math.max(1, Math.min(25, Number(e.target.value) || 1)))}
+        />
+      </div>
     </div>
   );
 }

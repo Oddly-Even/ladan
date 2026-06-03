@@ -2265,25 +2265,41 @@
         "runs": "Runs ({count})"
       },
       "questions": {
+        "intro": "Golden questions for this set. Each question pairs a query with the sources you expect retrieval to surface — runs score how well the retrieved hits match those expectations.",
         "add": "Add question",
         "emptyTitle": "No questions yet",
-        "emptyDescription": "Add a golden question with the source ids you expect retrieval to surface.",
-        "expectedCount": "{count, plural, =0 {no expected sources} one {# expected source} other {# expected sources}}",
+        "emptyDescription": "Add a golden question and pick the sources you expect retrieval to surface.",
         "dialogTitle": "Add question",
-        "dialogDescription": "Write the query a user would ask, then list the source ids you expect to be retrieved.",
+        "editTitle": "Edit question",
+        "dialogDescription": "Write the query a user would ask, then run a search and pick the sources you expect it to retrieve.",
         "queryLabel": "Query",
         "queryPlaceholder": "e.g. How do I apply for a parking permit?",
-        "expectedLabel": "Expected source ids",
+        "advanced": "Advanced — paste ids",
+        "addIds": "Add ids",
         "expectedPlaceholder": "One id per line, or comma-separated",
         "expectedHint": {
           "document": "Document ids (source_document.id for crawl pages, file id for uploaded files).",
           "chunk": "Chunk ids — the exact passages you expect to match."
         },
+        "noneExpected": "No expected sources",
+        "moreCount": "+{count}",
         "toastAdded": "Question added",
+        "toastUpdated": "Question updated",
         "toastDeleted": "Question deleted",
-        "toastError": "Something went wrong"
+        "toastError": "Something went wrong",
+        "picker": {
+          "label": "Expected sources",
+          "lookupPlaceholder": "Search the collection…",
+          "search": "Search",
+          "searchError": "Search failed",
+          "noResults": "No matches. Try a different lookup, or paste ids under Advanced.",
+          "runHint": "Run a search to pick the sources you expect retrieval to surface.",
+          "remove": "Remove",
+          "selectedCount": "{count, plural, =0 {No sources selected} one {# source selected} other {# sources selected}}"
+        }
       },
       "runs": {
+        "intro": "Each run scores this set against a retrieval config and reports P@k, MRR and nDCG. Add a second config to compare two settings side by side (A/B).",
         "newRun": "New run",
         "emptyTitle": "No runs yet",
         "emptyDescription": "Start a run to score this set against a retrieval config.",
@@ -2307,7 +2323,10 @@
           "broad": "Broad — full-page context, more results",
           "precise": "Precise — tight chunk-level snippets"
         },
-        "topKLabel": "Results (top K)"
+        "topKLabel": "Results (top K)",
+        "configA": "Config A",
+        "configB": "Config B",
+        "enableBLabel": "Compare a second config (A/B)"
       }
     },
     "run": {
@@ -2324,6 +2343,12 @@
       },
       "summaryLabel": "Summary",
       "armLabel": "Variant {variant}",
+      "comparison": {
+        "title": "A/B comparison",
+        "armA": "A",
+        "armB": "B",
+        "delta": "Δ (B − A)"
+      },
       "metrics": {
         "pAt1": "P@1",
         "mrr": "MRR",

@@ -37,6 +37,22 @@ export type EvalConfig = {
  */
 export type ExpectedSource = { id: string; label: string; note?: string };
 
+/**
+ * One result of the question-authoring search preview — a hit projected down to
+ * what the picker needs. `matchId` is already grain-resolved (`hitMatchId`), so
+ * selecting a hit stores exactly the id scoring will compare against.
+ */
+export type PreviewHit = {
+  matchId: string;
+  label: string;
+  url: string;
+  snippet: string;
+  score: number;
+  sourceType: SearchHit["sourceType"];
+  /** Page range / heading path, for chunk-grain disambiguation. */
+  locator?: string | null;
+};
+
 /** Mean positional metrics across all questions for one arm. */
 export type ArmRollup = {
   meanPrecisionAtK: number[];

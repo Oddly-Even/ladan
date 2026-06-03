@@ -18,6 +18,7 @@ import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { createEvalRun, createEvalSet, upsertQuestion } from "@/lib/eval/store";
 import { runEval } from "@/lib/eval/run-eval";
+import { previewEvalSearch } from "@/lib/eval/preview";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
@@ -145,5 +146,106 @@ describe("runEval (single-arm)", () => {
     expect(summary.b).toBeUndefined();
     expect(summary.a.meanMrr).toBeCloseTo(0.5, 6);
     expect(summary.a.meanPrecisionAtK.length).toBe(5);
+  });
+
+  it("runs both arms when config_b is set and rolls up each arm at its own top_k", async () => {
+    const collection = await setupCollection(
+      "eval-ab",
+      "<p>Återvinningscentralen tar emot grovavfall och farligt avfall.</p>",
+    );
+    const [doc] = await db
+      .select({ id: sourceDocument.id })
+      .from(sourceDocument)
+      .where(eq(sourceDocument.collectionId, collection.id))
+      .limit(1);
+
+    const set = await createEvalSet({
+      collectionId: collection.id,
+      name: "Recycling",
+      matchGrain: "document",
+    });
+    await upsertQuestion({
+      evalSetId: set.id,
+      query: "återvinningscentral grovavfall",
+      expectedSourceIds: [doc!.id],
+    });
+
+    // Arm A: broad @5; Arm B: precise @3. Same corpus, different configs.
+    const run = await createEvalRun({
+      evalSetId: set.id,
+      configA: { mode: "broad", topK: 5 },
+      configB: { mode: "precise", topK: 3 },
+    });
+
+    await runEval(run.id, { searchDeps: { embedQuery: deterministicQueryEmbed } });
+
+    const [finished] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
+    expect(finished!.status).toBe("completed");
+
+    // One question × two variants → two result rows, one per arm.
+    const results = await db.select().from(evalResult).where(eq(evalResult.evalRunId, run.id));
+    expect(results.length).toBe(2);
+    const a = results.find((r) => r.variant === "a")!;
+    const b = results.find((r) => r.variant === "b")!;
+    expect(a).toBeTruthy();
+    expect(b).toBeTruthy();
+    // Each arm's metric arrays are sized to its own top_k.
+    expect(a.precisionAtK.length).toBe(5);
+    expect(b.precisionAtK.length).toBe(3);
+
+    // Both arms retrieve the one expected doc → perfect on both.
+    expect(a.hitIds).toContain(doc!.id);
+    expect(b.hitIds).toContain(doc!.id);
+
+    // Summary carries both arms.
+    const summary = finished!.summary!;
+    expect(summary.questionCount).toBe(1);
+    expect(summary.a.meanPrecisionAtK.length).toBe(5);
+    expect(summary.b).toBeDefined();
+    expect(summary.b!.meanPrecisionAtK.length).toBe(3);
+    expect(summary.b!.meanMrr).toBeCloseTo(1, 6);
+  });
+});
+
+describe("previewEvalSearch", () => {
+  it("returns grain-resolved match ids for the indexed collection", async () => {
+    const collection = await setupCollection(
+      "eval-preview",
+      "<p>Bygglov söker du via kommunens e-tjänst. Avgiften beror på åtgärden.</p>",
+    );
+    const [doc] = await db
+      .select({ id: sourceDocument.id })
+      .from(sourceDocument)
+      .where(eq(sourceDocument.collectionId, collection.id))
+      .limit(1);
+
+    const hits = await previewEvalSearch(
+      { collectionId: collection.id, grain: "document", query: "bygglov avgift" },
+      { embedQuery: deterministicQueryEmbed },
+    );
+
+    // The one indexed document is surfaced, and its matchId is the document id
+    // (document grain) — exactly what selecting it would store as expected.
+    expect(hits.length).toBe(1);
+    expect(hits[0]!.matchId).toBe(doc!.id);
+    expect(hits[0]!.label.length).toBeGreaterThan(0);
+    expect(hits[0]!.url.length).toBeGreaterThan(0);
+
+    // De-dup invariant: no matchId appears twice.
+    const ids = hits.map((h) => h.matchId);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("returns [] for a blank query without hitting the embedder", async () => {
+    const collection = await setupCollection("eval-preview-blank", "<p>Innehåll.</p>");
+    const hits = await previewEvalSearch(
+      { collectionId: collection.id, grain: "document", query: "   " },
+      {
+        embedQuery: () => {
+          throw new Error("embedder should not be called for a blank query");
+        },
+      },
+    );
+    expect(hits).toEqual([]);
   });
 });

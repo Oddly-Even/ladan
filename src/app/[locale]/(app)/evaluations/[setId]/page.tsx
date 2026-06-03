@@ -37,6 +37,7 @@ export default async function EvalSetPage({ params }: { params: Promise<{ setId:
     id: q.id,
     query: q.query,
     expectedSourceIds: q.expectedSourceIds,
+    expectedSources: q.expectedSources,
   }));
 
   const runViews: RunView[] = runs.map((r) => ({

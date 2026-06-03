@@ -10,8 +10,11 @@ import {
   createEvalSet,
   deleteEvalSet,
   deleteQuestion,
+  getEvalSet,
   upsertQuestion,
 } from "@/lib/eval/store";
+import { previewEvalSearch } from "@/lib/eval/preview";
+import type { PreviewHit } from "@/lib/eval/types";
 
 const EvalConfigSchema = z.object({
   mode: z.enum(["precise", "broad"]),
@@ -115,6 +118,30 @@ export async function deleteQuestionAction(input: { id: string; evalSetId: strin
       return result;
     },
   );
+}
+
+const PreviewSearchSchema = z.object({
+  setId: z.uuid(),
+  query: z.string().min(1).max(2000),
+  topK: z.number().int().min(1).max(25).optional(),
+});
+
+/**
+ * Run a search against the set's collection so the question editor can show
+ * hits to pick from. Read-only preview — no audit; the embedding cost is
+ * recorded by `searchKnowledge` itself (phase `search-embed`).
+ */
+export async function previewEvalSearchAction(input: unknown): Promise<PreviewHit[]> {
+  await requireCan("manage", "Evaluation");
+  const parsed = PreviewSearchSchema.parse(input);
+  const set = await getEvalSet(parsed.setId);
+  if (!set) throw new Error(`eval_set ${parsed.setId} not found`);
+  return previewEvalSearch({
+    collectionId: set.collectionId,
+    grain: set.matchGrain,
+    query: parsed.query,
+    topK: parsed.topK,
+  });
 }
 
 const StartRunSchema = z.object({

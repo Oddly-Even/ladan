@@ -2265,25 +2265,41 @@
         "runs": "Körningar ({count})"
       },
       "questions": {
+        "intro": "Facitfrågor för den här uppsättningen. Varje fråga kombinerar en sökfråga med de källor du förväntar dig att sökningen hittar — körningar mäter hur väl träffarna stämmer med förväntningarna.",
         "add": "Lägg till fråga",
         "emptyTitle": "Inga frågor ännu",
-        "emptyDescription": "Lägg till en facit­fråga med de käll-id:n du förväntar dig att sökningen hittar.",
-        "expectedCount": "{count, plural, =0 {inga förväntade källor} one {# förväntad källa} other {# förväntade källor}}",
+        "emptyDescription": "Lägg till en facitfråga och välj de källor du förväntar dig att sökningen hittar.",
         "dialogTitle": "Lägg till fråga",
-        "dialogDescription": "Skriv frågan en användare skulle ställa och lista de käll-id:n du förväntar dig.",
+        "editTitle": "Redigera fråga",
+        "dialogDescription": "Skriv frågan en användare skulle ställa, kör sedan en sökning och välj de källor du förväntar dig att den hittar.",
         "queryLabel": "Fråga",
         "queryPlaceholder": "t.ex. Hur ansöker jag om parkeringstillstånd?",
-        "expectedLabel": "Förväntade käll-id:n",
+        "advanced": "Avancerat — klistra in id:n",
+        "addIds": "Lägg till id:n",
         "expectedPlaceholder": "Ett id per rad, eller kommaseparerat",
         "expectedHint": {
           "document": "Dokument-id:n (source_document.id för webbsidor, fil-id för uppladdade filer).",
           "chunk": "Chunk-id:n — de exakta stycken du förväntar dig matchar."
         },
+        "noneExpected": "Inga förväntade källor",
+        "moreCount": "+{count}",
         "toastAdded": "Frågan lades till",
+        "toastUpdated": "Frågan uppdaterades",
         "toastDeleted": "Frågan togs bort",
-        "toastError": "Något gick fel"
+        "toastError": "Något gick fel",
+        "picker": {
+          "label": "Förväntade källor",
+          "lookupPlaceholder": "Sök i kunskapsytan…",
+          "search": "Sök",
+          "searchError": "Sökningen misslyckades",
+          "noResults": "Inga träffar. Prova en annan sökning, eller klistra in id:n under Avancerat.",
+          "runHint": "Kör en sökning för att välja de källor du förväntar dig att sökningen hittar.",
+          "remove": "Ta bort",
+          "selectedCount": "{count, plural, =0 {Inga källor valda} one {# källa vald} other {# källor valda}}"
+        }
       },
       "runs": {
+        "intro": "Varje körning mäter uppsättningen mot en sökkonfiguration och redovisar P@k, MRR och nDCG. Lägg till en andra konfiguration för att jämföra två inställningar sida vid sida (A/B).",
         "newRun": "Ny körning",
         "emptyTitle": "Inga körningar ännu",
         "emptyDescription": "Starta en körning för att mäta uppsättningen mot en sökkonfiguration.",
@@ -2307,7 +2323,10 @@
           "broad": "Brett — hela sidan som kontext, fler träffar",
           "precise": "Precist — korta stycke­utdrag"
         },
-        "topKLabel": "Antal träffar (topp K)"
+        "topKLabel": "Antal träffar (topp K)",
+        "configA": "Konfiguration A",
+        "configB": "Konfiguration B",
+        "enableBLabel": "Jämför med en andra konfiguration (A/B)"
       }
     },
     "run": {
@@ -2324,6 +2343,12 @@
       },
       "summaryLabel": "Sammanfattning",
       "armLabel": "Variant {variant}",
+      "comparison": {
+        "title": "A/B-jämförelse",
+        "armA": "A",
+        "armB": "B",
+        "delta": "Δ (B − A)"
+      },
       "metrics": {
         "pAt1": "P@1",
         "mrr": "MRR",

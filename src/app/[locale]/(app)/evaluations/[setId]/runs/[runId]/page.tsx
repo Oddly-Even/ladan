@@ -6,7 +6,6 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { getRun, getRunResults } from "@/lib/eval/store";
-import type { ArmRollup } from "@/lib/eval/types";
 import { ResultsTable, type ResultRowView } from "./results-table";
 
 export const dynamic = "force-dynamic";
@@ -48,9 +47,6 @@ export default async function EvalRunPage({
   }));
 
   const summary = run.summary;
-  const arms: { key: "a" | "b"; rollup: ArmRollup }[] = [];
-  if (summary?.a) arms.push({ key: "a", rollup: summary.a });
-  if (summary?.b) arms.push({ key: "b", rollup: summary.b });
 
   return (
     <div>
@@ -61,26 +57,38 @@ export default async function EvalRunPage({
         subtitle={t("statusLine", { status: t(`status.${run.status}`) })}
       />
 
-      {arms.length > 0 ? (
-        <section className="mb-4 grid gap-3 sm:grid-cols-2">
-          {arms.map(({ key, rollup }) => (
-            <Card key={key} className="grid gap-2 px-4 py-3">
-              <div className="text-muted-foreground text-[11px] tracking-wide uppercase">
-                {arms.length > 1
-                  ? t("armLabel", { variant: key.toUpperCase() })
-                  : t("summaryLabel")}
-              </div>
-              <div className="grid grid-cols-3 gap-3 font-mono text-[12px]">
-                <Metric label={t("metrics.pAt1")} value={rollup.meanPrecisionAtK[0]} />
-                <Metric label={t("metrics.mrr")} value={rollup.meanMrr} />
-                <Metric label={t("metrics.ndcg")} value={rollup.meanNdcg} />
-              </div>
-            </Card>
-          ))}
-        </section>
+      {summary?.b ? (
+        <ComparisonCard
+          labels={{
+            title: t("comparison.title"),
+            armA: t("comparison.armA"),
+            armB: t("comparison.armB"),
+            delta: t("comparison.delta"),
+          }}
+          rows={[
+            {
+              label: t("metrics.pAt1"),
+              a: summary.a.meanPrecisionAtK[0],
+              b: summary.b.meanPrecisionAtK[0],
+            },
+            { label: t("metrics.mrr"), a: summary.a.meanMrr, b: summary.b.meanMrr },
+            { label: t("metrics.ndcg"), a: summary.a.meanNdcg, b: summary.b.meanNdcg },
+          ]}
+        />
+      ) : summary?.a ? (
+        <Card className="mb-4 grid gap-2 px-4 py-3">
+          <div className="text-muted-foreground text-[11px] tracking-wide uppercase">
+            {t("summaryLabel")}
+          </div>
+          <div className="grid grid-cols-3 gap-3 font-mono text-[12px]">
+            <Metric label={t("metrics.pAt1")} value={summary.a.meanPrecisionAtK[0]} />
+            <Metric label={t("metrics.mrr")} value={summary.a.meanMrr} />
+            <Metric label={t("metrics.ndcg")} value={summary.a.meanNdcg} />
+          </div>
+        </Card>
       ) : null}
 
-      <ResultsTable rows={rows} showVariant={arms.length > 1} />
+      <ResultsTable rows={rows} showVariant={summary?.b != null} />
     </div>
   );
 }
@@ -91,5 +99,57 @@ function Metric({ label, value }: { label: string; value: number | undefined }) 
       <span className="text-muted-foreground text-[10px] tracking-wide uppercase">{label}</span>
       <span className="text-foreground text-[15px]">{value != null ? value.toFixed(2) : "—"}</span>
     </div>
+  );
+}
+
+function ComparisonCard({
+  labels,
+  rows,
+}: {
+  labels: { title: string; armA: string; armB: string; delta: string };
+  rows: { label: string; a: number | undefined; b: number | undefined }[];
+}) {
+  return (
+    <Card className="mb-4 overflow-hidden p-0">
+      <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-6 px-4 py-2.5 text-[10px] tracking-wide uppercase">
+        <span className="text-muted-foreground">{labels.title}</span>
+        <span className="text-muted-foreground w-16 text-right">{labels.armA}</span>
+        <span className="text-muted-foreground w-16 text-right">{labels.armB}</span>
+        <span className="text-muted-foreground w-20 text-right">{labels.delta}</span>
+      </div>
+      {rows.map((m) => {
+        const delta = m.a != null && m.b != null ? m.b - m.a : null;
+        return (
+          <div
+            key={m.label}
+            className="border-border-subtle grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-6 border-t px-4 py-2 font-mono text-[12px]"
+          >
+            <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
+              {m.label}
+            </span>
+            <span className="text-foreground w-16 text-right">
+              {m.a != null ? m.a.toFixed(2) : "—"}
+            </span>
+            <span className="text-foreground w-16 text-right">
+              {m.b != null ? m.b.toFixed(2) : "—"}
+            </span>
+            <span
+              className={
+                "w-20 text-right " +
+                (delta == null || Math.abs(delta) < 0.005
+                  ? "text-muted-foreground"
+                  : delta > 0
+                    ? "text-success"
+                    : "text-destructive")
+              }
+            >
+              {delta == null
+                ? "—"
+                : `${delta > 0 ? "+" : delta < 0 ? "−" : ""}${Math.abs(delta).toFixed(2)}`}
+            </span>
+          </div>
+        );
+      })}
+    </Card>
   );
 }
