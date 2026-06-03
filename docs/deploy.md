@@ -9,7 +9,8 @@ Ladan ships as a single Docker image (`ghcr.io/oddly-even/ladan`) that runs in s
 | `worker-files`     | `worker-files`     | BullMQ worker for the `file-ingest` queue               |
 | `worker-reconcile` | `worker-reconcile` | BullMQ worker for the `reconcile` queue                 |
 | `worker-migrate`   | `worker-migrate`   | BullMQ worker for embedding-model migrations            |
-| `worker-all`       | `worker-all`       | All four queue workers in one process (small-footprint) |
+| `worker-eval`      | `worker-eval`      | BullMQ worker for the `eval` queue (evaluation runs)    |
+| `worker-all`       | `worker-all`       | All five queue workers in one process (small-footprint) |
 | `migrate`          | `migrate`          | Apply pending drizzle migrations and exit               |
 | CLI                | `cli <args>`       | Operator CLI inside the running image                   |
 
