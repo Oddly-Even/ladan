@@ -22,7 +22,7 @@ const EvalConfigSchema = z.object({
   mode: z.enum(["precise", "broad"]),
   topK: z.number().int().min(1).max(25),
   types: z
-    .array(z.enum(["e_service", "web_page", "file", "document"]))
+    .array(z.enum(["e_service", "web_page", "file", "document", "feed_entry"]))
     .min(1)
     .nullish(),
   embeddingModelId: z.uuid().nullish(),

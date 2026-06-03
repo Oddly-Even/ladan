@@ -38,10 +38,18 @@ export type SerializedLinkedFile = {
 
 type SerializedPage = {
   id: string;
+  /** Dedup key (`external_id`) — used to key status + linked files. */
   url: string;
+  /** Human/citable URL to display and link to. Equals `url` except for feed
+   * entries, where `url` is the guid and this is the entry's link. */
+  displayUrl: string;
   title: string | null;
   status: string | null;
   fetchedAt: string;
+  /** Feed-entry metadata (null/empty for crawled pages). */
+  published?: string | null;
+  author?: string | null;
+  categories?: string[];
 };
 
 type PreviewLabels = {
@@ -172,13 +180,13 @@ export function IndexedPagesTableClient({
       header: labels.columnUrl,
       cell: ({ row }) => (
         <a
-          href={row.original.url}
+          href={row.original.displayUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="text-muted-foreground hover:text-brand flex items-center gap-1 font-mono text-[12px] transition-colors"
-          title={row.original.url}
+          title={row.original.displayUrl}
         >
-          <span className="truncate">{row.original.url}</span>
+          <span className="truncate">{row.original.displayUrl}</span>
           <ExternalLink className="size-3 shrink-0" aria-hidden />
         </a>
       ),
@@ -459,17 +467,32 @@ function PagePreviewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[80vh] flex-col overflow-hidden sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle className="truncate text-sm">{p?.title ?? p?.url ?? ""}</DialogTitle>
-          {p?.url ? (
+          <DialogTitle className="truncate text-sm">{p?.title ?? p?.displayUrl ?? ""}</DialogTitle>
+          {p?.displayUrl ? (
             <a
-              href={p.url}
+              href={p.displayUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 truncate font-mono text-[11px] transition-colors"
             >
-              {p.url}
+              {p.displayUrl}
               <ExternalLink className="size-3 shrink-0" />
             </a>
+          ) : null}
+          {p?.published || p?.author || (p?.categories && p.categories.length > 0) ? (
+            <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+              {p.published ? <span>{p.published}</span> : null}
+              {p.author ? <span>· {p.author}</span> : null}
+              {p.categories && p.categories.length > 0 ? (
+                <span className="flex flex-wrap gap-1">
+                  {p.categories.slice(0, 6).map((c) => (
+                    <Badge key={c} variant="secondary" className="text-[10px]">
+                      {c}
+                    </Badge>
+                  ))}
+                </span>
+              ) : null}
+            </div>
           ) : null}
         </DialogHeader>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">

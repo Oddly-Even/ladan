@@ -42,6 +42,8 @@ import { loadSitemap } from "@/lib/crawler/sitemap";
 import type { SitemapLoadResult } from "@/lib/crawler/sitemap";
 import { isInSeedScope } from "@/lib/crawler/scope";
 import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/streaming";
+import { runFeedAsStreaming } from "@/lib/crawler/feed/streaming";
+import { isFeedMetadata } from "@/lib/crawler/feed/types";
 import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { replaceSitemapUrls } from "@/lib/sources/sitemap-urls";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -289,7 +291,7 @@ function buildIndexContentHashInput(
   if (extraChunks && extraChunks.length > 0) {
     parts.push("---extra-chunks---", ...extraChunks);
   }
-  if (isOpenEplatformMetadata(metadata)) {
+  if (isOpenEplatformMetadata(metadata) || isFeedMetadata(metadata)) {
     parts.push("---metadata---", JSON.stringify(metadata));
   }
   return parts.join("\n");
@@ -808,12 +810,15 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         .where(eq(crawlRun.id, run.id));
     }
 
-    // Open ePlatform sources go through the streaming adapter; everything
-    // else uses the generic Crawlee runner (or the test-injected override).
+    // Open ePlatform and feed sources go through their streaming adapters;
+    // everything else uses the generic Crawlee runner (or the test-injected
+    // override).
     const crawler =
       source.crawlType === "open_eplatform"
         ? runOpenEplatformAsStreaming
-        : (deps.runCrawl ?? runCrawl);
+        : source.crawlType === "feed"
+          ? (deps.runCrawl ?? runFeedAsStreaming)
+          : (deps.runCrawl ?? runCrawl);
     let robotsSnapshotPersisted = false;
     async function persistRobotsSnapshot(snapshot: NonNullable<CrawlOutcome["robots"]>) {
       await db
@@ -829,6 +834,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
       depth: source.depth,
       crawlScope: source.crawlScope,
       excludeUrlPatterns: source.excludeUrlPatterns,
+      indexLinkedFiles: source.indexLinkedFiles,
       httpAuth,
       cacheHints,
       sitemapUrls,
@@ -1324,7 +1330,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         // hasn't changed — skip the prune query (it would touch every row
         // for nothing).
         pagesPruned = await pruneSourceDocumentsNotInSitemap(dataSourceIds, sitemapAllUrls);
-      } else if (!sitemapAllUrls && indexingErrorCount === 0) {
+      } else if (!sitemapAllUrls && indexingErrorCount === 0 && source.crawlType !== "feed") {
+        // Feeds are a sliding window — an item scrolling out of the feed must
+        // NOT delete its already-indexed entry. Skip the not-seen prune.
         pagesPruned = await pruneSourceDocumentsNotSeenInRun(dataSourceIds, run.id);
       }
       const terminationReason = robotsBlockedSeed

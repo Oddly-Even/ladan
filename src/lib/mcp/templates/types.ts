@@ -169,7 +169,13 @@ export type CollectionSourceTemplateSetup = {
    * A dedicated collection may be empty or contain only this crawl type.
    * This prevents a specialised tool from silently searching unrelated data.
    */
-  requiredCrawlType: "crawl" | "sitemap" | "open_eplatform";
+  requiredCrawlType: "crawl" | "sitemap" | "open_eplatform" | "feed";
+  /**
+   * Placeholder for the setup form's Source URL field. Defaults to a generic
+   * example; templates whose source is a specific shape (e.g. a feed URL)
+   * set their own so the field reads sensibly.
+   */
+  sourceUrlPlaceholder?: string;
   sourceDefaults: {
     depth: number;
     crawlScope: "depth_limited" | "path_prefix";
@@ -177,7 +183,7 @@ export type CollectionSourceTemplateSetup = {
     excludeUrlPatterns?: string[];
   };
   readiness: {
-    pageType: "e_service" | "web_page" | "file";
+    pageType: "e_service" | "web_page" | "file" | "feed_entry";
   };
   /**
    * Tags applied to concrete resources that this setup creates or wires.
@@ -472,6 +478,20 @@ export type AppsDemoGreetingToolDef = {
 };
 
 /**
+ * search_feeds: structured, date-aware search over a Collection's RSS/Atom
+ * feed entries — see `tools/search-feeds.ts`.
+ */
+export type SearchFeedsToolDef = {
+  kind: "search_feeds";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
  * ask_user: a model-driven elicitation primitive. The calling model passes a
  * question + options as tool input; the tool renders them as an interactive
  * `ui://knowledge/ask_user` card and returns the user's pick. No backend
@@ -500,6 +520,7 @@ export type TemplateToolDef =
   | FileWorkbenchQueryTableToolDef
   | GroundingToolDef
   | SearchEservicesToolDef
+  | SearchFeedsToolDef
   | AppsDemoGreetingToolDef;
 
 // ---------------------------------------------------------------------------

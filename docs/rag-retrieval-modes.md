@@ -69,9 +69,13 @@ Reranking needs an **`openai-compatible` provider** exposing a Cohere-style `POS
 
 `search_eservices` is a narrow, structured variant for Open ePlatform e-service collections. It runs dense-only kNN scoped to `e_service` pages and returns **structured records** (name, description, category, login flag, service URL) instead of free-text passages — for clients that want to list or link services rather than synthesize prose. No hybrid, no reranking. Source: `src/lib/mcp/tools/search-eservices.ts`.
 
+## Specialized: search_feeds
+
+`search_feeds` is the feed-shaped, date-aware variant for collections holding RSS/Atom feed sources. It has two modes: with a `query` it runs dense kNN scoped to `feed_entry` documents (ranked by relevance, or by date when `sort=recent`); without a `query` it returns a **recency listing** — latest entries first, straight from `source_document` with no embedding. Both modes accept `since`/`until` (publish-date range) and `category` filters. Each hit is a **structured record** (title, link, published, updated, author, categories, source feed, snippet) so a client can list "what's new" or cite "as of <date>" without parsing prose. `search_knowledge` still covers feed entries as free text via its `feed_entry` type filter; `search_feeds` is the time-oriented surface. Enable it on the `knowledge` template (`Expose search_feeds`). Source: `src/lib/mcp/tools/search-feeds.ts` (recency query: `listRecentFeedEntries` in `src/lib/mcp/search-service.ts`).
+
 ## Filtering by source type
 
-Every Collection can hold multiple source kinds — `web_page`, `file`, `document`, `e_service`. Two controls narrow which kinds a search touches:
+Every Collection can hold multiple source kinds — `web_page`, `file`, `document`, `e_service`, `feed_entry`. Two controls narrow which kinds a search touches:
 
 - **Operator ceiling** — the tool's `types` config caps what the tool can ever reach (a deployment decision, e.g. restrict a tool to `file` only).
 - **Caller filter** — `filters.types` on the request narrows _within_ that ceiling.

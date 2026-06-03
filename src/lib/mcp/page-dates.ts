@@ -17,6 +17,8 @@
  * difference fine. We don't normalise.
  */
 
+import { FEED_PROVIDER } from "@/lib/crawler/feed/types";
+
 export type PageDates = {
   publishedAt: string | null;
   modifiedAt: string | null;
@@ -27,6 +29,17 @@ const EMPTY: PageDates = { publishedAt: null, modifiedAt: null };
 export function extractPageDates(metadata: unknown): PageDates {
   if (!metadata || typeof metadata !== "object") return EMPTY;
   const m = metadata as Record<string, unknown>;
+
+  // Feed entries carry the publish/updated dates from the feed itself
+  // (top-level `published`/`updated`, normalized to ISO at parse). These are
+  // authoritative — prefer them over any HTML enricher signal.
+  if (m.provider === FEED_PROVIDER) {
+    const published = stringField(m, "published");
+    return {
+      publishedAt: published,
+      modifiedAt: stringField(m, "updated") ?? published,
+    };
+  }
 
   const article = asObject(m.article);
   const jsonLdArticle = asObject(asObject(m.jsonLd)?.article);

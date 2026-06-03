@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   }
 
   try {
-    if ("name" in parsed.data) {
+    if (!("url" in parsed.data)) {
       const pushInput = { name: parsed.data.name, slug: parsed.data.slug };
       const source = await withAudit(
         {

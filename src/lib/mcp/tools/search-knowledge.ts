@@ -92,6 +92,7 @@ const PAGE_TYPE_VALUES = [
   "web_page",
   "file",
   "document",
+  "feed_entry",
 ] as const satisfies readonly PageType[];
 
 export const SearchKnowledgeConfigSchema = z.object({

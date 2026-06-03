@@ -147,7 +147,7 @@ export type CrawlRunnerInput = {
   // too; they take the streaming adapter in `./open-eplatform/streaming.ts`,
   // not the Crawlee runner below. The two branches inside `runCrawl` that
   // gate on `=== "crawl"` / `=== "sitemap"` leave `open_eplatform` as a no-op.
-  crawlType: "crawl" | "sitemap" | "open_eplatform";
+  crawlType: "crawl" | "sitemap" | "open_eplatform" | "feed";
   depth: number;
   crawlScope?: "depth_limited" | "path_prefix";
   httpAuth?: { user: string; password: string } | null;
@@ -160,6 +160,13 @@ export type CrawlRunnerInput = {
    */
   requestDelaySeconds?: number;
   excludeUrlPatterns?: string[];
+  /**
+   * Whether the source indexes linked documents. The Crawlee runner does not
+   * read this (linked-file enqueue is gated downstream in `processCrawlRun`);
+   * the feed runner uses it to decide whether to fetch + inline an entry's
+   * linked HTML article into the entry's text.
+   */
+  indexLinkedFiles?: boolean;
   /**
    * Conditional-GET hints keyed by URL. When set, the preNavigationHook
    * sends `If-None-Match` / `If-Modified-Since` for matching URLs. Caller

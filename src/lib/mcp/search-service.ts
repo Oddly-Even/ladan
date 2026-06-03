@@ -926,7 +926,7 @@ export async function kNNOverCollections(
         FROM ${sql.raw(`"${name}"`)} d
         INNER JOIN chunk c ON c.id = d.chunk_id
         INNER JOIN source_document sd ON sd.id = c.source_document_id
-        WHERE sd.kind IN ('e_service', 'web_page')
+        WHERE sd.kind IN ('e_service', 'web_page', 'feed_entry')
           AND sd.status = 'ready'
         ORDER BY d.embedding <=> ${literal}::vector ASC
         LIMIT ${topK}
@@ -944,6 +944,57 @@ export async function kNNOverCollections(
   `);
 
   return (hits as unknown as RawSearchHit[]).map((r) => ({
+    text: r.text,
+    source_url: r.source_url,
+    title: r.title,
+    page_metadata: r.page_metadata ?? null,
+    score: r.score,
+  }));
+}
+
+/**
+ * Recency listing for `search_feeds` — one row per `feed_entry`
+ * source_document ordered by publish date desc, with optional date-range and
+ * category filters. Pure SQL over `source_document` (no embedding, no Tier-2
+ * tables), so it works even before a collection's feed vectors reconcile.
+ * `score` is 0 — these are time-ranked, not relevance-ranked. Returns the
+ * `RawSearchHit` shape so `search_feeds` can share one projection.
+ */
+export async function listRecentFeedEntries(
+  collectionIds: string[],
+  opts: { since?: string; until?: string; category?: string; topK: number },
+): Promise<RawSearchHit[]> {
+  if (collectionIds.length === 0) return [];
+  for (const id of collectionIds) {
+    if (!UUID_RE.test(id)) throw new Error(`malformed collectionId: ${id}`);
+  }
+
+  const conds: SQL[] = [
+    sql`sd.kind = 'feed_entry'`,
+    sql`sd.status = 'ready'`,
+    sql`sd.collection_id IN (${sql.join(
+      collectionIds.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})`,
+  ];
+  if (opts.since) conds.push(sql`sd.metadata->>'published' >= ${opts.since}`);
+  if (opts.until) conds.push(sql`sd.metadata->>'published' <= ${opts.until}`);
+  if (opts.category) conds.push(sql`jsonb_exists(sd.metadata->'categories', ${opts.category})`);
+
+  const rows = await db.execute(sql`
+    SELECT
+      left(sd.raw_text, 2000) AS text,
+      COALESCE(sd.uri, sd.external_id) AS source_url,
+      sd.title AS title,
+      sd.metadata AS page_metadata,
+      0::float8 AS score
+    FROM source_document sd
+    WHERE ${sql.join(conds, sql` AND `)}
+    ORDER BY sd.metadata->>'published' DESC NULLS LAST, sd.fetched_at DESC NULLS LAST
+    LIMIT ${opts.topK}
+  `);
+
+  return (rows as unknown as RawSearchHit[]).map((r) => ({
     text: r.text,
     source_url: r.source_url,
     title: r.title,

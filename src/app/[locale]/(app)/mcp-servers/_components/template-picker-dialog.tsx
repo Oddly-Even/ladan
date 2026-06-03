@@ -279,7 +279,13 @@ export function TemplatePickerDialog({
       );
   })();
 
-  const sourceUrlIsReady = !collectionSourceSetup || isValidHttpUrl(sourceUrl);
+  // Source URL is required only when creating a new collection. Reusing an
+  // already-populated collection needs no new source — leave it blank.
+  const sourceUrlOptional = setupMode === "reuse";
+  const sourceUrlIsReady =
+    !collectionSourceSetup ||
+    (sourceUrlOptional && sourceUrl.trim() === "") ||
+    isValidHttpUrl(sourceUrl);
   const setupIsReady = !collectionSourceSetup
     ? true
     : Boolean(
@@ -331,7 +337,7 @@ export function TemplatePickerDialog({
         parameterValues: effectiveParamValues,
         ...(collectionSourceSetup
           ? {
-              source: { url: sourceUrl },
+              ...(sourceUrl.trim() ? { source: { url: sourceUrl } } : {}),
               collection:
                 setupMode === "create"
                   ? {
@@ -372,7 +378,7 @@ export function TemplatePickerDialog({
                     ? setupCollectionName || setupCollectionSlug
                     : (collections.find((c) => c.slug === setupCollectionSlug)?.name ??
                       setupCollectionSlug),
-                sourceUrl,
+                sourceUrl: sourceUrl.trim() || undefined,
                 crawlType: collectionSourceSetup.requiredCrawlType,
               },
             ]
@@ -1384,12 +1390,15 @@ function TemplateSetupFields({
           <Input
             id="setup-source-url"
             type="url"
-            required
-            placeholder={t("sourceUrlPlaceholder")}
+            required={mode === "create"}
+            placeholder={setup.sourceUrlPlaceholder ?? t("sourceUrlPlaceholder")}
             value={sourceUrl}
             disabled={sourceUrlLocked}
             onChange={(e) => onSourceUrlChange(e.target.value)}
           />
+          {mode === "reuse" ? (
+            <p className="text-muted-foreground text-[11px]">{t("sourceUrlReuseHint")}</p>
+          ) : null}
         </div>
 
         <div className="grid gap-2">

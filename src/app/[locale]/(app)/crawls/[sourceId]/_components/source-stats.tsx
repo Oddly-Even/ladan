@@ -13,9 +13,11 @@ import type { SourceStats } from "@/lib/sources/crawl-sources";
 export async function SourceStatsTiles({
   stats,
   collectionsCount,
+  crawlType,
 }: {
   stats: SourceStats;
   collectionsCount: number;
+  crawlType?: string;
 }) {
   const [t, format, now] = await Promise.all([
     getTranslations("Sources.stats"),
@@ -51,7 +53,10 @@ export async function SourceStatsTiles({
 
   return (
     <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-      <Tile label={t("pagesIndexed")} value={format.number(stats.totalPagesIndexed)}>
+      <Tile
+        label={crawlType === "feed" ? t("entriesIndexed") : t("pagesIndexed")}
+        value={format.number(stats.totalPagesIndexed)}
+      >
         <span className="text-muted-foreground text-[11px]">
           {stats.sitemapUrlCount != null
             ? t(stats.sitemapDisposition ? "ofFetchableSitemapTotal" : "ofSitemapTotal", {

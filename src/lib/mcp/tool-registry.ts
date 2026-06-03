@@ -28,6 +28,11 @@ import {
   buildSearchEservicesTool,
 } from "./tools/search-eservices";
 import {
+  SEARCH_FEEDS_KIND,
+  SearchFeedsConfigSchema,
+  buildSearchFeedsTool,
+} from "./tools/search-feeds";
+import {
   DEEP_RETRIEVE_KIND,
   DeepRetrieveConfigSchema,
   buildDeepRetrieveTool,
@@ -66,6 +71,14 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
     buildSearchEservicesTool({
       toolName,
       config: SearchEservicesConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+      searchDeps: toolDeps.searchDeps,
+    }),
+  [SEARCH_FEEDS_KIND]: (toolName, config, description, title, _ctx, toolDeps) =>
+    buildSearchFeedsTool({
+      toolName,
+      config: SearchFeedsConfigSchema.parse(config),
       title: title || undefined,
       description: description || undefined,
       searchDeps: toolDeps.searchDeps,

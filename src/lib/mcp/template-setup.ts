@@ -148,9 +148,16 @@ export async function createTemplateBackedMcpSetup(
   }
   if (!input.collection)
     throw new TemplateSetupError("collection_required", "collection setup required");
-  if (!input.source) throw new TemplateSetupError("source_required", "source setup required");
+  // A brand-new collection needs a first source to be useful; reusing an
+  // existing (already-populated) collection does not — the source is optional
+  // there, so the operator can just point the server at a collection they
+  // already filled via the normal add-source flow.
+  const wantsSource = Boolean(input.source?.url);
+  if (input.collection.mode === "create" && !wantsSource) {
+    throw new TemplateSetupError("source_required", "source setup required");
+  }
 
-  const canonicalUrl = await canonicalizeSourceUrl(input.source.url);
+  const canonicalUrl = wantsSource ? await canonicalizeSourceUrl(input.source!.url) : null;
   const setup = template.setup;
 
   const created = await db.transaction(async (tx) => {
@@ -180,44 +187,46 @@ export async function createTemplateBackedMcpSetup(
       collectionRow = existing;
     }
 
-    const [existingSource] = await tx
-      .select()
-      .from(crawlSource)
-      .where(eq(crawlSource.url, canonicalUrl))
-      .limit(1);
-
-    let sourceRow: CrawlSourceRow;
+    let sourceRow: CrawlSourceRow | null = null;
     let sourceCreated = false;
-    if (existingSource) {
-      if (existingSource.crawlType !== setup.requiredCrawlType) {
-        throw new TemplateSetupError(
-          "source_type_conflict",
-          `A ${existingSource.crawlType} source already exists for this URL`,
-        );
-      }
-      sourceRow = existingSource;
-    } else {
-      const [insertedSource] = await tx
-        .insert(crawlSource)
-        .values({
-          url: canonicalUrl,
-          crawlType: setup.requiredCrawlType,
-          depth: setup.sourceDefaults.depth,
-          crawlScope: setup.sourceDefaults.crawlScope,
-          indexLinkedFiles: setup.sourceDefaults.indexLinkedFiles,
-          excludeUrlPatterns: setup.sourceDefaults.excludeUrlPatterns ?? [],
-          nextRefreshAt: sql`NOW() + (random() * interval '30 minutes')`,
-        })
-        .returning();
-      if (!insertedSource) throw new Error("insert returned no crawl_source row");
-      sourceRow = insertedSource;
-      sourceCreated = true;
-    }
+    if (canonicalUrl) {
+      const [existingSource] = await tx
+        .select()
+        .from(crawlSource)
+        .where(eq(crawlSource.url, canonicalUrl))
+        .limit(1);
 
-    await tx
-      .insert(collectionSource)
-      .values({ collectionId: collectionRow.id, crawlSourceId: sourceRow.id })
-      .onConflictDoNothing();
+      if (existingSource) {
+        if (existingSource.crawlType !== setup.requiredCrawlType) {
+          throw new TemplateSetupError(
+            "source_type_conflict",
+            `A ${existingSource.crawlType} source already exists for this URL`,
+          );
+        }
+        sourceRow = existingSource;
+      } else {
+        const [insertedSource] = await tx
+          .insert(crawlSource)
+          .values({
+            url: canonicalUrl,
+            crawlType: setup.requiredCrawlType,
+            depth: setup.sourceDefaults.depth,
+            crawlScope: setup.sourceDefaults.crawlScope,
+            indexLinkedFiles: setup.sourceDefaults.indexLinkedFiles,
+            excludeUrlPatterns: setup.sourceDefaults.excludeUrlPatterns ?? [],
+            nextRefreshAt: sql`NOW() + (random() * interval '30 minutes')`,
+          })
+          .returning();
+        if (!insertedSource) throw new Error("insert returned no crawl_source row");
+        sourceRow = insertedSource;
+        sourceCreated = true;
+      }
+
+      await tx
+        .insert(collectionSource)
+        .values({ collectionId: collectionRow.id, crawlSourceId: sourceRow.id })
+        .onConflictDoNothing();
+    }
 
     const parameterValues = {
       ...input.parameterValues,
@@ -257,7 +266,7 @@ export async function createTemplateBackedMcpSetup(
         })),
       );
     }
-    if (sourceCreated) {
+    if (sourceCreated && sourceRow) {
       tags.push(
         {
           resourceType: "crawl_source" as const,
@@ -282,6 +291,11 @@ export async function createTemplateBackedMcpSetup(
 
     return { collection: collectionRow, source: sourceRow, mcpServer };
   });
+
+  // Reuse-without-source: nothing to crawl, just the bound server.
+  if (!created.source) {
+    return { ...created, source: null, run: null, runState: "not-applicable" };
+  }
 
   if (input.runOnCreate === false) {
     return {

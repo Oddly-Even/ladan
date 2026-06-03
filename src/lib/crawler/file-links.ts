@@ -93,6 +93,26 @@ const NON_HTML_EXTENSIONS = new Set([
   ".webmanifest",
 ]);
 
+/**
+ * Build a `FileLink` for a single URL when its extension maps to a
+ * supported document type (PDF/DOCX/TXT/MD), else null. Used by the feed
+ * runner to route an entry's non-HTML link target through the same
+ * crawled-file ingest path as web crawls.
+ */
+export function fileLinkForUrl(url: string, anchorText?: string): FileLink | null {
+  let pathname: string;
+  try {
+    pathname = new URL(url).pathname.toLowerCase();
+  } catch {
+    return null;
+  }
+  const ext = pathname.match(/\.[a-z0-9]+$/)?.[0];
+  if (!ext) return null;
+  const mime = EXTENSION_TO_MIME[ext];
+  if (!mime) return null;
+  return { url, anchorText: anchorText?.trim() || filenameFromUrl(url), mimeType: mime };
+}
+
 export function isNonHtmlUrl(url: string): boolean {
   try {
     const pathname = new URL(url).pathname.toLowerCase();

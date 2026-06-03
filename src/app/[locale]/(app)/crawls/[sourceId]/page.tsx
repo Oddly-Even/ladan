@@ -160,7 +160,11 @@ export default async function SourceDetailPage({
 
       <LiveRunProgress />
 
-      <SourceStatsTiles stats={stats} collectionsCount={source.collections.length} />
+      <SourceStatsTiles
+        stats={stats}
+        collectionsCount={source.collections.length}
+        crawlType={source.crawlType}
+      />
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         {source.collections.map((c) => (
@@ -228,7 +232,9 @@ export default async function SourceDetailPage({
         <h2 className="text-base font-medium tracking-[-0.01em]">
           {showFilePagesOnly
             ? t("indexedFilePagesTitle", { count: format.number(indexedPagesTotal) })
-            : t("indexedPagesTitle", { count: format.number(stats.totalPagesIndexed) })}
+            : source.crawlType === "feed"
+              ? t("indexedEntriesTitle", { count: format.number(stats.totalPagesIndexed) })
+              : t("indexedPagesTitle", { count: format.number(stats.totalPagesIndexed) })}
         </h2>
         <IndexedPagesTable
           pages={pages}

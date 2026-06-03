@@ -26,18 +26,39 @@ export async function IndexedPagesTable({
   const [t, format] = await Promise.all([getTranslations("Sources.indexedPages"), getFormatter()]);
   const statuses = pageStatuses ?? {};
 
-  const serializedPages = pages.map((p) => ({
-    id: p.id,
-    url: p.url,
-    title: p.title,
-    status: statuses[p.url] ?? null,
-    fetchedAt: format.dateTime(new Date(p.fetchedAt), {
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-  }));
+  const serializedPages = pages.map((p) => {
+    // Feed entries carry richer metadata than crawled pages — surface the
+    // publish date, author, and categories in the preview.
+    const md = (p.metadata ?? {}) as Record<string, unknown>;
+    const isFeed = md.provider === "feed";
+    const publishedRaw = isFeed && typeof md.published === "string" ? md.published : null;
+    const publishedMs = publishedRaw ? Date.parse(publishedRaw) : NaN;
+    return {
+      id: p.id,
+      url: p.url,
+      displayUrl: p.uri ?? p.url,
+      title: p.title,
+      status: statuses[p.url] ?? null,
+      fetchedAt: format.dateTime(new Date(p.fetchedAt), {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      published: Number.isNaN(publishedMs)
+        ? null
+        : format.dateTime(new Date(publishedMs), {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          }),
+      author: isFeed && typeof md.author === "string" ? md.author : null,
+      categories:
+        isFeed && Array.isArray(md.categories)
+          ? md.categories.filter((c): c is string => typeof c === "string")
+          : [],
+    };
+  });
 
   const formattedLinkedFiles: Record<
     string,

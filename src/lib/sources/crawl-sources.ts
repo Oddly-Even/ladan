@@ -66,7 +66,9 @@ function clampRefreshInterval(value: number): number {
 
 export type CreateCrawlSourceInput = {
   url: string;
-  crawlType: "crawl" | "sitemap" | "open_eplatform";
+  crawlType: "crawl" | "sitemap" | "open_eplatform" | "feed";
+  /** Friendly data-source name; falls back to the URL when omitted. */
+  name?: string;
   depth: number;
   crawlScope?: "depth_limited" | "path_prefix";
   refreshIntervalMinutes?: number;
@@ -139,7 +141,7 @@ export async function createCrawlSourceForCollection(
         .values({
           collectionId: c.id,
           kind: "web",
-          name: existing.url,
+          name: input.name ?? existing.url,
           crawlSourceId: existing.id,
         })
         .onConflictDoNothing();
@@ -174,7 +176,7 @@ export async function createCrawlSourceForCollection(
     await tx.insert(dataSource).values({
       collectionId: c.id,
       kind: "web",
-      name: inserted.url,
+      name: input.name ?? inserted.url,
       crawlSourceId: inserted.id,
     });
 
@@ -589,7 +591,7 @@ export async function loadCrawlSourceInCollection(
 
 export type UpdateCrawlSourceInput = {
   url?: string;
-  crawlType?: "crawl" | "sitemap" | "open_eplatform";
+  crawlType?: "crawl" | "sitemap" | "open_eplatform" | "feed";
   depth?: number;
   crawlScope?: "depth_limited" | "path_prefix";
   refreshIntervalMinutes?: number;
@@ -929,7 +931,7 @@ export async function countPagesForSource(
 function pageListFilters(sourceId: string, withLinkedFiles: boolean) {
   const filters = [
     eq(dataSource.crawlSourceId, sourceId),
-    inSourceDocumentKinds(["web_page", "e_service"]),
+    inSourceDocumentKinds(["web_page", "e_service", "feed_entry"]),
   ];
   if (withLinkedFiles) {
     filters.push(sql`EXISTS (
@@ -944,7 +946,7 @@ function pageListFilters(sourceId: string, withLinkedFiles: boolean) {
   return filters;
 }
 
-function inSourceDocumentKinds(kinds: Array<"web_page" | "e_service" | "file">) {
+function inSourceDocumentKinds(kinds: Array<"web_page" | "e_service" | "file" | "feed_entry">) {
   return inArray(sourceDocument.kind, kinds);
 }
 
@@ -1045,7 +1047,7 @@ export async function sourceStats(sourceId: string): Promise<SourceStats> {
       .where(
         and(
           eq(dataSource.crawlSourceId, sourceId),
-          inArray(sourceDocument.kind, ["web_page", "e_service"]),
+          inArray(sourceDocument.kind, ["web_page", "e_service", "feed_entry"]),
         ),
       ),
     db

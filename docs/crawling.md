@@ -8,13 +8,45 @@ For how crawled pages are searched, see [RAG retrieval modes](./rag-retrieval-mo
 
 A source has one `crawl_type`:
 
-| Type             | What it does                                                                                        |
-| ---------------- | --------------------------------------------------------------------------------------------------- |
-| `crawl`          | Link-following crawl from a seed, bounded by depth (or full path-prefix when scoped to a sub-path). |
-| `sitemap`        | Loads URLs from the site's `sitemap.xml` (or sitemap index) instead of following links.             |
-| `open_eplatform` | Specialized municipal e-service discovery for Open ePlatform sites.                                 |
+| Type             | What it does                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `crawl`          | Link-following crawl from a seed, bounded by depth (or full path-prefix when scoped to a sub-path).  |
+| `sitemap`        | Loads URLs from the site's `sitemap.xml` (or sitemap index) instead of following links.              |
+| `open_eplatform` | Specialized municipal e-service discovery for Open ePlatform sites.                                  |
+| `feed`           | Polls an RSS/Atom feed and indexes one `feed_entry` document per entry. See [Feeds](#feeds-rssatom). |
 
-The web-source forms share one set of crawl-config fields across all types (`crawl-config-fields`), so depth, scope, refresh cadence, and auth behave identically wherever a source is created or edited.
+The web-source forms share one set of crawl-config fields across all types (`crawl-config-fields`), so depth, scope, refresh cadence, and auth behave identically wherever a source is created or edited. `feed` and `open_eplatform` ignore `depth`/`crawlScope` — they don't walk a link graph.
+
+## Feeds (RSS/Atom)
+
+A `feed` source points Ladan at an RSS 2.0, RSS 1.0, or Atom feed — **or at a normal page that links to one**. The feed runner fetches the URL with native `fetch` (the same reason as the sitemap loader — `got-scraping`'s HTTP/2 layer breaks on CDN-fronted `.se` hosts); when the response is an HTML page rather than a feed it follows the page's `<link rel="alternate" type="application/rss+xml">` autodiscovery one hop, then parses with `rss-parser` and emits one page per entry. Each entry becomes a `source_document` of kind `feed_entry`, partitioned into its own Tier-2 search table like every other page type. It's retrievable through `search_knowledge` (use the `feed_entry` type filter) or the date-aware `search_feeds` tool — topical search plus a recency listing with publish-date/category filters (see [retrieval modes](./rag-retrieval-modes.md)).
+
+Per entry we capture, in `source_document.metadata`: the publish date (`published`, normalized to ISO), `updated`, `author`, `categories`, `feedTitle`, and `feedUrl`. The publish date is surfaced to MCP clients as `_meta["ladan.publishedAt"]` on `search_knowledge` hits and as a first-class field in `search_feeds`; the source-detail entry preview shows date, author, and categories.
+
+- **Dedup** is by the entry's `guid`/`id`, falling back to its `link`. The `link` is stored as the document's citable `uri`; the `guid` is the `external_id`.
+- **Sliding window.** A feed only exposes its most recent entries (often ~20), so a `feed` run **never prunes** entries that scroll out of the window — once indexed, an entry is kept until the source is deleted. Combined with regular refreshes, coverage accumulates over time even though each fetch returns a bounded slice. Where the source supports a larger page, the shortcut requests it — the Riksdagen templates pass `&sz=200` (its default is 20) for a real initial backfill and headroom between polls. The runner fetches a single page; it does not paginate, so the refresh interval must be short enough that fewer than one page of new entries appears between runs.
+- **Unchanged entries** are detected by content hash (entry text + metadata) and skip re-embedding, logged as `unchanged`.
+- **Refresh cadence** uses the same `refresh_interval_minutes` + sweep machinery as web crawls.
+
+**Linked documents.** With "Index the document each entry links to" enabled (`index_linked_files`), the runner follows each entry's `link`:
+
+- An HTML article is fetched and its extracted body is folded into the entry's text, keeping one citable `feed_entry` per item.
+- A PDF/DOCX/TXT/MD link is routed through the existing crawled-file pipeline and indexed as a separate `file` document attached to the entry (`source_document_relation` of type `attachment`).
+
+Example feeds: Riksdagen's document API serves any document-list query as a feed with `&utformat=rss` (e.g. `https://data.riksdagen.se/dokumentlista/?doktyp=sfs&sort=datum&sortorder=desc&utformat=rss`).
+
+### Known-feed shortcuts
+
+The operator doesn't have to know the exact URL. When the crawl type is `feed`, the add-source dialog shows a **"Known feed"** picker — the feed analogue of the Open ePlatform municipality picker. Selecting an entry fills the URL (still editable) and sets a friendly source name, so the source lists as e.g. "Riksdagen – Författningar (SFS)" instead of a raw query string. As the operator types or picks, a probe (`GET /api/sources/feed-detect`) resolves the URL to its actual feed and shows the feed title + entry count, so they can confirm what they'll subscribe to before creating the source.
+
+The registry is curated and lists only verified, working feeds:
+
+- **Riksdagen** — one shortcut per document type (`doktyp`): Författningar (SFS), Propositioner, Betänkanden, Motioner, Riksdagsskrivelser, SOU, Departementsserien (Ds), EU-förslag (KOM). These are direct feed URLs.
+- **SKR** — Pressmeddelanden och debattartiklar. SKR's only public feed is exposed via an opaque SiteVision portlet id, so this shortcut points at the **site root** (`https://skr.se/`) and relies on autodiscovery to resolve the feed — no brittle id to maintain. SKR's Cirkulär and agency författningssamlingar are not published as RSS anywhere (they go through SKR's email-subscription system), so they are omitted.
+
+To add a provider, append a row to `FEED_TEMPLATES` — its `feedUrl` may be a direct feed URL or a page that autodiscovers one. Entries are plain data; their labels are not translated.
+
+Source: `src/lib/crawler/feed/**` (`parse.ts`, `streaming.ts`, `discover.ts`, `types.ts`, `templates.ts`), wired into `src/lib/indexer/process-run.ts`. The picker + probe live in `src/app/[locale]/(app)/collections/[slug]/new-source-dialog.tsx` and `src/app/api/sources/feed-detect/route.ts`.
 
 ## Sitemap discovery
 

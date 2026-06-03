@@ -1,9 +1,11 @@
 import { z } from "@/lib/openapi/zod";
 
-export const CrawlTypeSchema = z.enum(["crawl", "sitemap", "open_eplatform"]).openapi("CrawlType", {
-  description:
-    "`crawl` follows links from the seed URL using the configured crawl scope. `sitemap` fetches the URL as an XML sitemap and enqueues every listed location. `open_eplatform` is a specialised crawler for Nordic Peak / Open ePlatform municipal e-service portals — it parses one structured record per e-service instead of generic page text.",
-});
+export const CrawlTypeSchema = z
+  .enum(["crawl", "sitemap", "open_eplatform", "feed"])
+  .openapi("CrawlType", {
+    description:
+      "`crawl` follows links from the seed URL using the configured crawl scope. `sitemap` fetches the URL as an XML sitemap and enqueues every listed location. `open_eplatform` is a specialised crawler for Nordic Peak / Open ePlatform municipal e-service portals — it parses one structured record per e-service instead of generic page text. `feed` polls the URL as an RSS/Atom feed and indexes one document per entry; `depth`/`crawlScope` are ignored.",
+  });
 
 export const CrawlScopeSchema = z.enum(["depth_limited", "path_prefix"]).openapi("CrawlScope", {
   description:
@@ -73,7 +75,10 @@ export const CrawlSourceCreateSchema = z
   .object({
     url: z.string().url(),
     crawlType: CrawlTypeSchema,
-    depth: z.number().int().min(0).max(10),
+    /** Optional friendly source name (e.g. from a feed template). Falls back to the URL. */
+    name: z.string().min(1).max(200).optional(),
+    // Irrelevant for feed sources; defaults to 0 so feed callers can omit it.
+    depth: z.number().int().min(0).max(10).default(0),
     crawlScope: CrawlScopeSchema.optional(),
     refreshIntervalMinutes: RefreshIntervalSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),

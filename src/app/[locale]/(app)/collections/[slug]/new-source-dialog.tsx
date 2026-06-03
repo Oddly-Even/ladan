@@ -62,6 +62,11 @@ import {
   preferredPortalFor,
   type MunicipalityClient,
 } from "@/lib/crawler/open-eplatform/municipalities.client";
+import {
+  findFeedTemplateByUrl,
+  listFeedTemplates,
+  type FeedTemplate,
+} from "@/lib/crawler/feed/templates";
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
 
@@ -124,10 +129,15 @@ export function NewSourceDialog({
   const [selectedMuni, setSelectedMuni] = useState<MunicipalityClient | null>(null);
   const [manualUrlEdit, setManualUrlEdit] = useState(false);
   const skipNextUrlLookupRef = useRef(false);
+  // Feed-only state: curated template picker + URL ↔ template coupling guard.
+  const feedTemplates = useMemo(() => listFeedTemplates(), []);
+  const [selectedTemplate, setSelectedTemplate] = useState<FeedTemplate | null>(null);
+  const skipNextFeedLookupRef = useRef(false);
   // Set once the operator changes the crawl type by hand, so the ancestor
   // preselect (below) stops overriding their choice.
   const manualCrawlTypeEditRef = useRef(false);
   const isEplatform = crawlType === "open_eplatform";
+  const isFeed = crawlType === "feed";
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState<string>(
     collectionSlug ? "" : NO_COLLECTION_VALUE,
   );
@@ -156,6 +166,22 @@ export function NewSourceDialog({
     kind: "idle" | "loading" | "done";
     status: SitemapProbeStatus;
   }>({ kind: "idle", status: "path" });
+  // Feed-only: resolve the entered URL to its RSS/Atom feed (following
+  // `<link rel="alternate">` autodiscovery when it's a page), so the operator
+  // sees what they'll actually subscribe to before creating the source.
+  const [feedDetect, setFeedDetect] = useState<
+    | { kind: "idle" }
+    | { kind: "loading" }
+    | { kind: "done"; found: false }
+    | {
+        kind: "done";
+        found: true;
+        feedUrl: string;
+        title: string | null;
+        itemCount: number;
+        discovered: boolean;
+      }
+  >({ kind: "idle" });
   // Disable the option only when the host is up but serves no sitemap (`none`).
   // On `unreachable` (host momentarily down) keep it enabled — a transient
   // failure shouldn't lock the operator out of a sitemap that exists.
@@ -211,9 +237,11 @@ export function NewSourceDialog({
       manualCrawlTypeEditRef.current = false;
       setPreview(null);
       setSelectedMuni(null);
+      setSelectedTemplate(null);
       setManualUrlEdit(false);
       setScopeState({ kind: "idle" });
       setSitemapDetect({ kind: "idle", status: "path" });
+      setFeedDetect({ kind: "idle" });
     }, 200);
   }
 
@@ -270,7 +298,7 @@ export function NewSourceDialog({
   // updates run inside the timer (never synchronously in the effect body) to
   // satisfy the no-cascading-render rule — mirrors the sitemapCoverage effect.
   useEffect(() => {
-    const active = open && urlIsValid && !isEplatform;
+    const active = open && urlIsValid && !isEplatform && !isFeed;
     const controller = new AbortController();
     let cancelled = false;
     const handle = setTimeout(
@@ -300,7 +328,7 @@ export function NewSourceDialog({
       clearTimeout(handle);
       controller.abort();
     };
-  }, [fullUrl, open, urlIsValid, isEplatform]);
+  }, [fullUrl, open, urlIsValid, isEplatform, isFeed]);
 
   // If the sitemap type was preselected (e.g. from a sitemap ancestor) but the
   // live probe finds no sitemap, fall back to the link-following crawl so the
@@ -402,10 +430,82 @@ export function NewSourceDialog({
     }
   }
 
+  function onFeedTemplateSelect(tpl: FeedTemplate | null) {
+    setSelectedTemplate(tpl);
+    if (tpl) {
+      skipNextFeedLookupRef.current = true;
+      setUrlInput(stripProtocol(tpl.feedUrl));
+    }
+  }
+
+  // Reverse template lookup: keep the picker in sync when the operator pastes
+  // a known feed URL directly. Pure client-side match (the registry is
+  // bundled); guarded against the feedback loop with `onFeedTemplateSelect`.
+  useEffect(() => {
+    if (!isFeed || !urlInput) return;
+    if (skipNextFeedLookupRef.current) {
+      skipNextFeedLookupRef.current = false;
+      return;
+    }
+    const handle = setTimeout(() => {
+      const hit = findFeedTemplateByUrl(`https://${urlInput}`);
+      if (hit) {
+        if (!selectedTemplate || selectedTemplate.id !== hit.id) setSelectedTemplate(hit);
+      } else if (selectedTemplate) {
+        setSelectedTemplate(null);
+      }
+    }, 200);
+    return () => clearTimeout(handle);
+  }, [isFeed, urlInput, selectedTemplate]);
+
+  // Feed resolution probe: resolve the entered URL to its actual feed (via
+  // autodiscovery for page URLs) and report the feed title + item count. All
+  // state updates run inside the timer to avoid synchronous cascading renders.
+  useEffect(() => {
+    const active = open && isFeed && urlIsValid;
+    const controller = new AbortController();
+    let cancelled = false;
+    const handle = setTimeout(
+      async () => {
+        if (!active) {
+          if (!cancelled) setFeedDetect({ kind: "idle" });
+          return;
+        }
+        if (!cancelled) setFeedDetect({ kind: "loading" });
+        try {
+          const params = new URLSearchParams({ url: fullUrl });
+          const res = await fetch(`/api/sources/feed-detect?${params.toString()}`, {
+            signal: controller.signal,
+            cache: "no-store",
+          });
+          if (!res.ok || cancelled) return;
+          const data = (await res.json()) as
+            | { found: false }
+            | {
+                found: true;
+                feedUrl: string;
+                title: string | null;
+                itemCount: number;
+                discovered: boolean;
+              };
+          if (!cancelled) setFeedDetect({ kind: "done", ...data });
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") return;
+        }
+      },
+      active ? 500 : 0,
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+      controller.abort();
+    };
+  }, [fullUrl, open, isFeed, urlIsValid]);
+
   function onCrawlTypeChange(next: CrawlType) {
     manualCrawlTypeEditRef.current = true;
     setCrawlType(next);
-    if (next === "open_eplatform") {
+    if (next === "open_eplatform" || next === "feed") {
       setDepth(0);
       setPreview(null);
     } else if (next === "crawl") {
@@ -417,7 +517,7 @@ export function NewSourceDialog({
   }
 
   async function onPreview() {
-    if (isEplatform) return;
+    if (isEplatform || isFeed) return;
     setPreviewing(true);
     setPreview(null);
     try {
@@ -448,17 +548,20 @@ export function NewSourceDialog({
       const payload = {
         url: fullUrl,
         crawlType,
-        // open-eplatform doesn't walk a link graph — force depth=0 so the
+        // A picked feed template gives the source a friendly name; a manual
+        // feed URL (or any other crawl type) falls back to the URL.
+        name: isFeed && selectedTemplate ? selectedTemplate.label : undefined,
+        // open-eplatform and feed don't walk a link graph — force depth=0 so the
         // schema's non-negative bound is satisfied and the value carries
         // no UI-driven meaning.
-        depth: isEplatform ? 0 : depth,
-        crawlScope: crawlType === "crawl" && !isEplatform ? crawlScope : "depth_limited",
+        depth: isEplatform || isFeed ? 0 : depth,
+        crawlScope: crawlType === "crawl" ? crawlScope : "depth_limited",
         refreshIntervalMinutes: parseInterval(refreshIntervalText),
         indexLinkedFiles,
-        excludeUrlPatterns:
-          crawlType === "crawl" && !isEplatform ? parsePatternLines(excludePatternsText) : [],
-        maxRequestsPerMinute: isEplatform ? null : parseOptionalRate(maxRpmText, 1, 600),
-        requestDelaySeconds: isEplatform ? null : parseOptionalRate(requestDelayText, 0, 300),
+        excludeUrlPatterns: crawlType === "crawl" ? parsePatternLines(excludePatternsText) : [],
+        maxRequestsPerMinute: isEplatform || isFeed ? null : parseOptionalRate(maxRpmText, 1, 600),
+        requestDelaySeconds:
+          isEplatform || isFeed ? null : parseOptionalRate(requestDelayText, 0, 300),
       };
       let sourceId: string | null = null;
       if (effectiveSlug) {
@@ -512,7 +615,7 @@ export function NewSourceDialog({
   // collection — if it is, the collection already covers the URL, so creating
   // a sub-scope would just error. Keep the separate-crawl form available.
   const steerToSubScope =
-    !!ancestorMatch && !ancestorMatch.linkedHere && !!effectiveSlug && !isEplatform;
+    !!ancestorMatch && !ancestorMatch.linkedHere && !!effectiveSlug && !isEplatform && !isFeed;
   const showCrawlSettings = !steerToSubScope || separateCrawl;
   const rootTypeLabel = ancestorMatch
     ? ancestorMatch.crawlType === "sitemap"
@@ -603,7 +706,11 @@ export function NewSourceDialog({
               <DialogHeader className="border-border border-b px-5 py-5 pr-12 md:px-7">
                 <DialogTitle className="leading-tight">{t("webTitle")}</DialogTitle>
                 <DialogDescription>
-                  {isEplatform ? t("descriptionEplatform") : t("description")}
+                  {isEplatform
+                    ? t("descriptionEplatform")
+                    : isFeed
+                      ? t("descriptionFeed")
+                      : t("description")}
                 </DialogDescription>
                 {modeTabs}
               </DialogHeader>
@@ -713,12 +820,76 @@ export function NewSourceDialog({
                       </div>
                     ) : null}
 
+                    {isFeed ? (
+                      <div className="grid gap-2">
+                        <Label htmlFor="feedTemplate">{t("feedTemplateLabel")}</Label>
+                        <Combobox.Root
+                          items={feedTemplates}
+                          value={selectedTemplate}
+                          onValueChange={(tpl) => onFeedTemplateSelect(tpl as FeedTemplate | null)}
+                          itemToStringLabel={(tpl) => (tpl as FeedTemplate).label}
+                          isItemEqualToValue={(a, b) =>
+                            (a as FeedTemplate).id === (b as FeedTemplate).id
+                          }
+                        >
+                          <Combobox.Input
+                            id="feedTemplate"
+                            placeholder={t("feedTemplatePlaceholder")}
+                            autoComplete="off"
+                            className="border-border bg-background focus-visible:ring-brand-ring placeholder:text-muted-foreground flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-[3px] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                          />
+                          <Combobox.Portal>
+                            <Combobox.Positioner sideOffset={4} className="z-60 w-(--anchor-width)">
+                              <Combobox.Popup className="border-border bg-popover text-popover-foreground max-h-60 overflow-y-auto rounded-md border text-sm shadow-md">
+                                <Combobox.List className="grid">
+                                  {(item: unknown) => {
+                                    const tpl = item as FeedTemplate;
+                                    return (
+                                      <Combobox.Item
+                                        key={tpl.id}
+                                        value={tpl}
+                                        className="data-highlighted:bg-muted flex cursor-pointer flex-col items-start gap-0.5 px-3 py-2 outline-none"
+                                      >
+                                        <div className="flex w-full items-center justify-between gap-2">
+                                          <span className="font-medium">{tpl.label}</span>
+                                          <Combobox.ItemIndicator>
+                                            <Check className="size-3" />
+                                          </Combobox.ItemIndicator>
+                                        </div>
+                                        <span className="text-muted-foreground text-xs">
+                                          {tpl.description}
+                                        </span>
+                                      </Combobox.Item>
+                                    );
+                                  }}
+                                </Combobox.List>
+                                <Combobox.Empty className="text-muted-foreground px-3 py-2 text-xs">
+                                  {t("feedTemplateNoMatches")}
+                                </Combobox.Empty>
+                              </Combobox.Popup>
+                            </Combobox.Positioner>
+                          </Combobox.Portal>
+                        </Combobox.Root>
+                        <p className="text-muted-foreground text-xs">{t("feedTemplateHint")}</p>
+                      </div>
+                    ) : null}
+
                     <SourceUrlField
                       id="url"
                       required
-                      label={isEplatform ? t("eplatformPortalLabel") : tFields("urlLabel")}
+                      label={
+                        isEplatform
+                          ? t("eplatformPortalLabel")
+                          : isFeed
+                            ? t("feedUrlLabel")
+                            : tFields("urlLabel")
+                      }
                       placeholder={
-                        isEplatform ? t("eplatformPortalPlaceholder") : tFields("urlPlaceholder")
+                        isEplatform
+                          ? t("eplatformPortalPlaceholder")
+                          : isFeed
+                            ? t("feedUrlPlaceholder")
+                            : tFields("urlPlaceholder")
                       }
                       value={urlInput}
                       onChange={(stripped) => {
@@ -726,7 +897,7 @@ export function NewSourceDialog({
                         if (isEplatform) setManualUrlEdit(true);
                       }}
                       rightSlot={
-                        !isEplatform ? (
+                        !isEplatform && !isFeed ? (
                           <Button
                             type="button"
                             variant="outline"
@@ -742,11 +913,15 @@ export function NewSourceDialog({
                           ? manualUrlEdit
                             ? t("eplatformPortalManualHelp")
                             : t("eplatformPortalDefaultHelp")
-                          : undefined
+                          : isFeed
+                            ? t("feedUrlHelp")
+                            : undefined
                       }
                     />
 
-                    {urlIsValid && !isEplatform ? (
+                    {isFeed && urlIsValid ? <FeedDetectBanner state={feedDetect} t={t} /> : null}
+
+                    {urlIsValid && !isEplatform && !isFeed ? (
                       <ScopeBanner
                         state={scopeState}
                         displayResult={displayResult}
@@ -808,6 +983,7 @@ export function NewSourceDialog({
                             setDepth(next);
                           }}
                           includeOpenEplatform
+                          includeFeed
                           crawlTypeDisabled={sitemapChecking}
                           sitemapOptionDisabled={sitemapDisabled}
                           className={isEplatform ? "grid gap-3" : "grid gap-3 md:grid-cols-3"}
@@ -851,6 +1027,8 @@ export function NewSourceDialog({
                         <IndexLinkedFilesField
                           checked={indexLinkedFiles}
                           onChange={setIndexLinkedFiles}
+                          label={isFeed ? tFields("indexLinkedDocsFeedLabel") : undefined}
+                          helpText={isFeed ? tFields("indexLinkedDocsFeedHelp") : undefined}
                         />
 
                         {isOrphanMode ? (
@@ -916,6 +1094,59 @@ function FormSection({
       </div>
       <div className="grid gap-4">{children}</div>
     </section>
+  );
+}
+
+function FeedDetectBanner({
+  state,
+  t,
+}: {
+  state:
+    | { kind: "idle" }
+    | { kind: "loading" }
+    | { kind: "done"; found: false }
+    | {
+        kind: "done";
+        found: true;
+        feedUrl: string;
+        title: string | null;
+        itemCount: number;
+        discovered: boolean;
+      };
+  t: ReturnType<typeof useTranslations>;
+}) {
+  if (state.kind === "idle") return null;
+  if (state.kind === "loading") {
+    return (
+      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+        <Loader2 className="size-3 animate-spin" />
+        {t("feedDetectChecking")}
+      </div>
+    );
+  }
+  if (!state.found) {
+    return (
+      <Alert>
+        <TriangleAlert className="size-4" />
+        <AlertDescription className="text-xs">{t("feedDetectNone")}</AlertDescription>
+      </Alert>
+    );
+  }
+  const title = state.title ?? state.feedUrl;
+  return (
+    <Alert>
+      <Check className="size-4 text-emerald-600" />
+      <AlertDescription className="grid gap-1 text-xs">
+        <p>
+          {state.discovered
+            ? t("feedDetectDiscovered", { title, count: state.itemCount })
+            : t("feedDetectFound", { title, count: state.itemCount })}
+        </p>
+        {state.discovered ? (
+          <span className="text-muted-foreground font-mono break-all">{state.feedUrl}</span>
+        ) : null}
+      </AlertDescription>
+    </Alert>
   );
 }
 

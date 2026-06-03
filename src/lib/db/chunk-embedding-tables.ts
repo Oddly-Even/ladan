@@ -96,12 +96,13 @@ export async function putCachedEmbeddings(
 // Tier 2 — derived per-(collection, model, dim, type) search tables
 // ---------------------------------------------------------------------------
 
-export type PageType = "e_service" | "web_page" | "file" | "document";
+export type PageType = "e_service" | "web_page" | "file" | "document" | "feed_entry";
 export const PAGE_TYPES: readonly PageType[] = [
   "e_service",
   "web_page",
   "file",
   "document",
+  "feed_entry",
 ] as const;
 
 export type DerivedKey = {
@@ -117,6 +118,7 @@ const TYPE_CODE: Record<PageType, string> = {
   web_page: "w",
   file: "f",
   document: "d",
+  feed_entry: "fe",
 };
 
 function collKey(collectionId: string): string {

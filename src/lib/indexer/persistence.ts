@@ -8,6 +8,7 @@
  */
 import { and, eq } from "drizzle-orm";
 import { OPEN_EPLATFORM_PROVIDER } from "@/lib/crawler/open-eplatform/types";
+import { FEED_PROVIDER, isFeedMetadata } from "@/lib/crawler/feed/types";
 import type { DetectorMatch } from "@/lib/crawler/detectors";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
@@ -51,15 +52,24 @@ function detectedPlatformsMetadata(matches: DetectorMatch[] | undefined): Record
 }
 
 export async function persistPage(input: PersistInput): Promise<PersistResult> {
+  const provider = input.page.metadata?.provider as string | undefined;
   const docKind =
-    (input.page.metadata?.provider as string | undefined) === OPEN_EPLATFORM_PROVIDER
+    provider === OPEN_EPLATFORM_PROVIDER
       ? "e_service"
-      : "web_page";
+      : provider === FEED_PROVIDER
+        ? "feed_entry"
+        : "web_page";
   const now = new Date();
   const metadata = {
     ...(input.page.metadata ?? {}),
     ...detectedPlatformsMetadata(input.page.detectedPlatforms),
   };
+  // `externalId` is the entry's dedup key (guid/id); the citable `uri` is the
+  // entry's link. For non-feed pages the two are the same crawled URL.
+  const uri =
+    isFeedMetadata(input.page.metadata) && input.page.metadata.link
+      ? input.page.metadata.link
+      : input.page.url;
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -85,7 +95,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
         kind: docKind,
         externalId: input.page.url,
         title: input.page.title,
-        uri: input.page.url,
+        uri,
         mimeType: "text/html",
         rawText: input.page.rawText,
         metadata,
@@ -106,7 +116,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
         set: {
           kind: docKind,
           title: input.page.title,
-          uri: input.page.url,
+          uri,
           mimeType: "text/html",
           rawText: input.page.rawText,
           metadata,

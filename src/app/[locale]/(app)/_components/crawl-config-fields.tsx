@@ -22,7 +22,7 @@ import {
   MIN_REFRESH_MINUTES,
 } from "@/lib/crawl-config-form";
 
-export type CrawlType = "crawl" | "sitemap" | "open_eplatform";
+export type CrawlType = "crawl" | "sitemap" | "open_eplatform" | "feed";
 export type CrawlScope = "depth_limited" | "path_prefix";
 
 /**
@@ -107,6 +107,7 @@ export function CrawlScopeFields({
   depth,
   onDepthChange,
   includeOpenEplatform = false,
+  includeFeed = false,
   disabled = false,
   crawlTypeDisabled = false,
   sitemapOptionDisabled = false,
@@ -120,6 +121,7 @@ export function CrawlScopeFields({
   depth: number;
   onDepthChange: (next: number) => void;
   includeOpenEplatform?: boolean;
+  includeFeed?: boolean;
   /** Disables the scope + depth selects. */
   disabled?: boolean;
   /** Additionally disables just the crawl-type select (e.g. while probing). */
@@ -150,9 +152,11 @@ export function CrawlScopeFields({
                 {(value: unknown) =>
                   value === "open_eplatform"
                     ? t("crawlTypeOpenEplatform")
-                    : value === "sitemap"
-                      ? t("crawlTypeSitemap")
-                      : t("crawlTypeFollowLinks")
+                    : value === "feed"
+                      ? t("crawlTypeFeed")
+                      : value === "sitemap"
+                        ? t("crawlTypeSitemap")
+                        : t("crawlTypeFollowLinks")
                 }
               </SelectValue>
             </SelectTrigger>
@@ -164,6 +168,7 @@ export function CrawlScopeFields({
               {includeOpenEplatform ? (
                 <SelectItem value="open_eplatform">{t("crawlTypeOpenEplatform")}</SelectItem>
               ) : null}
+              {includeFeed ? <SelectItem value="feed">{t("crawlTypeFeed")}</SelectItem> : null}
             </SelectContent>
           </Select>
         </div>
@@ -233,13 +238,20 @@ export function IndexLinkedFilesField({
   onChange,
   showHelp = false,
   disabled = false,
+  label,
+  helpText,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   showHelp?: boolean;
   disabled?: boolean;
+  /** Override the default "index linked files (PDF, DOCX …)" label. */
+  label?: string;
+  /** Override the default help text (shown when set, regardless of showHelp). */
+  helpText?: string;
 }) {
   const t = useTranslations("CrawlConfig");
+  const help = helpText ?? (showHelp ? t("indexLinkedFilesHelp") : null);
   return (
     <div className="flex items-start gap-2">
       <Checkbox
@@ -250,11 +262,9 @@ export function IndexLinkedFilesField({
       />
       <div className="grid gap-0.5">
         <Label htmlFor="indexLinkedFiles" className="cursor-pointer text-sm">
-          {t("indexLinkedFilesLabel")}
+          {label ?? t("indexLinkedFilesLabel")}
         </Label>
-        {showHelp ? (
-          <p className="text-muted-foreground text-[11px]">{t("indexLinkedFilesHelp")}</p>
-        ) : null}
+        {help ? <p className="text-muted-foreground text-[11px]">{help}</p> : null}
       </div>
     </div>
   );
@@ -291,7 +301,9 @@ export function IndexingSettingsFields({
 }) {
   const t = useTranslations("CrawlConfig");
   const isEplatform = crawlType === "open_eplatform";
+  const isFeed = crawlType === "feed";
   const showExclude = crawlType === "crawl";
+  const hideRateLimit = isEplatform || isFeed;
 
   return (
     <>
@@ -328,7 +340,7 @@ export function IndexingSettingsFields({
         <p className="text-muted-foreground max-w-2xl text-[11px]">{t("refreshIntervalHelp")}</p>
       </div>
 
-      {!isEplatform ? (
+      {!hideRateLimit ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="grid gap-2">
             <Label htmlFor="maxRpm">{t("rateLimitLabel")}</Label>

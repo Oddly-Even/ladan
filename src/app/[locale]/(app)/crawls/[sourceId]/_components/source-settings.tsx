@@ -43,7 +43,7 @@ type Props = {
   collectionSlug: string | null;
   initial: {
     url: string;
-    crawlType: "crawl" | "sitemap" | "open_eplatform";
+    crawlType: "crawl" | "sitemap" | "open_eplatform" | "feed";
     depth: number;
     crawlScope: "depth_limited" | "path_prefix";
     refreshIntervalMinutes: number;
@@ -71,6 +71,10 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   // walks the catalog API, not a link graph). State still includes the
   // value so the diff/patch logic stays uniform across types.
   const isEplatform = initial.crawlType === "open_eplatform";
+  const isFeed = initial.crawlType === "feed";
+  // Neither e-platform nor feed sources can be reclassified into a link-graph
+  // crawl from this surface — the runner is a different shape.
+  const lockType = isEplatform || isFeed;
   const [crawlType, setCrawlType] = useState<CrawlType>(initial.crawlType);
   const [depth, setDepth] = useState(initial.depth);
   const [crawlScope, setCrawlScope] = useState<CrawlScope>(initial.crawlScope);
@@ -182,8 +186,10 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
           <Input id="src-url" type="url" value={initial.url} disabled />
         </div>
 
-        {isEplatform ? (
-          <div className="text-muted-foreground text-xs">{t("eplatformLocked")}</div>
+        {lockType ? (
+          <div className="text-muted-foreground text-xs">
+            {isFeed ? t("feedLocked") : t("eplatformLocked")}
+          </div>
         ) : (
           <CrawlScopeFields
             crawlType={crawlType}
@@ -214,6 +220,8 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
           checked={indexLinkedFiles}
           onChange={setIndexLinkedFiles}
           showHelp
+          label={isFeed ? tFields("indexLinkedDocsFeedLabel") : undefined}
+          helpText={isFeed ? tFields("indexLinkedDocsFeedHelp") : undefined}
           disabled={pending || !collectionSlug}
         />
 

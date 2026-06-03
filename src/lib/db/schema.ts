@@ -677,7 +677,9 @@ export const crawlSource = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     url: text("url").notNull().unique(),
-    crawlType: text("crawl_type", { enum: ["crawl", "sitemap", "open_eplatform"] }).notNull(),
+    crawlType: text("crawl_type", {
+      enum: ["crawl", "sitemap", "open_eplatform", "feed"],
+    }).notNull(),
     depth: integer("depth").notNull(),
     crawlScope: text("crawl_scope", { enum: ["depth_limited", "path_prefix"] })
       .notNull()
@@ -874,7 +876,9 @@ export const sourceDocument = pgTable(
     collectionId: uuid("collection_id")
       .references(() => collection.id, { onDelete: "cascade" })
       .notNull(),
-    kind: text("kind", { enum: ["e_service", "web_page", "file", "manual_upload", "push"] })
+    kind: text("kind", {
+      enum: ["e_service", "web_page", "file", "manual_upload", "push", "feed_entry"],
+    })
       .notNull()
       .default("push"),
     externalId: text("external_id").notNull(),

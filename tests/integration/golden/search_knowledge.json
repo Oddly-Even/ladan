@@ -40,7 +40,8 @@
                 "e_service",
                 "web_page",
                 "file",
-                "document"
+                "document",
+                "feed_entry"
               ]
             }
           }

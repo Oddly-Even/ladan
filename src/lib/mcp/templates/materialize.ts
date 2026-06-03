@@ -83,6 +83,12 @@ import {
   buildSearchEservicesTool,
   type SearchEservicesConfig,
 } from "@/lib/mcp/tools/search-eservices";
+import {
+  SEARCH_FEEDS_KIND,
+  SearchFeedsConfigSchema,
+  buildSearchFeedsTool,
+  type SearchFeedsConfig,
+} from "@/lib/mcp/tools/search-feeds";
 import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
 import { ASK_USER_KIND, buildAskUserTool } from "@/lib/mcp/tools/ask-user";
 import type { ToolDefinition } from "@/lib/mcp/types";
@@ -340,6 +346,13 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof SEARCH_FEEDS_KIND;
+      name: string;
+      title: string | undefined;
+      config: SearchFeedsConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof APPS_DEMO_GREETING_KIND;
       name: string;
       title: string | undefined;
@@ -503,6 +516,15 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         description: toolDef.description,
       };
     }
+    case "search_feeds": {
+      return {
+        kind: SEARCH_FEEDS_KIND,
+        name: toolDef.name ?? SEARCH_FEEDS_KIND,
+        title: toolDef.title,
+        config: SearchFeedsConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
     case "apps_demo_greeting": {
       return {
         kind: APPS_DEMO_GREETING_KIND,
@@ -657,6 +679,14 @@ function toToolDefinition(
       });
     case SEARCH_ESERVICES_KIND:
       return buildSearchEservicesTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+        searchDeps: toolDeps.searchDeps,
+      });
+    case SEARCH_FEEDS_KIND:
+      return buildSearchFeedsTool({
         toolName: mat.name,
         title: mat.title,
         config: mat.config,

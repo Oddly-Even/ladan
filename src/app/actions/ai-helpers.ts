@@ -20,8 +20,9 @@ import { McpToolOverrideSchema } from "@/lib/schemas/mcp-server";
 const PendingCollectionSchema = z.object({
   slug: z.string().min(1).max(200),
   name: z.string().min(1).max(200),
-  sourceUrl: z.url().optional(),
-  crawlType: z.enum(["crawl", "sitemap", "open_eplatform"]).optional(),
+  // Empty when reusing a collection that already has sources (no new source URL).
+  sourceUrl: z.union([z.url(), z.literal("")]).optional(),
+  crawlType: z.enum(["crawl", "sitemap", "open_eplatform", "feed"]).optional(),
 });
 
 const DraftInputSchema = z.object({

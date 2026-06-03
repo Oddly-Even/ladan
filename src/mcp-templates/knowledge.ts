@@ -93,6 +93,13 @@ export default defineMcpTemplate({
       required: false,
       dependsOn: "enable_file_upload",
     },
+    enable_feed_search: {
+      type: "boolean",
+      label: "Expose search_feeds",
+      description:
+        "Add a search_feeds tool for RSS/Atom feed entries: topical search plus a recency listing (latest first), with publish-date and category filters and structured per-entry records. Use when the Collection holds feed sources.",
+      defaultValue: false,
+    },
   },
   setup: {
     kind: "parameter_form",
@@ -153,6 +160,13 @@ export default defineMcpTemplate({
           descriptionOverride: { enabled: true, helperGeneration: true },
         }),
       );
+    }
+    if (params.enable_feed_search === true) {
+      tools.push({
+        kind: "search_feeds",
+        collections,
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
     }
     return tools;
   },
