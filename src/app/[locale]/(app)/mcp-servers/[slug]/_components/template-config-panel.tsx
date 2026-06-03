@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import type React from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { Database, Pencil, Server, Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -21,6 +22,8 @@ import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import {
   ParamField,
   ParamFieldGroup,
+  ParamLabel,
+  ParamValue,
   ParamValueDisplay,
   groupParameterEntries,
   type CollectionOption,
@@ -66,6 +69,63 @@ export function TemplateConfigPanel({
   const collectionGroups = groups.filter((g) => g.decl.type === "collection_list");
   const settingGroups = groups.filter((g) => g.decl.type !== "collection_list");
 
+  // A toggle that is on and reveals dependents distorts a multi-column grid (its
+  // height dwarfs sibling pills), so it gets its own full-width block. Every
+  // other setting is a "leaf" that packs into a tight, top-aligned 2-col grid.
+  const isExpanded = (g: ParamGroup) =>
+    g.decl.type === "boolean" && parameterValues[g.key] === true && g.dependents.length > 0;
+  const leafGroups = settingGroups.filter((g) => !isExpanded(g));
+  const expandedGroups = settingGroups.filter(isExpanded);
+
+  const valueProps = { collections, embeddingModels, completionModels };
+
+  // Build an ordered list of card sections and join them with a single uniform
+  // divider, so dividers never double up regardless of which sections exist.
+  const sections: React.ReactNode[] = [];
+  if (collectionGroups.length > 0) {
+    sections.push(
+      <div key="collections" className="grid gap-3">
+        {collectionGroups.map((group) => (
+          <ParamValueDisplay
+            key={group.key}
+            templateId={template.id}
+            paramKey={group.key}
+            decl={group.decl}
+            value={parameterValues[group.key]}
+            {...valueProps}
+          />
+        ))}
+      </div>,
+    );
+  }
+  if (leafGroups.length > 0) {
+    sections.push(
+      <div key="leaves" className="grid items-start gap-x-6 gap-y-4 sm:grid-cols-2">
+        {leafGroups.map((group) => (
+          <ParamValueDisplay
+            key={group.key}
+            templateId={template.id}
+            paramKey={group.key}
+            decl={group.decl}
+            value={parameterValues[group.key]}
+            {...valueProps}
+          />
+        ))}
+      </div>,
+    );
+  }
+  for (const group of expandedGroups) {
+    sections.push(
+      <ConfigGroupBlock
+        key={group.key}
+        group={group}
+        templateId={template.id}
+        parameterValues={parameterValues}
+        {...valueProps}
+      />,
+    );
+  }
+
   return (
     <div className="grid gap-3">
       <div className="flex items-baseline justify-between">
@@ -74,42 +134,13 @@ export function TemplateConfigPanel({
           <Pencil className="size-3" /> {tCommon("edit")}
         </Button>
       </div>
-      <Card className="grid gap-3 px-4 py-3">
-        {collectionGroups.length > 0 ? (
-          <div className="grid gap-3">
-            {collectionGroups.map((group) => (
-              <ConfigGroupDisplay
-                key={group.key}
-                group={group}
-                templateId={template.id}
-                parameterValues={parameterValues}
-                collections={collections}
-                embeddingModels={embeddingModels}
-                completionModels={completionModels}
-              />
-            ))}
-          </div>
-        ) : null}
-
-        {collectionGroups.length > 0 && settingGroups.length > 0 ? (
-          <div className="border-border-subtle border-t" />
-        ) : null}
-
-        {settingGroups.length > 0 ? (
-          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-            {settingGroups.map((group) => (
-              <ConfigGroupDisplay
-                key={group.key}
-                group={group}
-                templateId={template.id}
-                parameterValues={parameterValues}
-                collections={collections}
-                embeddingModels={embeddingModels}
-                completionModels={completionModels}
-              />
-            ))}
-          </div>
-        ) : null}
+      <Card className="grid gap-4 px-4 py-3">
+        {sections.map((section, i) => (
+          <Fragment key={i}>
+            {i > 0 ? <div className="border-border-subtle border-t" /> : null}
+            {section}
+          </Fragment>
+        ))}
       </Card>
 
       <EditDialog
@@ -127,12 +158,13 @@ export function TemplateConfigPanel({
 }
 
 /**
- * One parameter group in the read-only config card: the top-level value plus,
- * for a boolean controller that is on, its dependents nested under it. Shared by
- * the full-width collections region and the settings grid so a group renders
- * identically wherever it sits.
+ * Full-width block for a boolean controller that is on and reveals dependents.
+ * The controller renders as a label-left / value-right header; its dependents
+ * sit below in an indented `label → value` definition grid whose value column
+ * aligns across rows. Kept out of the leaf grid so its height never stretches
+ * sibling settings.
  */
-function ConfigGroupDisplay({
+function ConfigGroupBlock({
   group,
   templateId,
   parameterValues,
@@ -147,34 +179,26 @@ function ConfigGroupDisplay({
   embeddingModels: EmbeddingModelOption[];
   completionModels: CompletionModelOption[];
 }) {
-  const revealed = group.decl.type === "boolean" && parameterValues[group.key] === true;
+  const valueProps = { templateId, collections, embeddingModels, completionModels };
   return (
     <div className="grid gap-3">
-      <ParamValueDisplay
-        templateId={templateId}
-        paramKey={group.key}
-        decl={group.decl}
-        value={parameterValues[group.key]}
-        collections={collections}
-        embeddingModels={embeddingModels}
-        completionModels={completionModels}
-      />
-      {group.dependents.length > 0 && revealed ? (
-        <div className="border-border ml-[7px] grid gap-3 border-l pl-4">
-          {group.dependents.map(([key, decl]) => (
-            <ParamValueDisplay
-              key={key}
-              templateId={templateId}
-              paramKey={key}
-              decl={decl}
-              value={parameterValues[key]}
-              collections={collections}
-              embeddingModels={embeddingModels}
-              completionModels={completionModels}
-            />
-          ))}
-        </div>
-      ) : null}
+      <div className="flex items-baseline justify-between gap-4">
+        <ParamLabel templateId={templateId} paramKey={group.key} decl={group.decl} />
+        <ParamValue
+          paramKey={group.key}
+          decl={group.decl}
+          value={parameterValues[group.key]}
+          {...valueProps}
+        />
+      </div>
+      <div className="border-border ml-[7px] grid grid-cols-[max-content_1fr] items-baseline gap-x-4 gap-y-2 border-l pl-4">
+        {group.dependents.map(([key, decl]) => (
+          <Fragment key={key}>
+            <ParamLabel templateId={templateId} paramKey={key} decl={decl} />
+            <ParamValue paramKey={key} decl={decl} value={parameterValues[key]} {...valueProps} />
+          </Fragment>
+        ))}
+      </div>
     </div>
   );
 }

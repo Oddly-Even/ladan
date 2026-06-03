@@ -10,11 +10,40 @@ import { withTemplateParameterOperatorCopy } from "../template-operator-copy";
 import type { CollectionOption, CompletionModelOption, EmbeddingModelOption } from "./types";
 
 /**
- * Read-only renderer for a single template parameter value, keyed on
- * `decl.type`. The editable counterpart is `ParamField`. Used by the edit
- * panel's at-a-glance config card.
+ * The uppercase operator label for a parameter, plus its raw key in a code font
+ * when the key differs from the label. Split out from `ParamValueDisplay` so the
+ * config card can place a label and its value in separate layout slots (inline
+ * header, definition-list row) as well as stacked.
  */
-export function ParamValueDisplay({
+export function ParamLabel({
+  templateId,
+  paramKey,
+  decl,
+}: {
+  templateId: string;
+  paramKey: string;
+  decl: McpTemplateParameter;
+}) {
+  const tParameter = useTranslations("McpServers.templateParameters");
+  const operatorDecl = withTemplateParameterOperatorCopy(tParameter, templateId, paramKey, decl);
+  const rawLabelMatchesKey = decl.label.toLowerCase().replaceAll(" ", "_") === paramKey;
+  return (
+    <div className="flex items-baseline gap-2">
+      <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
+        {operatorDecl.label}
+      </span>
+      {!rawLabelMatchesKey && (
+        <code className="text-muted-foreground font-mono text-[10px]">{paramKey}</code>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The rendered value node for a single parameter, keyed on `decl.type` — the
+ * value half of `ParamValueDisplay`, usable standalone.
+ */
+export function ParamValue({
   templateId,
   paramKey,
   decl,
@@ -34,20 +63,32 @@ export function ParamValueDisplay({
   const t = useTranslations("McpServers.templateConfig");
   const tParameter = useTranslations("McpServers.templateParameters");
   const operatorDecl = withTemplateParameterOperatorCopy(tParameter, templateId, paramKey, decl);
-  const rawLabelMatchesKey = decl.label.toLowerCase().replaceAll(" ", "_") === paramKey;
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {renderValue(t, operatorDecl, value, collections, embeddingModels, completionModels)}
+    </div>
+  );
+}
+
+/**
+ * Read-only renderer for a single template parameter value, keyed on
+ * `decl.type`. The editable counterpart is `ParamField`. Used by the edit
+ * panel's at-a-glance config card. Stacked composition of `ParamLabel` over
+ * `ParamValue`.
+ */
+export function ParamValueDisplay(props: {
+  templateId: string;
+  paramKey: string;
+  decl: McpTemplateParameter;
+  value: unknown;
+  collections: CollectionOption[];
+  embeddingModels: EmbeddingModelOption[];
+  completionModels: CompletionModelOption[];
+}) {
   return (
     <div className="grid gap-1">
-      <div className="flex items-baseline gap-2">
-        <span className="text-muted-foreground text-[11px] tracking-wide uppercase">
-          {operatorDecl.label}
-        </span>
-        {!rawLabelMatchesKey && (
-          <code className="text-muted-foreground font-mono text-[10px]">{paramKey}</code>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center gap-1">
-        {renderValue(t, operatorDecl, value, collections, embeddingModels, completionModels)}
-      </div>
+      <ParamLabel templateId={props.templateId} paramKey={props.paramKey} decl={props.decl} />
+      <ParamValue {...props} />
     </div>
   );
 }
