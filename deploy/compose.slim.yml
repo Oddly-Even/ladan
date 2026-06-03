@@ -80,8 +80,11 @@ services:
     <<: *ladan-image
     command: ["worker-all"]
     # ─── Sizing profiles. worker-all runs ALL queues in one process, so size it
-    # for the SUM of the queue concurrencies. Pick a tier and put the env block
-    # in your .env (values live there, not here). See docs/scaling.md §6–§7.
+    # for the SUM of the queue concurrencies. Each *_WORKER_CONCURRENCY is that
+    # queue's worker count inside the process — e.g. CRAWL=2 FILE_INGEST=1
+    # RECONCILE=3 means "2 crawl workers, 1 ingest, 3 reconcile". Pick a tier and
+    # put the env block in your .env (values live there, not here). See
+    # docs/scaling.md §6–§7.
     #
     #   small  (≤200 sites):   CRAWL_WORKER_CONCURRENCY=2  FILE_INGEST_WORKER_CONCURRENCY=1  RECONCILE_WORKER_CONCURRENCY=2
     #   medium (≤1k sites):    CRAWL_WORKER_CONCURRENCY=4  FILE_INGEST_WORKER_CONCURRENCY=2  RECONCILE_WORKER_CONCURRENCY=3

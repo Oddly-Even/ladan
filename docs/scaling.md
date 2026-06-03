@@ -176,9 +176,21 @@ stack, you can't add a worker container per queue. Two rules:
    needs ≥1. Everything else can collapse into a single `worker-all` (slim).
 2. **Scale work by raising concurrency, not replicas.** Inside one `worker-all`
    process, bump `CRAWL_WORKER_CONCURRENCY`, `FILE_INGEST_WORKER_CONCURRENCY`,
-   `RECONCILE_WORKER_CONCURRENCY`, `MIGRATE_WORKER_CONCURRENCY` in `.env`. The
-   process runs the sum of those jobs in parallel — give the container enough
-   CPU/memory to match (see §7).
+   `RECONCILE_WORKER_CONCURRENCY`, `MIGRATE_WORKER_CONCURRENCY`,
+   `EVAL_WORKER_CONCURRENCY` in `.env`. Each one **is** that queue's worker count
+   inside the process, so "I want 2 crawl workers, 1 ingest, 3 reconcile" is just:
+
+   ```
+   CRAWL_WORKER_CONCURRENCY=2
+   FILE_INGEST_WORKER_CONCURRENCY=1
+   RECONCILE_WORKER_CONCURRENCY=3
+   MIGRATE_WORKER_CONCURRENCY=1
+   EVAL_WORKER_CONCURRENCY=1
+   ```
+
+   Restart `worker-all` to apply. The process runs the sum of those jobs in
+   parallel — give the container enough CPU/memory to match (see §7).
+
 3. **Or split queues across a couple of slots.** When one extra slot is
    available, set `WORKER_QUEUES` per container to put the heavy queues
    (`crawl,file-ingest`) on their own scalable worker and the rest on another —
