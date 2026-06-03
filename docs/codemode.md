@@ -74,10 +74,14 @@ Source: `src/lib/codemode/quickjs-executor.ts`.
 ## Authorization and limitations
 
 - **Auth is not re-implemented.** `run_code` invokes the same member tool
-  handlers as any other call, so each member's authorization and audit apply
-  unchanged. A gateway whose members need a caller identity (e.g. the management
-  template) must therefore use `auth_mode: api_key`, not `none` — over a no-auth
-  endpoint those member tools fail safe (deny).
+  handlers as any other call, so each member's authorization applies unchanged.
+  A gateway whose members need a caller identity (e.g. the management template)
+  must therefore use `auth_mode: api_key`, not `none` — over a no-auth endpoint
+  those member tools fail safe (deny).
+- **Member input is re-validated.** Each member call inside `run_code` is parsed
+  against that tool's own input schema before its handler runs, so the bounds,
+  defaults, and coercions a tool declares hold the same as a direct wire call.
+  A schema violation throws inside the program (catchable with `try/catch`).
 - **Elicitation is unavailable.** Code mode is non-interactive orchestration;
   tools that rely on `elicitation` (e.g. `ask_user`) don't work inside
   `run_code`.

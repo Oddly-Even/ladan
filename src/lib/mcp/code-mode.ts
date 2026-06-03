@@ -14,10 +14,14 @@
  * member tools are NOT registered on the wire — only their handlers are held,
  * to be invoked from inside the sandbox.
  *
- * Auth/audit are not re-implemented: calls run the member handlers, which
- * already carry the server's per-tool logic. Interactive tools that rely on
- * elicitation (`ask_user`) do not work in code mode — it is non-interactive
- * orchestration only.
+ * Auth is not re-implemented: calls run the member handlers, which already
+ * carry the server's per-tool authorization. Audit/tracing is coarser, though —
+ * the HTTP route records only the outer `run_code` tools/call, not each member
+ * call made from inside the sandbox (see docs/codemode.md). Member input is
+ * re-validated here against each tool's own input schema (see `buildProviders`),
+ * since calling the captured handler bypasses the SDK's registerTool validation.
+ * Interactive tools that rely on elicitation (`ask_user`) do not work in code
+ * mode — it is non-interactive orchestration only.
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -33,6 +37,7 @@ import {
   runInQuickJs,
   type ResolvedProvider,
   type SandboxLimits,
+  type ToolFn,
 } from "@/lib/codemode/quickjs-executor";
 import { loadConfig } from "@/lib/config";
 
@@ -133,22 +138,58 @@ function captureHandlers(
   return handlers;
 }
 
+/**
+ * Re-apply a member tool's own input schema before invoking its captured
+ * handler. Code mode calls the handler directly, bypassing the SDK's
+ * registerTool validation, so without this the bounds, defaults, and coercions
+ * a tool declares (e.g. `ingest_urls`' 1..20 URL array) would not hold.
+ */
+function parseToolArgs(name: string, schema: z.ZodType, args: unknown): Record<string, unknown> {
+  try {
+    return schema.parse(args ?? {}) as Record<string, unknown>;
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      const detail = err.issues
+        .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+        .join("; ");
+      throw new Error(`invalid arguments for ${name}: ${detail}`);
+    }
+    throw err;
+  }
+}
+
+/**
+ * Merge the sandbox's per-call abort signal into the member handler's `extra`,
+ * so tools that honor `extra.signal` (elicitation round-trips, long polls) are
+ * cancelled when the per-tool timeout fires. Other `extra` fields pass through.
+ */
+function withSignal(extra: unknown, signal: AbortSignal): unknown {
+  if (extra && typeof extra === "object") {
+    const existing = (extra as { signal?: AbortSignal }).signal;
+    const merged = existing ? AbortSignal.any([existing, signal]) : signal;
+    return { ...(extra as Record<string, unknown>), signal: merged };
+  }
+  return { signal };
+}
+
 function buildProviders(
   memberTools: ToolDefinition[],
   handlers: Map<string, ToolHandler>,
   extra: unknown,
 ): ResolvedProvider[] {
-  const byNamespace = new Map<string, Record<string, (args: unknown) => Promise<unknown>>>();
+  const byNamespace = new Map<string, Record<string, ToolFn>>();
   for (const tool of memberTools) {
     const handler = handlers.get(tool.name);
     if (!handler) continue;
+    const schema = z.object(tool.inputSchema);
     const { namespace, fn } = splitName(tool.name);
     const nsKey = namespace ?? "";
     const bucket = byNamespace.get(nsKey) ?? {};
-    bucket[fn] = async (args: unknown) =>
-      adaptForGuest(
-        (await handler((args ?? {}) as Record<string, unknown>, extra)) as McpToolResult,
-      );
+    bucket[fn] = async (args: unknown, signal?: AbortSignal) => {
+      const parsed = parseToolArgs(tool.name, schema, args);
+      const handlerExtra = signal ? withSignal(extra, signal) : extra;
+      return adaptForGuest((await handler(parsed, handlerExtra)) as McpToolResult);
+    };
     byNamespace.set(nsKey, bucket);
   }
   return [...byNamespace].map(([name, fns]) => ({ name, fns }));

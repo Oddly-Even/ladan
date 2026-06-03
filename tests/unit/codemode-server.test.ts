@@ -61,6 +61,16 @@ const members: ToolDefinition[] = [
     isError: true,
     content: [{ type: "text", text: "Forbidden: insufficient scope" }],
   })),
+  // Declares input bounds the handler trusts — code mode must enforce them
+  // before invoking the handler, since it bypasses registerTool validation.
+  def(
+    "billing__ingest",
+    "Ingest 1..2 URLs.",
+    { urls: z.array(z.string()).min(1).max(2) },
+    (args) => ({
+      content: [{ type: "text", text: JSON.stringify({ count: (args.urls as string[]).length }) }],
+    }),
+  ),
 ];
 
 async function connect(memberTools: ToolDefinition[]) {
@@ -141,6 +151,27 @@ describe("code-mode gateway surface", () => {
       code: `return await codemode.billing.totals();`,
     });
     expect(JSON.parse(text)).toEqual([10, 20]);
+    await close();
+  });
+
+  it("validates member-tool input against its schema before calling the handler", async () => {
+    const { client, close } = await connect(members);
+    const { text, isError } = await callText(client, "run_code", {
+      code: `try { await codemode.billing.ingest({ urls: [] }); return "NO ERROR"; }
+             catch (e) { return e.message; }`,
+    });
+    expect(isError).toBe(false);
+    expect(text).not.toContain("NO ERROR");
+    expect(text.toLowerCase()).toContain("invalid arguments");
+    await close();
+  });
+
+  it("passes schema-valid input through to the handler", async () => {
+    const { client, close } = await connect(members);
+    const { text } = await callText(client, "run_code", {
+      code: `return await codemode.billing.ingest({ urls: ["https://a", "https://b"] });`,
+    });
+    expect(JSON.parse(text)).toEqual({ count: 2 });
     await close();
   });
 

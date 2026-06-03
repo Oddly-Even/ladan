@@ -28,7 +28,7 @@ export interface ExecuteResult {
   logs?: string[];
 }
 
-export type ToolFn = (args: unknown) => Promise<unknown>;
+export type ToolFn = (args: unknown, signal?: AbortSignal) => Promise<unknown>;
 
 export interface ResolvedProvider {
   name: string;
@@ -79,7 +79,7 @@ function normalize(input: ResolvedProvider[] | Record<string, ToolFn>): Resolved
 
 function buildDispatch(providers: ResolvedProvider[]): {
   names: string[];
-  call: (qualified: string, args: unknown) => Promise<unknown>;
+  call: (qualified: string, args: unknown, signal?: AbortSignal) => Promise<unknown>;
 } {
   const table = new Map<string, ToolFn>();
   const names: string[] = [];
@@ -92,10 +92,10 @@ function buildDispatch(providers: ResolvedProvider[]): {
   }
   return {
     names,
-    call: async (qualified, args) => {
+    call: async (qualified, args, signal) => {
       const impl = table.get(qualified);
       if (!impl) throw new Error(`unknown tool: ${qualified}`);
-      return impl(args);
+      return impl(args, signal);
     },
   };
 }
@@ -151,6 +151,11 @@ function errMsg(err: unknown): string {
     return String((err as { message: unknown }).message);
   }
   return String(err);
+}
+
+/** UTF-8 byte length — the unit the documented output/result caps are in. */
+function byteLen(s: string): number {
+  return Buffer.byteLength(s, "utf8");
 }
 
 export async function runInQuickJs(opts: SandboxOptions): Promise<ExecuteResult> {
@@ -210,14 +215,19 @@ export async function runInQuickJs(opts: SandboxOptions): Promise<ExecuteResult>
       }
 
       const budget = Math.min(maxToolMs, Math.max(1, deadline - Date.now()));
+      // Abort the underlying host call when the per-tool budget elapses. The
+      // `Promise.race` below only rejects the guest-facing promise — the real
+      // `call` keeps running. Passing `ac.signal` gives tools that honor
+      // `extra.signal` (elicitation round-trips, long polls) a chance to stop.
+      const ac = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const work = Promise.race([
-        call(qualified, parsed),
+        call(qualified, parsed, ac.signal),
         new Promise((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error(`tool '${qualified}' timed out (${budget}ms)`)),
-            budget,
-          );
+          timer = setTimeout(() => {
+            ac.abort();
+            reject(new Error(`tool '${qualified}' timed out (${budget}ms)`));
+          }, budget);
         }),
       ]).finally(() => {
         if (timer) clearTimeout(timer);
@@ -237,10 +247,9 @@ export async function runInQuickJs(opts: SandboxOptions): Promise<ExecuteResult>
             rejectStr(`tool '${qualified}' returned unserializable value`);
             return;
           }
-          if (serialized.length > maxOutputBytes) {
-            rejectStr(
-              `tool '${qualified}' output too large (${serialized.length} > ${maxOutputBytes})`,
-            );
+          const bytes = byteLen(serialized);
+          if (bytes > maxOutputBytes) {
+            rejectStr(`tool '${qualified}' output too large (${bytes} > ${maxOutputBytes})`);
             return;
           }
           const h = vm.newString(serialized);
@@ -288,7 +297,25 @@ export async function runInQuickJs(opts: SandboxOptions): Promise<ExecuteResult>
     const settledP = vm.resolvePromise(evalRes.value);
     evalRes.value.dispose();
     pump();
-    const settled = await settledP;
+
+    // Host-level wall-clock guard. The QuickJS interrupt handler only fires
+    // while the guest is executing bytecode/jobs; a guest that parks on a
+    // never-settling promise (`await new Promise(() => {})`) has no pending job
+    // and no host timer, so `settledP` would hang forever. Race guest
+    // settlement against the same deadline the interrupt handler uses.
+    let overallTimer: ReturnType<typeof setTimeout> | undefined;
+    const guard = new Promise<{ timedOut: true }>((resolve) => {
+      overallTimer = setTimeout(
+        () => resolve({ timedOut: true }),
+        Math.max(1, deadline - Date.now()),
+      );
+    });
+    const raced = await Promise.race([settledP, guard]);
+    if (overallTimer) clearTimeout(overallTimer);
+    if ("timedOut" in raced) {
+      return { result: undefined, error: `execution timed out (${timeoutMs}ms)`, logs };
+    }
+    const settled = raced;
     if (settled.error) {
       const err = vm.dump(settled.error);
       settled.error.dispose();
@@ -298,10 +325,11 @@ export async function runInQuickJs(opts: SandboxOptions): Promise<ExecuteResult>
     const value = vm.dump(settled.value);
     settled.value.dispose();
     const serialized = JSON.stringify(value ?? null);
-    if (serialized !== undefined && serialized.length > maxOutputBytes) {
+    const resultBytes = serialized === undefined ? 0 : byteLen(serialized);
+    if (resultBytes > maxOutputBytes) {
       return {
         result: undefined,
-        error: `result too large (${serialized.length} > ${maxOutputBytes})`,
+        error: `result too large (${resultBytes} > ${maxOutputBytes})`,
         logs,
       };
     }

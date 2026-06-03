@@ -111,6 +111,28 @@ describe("codemode QuickJS executor", () => {
       expect(r.error).toBeDefined();
     });
 
+    it("times out a guest parked on a never-settling promise", async () => {
+      // No pending QuickJS job and no host tool timer — only the host-level
+      // wall-clock guard can unstick this.
+      const r = await runInQuickJs({
+        providersOrFns: providers,
+        timeoutMs: 300,
+        code: `await new Promise(() => {}); return "never";`,
+      });
+      expect(r.error).toBeDefined();
+    });
+
+    it("counts the output cap in UTF-8 bytes, not string length", async () => {
+      // 100 × "€" = 100 UTF-16 units but 300 UTF-8 bytes; a byte cap of 150
+      // rejects it, a string-length cap would wrongly pass.
+      const r = await runInQuickJs({
+        providersOrFns: providers,
+        maxOutputBytes: 150,
+        code: `return "€".repeat(100);`,
+      });
+      expect(r.error).toContain("too large");
+    });
+
     it("enforces maxToolCalls", async () => {
       const r = await runInQuickJs({
         providersOrFns: providers,
