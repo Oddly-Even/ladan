@@ -95,6 +95,18 @@ import {
   buildListRecentChangesTool,
   type ListRecentChangesConfig,
 } from "@/lib/mcp/tools/list-recent-changes";
+import {
+  BROWSE_DOCUMENTS_KIND,
+  BrowseDocumentsConfigSchema,
+  buildBrowseDocumentsTool,
+  type BrowseDocumentsConfig,
+} from "@/lib/mcp/tools/browse-documents";
+import {
+  GET_DOCUMENT_KIND,
+  GetDocumentConfigSchema,
+  buildGetDocumentTool,
+  type GetDocumentConfig,
+} from "@/lib/mcp/tools/get-document";
 import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
 import { ASK_USER_KIND, buildAskUserTool } from "@/lib/mcp/tools/ask-user";
 import { MANAGEMENT_OP_KIND } from "@/lib/mcp/tools/management/types";
@@ -369,6 +381,20 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof BROWSE_DOCUMENTS_KIND;
+      name: string;
+      title: string | undefined;
+      config: BrowseDocumentsConfig;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof GET_DOCUMENT_KIND;
+      name: string;
+      title: string | undefined;
+      config: GetDocumentConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof APPS_DEMO_GREETING_KIND;
       name: string;
       title: string | undefined;
@@ -558,6 +584,24 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         description: toolDef.description,
       };
     }
+    case "browse_documents": {
+      return {
+        kind: BROWSE_DOCUMENTS_KIND,
+        name: toolDef.name ?? BROWSE_DOCUMENTS_KIND,
+        title: toolDef.title,
+        config: BrowseDocumentsConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
+    case "get_document": {
+      return {
+        kind: GET_DOCUMENT_KIND,
+        name: toolDef.name ?? GET_DOCUMENT_KIND,
+        title: toolDef.title,
+        config: GetDocumentConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
     case "apps_demo_greeting": {
       return {
         kind: APPS_DEMO_GREETING_KIND,
@@ -737,6 +781,20 @@ function toToolDefinition(
       });
     case LIST_RECENT_CHANGES_KIND:
       return buildListRecentChangesTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
+    case BROWSE_DOCUMENTS_KIND:
+      return buildBrowseDocumentsTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
+    case GET_DOCUMENT_KIND:
+      return buildGetDocumentTool({
         toolName: mat.name,
         title: mat.title,
         config: mat.config,

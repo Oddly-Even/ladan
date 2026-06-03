@@ -1,0 +1,69 @@
+{
+  "name": "browse_documents",
+  "title": "Browse documents",
+  "description": "Enumerate and navigate documents in this knowledge base by metadata — NOT a relevance search. Use it to list documents, COUNT how many match, or page through them. Optional filters: `query` (Swedish full-text; a document matches when any of its passages match), `title_contains` (case-insensitive substring of the title), `date_from`/`date_to` (content-date bounds, ISO-8601), and `types`. Returns `total_count` (the size of the WHOLE matching set, for answering 'how many'), `has_more`, and a page of records (title, url, type, effective_date, changed_at), newest content first. For ranked answers to a topical question use search_knowledge instead; to read one document in full use get_document.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "description": "Optional full-text term (Swedish). A document is included if any of its passages match. Counts and lists every match — use this to answer 'how many documents mention X' or 'list all documents about X'.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      },
+      "title_contains": {
+        "description": "Only documents whose title contains this substring (case-insensitive).",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "types": {
+        "description": "Restrict to these source types (`e_service`, `web_page`, `file`, `document`, `feed_entry`). Narrows within any operator-configured ceiling.",
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "e_service",
+            "web_page",
+            "file",
+            "document",
+            "feed_entry"
+          ]
+        }
+      },
+      "date_from": {
+        "description": "Only documents with a content date on/after this ISO-8601 date or datetime.",
+        "type": "string"
+      },
+      "date_to": {
+        "description": "Only documents with a content date on/before this ISO-8601 date or datetime.",
+        "type": "string"
+      },
+      "limit": {
+        "default": 20,
+        "description": "Maximum number of records to return (1-50, default 20).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50
+      },
+      "offset": {
+        "default": 0,
+        "description": "Number of records to skip, for paging through the matching set.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "execution": {
+    "taskSupport": "forbidden"
+  }
+}

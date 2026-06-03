@@ -1,0 +1,32 @@
+{
+  "name": "get_document",
+  "title": "Get document",
+  "description": "Fetch ONE document in full by its exact `document_id` (from browse_documents / search_knowledge results) or its `url`. Returns the document's full text plus metadata (title, url, type, dates). Provide exactly one of `document_id` or `url`. This is an exact lookup, not a search — to find documents use browse_documents (enumerate/count) or search_knowledge (ranked relevance) first, then fetch the one you want here.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "document_id": {
+        "description": "The document's id (as returned by browse_documents / search_knowledge).",
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "url": {
+        "description": "The document's canonical URL (exact match). Use for crawled pages.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      }
+    },
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "execution": {
+    "taskSupport": "forbidden"
+  }
+}

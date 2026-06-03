@@ -75,6 +75,16 @@ Reranking needs an **`openai-compatible` provider** exposing a Cohere-style `POS
 
 `search_feeds` is the feed-shaped, date-aware variant for collections holding RSS/Atom feed sources. It has two modes: with a `query` it runs dense kNN scoped to `feed_entry` documents (ranked by relevance, or by date when `sort=recent`); without a `query` it returns a **recency listing** — latest entries first, straight from `source_document` with no embedding. Both modes accept `since`/`until` (publish-date range) and `category` filters. Each hit is a **structured record** (title, link, published, updated, author, categories, source feed, snippet) so a client can list "what's new" or cite "as of <date>" without parsing prose. `search_knowledge` still covers feed entries as free text via its `feed_entry` type filter; `search_feeds` is the time-oriented surface. Enable it on the `knowledge` template (`Expose search_feeds`). Source: `src/lib/mcp/tools/search-feeds.ts` (recency query: `listRecentFeedEntries` in `src/lib/mcp/search-service.ts`).
 
+## Specialized: browse_documents and get_document
+
+Vector search ranks the top‑k passages closest to a query; it can't _enumerate_ ("list every document about X"), _count_ ("how many documents mention GDPR"), or _fetch one document in full_. Those are metadata questions, not similarity questions — so two non‑ranking tools cover them, both SQL over `source_document` with no embedding step.
+
+`browse_documents` lists, counts, and pages through documents by metadata. Filters compose: `query` (a Swedish full‑text term — a document matches when **any** of its passages match, applied as a correlated `EXISTS` over `chunk` so the count never fans out across passages), `title_contains` (case‑insensitive substring of the title), `date_from`/`date_to` (the same `effective_date` bounds described above), and `types` (narrowed within the operator ceiling, exactly like `search_knowledge`). It returns `total_count` — the size of the **whole** matching set, not the returned page — so the model can answer "how many" without paging, plus `has_more` and a page of records (title, url, type, effective_date, changed_at) ordered newest content first. Use it to enumerate or count; use `search_knowledge` when you want ranked relevance.
+
+`get_document` is the companion read: given an exact `document_id` (as returned by `browse_documents` or `search_knowledge`) **or** a `url` — exactly one — it returns that one document's full `raw_text` plus metadata, scoped to the server's Collections so it can't read outside them. Text is capped at a generous ceiling (higher than the context‑packing cap, since this is an explicit full‑document read) with a `truncated` flag when the tail is cut.
+
+Both are **opt‑in per server** on the `knowledge` template (`Expose browse_documents`, `Expose get_document`); neither needs a model. Source: `src/lib/mcp/tools/browse-documents.ts`, `src/lib/mcp/tools/get-document.ts`, and the shared page‑type mapping in `src/lib/mcp/page-type-kinds.ts`.
+
 ## Filtering by source type
 
 Every Collection can hold multiple source kinds — `web_page`, `file`, `document`, `e_service`, `feed_entry`. Two controls narrow which kinds a search touches:
@@ -105,6 +115,8 @@ The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "w
 | Context to explain or synthesize                   | `search_knowledge` `broad`       |
 | A multi-part, comparison, or research-style answer | `deep_retrieve`                  |
 | A list of e-services to surface or link            | `search_eservices`               |
+| To list, count, or page documents by metadata      | `browse_documents`               |
+| To read one specific document in full              | `get_document`                   |
 | Sharper ordering on precise / deep results         | enable a rerank model            |
 | To restrict a tool to certain source kinds         | `types` config / `filters.types` |
 | The latest / most recent content on a topic        | `sort: recency`                  |

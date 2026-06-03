@@ -1,0 +1,294 @@
+/**
+ * `browse_documents` tool kind — metadata enumeration and navigation over a set
+ * of Collections. Answers the questions vector top-k can't: "list every document
+ * about X", "how many documents mention GDPR", "show the latest 20 uploads".
+ *
+ * This is SQL over `source_document` (+ a full-text EXISTS check on `chunk` when
+ * a `query` is given), NOT a vector search:
+ *   - `query` is a Swedish full-text match (`websearch_to_tsquery`) — a document
+ *     matches if any of its chunks match. Exhaustive and COUNT-able, unlike a
+ *     ranked kNN cut.
+ *   - `title_contains` is a case-insensitive substring match on the title.
+ *   - `date_from` / `date_to` bound `source_document.effective_date` (the
+ *     content date), reusing the same column the temporal `search_knowledge`
+ *     filter ranks on.
+ *   - `types` restricts to a `PageType` set (mapped to `source_document.kind`).
+ *
+ * Returns `{ total_count, has_more, documents: [...] }`. The `total_count` is the
+ * whole point — it reflects the entire matching set, not the returned page, so an
+ * LLM can answer "how many" without paging. Use `search_knowledge` for ranked
+ * relevance; use this to enumerate, count, and navigate.
+ */
+import { z } from "zod";
+import { and, count, desc, eq, gte, ilike, inArray, lte, sql, type SQL } from "drizzle-orm";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { db } from "@/lib/db/client";
+import { chunk, sourceDocument } from "@/lib/db/schema";
+import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import { PAGE_TYPE_VALUES, kindsForTypes, pageTypeForKind } from "@/lib/mcp/page-type-kinds";
+import type { ToolDefinition } from "@/lib/mcp/types";
+
+export const BROWSE_DOCUMENTS_KIND = "browse_documents";
+
+export const BrowseDocumentsConfigSchema = z.object({
+  collectionIds: z.array(z.uuid()).min(1),
+  /**
+   * Operator-fixed page-type ceiling. Omit to browse every kind in the
+   * collection(s); set e.g. `["file"]` to restrict the tool to uploads + crawled
+   * files. A deployment decision, so it lives in config alongside the caller's
+   * own per-call `types` filter (which can only narrow within this ceiling).
+   */
+  types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
+});
+export type BrowseDocumentsConfig = z.infer<typeof BrowseDocumentsConfigSchema>;
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 50;
+
+const DEFAULT_DESCRIPTION =
+  "Enumerate and navigate documents in this knowledge base by metadata — NOT a relevance search. Use it to list documents, COUNT how many match, or page through them. Optional filters: `query` (Swedish full-text; a document matches when any of its passages match), `title_contains` (case-insensitive substring of the title), `date_from`/`date_to` (content-date bounds, ISO-8601), and `types`. Returns `total_count` (the size of the WHOLE matching set, for answering 'how many'), `has_more`, and a page of records (title, url, type, effective_date, changed_at), newest content first. For ranked answers to a topical question use search_knowledge instead; to read one document in full use get_document.";
+
+export const BrowseDocumentsInputSchema = z.object({
+  query: z
+    .string()
+    .min(1)
+    .max(512)
+    .optional()
+    .describe(
+      "Optional full-text term (Swedish). A document is included if any of its passages match. Counts and lists every match — use this to answer 'how many documents mention X' or 'list all documents about X'.",
+    ),
+  title_contains: z
+    .string()
+    .min(1)
+    .max(256)
+    .optional()
+    .describe("Only documents whose title contains this substring (case-insensitive)."),
+  types: z
+    .array(z.enum(PAGE_TYPE_VALUES))
+    .min(1)
+    .optional()
+    .describe(
+      "Restrict to these source types (`e_service`, `web_page`, `file`, `document`, `feed_entry`). Narrows within any operator-configured ceiling.",
+    ),
+  date_from: z
+    .string()
+    .optional()
+    .describe("Only documents with a content date on/after this ISO-8601 date or datetime."),
+  date_to: z
+    .string()
+    .optional()
+    .describe("Only documents with a content date on/before this ISO-8601 date or datetime."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_LIMIT)
+    .default(DEFAULT_LIMIT)
+    .describe(`Maximum number of records to return (1-${MAX_LIMIT}, default ${DEFAULT_LIMIT}).`),
+  offset: z
+    .number()
+    .int()
+    .min(0)
+    .default(0)
+    .describe("Number of records to skip, for paging through the matching set."),
+});
+
+/** One row in the listing. snake_case to match the JSON style of the other tools. */
+export type BrowseDocumentRecord = {
+  title: string | null;
+  /** Canonical URL for crawled content; null for uploads (no web URL). */
+  url: string | null;
+  type: PageType;
+  /** The document's publish/modify date (ISO-8601), or null when it carried no date signal. */
+  effective_date: string | null;
+  /** When Ladan last (re)indexed the document's content (ISO-8601). */
+  changed_at: string;
+};
+
+const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+// Structured records, no body text — a modest cap holds a full 50-row page.
+const RESPONSE_CAP_BYTES = 12_288;
+
+export type BuildBrowseDocumentsArgs = {
+  toolName: string;
+  config: BrowseDocumentsConfig;
+  title?: string;
+  description?: string;
+};
+
+export function buildBrowseDocumentsTool(args: BuildBrowseDocumentsArgs): ToolDefinition {
+  const title = args.title ?? "Browse documents";
+  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const inputSchema = BrowseDocumentsInputSchema.shape;
+  return {
+    name: args.toolName,
+    title,
+    description,
+    annotations: READ_ONLY_ANNOTATIONS,
+    inputSchema,
+    register(server: McpServer) {
+      server.registerTool(
+        args.toolName,
+        { title, description, inputSchema, annotations: READ_ONLY_ANNOTATIONS },
+        async ({ query, title_contains, types, date_from, date_to, limit, offset }) => {
+          const result = await browseDocuments({
+            collectionIds: args.config.collectionIds,
+            // The caller's `types` can only narrow within the operator ceiling.
+            types: intersectTypes(args.config.types, types),
+            query,
+            titleContains: title_contains,
+            dateFrom: date_from,
+            dateTo: date_to,
+            limit,
+            offset,
+          });
+          const text = capJson(
+            { total_count: result.total_count, has_more: result.has_more, limit, offset },
+            result.documents,
+            RESPONSE_CAP_BYTES,
+          );
+          return { content: [{ type: "text", text }] };
+        },
+      );
+    },
+  };
+}
+
+/**
+ * Intersect the operator ceiling with the caller's requested types. When the
+ * operator pinned a ceiling, a caller can only ask for types inside it; an
+ * empty intersection means "nothing the caller may see", expressed as a
+ * sentinel the query turns into an empty result.
+ */
+export function intersectTypes(
+  ceiling: PageType[] | undefined,
+  requested: PageType[] | undefined,
+): PageType[] | undefined | "none" {
+  if (!ceiling) return requested;
+  if (!requested) return ceiling;
+  const set = new Set(ceiling);
+  const both = requested.filter((t) => set.has(t));
+  return both.length > 0 ? both : "none";
+}
+
+export type BrowseDocumentsQuery = {
+  collectionIds: string[];
+  types: PageType[] | undefined | "none";
+  query?: string;
+  titleContains?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  limit: number;
+  offset: number;
+};
+
+export type BrowseDocumentsResult = {
+  total_count: number;
+  has_more: boolean;
+  documents: BrowseDocumentRecord[];
+};
+
+/**
+ * The listing query. A `count(*)` over the full predicate gives `total_count`
+ * (the whole matching set), then a single ordered page is fetched with the same
+ * predicate. A `query` is applied as a correlated EXISTS over `chunk` rather
+ * than a join so the document count never fans out across matching passages.
+ */
+export async function browseDocuments(q: BrowseDocumentsQuery): Promise<BrowseDocumentsResult> {
+  if (q.types === "none") return { total_count: 0, has_more: false, documents: [] };
+
+  const conditions: SQL[] = [
+    inArray(sourceDocument.collectionId, q.collectionIds),
+    eq(sourceDocument.status, "ready"),
+  ];
+  if (q.types) {
+    conditions.push(inArray(sourceDocument.kind, kindsForTypes(q.types)));
+  }
+  if (q.titleContains) {
+    conditions.push(ilike(sourceDocument.title, `%${escapeLike(q.titleContains)}%`));
+  }
+  const dateFrom = parseDateBound(q.dateFrom, "date_from");
+  const dateTo = parseDateBound(q.dateTo, "date_to");
+  if (dateFrom) conditions.push(gte(sourceDocument.effectiveDate, dateFrom));
+  if (dateTo) conditions.push(lte(sourceDocument.effectiveDate, dateTo));
+  if (q.query) {
+    const tsq = sql`websearch_to_tsquery('swedish', ${q.query})`;
+    conditions.push(
+      sql`EXISTS (SELECT 1 FROM ${chunk} WHERE ${chunk.sourceDocumentId} = ${sourceDocument.id} AND ${chunk.textSearch} @@ ${tsq})`,
+    );
+  }
+
+  const where = and(...conditions);
+  const changedAt = sql<string>`COALESCE(${sourceDocument.indexedAt}, ${sourceDocument.updatedAt})`;
+
+  const totalRows = await db.select({ total: count() }).from(sourceDocument).where(where);
+  const total = totalRows[0]?.total ?? 0;
+
+  const rows = await db
+    .select({
+      title: sourceDocument.title,
+      uri: sourceDocument.uri,
+      kind: sourceDocument.kind,
+      effectiveDate: sourceDocument.effectiveDate,
+      changedAt,
+    })
+    .from(sourceDocument)
+    .where(where)
+    // Newest content first; id breaks ties so paging with offset is stable.
+    .orderBy(desc(sourceDocument.effectiveDate), desc(sourceDocument.id))
+    .limit(q.limit)
+    .offset(q.offset);
+
+  const documents: BrowseDocumentRecord[] = rows.map((r) => ({
+    title: r.title,
+    url: r.uri,
+    type: pageTypeForKind(r.kind),
+    effective_date: r.effectiveDate ? r.effectiveDate.toISOString() : null,
+    changed_at: toIso(r.changedAt),
+  }));
+
+  return {
+    total_count: total,
+    has_more: q.offset + documents.length < total,
+    documents,
+  };
+}
+
+function parseDateBound(value: string | undefined, label: string): Date | null {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) {
+    throw new Error(`${label} is not a valid ISO-8601 date: ${value}`);
+  }
+  return d;
+}
+
+/** Escape LIKE/ILIKE wildcards so a substring filter matches literally. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+function toIso(value: string | Date): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+/** Drop trailing records until the serialized payload fits the cap. */
+function capJson(
+  envelope: { total_count: number; has_more: boolean; limit: number; offset: number },
+  documents: BrowseDocumentRecord[],
+  cap: number,
+): string {
+  const working = [...documents];
+  while (true) {
+    const candidate = JSON.stringify({ ...envelope, count: working.length, documents: working });
+    if (Buffer.byteLength(candidate, "utf8") <= cap || working.length === 0) return candidate;
+    working.pop();
+  }
+}

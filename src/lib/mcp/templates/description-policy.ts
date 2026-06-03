@@ -50,6 +50,8 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
     case "search_eservices":
     case "search_feeds":
     case "list_recent_changes":
+    case "browse_documents":
+    case "get_document":
     case "ask_user":
       return toolDef.kind;
   }

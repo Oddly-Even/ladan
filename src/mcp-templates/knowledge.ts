@@ -107,6 +107,20 @@ export default defineMcpTemplate({
         "Add a search_feeds tool for RSS/Atom feed entries: topical search plus a recency listing (latest first), with publish-date and category filters and structured per-entry records. Use when the Collection holds feed sources.",
       defaultValue: false,
     },
+    enable_browse_documents: {
+      type: "boolean",
+      label: "Expose browse_documents",
+      description:
+        "Add a browse_documents tool that enumerates, counts, and pages through documents by metadata (full-text term, title substring, date range, type) — answering 'list all documents about X' and 'how many documents mention Y', which ranked search can't. SQL over the document set, no model required.",
+      defaultValue: false,
+    },
+    enable_get_document: {
+      type: "boolean",
+      label: "Expose get_document",
+      description:
+        "Add a get_document tool that returns one document's full text by exact id or URL. Pairs with browse_documents (and search_knowledge) so the model can read a whole document after locating it. No model required.",
+      defaultValue: false,
+    },
   },
   setup: {
     kind: "parameter_form",
@@ -178,6 +192,20 @@ export default defineMcpTemplate({
     if (params.enable_feed_search === true) {
       tools.push({
         kind: "search_feeds",
+        collections,
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
+    if (params.enable_browse_documents === true) {
+      tools.push({
+        kind: "browse_documents",
+        collections,
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
+    if (params.enable_get_document === true) {
+      tools.push({
+        kind: "get_document",
         collections,
         descriptionOverride: { enabled: true, helperGeneration: true },
       });

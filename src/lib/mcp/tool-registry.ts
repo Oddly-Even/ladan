@@ -42,6 +42,16 @@ import {
   ListRecentChangesConfigSchema,
   buildListRecentChangesTool,
 } from "./tools/list-recent-changes";
+import {
+  BROWSE_DOCUMENTS_KIND,
+  BrowseDocumentsConfigSchema,
+  buildBrowseDocumentsTool,
+} from "./tools/browse-documents";
+import {
+  GET_DOCUMENT_KIND,
+  GetDocumentConfigSchema,
+  buildGetDocumentTool,
+} from "./tools/get-document";
 import { listToolsForMcpServer, callerCanAccessMember, type McpCallerAccess } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
@@ -92,6 +102,20 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
     buildListRecentChangesTool({
       toolName,
       config: ListRecentChangesConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+    }),
+  [BROWSE_DOCUMENTS_KIND]: (toolName, config, description, title) =>
+    buildBrowseDocumentsTool({
+      toolName,
+      config: BrowseDocumentsConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+    }),
+  [GET_DOCUMENT_KIND]: (toolName, config, description, title) =>
+    buildGetDocumentTool({
+      toolName,
+      config: GetDocumentConfigSchema.parse(config),
       title: title || undefined,
       description: description || undefined,
     }),

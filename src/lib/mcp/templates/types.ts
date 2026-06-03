@@ -480,6 +480,37 @@ export type ListRecentChangesToolDef = {
 };
 
 /**
+ * browse_documents: metadata enumeration + navigation over a set of Collections.
+ * Lists / counts / pages documents by full-text term, title substring, date
+ * range, and type — SQL over `source_document`, not a vector search. See
+ * `tools/browse-documents.ts`.
+ */
+export type BrowseDocumentsToolDef = {
+  kind: "browse_documents";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
+ * get_document: fetch one document's full text by exact id or URL, scoped to a
+ * set of Collections. The companion read tool for browse_documents. See
+ * `tools/get-document.ts`.
+ */
+export type GetDocumentToolDef = {
+  kind: "get_document";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
  * apps-demo: a dev-only demonstration of the MCP Apps extension. One tool
  * (`show_greeting`) that declares an associated `ui://` UI resource via
  * `_meta.ui.resourceUri`. No backend dependencies — see
@@ -555,6 +586,8 @@ export type TemplateToolDef =
   | SearchEservicesToolDef
   | SearchFeedsToolDef
   | ListRecentChangesToolDef
+  | BrowseDocumentsToolDef
+  | GetDocumentToolDef
   | AppsDemoGreetingToolDef
   | ManagementToolDef;
 

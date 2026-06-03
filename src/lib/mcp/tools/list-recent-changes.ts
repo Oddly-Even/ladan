@@ -27,18 +27,10 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { db } from "@/lib/db/client";
 import { collection, sourceDocument } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import { PAGE_TYPE_VALUES, kindsForTypes, pageTypeForKind } from "@/lib/mcp/page-type-kinds";
 import type { ToolDefinition } from "@/lib/mcp/types";
 
 export const LIST_RECENT_CHANGES_KIND = "list_recent_changes";
-
-/** Source-type literals shared by the operator config (the page-type ceiling). */
-const PAGE_TYPE_VALUES = [
-  "e_service",
-  "web_page",
-  "file",
-  "document",
-  "feed_entry",
-] as const satisfies readonly PageType[];
 
 export const ListRecentChangesConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
@@ -213,51 +205,6 @@ export async function listRecentChanges(q: ListRecentChangesQuery): Promise<Rece
     content_date: r.effectiveDate ? r.effectiveDate.toISOString() : null,
     collection: r.collectionSlug,
   }));
-}
-
-/**
- * Map the `PageType` ceiling to the `source_document.kind` values it covers —
- * the same correspondence the reconcile worker uses (`file` spans crawled
- * files + manual uploads; `document` is push). Keep in sync with
- * `desiredRowsForTuple` in `src/lib/reconcile/reconcile-tuple.ts`.
- */
-function kindsForTypes(types: PageType[]): SourceDocumentKind[] {
-  const kinds = new Set<SourceDocumentKind>();
-  for (const t of types) {
-    if (t === "e_service") kinds.add("e_service");
-    else if (t === "web_page") kinds.add("web_page");
-    else if (t === "feed_entry") kinds.add("feed_entry");
-    else if (t === "file") {
-      kinds.add("file");
-      kinds.add("manual_upload");
-    } else kinds.add("push");
-  }
-  return [...kinds];
-}
-
-type SourceDocumentKind =
-  | "e_service"
-  | "web_page"
-  | "file"
-  | "manual_upload"
-  | "push"
-  | "feed_entry";
-
-/** Reverse of `kindsForTypes` for the response `type` field. */
-function pageTypeForKind(kind: SourceDocumentKind): PageType {
-  switch (kind) {
-    case "e_service":
-      return "e_service";
-    case "web_page":
-      return "web_page";
-    case "file":
-    case "manual_upload":
-      return "file";
-    case "push":
-      return "document";
-    case "feed_entry":
-      return "feed_entry";
-  }
 }
 
 function toIso(value: string | Date): string {
