@@ -50,7 +50,8 @@
     "templateKnowledge": "Knowledge search",
     "templateFileWorkbench": "File workbench",
     "templateGrounding": "Chat grounding",
-    "templateAppsDemo": "MCP Apps demo"
+    "templateAppsDemo": "MCP Apps demo",
+    "templateManagement": "Management"
   },
   "Auth": {
     "metaTitle": "Sign in",
@@ -260,7 +261,8 @@
       "tabs": {
         "all": "All",
         "gateways": "Gateways",
-        "servers": "Servers"
+        "servers": "Servers",
+        "management": "Management"
       }
     },
     "card": {
@@ -268,7 +270,8 @@
       "noTools": "No tools attached",
       "toolCount": "{count, plural, one {# tool} other {# tools}}",
       "manage": "Manage",
-      "unified": "Gateway"
+      "unified": "Gateway",
+      "managementBadge": "Management"
     },
     "actions": {
       "ariaLabel": "MCP server actions",
@@ -293,9 +296,12 @@
       "metaTitle": "MCP server",
       "backLabel": "MCP servers",
       "templateLabel": "template: {templateId}",
+      "managementBadge": "Management",
       "toolSurfaceTitle": "Tool surface",
       "toolSurfaceHint": "Materialized by the <code>{templateId}</code> template. Edit Configuration above to change.",
       "gatewayToolSurfaceHint": "Every tool this gateway exposes, namespaced by member prefix. Pinned tools stay visible on the wire; the rest are reached via tool discovery. Test any tool below.",
+      "discoveryToolSurfaceHint": "Every tool this server exposes. Pinned tools stay visible on the wire; the rest are reached via tool discovery (search_tools / load_tools). Test tools via the sandbox chat.",
+      "discoveryHelp": "The server starts with only the search_tools/load_tools pair plus the pinned tools exposed; the rest stay hidden until the model loads them. Keeps the large tool surface from flooding the client's context.",
       "pinnedBadge": "pinned",
       "discoveryBadge": "discovery",
       "discoverySearchToolsDesc": "Keyword-searches this gateway's hidden tool catalog and returns matches (tool discovery).",
@@ -508,6 +514,10 @@
         "apps-demo": {
           "name": "MCP Apps demo",
           "description": "Development-only template for testing MCP Apps UI resources with a simple greeting tool. It does not need collections or indexed data."
+        },
+        "management": {
+          "name": "Management",
+          "description": "The operator control plane over MCP: manage collections, sources, MCP servers, API keys, providers and models, users, evaluations, and files — everything the admin UI can do. Admin-only, behind tool discovery. Attach only to an API-key server."
         }
       },
       "setup": {

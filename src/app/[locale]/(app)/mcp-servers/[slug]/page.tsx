@@ -32,6 +32,8 @@ import { PlaygroundFilesPanel } from "./_components/playground-files-panel";
 import { PlaygroundStagingPanel } from "./_components/playground-staging-panel";
 import { AuthModeBadge } from "../auth-mode-badge";
 import { UnifiedBadge } from "../unified-badge";
+import { ManagementBadge } from "../management-badge";
+import { DiscoveryPanel } from "./_components/discovery-panel";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
@@ -110,11 +112,40 @@ export default async function McpServerDetailPage({
   const isUnified = server.members != null;
   const isTemplateBacked = !isUnified && server.templateId !== null;
   const template = server.templateId ? getMcpTemplate(server.templateId) : null;
+  const isManagement = server.templateId === "management";
+
+  // Progressive discovery is enabled by the gateway row (`discoveryConfig`) OR
+  // by the backing template (the management template declares it). When on, the
+  // wire exposes only search_tools/load_tools + the pinned tools; we mirror that
+  // on the detail page instead of dumping the whole catalog with Test buttons.
+  const discoveryEnabled = isUnified
+    ? !!server.discoveryConfig?.enabled
+    : !!template?.discoveryConfig?.enabled;
+  const discoveryPinned = new Set(
+    isUnified ? (server.discoveryConfig?.pinned ?? []) : (template?.discoveryConfig?.pinned ?? []),
+  );
 
   // A gateway tool, ready for the testable tool surface. `pinned` marks tools
   // always visible on the wire; `testable` is false for the discovery meta-tools
   // (they aren't registered on the flattened in-process server).
   type GatewayTool = ToolSpecItem & { pinned: boolean; testable: boolean };
+
+  // The two discovery meta-tools, surfaced so the operator sees the real wire
+  // shape. Shared by the gateway and management surfaces; they aren't testable.
+  const discoveryMetaTools: GatewayTool[] = discoveryEnabled
+    ? (["search_tools", "load_tools"] as const).map((name) => ({
+        name,
+        kind: "discovery",
+        title: name,
+        description: t(
+          name === "search_tools" ? "discoverySearchToolsDesc" : "discoveryLoadToolsDesc",
+        ),
+        annotations: null,
+        params: [],
+        pinned: false,
+        testable: false,
+      }))
+    : [];
 
   // Unified server: resolve member display info + candidates for the editor.
   let unifiedData: {
@@ -203,23 +234,6 @@ export default async function McpServerDetailPage({
         }
       }
     }
-    // With discovery on, the wire also exposes the two meta-tools — surface them
-    // so the operator sees the full picture (they aren't individually testable).
-    const discoveryMetaTools: GatewayTool[] = server.discoveryConfig?.enabled
-      ? (["search_tools", "load_tools"] as const).map((name) => ({
-          name,
-          kind: "discovery",
-          title: name,
-          description: t(
-            name === "search_tools" ? "discoverySearchToolsDesc" : "discoveryLoadToolsDesc",
-          ),
-          annotations: null,
-          params: [],
-          pinned: false,
-          testable: false,
-        }))
-      : [];
-
     unifiedData = {
       members: memberViews,
       candidates,
@@ -252,6 +266,7 @@ export default async function McpServerDetailPage({
           descriptionPolicy,
           annotations: meta?.defaultAnnotations ?? null,
           params: meta?.params ?? [],
+          pinned: discoveryPinned.has(name),
         };
       })
     : [];
@@ -291,14 +306,18 @@ export default async function McpServerDetailPage({
               </span>
             </span>
             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {server.templateId ? (
+              {isManagement ? (
+                <ManagementBadge label={t("managementBadge")} />
+              ) : server.templateId ? (
                 <Badge variant="soft" className="font-mono">
                   {t("templateLabel", { templateId: server.templateId })}
                 </Badge>
               ) : null}
               {isUnified ? <UnifiedBadge label={t("unifiedBadge")} /> : null}
               <AuthModeBadge mode={server.authMode} />
-              <ResourceTagBadges tags={tags} />
+              <ResourceTagBadges
+                tags={isManagement ? tags.filter((tag) => tag.key !== "template:management") : tags}
+              />
             </span>
           </span>
         }
@@ -384,7 +403,61 @@ export default async function McpServerDetailPage({
           {isTemplateBacked ? (
             template ? (
               (() => {
-                const toolSurface = (
+                // Discovery-enabled templates (management) mirror the gateway
+                // surface: the search_tools/load_tools meta-tools, pinned badges,
+                // and a `discovery` badge in place of the Test button (management
+                // ops aren't playable in the per-tool dialog — test via the chat).
+                // Description editing stays available. Other templates keep the
+                // plain list with working Test buttons.
+                const toolSurface = discoveryEnabled ? (
+                  <section className="grid min-w-0 gap-3">
+                    <h2 className="text-base font-medium tracking-[-0.01em]">
+                      {t("toolSurfaceTitle")}
+                    </h2>
+                    <p className="text-muted-foreground text-[11px] leading-snug">
+                      {t("discoveryToolSurfaceHint")}
+                    </p>
+                    <div className="grid gap-2">
+                      {discoveryMetaTools.map((tool, i) => (
+                        <ToolSpecDisclosure
+                          key={`meta-${tool.name}-${i}`}
+                          tool={tool}
+                          actions={
+                            <Badge variant="outline" className="text-[10px]">
+                              {t("discoveryBadge")}
+                            </Badge>
+                          }
+                        />
+                      ))}
+                      {previewTools.map((tool, i) => (
+                        <ToolSpecDisclosure
+                          key={`${tool.name}-${i}`}
+                          tool={tool}
+                          actions={
+                            <>
+                              {tool.pinned ? (
+                                <Badge variant="soft" className="text-[10px]">
+                                  {t("pinnedBadge")}
+                                </Badge>
+                              ) : null}
+                              <Badge variant="outline" className="text-[10px]">
+                                {t("discoveryBadge")}
+                              </Badge>
+                              <TemplateToolDescriptionActions
+                                serverSlug={server.slug}
+                                toolName={tool.name}
+                                currentDescription={tool.description}
+                                defaultDescription={tool.defaultDescription}
+                                hasOverride={tool.hasDescriptionOverride}
+                                policy={tool.descriptionPolicy}
+                              />
+                            </>
+                          }
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ) : (
                   <section className="grid min-w-0 gap-3">
                     <h2 className="text-base font-medium tracking-[-0.01em]">
                       {t("toolSurfaceTitle")}
@@ -432,26 +505,38 @@ export default async function McpServerDetailPage({
 
                 return (
                   <div className="mt-8 grid gap-8">
-                    <TemplateConfigPanel
-                      serverSlug={server.slug}
-                      template={{
-                        id: template.id,
-                        name: template.name,
-                        description: template.description,
-                        parameters: template.parameters,
-                        setup: template.setup,
-                        // Edit panel doesn't render the tool list (the surface
-                        // panel beside it does); satisfy the type with [].
-                        tools: [],
-                        toolDescription: null,
-                      }}
-                      parameterValues={server.parameterValues ?? {}}
-                      collections={collections}
-                      embeddingModels={embeddingModelOptions}
-                      completionModels={completionModelOptions}
-                    />
+                    {/* Hide the Configuration panel for templates with nothing
+                        to configure (e.g. management has no parameters) — it
+                        would otherwise render an empty card + dead Edit button. */}
+                    {Object.keys(template.parameters).length > 0 ? (
+                      <TemplateConfigPanel
+                        serverSlug={server.slug}
+                        template={{
+                          id: template.id,
+                          name: template.name,
+                          description: template.description,
+                          parameters: template.parameters,
+                          setup: template.setup,
+                          // Edit panel doesn't render the tool list (the surface
+                          // panel beside it does); satisfy the type with [].
+                          tools: [],
+                          toolDescription: null,
+                        }}
+                        parameterValues={server.parameterValues ?? {}}
+                        collections={collections}
+                        embeddingModels={embeddingModelOptions}
+                        completionModels={completionModelOptions}
+                      />
+                    ) : null}
                     {setupReadiness ? (
                       <TemplateSetupReadinessPanel readiness={setupReadiness} />
+                    ) : null}
+                    {discoveryEnabled ? (
+                      <DiscoveryPanel
+                        enabled
+                        pinned={[...discoveryPinned]}
+                        help={t("discoveryHelp")}
+                      />
                     ) : null}
                     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
                       {toolSurface}

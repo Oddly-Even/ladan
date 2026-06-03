@@ -129,6 +129,10 @@ export function TemplateConfigPanel({
     );
   }
 
+  // Nothing to configure (e.g. the management template has no parameters) →
+  // render nothing rather than an empty card with a dead Edit button.
+  if (sections.length === 0) return null;
+
   return (
     <div className="grid gap-3">
       <div className="flex items-baseline justify-between gap-2">

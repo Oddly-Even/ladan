@@ -30,6 +30,7 @@ import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerActions } from "./mcp-server-actions";
 import { AuthModeBadge } from "./auth-mode-badge";
 import { UnifiedBadge } from "./unified-badge";
+import { ManagementBadge } from "./management-badge";
 
 export const dynamic = "force-dynamic";
 
@@ -154,7 +155,10 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const authFilter = option(firstParam(params.auth), new Set(["all", "api_key", "oauth", "none"]));
   const templateFilter = option(firstParam(params.template), templateIds);
   const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator", "external"]));
-  const typeFilter = option(firstParam(params.type), new Set(["all", "gateway", "server"]));
+  const typeFilter = option(
+    firstParam(params.type),
+    new Set(["all", "gateway", "server", "management"]),
+  );
   const requestedPage = positiveInt(firstParam(params.page));
   const normalizedQuery = query.trim().toLowerCase();
   const rows = servers.map((server) => ({
@@ -216,15 +220,22 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     return true;
   };
   const nonTypeRows = rows.filter(matchesFilters);
-  // A row is a Gateway iff it re-exposes member servers (`members` non-null).
+  // A row is a Gateway iff it re-exposes member servers (`members` non-null); the
+  // management server gets its own tab and is kept out of the generic "server"
+  // bucket so it reads as the distinct power-tool it is.
+  const isManagementRow = (server: McpServerPublic) => server.templateId === "management";
   const tabCounts = {
     all: nonTypeRows.length,
     gateway: nonTypeRows.filter((row) => row.server.members != null).length,
-    server: nonTypeRows.filter((row) => row.server.members == null).length,
+    server: nonTypeRows.filter((row) => row.server.members == null && !isManagementRow(row.server))
+      .length,
+    management: nonTypeRows.filter((row) => isManagementRow(row.server)).length,
   };
   const filteredRows = nonTypeRows.filter(({ server }) => {
     if (typeFilter === "gateway" && server.members == null) return false;
-    if (typeFilter === "server" && server.members != null) return false;
+    if (typeFilter === "server" && (server.members != null || isManagementRow(server)))
+      return false;
+    if (typeFilter === "management" && !isManagementRow(server)) return false;
     return true;
   });
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
@@ -282,6 +293,15 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
               { value: "all", label: t("tabs.all"), count: tabCounts.all },
               { value: "server", label: t("tabs.servers"), count: tabCounts.server },
               { value: "gateway", label: t("tabs.gateways"), count: tabCounts.gateway },
+              ...(tabCounts.management > 0
+                ? [
+                    {
+                      value: "management",
+                      label: t("tabs.management"),
+                      count: tabCounts.management,
+                    },
+                  ]
+                : []),
             ]}
           />
           <ListFilterControls
@@ -415,13 +435,21 @@ function ServerCard({
         <Link href={`/mcp-servers/${s.slug}`} className="min-w-0 outline-none">
           <div className="text-foreground flex items-center gap-2">
             <ItemTitle className="tracking-[-0.005em]">{s.name}</ItemTitle>
-            {s.templateId ? (
+            {s.templateId === "management" ? (
+              <ManagementBadge label={t("managementBadge")} />
+            ) : s.templateId ? (
               <Badge variant="soft" className="font-mono text-[10px]">
                 {s.templateId}
               </Badge>
             ) : null}
             {s.members ? <UnifiedBadge label={t("unified")} /> : null}
-            <ResourceTagBadges tags={tags} />
+            <ResourceTagBadges
+              tags={
+                s.templateId === "management"
+                  ? tags.filter((tag) => tag.key !== "template:management")
+                  : tags
+              }
+            />
           </div>
         </Link>
         <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">

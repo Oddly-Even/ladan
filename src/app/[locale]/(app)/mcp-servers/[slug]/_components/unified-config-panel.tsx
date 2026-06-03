@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, ChevronDown, Pencil, Search } from "lucide-react";
+import { AlertTriangle, ChevronDown, Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Link } from "@/i18n/navigation";
+import { DiscoveryPanel } from "./discovery-panel";
 import { AuthModeBadge } from "../../auth-mode-badge";
 import { UnifiedServerDialog, type MemberCandidate } from "../../_components/unified-server-dialog";
 import type { AuthMode } from "../../_components/auth-section";
@@ -37,7 +38,6 @@ export function UnifiedConfigPanel({
   candidates: MemberCandidate[];
 }) {
   const t = useTranslations("McpServers.unified");
-  const tCommon = useTranslations("Common");
   const [editOpen, setEditOpen] = useState(false);
 
   return (
@@ -102,36 +102,12 @@ export function UnifiedConfigPanel({
         ))}
       </ul>
 
-      <div className="border-border bg-card grid gap-2 rounded-lg border p-4">
-        <div className="flex items-center gap-2">
-          <Search className="text-muted-foreground size-4" />
-          <span className="text-sm font-medium">{t("discoveryPanelTitle")}</span>
-          <Badge variant={discovery?.enabled ? "default" : "soft"} className="text-[10px]">
-            {discovery?.enabled ? t("discoveryOn") : t("discoveryOff")}
-          </Badge>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="ml-auto"
-            onClick={() => setEditOpen(true)}
-          >
-            <Pencil className="size-3.5" />
-            {tCommon("edit")}
-          </Button>
-        </div>
-        <p className="text-muted-foreground text-[11px] leading-relaxed">{t("discoveryHelp")}</p>
-        {discovery?.enabled && discovery.pinned.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-muted-foreground mr-1 text-[11px]">{t("pinnedLabel")}:</span>
-            {discovery.pinned.map((p) => (
-              <Badge key={p} variant="soft" className="font-mono text-[10px] font-normal">
-                {p}
-              </Badge>
-            ))}
-          </div>
-        ) : null}
-      </div>
+      <DiscoveryPanel
+        enabled={!!discovery?.enabled}
+        pinned={discovery?.pinned ?? []}
+        help={t("discoveryHelp")}
+        onEdit={() => setEditOpen(true)}
+      />
 
       <UnifiedServerDialog
         open={editOpen}

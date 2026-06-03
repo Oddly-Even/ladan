@@ -50,7 +50,8 @@
     "templateKnowledge": "Kunskapssök",
     "templateFileWorkbench": "Filverktyg",
     "templateGrounding": "Chattgrundning",
-    "templateAppsDemo": "MCP Apps-demo"
+    "templateAppsDemo": "MCP Apps-demo",
+    "templateManagement": "Management"
   },
   "Auth": {
     "metaTitle": "Logga in",
@@ -260,7 +261,8 @@
       "tabs": {
         "all": "Alla",
         "gateways": "Gateways",
-        "servers": "Servrar"
+        "servers": "Servrar",
+        "management": "Management"
       }
     },
     "card": {
@@ -268,7 +270,8 @@
       "noTools": "Inga verktyg kopplade",
       "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
       "manage": "Hantera",
-      "unified": "Gateway"
+      "unified": "Gateway",
+      "managementBadge": "Management"
     },
     "actions": {
       "ariaLabel": "MCP-serveråtgärder",
@@ -293,9 +296,12 @@
       "metaTitle": "MCP-server",
       "backLabel": "MCP-servrar",
       "templateLabel": "mall: {templateId}",
+      "managementBadge": "Management",
       "toolSurfaceTitle": "Verktygsyta",
       "toolSurfaceHint": "Materialiseras av mallen <code>{templateId}</code>. Redigera konfigurationen ovan för att ändra.",
       "gatewayToolSurfaceHint": "Alla verktyg den här gatewayen exponerar, namngivna med medlemmens prefix. Fästa verktyg är alltid synliga på tråden; övriga nås via verktygsupptäckt. Testa valfritt verktyg nedan.",
+      "discoveryToolSurfaceHint": "Alla verktyg servern exponerar. De fästa visas direkt på tråden; resten nås via verktygsupptäckt (search_tools / load_tools). Testa verktygen via sandlådans chatt.",
+      "discoveryHelp": "Servern startar med bara search_tools/load_tools plus de fästa verktygen; resten är dolda tills modellen laddar dem. Håller den stora verktygsytan från att flöda över klientens kontext.",
       "pinnedBadge": "fäst",
       "discoveryBadge": "upptäckt",
       "discoverySearchToolsDesc": "Söker med nyckelord i gatewayens dolda verktygskatalog och returnerar träffar (verktygsupptäckt).",
@@ -508,6 +514,10 @@
         "apps-demo": {
           "name": "MCP Apps-demo",
           "description": "Utvecklingsmall för att testa MCP Apps och UI-resurser med ett enkelt hälsningsverktyg. Den behöver inga samlingar eller indexerad data."
+        },
+        "management": {
+          "name": "Management",
+          "description": "Operatörens kontrollpanel via MCP: hantera samlingar, källor, MCP-servrar, API-nycklar, leverantörer och modeller, användare, utvärderingar och filer — allt som admingränssnittet kan göra. Endast för administratörer, bakom verktygsupptäckt. Koppla bara till en server med API-nyckel."
         }
       },
       "setup": {

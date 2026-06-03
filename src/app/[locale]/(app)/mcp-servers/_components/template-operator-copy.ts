@@ -24,6 +24,7 @@ const TEMPLATE_OPERATOR_COPY_IDS = new Set([
   "grounding",
   "open-eplatform",
   "apps-demo",
+  "management",
 ]);
 
 const TEMPLATE_PARAMETER_COPY_IDS: Record<string, ReadonlySet<string>> = {

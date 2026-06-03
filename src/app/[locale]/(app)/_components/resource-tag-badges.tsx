@@ -9,7 +9,8 @@ type ResourceTagTranslationKey =
   | "templateKnowledge"
   | "templateFileWorkbench"
   | "templateGrounding"
-  | "templateAppsDemo";
+  | "templateAppsDemo"
+  | "templateManagement";
 
 export type ResourceTagTranslator = (key: ResourceTagTranslationKey) => string;
 
@@ -60,6 +61,8 @@ export function resourceTagLabel(
       return t("templateGrounding");
     case "template:apps-demo":
       return t("templateAppsDemo");
+    case "template:management":
+      return t("templateManagement");
     default:
       return tag.label;
   }
