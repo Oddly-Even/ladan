@@ -60,6 +60,13 @@ export default defineMcpTemplate({
       required: false,
       dependsOn: "enable_deep_retrieve",
     },
+    enable_recent_changes: {
+      type: "boolean",
+      label: "Expose list_recent_changes",
+      description:
+        "Add a list_recent_changes tool — the omvärldsbevakning 'what's new' feed. Lists documents recently added or changed across this server's collections, ordered by change time (no query, no model). Useful for monitoring crawled sources for new or updated content.",
+      defaultValue: false,
+    },
     enable_ask_user: {
       type: "boolean",
       label: 'Enable "Ask the user"',
@@ -131,6 +138,13 @@ export default defineMcpTemplate({
         collections,
         completionModelId: judgeModelId,
         ...(deepRerankModelId ? { rerankModelId: deepRerankModelId } : {}),
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
+    if (params.enable_recent_changes === true) {
+      tools.push({
+        kind: "list_recent_changes",
+        collections,
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }

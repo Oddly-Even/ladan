@@ -464,6 +464,22 @@ export type SearchEservicesToolDef = {
 };
 
 /**
+ * list_recent_changes: the omvärldsbevakning "what's new" feed. A metadata
+ * listing of recently added / changed documents across a set of Collections,
+ * ordered by observed-change time — not a vector search. See
+ * `tools/list-recent-changes.ts`.
+ */
+export type ListRecentChangesToolDef = {
+  kind: "list_recent_changes";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
  * apps-demo: a dev-only demonstration of the MCP Apps extension. One tool
  * (`show_greeting`) that declares an associated `ui://` UI resource via
  * `_meta.ui.resourceUri`. No backend dependencies — see
@@ -521,6 +537,7 @@ export type TemplateToolDef =
   | GroundingToolDef
   | SearchEservicesToolDef
   | SearchFeedsToolDef
+  | ListRecentChangesToolDef
   | AppsDemoGreetingToolDef;
 
 // ---------------------------------------------------------------------------

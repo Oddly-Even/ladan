@@ -1,0 +1,44 @@
+{
+  "name": "list_recent_changes",
+  "title": "Recent changes",
+  "description": "List documents recently added or changed in this knowledge base — the 'what's new' / omvärldsbevakning feed. Returns newly indexed (`new`) and re-indexed (`updated`) documents within the last `window_days`, ordered by when the change was observed (newest first), as structured records (title, url, type, change_type, dates). This is a chronological change listing, NOT a search: it takes no query. To find recent content ABOUT a specific topic, use search_knowledge with sort=recency instead.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "window_days": {
+        "default": 7,
+        "description": "How many days back to look (1-365, default 7).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 365
+      },
+      "change_type": {
+        "default": "any",
+        "description": "Which changes to include. `new`: documents first indexed in the window. `updated`: existing documents whose content changed in the window. `any` (default): both.",
+        "type": "string",
+        "enum": [
+          "new",
+          "updated",
+          "any"
+        ]
+      },
+      "limit": {
+        "default": 20,
+        "description": "Maximum number of records to return (1-50, default 20).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50
+      }
+    },
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "execution": {
+    "taskSupport": "forbidden"
+  }
+}

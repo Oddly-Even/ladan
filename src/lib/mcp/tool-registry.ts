@@ -37,6 +37,11 @@ import {
   DeepRetrieveConfigSchema,
   buildDeepRetrieveTool,
 } from "./tools/deep-retrieve";
+import {
+  LIST_RECENT_CHANGES_KIND,
+  ListRecentChangesConfigSchema,
+  buildListRecentChangesTool,
+} from "./tools/list-recent-changes";
 import { listToolsForMcpServer, callerCanAccessMember, type McpCallerAccess } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
@@ -82,6 +87,13 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
       title: title || undefined,
       description: description || undefined,
       searchDeps: toolDeps.searchDeps,
+    }),
+  [LIST_RECENT_CHANGES_KIND]: (toolName, config, description, title) =>
+    buildListRecentChangesTool({
+      toolName,
+      config: ListRecentChangesConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
     }),
   [DEEP_RETRIEVE_KIND]: (toolName, config, description, title, ctx, toolDeps) => {
     const mergedGraphDeps = toolDeps.deepRetrieveGraphDeps ?? {};
