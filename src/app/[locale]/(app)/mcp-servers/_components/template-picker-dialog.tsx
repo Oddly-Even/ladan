@@ -19,6 +19,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import {
   preferredPortalFor,
@@ -1467,39 +1474,53 @@ function TemplateSetupFields({
           </div>
           <div className="grid gap-2">
             <Label htmlFor="setup-embedding-model">{t("embeddingModelLabel")}</Label>
-            <select
-              id="setup-embedding-model"
-              required
+            <Select
               value={embeddingModelId}
-              onChange={(e) => onEmbeddingModelIdChange(e.target.value)}
-              className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
+              onValueChange={(v) => v && onEmbeddingModelIdChange(v as string)}
+              required
             >
-              <option value="">{t("embeddingModelPlaceholder")}</option>
-              {embeddingModels.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.dim}d)
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="setup-embedding-model" className="w-full min-w-0">
+                <SelectValue placeholder={t("embeddingModelPlaceholder")}>
+                  {(v: unknown) => {
+                    const m = embeddingModels.find((m) => m.id === v);
+                    return m ? `${m.name} (${m.dim}d)` : t("embeddingModelPlaceholder");
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {embeddingModels.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.name} ({m.dim}d)
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
       ) : (
         <div className="grid gap-2 rounded-md border border-dashed p-3">
           <Label htmlFor="setup-existing-collection">{t("existingCollectionLabel")}</Label>
-          <select
-            id="setup-existing-collection"
-            required
+          <Select
             value={collectionSlug}
-            onChange={(e) => onCollectionSlugChange(e.target.value)}
-            className="border-border bg-background h-9 w-full min-w-0 rounded-md border px-3 text-sm"
+            onValueChange={(v) => v && onCollectionSlugChange(v as string)}
+            required
           >
-            <option value="">{t("existingCollectionPlaceholder")}</option>
-            {reusableCollections.map((c) => (
-              <option key={c.id} value={c.slug}>
-                {c.name} ({c.slug})
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id="setup-existing-collection" className="w-full min-w-0">
+              <SelectValue placeholder={t("existingCollectionPlaceholder")}>
+                {(v: unknown) => {
+                  const c = reusableCollections.find((c) => c.slug === v);
+                  return c ? `${c.name} (${c.slug})` : t("existingCollectionPlaceholder");
+                }}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {reusableCollections.map((c) => (
+                <SelectItem key={c.id} value={c.slug}>
+                  {c.name} ({c.slug})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <p className="text-muted-foreground text-[11px]">
             {t("dedicatedHelp", { crawlType: setup.requiredCrawlType })}
           </p>
