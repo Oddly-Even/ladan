@@ -1,6 +1,6 @@
 # MCP servers
 
-Ladan publishes knowledge to AI clients as **MCP servers** — each one a standards-compliant Streamable HTTP endpoint at `/mcp/{slug}`. This page covers the two kinds of server (template-backed and gateway), the built-in templates, progressive tool discovery, and the optional `clarify` tool.
+Ladan publishes knowledge to AI clients as **MCP servers** — each one a standards-compliant Streamable HTTP endpoint at `/mcp/{slug}`. This page covers the two kinds of server (template-backed and gateway), the built-in templates, progressive tool discovery, and the optional `ask_user` tool.
 
 For the retrieval strategies the knowledge tools implement, see [RAG retrieval modes](./rag-retrieval-modes.md). For how callers authenticate, see [Integrations and authentication model](./integrations.md) and [OAuth setup](./oauth.md).
 
@@ -19,7 +19,7 @@ A template defines a parameter form and the set of tools a server exposes. The b
 
 | Template (`id`)       | Name                                  | Tools exposed                                                                        |
 | --------------------- | ------------------------------------- | ------------------------------------------------------------------------------------ |
-| `knowledge`           | Knowledge search                      | `search_knowledge`, optional `deep_retrieve`, optional `clarify`                     |
+| `knowledge`           | Knowledge search                      | `search_knowledge`, optional `deep_retrieve`, optional `ask_user`                    |
 | `file-workbench`      | File workbench                        | `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`                        |
 | `audio-transcription` | Audio transcription                   | `ingest_audiofiles`, `transcribe`, `audio_metadata`, `list_files`, `qa`, `summarize` |
 | `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                 |
@@ -67,15 +67,19 @@ The loaded set is persisted in Redis keyed by `Mcp-Session-Id` (60-minute TTL, m
 
 Source: `src/lib/mcp/discovery.ts`, `src/lib/mcp/tool-registry.ts`, schema columns `mcp_server.members` / `mcp_server.discovery_config`.
 
-## The `clarify` tool
+## The `ask_user` tool
 
-`clarify` is an optional tool on the `knowledge` template (toggle: **Enable clarify**) that lets the model **ask the user a multiple-choice question** when a request is ambiguous, instead of guessing.
+`ask_user` is an optional tool on the `knowledge` template (toggle: **Enable "Ask the user"**) that lets the model **ask the user a multiple-choice question** when it needs their input to proceed — to disambiguate a request, confirm an action, or have them choose among options — instead of guessing.
 
-- **Input** — `question` (≤500 chars), `options` (2–8 `{ label, value, description? }`), `allowOther` (default `true`, shows a free-text field), and a `selected` field used when the tool is re-invoked with the user's pick.
-- **Rendering** — in MCP Apps-capable hosts it renders an interactive card (`ui://knowledge/clarify`) of option buttons plus an optional "Other" input; on click the tool re-invokes with `selected` set and shows a confirmed "Du valde: …" state. Non-Apps hosts get a plain text list.
-- **No backend dependency** — the model supplies all content; the toggle only controls whether the tool is materialized. The tool name is fixed (`clarify`) and is not prefixed inside a gateway, so the interactive callback wire stays intact.
+- **Input** — `question` (≤500 chars), `options` (2–8 `{ label, value, description? }`), `allowOther` (default `true`, shows a free-text field), and a `selected` field used when the MCP Apps card re-invokes with the user's pick.
+- **Rendering** — the tool picks the best surface per client at call time:
+  1. **MCP elicitation** (preferred, core spec) — when the client declared the `elicitation` capability at `initialize`, the tool sends an `elicitation/create` request (form mode: the options become a titled single-select, plus an optional free-text field) and the client renders a native form. `accept` returns the pick, `decline` / `cancel` come back as a short status line the model can act on. Over HTTP this requires the session to run in **SSE response mode**, which the route enables automatically for elicitation-capable clients (see below).
+  2. **MCP Apps card** — hosts that support the Apps extension render the interactive card (`ui://knowledge/ask_user`) of option buttons plus an optional "Other" input; on click the tool re-invokes with `selected` set and shows a confirmed "Du valde: …" state. The card carries the live wire name, so a renamed or namespace-prefixed (`prefix__ask_user`) tool still re-invokes correctly.
+  3. **Plain text** — any other host reads the question + options as a text list.
+- **HTTP transport note** — a server→client elicitation roundtrip cannot traverse a JSON-response POST, so the route flips a session to SSE response mode **only** when the client declared `elicitation` at `initialize`; non-eliciting clients keep the unchanged JSON behavior. The **OAuth** path (stateless reconstitute) cannot hold a pending roundtrip, so OAuth clients always get the card / text fallback.
+- **No backend dependency** — the model supplies all content; the toggle only controls whether the tool is materialized.
 
-Source: `src/lib/mcp/tools/clarify.ts`, `src/mcp-apps/clarify/view.ts`.
+Source: `src/lib/mcp/tools/ask-user.ts`, `src/mcp-apps/ask-user/view.ts`, `src/app/mcp/[slug]/route.ts`.
 
 ## Playground & chat preview
 

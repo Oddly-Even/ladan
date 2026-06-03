@@ -231,11 +231,22 @@ async function handle(
           });
         } else {
           // Static-bearer initialize → spin a new hot session backed by SESSIONS.
+          //
+          // Elicitation gate: a server→client `elicitation/create` mid-tool-call
+          // only survives over HTTP in SSE response mode (JSON-response mode has
+          // no stream controller to push the request onto — it would hang). We
+          // flip this session to SSE mode iff the client declared the
+          // `elicitation` capability at initialize, so non-eliciting clients keep
+          // the unchanged JSON behavior and only opt-in clients pay for streaming.
+          // The same condition sets `ctx.supportsElicitation`, which bakes into
+          // the materialized tools for this session's lifetime.
+          const supportsElicitation = clientDeclaresElicitation(parsedBody);
           const ctx: ToolContext = {
             mcpServerId: resolved.id,
             mcpServerSlug: slug,
             publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
             caller: null,
+            supportsElicitation,
           };
           const mcpServer = await createMcpServerInstance({
             mcpServerId: resolved.id,
@@ -245,7 +256,7 @@ async function handle(
           });
           const transport = new WebStandardStreamableHTTPServerTransport({
             sessionIdGenerator: () => crypto.randomUUID(),
-            enableJsonResponse: true,
+            enableJsonResponse: !supportsElicitation,
             onsessioninitialized: (sid) => {
               SESSIONS.set(sid, {
                 mcpServerId: resolved.id,
@@ -395,6 +406,20 @@ function extractToolCall(body: unknown): { name: string; arguments: unknown } | 
   const p = b.params as { name?: unknown; arguments?: unknown };
   if (typeof p.name !== "string") return null;
   return { name: p.name, arguments: p.arguments };
+}
+
+/**
+ * Does this `initialize` request declare the MCP `elicitation` capability? Read
+ * from the same parsed body the transport consumes — never mutated. Presence of
+ * the key (even an empty object) signals form-mode elicitation support per the
+ * spec; the tool that elicits re-checks via `getClientCapabilities()` and wraps
+ * the roundtrip in try/catch, so a false positive degrades gracefully.
+ */
+function clientDeclaresElicitation(body: unknown): boolean {
+  if (!isInitializeRequest(body)) return false;
+  const caps = (body as { params?: { capabilities?: { elicitation?: unknown } } }).params
+    ?.capabilities;
+  return caps?.elicitation !== undefined && caps?.elicitation !== null;
 }
 
 /**

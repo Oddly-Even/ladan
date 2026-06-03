@@ -34,7 +34,7 @@ const TEMPLATE_PARAMETER_COPY_IDS: Record<string, ReadonlySet<string>> = {
     "enable_deep_retrieve",
     "judge_model_id",
     "deep_retrieve_rerank_model_id",
-    "enable_clarify",
+    "enable_ask_user",
   ]),
   "file-workbench": new Set([
     "pinned_collections",

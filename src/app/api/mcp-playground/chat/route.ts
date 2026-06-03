@@ -14,15 +14,24 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   convertToModelMessages,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
   stepCountIs,
   streamText,
   type ModelMessage,
   type UIMessage,
+  type UIMessageStreamWriter,
 } from "ai";
+import type { ElicitRequest } from "@modelcontextprotocol/sdk/types.js";
 import { requireCanApi } from "@/lib/auth/authz";
 import { resolveCompletionModel, chatModelForCredential } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
-import { connectPlaygroundMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
+import {
+  connectPlaygroundMcpClient,
+  type ElicitationHandler,
+} from "@/lib/mcp/tools/playground-mcp-client";
+import { createPendingElicitation } from "@/lib/mcp/chat/elicitation-registry";
+import type { ElicitationUIData, ElicitOption } from "@/lib/mcp/chat/elicitation-ui";
 import {
   buildAiSdkToolsFromDefs,
   listToolsSafe,
@@ -71,6 +80,10 @@ const SYSTEM_PROMPT =
   "documents, or services. Call the most relevant tool before answering and base your answer on " +
   "what it returns; if the tools return nothing useful, say so plainly instead of inventing facts. " +
   "Only skip tools for pure chit-chat (greetings, thanks). " +
+  "If a tool is available for asking the user a multiple-choice ask_usering question and the " +
+  "request is ambiguous, make ONE call to that tool (supplying 2–8 options) instead of asking " +
+  "the question in plain prose — ask a single ask_usering question, do not repeat the call, and " +
+  "wait for the user's pick before continuing. " +
   "If the only tools available are `search_tools` and `load_tools`, the real tools are hidden " +
   "behind discovery: call `search_tools` with keywords to find relevant tools, then `load_tools` " +
   "with their exact names to enable them, and only then call them. " +
@@ -105,6 +118,45 @@ function appendAttachmentNote(
   }
 }
 
+/** UI messages for this route carry the custom `data-elicitation` part. */
+type PlaygroundUIMessage = UIMessage<unknown, { elicitation: ElicitationUIData }>;
+
+/**
+ * Reconstruct a renderable form from an elicitation request's `requestedSchema`.
+ * Tuned for `ask_user` (a titled single-select `oneOf` + an optional free-text
+ * field) but tolerant of the legacy `enum`/`enumNames` shape and of any other
+ * simple form: the first enum-like property becomes the options, and any plain
+ * string property flips `allowOther`.
+ */
+function reconstructForm(params: ElicitRequest["params"]): {
+  message: string;
+  options: ElicitOption[];
+  allowOther: boolean;
+} {
+  const message = typeof params.message === "string" ? params.message : "";
+  const schema = (params as { requestedSchema?: { properties?: Record<string, unknown> } })
+    .requestedSchema;
+  const props = schema?.properties ?? {};
+  let options: ElicitOption[] = [];
+  let allowOther = false;
+  for (const def of Object.values(props)) {
+    const d = def as {
+      oneOf?: Array<{ const?: unknown; title?: unknown }>;
+      enum?: unknown[];
+      enumNames?: unknown[];
+    };
+    if (options.length === 0 && Array.isArray(d.oneOf) && d.oneOf.length > 0) {
+      options = d.oneOf.map((o) => ({ value: String(o.const), label: String(o.title ?? o.const) }));
+    } else if (options.length === 0 && Array.isArray(d.enum) && d.enum.length > 0) {
+      const names = Array.isArray(d.enumNames) ? d.enumNames : [];
+      options = d.enum.map((v, i) => ({ value: String(v), label: String(names[i] ?? v) }));
+    } else {
+      allowOther = true;
+    }
+  }
+  return { message, options, allowOther };
+}
+
 export async function POST(request: Request) {
   const { denied } = await requireCanApi("manage", "McpServer");
   if (denied) return denied;
@@ -122,10 +174,32 @@ export async function POST(request: Request) {
   }
   const model = chatModelForCredential(cred, resolved.modelName);
 
+  // The stream writer is captured once `createUIMessageStream` runs `execute`;
+  // the elicitation handler (invoked later, mid-tool-call) uses it to surface a
+  // `data-elicitation` part to the browser and parks on the answer. Mirrors a
+  // real elicitation-capable client: the in-memory roundtrip is real, the human
+  // is just on the far side of the UI stream.
+  let streamWriter: UIMessageStreamWriter<PlaygroundUIMessage> | undefined;
+  const onElicit: ElicitationHandler = async (params) => {
+    if (!streamWriter) return { action: "cancel" };
+    const { elicitationId, promise } = createPendingElicitation(sessionId);
+    streamWriter.write({
+      type: "data-elicitation",
+      id: elicitationId,
+      data: { elicitationId, ...reconstructForm(params) },
+    });
+    return promise;
+  };
+
   // Connect in *discovery* mode so a gateway runs the real search_tools /
   // load_tools flow (and those calls show up in the chat). The live tool list
   // starts as just those meta-tools (+ pinned); it grows as the model loads.
-  const connection = await connectPlaygroundMcpClient({ serverSlug, sessionId, flatten: false });
+  const connection = await connectPlaygroundMcpClient({
+    serverSlug,
+    sessionId,
+    flatten: false,
+    onElicit,
+  });
   const liveDefs = await listToolsSafe(connection.client);
   const discovery = await loadDiscoverySettings(connection.mcpServerId);
 
@@ -151,46 +225,57 @@ export async function POST(request: Request) {
   appendAttachmentNote(modelMessages, attachments);
 
   const startedAt = Date.now();
-  const result = streamText({
-    model,
-    system: SYSTEM_PROMPT,
-    tools,
-    activeTools,
-    // Re-read the live tool list before each step: once the model calls
-    // load_tools, the newly enabled tools become active and callable.
-    prepareStep: discovery
-      ? async () => ({ activeTools: (await listToolsSafe(connection.client)).map((d) => d.name) })
-      : undefined,
-    stopWhen: stepCountIs(MAX_STEPS),
-    messages: modelMessages,
-    onFinish: async ({ totalUsage }) => {
-      await recordLlmUsage({
-        kind: "complete",
-        provider: resolved.providerKind,
-        modelKind: "completion",
-        modelId: resolved.completionModelId,
-        modelName: resolved.modelName,
-        pricing: resolved.pricing,
-        tokens: {
-          inputTokens: totalUsage.inputTokens,
-          outputTokens: totalUsage.outputTokens,
-          cachedInputTokens: totalUsage.inputTokenDetails?.cacheReadTokens,
-          reasoningTokens: totalUsage.outputTokenDetails?.reasoningTokens,
+  // `createUIMessageStream` gives us a writer so the elicitation handler can
+  // inject a `data-elicitation` part mid-tool-call; `writer.merge` folds the
+  // model's own stream in alongside it.
+  const stream = createUIMessageStream<PlaygroundUIMessage>({
+    execute: ({ writer }) => {
+      streamWriter = writer;
+      const result = streamText({
+        model,
+        system: SYSTEM_PROMPT,
+        tools,
+        activeTools,
+        // Re-read the live tool list before each step: once the model calls
+        // load_tools, the newly enabled tools become active and callable.
+        prepareStep: discovery
+          ? async () => ({
+              activeTools: (await listToolsSafe(connection.client)).map((d) => d.name),
+            })
+          : undefined,
+        stopWhen: stepCountIs(MAX_STEPS),
+        messages: modelMessages,
+        onFinish: async ({ totalUsage }) => {
+          await recordLlmUsage({
+            kind: "complete",
+            provider: resolved.providerKind,
+            modelKind: "completion",
+            modelId: resolved.completionModelId,
+            modelName: resolved.modelName,
+            pricing: resolved.pricing,
+            tokens: {
+              inputTokens: totalUsage.inputTokens,
+              outputTokens: totalUsage.outputTokens,
+              cachedInputTokens: totalUsage.inputTokenDetails?.cacheReadTokens,
+              reasoningTokens: totalUsage.outputTokenDetails?.reasoningTokens,
+            },
+            latencyMs: Date.now() - startedAt,
+            attribution: {
+              phase: "mcp-chat-synth",
+              mcpServerId: connection.mcpServerId,
+              mcpSessionId: sessionId,
+            },
+          });
+          await connection.close();
         },
-        latencyMs: Date.now() - startedAt,
-        attribution: {
-          phase: "mcp-chat-synth",
-          mcpServerId: connection.mcpServerId,
-          mcpSessionId: sessionId,
+        onError: async ({ error }) => {
+          log.error({ err: error }, "mcp playground chat stream error");
+          await connection.close();
         },
       });
-      await connection.close();
-    },
-    onError: async ({ error }) => {
-      log.error({ err: error }, "mcp playground chat stream error");
-      await connection.close();
+      writer.merge(result.toUIMessageStream());
     },
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({ stream });
 }

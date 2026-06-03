@@ -36,6 +36,8 @@ import { cn } from "@/lib/utils";
 import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { uploadToStagingAction } from "@/app/actions/tool-playground";
 import type { StagedUploadPublic } from "@/lib/files/staged-files";
+import type { ElicitationUIData } from "@/lib/mcp/chat/elicitation-ui";
+import { PlaygroundElicitationForm, type ElicitationAnswer } from "./playground-elicitation-form";
 
 export type PlaygroundChatModelOption = { id: string; name: string };
 
@@ -60,6 +62,9 @@ export function PlaygroundChatPanel({
   const [attachments, setAttachments] = useState<StagedUploadPublic[]>([]);
   const [uploading, setUploading] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Resolved elicitation prompts: id → human summary ("" = declined). Drives the
+  // form's answered state so it locks once the operator responds.
+  const [answeredElicitations, setAnsweredElicitations] = useState<Record<string, string>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const seenToolCallsRef = useRef<Set<string>>(new Set());
@@ -76,9 +81,41 @@ export function PlaygroundChatPanel({
     setMessages([]);
     setInput("");
     setAttachments([]);
+    setAnsweredElicitations({});
     seenToolCallsRef.current.clear();
     clearError();
   }, [stop, setMessages, clearError]);
+
+  // Answer an elicitation prompt the server raised mid-stream. Optimistically
+  // locks the form, then POSTs to the elicit route which unblocks the parked
+  // server-side roundtrip so the tool result flows back into the stream.
+  const answerElicitation = useCallback(
+    async (data: ElicitationUIData, answer: ElicitationAnswer) => {
+      const summary =
+        answer.action === "accept"
+          ? answer.content.choice
+            ? (data.options.find((o) => o.value === answer.content.choice)?.label ??
+              answer.content.choice)
+            : (answer.content.other ?? "")
+          : "";
+      setAnsweredElicitations((prev) => ({ ...prev, [data.elicitationId]: summary }));
+      try {
+        await fetch("/api/mcp-playground/elicit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            sessionId,
+            elicitationId: data.elicitationId,
+            action: answer.action,
+            ...(answer.action === "accept" ? { content: answer.content } : {}),
+          }),
+        });
+      } catch {
+        toast.error(t("elicitFailed"));
+      }
+    },
+    [sessionId, t],
+  );
 
   // The shared session id is the single reset point: when it changes (the bar's
   // or the chat's Reset button regenerated it), wipe the conversation too.
@@ -245,7 +282,14 @@ export function PlaygroundChatPanel({
             {t("threadEmpty")}
           </p>
         ) : (
-          messages.map((m) => <ChatMessage key={m.id} message={m} />)
+          messages.map((m) => (
+            <ChatMessage
+              key={m.id}
+              message={m}
+              answeredElicitations={answeredElicitations}
+              onAnswerElicitation={answerElicitation}
+            />
+          ))
         )}
         {status === "submitted" ? (
           <div className="text-muted-foreground flex items-center gap-2 text-[12px]">
@@ -338,7 +382,15 @@ export function PlaygroundChatPanel({
 type ChatUIMessage = ReturnType<typeof useChat>["messages"][number];
 type ToolPart = Extract<ChatUIMessage["parts"][number], { type: "dynamic-tool" }>;
 
-function ChatMessage({ message }: { message: ChatUIMessage }) {
+function ChatMessage({
+  message,
+  answeredElicitations,
+  onAnswerElicitation,
+}: {
+  message: ChatUIMessage;
+  answeredElicitations: Record<string, string>;
+  onAnswerElicitation: (data: ElicitationUIData, answer: ElicitationAnswer) => void;
+}) {
   const t = useTranslations("McpServers.chat");
   const isUser = message.role === "user";
   // Surface when the assistant answered from its own knowledge without calling
@@ -411,6 +463,19 @@ function ChatMessage({ message }: { message: ChatUIMessage }) {
                   ))}
                 </div>,
               );
+            } else if (part.type === "data-elicitation") {
+              // Server-raised elicitation prompt (e.g. ask_user) — render the
+              // interactive form; the operator's answer unblocks the tool call.
+              const data = (part as { data?: unknown }).data as ElicitationUIData;
+              blocks.push(
+                <PlaygroundElicitationForm
+                  key={data.elicitationId ?? i}
+                  data={data}
+                  answered={answeredElicitations[data.elicitationId]}
+                  onAnswer={onAnswerElicitation}
+                />,
+              );
+              i++;
             } else {
               i++;
             }

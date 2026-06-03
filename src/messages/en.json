@@ -327,7 +327,14 @@
       "attachFailed": "Upload failed.",
       "noModelsTitle": "No completion model",
       "noModelsDescription": "The chat preview needs a completion model. Add a provider and a chat model first.",
-      "noModelsCta": "Go to providers"
+      "noModelsCta": "Go to providers",
+      "elicitHeading": "The server is asking",
+      "elicitOtherPlaceholder": "Other answer…",
+      "elicitSubmitOther": "Submit",
+      "elicitDecline": "Decline",
+      "elicitAnswered": "You answered:",
+      "elicitDeclined": "You declined to answer.",
+      "elicitFailed": "Couldn't send your answer."
     },
     "toolSpec": {
       "displayName": "Display name",
@@ -675,9 +682,9 @@
               "label": "Rerank model",
               "description": "Optional reranker for the deep_retrieve candidate pool. When set, the final candidates are reordered by relevance. Leave empty for plain dense ranking."
             },
-            "enable_clarify": {
-              "label": "Expose clarify",
-              "description": "Add a clarify tool the model can call to ask the user a single multiple-choice question when a request is ambiguous. Renders as an interactive card in hosts that support MCP Apps; other hosts show the question and options as text. No model required."
+            "enable_ask_user": {
+              "label": "Enable \"Ask the user\"",
+              "description": "Add an ask_user tool the model can call to ask the user a single multiple-choice question when it needs their input — to disambiguate a request, confirm an action, or choose among options. Elicitation-capable clients render a form; MCP Apps hosts render an interactive card; other hosts show the question and options as text. No model required."
             }
           }
         },

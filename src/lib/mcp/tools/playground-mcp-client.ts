@@ -14,10 +14,15 @@
 import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadConfig } from "@/lib/config";
 import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import type { ToolContext } from "@/lib/mcp/templates/types";
+
+/** Handles a server-initiated `elicitation/create`, returning the user's answer. */
+export type ElicitationHandler = (params: ElicitRequest["params"]) => Promise<ElicitResult>;
 
 export type PlaygroundMcpConnection = {
   /** Connected MCP client — call `listTools()` / `callTool()` on it. */
@@ -45,6 +50,15 @@ export type ConnectPlaygroundMcpInput = {
    * `load_tools` discovery flow (and surfaces those calls).
    */
   flatten?: boolean;
+  /**
+   * When set, the client advertises the `elicitation` capability and routes
+   * server-initiated `elicitation/create` requests here (so `ask_user` can ask
+   * the operator a question mid-stream). Omit it and the client declares no
+   * elicitation capability — tools fall back to the card / text path. The
+   * in-memory transport carries the roundtrip, so `ctx.supportsElicitation` is
+   * set whenever a handler is provided.
+   */
+  onElicit?: ElicitationHandler;
 };
 
 /**
@@ -65,6 +79,9 @@ export async function connectPlaygroundMcpClient(
     // Operator-facing playground: no real OAuth caller. Tools that read
     // `ctx.caller` (e.g. grounding) fall back to the no-caller variant.
     caller: null,
+    // The in-memory transport carries a server→client roundtrip, so elicitation
+    // works here whenever the caller wired a handler to surface it.
+    supportsElicitation: input.onElicit !== undefined,
   };
 
   const sessionId = input.sessionId ?? randomUUID();
@@ -88,7 +105,14 @@ export async function connectPlaygroundMcpClient(
   serverTransport.sessionId = sessionId;
   await mcpServer.connect(serverTransport);
 
-  const client = new Client({ name: "playground", version: "1.0.0" });
+  const client = new Client(
+    { name: "playground", version: "1.0.0" },
+    input.onElicit ? { capabilities: { elicitation: {} } } : undefined,
+  );
+  if (input.onElicit) {
+    const handler = input.onElicit;
+    client.setRequestHandler(ElicitRequestSchema, (req) => handler(req.params));
+  }
   await client.connect(clientTransport);
 
   return {

@@ -327,7 +327,14 @@
       "attachFailed": "Uppladdningen misslyckades.",
       "noModelsTitle": "Ingen chattmodell",
       "noModelsDescription": "Chattförhandsvisningen behöver en chattmodell. Lägg till en leverantör och en chattmodell först.",
-      "noModelsCta": "Gå till leverantörer"
+      "noModelsCta": "Gå till leverantörer",
+      "elicitHeading": "Servern frågar",
+      "elicitOtherPlaceholder": "Annat svar…",
+      "elicitSubmitOther": "Skicka",
+      "elicitDecline": "Avböj",
+      "elicitAnswered": "Du svarade:",
+      "elicitDeclined": "Du avböjde att svara.",
+      "elicitFailed": "Kunde inte skicka svaret."
     },
     "toolSpec": {
       "displayName": "Visningsnamn",
@@ -675,9 +682,9 @@
               "label": "Rerank-modell",
               "description": "Valfri rerank-modell för deep_retrieves kandidatpool. När den är satt ordnas de slutliga kandidaterna om efter relevans. Lämna tomt för vanlig tät rankning."
             },
-            "enable_clarify": {
-              "label": "Exponera clarify",
-              "description": "Lägg till ett clarify-verktyg som modellen kan anropa för att ställa en flervalsfråga till användaren när en förfrågan är tvetydig. Visas som ett interaktivt kort i värdar som stöder MCP Apps; andra värdar visar frågan och alternativen som text. Ingen modell krävs."
+            "enable_ask_user": {
+              "label": "Aktivera \"Fråga användaren\"",
+              "description": "Lägg till ett ask_user-verktyg som modellen kan anropa för att ställa en flervalsfråga till användaren när den behöver indata — för att reda ut en otydlig förfrågan, bekräfta en åtgärd eller låta användaren välja bland alternativ. Klienter som stöder elicitation visar ett formulär; värdar med MCP Apps visar ett interaktivt kort; andra värdar visar frågan och alternativen som text. Ingen modell krävs."
             }
           }
         },

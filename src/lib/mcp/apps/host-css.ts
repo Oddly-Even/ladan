@@ -118,16 +118,16 @@ ${APP_BASE_CSS}
   color: var(--color-text-secondary, color-mix(in srgb, currentColor 70%, transparent));
 }`.trim();
 
-export const CLARIFY_APP_CSS = `
+export const ASK_USER_APP_CSS = `
 ${APP_BASE_CSS}
-#clarify { display: flex; flex-direction: column; gap: 12px; }
-.clarify__question {
+#ask_user { display: flex; flex-direction: column; gap: 12px; }
+.ask_user__question {
   margin: 0;
   font-size: var(--font-heading-sm-size, 1.0625rem);
   font-weight: var(--font-weight-semibold, 600);
 }
-.clarify__options { display: flex; flex-direction: column; gap: 8px; }
-.clarify-option {
+.ask_user__options { display: flex; flex-direction: column; gap: 8px; }
+.ask_user-option {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -142,21 +142,21 @@ ${APP_BASE_CSS}
   border-radius: 10px;
   cursor: pointer;
 }
-.clarify-option:hover {
+.ask_user-option:hover {
   background: var(--color-background-tertiary, color-mix(in srgb, currentColor 6%, transparent));
 }
-.clarify-option:focus-visible {
+.ask_user-option:focus-visible {
   outline: 2px solid var(--color-ring-primary, currentColor);
   outline-offset: 2px;
 }
-.clarify-option__label { font-weight: var(--font-weight-semibold, 600); }
-.clarify-option__desc {
+.ask_user-option__label { font-weight: var(--font-weight-semibold, 600); }
+.ask_user-option__desc {
   color: var(--color-text-secondary, color-mix(in srgb, currentColor 70%, transparent));
   font-size: var(--font-text-sm-size, 0.8125rem);
   line-height: var(--font-text-sm-line-height, 1.4);
 }
-.clarify__other { display: flex; gap: 8px; }
-#clarify-other {
+.ask_user__other { display: flex; gap: 8px; }
+#ask_user-other {
   flex: 1 1 auto;
   min-width: 0;
   padding: 8px 10px;
@@ -167,14 +167,14 @@ ${APP_BASE_CSS}
     var(--color-border-primary, color-mix(in srgb, currentColor 24%, transparent));
   border-radius: 8px;
 }
-#clarify-other::placeholder {
+#ask_user-other::placeholder {
   color: var(--color-text-tertiary, color-mix(in srgb, currentColor 45%, transparent));
 }
-#clarify-other:focus-visible {
+#ask_user-other:focus-visible {
   outline: 2px solid var(--color-ring-primary, currentColor);
   outline-offset: 1px;
 }
-#clarify-other-submit {
+#ask_user-other-submit {
   flex: 0 0 auto;
   padding: 8px 16px;
   font: inherit;
@@ -185,12 +185,12 @@ ${APP_BASE_CSS}
   border-radius: 8px;
   cursor: pointer;
 }
-#clarify-other-submit:hover { opacity: 0.9; }
-#clarify-other-submit:focus-visible {
+#ask_user-other-submit:hover { opacity: 0.9; }
+#ask_user-other-submit:focus-visible {
   outline: 2px solid var(--color-ring-primary, currentColor);
   outline-offset: 2px;
 }
-.clarify__chosen {
+.ask_user__chosen {
   margin: 0;
   padding: 12px 14px;
   border: var(--border-width-regular, 1px) solid
@@ -198,11 +198,11 @@ ${APP_BASE_CSS}
   border-radius: 10px;
   background: var(--color-background-secondary, transparent);
 }
-.clarify__chosen-label {
+.ask_user__chosen-label {
   color: var(--color-text-secondary, color-mix(in srgb, currentColor 70%, transparent));
   margin-right: 6px;
 }
-.clarify__waiting {
+.ask_user__waiting {
   margin: 0;
   color: var(--color-text-secondary, color-mix(in srgb, currentColor 70%, transparent));
 }`.trim();

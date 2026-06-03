@@ -1,34 +1,34 @@
 /**
- * Pure DOM glue for the clarify MCP App view — free of the
+ * Pure DOM glue for the ask_user MCP App view — free of the
  * `@modelcontextprotocol/ext-apps` SDK and browser globals at module load so it
  * can be unit-tested in jsdom. `entry.ts` wires a real `App` to it.
  *
- * Renders the `structuredContent` the `clarify` tool returns: a question plus a
+ * Renders the `structuredContent` the `ask_user` tool returns: a question plus a
  * list of option buttons (and, when `allowOther`, a free-text field). Picking an
  * option re-invokes the tool with `selected` set, which both informs the model
  * and re-renders this card into a confirmed state.
  *
- * Known limitation: the callback hardcodes the default wire name `clarify`
- * (`CLARIFY_TOOL_NAME`). If an operator renames the tool, or it is exposed under
- * a unified-server namespace prefix (`prefix__clarify`), the callback name won't
- * match. This mirrors the greeting-card demo's `GREETING_TOOL_NAME` and is
- * accepted for v1; a later pass can thread the live wire name in via
- * `structuredContent`.
+ * The re-invoke targets the live wire name carried in `structuredContent.toolName`
+ * (the server stamps it), falling back to the default `ASK_USER_TOOL_NAME` only
+ * when absent — so a renamed tool or a unified-server namespace prefix
+ * (`prefix__ask_user`) still routes correctly.
  */
 
-export const CLARIFY_TOOL_NAME = "clarify";
+export const ASK_USER_TOOL_NAME = "ask_user";
 
-export type ClarifyOption = { label: string; value: string; description?: string };
+export type AskUserOption = { label: string; value: string; description?: string };
 
 type StructuredContent = {
   question?: string;
-  options?: ClarifyOption[];
+  options?: AskUserOption[];
   allowOther?: boolean;
   selected?: string;
+  /** Live wire name of the ask_user tool (may be renamed or namespace-prefixed). */
+  toolName?: string;
 };
 
 /** Minimal app-bridge surface this view needs. Mirrors greeting-card/view. */
-export type ClarifyHost = {
+export type AskUserHost = {
   ontoolresult?: (params: { structuredContent?: unknown }) => void;
   getDisplayData?: () => { structuredContent?: unknown } | undefined;
   /** Host context (theme, locale, …) captured during the handshake. */
@@ -63,7 +63,7 @@ function parse(structuredContent: unknown): StructuredContent {
   if (!sc || typeof sc !== "object") return {};
   const options = Array.isArray(sc.options)
     ? sc.options.filter(
-        (o): o is ClarifyOption =>
+        (o): o is AskUserOption =>
           !!o && typeof o.label === "string" && typeof o.value === "string",
       )
     : [];
@@ -72,10 +72,11 @@ function parse(structuredContent: unknown): StructuredContent {
     options,
     allowOther: sc.allowOther !== false,
     selected: typeof sc.selected === "string" ? sc.selected : undefined,
+    toolName: typeof sc.toolName === "string" ? sc.toolName : undefined,
   };
 }
 
-export function attachClarifyApp(host: ClarifyHost, doc: Document): void {
+export function attachAskUserApp(host: AskUserHost, doc: Document): void {
   const localeOf = () => host.getHostContext?.()?.locale;
   let current: StructuredContent = {};
 
@@ -83,7 +84,7 @@ export function attachClarifyApp(host: ClarifyHost, doc: Document): void {
     if (!value) return;
     void host
       .callServerTool({
-        name: CLARIFY_TOOL_NAME,
+        name: current.toolName ?? ASK_USER_TOOL_NAME,
         arguments: {
           question: current.question ?? "",
           options: current.options ?? [],
@@ -98,7 +99,7 @@ export function attachClarifyApp(host: ClarifyHost, doc: Document): void {
   };
 
   const render = (sc: StructuredContent): void => {
-    const root = doc.getElementById("clarify");
+    const root = doc.getElementById("ask_user");
     if (!root) return;
     current = sc;
     const c = chrome(localeOf());
@@ -107,7 +108,7 @@ export function attachClarifyApp(host: ClarifyHost, doc: Document): void {
     if (sc.selected !== undefined) {
       const match = (sc.options ?? []).find((o) => o.value === sc.selected);
       const shown = match?.label ?? sc.selected;
-      root.innerHTML = `<p class="clarify__chosen"><span class="clarify__chosen-label">${escapeHtml(
+      root.innerHTML = `<p class="ask_user__chosen"><span class="ask_user__chosen-label">${escapeHtml(
         c.chose,
       )}</span> ${escapeHtml(shown)}</p>`;
       return;
@@ -115,41 +116,41 @@ export function attachClarifyApp(host: ClarifyHost, doc: Document): void {
 
     const options = sc.options ?? [];
     if (!sc.question || options.length === 0) {
-      root.innerHTML = `<p class="clarify__waiting">${escapeHtml(c.waiting)}</p>`;
+      root.innerHTML = `<p class="ask_user__waiting">${escapeHtml(c.waiting)}</p>`;
       return;
     }
 
     const buttons = options
       .map(
         (o) => `
-        <button class="clarify-option" type="button" data-value="${escapeHtml(o.value)}">
-          <span class="clarify-option__label">${escapeHtml(o.label)}</span>
-          ${o.description ? `<span class="clarify-option__desc">${escapeHtml(o.description)}</span>` : ""}
+        <button class="ask_user-option" type="button" data-value="${escapeHtml(o.value)}">
+          <span class="ask_user-option__label">${escapeHtml(o.label)}</span>
+          ${o.description ? `<span class="ask_user-option__desc">${escapeHtml(o.description)}</span>` : ""}
         </button>`,
       )
       .join("");
 
     const other = sc.allowOther
       ? `
-      <div class="clarify__other">
-        <input id="clarify-other" type="text" placeholder="${escapeHtml(c.otherPlaceholder)}" />
-        <button id="clarify-other-submit" type="button">${escapeHtml(c.submit)}</button>
+      <div class="ask_user__other">
+        <input id="ask_user-other" type="text" placeholder="${escapeHtml(c.otherPlaceholder)}" />
+        <button id="ask_user-other-submit" type="button">${escapeHtml(c.submit)}</button>
       </div>`
       : "";
 
     root.innerHTML = `
-      <p class="clarify__question">${escapeHtml(sc.question)}</p>
-      <div class="clarify__options">${buttons}</div>
+      <p class="ask_user__question">${escapeHtml(sc.question)}</p>
+      <div class="ask_user__options">${buttons}</div>
       ${other}`;
 
-    root.querySelectorAll<HTMLButtonElement>(".clarify-option").forEach((btn) => {
+    root.querySelectorAll<HTMLButtonElement>(".ask_user-option").forEach((btn) => {
       btn.addEventListener("click", () => choose(btn.dataset.value ?? ""));
     });
 
     if (sc.allowOther) {
-      const input = doc.getElementById("clarify-other") as HTMLInputElement | null;
+      const input = doc.getElementById("ask_user-other") as HTMLInputElement | null;
       const submit = () => choose(input?.value.trim() ?? "");
-      doc.getElementById("clarify-other-submit")?.addEventListener("click", submit);
+      doc.getElementById("ask_user-other-submit")?.addEventListener("click", submit);
       input?.addEventListener("keydown", (e) => {
         if ((e as KeyboardEvent).key === "Enter") submit();
       });

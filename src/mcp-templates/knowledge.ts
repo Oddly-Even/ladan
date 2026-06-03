@@ -59,11 +59,11 @@ export default defineMcpTemplate({
       required: false,
       dependsOn: "enable_deep_retrieve",
     },
-    enable_clarify: {
+    enable_ask_user: {
       type: "boolean",
-      label: "Expose clarify",
+      label: 'Enable "Ask the user"',
       description:
-        "Add a clarify tool the model can call to ask the user a single multiple-choice question when a request is ambiguous. Renders as an interactive card in hosts that support MCP Apps; other hosts show the question and options as text. No model required.",
+        "Add an ask_user tool the model can call to ask the user a single multiple-choice question when it needs their input — to disambiguate a request, confirm an action, or choose among options. Elicitation-capable clients render a form; MCP Apps hosts render an interactive card; other hosts show the question and options as text. No model required.",
       defaultValue: false,
     },
   },
@@ -100,9 +100,9 @@ export default defineMcpTemplate({
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }
-    if (params.enable_clarify === true) {
+    if (params.enable_ask_user === true) {
       tools.push({
-        kind: "clarify",
+        kind: "ask_user",
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }

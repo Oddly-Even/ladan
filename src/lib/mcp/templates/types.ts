@@ -439,13 +439,13 @@ export type AppsDemoGreetingToolDef = {
 };
 
 /**
- * clarify: a model-driven elicitation primitive. The calling model passes a
+ * ask_user: a model-driven elicitation primitive. The calling model passes a
  * question + options as tool input; the tool renders them as an interactive
- * `ui://knowledge/clarify` card and returns the user's pick. No backend
- * dependencies (no collections, models, or storage) — see `tools/clarify.ts`.
+ * `ui://knowledge/ask_user` card and returns the user's pick. No backend
+ * dependencies (no collections, models, or storage) — see `tools/ask_user.ts`.
  */
-export type ClarifyToolDef = {
-  kind: "clarify";
+export type AskUserToolDef = {
+  kind: "ask_user";
   name?: string;
   title?: string;
   description?: string;
@@ -455,7 +455,7 @@ export type ClarifyToolDef = {
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | DeepRetrieveToolDef
-  | ClarifyToolDef
+  | AskUserToolDef
   | FileWorkbenchIngestUrlToolDef
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef
@@ -535,6 +535,15 @@ export type ToolContext = {
   mcpServerSlug: string;
   publicBaseUrl: string;
   caller: CallerIdentity | null;
+  /**
+   * The connected client declared the MCP `elicitation` capability AND this
+   * session's transport can carry a server→client roundtrip mid-tool-call.
+   * True for the SSE-mode hot session (set by the route from the `initialize`
+   * payload) and the in-memory playground; false for HTTP JSON-response mode
+   * and the OAuth stateless-reconstitute path. Tools that can elicit (e.g.
+   * `ask_user`) gate on this before sending an `elicitation/create`.
+   */
+  supportsElicitation?: boolean;
 };
 
 // Helper export for templates that need Zod types inline

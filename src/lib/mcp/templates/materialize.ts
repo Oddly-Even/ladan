@@ -84,7 +84,7 @@ import {
   type SearchEservicesConfig,
 } from "@/lib/mcp/tools/search-eservices";
 import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
-import { CLARIFY_KIND, buildClarifyTool } from "@/lib/mcp/tools/clarify";
+import { ASK_USER_KIND, buildAskUserTool } from "@/lib/mcp/tools/ask-user";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
@@ -273,7 +273,7 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
-      kind: typeof CLARIFY_KIND;
+      kind: typeof ASK_USER_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
@@ -434,10 +434,10 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         description: toolDef.description,
       };
     }
-    case "clarify": {
+    case "ask_user": {
       return {
-        kind: CLARIFY_KIND,
-        name: toolDef.name ?? "clarify",
+        kind: ASK_USER_KIND,
+        name: toolDef.name ?? "ask_user",
         title: toolDef.title,
         description: toolDef.description,
       };
@@ -588,11 +588,12 @@ function toToolDefinition(
         title: mat.title,
         description: mat.description,
       });
-    case CLARIFY_KIND:
-      return buildClarifyTool({
+    case ASK_USER_KIND:
+      return buildAskUserTool({
         toolName: mat.name,
         title: mat.title,
         description: mat.description,
+        enableElicitation: ctx.supportsElicitation,
       });
   }
 }
