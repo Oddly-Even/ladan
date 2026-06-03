@@ -15,7 +15,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ChevronRight, Loader2, Paperclip, RotateCcw, Send, Wrench, X } from "lucide-react";
+import { ChevronRight, Copy, Loader2, Paperclip, RotateCcw, Send, Wrench, X } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
@@ -206,6 +206,17 @@ export function PlaygroundChatPanel({
   const canReset =
     messages.length > 0 || input.trim().length > 0 || attachments.length > 0 || !!error;
 
+  // Copy the whole conversation — text + every tool call's input/output — as
+  // markdown, so it can be pasted into another model/issue for debugging.
+  const copyContext = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(buildChatContext(messages, serverSlug));
+      toast.success(t("contextCopied"));
+    } catch {
+      toast.error(t("contextCopyFailed"));
+    }
+  }, [messages, serverSlug, t]);
+
   // Reset = full session reset (new id → clears chat, staged uploads, files).
   // Falls back to a local clear if somehow rendered without a session provider.
   function confirmReset() {
@@ -255,6 +266,22 @@ export function PlaygroundChatPanel({
             ))}
           </SelectContent>
         </Select>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="outline"
+                onClick={copyContext}
+                disabled={messages.length === 0}
+                aria-label={t("copyContext")}
+              >
+                <Copy />
+              </Button>
+            }
+          />
+          <TooltipContent side="top">{t("copyContext")}</TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -381,6 +408,37 @@ export function PlaygroundChatPanel({
 
 type ChatUIMessage = ReturnType<typeof useChat>["messages"][number];
 type ToolPart = Extract<ChatUIMessage["parts"][number], { type: "dynamic-tool" }>;
+
+/** Serialize the conversation — text + every tool call's input/output — as markdown. */
+function buildChatContext(messages: ChatUIMessage[], serverSlug: string): string {
+  const fence = (lang: string, body: string) => `\`\`\`${lang}\n${body}\n\`\`\``;
+  const json = (v: unknown) => fence("json", JSON.stringify(v ?? null, null, 2));
+  const lines: string[] = [`# MCP playground context — ${serverSlug}`, ""];
+
+  for (const m of messages) {
+    const role = m.role === "user" ? "User" : m.role === "assistant" ? "Assistant" : m.role;
+    const block: string[] = [];
+    for (const part of m.parts) {
+      if (part.type === "text") {
+        const text = part.text.trim();
+        if (text) block.push(text);
+      } else if (part.type === "dynamic-tool") {
+        const header = `**Tool call:** \`${part.title ?? part.toolName}\` (${part.state})`;
+        const segs = [header, `Input:`, json(part.input)];
+        if (part.state === "output-available") segs.push(`Output:`, json(part.output));
+        else if (part.state === "output-error")
+          segs.push(`Error:`, fence("", String(part.errorText ?? "")));
+        block.push(segs.join("\n"));
+      } else if (part.type === "data-elicitation") {
+        block.push(`_[elicitation prompt]_`);
+      }
+    }
+    if (block.length === 0) continue;
+    lines.push(`## ${role}`, "", block.join("\n\n"), "");
+  }
+
+  return `${lines.join("\n").trim()}\n`;
+}
 
 function ChatMessage({
   message,
