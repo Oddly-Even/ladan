@@ -6,7 +6,17 @@ import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { Combobox } from "@base-ui/react/combobox";
-import { Check, ChevronRight, ExternalLink, Info, Loader2, TriangleAlert } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  ExternalLink,
+  Globe,
+  Info,
+  Landmark,
+  Loader2,
+  Rss,
+  TriangleAlert,
+} from "lucide-react";
 
 import {
   Dialog,
@@ -138,6 +148,14 @@ export function NewSourceDialog({
   const manualCrawlTypeEditRef = useRef(false);
   const isEplatform = crawlType === "open_eplatform";
   const isFeed = crawlType === "feed";
+  // The top-level source kind, derived from `crawlType` (the single
+  // discriminator). "website" bundles crawl + sitemap — that nuance is chosen
+  // (and auto-detected) further down, inside the Indexing section.
+  const sourceKind: "website" | "eplatform" | "feed" = isEplatform
+    ? "eplatform"
+    : isFeed
+      ? "feed"
+      : "website";
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState<string>(
     collectionSlug ? "" : NO_COLLECTION_VALUE,
   );
@@ -502,6 +520,33 @@ export function NewSourceDialog({
     };
   }, [fullUrl, open, isFeed, urlIsValid]);
 
+  function onSourceKindChange(next: "website" | "eplatform" | "feed") {
+    if (next === sourceKind) return;
+    // The URL field means a different thing per kind (site URL vs portal URL vs
+    // feed URL), and the muni/template pickers couple to it — clearing it on a
+    // kind switch is cleaner than persisting a now-mismatched value per tab.
+    setUrlInput("");
+    setSelectedMuni(null);
+    setSelectedTemplate(null);
+    setManualUrlEdit(false);
+    setPreview(null);
+    setScopeState({ kind: "idle" });
+    setSitemapDetect({ kind: "idle", status: "path" });
+    setFeedDetect({ kind: "idle" });
+    if (next === "eplatform") {
+      onCrawlTypeChange("open_eplatform");
+    } else if (next === "feed") {
+      onCrawlTypeChange("feed");
+    } else {
+      // Back to a website source: reset to link-following and clear the manual
+      // flag so the live sitemap probe can auto-flip to "Sitemap-driven" again.
+      manualCrawlTypeEditRef.current = false;
+      setCrawlType("crawl");
+      setCrawlScope("path_prefix");
+      if (depth === 0) setDepth(1);
+    }
+  }
+
   function onCrawlTypeChange(next: CrawlType) {
     manualCrawlTypeEditRef.current = true;
     setCrawlType(next);
@@ -717,6 +762,8 @@ export function NewSourceDialog({
 
               <div className="min-h-0 overflow-y-auto px-5 py-5 md:px-7 md:py-6">
                 <div className="grid gap-8">
+                  <SourceTypeCards value={sourceKind} onChange={onSourceKindChange} t={t} />
+
                   <FormSection title={t("sectionSource")} description={t("sectionSourceDetail")}>
                     {!collectionSlug ? (
                       <div className="grid gap-2">
@@ -969,46 +1016,45 @@ export function NewSourceDialog({
                   {showCrawlSettings ? (
                     <>
                       <FormSection title={t("sectionIndexing")}>
-                        <CrawlScopeFields
-                          crawlType={crawlType}
-                          onCrawlTypeChange={onCrawlTypeChange}
-                          crawlScope={crawlScope}
-                          onCrawlScopeChange={(next) => {
-                            manualCrawlTypeEditRef.current = true;
-                            setCrawlScope(next);
-                          }}
-                          depth={depth}
-                          onDepthChange={(next) => {
-                            manualCrawlTypeEditRef.current = true;
-                            setDepth(next);
-                          }}
-                          includeOpenEplatform
-                          includeFeed
-                          crawlTypeDisabled={sitemapChecking}
-                          sitemapOptionDisabled={sitemapDisabled}
-                          className={isEplatform ? "grid gap-3" : "grid gap-3 md:grid-cols-3"}
-                          hint={
-                            !isEplatform && sitemapChecking ? (
-                              <p className="text-muted-foreground flex max-w-2xl items-center gap-1.5 text-[11px]">
-                                <Loader2 className="size-3 animate-spin" />
-                                {t("crawlTypeSitemapChecking")}
-                              </p>
-                            ) : !isEplatform && sitemapAvailable ? (
-                              <p className="text-muted-foreground flex max-w-2xl items-center gap-1.5 text-[11px]">
-                                <Check className="size-3 text-emerald-600" />
-                                {t("crawlTypeSitemapFound")}
-                              </p>
-                            ) : !isEplatform && sitemapDisabled ? (
-                              <p className="text-muted-foreground max-w-2xl text-[11px]">
-                                {t("crawlTypeSitemapUnavailable")}
-                              </p>
-                            ) : !isEplatform && sitemapUnreachable ? (
-                              <p className="text-muted-foreground max-w-2xl text-[11px]">
-                                {t("crawlTypeSitemapUnreachable")}
-                              </p>
-                            ) : null
-                          }
-                        />
+                        {sourceKind === "website" ? (
+                          <CrawlScopeFields
+                            crawlType={crawlType}
+                            onCrawlTypeChange={onCrawlTypeChange}
+                            crawlScope={crawlScope}
+                            onCrawlScopeChange={(next) => {
+                              manualCrawlTypeEditRef.current = true;
+                              setCrawlScope(next);
+                            }}
+                            depth={depth}
+                            onDepthChange={(next) => {
+                              manualCrawlTypeEditRef.current = true;
+                              setDepth(next);
+                            }}
+                            crawlTypeDisabled={sitemapChecking}
+                            sitemapOptionDisabled={sitemapDisabled}
+                            hint={
+                              sitemapChecking ? (
+                                <p className="text-muted-foreground flex max-w-2xl items-center gap-1.5 text-[11px]">
+                                  <Loader2 className="size-3 animate-spin" />
+                                  {t("crawlTypeSitemapChecking")}
+                                </p>
+                              ) : sitemapAvailable ? (
+                                <p className="text-muted-foreground flex max-w-2xl items-center gap-1.5 text-[11px]">
+                                  <Check className="size-3 text-emerald-600" />
+                                  {t("crawlTypeSitemapFound")}
+                                </p>
+                              ) : sitemapDisabled ? (
+                                <p className="text-muted-foreground max-w-2xl text-[11px]">
+                                  {t("crawlTypeSitemapUnavailable")}
+                                </p>
+                              ) : sitemapUnreachable ? (
+                                <p className="text-muted-foreground max-w-2xl text-[11px]">
+                                  {t("crawlTypeSitemapUnreachable")}
+                                </p>
+                              ) : null
+                            }
+                          />
+                        ) : null}
 
                         <IndexingSettingsFields
                           crawlType={crawlType}
@@ -1094,6 +1140,69 @@ function FormSection({
       </div>
       <div className="grid gap-4">{children}</div>
     </section>
+  );
+}
+
+type SourceKind = "website" | "eplatform" | "feed";
+
+/**
+ * Top-level source-kind picker: a 3-up grid of selectable cards. The kind a
+ * web source is (a crawled website, an Open ePlatform e-service portal, or an
+ * RSS/Atom feed) reshapes the whole form, so it's the first decision — not a
+ * select buried in the indexing settings. Crawl-vs-sitemap stays a website
+ * nuance chosen further down.
+ */
+function SourceTypeCards({
+  value,
+  onChange,
+  t,
+}: {
+  value: SourceKind;
+  onChange: (next: SourceKind) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  const options: { kind: SourceKind; icon: typeof Globe; title: string; desc: string }[] = [
+    {
+      kind: "website",
+      icon: Globe,
+      title: t("sourceTypeWebsiteTitle"),
+      desc: t("sourceTypeWebsiteDesc"),
+    },
+    {
+      kind: "eplatform",
+      icon: Landmark,
+      title: t("sourceTypeEplatformTitle"),
+      desc: t("sourceTypeEplatformDesc"),
+    },
+    { kind: "feed", icon: Rss, title: t("sourceTypeFeedTitle"), desc: t("sourceTypeFeedDesc") },
+  ];
+
+  return (
+    <div role="radiogroup" aria-label={t("sourceKindLabel")} className="grid gap-2 sm:grid-cols-3">
+      {options.map(({ kind, icon: Icon, title, desc }) => {
+        const selected = value === kind;
+        return (
+          <button
+            key={kind}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(kind)}
+            className={`focus-visible:ring-brand-ring flex flex-col items-start gap-2 rounded-lg border p-3 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none ${
+              selected
+                ? "border-primary ring-primary bg-primary/5 ring-1"
+                : "border-border hover:bg-muted/50"
+            }`}
+          >
+            <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+            <span className="grid gap-0.5">
+              <span className="text-sm font-medium">{title}</span>
+              <span className="text-muted-foreground text-xs">{desc}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

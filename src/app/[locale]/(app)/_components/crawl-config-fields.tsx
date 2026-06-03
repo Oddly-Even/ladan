@@ -94,10 +94,11 @@ export function SourceUrlField({
 }
 
 /**
- * The crawl-type select plus the conditional crawl-scope and depth selects,
- * with the scope help text. The `open_eplatform` option is only rendered when
- * `includeOpenEplatform` is set; its side effects (depth handling, muni
- * picker) stay with the caller — this component only renders the type option.
+ * The crawl-method select (follow-links vs sitemap) plus the conditional
+ * crawl-scope and depth selects, with the scope help text. Source kind
+ * (website / e-services / feed) is chosen upstream; this component only covers
+ * the link-following-vs-sitemap method and its scope, so it renders only for
+ * website sources.
  */
 export function CrawlScopeFields({
   crawlType,
@@ -106,8 +107,6 @@ export function CrawlScopeFields({
   onCrawlScopeChange,
   depth,
   onDepthChange,
-  includeOpenEplatform = false,
-  includeFeed = false,
   disabled = false,
   crawlTypeDisabled = false,
   sitemapOptionDisabled = false,
@@ -120,11 +119,9 @@ export function CrawlScopeFields({
   onCrawlScopeChange: (next: CrawlScope) => void;
   depth: number;
   onDepthChange: (next: number) => void;
-  includeOpenEplatform?: boolean;
-  includeFeed?: boolean;
   /** Disables the scope + depth selects. */
   disabled?: boolean;
-  /** Additionally disables just the crawl-type select (e.g. while probing). */
+  /** Additionally disables just the crawl-method select (e.g. while probing). */
   crawlTypeDisabled?: boolean;
   /** Disables the "Sitemap-driven" option when no sitemap was detected. */
   sitemapOptionDisabled?: boolean;
@@ -141,7 +138,7 @@ export function CrawlScopeFields({
     <div className="grid gap-3">
       <div className={className ?? "grid gap-3 md:grid-cols-3"}>
         <div className="grid gap-2">
-          <Label htmlFor="crawlType">{t("crawlTypeLabel")}</Label>
+          <Label htmlFor="crawlType">{t("crawlMethodLabel")}</Label>
           <Select
             value={crawlType}
             onValueChange={(v) => v && onCrawlTypeChange(v as CrawlType)}
@@ -150,13 +147,7 @@ export function CrawlScopeFields({
             <SelectTrigger id="crawlType">
               <SelectValue>
                 {(value: unknown) =>
-                  value === "open_eplatform"
-                    ? t("crawlTypeOpenEplatform")
-                    : value === "feed"
-                      ? t("crawlTypeFeed")
-                      : value === "sitemap"
-                        ? t("crawlTypeSitemap")
-                        : t("crawlTypeFollowLinks")
+                  value === "sitemap" ? t("crawlTypeSitemap") : t("crawlTypeFollowLinks")
                 }
               </SelectValue>
             </SelectTrigger>
@@ -165,10 +156,6 @@ export function CrawlScopeFields({
               <SelectItem value="sitemap" disabled={sitemapOptionDisabled}>
                 {t("crawlTypeSitemap")}
               </SelectItem>
-              {includeOpenEplatform ? (
-                <SelectItem value="open_eplatform">{t("crawlTypeOpenEplatform")}</SelectItem>
-              ) : null}
-              {includeFeed ? <SelectItem value="feed">{t("crawlTypeFeed")}</SelectItem> : null}
             </SelectContent>
           </Select>
         </div>
