@@ -202,11 +202,21 @@ describe("file-workbench Phase 1", () => {
           },
         },
       });
+      const url = `${fixture.url}/file.txt`;
       const result = await client.callTool({
         name: "ingest_urls",
-        arguments: { urls: [`${fixture.url}/file.txt`] },
+        arguments: { urls: [url] },
       });
-      const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+      const errored = result as {
+        isError?: boolean;
+        content: Array<{
+          type: string;
+          text?: string;
+          uri?: string;
+          name?: string;
+          mimeType?: string;
+        }>;
+      };
       expect(errored.isError).toBeFalsy();
       const payload = JSON.parse(errored.content[0]!.text ?? "{}") as {
         files: Array<{ file_id: string; status: string }>;
@@ -215,6 +225,12 @@ describe("file-workbench Phase 1", () => {
       // Composite shape '{name}#{uuid}'.
       expect(payload.files[0]!.file_id).toMatch(/^file\.txt#[0-9a-f-]{36}$/);
       expect(payload.files[0]!.status).toBe("ready");
+      // A typed resource_link is emitted alongside the JSON, pointing at the
+      // reusable source URL — the cross-server file handle.
+      const links = errored.content.filter((c) => c.type === "resource_link");
+      expect(links).toHaveLength(1);
+      expect(links[0]!.uri).toBe(url);
+      expect(links[0]!.name).toBe("file.txt");
       const chunks = await db
         .select()
         .from(chunk)
@@ -291,13 +307,18 @@ describe("file-workbench Phase 1", () => {
         name: "ingest_urls",
         arguments: { urls: [`${fixture.url}/file.txt`] },
       });
-      const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+      const errored = result as {
+        isError?: boolean;
+        content: Array<{ type: string; text?: string }>;
+      };
       expect(errored.isError).toBe(true);
       const payload = JSON.parse(errored.content[0]?.text ?? "{}") as {
         files: Array<{ error: string; status: string; file_id: string }>;
       };
       expect(payload.files).toHaveLength(1);
       expect(payload.files[0]!.status).toBe("queued");
+      // No successful ingest → no resource_link emitted.
+      expect(errored.content.some((c) => c.type === "resource_link")).toBe(false);
       // Timeout path still surfaces the composite — looked up via loadUploadedFileName.
       expect(payload.files[0]!.file_id).toMatch(/^file\.txt#[0-9a-f-]{36}$/);
       expect(payload.files[0]!.error).toMatch(/ingest_urls|list_files/);

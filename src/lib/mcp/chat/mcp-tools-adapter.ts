@@ -8,9 +8,18 @@
  * `dynamicTool` (its input schema is only known at runtime, from `listTools`):
  *   - `inputSchema: jsonSchema(tool.inputSchema)` — MCP advertises JSON Schema,
  *     which `jsonSchema()` accepts verbatim (no Zod reconstruction).
- *   - `execute` → `client.callTool`, concatenating the text content blocks
- *     exactly like `runToolViaMcp`, surfacing `isError` as a readable prefix so
- *     the model can recover or report the failure.
+ *   - `execute` → `client.callTool`, returning a structured `AdapterToolOutput`
+ *     that preserves BOTH the text blocks and any `resource_link` / embedded
+ *     `resource` blocks. The chat UI renders the links; `toModelOutput`
+ *     projects them into the model's view as readable, reusable URIs.
+ *
+ * Why surface resource links to the model (not just text): a tool that ingests
+ * a file echoes a `resource_link` whose `uri` is the file's reusable handle.
+ * Carrying that URI back into the model's context lets it hand the SAME file to
+ * a *different* tool (e.g. another member of a gateway server, whose own scope
+ * can't see the first tool's ingest) without asking the user to re-upload — the
+ * by-the-book MCP cross-server reuse flow. A real host receives these blocks;
+ * dropping them would make the preview an unfaithful test area.
  *
  * Re-reading `listTools()` per request keeps the unified-server discovery flow
  * intact: the catalog starts as just `search_tools` / `load_tools`, and the
@@ -20,17 +29,70 @@ import type { JSONSchema7 } from "json-schema";
 import { dynamicTool, jsonSchema, type ToolSet } from "ai";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
+type McpContentBlock = {
+  type: string;
+  text?: string;
+  uri?: string;
+  name?: string;
+  mimeType?: string;
+  resource?: { uri?: string; name?: string; mimeType?: string; text?: string };
+};
+
 type McpToolResult = {
-  content?: Array<{ type: string; text?: string }>;
+  content?: McpContentBlock[];
   isError?: boolean;
 };
 
-function textFromResult(result: McpToolResult): string {
-  const text = (result.content ?? [])
+/** A resource handle surfaced from a tool result — `resource_link` or embedded `resource`. */
+export type AdapterResourceRef = {
+  uri: string;
+  name?: string;
+  mimeType?: string;
+};
+
+/**
+ * Structured tool output handed to the AI SDK. `execute` returns this verbatim
+ * (so the chat UI can render text + link chips); `toModelOutput` flattens it to
+ * the text the model actually reads.
+ */
+export type AdapterToolOutput = {
+  text: string;
+  resources: AdapterResourceRef[];
+  isError: boolean;
+};
+
+function adaptResult(result: McpToolResult): AdapterToolOutput {
+  const content = result.content ?? [];
+  const text = content
     .filter((c) => c.type === "text" && typeof c.text === "string")
     .map((c) => c.text as string)
     .join("\n");
-  return result.isError ? `Tool error: ${text || "(no message)"}` : text;
+  const resources: AdapterResourceRef[] = [];
+  for (const c of content) {
+    if (c.type === "resource_link" && typeof c.uri === "string") {
+      resources.push({ uri: c.uri, name: c.name, mimeType: c.mimeType });
+    } else if (c.type === "resource" && typeof c.resource?.uri === "string") {
+      // Embedded resource (e.g. search citations) — surface its URI too.
+      resources.push({ uri: c.resource.uri, name: c.resource.name, mimeType: c.resource.mimeType });
+    }
+  }
+  return { text, resources, isError: result.isError === true };
+}
+
+/**
+ * Flatten the structured output into the text the model sees. Reusable resource
+ * URIs are appended as an explicit list so the model can route them to other
+ * tools (cross-tool / cross-gateway-member file reuse).
+ */
+function toModelText(output: AdapterToolOutput): string {
+  const linkLines = output.resources.length
+    ? `\n\nLinked resources (reusable URIs — pass to another tool to reuse without re-uploading):\n` +
+      output.resources
+        .map((r) => `- ${r.name ?? r.uri}: ${r.uri}${r.mimeType ? ` (${r.mimeType})` : ""}`)
+        .join("\n")
+    : "";
+  const body = output.text || (output.resources.length ? "" : "(no content)");
+  return `${body}${linkLines}`;
 }
 
 export type McpToolDef = Awaited<ReturnType<Client["listTools"]>>["tools"][number];
@@ -64,12 +126,21 @@ export function buildAiSdkToolsFromDefs(execClient: Client, defs: McpToolDef[]):
       title: def.title ?? def.name,
       description: def.description ?? def.name,
       inputSchema: jsonSchema((def.inputSchema ?? { type: "object" }) as JSONSchema7),
-      execute: async (input) => {
+      execute: async (input): Promise<AdapterToolOutput> => {
         const result = (await execClient.callTool({
           name: def.name,
           arguments: (input ?? {}) as Record<string, unknown>,
         })) as McpToolResult;
-        return textFromResult(result);
+        return adaptResult(result);
+      },
+      // The model reads flattened text (incl. reusable resource URIs); the chat
+      // UI renders the structured `execute` output (text + link chips).
+      toModelOutput: ({ output }) => {
+        const o = output as AdapterToolOutput;
+        const text = toModelText(o);
+        return o.isError
+          ? { type: "error-text", value: `Tool error: ${o.text || "(no message)"}` }
+          : { type: "text", value: text };
       },
     });
   }

@@ -467,18 +467,60 @@ function ToolCallStep({ part }: { part: ToolPart }) {
             {JSON.stringify(part.input ?? {}, null, 2)}
           </pre>
         </div>
-        {part.state === "output-available" ? (
-          <div className="grid gap-1">
-            <span className="text-muted-foreground text-[11px]">{t("toolOutput")}</span>
-            <pre className="bg-background/60 max-h-60 overflow-auto rounded p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
-              {typeof part.output === "string" ? part.output : JSON.stringify(part.output, null, 2)}
-            </pre>
-          </div>
-        ) : null}
+        {part.state === "output-available" ? <ToolOutput output={part.output} /> : null}
         {part.state === "output-error" ? (
           <p className="text-destructive text-[11px]">{part.errorText}</p>
         ) : null}
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+/** A resource handle surfaced by a tool result (`resource_link` / embedded `resource`). */
+type ToolResourceRef = { uri: string; name?: string; mimeType?: string };
+
+/**
+ * Render a tool's output faithfully: the text blocks plus any `resource_link` /
+ * `resource` blocks the server returned (the adapter shape is
+ * `{ text, resources }`). Surfacing the links keeps the preview a true mirror of
+ * what a real MCP host receives — and shows the reusable URIs a model can hand
+ * to another tool. Falls back to raw rendering for any non-conforming shape.
+ */
+function ToolOutput({ output }: { output: unknown }) {
+  const t = useTranslations("McpServers.chat");
+  const structured =
+    output && typeof output === "object" && "text" in output
+      ? (output as { text?: string; resources?: ToolResourceRef[] })
+      : null;
+  const text = structured ? (structured.text ?? "") : typeof output === "string" ? output : "";
+  const fallback = structured ? null : typeof output === "string" ? null : output;
+  const resources = structured?.resources ?? [];
+  return (
+    <div className="grid gap-2">
+      {/* Wrap long unbreakable values (e.g. staged upload URLs) with break-all. */}
+      <div className="grid gap-1">
+        <span className="text-muted-foreground text-[11px]">{t("toolOutput")}</span>
+        <pre className="bg-background/60 max-h-60 overflow-auto rounded p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
+          {fallback !== null ? JSON.stringify(fallback, null, 2) : text || "—"}
+        </pre>
+      </div>
+      {resources.length > 0 ? (
+        <div className="grid gap-1">
+          <span className="text-muted-foreground text-[11px]">{t("toolLinks")}</span>
+          <ul className="grid gap-1">
+            {resources.map((r, idx) => (
+              <li
+                key={`${r.uri}-${idx}`}
+                className="bg-background/60 rounded p-2 font-mono text-[11px] break-all"
+              >
+                <span className="font-medium">{r.name ?? r.uri}</span>
+                {r.name ? <span className="text-muted-foreground"> — {r.uri}</span> : null}
+                {r.mimeType ? <span className="text-muted-foreground"> · {r.mimeType}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   );
 }

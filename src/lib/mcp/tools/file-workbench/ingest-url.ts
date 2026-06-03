@@ -6,8 +6,12 @@
  * (per-URL bounded by `waitTimeoutMs`).
  *
  * Each URL resolves via one of two paths:
- *   1. Self-URL short-circuit: URL points at our own `/api/files/{id}`,
- *      we look the file up and skip fetch + duplicate indexing.
+ *   1. Staging self-URL short-circuit: URL points at our own staging tier
+ *      (`/api/uploads/{id}`); we read the bytes server-side and copy them
+ *      into this server's MCP scope. The staged row is left in place
+ *      (non-destructive — re-ingestable until its TTL purge), so the SAME
+ *      staging URL is the portable cross-server file handle: hand it to any
+ *      number of servers' `ingest_urls` and each ingests under its own model.
  *   2. External URL: fetch via `fetchFileFromUrl` (SSRF-guarded), persist,
  *      enqueue ingest.
  *
@@ -17,11 +21,17 @@
  * surfaced individually in the result array — one bad URL doesn't fail
  * the whole batch. `isError: true` is set only when EVERY URL failed.
  *
+ * Each successfully ingested file is also echoed as a typed MCP
+ * `resource_link` content block (alongside the JSON), so a host can route
+ * the same file into another server's `ingest_urls` without a human
+ * copy-pasting URLs — see `docs/file-workbench.md`.
+ *
  * Bytes never travel over MCP JSON — only URLs do. SSRF guarding is
  * enforced upstream in `fetchFileFromUrl`.
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import {
@@ -252,8 +262,29 @@ export function buildFileWorkbenchIngestUrlTool(
               ingestOne(rawUrl, args.ctx, sessionId, waitForFileReady, waitTimeoutMs),
             );
             const allFailed = results.every((r) => "error" in r);
+            // Primary machine-readable result block (downstream tools + tests
+            // parse content[0]); keep it first.
+            const content: CallToolResult["content"] = [
+              { type: "text", text: JSON.stringify({ files: results }) },
+            ];
+            // Append a by-the-book `resource_link` per successfully ingested
+            // file. Its `uri` is the file's reusable source URL — a host can
+            // hand the same URL to another server's `ingest_urls` to reuse the
+            // file without re-uploading. `audience` includes "assistant" (not
+            // just "user" like image links) because this handle is meant to be
+            // routed by the host, not merely displayed.
+            for (const r of results) {
+              if ("error" in r) continue;
+              content.push({
+                type: "resource_link",
+                uri: r.url,
+                name: r.name,
+                ...(r.mime_type ? { mimeType: r.mime_type } : {}),
+                annotations: { audience: ["user", "assistant"] },
+              });
+            }
             return {
-              content: [{ type: "text", text: JSON.stringify({ files: results }) }],
+              content,
               ...(allFailed ? { isError: true as const } : {}),
             };
           } catch (err) {

@@ -4,9 +4,11 @@
  *
  * Lifecycle:
  *   - `createStagedFile` on `POST /api/uploads`.
- *   - `loadStagedFile` + `deleteStagedFile` (one-shot consume) on
- *     `ingest_urls(<staging-url>)`.
- *   - Periodic TTL purge via `cleanupExpiredStagedFiles` for abandoned rows.
+ *   - `loadStagedFile` on `ingest_urls(<staging-url>)` — a NON-destructive
+ *     read. The row is left in place so the same staging URL can be
+ *     re-ingested into many servers/sessions (the cross-server file handle).
+ *   - `deleteStagedFile` only via the periodic TTL purge
+ *     (`cleanupExpiredStagedFiles`), which reclaims rows once expired.
  */
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";

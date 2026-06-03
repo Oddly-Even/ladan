@@ -73,7 +73,10 @@ const SYSTEM_PROMPT =
   "Only skip tools for pure chit-chat (greetings, thanks). " +
   "If the only tools available are `search_tools` and `load_tools`, the real tools are hidden " +
   "behind discovery: call `search_tools` with keywords to find relevant tools, then `load_tools` " +
-  "with their exact names to enable them, and only then call them.";
+  "with their exact names to enable them, and only then call them. " +
+  "When a tool returns a linked resource (a reusable URI), you may pass that same URI to other " +
+  "tools that accept URLs — e.g. to make an already-uploaded file available to a different tool — " +
+  "instead of asking the user to upload it again.";
 
 /**
  * Fold attached staging URLs into the latest user turn as an instruction to

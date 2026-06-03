@@ -320,6 +320,7 @@
       "noToolsUsed": "Answered without calling any tool",
       "toolInput": "Input",
       "toolOutput": "Output",
+      "toolLinks": "Linked resources",
       "attach": "Attach file",
       "attaching": "Uploading…",
       "removeAttachment": "Remove attachment",

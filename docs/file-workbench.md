@@ -36,10 +36,49 @@ CSV and XLSX files are queryable via DuckDB, so structured data can be analyzed 
 **Two ways bytes get in:**
 
 1. **External URL -> `ingest_urls`** - the LLM is handed a URL (host's own bucket, signed S3 URL, public HTTPS, etc.) and calls `ingest_urls({ urls: [...] })`. The server fans out (parallel fetch, default 4 concurrent), SSRF-guards each, validates MIME + size, persists, indexes, and waits until every file reaches `status='ready'` (per-file 30 s timeout) before returning a `files: [...]` array - one entry per input URL, with `file_id` on success or `error` on failure (one bad URL doesn't fail the batch). Up to 20 URLs per call. This is the path Claude Workspace / Cursor / any "normal" host takes.
-2. **Staging tier -> `ingest_urls`** (for hosts without their own file storage) - host POSTs bytes to `POST /api/uploads` with `Authorization: Bearer <api_key>`. The response gives back `{ id, url, expires_at, ... }`. The host persists the `url` (against a chat attachment, etc.) and later injects it into the LLM's context. The LLM then calls `ingest_urls({ urls: [<staging URL>] })` exactly as in shape (1); the server recognizes its own staging URL, reads the bytes server-internally, copies them into the calling MCP session, and **one-shot-deletes** the staging row. Staged rows that never get consumed are purged after `STAGED_FILE_TTL_HOURS` (default 24 h) by a recurring cleanup job.
+2. **Staging tier -> `ingest_urls`** (for hosts without their own file storage) - host POSTs bytes to `POST /api/uploads` with `Authorization: Bearer <api_key>`. The response gives back `{ id, url, expires_at, ... }`. The host persists the `url` (against a chat attachment, etc.) and later injects it into the LLM's context. The LLM then calls `ingest_urls({ urls: [<staging URL>] })` exactly as in shape (1); the server recognizes its own staging URL, reads the bytes server-internally, and copies them into the calling MCP session. The read is **non-destructive** - the staging row is left in place so the same URL can be re-ingested (see "Reusing one file across servers" below). Staged rows are purged after `STAGED_FILE_TTL_HOURS` (default 24 h) by a recurring cleanup job.
 
 `/api/uploads` accepts any operator-minted API key - provision one via the `/api-keys` UI or the `cli` (`bun run cli api-keys create ...`). Staging is intentionally outside any MCP scope; the API key authenticates the upstream host on its own terms, decoupled from whatever per-MCP-server bearer it holds for `/mcp/{slug}`.
 
 **Wait-for-ready:** `ingest_urls` blocks on `uploaded_file.status` for each file until the BullMQ file-ingest worker flips it to `ready` (default 30 s timeout per file). The LLM never observes `queued`/`processing` from a successful result, so a fast-following `qa`/`summarize` in the same turn always finds files ready.
 
-**LLM session scoping:** the MCP transport uses protocol-native sessions (server-minted `Mcp-Session-Id` on `initialize`). File-workbench tools refuse to run without an established MCP session. Every file ingested via `ingest_urls` is bound to the calling LLM's MCP session - there's no host-scoped tier anymore. Cross-session probing on session-scoped files is rejected.
+**LLM session scoping:** the MCP transport uses protocol-native sessions (server-minted `Mcp-Session-Id` on `initialize`). File-workbench tools refuse to run without an established MCP session. By default every file ingested via `ingest_urls` is bound to the calling LLM's MCP session (`uploaded_file.mcpSessionId`), and cross-session probing on session-scoped files is rejected. A server configured with `skip_session_check` instead stores files **host-scoped** (`mcpServerId`, no session, no TTL) so they persist across sessions - the operator manages retention manually. See "Two layers: bytes vs ingested file" below for why this ownership exists at all.
+
+## Reusing one file across servers
+
+A user often uploads a file once but wants more than one server to use it - e.g. a `file-workbench` server for Q&A and a separate server that analyzes CSVs. The rule of thumb: **the URL is the contract, ingestion is per-server.**
+
+- **Upload the bytes once; reuse the URL.** The staging tier (`POST /api/uploads` -> `{ url }`) is deliberately MCP-scope-less. A staging URL is read non-destructively by `ingest_urls`, so the host hands the **same URL** to as many servers' `ingest_urls` calls as it likes; each copies the bytes into its own MCP scope and indexes them. The user never re-uploads. The URL stays valid until `STAGED_FILE_TTL_HOURS`.
+- **Ingestion is per-server by design.** The processed artifact (chunks, embeddings, DuckDB tabular metadata, transcript) is bound to that server's embedding model and tool purpose, so it is not shared between servers. Within one deployment this is cheap: identical bytes embedded with the same model hit the content-addressed `embedding_cache` (keyed by `(model_key, sha256(passagePrefix ‖ text))`), so only the inexpensive extraction reruns.
+- **Never share `Mcp-Session-Id` across servers.** In MCP a session is a contract between one server and one client connection; it is server-issued and per-server. File isolation depends on it (`uploaded_file.mcpSessionId`). Coupling two servers via a shared session would be a proprietary extension that clients must know about - exactly what we avoid.
+- **A non-Ladan server consumes the file the same way:** it fetches the URL and ingests it itself. The only requirement is that it can dereference the URL - note that `/api/uploads/{id}` is bearer-authed (an API key with API access) and TTL-bound, so cross-deployment reuse needs a valid credential and network reachability.
+- **`ingest_urls` returns a `resource_link`.** Each successfully ingested file is echoed as a typed MCP `resource_link` content block (alongside the JSON result) whose `uri` is the reusable source URL. A host that surfaces resource links can route the file into another server's `ingest_urls` without a human copy-pasting URLs.
+
+Source: `src/lib/files/staged-files.ts`, `src/lib/files/mcp-upload.ts` (`performMcpUploadFromStaging`), `src/lib/mcp/tools/file-workbench/ingest-url.ts`.
+
+## Two layers: bytes vs ingested file
+
+The reuse story above can read as if session ownership is no longer needed - "if the URL is the shared handle, why does each server still own a copy?" It is needed, because two different things both get called "the file", and they live on different layers:
+
+| | **Staging row** (`staged_file`) | **Ingested file** (`uploaded_file`) |
+| --- | --- | --- |
+| What it is | The raw bytes the user uploaded | The processed artifact: chunks, embeddings, extracted markdown, DuckDB tabular metadata, transcript |
+| Scope | MCP-scope-less (no server, no session) | Bound to `(mcpServerId, mcpSessionId)` - or host-scoped `(mcpServerId)` under `skip_session_check` |
+| Role | Portable **input** handle - the thing you ingest _from_ | The thing `qa` / `summarize` / `query_table` / `list_files` actually read |
+| Lifetime | Short TTL (`STAGED_FILE_TTL_HOURS`) | The session's working set; TTL'd per `file_ttl_hours` |
+| Cost to make | Cheap (one S3 PUT) | Expensive (extract + chunk + embed) |
+
+The cross-server reuse pattern operates entirely on the **left** column; ownership governs the **right**. A staging URL lets you _seed_ many ingested copies from one set of bytes - it is not itself an ingested copy, and it does not replace ownership. What ownership still buys, none of it replaceable by a URL:
+
+- **Isolation.** One file-workbench server is reached by many chat sessions sharing one bearer. `mcpSessionId` is what stops session B's `list_files` / `qa` from seeing session A's uploads. Drop it and every conversation on that server sees every other conversation's files.
+- **The working set.** When the model calls `qa`, "which files are in scope?" is answered by "the ones owned by this session". Without ownership there is no notion of "the files in this conversation".
+- **Lifecycle.** The chunks + embeddings are purged when the session-scoped `uploaded_file` expires. The staging row's TTL only reclaims the raw bytes; it knows nothing about the embeddings sitting in a server's scope.
+- **The per-session cap** (`max_files_per_session`) - a resource guard that only makes sense relative to an owner.
+
+Why the two can't be collapsed: the ingested artifact is **per-server by nature** - bound to that server's embedding model and tool purpose (a QA server's chunks are not a CSV server's DuckDB tables). Each server that wants the file must hold its own derived copy; there is no single session-less "ingested file" to share. So ownership is unavoidable - the only question is its granularity (session vs host), which is exactly what `mcpSessionId` (or `skip_session_check`) expresses.
+
+Mental model: the staging URL is the **shared original**; the session-owned `uploaded_file` is **this conversation's indexed copy**. Sharing the original link means a second server need not make the user re-upload to build _its own_ indexed copy - it does not mean copies are no longer needed. The cross-server flow works _because_ ownership is per-server: that is why server B must ingest at all, and why it cannot peek into server A's files.
+
+One intended consequence: the bytes are stored twice - once in staging (ephemeral) and once per server's `uploaded_file.storageKey` (kept for re-extraction, downloads, and tabular queries). That duplication is bounded by TTL and is the price of each server being sovereign over its own copy.
+
+Source: `src/lib/db/schema.ts` (`uploaded_file`, `staged_file`), `src/lib/files/uploaded-files.ts` (`listMcpFilesForSession`, `listMcpFilesForServer`), `src/lib/files/mcp-upload.ts`.

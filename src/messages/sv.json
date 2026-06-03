@@ -320,6 +320,7 @@
       "noToolsUsed": "Svarade utan att anropa något verktyg",
       "toolInput": "Indata",
       "toolOutput": "Utdata",
+      "toolLinks": "Länkade resurser",
       "attach": "Bifoga fil",
       "attaching": "Laddar upp…",
       "removeAttachment": "Ta bort bilaga",
