@@ -80,7 +80,7 @@ export function ExpectedSourcePicker({
         <div className="flex flex-wrap gap-1.5">
           {value.map((s) => (
             <Badge key={s.id} variant="soft" className="max-w-full gap-1 pr-1">
-              <span className="truncate" title={s.note ?? s.label}>
+              <span className="min-w-0 truncate" title={s.note ?? s.label}>
                 {s.label || s.id}
               </span>
               <button

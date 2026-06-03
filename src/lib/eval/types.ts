@@ -70,6 +70,22 @@ export type EvalRunSummary = {
   questionCount: number;
 };
 
+export type EvalRunStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+
+/**
+ * Live progress of a set's most recent run (any status). `total` is
+ * `questionCount × arms` (arms = 2 when the run has a config B); `done` is the
+ * `eval_result` rows written so far — the runner persists them incrementally,
+ * so polling this gives a live progress bar that also lets the banner linger in
+ * a terminal state once the run finishes. Null when the set has no runs.
+ */
+export type EvalRunProgress = {
+  runId: string;
+  status: EvalRunStatus;
+  done: number;
+  total: number;
+};
+
 /** Deterministic positional metrics for one question × variant. */
 export type ScoredArm = {
   hitIds: string[];

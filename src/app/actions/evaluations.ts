@@ -11,6 +11,7 @@ import {
   deleteEvalSet,
   deleteQuestion,
   getEvalSet,
+  getLatestEvalRunProgress,
   upsertQuestion,
 } from "@/lib/eval/store";
 import { previewEvalSearch } from "@/lib/eval/preview";
@@ -150,6 +151,12 @@ const StartRunSchema = z.object({
   configB: EvalConfigSchema.nullish(),
   judgeCompletionModelId: z.uuid().nullish(),
 });
+
+/** Poll target for the live-run banner — the latest run's progress, or null. */
+export async function latestEvalRunAction(setId: string) {
+  await requireCan("manage", "Evaluation");
+  return getLatestEvalRunProgress(z.uuid().parse(setId));
+}
 
 export async function startEvalRunAction(input: unknown) {
   await requireCan("manage", "Evaluation");

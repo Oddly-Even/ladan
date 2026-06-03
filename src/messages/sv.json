@@ -2301,6 +2301,9 @@
       "runs": {
         "intro": "Varje körning mäter uppsättningen mot en sökkonfiguration och redovisar P@k, MRR och nDCG. Lägg till en andra konfiguration för att jämföra två inställningar sida vid sida (A/B).",
         "newRun": "Ny körning",
+        "live": {
+          "resultsLabel": "resultat utvärderade"
+        },
         "emptyTitle": "Inga körningar ännu",
         "emptyDescription": "Starta en körning för att mäta uppsättningen mot en sökkonfiguration.",
         "emptyNoQuestions": "Lägg till minst en fråga innan du kör.",

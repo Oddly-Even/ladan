@@ -6,7 +6,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, evalQuestion, evalResult, evalRun, evalSet } from "@/lib/db/schema";
-import type { EvalConfig, ExpectedSource, MatchGrain } from "./types";
+import type { EvalConfig, EvalRunProgress, ExpectedSource, MatchGrain } from "./types";
 
 export type CollectionOption = { id: string; slug: string; name: string };
 
@@ -200,4 +200,37 @@ export async function getRunResults(runId: string) {
     .innerJoin(evalQuestion, eq(evalResult.evalQuestionId, evalQuestion.id))
     .where(eq(evalResult.evalRunId, runId))
     .orderBy(evalQuestion.createdAt, evalResult.variant);
+}
+
+/**
+ * Progress of a set's most recent run (any status). `total` = questions × arms;
+ * `done` = `eval_result` rows so far. Feeds the live banner, which shows active
+ * runs and lingers on the terminal state of a run it watched finish.
+ */
+export async function getLatestEvalRunProgress(setId: string): Promise<EvalRunProgress | null> {
+  const [run] = await db
+    .select({ id: evalRun.id, status: evalRun.status, configB: evalRun.configB })
+    .from(evalRun)
+    .where(eq(evalRun.evalSetId, setId))
+    .orderBy(desc(evalRun.createdAt))
+    .limit(1);
+  if (!run) return null;
+
+  const [questions, results] = await Promise.all([
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(evalQuestion)
+      .where(eq(evalQuestion.evalSetId, setId)),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(evalResult)
+      .where(eq(evalResult.evalRunId, run.id)),
+  ]);
+  const arms = run.configB ? 2 : 1;
+  return {
+    runId: run.id,
+    status: run.status,
+    done: results[0]?.n ?? 0,
+    total: (questions[0]?.n ?? 0) * arms,
+  };
 }

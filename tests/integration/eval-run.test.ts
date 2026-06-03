@@ -16,7 +16,12 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import { createEvalRun, createEvalSet, upsertQuestion } from "@/lib/eval/store";
+import {
+  createEvalRun,
+  createEvalSet,
+  getLatestEvalRunProgress,
+  upsertQuestion,
+} from "@/lib/eval/store";
 import { runEval } from "@/lib/eval/run-eval";
 import { previewEvalSearch } from "@/lib/eval/preview";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -204,6 +209,31 @@ describe("runEval (single-arm)", () => {
     expect(summary.b).toBeDefined();
     expect(summary.b!.meanPrecisionAtK.length).toBe(3);
     expect(summary.b!.meanMrr).toBeCloseTo(1, 6);
+  });
+});
+
+describe("getLatestEvalRunProgress", () => {
+  it("reports the queued run's total as questions × arms, and null when no runs", async () => {
+    const collection = await setupCollection("eval-progress", "<p>Innehåll om återvinning.</p>");
+    const set = await createEvalSet({
+      collectionId: collection.id,
+      name: "Progress",
+      matchGrain: "document",
+    });
+    await upsertQuestion({ evalSetId: set.id, query: "q1", expectedSourceIds: [] });
+    await upsertQuestion({ evalSetId: set.id, query: "q2", expectedSourceIds: [] });
+
+    // No runs yet.
+    expect(await getLatestEvalRunProgress(set.id)).toBeNull();
+
+    // A/B run, not yet picked up by the worker → queued, 0 of (2 questions × 2 arms).
+    const run = await createEvalRun({
+      evalSetId: set.id,
+      configA: { mode: "broad", topK: 5 },
+      configB: { mode: "precise", topK: 5 },
+    });
+    const progress = await getLatestEvalRunProgress(set.id);
+    expect(progress).toEqual({ runId: run.id, status: "queued", done: 0, total: 4 });
   });
 });
 

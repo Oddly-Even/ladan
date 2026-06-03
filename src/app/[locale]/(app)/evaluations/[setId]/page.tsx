@@ -3,9 +3,9 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { PageHeader } from "@/components/ui/page-header";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requireCan } from "@/lib/auth/authz";
 import { getEvalSet, listQuestions, listRuns } from "@/lib/eval/store";
+import { EvalSetTabs, type EvalTab } from "./_components/eval-set-tabs";
 import { QuestionsPanel, type QuestionView } from "./_components/questions-panel";
 import { RunsPanel, type RunView } from "./_components/runs-panel";
 
@@ -21,9 +21,17 @@ export async function generateMetadata({
   return { title: set?.name ?? "Evaluation" };
 }
 
-export default async function EvalSetPage({ params }: { params: Promise<{ setId: string }> }) {
+export default async function EvalSetPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ setId: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   await requireCan("manage", "Evaluation");
   const { setId } = await params;
+  const { tab } = await searchParams;
+  const initialTab: EvalTab = tab === "runs" ? "runs" : "questions";
   const set = await getEvalSet(setId);
   if (!set) notFound();
 
@@ -58,20 +66,15 @@ export default async function EvalSetPage({ params }: { params: Promise<{ setId:
         subtitle={set.description ?? undefined}
       />
 
-      <Tabs defaultValue="questions">
-        <TabsList>
-          <TabsTrigger value="questions">
-            {t("tabs.questions", { count: questionViews.length })}
-          </TabsTrigger>
-          <TabsTrigger value="runs">{t("tabs.runs", { count: runViews.length })}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="questions" className="pt-4">
+      <EvalSetTabs
+        initialTab={initialTab}
+        questionsLabel={t("tabs.questions", { count: questionViews.length })}
+        runsLabel={t("tabs.runs", { count: runViews.length })}
+        questions={
           <QuestionsPanel setId={setId} matchGrain={set.matchGrain} questions={questionViews} />
-        </TabsContent>
-        <TabsContent value="runs" className="pt-4">
-          <RunsPanel setId={setId} canRun={questionViews.length > 0} runs={runViews} />
-        </TabsContent>
-      </Tabs>
+        }
+        runs={<RunsPanel setId={setId} canRun={questionViews.length > 0} runs={runViews} />}
+      />
     </div>
   );
 }

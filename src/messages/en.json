@@ -2301,6 +2301,9 @@
       "runs": {
         "intro": "Each run scores this set against a retrieval config and reports P@k, MRR and nDCG. Add a second config to compare two settings side by side (A/B).",
         "newRun": "New run",
+        "live": {
+          "resultsLabel": "results evaluated"
+        },
         "emptyTitle": "No runs yet",
         "emptyDescription": "Start a run to score this set against a retrieval config.",
         "emptyNoQuestions": "Add at least one question before running.",

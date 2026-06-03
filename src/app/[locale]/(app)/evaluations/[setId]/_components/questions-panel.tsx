@@ -254,8 +254,8 @@ function ExpectedChips({ q, t }: { q: QuestionView; t: ReturnType<typeof useTran
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       {shown.map((label, i) => (
-        <Badge key={i} variant="soft" className="max-w-[16rem] truncate text-[10px]">
-          {label}
+        <Badge key={i} variant="soft" className="max-w-[220px] text-[10px]" title={label}>
+          <span className="min-w-0 truncate">{label}</span>
         </Badge>
       ))}
       {extra > 0 ? (

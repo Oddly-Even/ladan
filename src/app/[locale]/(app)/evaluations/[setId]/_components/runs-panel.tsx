@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import type { EvalRunSummary } from "@/lib/eval/types";
 import { startEvalRunAction } from "@/app/actions/evaluations";
+import { LiveEvalRun } from "./live-eval-run";
 
 type RunStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 
@@ -65,6 +66,8 @@ export function RunsPanel({
   const [modeB, setModeB] = useState<"precise" | "broad">("precise");
   const [topKB, setTopKB] = useState(10);
   const [submitting, setSubmitting] = useState(false);
+  // Bumped on a new run so the live banner polls immediately (shows it at once).
+  const [runSignal, setRunSignal] = useState(0);
 
   function resetForm() {
     setModeA("broad");
@@ -84,6 +87,7 @@ export function RunsPanel({
         configB: enableB ? { mode: modeB, topK: topKB } : null,
       });
       toast.success(t("toastStarted"));
+      setRunSignal((s) => s + 1);
       router.refresh();
       setOpen(false);
       setTimeout(resetForm, 200);
@@ -103,6 +107,8 @@ export function RunsPanel({
           {t("newRun")}
         </Button>
       </div>
+
+      <LiveEvalRun setId={setId} signal={runSignal} />
 
       {runs.length === 0 ? (
         <EmptyState
