@@ -273,6 +273,11 @@ Wire a "pre-deploy" or "release" hook to run the `migrate` command before each r
 
 ## 5. Scaling
 
+> **Sizing the fleet.** This section covers the scaling _mechanics_ (how to add
+> replicas / raise concurrency). For workload-based sizing — how many workers you
+> need for X sites / pages / files, full-vs-slim, and fitting an instance cap —
+> see [Scaling and capacity planning](scaling.md).
+
 ### Horizontal — more worker processes
 
 Workers are stateless. Multiple instances connecting to the same Redis queue compete safely; each job is locked to one worker until acked or its lock times out. **You can run as many replicas as you want.** Job ordering is best-effort, never strict.

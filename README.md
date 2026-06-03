@@ -125,6 +125,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 ## Documentation
 
 - [Production deployment](docs/deploy.md)
+- [Scaling and capacity planning](docs/scaling.md)
 - [Configuration reference](docs/configuration.md)
 - [MCP servers (templates, gateways, clarify)](docs/mcp-servers.md)
 - [RAG retrieval modes](docs/rag-retrieval-modes.md)

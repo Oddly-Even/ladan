@@ -138,6 +138,26 @@ const ConfigSchema = z.object({
   // judge per question × variant). Default 1 so concurrent runs don't saturate
   // the provider; the per-run jobId already prevents a run executing twice.
   EVAL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+
+  // Which queues the combined `worker-all` role consumes. Comma-separated subset
+  // of crawl,file-ingest,reconcile,migrate,eval (default: all). Lets one slim
+  // deployment split the combined worker across a few containers for independent
+  // horizontal scaling without the full per-queue stack. Standalone worker-*
+  // roles ignore this. Schedulers live inside their queue's worker, so keep
+  // `crawl` running somewhere (refresh sweep) and `file-ingest` somewhere
+  // (mcp/staged cleanup). An unknown name fails fast at boot.
+  WORKER_QUEUES: z
+    .string()
+    .default("crawl,file-ingest,reconcile,migrate,eval")
+    .transform((s) => [
+      ...new Set(
+        s
+          .split(",")
+          .map((t) => t.trim().toLowerCase())
+          .filter((t) => t.length > 0),
+      ),
+    ])
+    .pipe(z.array(z.enum(["crawl", "file-ingest", "reconcile", "migrate", "eval"])).nonempty()),
   // Per-call ceiling on the eval LLM judge. Generous by default — a self-hosted
   // model doing structured (JSON-schema) output can be slow on the first call
   // (e.g. vLLM compiling the grammar). On timeout the judge fails open: that

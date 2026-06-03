@@ -23,6 +23,11 @@
 #     single process.
 #   Want per-queue worker containers back? Use deploy/compose.yml instead.
 #
+# Sizing under an instance cap (the reason this stack exists): scale the single
+# worker-all container VERTICALLY by raising the concurrency env vars in .env
+# and giving the container more CPU/memory. See docs/scaling.md §6 for the
+# instance-budget math and §7 for resource limits.
+#
 # BYO services — point DATABASE_URL / REDIS_URL at managed services and remove
 # the postgres / redis services below to shrink the stack to 3 containers.
 # S3_* vars point at your provider (AWS S3, Cloudflare R2, Backblaze B2, etc.).
@@ -49,6 +54,10 @@ services:
   app:
     <<: *ladan-image
     command: ["app"]
+    # deploy:
+    #   resources:
+    #     limits: { cpus: "1.0", memory: 1G }
+    #     reservations: { cpus: "0.25", memory: 256M }
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.ladan.rule=Host(`ladan.sundsvall.dev`)"
@@ -70,6 +79,19 @@ services:
   worker-all:
     <<: *ladan-image
     command: ["worker-all"]
+    # ─── Sizing profiles. worker-all runs ALL queues in one process, so size it
+    # for the SUM of the queue concurrencies. Pick a tier and put the env block
+    # in your .env (values live there, not here). See docs/scaling.md §6–§7.
+    #
+    #   small  (≤200 sites):   CRAWL_WORKER_CONCURRENCY=2  FILE_INGEST_WORKER_CONCURRENCY=1  RECONCILE_WORKER_CONCURRENCY=2
+    #   medium (≤1k sites):    CRAWL_WORKER_CONCURRENCY=4  FILE_INGEST_WORKER_CONCURRENCY=2  RECONCILE_WORKER_CONCURRENCY=3
+    #   large  (≤5k sites):    CRAWL_WORKER_CONCURRENCY=6  FILE_INGEST_WORKER_CONCURRENCY=3  RECONCILE_WORKER_CONCURRENCY=3
+    #
+    # Match the container limit to the tier (small/medium/large):
+    # deploy:
+    #   resources:
+    #     limits: { cpus: "3.0", memory: 4G }   # medium; small 2/3G, large 4/6G
+    #     reservations: { cpus: "1.0", memory: 1G }
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -80,6 +102,36 @@ services:
     # Workers don't bind HTTP; disable the image's default /api/healthz probe.
     healthcheck:
       disable: true
+
+  # ─── Independent per-queue scaling, still slim. worker-all consumes the
+  # queues named in WORKER_QUEUES (default: all). To scale queues independently
+  # WITHOUT the full per-queue stack of compose.yml, drop the single worker-all
+  # above and define multiple worker-all services with different WORKER_QUEUES,
+  # then --scale each on its own. Keep `crawl` running somewhere (refresh sweep)
+  # and `file-ingest` somewhere (mcp/staged cleanup). See docs/scaling.md §5.
+  #
+  #   worker-ingest:                  # the heavy, workload-driven queues
+  #     <<: *ladan-image
+  #     command: ["worker-all"]
+  #     environment:
+  #       WORKER_QUEUES: "crawl,file-ingest"
+  #     healthcheck: { disable: true }
+  #     depends_on:
+  #       migrate: { condition: service_completed_successfully }
+  #       postgres: { condition: service_healthy }
+  #       redis: { condition: service_healthy }
+  #   worker-bg:                       # light / background queues
+  #     <<: *ladan-image
+  #     command: ["worker-all"]
+  #     environment:
+  #       WORKER_QUEUES: "reconcile,migrate,eval"
+  #     healthcheck: { disable: true }
+  #     depends_on:
+  #       migrate: { condition: service_completed_successfully }
+  #       postgres: { condition: service_healthy }
+  #       redis: { condition: service_healthy }
+  #
+  #   docker compose -f deploy/compose.slim.yml up -d --scale worker-ingest=2
 
   # ─── Backing services. Drop these and point env at managed services
   # (RDS / ElastiCache / S3) when running in production.
@@ -92,6 +144,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    # deploy:
+    #   resources:
+    #     limits: { cpus: "2.0", memory: 4G }
+    #     reservations: { cpus: "0.5", memory: 1G }
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
@@ -105,6 +161,9 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data
+    # deploy:
+    #   resources:
+    #     limits: { cpus: "0.5", memory: 512M }
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

@@ -7,7 +7,13 @@
  * together so a deployment can drop five worker containers to one. This is the
  * small-footprint topology (`deploy/compose.slim.yml`) for hosts with a tight
  * container/subnet budget; the per-queue containers in `deploy/compose.yml`
- * remain the default when independent horizontal scaling is wanted.
+ * remain an alternative for the full per-queue split.
+ *
+ * `WORKER_QUEUES` selects which queues this process consumes (default: all
+ * five). Run two `worker-all` containers with different `WORKER_QUEUES` to get
+ * independent horizontal scaling per queue group while staying in the slim
+ * footprint. Schedulers register inside their queue's worker, so keep `crawl`
+ * running somewhere (refresh sweep) and `file-ingest` somewhere (cleanup).
  *
  * Each queue keeps its own `*_WORKER_CONCURRENCY` knob (vertical scaling still
  * works per queue) and — critically — its own Redis connection: the factories
@@ -20,25 +26,30 @@
 import { register as registerOtel } from "@/lib/otel/bootstrap";
 registerOtel();
 
+import type { Worker } from "bullmq";
 import { startCrawlWorker } from "@/workers/start/crawl";
 import { startFileIngestWorker } from "@/workers/start/file-ingest";
 import { startReconcileWorker } from "@/workers/start/reconcile";
 import { startMigrateWorker } from "@/workers/start/migrate";
 import { startEvalWorker } from "@/workers/start/eval";
+import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 
-// startCrawlWorker is async (one-time scheduler cleanup + refresh-sweep
-// registration); the others are sync. Promise.resolve normalizes both so a
-// single coordinated shutdown can close every worker.
-const workers = await Promise.all([
-  startCrawlWorker(),
-  Promise.resolve(startFileIngestWorker()),
-  Promise.resolve(startReconcileWorker()),
-  Promise.resolve(startMigrateWorker()),
-  Promise.resolve(startEvalWorker()),
-]);
+// One factory per queue. startCrawlWorker is async (one-time scheduler cleanup +
+// refresh-sweep registration); the others are sync. Promise.resolve normalizes
+// both so a single coordinated shutdown can close every started worker.
+const FACTORIES = {
+  crawl: startCrawlWorker,
+  "file-ingest": startFileIngestWorker,
+  reconcile: startReconcileWorker,
+  migrate: startMigrateWorker,
+  eval: startEvalWorker,
+} satisfies Record<string, () => Worker | Promise<Worker>>;
 
-logger.info({ role: "worker-all", queues: workers.length }, "all workers started");
+const selected = loadConfig().WORKER_QUEUES;
+const workers = await Promise.all(selected.map((q) => Promise.resolve(FACTORIES[q]())));
+
+logger.info({ role: "worker-all", queues: selected }, "workers started");
 
 let shuttingDown = false;
 const shutdown = async () => {
