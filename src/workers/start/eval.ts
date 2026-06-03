@@ -1,0 +1,47 @@
+/**
+ * Factory for the `eval`-queue BullMQ worker. Each job executes one `eval_run`
+ * via `runEval(runId)` — retrieval (+ optional rerank, + optional judge) for
+ * every question × variant, scored and persisted as `eval_result` rows.
+ * Orchestration lives in `src/lib/eval/run-eval.ts` so the same path runs from
+ * integration tests without booting the queue.
+ *
+ * Side-effect-free (see `src/workers/start/crawl.ts`): builds and returns the
+ * `Worker` with its own `.duplicate()` Redis connection. Concurrency is 1 — runs
+ * are LLM/embedding-bound and we don't want N concurrent runs saturating the
+ * provider; the per-run jobId already prevents the same run executing twice.
+ */
+import { Worker } from "bullmq";
+import { loadConfig } from "@/lib/config";
+import { redisConnection } from "@/lib/queue/connection";
+import { EVAL_QUEUE, EVAL_RUN_JOB, type EvalRunJobData } from "@/lib/queue/eval-queue";
+import { runEval } from "@/lib/eval/run-eval";
+import { logger } from "@/lib/logger";
+
+export function startEvalWorker(): Worker<EvalRunJobData> {
+  const worker = new Worker<EvalRunJobData>(
+    EVAL_QUEUE,
+    async (job) => {
+      const log = logger.child({ jobId: job.id, jobName: job.name });
+      if (job.name === EVAL_RUN_JOB) {
+        log.info(job.data, "running eval");
+        await runEval(job.data.runId);
+        return;
+      }
+      log.warn({ jobName: job.name }, "unknown job kind; skipping");
+    },
+    {
+      connection: redisConnection().duplicate(),
+      concurrency: loadConfig().EVAL_WORKER_CONCURRENCY,
+      lockDuration: 600_000,
+    },
+  );
+
+  worker.on("ready", () => {
+    logger.info({ worker: "eval" }, "ready");
+  });
+  worker.on("failed", (job, err) => {
+    logger.error({ jobId: job?.id, err: err.message }, "eval job failed");
+  });
+
+  return worker;
+}

@@ -3,8 +3,8 @@
  * Combined entrypoint for ALL background queues in one process — the
  * `worker-all` role.
  *
- * Runs the crawl, file-ingest, reconcile, and embedding-migration workers
- * together so a deployment can drop four worker containers to one. This is the
+ * Runs the crawl, file-ingest, reconcile, embedding-migration, and eval workers
+ * together so a deployment can drop five worker containers to one. This is the
  * small-footprint topology (`deploy/compose.slim.yml`) for hosts with a tight
  * container/subnet budget; the per-queue containers in `deploy/compose.yml`
  * remain the default when independent horizontal scaling is wanted.
@@ -24,6 +24,7 @@ import { startCrawlWorker } from "@/workers/start/crawl";
 import { startFileIngestWorker } from "@/workers/start/file-ingest";
 import { startReconcileWorker } from "@/workers/start/reconcile";
 import { startMigrateWorker } from "@/workers/start/migrate";
+import { startEvalWorker } from "@/workers/start/eval";
 import { logger } from "@/lib/logger";
 
 // startCrawlWorker is async (one-time scheduler cleanup + refresh-sweep
@@ -34,6 +35,7 @@ const workers = await Promise.all([
   Promise.resolve(startFileIngestWorker()),
   Promise.resolve(startReconcileWorker()),
   Promise.resolve(startMigrateWorker()),
+  Promise.resolve(startEvalWorker()),
 ]);
 
 logger.info({ role: "worker-all", queues: workers.length }, "all workers started");

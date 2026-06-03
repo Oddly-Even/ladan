@@ -1,0 +1,203 @@
+/**
+ * Data access for the eval harness — all DB reads/writes the server actions and
+ * pages go through. Kept separate from the actions so the same queries can be
+ * unit/integration-tested without the `"use server"` + auth wrapper.
+ */
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { collection, evalQuestion, evalResult, evalRun, evalSet } from "@/lib/db/schema";
+import type { EvalConfig, ExpectedSource, MatchGrain } from "./types";
+
+export type CollectionOption = { id: string; slug: string; name: string };
+
+/** Collections an eval set can target. */
+export async function listCollectionOptions(): Promise<CollectionOption[]> {
+  return db
+    .select({ id: collection.id, slug: collection.slug, name: collection.name })
+    .from(collection)
+    .orderBy(collection.name);
+}
+
+export type EvalSetRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  matchGrain: MatchGrain;
+  collectionId: string;
+  collectionName: string | null;
+  questionCount: number;
+  runCount: number;
+  createdAt: Date;
+};
+
+/** All eval sets with their collection name + question/run counts for the list. */
+export async function listEvalSets(): Promise<EvalSetRow[]> {
+  const sets = await db
+    .select({
+      id: evalSet.id,
+      name: evalSet.name,
+      description: evalSet.description,
+      matchGrain: evalSet.matchGrain,
+      collectionId: evalSet.collectionId,
+      collectionName: collection.name,
+      createdAt: evalSet.createdAt,
+    })
+    .from(evalSet)
+    .leftJoin(collection, eq(evalSet.collectionId, collection.id))
+    .orderBy(desc(evalSet.createdAt));
+
+  if (sets.length === 0) return [];
+  const ids = sets.map((s) => s.id);
+  const [questionCounts, runCounts] = await Promise.all([
+    db
+      .select({ evalSetId: evalQuestion.evalSetId, count: sql<number>`count(*)::int` })
+      .from(evalQuestion)
+      .where(inArray(evalQuestion.evalSetId, ids))
+      .groupBy(evalQuestion.evalSetId),
+    db
+      .select({ evalSetId: evalRun.evalSetId, count: sql<number>`count(*)::int` })
+      .from(evalRun)
+      .where(inArray(evalRun.evalSetId, ids))
+      .groupBy(evalRun.evalSetId),
+  ]);
+  const qBySet = new Map(questionCounts.map((r) => [r.evalSetId, r.count]));
+  const rBySet = new Map(runCounts.map((r) => [r.evalSetId, r.count]));
+  return sets.map((s) => ({
+    ...s,
+    questionCount: qBySet.get(s.id) ?? 0,
+    runCount: rBySet.get(s.id) ?? 0,
+  }));
+}
+
+export async function getEvalSet(setId: string) {
+  const [set] = await db.select().from(evalSet).where(eq(evalSet.id, setId)).limit(1);
+  return set ?? null;
+}
+
+export async function createEvalSet(input: {
+  collectionId: string;
+  name: string;
+  description?: string | null;
+  matchGrain: MatchGrain;
+}): Promise<{ id: string }> {
+  const [row] = await db
+    .insert(evalSet)
+    .values({
+      collectionId: input.collectionId,
+      name: input.name,
+      description: input.description ?? null,
+      matchGrain: input.matchGrain,
+    })
+    .returning({ id: evalSet.id });
+  return row!;
+}
+
+export async function deleteEvalSet(setId: string): Promise<{ found: boolean }> {
+  const rows = await db.delete(evalSet).where(eq(evalSet.id, setId)).returning({ id: evalSet.id });
+  return { found: rows.length > 0 };
+}
+
+export async function listQuestions(setId: string) {
+  return db
+    .select()
+    .from(evalQuestion)
+    .where(eq(evalQuestion.evalSetId, setId))
+    .orderBy(evalQuestion.createdAt, evalQuestion.id);
+}
+
+export async function upsertQuestion(input: {
+  id?: string | null;
+  evalSetId: string;
+  query: string;
+  expectedSourceIds: string[];
+  expectedSources?: ExpectedSource[];
+}): Promise<{ id: string }> {
+  if (input.id) {
+    const [row] = await db
+      .update(evalQuestion)
+      .set({
+        query: input.query,
+        expectedSourceIds: input.expectedSourceIds,
+        expectedSources: input.expectedSources ?? [],
+        updatedAt: new Date(),
+      })
+      .where(and(eq(evalQuestion.id, input.id), eq(evalQuestion.evalSetId, input.evalSetId)))
+      .returning({ id: evalQuestion.id });
+    if (!row) throw new Error(`eval_question ${input.id} not found`);
+    return row;
+  }
+  const [row] = await db
+    .insert(evalQuestion)
+    .values({
+      evalSetId: input.evalSetId,
+      query: input.query,
+      expectedSourceIds: input.expectedSourceIds,
+      expectedSources: input.expectedSources ?? [],
+    })
+    .returning({ id: evalQuestion.id });
+  return row!;
+}
+
+export async function deleteQuestion(input: {
+  id: string;
+  evalSetId: string;
+}): Promise<{ found: boolean }> {
+  const rows = await db
+    .delete(evalQuestion)
+    .where(and(eq(evalQuestion.id, input.id), eq(evalQuestion.evalSetId, input.evalSetId)))
+    .returning({ id: evalQuestion.id });
+  return { found: rows.length > 0 };
+}
+
+/**
+ * Create a `queued` eval run for a set. The set's `collection_id` is denormalized
+ * onto the run. Throws on the partial-unique index if a run is already active for
+ * the set (surfaced to the operator as a toast).
+ */
+export async function createEvalRun(input: {
+  evalSetId: string;
+  configA: EvalConfig;
+  configB?: EvalConfig | null;
+  judgeCompletionModelId?: string | null;
+}): Promise<{ id: string }> {
+  const set = await getEvalSet(input.evalSetId);
+  if (!set) throw new Error(`eval_set ${input.evalSetId} not found`);
+  const [row] = await db
+    .insert(evalRun)
+    .values({
+      evalSetId: input.evalSetId,
+      collectionId: set.collectionId,
+      configA: input.configA,
+      configB: input.configB ?? null,
+      judgeCompletionModelId: input.judgeCompletionModelId ?? null,
+      status: "queued",
+    })
+    .returning({ id: evalRun.id });
+  return row!;
+}
+
+export async function listRuns(setId: string) {
+  return db
+    .select()
+    .from(evalRun)
+    .where(eq(evalRun.evalSetId, setId))
+    .orderBy(desc(evalRun.createdAt));
+}
+
+export async function getRun(runId: string) {
+  const [row] = await db.select().from(evalRun).where(eq(evalRun.id, runId)).limit(1);
+  return row ?? null;
+}
+
+/** A run plus its per-question results joined to the question text, for the results table. */
+export async function getRunResults(runId: string) {
+  return db
+    .select({
+      result: evalResult,
+      query: evalQuestion.query,
+    })
+    .from(evalResult)
+    .innerJoin(evalQuestion, eq(evalResult.evalQuestionId, evalQuestion.id))
+    .where(eq(evalResult.evalRunId, runId))
+    .orderBy(evalQuestion.createdAt, evalResult.variant);
+}

@@ -96,6 +96,7 @@
     "nav": {
       "dashboard": "Översikt",
       "collections": "Kunskapsytor",
+      "evaluations": "Utvärdering",
       "sources": "Översikt",
       "pushSources": "Push-API",
       "web": "Webb",
@@ -2214,5 +2215,131 @@
     "admin": "Administratör",
     "editor": "Redaktör",
     "viewer": "Läsare"
+  },
+  "Evaluations": {
+    "index": {
+      "metaTitle": "Utvärdering",
+      "title": "Utvärdering",
+      "subtitle": "Facit­frågor som mäter sökkvaliteten mot förväntade källor. Kör en uppsättning för att mäta precision, MRR och nDCG.",
+      "newSet": "Ny uppsättning",
+      "emptyTitle": "Inga uppsättningar ännu",
+      "emptyDescription": "Skapa en uppsättning för att skriva facit­frågor och mäta sökkvaliteten för en kunskapsyta.",
+      "columns": {
+        "name": "Namn",
+        "collection": "Kunskapsyta",
+        "grain": "Matchningsnivå",
+        "questions": "Frågor",
+        "runs": "Körningar"
+      },
+      "grain": {
+        "document": "Dokument",
+        "chunk": "Stycke"
+      }
+    },
+    "newSetDialog": {
+      "title": "Ny uppsättning",
+      "description": "Namnge uppsättningen, välj vilken kunskapsyta den mäter och hur förväntade källor matchas.",
+      "create": "Skapa",
+      "toastSuccess": "Uppsättningen skapades",
+      "toastError": "Det gick inte att skapa uppsättningen",
+      "nameLabel": "Namn",
+      "namePlaceholder": "t.ex. Sökning i medborgar­FAQ",
+      "collectionLabel": "Kunskapsyta",
+      "collectionPlaceholder": "Välj en kunskapsyta",
+      "grainLabel": "Matchningsnivå",
+      "grain": {
+        "document": "Dokument",
+        "chunk": "Stycke"
+      },
+      "grainHint": {
+        "document": "Förväntade källor matchas på dokumentnivå — tål omindexering. Rekommenderas.",
+        "chunk": "Förväntade källor matchas på exakt stycke (chunk) — precist men känsligt för ny inbäddning."
+      },
+      "descriptionLabel": "Beskrivning",
+      "descriptionPlaceholder": "Valfria anteckningar om vad uppsättningen täcker"
+    },
+    "detail": {
+      "backLabel": "Utvärdering",
+      "tabs": {
+        "questions": "Frågor ({count})",
+        "runs": "Körningar ({count})"
+      },
+      "questions": {
+        "add": "Lägg till fråga",
+        "emptyTitle": "Inga frågor ännu",
+        "emptyDescription": "Lägg till en facit­fråga med de käll-id:n du förväntar dig att sökningen hittar.",
+        "expectedCount": "{count, plural, =0 {inga förväntade källor} one {# förväntad källa} other {# förväntade källor}}",
+        "dialogTitle": "Lägg till fråga",
+        "dialogDescription": "Skriv frågan en användare skulle ställa och lista de käll-id:n du förväntar dig.",
+        "queryLabel": "Fråga",
+        "queryPlaceholder": "t.ex. Hur ansöker jag om parkeringstillstånd?",
+        "expectedLabel": "Förväntade käll-id:n",
+        "expectedPlaceholder": "Ett id per rad, eller kommaseparerat",
+        "expectedHint": {
+          "document": "Dokument-id:n (source_document.id för webbsidor, fil-id för uppladdade filer).",
+          "chunk": "Chunk-id:n — de exakta stycken du förväntar dig matchar."
+        },
+        "toastAdded": "Frågan lades till",
+        "toastDeleted": "Frågan togs bort",
+        "toastError": "Något gick fel"
+      },
+      "runs": {
+        "newRun": "Ny körning",
+        "emptyTitle": "Inga körningar ännu",
+        "emptyDescription": "Starta en körning för att mäta uppsättningen mot en sökkonfiguration.",
+        "emptyNoQuestions": "Lägg till minst en fråga innan du kör.",
+        "status": {
+          "queued": "I kö",
+          "running": "Körs",
+          "completed": "Klar",
+          "failed": "Misslyckades",
+          "cancelled": "Avbruten"
+        },
+        "pAt1": "P@1",
+        "dialogTitle": "Ny körning",
+        "dialogDescription": "Välj sökkonfigurationen att mäta uppsättningen mot.",
+        "start": "Starta körning",
+        "starting": "Startar…",
+        "toastStarted": "Körningen köades",
+        "toastError": "Det gick inte att starta körningen",
+        "modeLabel": "Läge",
+        "mode": {
+          "broad": "Brett — hela sidan som kontext, fler träffar",
+          "precise": "Precist — korta stycke­utdrag"
+        },
+        "topKLabel": "Antal träffar (topp K)"
+      }
+    },
+    "run": {
+      "metaTitle": "Körning",
+      "backLabel": "Uppsättning",
+      "title": "Körningsresultat",
+      "statusLine": "Status: {status}",
+      "status": {
+        "queued": "I kö",
+        "running": "Körs",
+        "completed": "Klar",
+        "failed": "Misslyckades",
+        "cancelled": "Avbruten"
+      },
+      "summaryLabel": "Sammanfattning",
+      "armLabel": "Variant {variant}",
+      "metrics": {
+        "pAt1": "P@1",
+        "mrr": "MRR",
+        "ndcg": "nDCG"
+      },
+      "columns": {
+        "query": "Fråga",
+        "variant": "Variant",
+        "pAt1": "P@1",
+        "pAt3": "P@3",
+        "pAt5": "P@5",
+        "mrr": "MRR",
+        "ndcg": "nDCG",
+        "latency": "Svarstid"
+      },
+      "emptyResults": "Inga resultat ännu — körningen kan fortfarande vara i kö eller pågå."
+    }
   }
 }

@@ -9,6 +9,7 @@ import {
   ChevronsUpDown,
   Cpu,
   Database,
+  FlaskConical,
   Globe,
   HeartPulse,
   KeyRound,
@@ -75,6 +76,12 @@ const TOP_LEVEL: NavEntry[] = [{ href: "/", labelKey: "nav.dashboard", icon: Lay
 const KNOWLEDGE: NavEntry[] = [
   { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
+  {
+    href: "/evaluations",
+    labelKey: "nav.evaluations",
+    icon: FlaskConical,
+    can: ["manage", "Evaluation"],
+  },
 ];
 
 const OPERATIONS: NavEntry[] = [

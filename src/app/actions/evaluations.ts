@@ -1,0 +1,149 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireCan } from "@/lib/auth/authz";
+import { withAudit } from "@/lib/audit/audited";
+import { enqueueEvalRun } from "@/lib/queue/eval-queue";
+import {
+  createEvalRun,
+  createEvalSet,
+  deleteEvalSet,
+  deleteQuestion,
+  upsertQuestion,
+} from "@/lib/eval/store";
+
+const EvalConfigSchema = z.object({
+  mode: z.enum(["precise", "broad"]),
+  topK: z.number().int().min(1).max(25),
+  types: z
+    .array(z.enum(["e_service", "web_page", "file", "document"]))
+    .min(1)
+    .nullish(),
+  embeddingModelId: z.uuid().nullish(),
+  rerankModelId: z.uuid().nullish(),
+});
+
+const CreateEvalSetSchema = z.object({
+  collectionId: z.uuid(),
+  name: z.string().min(1).max(200),
+  description: z.string().max(2000).nullish(),
+  matchGrain: z.enum(["document", "chunk"]),
+});
+
+export async function createEvalSetAction(input: unknown) {
+  await requireCan("manage", "Evaluation");
+  const parsed = CreateEvalSetSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.eval_set.create",
+      targetType: "eval_set",
+      resolveTargetId: (r) => r.id,
+      params: parsed,
+    },
+    async () => {
+      const created = await createEvalSet({
+        collectionId: parsed.collectionId,
+        name: parsed.name,
+        description: parsed.description ?? null,
+        matchGrain: parsed.matchGrain,
+      });
+      revalidatePath("/evaluations");
+      return created;
+    },
+  );
+}
+
+export async function deleteEvalSetAction(setId: string) {
+  await requireCan("manage", "Evaluation");
+  return withAudit(
+    {
+      action: "admin.eval_set.delete",
+      targetType: "eval_set",
+      targetId: setId,
+      params: { setId },
+    },
+    async () => {
+      const result = await deleteEvalSet(setId);
+      revalidatePath("/evaluations");
+      return result;
+    },
+  );
+}
+
+const UpsertQuestionSchema = z.object({
+  id: z.uuid().nullish(),
+  evalSetId: z.uuid(),
+  query: z.string().min(1).max(2000),
+  expectedSourceIds: z.array(z.string().min(1)).max(100),
+  expectedSources: z
+    .array(z.object({ id: z.string(), label: z.string(), note: z.string().optional() }))
+    .optional(),
+});
+
+export async function upsertQuestionAction(input: unknown) {
+  await requireCan("manage", "Evaluation");
+  const parsed = UpsertQuestionSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.eval_question.upsert",
+      targetType: "eval_question",
+      resolveTargetId: (r) => r.id,
+      params: parsed,
+    },
+    async () => {
+      const result = await upsertQuestion(parsed);
+      revalidatePath(`/evaluations/${parsed.evalSetId}`);
+      return result;
+    },
+  );
+}
+
+export async function deleteQuestionAction(input: { id: string; evalSetId: string }) {
+  await requireCan("manage", "Evaluation");
+  const parsed = z.object({ id: z.uuid(), evalSetId: z.uuid() }).parse(input);
+  return withAudit(
+    {
+      action: "admin.eval_question.delete",
+      targetType: "eval_question",
+      targetId: parsed.id,
+      params: parsed,
+    },
+    async () => {
+      const result = await deleteQuestion(parsed);
+      revalidatePath(`/evaluations/${parsed.evalSetId}`);
+      return result;
+    },
+  );
+}
+
+const StartRunSchema = z.object({
+  evalSetId: z.uuid(),
+  configA: EvalConfigSchema,
+  configB: EvalConfigSchema.nullish(),
+  judgeCompletionModelId: z.uuid().nullish(),
+});
+
+export async function startEvalRunAction(input: unknown) {
+  await requireCan("manage", "Evaluation");
+  const parsed = StartRunSchema.parse(input);
+  return withAudit(
+    {
+      action: "admin.eval_run.start",
+      targetType: "eval_run",
+      resolveTargetId: (r) => r.id,
+      params: parsed,
+    },
+    async () => {
+      const run = await createEvalRun({
+        evalSetId: parsed.evalSetId,
+        configA: parsed.configA,
+        configB: parsed.configB ?? null,
+        judgeCompletionModelId: parsed.judgeCompletionModelId ?? null,
+      });
+      await enqueueEvalRun(run.id);
+      revalidatePath(`/evaluations/${parsed.evalSetId}`);
+      return run;
+    },
+  );
+}

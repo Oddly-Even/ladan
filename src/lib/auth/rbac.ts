@@ -44,6 +44,10 @@ export type Subject =
   | "User"
   | "ApiKey"
   | "McpServer"
+  // Eval / feedback harness. Admin-only (manage via the `all` wildcard) — it
+  // can trigger LLM-judge spend and exposes retrieval internals, so editors/
+  // viewers get no access, like Provider and McpServer.
+  | "Evaluation"
   | "Health"
   | "AuditLog"
   | "all";

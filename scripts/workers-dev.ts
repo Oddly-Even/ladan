@@ -1,7 +1,7 @@
 /**
- * Dev orchestrator: run all four BullMQ workers (crawl, file-ingest,
- * reconcile, migrate) under one process with `bun --watch`, so a single command
- * boots the whole background pipeline — no juggling four terminals.
+ * Dev orchestrator: run all five BullMQ workers (crawl, file-ingest,
+ * reconcile, migrate, eval) under one process with `bun --watch`, so a single
+ * command boots the whole background pipeline — no juggling five terminals.
  *
  * Each worker is an independent queue consumer, so they run as separate child
  * processes (a crash in one doesn't take the others down). Output is prefixed
@@ -28,6 +28,7 @@ const WORKERS = [
   { name: "files", entry: "src/workers/file-ingest.ts" },
   { name: "reconcile", entry: "src/workers/reconcile.ts" },
   { name: "migrate", entry: "src/workers/migrate.ts" },
+  { name: "eval", entry: "src/workers/eval.ts" },
 ] as const;
 
 const GRACE_MS = 10_000;

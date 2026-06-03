@@ -1,0 +1,64 @@
+/**
+ * Domain types for the eval / feedback harness, shared by the Drizzle schema
+ * (`.$type<…>()` on the jsonb columns), the runner (`run-eval.ts`), and the
+ * UI. Kept free of Node-only imports so client components can import the
+ * config/summary shapes without pulling the DB or MCP layers.
+ */
+import type { PageType } from "@/lib/db/chunk-embedding-tables";
+import type { SearchHit } from "@/lib/mcp/search-service";
+
+export type { SearchHit };
+
+/** Grain at which a question's `expectedSourceIds` are matched against hits. */
+export type MatchGrain = "document" | "chunk";
+
+/**
+ * One retrieval arm of an eval run. Maps onto `searchKnowledge` options plus an
+ * optional rerank pass — the same knobs an operator tunes on a `search_knowledge`
+ * tool. Stored verbatim as the `config_a` / `config_b` jsonb so a run is fully
+ * reproducible from its row.
+ */
+export type EvalConfig = {
+  /** `precise` → chunk-level snippets (expand=false); `broad` → page-expanded. */
+  mode: "precise" | "broad";
+  topK: number;
+  /** Restrict to these page types. Omit/null → every type in the collection. */
+  types?: PageType[] | null;
+  /** Defense-in-depth; normally derived from the collection. Must match if set. */
+  embeddingModelId?: string | null;
+  /** When set, over-fetch then rerank down to topK (precise-style). */
+  rerankModelId?: string | null;
+};
+
+/**
+ * Author-facing mirror of one expected source — the human-readable label/URL the
+ * author pasted in. NOT used for scoring (scoring reads `expectedSourceIds`);
+ * purely so the question editor can show what each id refers to.
+ */
+export type ExpectedSource = { id: string; label: string; note?: string };
+
+/** Mean positional metrics across all questions for one arm. */
+export type ArmRollup = {
+  meanPrecisionAtK: number[];
+  meanMrr: number;
+  meanNdcg: number;
+  /** Present only when the run had a judge. */
+  meanJudgeScore?: number;
+  meanLatencyMs: number;
+};
+
+/** Aggregate written onto `eval_run.summary` when the run finishes. */
+export type EvalRunSummary = {
+  a: ArmRollup;
+  b?: ArmRollup;
+  questionCount: number;
+};
+
+/** Deterministic positional metrics for one question × variant. */
+export type ScoredArm = {
+  hitIds: string[];
+  hitScores: number[];
+  precisionAtK: number[];
+  mrr: number;
+  ndcg: number;
+};

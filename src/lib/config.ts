@@ -134,6 +134,10 @@ const ConfigSchema = z.object({
   // under the target model. Embedding-API-bound; default low so a bulk retire
   // doesn't saturate the provider rate limit across many collections at once.
   MIGRATE_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+  // Eval runs are LLM/embedding-bound (retrieval + optional rerank + optional
+  // judge per question × variant). Default 1 so concurrent runs don't saturate
+  // the provider; the per-run jobId already prevents a run executing twice.
+  EVAL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
 
   // ---- Crawl rate limiting ----
   // Max HTTP requests per minute the crawler makes against a single source.

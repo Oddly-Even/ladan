@@ -96,6 +96,7 @@
     "nav": {
       "dashboard": "Dashboard",
       "collections": "Knowledge spaces",
+      "evaluations": "Evaluation",
       "sources": "Overview",
       "pushSources": "Push API",
       "web": "Web",
@@ -2214,5 +2215,131 @@
     "admin": "Admin",
     "editor": "Editor",
     "viewer": "Viewer"
+  },
+  "Evaluations": {
+    "index": {
+      "metaTitle": "Evaluation",
+      "title": "Evaluation",
+      "subtitle": "Golden Q&A sets that score retrieval quality against expected sources. Run a set to measure precision, MRR and nDCG.",
+      "newSet": "New eval set",
+      "emptyTitle": "No eval sets yet",
+      "emptyDescription": "Create an eval set to author golden questions and measure retrieval quality for a collection.",
+      "columns": {
+        "name": "Name",
+        "collection": "Collection",
+        "grain": "Match grain",
+        "questions": "Questions",
+        "runs": "Runs"
+      },
+      "grain": {
+        "document": "Document",
+        "chunk": "Chunk"
+      }
+    },
+    "newSetDialog": {
+      "title": "New eval set",
+      "description": "Name the set, pick the collection it scores, and choose how expected sources are matched.",
+      "create": "Create",
+      "toastSuccess": "Eval set created",
+      "toastError": "Could not create the eval set",
+      "nameLabel": "Name",
+      "namePlaceholder": "e.g. Citizen FAQ retrieval",
+      "collectionLabel": "Collection",
+      "collectionPlaceholder": "Select a collection",
+      "grainLabel": "Match grain",
+      "grain": {
+        "document": "Document",
+        "chunk": "Chunk"
+      },
+      "grainHint": {
+        "document": "Expected sources are matched at document level — survives re-indexing. Recommended.",
+        "chunk": "Expected sources are matched at exact passage (chunk) level — precise but brittle to re-embedding."
+      },
+      "descriptionLabel": "Description",
+      "descriptionPlaceholder": "Optional notes about what this set covers"
+    },
+    "detail": {
+      "backLabel": "Evaluation",
+      "tabs": {
+        "questions": "Questions ({count})",
+        "runs": "Runs ({count})"
+      },
+      "questions": {
+        "add": "Add question",
+        "emptyTitle": "No questions yet",
+        "emptyDescription": "Add a golden question with the source ids you expect retrieval to surface.",
+        "expectedCount": "{count, plural, =0 {no expected sources} one {# expected source} other {# expected sources}}",
+        "dialogTitle": "Add question",
+        "dialogDescription": "Write the query a user would ask, then list the source ids you expect to be retrieved.",
+        "queryLabel": "Query",
+        "queryPlaceholder": "e.g. How do I apply for a parking permit?",
+        "expectedLabel": "Expected source ids",
+        "expectedPlaceholder": "One id per line, or comma-separated",
+        "expectedHint": {
+          "document": "Document ids (source_document.id for crawl pages, file id for uploaded files).",
+          "chunk": "Chunk ids — the exact passages you expect to match."
+        },
+        "toastAdded": "Question added",
+        "toastDeleted": "Question deleted",
+        "toastError": "Something went wrong"
+      },
+      "runs": {
+        "newRun": "New run",
+        "emptyTitle": "No runs yet",
+        "emptyDescription": "Start a run to score this set against a retrieval config.",
+        "emptyNoQuestions": "Add at least one question before running.",
+        "status": {
+          "queued": "Queued",
+          "running": "Running",
+          "completed": "Completed",
+          "failed": "Failed",
+          "cancelled": "Cancelled"
+        },
+        "pAt1": "P@1",
+        "dialogTitle": "New run",
+        "dialogDescription": "Pick the retrieval config to score this set against.",
+        "start": "Start run",
+        "starting": "Starting…",
+        "toastStarted": "Run queued",
+        "toastError": "Could not start the run",
+        "modeLabel": "Mode",
+        "mode": {
+          "broad": "Broad — full-page context, more results",
+          "precise": "Precise — tight chunk-level snippets"
+        },
+        "topKLabel": "Results (top K)"
+      }
+    },
+    "run": {
+      "metaTitle": "Eval run",
+      "backLabel": "Eval set",
+      "title": "Run results",
+      "statusLine": "Status: {status}",
+      "status": {
+        "queued": "Queued",
+        "running": "Running",
+        "completed": "Completed",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+      },
+      "summaryLabel": "Summary",
+      "armLabel": "Variant {variant}",
+      "metrics": {
+        "pAt1": "P@1",
+        "mrr": "MRR",
+        "ndcg": "nDCG"
+      },
+      "columns": {
+        "query": "Query",
+        "variant": "Variant",
+        "pAt1": "P@1",
+        "pAt3": "P@3",
+        "pAt5": "P@5",
+        "mrr": "MRR",
+        "ndcg": "nDCG",
+        "latency": "Latency"
+      },
+      "emptyResults": "No results yet — the run may still be queued or running."
+    }
   }
 }

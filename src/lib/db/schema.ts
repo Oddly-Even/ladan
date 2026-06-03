@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { RobotsSnapshot } from "@/lib/crawler/robots";
 import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
+import type { EvalConfig, EvalRunSummary, ExpectedSource, SearchHit } from "@/lib/eval/types";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
   bigserial,
@@ -13,6 +14,7 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -1550,6 +1552,132 @@ export const user = pgTable(
       sql`(${t.source} = 'local' AND ${t.passwordHash} IS NOT NULL)
        OR (${t.source} = 'idp' AND ${t.idpSubject} IS NOT NULL AND ${t.idpIssuer} IS NOT NULL)`,
     ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Eval / feedback harness
+//
+// `eval_set` → `eval_question` author golden Q&A. An `eval_run` executes a set
+// against one (config_a) or two (config_a + config_b) retrieval configs,
+// producing one `eval_result` per question × variant with deterministic
+// positional metrics (P@k / MRR / nDCG) and an optional LLM-judge score. The
+// runner mirrors the crawl_run / model_migration job shape: a server action
+// writes a `queued` row, the `eval` worker flips it through running → completed.
+// ---------------------------------------------------------------------------
+
+export const evalSet = pgTable(
+  "eval_set",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    collectionId: uuid("collection_id")
+      .references(() => collection.id, { onDelete: "cascade" })
+      .notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    /**
+     * Grain at which a question's `expectedSourceIds` are matched against hits:
+     * `document` (sourceDocumentId ?? sourceId — survives re-indexing) or
+     * `chunk` (chunkId — exact passage, brittle to re-embedding). Set per set
+     * because it changes how authors curate expected ids AND how scoring resolves.
+     */
+    matchGrain: text("match_grain", { enum: ["document", "chunk"] })
+      .notNull()
+      .default("document"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("eval_set_collection_idx").on(t.collectionId)],
+);
+
+export const evalQuestion = pgTable(
+  "eval_question",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    evalSetId: uuid("eval_set_id")
+      .references(() => evalSet.id, { onDelete: "cascade" })
+      .notNull(),
+    query: text("query").notNull(),
+    /** Resolved match ids; semantics depend on the set's `matchGrain`. Scoring reads these. */
+    expectedSourceIds: text("expected_source_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    /** Author-facing mirror ([{ id, label, note? }]); NOT used for scoring. */
+    expectedSources: jsonb("expected_sources").$type<ExpectedSource[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("eval_question_set_idx").on(t.evalSetId)],
+);
+
+export const evalRun = pgTable(
+  "eval_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    evalSetId: uuid("eval_set_id")
+      .references(() => evalSet.id, { onDelete: "cascade" })
+      .notNull(),
+    /** Denormalized from the set for query convenience + FK integrity. */
+    collectionId: uuid("collection_id")
+      .references(() => collection.id, { onDelete: "cascade" })
+      .notNull(),
+    configA: jsonb("config_a").$type<EvalConfig>().notNull(),
+    /** Null = single-arm run. */
+    configB: jsonb("config_b").$type<EvalConfig>(),
+    /** Null = no LLM judge; set null on model delete so the run row survives. */
+    judgeCompletionModelId: uuid("judge_completion_model_id").references(() => completionModel.id, {
+      onDelete: "set null",
+    }),
+    status: text("status", {
+      enum: ["queued", "running", "completed", "failed", "cancelled"],
+    }).notNull(),
+    /** Aggregate rollup, written when the run finishes. */
+    summary: jsonb("summary").$type<EvalRunSummary>(),
+    error: text("error"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("eval_run_set_idx").on(t.evalSetId, t.createdAt),
+    uniqueIndex("eval_run_one_active_per_set")
+      .on(t.evalSetId)
+      .where(sql`${t.status} IN ('queued', 'running')`),
+  ],
+);
+
+export const evalResult = pgTable(
+  "eval_result",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    evalRunId: uuid("eval_run_id")
+      .references(() => evalRun.id, { onDelete: "cascade" })
+      .notNull(),
+    evalQuestionId: uuid("eval_question_id")
+      .references(() => evalQuestion.id, { onDelete: "cascade" })
+      .notNull(),
+    variant: text("variant", { enum: ["a", "b"] }).notNull(),
+    /** Full post-rerank hits — the re-scoring artifact (internal eval data, not live logging). */
+    hits: jsonb("hits").$type<SearchHit[]>().notNull(),
+    /** Resolved match id per rank position (parallel to hitScores/order of `hits`). */
+    hitIds: text("hit_ids").array().notNull(),
+    hitScores: realArray("hit_scores").notNull(),
+    /** P@1..P@k. */
+    precisionAtK: realArray("precision_at_k").notNull(),
+    mrr: real("mrr").notNull(),
+    ndcg: real("ndcg").notNull(),
+    /** Null when the run had no judge. */
+    judgeScore: real("judge_score"),
+    judgeReasoning: text("judge_reasoning"),
+    /** Best-effort OTel trace of this question's retrieval. */
+    traceId: text("trace_id"),
+    latencyMs: integer("latency_ms").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("eval_result_run_q_variant_uq").on(t.evalRunId, t.evalQuestionId, t.variant),
+    index("eval_result_run_idx").on(t.evalRunId),
   ],
 );
 

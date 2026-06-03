@@ -76,6 +76,12 @@ export type AuditAction =
   | "admin.crawl_source.resume"
   | "admin.crawl_run.cancel"
   | "admin.index.reconcile"
+  | "admin.eval_set.create"
+  | "admin.eval_set.update"
+  | "admin.eval_set.delete"
+  | "admin.eval_question.upsert"
+  | "admin.eval_question.delete"
+  | "admin.eval_run.start"
   | "admin.audit.view";
 
 export type AuditResult = "ok" | "error";
