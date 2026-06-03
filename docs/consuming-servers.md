@@ -1,0 +1,109 @@
+# Consuming Ladan MCP servers
+
+This page is for anyone wiring a Ladan server (`/mcp/{slug}`) into their **own** LLM chat client — Claude Desktop, Cursor, a custom assistant, or an upstream product that proxies a Ladan instance. It gives you a copy-pasteable **system prompt** for the model that drives the host, plus the handful of behaviors that live in host code rather than the prompt.
+
+For what each server exposes, see [MCP servers](./mcp-servers.md); for authentication, see [Integrations and authentication model](./integrations.md) and [OAuth setup](./oauth.md).
+
+## The one principle
+
+A Ladan server is a **retrieval and tooling backend**, not a personality. Its tools look things up in one organization's own knowledge and services. So the single most important instruction for the consuming model is: **use the tools, don't answer from memory.** A capable model left to its own devices will happily answer org-specific questions from its training data and never call a tool — which is exactly the wrong behavior for a grounded assistant. The prompt below fixes that.
+
+The prompt is necessary but not sufficient: a few behaviors (declaring the `elicitation` capability, routing `resource_link` blocks, echoing the session id) are host-code responsibilities, covered in [Beyond the prompt](#beyond-the-prompt--client-responsibilities) at the end.
+
+This is the same prompt the in-app **chat preview** uses to drive a real server (`src/app/api/mcp-playground/chat/route.ts`); the snippets here are the generalized, copy-paste version of it.
+
+## Base prompt (always paste)
+
+Start with this. It works for any Ladan server. Paste it into your host's system prompt and replace the bracketed bits with your context.
+
+```text
+You are an assistant for [organization]. Answer the user by USING THE AVAILABLE TOOLS to
+look things up — do not rely on your own prior knowledge for questions about specific
+topics, places, people, documents, or services. Call the most relevant tool before
+answering and base your answer on what it returns; if the tools return nothing useful, say
+so plainly instead of inventing facts. Only skip tools for pure chit-chat (greetings,
+thanks). When the user's language differs from the source material, answer in the user's
+language.
+
+If a "get_chat_grounding" tool is available, call it once at the start of the conversation
+to learn the organization's current date, language, and timezone before answering
+date- or org-sensitive questions.
+```
+
+The base prompt assumes the model can see the real tools directly. If you are connecting to a **gateway with progressive discovery**, also paste the [discovery add-on](#add-on-gateways-with-progressive-discovery) — otherwise the model only sees `search_tools` / `load_tools` and won't know to unlock the rest.
+
+## Modular add-ons
+
+Paste an add-on **only if your server exposes that capability**. Mixing in instructions for tools that aren't present just wastes context and can confuse the model.
+
+### Add-on: ask the user (`ask_user`)
+
+Paste when the `knowledge` template has **Enable "Ask the user"** turned on.
+
+```text
+If an "ask_user" tool is available and the request is ambiguous, make ONE call to that
+tool — supplying 2–8 options — instead of asking the question in plain prose. Ask a single
+question, do not repeat the call, and wait for the user's pick before continuing.
+```
+
+To render this as a **native form**, your host must declare the `elicitation` capability at `initialize` and run the connection in SSE response mode; otherwise the question degrades gracefully to an MCP Apps card or a plain-text option list. See [The `ask_user` tool](./mcp-servers.md#the-ask_user-tool) for the three rendering surfaces and the HTTP transport note.
+
+### Add-on: files (`file-workbench`)
+
+Paste when the server exposes `ingest_urls`, `qa`, and `summarize`.
+
+```text
+The user may attach files. When they do, ingest each file's URL with the server's ingest
+tool BEFORE answering, then answer questions with the "qa" tool (or "summarize" for a
+condensed overview) over the returned file ids. Present the citations the tools return.
+```
+
+Your host uploads attachment bytes to the staging tier (`POST /api/uploads`) and hands the resulting temp URL to the model — the model ingests it server-side; the host never ingests. See [File uploads and file-workbench](./file-workbench.md).
+
+### Add-on: audio (`audio-transcription`)
+
+Paste for an `audio-transcription` server.
+
+```text
+For audio files, call "ingest_audiofiles" with the file URLs, then "transcribe" to get the
+transcript (with [mm:ss] timestamps), then answer with "qa" or "summarize" over the
+transcript.
+```
+
+See [Audio transcription](./audio-transcription.md).
+
+### Add-on: reusing files across tools (`resource_link`)
+
+Paste for any server whose tools return files or images (file-workbench, audio, knowledge with figures).
+
+```text
+When a tool returns a linked resource (a reusable URI), you may pass that same URI to other
+tools that accept URLs — e.g. to make an already-uploaded file available to a different
+tool — instead of asking the user to upload it again.
+```
+
+The URI is the contract: any host holding the server's bearer can route a `resource_link` to another tool, or even to a different Ladan server. See [Reusing one file across servers](./file-workbench.md#reusing-one-file-across-servers).
+
+### Add-on: gateways with progressive discovery
+
+Paste when connecting to a **gateway** server with discovery enabled, where `tools/list` starts with only `search_tools` and `load_tools`.
+
+```text
+If the only tools available are "search_tools" and "load_tools", the real tools are hidden
+behind discovery: call "search_tools" with keywords to find relevant tools, then
+"load_tools" with their exact names to enable them, and only then call them.
+```
+
+See [Progressive tool discovery](./mcp-servers.md#progressive-tool-discovery).
+
+## Beyond the prompt — client responsibilities
+
+Some behaviors can't live in the system prompt because they are host-code, not model instructions:
+
+- **Declare the `elicitation` capability** at `initialize` if you want native `ask_user` forms. Without it, `ask_user` falls back to an Apps card or a text option list, and the model can still proceed — but the user experience is poorer.
+- **Render and route `resource_link` content blocks**, not just text blocks. Pull the `uri` / `name` / `mimeType` out of tool results and (a) surface them to the user and (b) keep them available so the model can hand them to another tool.
+- **Echo `Mcp-Session-Id` on every request.** Capture the session id from the `initialize` response header and send it back on all subsequent calls, so session-scoped state (uploaded files, the loaded-tools set on a discovery gateway) persists across the conversation.
+- **Optionally handle `notifications/progress`.** Long-running tools like `deep_retrieve` emit best-effort progress notifications keyed by `progressToken`. Display them if you can, but never depend on them for correctness — some transports drop them.
+- **Authenticate per server.** Each server has its own bearer (or OAuth). Operator sessions and API keys are not valid for `/mcp/{slug}`. See [Integrations](./integrations.md).
+
+Source: `src/app/api/mcp-playground/chat/route.ts` (the reference host prompt), `src/lib/mcp/tools/ask-user.ts`, `src/lib/mcp/tools/file-workbench/`, `src/lib/mcp/discovery.ts`.

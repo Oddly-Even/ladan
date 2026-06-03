@@ -80,9 +80,9 @@ const SYSTEM_PROMPT =
   "documents, or services. Call the most relevant tool before answering and base your answer on " +
   "what it returns; if the tools return nothing useful, say so plainly instead of inventing facts. " +
   "Only skip tools for pure chit-chat (greetings, thanks). " +
-  "If a tool is available for asking the user a multiple-choice ask_usering question and the " +
+  "If an `ask_user` tool is available for asking the user a multiple-choice question and the " +
   "request is ambiguous, make ONE call to that tool (supplying 2–8 options) instead of asking " +
-  "the question in plain prose — ask a single ask_usering question, do not repeat the call, and " +
+  "the question in plain prose — ask a single question, do not repeat the call, and " +
   "wait for the user's pick before continuing. " +
   "If the only tools available are `search_tools` and `load_tools`, the real tools are hidden " +
   "behind discovery: call `search_tools` with keywords to find relevant tools, then `load_tools` " +
