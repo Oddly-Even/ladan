@@ -208,14 +208,14 @@ export function PlaygroundChatPanel({
 
   // Copy the whole conversation — text + every tool call's input/output — as
   // markdown, so it can be pasted into another model/issue for debugging.
-  const copyContext = useCallback(async () => {
+  async function copyContext() {
     try {
       await navigator.clipboard.writeText(buildChatContext(messages, serverSlug));
       toast.success(t("contextCopied"));
     } catch {
       toast.error(t("contextCopyFailed"));
     }
-  }, [messages, serverSlug, t]);
+  }
 
   // Reset = full session reset (new id → clears chat, staged uploads, files).
   // Falls back to a local clear if somehow rendered without a session provider.
