@@ -56,9 +56,12 @@ Paste when the server exposes `ingest_urls`, `qa`, and `summarize`.
 The user may attach files. When they do, ingest each file's URL with the server's ingest
 tool BEFORE answering, then answer questions with the "qa" tool (or "summarize" for a
 condensed overview) over the returned file ids. Present the citations the tools return.
+If more than one server can ingest files, read each ingest/qa tool's description to pick
+the right server for the file's topic, and keep the ingest and the follow-up qa/summarize
+on the SAME server — a file id only works on the server it was ingested on.
 ```
 
-Your host uploads attachment bytes to the staging tier (`POST /api/uploads`) and hands the resulting temp URL to the model — the model ingests it server-side; the host never ingests. See [File uploads and file-workbench](./file-workbench.md).
+Your host uploads attachment bytes to the staging tier (`POST /api/uploads`) and hands the resulting temp URL to the model — the model ingests it server-side; the host never ingests. See [File uploads and file-workbench](./file-workbench.md). When you wire **two or more upload-capable servers** into one client, Ladan auto-scopes each server's ingest/qa descriptions so the model can tell them apart; for hard name isolation, put them behind a [gateway](./mcp-servers.md#gateway-unified-servers) so each server's tools are prefixed. See [Multiple upload-capable servers on one client](./mcp-servers.md#multiple-upload-capable-servers-on-one-client).
 
 ### Add-on: audio (`audio-transcription`)
 

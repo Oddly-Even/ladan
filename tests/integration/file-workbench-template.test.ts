@@ -1106,3 +1106,62 @@ describe("file-workbench Phase 1", () => {
     });
   });
 });
+
+describe("file-workbench: multi-server disambiguation", () => {
+  it("auto-scopes ingest/qa descriptions per server so two servers' tools read differently", async () => {
+    const { server: serverA } = await setupServer("scope-a");
+    const { server: serverB } = await setupServer("scope-b");
+    const { client: clientA } = await connectedClient(serverA.id, serverA.slug, "s-a");
+    const { client: clientB } = await connectedClient(serverB.id, serverB.slug, "s-b");
+
+    const toolsA = await clientA.listTools();
+    const toolsB = await clientB.listTools();
+    const ingestA = toolsA.tools.find((t) => t.name === "ingest_urls")!;
+    const ingestB = toolsB.tools.find((t) => t.name === "ingest_urls")!;
+    const qaA = toolsA.tools.find((t) => t.name === "qa")!;
+
+    // Each ingest description names its own server and carries the co-location
+    // reminder; the two are no longer byte-identical.
+    expect(ingestA.description).toMatch(/This is the .*scope-a.* MCP server/);
+    expect(ingestB.description).toMatch(/This is the .*scope-b.* MCP server/);
+    expect(ingestA.description).toContain("only visible to the server it was ingested on");
+    expect(ingestA.description).not.toBe(ingestB.description);
+    // qa is scoped too (the follow-up call must stay on the same server).
+    expect(qaA.description).toMatch(/This is the .*scope-a.* MCP server/);
+  });
+
+  it("qa: a file_id from another server returns a corrective, server-named error", async () => {
+    const { server: serverA } = await setupServer("origin-a");
+    const { server: serverB } = await setupServer("other-b");
+    const session = "shared-session";
+
+    // Ingest a file on server A.
+    const file = new File(["Cross-server routing fixture."], "memo.txt", { type: "text/plain" });
+    const upload = await performMcpUpload(serverA.slug, session, file);
+    await processFileIngest(uuidOf(upload.file_id), {
+      embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
+    });
+
+    // Call qa on server B with A's file_id (same session id) — wrong server.
+    const { client } = await connectedClient(serverB.id, serverB.slug, session, {
+      searchDeps: {
+        embedQuery: async (_c, q) => {
+          const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
+          return out.embeddings[0]!;
+        },
+      },
+      qaGraphDeps: { buildChatModel: () => deterministicChatModel() },
+    });
+    const result = await client.callTool({
+      name: "qa",
+      arguments: { question: "what does it say?", file_ids: [upload.file_id] },
+    });
+    const errored = result as { isError?: boolean; content: Array<{ text?: string }> };
+    expect(errored.isError).toBe(true);
+    const text = errored.content[0]?.text ?? "";
+    // Names THIS server and hints that a file_id is bound to its origin server,
+    // while staying opaque about whether the id exists elsewhere.
+    expect(text).toMatch(/other-b/);
+    expect(text).toContain("only works on the server it was ingested on");
+  });
+});

@@ -46,8 +46,11 @@ export function assertSessionId(sessionId: string | undefined): string {
  *
  * Two failure modes, surfaced separately:
  *   - **Forbidden / expired / not-yet-ready**: the UUID didn't match any
- *     row the session can see. Same opaque surface as before — doesn't
- *     leak whether the id exists under a different scope.
+ *     row the session can see. Stays scope-opaque about the specific id
+ *     (says nothing about whether it exists under a different scope), but
+ *     names THIS server and reminds the model that a file_id is bound to
+ *     the server it was ingested on — the common failure is calling qa on
+ *     a different server than the one the file was ingested on.
  *   - **Name mismatch**: the UUID resolved but the embedded filename
  *     disagrees with `uploaded_file.name`. Explicit error to nudge the
  *     LLM to copy the composite verbatim from ingest_urls / list_files.
@@ -57,6 +60,7 @@ export async function assertSessionOwnsFiles(
   refs: FileRef[],
   mcpServerId: string,
   sessionId: string | undefined,
+  serverSlug?: string,
 ): Promise<void> {
   if (refs.length === 0) return;
   const uuids = refs.map((r) => r.uuid);
@@ -84,8 +88,11 @@ export async function assertSessionOwnsFiles(
   const byId = new Map(rows.map((r) => [r.id, r]));
   const notFound = refs.filter((r) => !byId.has(r.uuid));
   if (notFound.length > 0) {
+    const here = serverSlug ? ` on this server (“${serverSlug}”)` : "";
     throw new FileWorkbenchAuthError(
-      `forbidden, expired, or unknown file(s): ${notFound.map((r) => r.uuid).join(", ")}`,
+      `forbidden, expired, or unknown file(s)${here}: ${notFound.map((r) => r.uuid).join(", ")}. ` +
+        `A file_id only works on the server it was ingested on — re-ingest it here with ingest_urls, ` +
+        `or run qa/summarize on the server where you ingested it.`,
     );
   }
   const failed = refs.filter((r) => byId.get(r.uuid)!.status === "failed");

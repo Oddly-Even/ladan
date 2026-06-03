@@ -45,6 +45,16 @@ Whether a server **accepts file uploads** is derived from its tools, not from a 
 
 Source: `src/lib/mcp/tools/capabilities.ts`, `src/mcp-templates/shared/file-tools.ts`, `src/lib/mcp/templates/collection-derived-models.ts`, `src/lib/files/mcp-upload.ts`.
 
+### Multiple upload-capable servers on one client
+
+Tool names are **not** namespaced across separate server connections — that is the MCP host's job, not Ladan's (the gateway `prefix__tool` scheme below only applies _within_ one unified server). So a client connected to two upload-capable servers sees two `ingest_urls` (and two `qa`, `summarize`, …). Three things keep the model from confusing them:
+
+- **Auto-scoped descriptions.** Ladan appends a deterministic, server-specific suffix to each server's `ingest_urls` / `qa` / `summarize` description — naming the server (and the collections it answers over, when any) and reminding the model that _a file is only visible to the server it was ingested on, so ingest and the follow-up qa/summarize must stay on the same server._ Two otherwise-identical ingest tools therefore read differently with zero operator effort. The suffix is dropped when an operator sets an explicit description override (the override is then the whole description).
+- **A server-bound `file_id`.** A `file_id` is scoped to its `(server, session)`; calling `qa` on the wrong server returns a corrective error that names _this_ server and tells the model to re-ingest here or call qa on the server where it ingested. It stays opaque about whether the id exists elsewhere.
+- **Operator levers.** Every file-capable template's tool descriptions are operator-editable (generate or hand-write copy on the server's detail page) on top of the auto suffix. For full name isolation, prefer a **gateway** (below): bundle the servers behind one endpoint and give each a prefix, so the client sees `kb__ingest_urls` vs `audio__ingest_audiofiles` and can never collide.
+
+Source: `src/lib/mcp/templates/materialize.ts` (`buildServerScopeSuffix`), `src/lib/mcp/tools/file-workbench/authorize.ts`.
+
 ## Server description
 
 Every server carries an optional **operator-facing description** (`mcp_server.description`) — a free-text summary of what the server is for. It is purely admin-UI chrome: shown on the server list card and detail page, and folded into the list search box so operators can filter a crowded deployment by purpose, not just by name. It is **never sent over the `/mcp/{slug}` wire** — the MCP `initialize` response is left to `serverInfo` (name/version), and the LLM-facing surface stays governed by per-tool descriptions. (The protocol's optional `instructions` field is deliberately not populated from it; operator chrome and LLM guidance are kept separate.)

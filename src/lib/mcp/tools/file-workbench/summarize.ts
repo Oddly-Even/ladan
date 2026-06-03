@@ -45,6 +45,8 @@ export type BuildFileWorkbenchSummarizeArgs = {
   config: SummarizeConfig;
   title?: string;
   description?: string;
+  /** Server-scope suffix appended to the description (disambiguates co-located servers). */
+  scopeSuffix?: string;
   ctx: ToolContext;
   graphDeps?: SummarizeGraphDeps;
   /** When true, summarize host-scoped files (no session required). */
@@ -56,7 +58,7 @@ export function buildFileWorkbenchSummarizeTool(
 ): ToolDefinition {
   const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_SUMMARIZE_KIND]!;
   const title = args.title ?? meta.defaultTitle;
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const annotations = meta.defaultAnnotations;
   const inputSchema = SummarizeInputSchema.shape;
   return {
@@ -73,7 +75,12 @@ export function buildFileWorkbenchSummarizeTool(
           try {
             const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
             const ref = parseFileRef(input.file_id);
-            await assertSessionOwnsFiles([ref], args.ctx.mcpServerId, sessionId);
+            await assertSessionOwnsFiles(
+              [ref],
+              args.ctx.mcpServerId,
+              sessionId,
+              args.ctx.mcpServerSlug,
+            );
             await assertNoTabularFiles([ref], args.ctx.mcpServerId, sessionId);
             const result = await runSummarize(
               {

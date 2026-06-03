@@ -52,6 +52,8 @@ export type BuildFileWorkbenchQaArgs = {
   config: QaConfig;
   title?: string;
   description?: string;
+  /** Server-scope suffix appended to the description (disambiguates co-located servers). */
+  scopeSuffix?: string;
   ctx: ToolContext;
   graphDeps?: QaGraphDeps;
   /** When true, qa over host-scoped files (no session required). */
@@ -61,7 +63,7 @@ export type BuildFileWorkbenchQaArgs = {
 export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDefinition {
   const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_QA_KIND]!;
   const title = args.title ?? meta.defaultTitle;
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const annotations = meta.defaultAnnotations;
   const inputSchema = QaInputSchema.shape;
   return {
@@ -78,7 +80,12 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
           try {
             const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
             const refs = input.file_ids.map(parseFileRef);
-            await assertSessionOwnsFiles(refs, args.ctx.mcpServerId, sessionId);
+            await assertSessionOwnsFiles(
+              refs,
+              args.ctx.mcpServerId,
+              sessionId,
+              args.ctx.mcpServerSlug,
+            );
             await assertNoTabularFiles(refs, args.ctx.mcpServerId, sessionId);
             const result = await runQa(
               {

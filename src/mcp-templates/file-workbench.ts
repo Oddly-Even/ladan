@@ -116,6 +116,10 @@ export default defineMcpTemplate({
       fileTtlHours,
       maxFilesPerSession,
       skipSessionCheck,
+      // Operator-editable copy: when several upload-capable servers share a
+      // client the operator can hand-tune each tool's description on top of
+      // the auto scope suffix (matches `knowledge`).
+      descriptionOverride: { enabled: true, helperGeneration: true },
     });
   },
 });

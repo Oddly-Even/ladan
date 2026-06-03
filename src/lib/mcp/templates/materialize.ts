@@ -98,10 +98,15 @@ import type { McpTemplate, TemplateToolDef, ToolContext } from "./types";
 
 type ResolvedParams = Record<string, unknown>;
 
+type ResolvedParameters = {
+  resolved: ResolvedParams;
+  /** Collection id → display name, for every collection referenced by the params. */
+  collectionNames: Map<string, string>;
+};
+
 type CacheEntry = {
   paramsHash: string;
-  resolved: ResolvedParams;
-};
+} & ResolvedParameters;
 
 const resolutionCache = new Map<string, CacheEntry>();
 
@@ -113,6 +118,7 @@ function hashParams(values: Record<string, unknown>): string {
  * Resolve raw parameter_values for a template:
  *   - validate against the template's parameter schema
  *   - resolve `collection_list` / `collection_single` slugs → ids
+ *   - capture each referenced collection's display name (for tool scope copy)
  *   - (future) decrypt `secret` values
  *
  * Caches per (serverId, paramsHash) so the same server with unchanged
@@ -122,14 +128,17 @@ async function resolveParameters(
   serverId: string,
   template: McpTemplate,
   rawValues: Record<string, unknown>,
-): Promise<ResolvedParams> {
+): Promise<ResolvedParameters> {
   const validated = buildParameterSchema(template).parse(rawValues);
   const cacheKey = serverId;
   const paramsHash = hashParams(validated);
   const cached = resolutionCache.get(cacheKey);
-  if (cached && cached.paramsHash === paramsHash) return cached.resolved;
+  if (cached && cached.paramsHash === paramsHash) {
+    return { resolved: cached.resolved, collectionNames: cached.collectionNames };
+  }
 
   const resolved: ResolvedParams = { ...validated };
+  const collectionNames = new Map<string, string>();
 
   // Resolve Collection slugs for collection_list + collection_single params.
   const slugsToResolve = new Set<string>();
@@ -143,10 +152,11 @@ async function resolveParameters(
   }
   if (slugsToResolve.size > 0) {
     const rows = await db
-      .select({ id: collection.id, slug: collection.slug })
+      .select({ id: collection.id, slug: collection.slug, name: collection.name })
       .from(collection)
       .where(inArray(collection.slug, [...slugsToResolve]));
     const slugToId = new Map(rows.map((r) => [r.slug, r.id]));
+    for (const r of rows) collectionNames.set(r.id, r.name);
     const missing = [...slugsToResolve].filter((s) => !slugToId.has(s));
     if (missing.length > 0) {
       throw new Error(`unknown collection slug(s): ${missing.join(", ")}`);
@@ -162,8 +172,62 @@ async function resolveParameters(
     }
   }
 
-  resolutionCache.set(cacheKey, { paramsHash, resolved });
-  return resolved;
+  resolutionCache.set(cacheKey, { paramsHash, resolved, collectionNames });
+  return { resolved, collectionNames };
+}
+
+/** Tool kinds that carry an auto-generated, server-scoped description suffix. */
+const SCOPED_FILE_TOOL_KINDS: ReadonlySet<string> = new Set([
+  FILE_WORKBENCH_INGEST_URL_KIND,
+  FILE_WORKBENCH_QA_KIND,
+  FILE_WORKBENCH_SUMMARIZE_KIND,
+]);
+
+/** Collection display names for every collection this server's params reference. */
+function serverCollectionNames(
+  template: McpTemplate,
+  resolved: ResolvedParams,
+  collectionNames: Map<string, string>,
+): string[] {
+  const ids = new Set<string>();
+  for (const [key, decl] of Object.entries(template.parameters)) {
+    const value = resolved[key];
+    if (decl.type === "collection_list" && Array.isArray(value)) {
+      for (const id of value) if (typeof id === "string") ids.add(id);
+    } else if (decl.type === "collection_single" && typeof value === "string") {
+      ids.add(value);
+    }
+  }
+  return [...ids].map((id) => collectionNames.get(id)).filter((n): n is string => Boolean(n));
+}
+
+function formatCollectionNameList(names: string[]): string {
+  const shown = names.slice(0, 4).map((n) => `“${n}”`);
+  const rest = names.length - shown.length;
+  const joined =
+    shown.length <= 1
+      ? (shown[0] ?? "")
+      : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+  return rest > 0 ? `${joined} (+${rest} more)` : joined;
+}
+
+/**
+ * Deterministic, server-specific suffix appended to the ingest / qa / summarize
+ * descriptions. Two upload-capable servers on one client would otherwise expose
+ * byte-identical `ingest_urls` / `qa` tools — this names the server (and its
+ * collections, when any) and reminds the model that a file is only visible to
+ * the server it was ingested on, so ingest + follow-up calls stay co-located.
+ * An explicit operator description override replaces the whole description, so
+ * the suffix is dropped in that case (see `materializeServerTools`).
+ */
+function buildServerScopeSuffix(serverSlug: string, collectionNames: string[]): string {
+  const corpus =
+    collectionNames.length > 0
+      ? `, which answers questions over the ${formatCollectionNameList(collectionNames)} ${
+          collectionNames.length === 1 ? "collection" : "collections"
+        }`
+      : "";
+  return ` (This is the “${serverSlug}” MCP server${corpus}. A file is only visible to the server it was ingested on, so keep ingest and the follow-up qa/summarize on the same server.)`;
 }
 
 /**
@@ -466,6 +530,7 @@ function toToolDefinition(
   toolDef: TemplateToolDef,
   ctx: ToolContext,
   toolDeps: ToolDeps,
+  scopeSuffix = "",
 ): ToolDefinition {
   const mat = toMaterializedConfig(toolDef);
   switch (mat.kind) {
@@ -501,6 +566,7 @@ function toToolDefinition(
         toolName: mat.name,
         title: mat.title,
         description: mat.description,
+        scopeSuffix,
         ctx,
         deps: toolDeps.ingestUrlDeps,
         skipSessionCheck: mat.skipSessionCheck,
@@ -516,6 +582,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        scopeSuffix,
         ctx,
         graphDeps,
         skipSessionCheck: mat.skipSessionCheck,
@@ -527,6 +594,7 @@ function toToolDefinition(
         title: mat.title,
         config: mat.config,
         description: mat.description,
+        scopeSuffix,
         ctx,
         graphDeps: toolDeps.summarizeGraphDeps,
         skipSessionCheck: mat.skipSessionCheck,
@@ -650,19 +718,32 @@ export async function materializeServerTools(
     return [];
   }
 
-  const resolved = await resolveParameters(server.id, template, server.parameterValues ?? {});
+  const { resolved, collectionNames } = await resolveParameters(
+    server.id,
+    template,
+    server.parameterValues ?? {},
+  );
   const toolDefs = template.materialize(resolved);
+  const scopeSuffix = buildServerScopeSuffix(
+    ctx.mcpServerSlug,
+    serverCollectionNames(template, resolved, collectionNames),
+  );
   return toolDefs.map((td) => {
     const baseName = toolNameForTemplateTool(td);
     const wireName = opts.namePrefix ? `${opts.namePrefix}__${baseName}` : baseName;
     const policy = resolveToolDescriptionOverridePolicy(td);
-    const description =
-      (policy.enabled ? descriptionOverrideFor(server.toolOverrides, baseName) : undefined) ??
-      td.description;
+    const override = policy.enabled
+      ? descriptionOverrideFor(server.toolOverrides, baseName)
+      : undefined;
+    const description = override ?? td.description;
+    // An operator override is the whole description — never append the auto
+    // scope suffix to it. Otherwise scope the ingest/qa/summarize defaults.
+    const toolScopeSuffix = !override && SCOPED_FILE_TOOL_KINDS.has(td.kind) ? scopeSuffix : "";
     return toToolDefinition(
       { ...td, name: wireName, description } as TemplateToolDef,
       ctx,
       toolDeps,
+      toolScopeSuffix,
     );
   });
 }
@@ -680,7 +761,7 @@ export async function materializeServerToolConfigs(
   if (!template) {
     throw new Error(`template ${server.templateId} is not registered`);
   }
-  const resolved = await resolveParameters(server.id, template, server.parameterValues ?? {});
+  const { resolved } = await resolveParameters(server.id, template, server.parameterValues ?? {});
   return template.materialize(resolved).map((td) => {
     const name = toolNameForTemplateTool(td);
     const policy = resolveToolDescriptionOverridePolicy(td);

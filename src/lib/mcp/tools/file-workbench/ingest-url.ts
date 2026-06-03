@@ -92,6 +92,8 @@ export type BuildFileWorkbenchIngestUrlArgs = {
   toolName: string;
   title?: string;
   description?: string;
+  /** Server-scope suffix appended to the description (disambiguates co-located servers). */
+  scopeSuffix?: string;
   ctx: ToolContext;
   deps?: IngestUrlDeps;
   /** When true, store uploaded files as host-scoped (no session binding). */
@@ -239,7 +241,7 @@ export function buildFileWorkbenchIngestUrlTool(
 ): ToolDefinition {
   const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_INGEST_URL_KIND]!;
   const title = args.title ?? meta.defaultTitle;
-  const description = args.description ?? DEFAULT_DESCRIPTION;
+  const description = (args.description ?? DEFAULT_DESCRIPTION) + (args.scopeSuffix ?? "");
   const annotations = meta.defaultAnnotations;
   const inputSchema = IngestUrlsInputSchema.shape;
   const waitForFileReady = args.deps?.waitForFileReady ?? defaultWaitForFileReady;
