@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import type { McpTemplateParameter } from "@/lib/mcp/templates";
 import type { CollectionOption } from "./types";
 
@@ -14,7 +14,6 @@ import type { CollectionOption } from "./types";
  * ranked results across embedding spaces (e.g. `search_eservices`).
  */
 export function CollectionSingleField({
-  paramKey,
   decl,
   value,
   collections,
@@ -36,45 +35,33 @@ export function CollectionSingleField({
       {decl.description ? (
         <p className="text-muted-foreground text-[11px]">{decl.description}</p>
       ) : null}
-      <div className="border-border grid max-h-60 gap-1 overflow-y-auto rounded-md border p-1">
-        {collections.length === 0 ? (
-          <div className="text-muted-foreground py-6 text-center text-xs">{t("noCollections")}</div>
-        ) : (
-          collections.map((c) => {
-            const isChecked = value === c.slug;
-            return (
-              <label
-                key={c.id}
-                className={cn(
-                  "flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-                  "hover:bg-surface-2 cursor-pointer",
-                )}
-              >
-                <input
-                  type="radio"
-                  name={`single-${paramKey}`}
-                  checked={isChecked}
-                  onChange={() => onChange(c.slug)}
-                  className="accent-brand mt-1 size-3.5 shrink-0"
-                />
-                <div className="grid min-w-0 gap-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium">{c.name}</span>
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      {c.dim}d
-                    </Badge>
-                  </div>
-                  <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
-                    <span>{c.slug}</span>
-                    <span aria-hidden>·</span>
-                    <span>{c.modelName}</span>
-                  </div>
-                </div>
-              </label>
-            );
-          })
-        )}
-      </div>
+      {collections.length === 0 ? (
+        <div className="border-border text-muted-foreground rounded-md border py-6 text-center text-xs">
+          {t("noCollections")}
+        </div>
+      ) : (
+        <RadioGroup
+          className="max-h-60 gap-1.5 overflow-y-auto"
+          value={value ?? undefined}
+          onValueChange={(v) => onChange(v)}
+        >
+          {collections.map((c) => (
+            <RadioGroupCard key={c.id} value={c.slug}>
+              <div className="flex items-center gap-2">
+                <span className="truncate font-medium">{c.name}</span>
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  {c.dim}d
+                </Badge>
+              </div>
+              <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 font-mono text-[11px]">
+                <span>{c.slug}</span>
+                <span aria-hidden>·</span>
+                <span>{c.modelName}</span>
+              </div>
+            </RadioGroupCard>
+          ))}
+        </RadioGroup>
+      )}
     </div>
   );
 }

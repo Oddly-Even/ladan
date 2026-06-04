@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
 
@@ -35,4 +37,44 @@ function RadioGroupItem({ className, ...props }: RadioPrimitive.Root.Props) {
   );
 }
 
-export { RadioGroup, RadioGroupItem };
+/**
+ * Choice-card layout for a radio option: a clickable card wrapping the radio dot
+ * plus a title/description block. The card highlights via the Base UI
+ * `data-checked` attribute the item sets when selected. Pass `children` for
+ * custom content (e.g. badges) instead of, or after, the title/description.
+ */
+function RadioGroupCard({
+  value,
+  title,
+  description,
+  className,
+  children,
+  ...props
+}: RadioPrimitive.Root.Props & {
+  title?: ReactNode;
+  description?: ReactNode;
+}) {
+  return (
+    <label
+      className={cn(
+        "group/radio-card border-input flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition-colors",
+        "hover:bg-surface-2",
+        "has-[[data-checked]]:border-primary has-[[data-checked]]:bg-primary/5",
+        "has-[:focus-visible]:border-ring has-[:focus-visible]:ring-ring/50 has-[:focus-visible]:ring-[3px]",
+        "has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50",
+        className,
+      )}
+    >
+      <RadioGroupItem value={value} className="mt-0.5" {...props} />
+      <div className="grid min-w-0 gap-0.5">
+        {title ? <span className="font-medium">{title}</span> : null}
+        {description ? (
+          <span className="text-muted-foreground text-[11px] leading-relaxed">{description}</span>
+        ) : null}
+        {children}
+      </div>
+    </label>
+  );
+}
+
+export { RadioGroup, RadioGroupItem, RadioGroupCard };

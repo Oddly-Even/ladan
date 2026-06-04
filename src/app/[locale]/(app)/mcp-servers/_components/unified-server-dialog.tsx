@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
-import { ChevronDown, Layers, Loader2 } from "lucide-react";
+import { ChevronDown, Layers, Loader2, MoreHorizontal } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import {
   Table,
   TableBody,
@@ -26,6 +27,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { createUnifiedServerAction, updateUnifiedMembersAction } from "@/app/actions/mcp-unified";
 import { AuthSection, type AuthMode } from "./auth-section";
@@ -311,11 +318,14 @@ export function UnifiedServerDialog({
                         <TableHead className="text-muted-foreground text-[11px] font-normal tracking-wide uppercase">
                           {t("colServer")}
                         </TableHead>
-                        <TableHead className="text-muted-foreground w-36 text-[11px] font-normal tracking-wide uppercase">
+                        <TableHead className="text-muted-foreground w-28 text-[11px] font-normal tracking-wide uppercase">
                           {t("colTools")}
                         </TableHead>
-                        <TableHead className="text-muted-foreground w-[240px] pr-4 text-[11px] font-normal tracking-wide uppercase">
+                        <TableHead className="text-muted-foreground w-[240px] text-[11px] font-normal tracking-wide uppercase">
                           {t("prefixLabel")}
+                        </TableHead>
+                        <TableHead className="w-20 pr-4">
+                          <span className="sr-only">{t("rowActionsAria")}</span>
                         </TableHead>
                       </TableRow>
                     </TableHeader>
@@ -331,8 +341,10 @@ export function UnifiedServerDialog({
                         return (
                           <Fragment key={cand.id}>
                             <TableRow
-                              data-state={isSelected ? "selected" : undefined}
-                              className={toolsOpen ? "border-b-0" : undefined}
+                              className={cn(
+                                "hover:bg-surface-2 has-aria-expanded:bg-transparent",
+                                toolsOpen && "border-b-0",
+                              )}
                             >
                               <TableCell className="w-10 pt-3 pl-4 align-top">
                                 <Checkbox
@@ -357,29 +369,18 @@ export function UnifiedServerDialog({
                                   </span>
                                 </div>
                               </TableCell>
-                              <TableCell className="w-36 align-top">
+                              <TableCell className="w-28 pt-3.5 align-top">
                                 {hasTools ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleToolRow(cand.id)}
-                                    aria-expanded={toolsOpen}
-                                    className="text-muted-foreground hover:text-foreground -ml-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] transition-colors"
-                                  >
-                                    <ChevronDown
-                                      className={cn(
-                                        "size-3.5 transition-transform",
-                                        toolsOpen && "rotate-180",
-                                      )}
-                                    />
+                                  <span className="text-muted-foreground text-[11px]">
                                     {t("toolCount", { count: cand.toolNames.length })}
-                                  </button>
+                                  </span>
                                 ) : (
                                   <span className="text-muted-foreground text-[11px] italic">
                                     {t("noTools")}
                                   </span>
                                 )}
                               </TableCell>
-                              <TableCell className="w-[240px] pr-4 align-top">
+                              <TableCell className="w-[240px] align-top">
                                 {isSelected ? (
                                   <div className="grid gap-1">
                                     <Input
@@ -404,13 +405,58 @@ export function UnifiedServerDialog({
                                   <span className="text-muted-foreground/60 text-[12px]">—</span>
                                 )}
                               </TableCell>
+                              <TableCell className="w-20 pt-2.5 pr-4 align-top">
+                                <div className="flex items-center justify-end gap-0.5">
+                                  {hasTools ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleToolRow(cand.id)}
+                                      aria-expanded={toolsOpen}
+                                      aria-label={t("expandToolsAria")}
+                                      className="text-muted-foreground hover:text-foreground inline-flex size-7 items-center justify-center rounded-md transition-colors"
+                                    >
+                                      <ChevronDown
+                                        className={cn(
+                                          "size-4 transition-transform",
+                                          toolsOpen && "rotate-180",
+                                        )}
+                                      />
+                                    </button>
+                                  ) : null}
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger
+                                      render={
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon-sm"
+                                          aria-label={t("rowActionsAria")}
+                                        >
+                                          <MoreHorizontal />
+                                        </Button>
+                                      }
+                                    />
+                                    <DropdownMenuContent align="end">
+                                      {isSelected ? (
+                                        <DropdownMenuItem
+                                          variant="destructive"
+                                          onClick={() => toggleMember(cand, false)}
+                                        >
+                                          {t("removeFromGateway")}
+                                        </DropdownMenuItem>
+                                      ) : (
+                                        <DropdownMenuItem onClick={() => toggleMember(cand, true)}>
+                                          {t("addToGateway")}
+                                        </DropdownMenuItem>
+                                      )}
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </div>
+                              </TableCell>
                             </TableRow>
                             {toolsOpen && hasTools ? (
-                              <TableRow
-                                data-state={isSelected ? "selected" : undefined}
-                                className="hover:bg-transparent"
-                              >
-                                <TableCell colSpan={4} className="bg-muted/30 px-4 pt-0 pb-3">
+                              <TableRow className="hover:bg-transparent">
+                                <TableCell colSpan={5} className="bg-surface-1 px-4 pt-0 pb-3">
                                   <div className="flex flex-wrap items-center gap-1">
                                     {cand.toolNames.map((base) => (
                                       <Badge
@@ -441,25 +487,19 @@ export function UnifiedServerDialog({
                   {t("exposureHelp")}
                 </span>
               </div>
-              <div className="grid gap-2">
+              <RadioGroup
+                value={exposureMode}
+                onValueChange={(v) => setExposureMode(v as "flat" | "discovery" | "code")}
+              >
                 {(["flat", "discovery", "code"] as const).map((m) => (
-                  <label key={m} className="flex items-start gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name="exposure-mode"
-                      className="mt-0.5"
-                      checked={exposureMode === m}
-                      onChange={() => setExposureMode(m)}
-                    />
-                    <div className="grid gap-0.5">
-                      <span className="font-medium">{t(`exposureMode_${m}_label`)}</span>
-                      <span className="text-muted-foreground text-[11px] leading-relaxed">
-                        {t(`exposureMode_${m}_help`)}
-                      </span>
-                    </div>
-                  </label>
+                  <RadioGroupCard
+                    key={m}
+                    value={m}
+                    title={t(`exposureMode_${m}_label`)}
+                    description={t(`exposureMode_${m}_help`)}
+                  />
                 ))}
-              </div>
+              </RadioGroup>
 
               {exposureMode === "discovery" && finalNames.length > 0 ? (
                 <div className="border-border bg-surface-2/40 grid gap-2 rounded-md border p-3">

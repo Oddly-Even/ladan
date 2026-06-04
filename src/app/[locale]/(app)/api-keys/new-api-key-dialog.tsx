@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { cn } from "@/lib/utils";
 import { createApiKeyAction } from "@/app/actions/api-keys";
@@ -110,24 +110,16 @@ export function NewApiKeyDialog({ servers }: { servers: ServerOption[] }) {
             value={scopeKind}
             onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
           >
-            <label className="flex items-start gap-2 text-sm">
-              <RadioGroupItem value="all" className="mt-0.5" />
-              <div className="grid gap-0.5">
-                <span className="font-medium">{t("newDialog.scopeAll")}</span>
-                <span className="text-muted-foreground text-[11px]">
-                  {t("newDialog.scopeAllHelp")}
-                </span>
-              </div>
-            </label>
-            <label className="flex items-start gap-2 text-sm">
-              <RadioGroupItem value="restricted" className="mt-0.5" />
-              <div className="grid gap-0.5">
-                <span className="font-medium">{t("newDialog.scopeRestricted")}</span>
-                <span className="text-muted-foreground text-[11px]">
-                  {t("newDialog.scopeRestrictedHelp")}
-                </span>
-              </div>
-            </label>
+            <RadioGroupCard
+              value="all"
+              title={t("newDialog.scopeAll")}
+              description={t("newDialog.scopeAllHelp")}
+            />
+            <RadioGroupCard
+              value="restricted"
+              title={t("newDialog.scopeRestricted")}
+              description={t("newDialog.scopeRestrictedHelp")}
+            />
           </RadioGroup>
 
           {scopeKind === "restricted" ? (

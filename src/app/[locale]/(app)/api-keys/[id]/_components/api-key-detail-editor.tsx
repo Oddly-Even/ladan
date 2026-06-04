@@ -17,8 +17,7 @@ import {
 import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import {
   deleteApiKeyAction,
@@ -183,14 +182,8 @@ export function ApiKeyDetailEditor({
             value={scopeKind}
             onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
           >
-            <Label className="flex items-start gap-2 text-sm font-normal">
-              <RadioGroupItem value="all" className="mt-0.5" />
-              <span className="font-medium">{t("scopeSectionTitle")}</span>
-            </Label>
-            <Label className="flex items-start gap-2 text-sm font-normal">
-              <RadioGroupItem value="restricted" className="mt-0.5" />
-              <span className="font-medium">Restricted</span>
-            </Label>
+            <RadioGroupCard value="all" title={t("scopeSectionTitle")} />
+            <RadioGroupCard value="restricted" title="Restricted" />
           </RadioGroup>
           {scopeKind === "restricted" ? (
             <div className="border-border bg-surface-1 grid max-h-56 gap-1 overflow-y-auto rounded-md border p-1">

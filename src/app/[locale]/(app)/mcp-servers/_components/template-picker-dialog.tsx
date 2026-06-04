@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import {
   Select,
   SelectContent,
@@ -1461,36 +1462,22 @@ function TemplateSetupFields({
 
         <div className="grid gap-2">
           <Label>{t("collectionModeLabel")}</Label>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-            <label className="border-border bg-background hover:bg-surface-2 flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm">
-              <input
-                type="radio"
-                className="accent-brand mt-1"
-                checked={mode === "create"}
-                onChange={() => onModeChange("create")}
-              />
-              <span className="grid gap-0.5">
-                <span className="font-medium">{t("createCollection")}</span>
-                <span className="text-muted-foreground text-[11px]">
-                  {t("createCollectionHelp")}
-                </span>
-              </span>
-            </label>
-            <label className="border-border bg-background hover:bg-surface-2 flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm">
-              <input
-                type="radio"
-                className="accent-brand mt-1"
-                checked={mode === "reuse"}
-                onChange={() => onModeChange("reuse")}
-              />
-              <span className="grid gap-0.5">
-                <span className="font-medium">{t("reuseCollection")}</span>
-                <span className="text-muted-foreground text-[11px]">
-                  {t("reuseCollectionHelp")}
-                </span>
-              </span>
-            </label>
-          </div>
+          <RadioGroup
+            className="sm:grid-cols-2 lg:grid-cols-1"
+            value={mode}
+            onValueChange={(v) => onModeChange(v as "create" | "reuse")}
+          >
+            <RadioGroupCard
+              value="create"
+              title={t("createCollection")}
+              description={t("createCollectionHelp")}
+            />
+            <RadioGroupCard
+              value="reuse"
+              title={t("reuseCollection")}
+              description={t("reuseCollectionHelp")}
+            />
+          </RadioGroup>
         </div>
       </div>
 
