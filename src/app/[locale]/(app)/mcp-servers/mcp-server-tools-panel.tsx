@@ -22,6 +22,7 @@ import {
 } from "./[slug]/_components/search-tool-dialog";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import { ToolSpecDisclosure } from "./[slug]/_components/tool-spec-disclosure";
+import { ToolListReveal } from "./[slug]/_components/tool-list-reveal";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 
 export type ToolListItem = {
@@ -66,95 +67,101 @@ export function McpServerToolsPanel({
   }
 
   return (
-    <div className="grid gap-2">
-      {tools.map((t) => {
-        const meta = TOOL_KIND_METADATA[t.toolKind];
-        const ids = extractCollectionIds(t);
-        const attached = ids
-          .map((id) => collections.find((c) => c.id === id))
-          .filter((c): c is CollectionPickerRow => Boolean(c));
-        return (
-          <div key={t.id} className="grid gap-0">
-            <ToolSpecDisclosure
-              tool={{
-                name: t.toolName,
-                kind: t.toolKind,
-                title: t.title || meta?.defaultTitle || t.toolKind,
-                description: t.description || meta?.defaultDescription || null,
-                annotations: meta?.defaultAnnotations ?? null,
-                params: meta?.params ?? [],
-              }}
-              actions={
-                <>
-                  <TestToolButton
-                    serverSlug={serverSlug}
-                    toolName={t.toolName}
-                    toolKind={t.toolKind}
-                    description={t.description || null}
-                  />
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={tr("rowActionsAriaLabel")}
-                        >
-                          <MoreHorizontal />
-                        </Button>
-                      }
+    <>
+      <ToolListReveal
+        collapsible={tools.map((t) => {
+          const meta = TOOL_KIND_METADATA[t.toolKind];
+          const ids = extractCollectionIds(t);
+          const attached = ids
+            .map((id) => collections.find((c) => c.id === id))
+            .filter((c): c is CollectionPickerRow => Boolean(c));
+          return (
+            <div key={t.id} className="grid gap-0">
+              <ToolSpecDisclosure
+                tool={{
+                  name: t.toolName,
+                  kind: t.toolKind,
+                  title: t.title || meta?.defaultTitle || t.toolKind,
+                  description: t.description || meta?.defaultDescription || null,
+                  annotations: meta?.defaultAnnotations ?? null,
+                  params: meta?.params ?? [],
+                }}
+                actions={
+                  <>
+                    <TestToolButton
+                      serverSlug={serverSlug}
+                      toolName={t.toolName}
+                      toolKind={t.toolKind}
+                      description={t.description || null}
                     />
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => setEditing(t)}>
-                        <Pencil />
-                        {tCommon("edit")}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" onClick={() => onRemove(t.id)}>
-                        <Trash2 />
-                        {tr("remove")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </>
-              }
-            />
-            {t.toolKind === "search_knowledge" && attached.length > 0 ? (
-              <div className="border-border bg-surface-1 -mt-px grid gap-1 rounded-b-md border border-t-0 px-3 py-2">
-                <div className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
-                  {tr("searchesLabel")}
-                </div>
-                <ul className="grid gap-1">
-                  {attached.map((c) => (
-                    <li
-                      key={c.id}
-                      className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]"
-                    >
-                      <Link
-                        href={`/collections/${c.slug}`}
-                        className="font-medium tracking-[-0.005em] underline-offset-2 hover:underline"
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={tr("rowActionsAriaLabel")}
+                          >
+                            <MoreHorizontal />
+                          </Button>
+                        }
+                      />
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setEditing(t)}>
+                          <Pencil />
+                          {tCommon("edit")}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onClick={() => onRemove(t.id)}>
+                          <Trash2 />
+                          {tr("remove")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </>
+                }
+              />
+              {t.toolKind === "search_knowledge" && attached.length > 0 ? (
+                <div className="border-border bg-surface-1 -mt-px grid gap-1 rounded-b-md border border-t-0 px-3 py-2">
+                  <div className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+                    {tr("searchesLabel")}
+                  </div>
+                  <ul className="grid gap-1">
+                    {attached.map((c) => (
+                      <li
+                        key={c.id}
+                        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]"
                       >
-                        {c.name}
-                      </Link>
-                      <code className="text-muted-foreground font-mono text-[10px]">{c.slug}</code>
-                      <span aria-hidden className="text-muted-foreground">
-                        ·
-                      </span>
-                      <span className="text-muted-foreground font-mono text-[10px]">
-                        {c.modelName}
-                      </span>
-                      <span aria-hidden className="text-muted-foreground">
-                        ·
-                      </span>
-                      <span className="text-muted-foreground font-mono text-[10px]">{c.dim}d</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
+                        <Link
+                          href={`/collections/${c.slug}`}
+                          className="font-medium tracking-[-0.005em] underline-offset-2 hover:underline"
+                        >
+                          {c.name}
+                        </Link>
+                        <code className="text-muted-foreground font-mono text-[10px]">
+                          {c.slug}
+                        </code>
+                        <span aria-hidden className="text-muted-foreground">
+                          ·
+                        </span>
+                        <span className="text-muted-foreground font-mono text-[10px]">
+                          {c.modelName}
+                        </span>
+                        <span aria-hidden className="text-muted-foreground">
+                          ·
+                        </span>
+                        <span className="text-muted-foreground font-mono text-[10px]">
+                          {c.dim}d
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      />
 
       {editing ? (
         <SearchToolDialog
@@ -171,7 +178,7 @@ export function McpServerToolsPanel({
           collections={collections}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 

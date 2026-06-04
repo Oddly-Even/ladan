@@ -291,6 +291,7 @@
         "title": "Ta bort denna MCP-server?",
         "body": "MCP-servern <code>{slug}</code> kommer att tas bort, tillsammans med dess <strong>{toolCount}</strong> kopplade verktyg (FK-kaskad). Bearer-token slutar fungera omedelbart — alla externa klienter som fortfarande pekar på URL:en kommer att få 401 vid nästa anrop.",
         "note": "Samlingar som refereras av de borttagna verktygen påverkas <em>inte</em>.",
+        "gatewayWarning": "Servern ingår i {count, plural, one {gatewayen} other {# gateways}}: <strong>{gateways}</strong>. Tar du bort den försvinner dess verktyg därifrån.",
         "deleting": "Tar bort…"
       }
     },
@@ -315,6 +316,8 @@
       "noTools": "Inga verktyg — kontrollera att konfigurationen är giltig.",
       "templateMissing": "Mallen <code>{templateId}</code> är inte registrerad. Servern kan inte leverera verktyg förrän mallen återställts.",
       "toolsHeading": "Verktyg ({count})",
+      "revealMoreTools": "Visa {count} till verktyg",
+      "collapseTools": "Visa färre",
       "playgroundTitle": "Sandlåda",
       "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om.",
       "unifiedBadge": "Gateway"

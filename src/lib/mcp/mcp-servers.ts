@@ -30,6 +30,7 @@ import {
   type McpToolOverrides,
 } from "@/lib/mcp/tool-overrides";
 import { addResourceTags } from "@/lib/resource-tags";
+import type { Executor } from "@/lib/mcp/provisioning";
 import { logger } from "@/lib/logger";
 import { verifyJwt } from "@/lib/auth/oauth/verify";
 import { resolveEffectiveScopes } from "@/lib/auth/oauth/resolve-scopes";
@@ -423,12 +424,76 @@ export async function updateMcpServer(
   return updated ? publicShape(updated) : null;
 }
 
+/**
+ * Prune references to now-deleted servers from every gateway's `members` JSONB
+ * (and any discovery pins under a removed member's prefix). The `members` column
+ * has no FK (see schema), so without this a deleted member lingers as a broken
+ * "member no longer exists" card and blocks editing the gateway (its
+ * validateUnifiedMembers throws on the missing id). Runs inside the caller's
+ * transaction so deletion + prune are atomic — call it after deleting servers.
+ */
+export async function pruneGatewayMemberRefs(tx: Executor, deletedIds: Set<string>): Promise<void> {
+  if (deletedIds.size === 0) return;
+  const gateways = await tx
+    .select({
+      id: mcpServer.id,
+      members: mcpServer.members,
+      discoveryConfig: mcpServer.discoveryConfig,
+    })
+    .from(mcpServer)
+    .where(isNotNull(mcpServer.members));
+  for (const gw of gateways) {
+    const members = gw.members ?? [];
+    const removed = members.filter((m) => deletedIds.has(m.serverId));
+    if (removed.length === 0) continue;
+    const nextMembers = members.filter((m) => !deletedIds.has(m.serverId));
+    // Pinned names are `${prefix}__${tool}` — drop any under a removed prefix.
+    let nextDiscovery = gw.discoveryConfig;
+    const pinned = nextDiscovery?.pinned;
+    if (pinned && pinned.length > 0) {
+      const removedPrefixes = removed.map((m) => `${m.prefix}__`);
+      const prunedPinned = pinned.filter(
+        (name) => !removedPrefixes.some((p) => name.startsWith(p)),
+      );
+      if (prunedPinned.length !== pinned.length) {
+        nextDiscovery = { ...nextDiscovery!, pinned: prunedPinned };
+      }
+    }
+    await tx
+      .update(mcpServer)
+      .set({ members: nextMembers, discoveryConfig: nextDiscovery })
+      .where(eq(mcpServer.id, gw.id));
+  }
+}
+
+/**
+ * Gateways (unified servers) that list `serverId` as a member. Used to warn at
+ * delete time that removing this server will shrink those gateways' surfaces
+ * (the prune is silent otherwise — see {@link pruneGatewayMemberRefs}).
+ */
+export async function listGatewaysReferencingMember(
+  serverId: string,
+): Promise<Array<{ slug: string; name: string }>> {
+  const gateways = await db
+    .select({ slug: mcpServer.slug, name: mcpServer.name, members: mcpServer.members })
+    .from(mcpServer)
+    .where(isNotNull(mcpServer.members));
+  return gateways
+    .filter((g) => (g.members ?? []).some((m) => m.serverId === serverId))
+    .map((g) => ({ slug: g.slug, name: g.name }));
+}
+
 export async function deleteMcpServerBySlug(slug: string): Promise<string | null> {
-  const deleted = await db
-    .delete(mcpServer)
-    .where(eq(mcpServer.slug, slug))
-    .returning({ id: mcpServer.id });
-  return deleted[0]?.id ?? null;
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(mcpServer)
+      .where(eq(mcpServer.slug, slug))
+      .returning({ id: mcpServer.id });
+    const id = deleted[0]?.id ?? null;
+    if (!id) return null;
+    await pruneGatewayMemberRefs(tx, new Set([id]));
+    return id;
+  });
 }
 
 /**

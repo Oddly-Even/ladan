@@ -125,6 +125,18 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     }),
   );
 
+  // Reverse index: which gateways list each server as a member. Built in memory
+  // from the already-loaded `servers` (no extra query) so the delete dialog can
+  // warn that removing a member shrinks those gateways' surfaces.
+  const gatewaysByMember = new Map<string, string[]>();
+  for (const s of servers) {
+    for (const m of s.members ?? []) {
+      const names = gatewaysByMember.get(m.serverId) ?? [];
+      names.push(s.name);
+      gatewaysByMember.set(m.serverId, names);
+    }
+  }
+
   // Candidates for a unified server: any server that isn't itself unified.
   const memberCandidates = servers
     .filter((s) => s.members == null)
@@ -381,6 +393,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
                   toolNames={toolNames}
                   collections={collections}
                   tags={tags}
+                  usedByGateways={gatewaysByMember.get(server.id) ?? []}
                   baseUrl={baseUrl}
                   t={tCard}
                 />
@@ -416,6 +429,7 @@ function ServerCard({
   toolNames,
   collections,
   tags,
+  usedByGateways,
   baseUrl,
   t,
 }: {
@@ -423,6 +437,7 @@ function ServerCard({
   toolNames: string[];
   collections: Array<{ slug: string; name: string }>;
   tags: ResourceTagRow[];
+  usedByGateways: string[];
   baseUrl: string;
   t: Awaited<ReturnType<typeof getTranslations<"McpServers.card">>>;
 }) {
@@ -492,6 +507,7 @@ function ServerCard({
           toolCount={toolNames.length}
           authMode={s.authMode}
           requiredScopes={s.requiredScopes}
+          usedByGateways={usedByGateways}
         />
       </ItemActions>
       <ItemFooter className="text-muted-foreground text-[12px]">

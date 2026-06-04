@@ -13,7 +13,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { createMcpServerFromTemplate, createUnifiedMcpServer } from "@/lib/mcp/mcp-servers";
+import {
+  createMcpServerFromTemplate,
+  createUnifiedMcpServer,
+  deleteMcpServerBySlug,
+  loadMcpServerBySlug,
+} from "@/lib/mcp/mcp-servers";
 import { createApiKey } from "@/lib/auth/api-keys";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
@@ -182,5 +187,44 @@ describe("Unified MCP server ↔ live streamable-HTTP endpoint", () => {
     const wideNames = wideOut.tools.map((t) => t.name);
     expect(wideNames).toContain("alpha__get_chat_grounding");
     expect(wideNames).toContain("beta__get_chat_grounding");
+  });
+
+  it("prunes a deleted member (and its discovery pins) from gateways", async () => {
+    const alpha = await createMcpServerFromTemplate({
+      slug: "u-member-alpha",
+      name: "Alpha grounding",
+      templateId: "grounding",
+      parameterValues: groundingParams("Alpha kommun"),
+      auth: { mode: "none" },
+    });
+    const beta = await createMcpServerFromTemplate({
+      slug: "u-member-beta",
+      name: "Beta grounding",
+      templateId: "grounding",
+      parameterValues: groundingParams("Beta kommun"),
+      auth: { mode: "none" },
+    });
+    await createUnifiedMcpServer({
+      slug: "u-hub",
+      name: "Hub",
+      members: [
+        { serverId: alpha.id, prefix: "alpha" },
+        { serverId: beta.id, prefix: "beta" },
+      ],
+      discoveryConfig: {
+        enabled: true,
+        mode: "discovery",
+        pinned: ["alpha__get_chat_grounding", "beta__get_chat_grounding"],
+      },
+      auth: { mode: "none" },
+    });
+
+    await deleteMcpServerBySlug("u-member-beta");
+
+    const hub = await loadMcpServerBySlug("u-hub");
+    // The deleted member is gone, alpha survives — no dangling ref left behind.
+    expect(hub?.members).toEqual([{ serverId: alpha.id, prefix: "alpha" }]);
+    // Pins under the removed member's prefix are pruned; alpha's pin stays.
+    expect(hub?.discoveryConfig?.pinned).toEqual(["alpha__get_chat_grounding"]);
   });
 });

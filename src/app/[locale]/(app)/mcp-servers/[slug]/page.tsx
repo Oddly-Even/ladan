@@ -7,6 +7,7 @@ import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import {
+  listGatewaysReferencingMember,
   listMcpServers,
   listToolNamesForMcpServer,
   listToolsForMcpServer,
@@ -40,6 +41,7 @@ import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
 import { resolveToolDescriptionOverridePolicy, toolNameForTemplateTool } from "@/lib/mcp/templates";
 import { ToolSpecDisclosure, type ToolSpecItem } from "./_components/tool-spec-disclosure";
+import { ToolListReveal } from "./_components/tool-list-reveal";
 import { TemplateToolDescriptionActions } from "./_components/template-tool-description-actions";
 import { ServerDescriptionActions } from "./_components/server-description-actions";
 import { loadTemplateSetupReadinessForServer } from "@/lib/mcp/template-setup";
@@ -69,7 +71,7 @@ export default async function McpServerDetailPage({
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [collectionRows, models, completionModelRows, usage, keysWithAccess, tags] =
+  const [collectionRows, models, completionModelRows, usage, keysWithAccess, tags, usedByGateways] =
     await Promise.all([
       listCollections(),
       listEmbeddingModels(),
@@ -77,6 +79,7 @@ export default async function McpServerDetailPage({
       mcpServerUsageSummary(server.id),
       server.authMode === "api_key" ? listApiKeysForMcpServer(server.id) : Promise.resolve([]),
       listResourceTagsById("mcp_server", server.id),
+      listGatewaysReferencingMember(server.id),
     ]);
 
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
@@ -133,6 +136,9 @@ export default async function McpServerDetailPage({
     pinned: boolean;
     testable: boolean;
     reach?: "discovery" | "code";
+    // Synthetic wire meta-tool (search_tools/load_tools/search_docs/run_code) —
+    // always kept visible, never collapsed behind the "show more" toggle.
+    meta?: boolean;
   };
 
   // The two discovery meta-tools, surfaced so the operator sees the real wire
@@ -149,6 +155,7 @@ export default async function McpServerDetailPage({
         params: [],
         pinned: false,
         testable: false,
+        meta: true,
       }))
     : [];
 
@@ -261,6 +268,7 @@ export default async function McpServerDetailPage({
           pinned: false,
           testable: false,
           reach: "code",
+          meta: true,
         }))
       : exposureMode === "discovery"
         ? (["search_tools", "load_tools"] as const).map((name) => ({
@@ -275,6 +283,7 @@ export default async function McpServerDetailPage({
             pinned: false,
             testable: false,
             reach: "discovery",
+            meta: true,
           }))
         : [];
 
@@ -378,6 +387,7 @@ export default async function McpServerDetailPage({
             }
             authMode={server.authMode}
             requiredScopes={server.requiredScopes}
+            usedByGateways={usedByGateways.map((g) => g.name)}
           />
         }
       />
@@ -406,10 +416,10 @@ export default async function McpServerDetailPage({
               {unifiedData!.gatewayTools.length === 0 ? (
                 <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
               ) : (
-                <div className="grid gap-2">
-                  {unifiedData!.gatewayTools.map((tool, i) => (
+                (() => {
+                  const renderGatewayCard = (tool: GatewayTool, key: string) => (
                     <ToolSpecDisclosure
-                      key={`${tool.name}-${i}`}
+                      key={key}
                       tool={tool}
                       actions={
                         <>
@@ -433,8 +443,19 @@ export default async function McpServerDetailPage({
                         </>
                       }
                     />
-                  ))}
-                </div>
+                  );
+                  const gw = unifiedData!.gatewayTools;
+                  return (
+                    <ToolListReveal
+                      pinned={gw
+                        .filter((tool) => tool.meta || tool.pinned)
+                        .map((tool, i) => renderGatewayCard(tool, `pin-${tool.name}-${i}`))}
+                      collapsible={gw
+                        .filter((tool) => !tool.meta && !tool.pinned)
+                        .map((tool, i) => renderGatewayCard(tool, `col-${tool.name}-${i}`))}
+                    />
+                  );
+                })()
               )}
             </section>
             {filePanels}
@@ -463,21 +484,13 @@ export default async function McpServerDetailPage({
                     <p className="text-muted-foreground text-[11px] leading-snug">
                       {t("discoveryToolSurfaceHint")}
                     </p>
-                    <div className="grid gap-2">
-                      {discoveryMetaTools.map((tool, i) => (
+                    {(() => {
+                      const renderPreviewCard = (
+                        tool: (typeof previewTools)[number],
+                        key: string,
+                      ) => (
                         <ToolSpecDisclosure
-                          key={`meta-${tool.name}-${i}`}
-                          tool={tool}
-                          actions={
-                            <Badge variant="outline" className="text-[10px]">
-                              {t("discoveryBadge")}
-                            </Badge>
-                          }
-                        />
-                      ))}
-                      {previewTools.map((tool, i) => (
-                        <ToolSpecDisclosure
-                          key={`${tool.name}-${i}`}
+                          key={key}
                           tool={tool}
                           actions={
                             <>
@@ -500,8 +513,33 @@ export default async function McpServerDetailPage({
                             </>
                           }
                         />
-                      ))}
-                    </div>
+                      );
+                      return (
+                        <ToolListReveal
+                          pinned={
+                            <>
+                              {discoveryMetaTools.map((tool, i) => (
+                                <ToolSpecDisclosure
+                                  key={`meta-${tool.name}-${i}`}
+                                  tool={tool}
+                                  actions={
+                                    <Badge variant="outline" className="text-[10px]">
+                                      {t("discoveryBadge")}
+                                    </Badge>
+                                  }
+                                />
+                              ))}
+                              {previewTools
+                                .filter((tool) => tool.pinned)
+                                .map((tool, i) => renderPreviewCard(tool, `pin-${tool.name}-${i}`))}
+                            </>
+                          }
+                          collapsible={previewTools
+                            .filter((tool) => !tool.pinned)
+                            .map((tool, i) => renderPreviewCard(tool, `col-${tool.name}-${i}`))}
+                        />
+                      );
+                    })()}
                   </section>
                 ) : (
                   <section className="grid min-w-0 gap-3">
@@ -519,8 +557,8 @@ export default async function McpServerDetailPage({
                         {t("noTools")}
                       </span>
                     ) : (
-                      <div className="grid gap-2">
-                        {previewTools.map((tool, i) => (
+                      <ToolListReveal
+                        collapsible={previewTools.map((tool, i) => (
                           <ToolSpecDisclosure
                             key={`${tool.name}-${i}`}
                             tool={tool}
@@ -544,7 +582,7 @@ export default async function McpServerDetailPage({
                             }
                           />
                         ))}
-                      </div>
+                      />
                     )}
                   </section>
                 );

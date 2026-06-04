@@ -291,6 +291,7 @@
         "title": "Delete this MCP server?",
         "body": "The MCP server <code>{slug}</code> will be removed, along with its <strong>{toolCount}</strong> attached tool(s) (FK cascade). The bearer token stops working immediately — any external client still pointed at this URL will see 401s on its next call.",
         "note": "Collections referenced by the deleted tools are <em>not</em> touched.",
+        "gatewayWarning": "This server is a member of {count, plural, one {gateway} other {# gateways}}: <strong>{gateways}</strong>. Deleting it removes its tools from {count, plural, one {that gateway} other {those gateways}}.",
         "deleting": "Deleting…"
       }
     },
@@ -315,6 +316,8 @@
       "noTools": "No tools — check configuration is valid.",
       "templateMissing": "Template <code>{templateId}</code> is not registered. The server cannot serve tools until the template is restored.",
       "toolsHeading": "Tools ({count})",
+      "revealMoreTools": "Show {count} more tools",
+      "collapseTools": "Show fewer",
       "playgroundTitle": "Playground",
       "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh.",
       "unifiedBadge": "Gateway"

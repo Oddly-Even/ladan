@@ -21,7 +21,11 @@ import {
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { type Executor, provisionKnowledgeMcpForCollection } from "@/lib/mcp/provisioning";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
-import type { McpServerAuthInput, McpServerPublic } from "@/lib/mcp/mcp-servers";
+import {
+  pruneGatewayMemberRefs,
+  type McpServerAuthInput,
+  type McpServerPublic,
+} from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
 
 export type CreateCollectionInput = {
@@ -309,14 +313,22 @@ export async function deleteCollectionBySlug(slug: string): Promise<string | nul
       .returning({ id: collection.id });
     const deletedId = deleted[0]?.id ?? null;
     if (deletedId) {
-      await tx.delete(mcpServer).where(sql`
+      const deletedServers = await tx
+        .delete(mcpServer)
+        .where(
+          sql`
         ${mcpServer.slug} = ${slug}
         OR (
           ${mcpServer.templateId} = 'knowledge'
           AND ${mcpServer.parameterValues}->'collections' @> ${JSON.stringify([slug])}::jsonb
           AND jsonb_array_length(${mcpServer.parameterValues}->'collections') = 1
         )
-      `);
+      `,
+        )
+        .returning({ id: mcpServer.id });
+      // The paired knowledge server may be a gateway member — prune any dangling
+      // refs so the gateway isn't left with a broken "member missing" card.
+      await pruneGatewayMemberRefs(tx, new Set(deletedServers.map((s) => s.id)));
     }
     return deletedId;
   });

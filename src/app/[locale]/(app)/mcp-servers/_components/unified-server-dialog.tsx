@@ -211,7 +211,15 @@ export function UnifiedServerDialog({
         onOpenChange(false);
         router.push(`/mcp-servers/${created.slug}`);
       } else {
-        await updateUnifiedMembersAction(existingSlug!, { members, discoveryConfig });
+        // Drop members whose server was deleted out from under the gateway —
+        // they're not in `candidates` (which is every live non-unified server),
+        // so they can't be configured here and would fail server validation.
+        // This lets an operator recover a gateway left with a dangling member.
+        const liveMembers = members.filter((m) => candidatesById.has(m.serverId));
+        await updateUnifiedMembersAction(existingSlug!, {
+          members: liveMembers,
+          discoveryConfig,
+        });
         onOpenChange(false);
         router.refresh();
         toast.success(t("toastUpdated"));
