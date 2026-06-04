@@ -64,6 +64,7 @@ export type AuditAction =
   | "admin.model.migrate.start"
   | "admin.model.migrate.rollback"
   | "admin.model.migrate.cleanup"
+  | "admin.model.migrate.discard"
   | "admin.data_source.create"
   | "admin.data_source.update"
   | "admin.data_source.delete"

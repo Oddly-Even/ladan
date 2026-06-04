@@ -45,7 +45,7 @@ Every mutation is audited twice over the wire: the route's `mcp.tool.call` envel
 
 ## Destructive actions and elicitation
 
-Destructive or irreversible operations (`delete_*`, `revoke_api_key`, `rotate_api_key`, `rollback_model_migration`, `cleanup_model_migration`, …) are gated by a confirmation:
+Destructive or irreversible operations (`delete_*`, `revoke_api_key`, `rotate_api_key`, `rollback_model_migration`, `cleanup_model_migration`, `discard_model_migration`, …) are gated by a confirmation:
 
 1. If the call already carries `confirm: true`, it proceeds.
 2. Otherwise, if the client declared the MCP `elicitation` capability and the session can carry a round trip, the tool sends an `elicitation/create` with a Yes / Cancel choice (the operator playground renders it as buttons). It proceeds only on an explicit confirm.

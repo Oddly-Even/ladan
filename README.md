@@ -141,6 +141,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Audio transcription](docs/audio-transcription.md)
 - [OAuth setup](docs/oauth.md)
 - [Observability and audit log](docs/observability.md)
+- [Storage metering (platform hosting cost)](docs/storage-metering.md)
 - [Integrations, authentication, and roles](docs/integrations.md)
 - [Architecture](docs/architecture.md)
 - [Local development](docs/development.md)

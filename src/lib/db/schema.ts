@@ -4,6 +4,7 @@ import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import type { EvalConfig, EvalRunSummary, ExpectedSource, SearchHit } from "@/lib/eval/types";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -443,7 +444,10 @@ export const modelMigration = pgTable("model_migration", {
     .references(() => embeddingModel.id)
     .notNull(),
   status: text("status", {
-    enum: ["running", "cutover", "cleaned", "failed", "rolled_back"],
+    // `discarded` = the target model's footprint was torn down after a failed
+    // or rolled-back migration (no live vectors left). Distinct from `cleaned`,
+    // which drops the SOURCE model after a successful cutover.
+    enum: ["running", "cutover", "cleaned", "failed", "rolled_back", "discarded"],
   })
     .notNull()
     .default("running"),
@@ -469,7 +473,9 @@ export const modelMigrationCollection = pgTable(
       .references(() => collection.id, { onDelete: "cascade" })
       .notNull(),
     status: text("status", {
-      enum: ["pending", "backfilling", "reconciling", "ready", "cutover", "failed"],
+      // `rolled_back` is terminal: the collection was reverted to the source
+      // model and the target model's build was torn down.
+      enum: ["pending", "backfilling", "reconciling", "ready", "cutover", "failed", "rolled_back"],
     })
       .notNull()
       .default("pending"),
@@ -1534,6 +1540,41 @@ export const queueMetricSnapshot = pgTable(
     index("queue_metric_snapshot_ts_idx").on(t.ts),
     index("queue_metric_snapshot_queue_ts_idx").on(t.queueName, t.ts),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// Storage metric snapshots (platform-hosting cost meter)
+// ---------------------------------------------------------------------------
+//
+// Layer 2 of the cost model: where `usage_event` meters model-inference spend
+// (the customer's BYO provider tokens), this captures what it costs Oddly Even
+// to HOST the instance — Postgres bytes + S3 object bytes/counts. One row is
+// written periodically by the `storage-sweep` repeatable job (see
+// `src/lib/queue/refresh-sweep.ts`); the authoritative S3 walk is too slow to
+// run on a request, so the UI/endpoint read the latest snapshot for S3 numbers
+// and compute the cheap Postgres + tracked-bytes figures live. Single-tenant
+// per deployment, so these are instance-global totals — a central control plane
+// scrapes one row per customer instance. Rows older than 30 days are pruned.
+export const storageMetricSnapshot = pgTable(
+  "storage_metric_snapshot",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
+    /** `pg_database_size(current_database())` at sweep time. */
+    dbBytes: bigint("db_bytes", { mode: "number" }).notNull(),
+    /** Authoritative S3 footprint from a paginated `ListObjectsV2` walk. */
+    s3Bytes: bigint("s3_bytes", { mode: "number" }).notNull(),
+    s3ObjectCount: bigint("s3_object_count", { mode: "number" }).notNull(),
+    /** Fast DB-tracked estimate: SUM(size_bytes) over the file tiers. */
+    trackedBytes: bigint("tracked_bytes", { mode: "number" }).notNull(),
+    fileCount: bigint("file_count", { mode: "number" }).notNull(),
+    chunkCount: bigint("chunk_count", { mode: "number" }).notNull(),
+    embeddingCacheRows: bigint("embedding_cache_rows", { mode: "number" }).notNull(),
+    collectionCount: bigint("collection_count", { mode: "number" }).notNull(),
+    /** Per-table `pg_total_relation_size` breakdown, largest-first. */
+    tableSizes: jsonb("table_sizes").$type<{ table: string; bytes: number }[]>().notNull(),
+  },
+  (t) => [index("storage_metric_snapshot_ts_idx").on(t.ts)],
 );
 
 // ---------------------------------------------------------------------------

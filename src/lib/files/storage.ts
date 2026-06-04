@@ -10,6 +10,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -24,6 +25,14 @@ export type FileStorage = {
    */
   get(key: string): Promise<Readable>;
   delete(key: string): Promise<void>;
+  /**
+   * Walk the entire bucket and sum object sizes + counts. Used by the
+   * platform-storage meter (`src/lib/storage-metrics/**`). This is an
+   * authoritative-but-expensive `ListObjectsV2` scan (paginated, 1000 keys per
+   * page) — only the periodic `storage-sweep` worker job calls it, never a
+   * request path.
+   */
+  measure(): Promise<{ totalBytes: number; objectCount: number }>;
 };
 
 let cached: { client: S3Client; storage: FileStorage } | null = null;
@@ -70,6 +79,24 @@ export function s3Storage(): FileStorage {
 
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
+
+    async measure() {
+      let totalBytes = 0;
+      let objectCount = 0;
+      let continuationToken: string | undefined;
+      do {
+        const page = await client.send(
+          new ListObjectsV2Command({ Bucket: bucket, ContinuationToken: continuationToken }),
+        );
+        for (const obj of page.Contents ?? []) {
+          totalBytes += obj.Size ?? 0;
+          objectCount += 1;
+        }
+        // `NextContinuationToken` is only present while `IsTruncated` is true.
+        continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (continuationToken);
+      return { totalBytes, objectCount };
     },
   };
 

@@ -293,7 +293,9 @@ docker compose -f deploy/compose.yml up -d --scale worker-crawl=3 --scale worker
 
 **Fly / Railway:** scale per process group via `fly scale count …` or the platform UI.
 
-Schedulers (`registerRefreshSweep`, `scheduleMcpCleanup`, `scheduleStagedCleanup`) are idempotent — N replicas don't cause N× scheduler fan-out. Only one replica wins each scheduler upsert in Redis; the rest no-op.
+Schedulers (`registerRefreshSweep`, `registerStorageSweep`, `scheduleMcpCleanup`, `scheduleStagedCleanup`) are idempotent — N replicas don't cause N× scheduler fan-out. Only one replica wins each scheduler upsert in Redis; the rest no-op.
+
+The **`storage-sweep`** job runs on the crawl worker every `STORAGE_SWEEP_INTERVAL_MS` (default 6h). It measures the instance's platform-storage footprint — Postgres size plus an authoritative S3 `ListObjectsV2` walk — into the `storage_metric_snapshot` table, surfaced on the admin-only **`/usage`** page and the `GET /api/admin/storage` endpoint. See [Storage metering](./storage-metering.md).
 
 ### Vertical — concurrency per worker
 

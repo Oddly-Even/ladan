@@ -116,7 +116,8 @@
       "providers": "Leverantörer & modeller",
       "config": "Konfiguration (plan/apply)",
       "apiDocs": "API-dokumentation",
-      "audit": "Loggar"
+      "audit": "Loggar",
+      "usage": "Lagring & drift"
     },
     "footer": {
       "quickNav": "Snabbnavigering",
@@ -1709,8 +1710,12 @@
           "cutover": "Överväxlad",
           "cleaned": "Uppstädad",
           "failed": "Misslyckades",
-          "rolled_back": "Återställd"
-        }
+          "rolled_back": "Återställd",
+          "discarded": "Förkastad"
+        },
+        "discard": "Förkasta",
+        "discardConfirm": "Förkasta migreringens målmodellsbygge? Det tar bort de delvis byggda vektorerna som lämnats kvar och frigör deras lagring. Migreringen markeras som förkastad.",
+        "toastDiscarded": "Migrering förkastad"
       }
     },
     "completion": {
@@ -2594,6 +2599,37 @@
         "latency": "Svarstid"
       },
       "emptyResults": "Inga resultat ännu — körningen kan fortfarande vara i kö eller pågå."
+    }
+  },
+  "Storage": {
+    "page": {
+      "metaTitle": "Lagring & drift",
+      "title": "Lagring & drift",
+      "subtitle": "Plattformens fotavtryck för den här instansen — Postgres och objektlagring. Skilt från modellkostnad."
+    },
+    "kpi": {
+      "dbSize": "Databasstorlek",
+      "s3Size": "Objektlagring",
+      "objectCount": "Objekt",
+      "files": "Filer",
+      "trackedBytes": "{bytes} spårat",
+      "chunks": "Textsegment",
+      "embeddingCacheRows": "Rader i embedding-cache"
+    },
+    "measuredAt": "Mätt {time}",
+    "s3Pending": "Inväntar första svepet",
+    "tables": {
+      "heading": "Största tabeller",
+      "colTable": "Tabell",
+      "colSize": "Storlek"
+    },
+    "collections": {
+      "heading": "Per kunskapsyta",
+      "colName": "Namn",
+      "colFiles": "Filer",
+      "colSources": "Källor",
+      "colBytes": "Filstorlek",
+      "empty": "Inga filer uppladdade ännu."
     }
   }
 }

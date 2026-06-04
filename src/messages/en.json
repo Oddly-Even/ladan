@@ -116,7 +116,8 @@
       "providers": "Providers & models",
       "config": "Config (plan/apply)",
       "apiDocs": "API docs",
-      "audit": "Logs"
+      "audit": "Logs",
+      "usage": "Storage & hosting"
     },
     "footer": {
       "quickNav": "Quick nav",
@@ -1734,8 +1735,12 @@
           "cutover": "Cut over",
           "cleaned": "Cleaned",
           "failed": "Failed",
-          "rolled_back": "Rolled back"
-        }
+          "rolled_back": "Rolled back",
+          "discarded": "Discarded"
+        },
+        "discard": "Discard",
+        "discardConfirm": "Discard this migration's target-model build? This drops the partially-built vectors it left behind and reclaims their storage. The migration is marked discarded.",
+        "toastDiscarded": "Migration discarded"
       }
     },
     "completion": {
@@ -2594,6 +2599,37 @@
         "latency": "Latency"
       },
       "emptyResults": "No results yet — the run may still be queued or running."
+    }
+  },
+  "Storage": {
+    "page": {
+      "metaTitle": "Storage & hosting",
+      "title": "Storage & hosting",
+      "subtitle": "Platform footprint for this instance — Postgres and object storage. Distinct from model-inference cost."
+    },
+    "kpi": {
+      "dbSize": "Database size",
+      "s3Size": "Object storage",
+      "objectCount": "Objects",
+      "files": "Files",
+      "trackedBytes": "{bytes} tracked",
+      "chunks": "Chunks",
+      "embeddingCacheRows": "Embedding cache rows"
+    },
+    "measuredAt": "Measured {time}",
+    "s3Pending": "Awaiting first sweep",
+    "tables": {
+      "heading": "Largest tables",
+      "colTable": "Table",
+      "colSize": "Size"
+    },
+    "collections": {
+      "heading": "By knowledge space",
+      "colName": "Name",
+      "colFiles": "Files",
+      "colSources": "Sources",
+      "colBytes": "File bytes",
+      "empty": "No file uploads yet."
     }
   }
 }

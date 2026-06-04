@@ -18,6 +18,7 @@ import {
 } from "@/lib/schemas/transcription-model";
 import {
   cleanupModelMigrationCommand,
+  discardModelMigrationCommand,
   createCompletionModelCommand,
   createEmbeddingModelCommand,
   createProviderCredentialCommand,
@@ -164,6 +165,13 @@ export async function rollbackModelMigrationAction(migrationId: string) {
 export async function cleanupModelMigrationAction(migrationId: string) {
   const result = await cleanupModelMigrationCommand(await authzFromSession(), migrationId);
   revalidatePath("/providers");
+  return result;
+}
+
+export async function discardModelMigrationAction(migrationId: string) {
+  const result = await discardModelMigrationCommand(await authzFromSession(), migrationId);
+  revalidatePath("/providers");
+  revalidatePath("/usage");
   return result;
 }
 

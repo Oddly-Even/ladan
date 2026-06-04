@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   cleanupModelMigrationAction,
+  discardModelMigrationAction,
   getModelMigrationProgressAction,
   rollbackModelMigrationAction,
 } from "@/app/actions/providers";
@@ -19,24 +20,30 @@ export type MigrationView = {
   id: string;
   fromModelName: string;
   toModelName: string;
-  status: "running" | "cutover" | "cleaned" | "failed" | "rolled_back";
+  status: "running" | "cutover" | "cleaned" | "failed" | "rolled_back" | "discarded";
 };
 
 type Progress = { done: number; total: number; cutover: number; collections: number };
 
 const ACTIVE: MigrationView["status"][] = ["running", "cutover"];
 
+// Hide terminal-clean states (the target model's build is gone or moot). A
+// `failed` migration stays visible so the operator can `Discard` it and reclaim
+// the partial target-model build it stranded.
+const HIDDEN: MigrationView["status"][] = ["cleaned", "rolled_back", "discarded"];
+
 /**
  * Operator view of embedding-model migrations in flight. Polls progress while a
  * migration is `running`; once every collection is cut over (`cutover`) the
  * operator can roll back (revert to the old model, only while it is still
- * retained) or finish cleanup (drop the old model's vectors — irreversible).
+ * retained) or finish cleanup (drop the old model's vectors — irreversible). A
+ * `failed` migration can be discarded to reclaim its stranded target-model build.
  */
 export function ModelMigrationsPanel({ migrations }: { migrations: MigrationView[] }) {
   const t = useTranslations("Providers.migrate.panel");
   const router = useRouter();
   const refresh = useCallback(() => router.refresh(), [router]);
-  const active = migrations.filter((m) => m.status !== "cleaned" && m.status !== "rolled_back");
+  const active = migrations.filter((m) => !HIDDEN.includes(m.status));
   if (active.length === 0) return null;
 
   return (
@@ -155,7 +162,21 @@ function MigrationRow({
         </div>
       ) : null}
       {migration.status === "failed" ? (
-        <span className="text-destructive shrink-0 text-[12px]">{t("failedHint")}</span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-destructive text-[12px]">{t("failedHint")}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              if (!confirm(t("discardConfirm"))) return;
+              run(() => discardModelMigrationAction(migration.id), t("toastDiscarded"));
+            }}
+          >
+            {t("discard")}
+          </Button>
+        </div>
       ) : null}
       {isActive && migration.status === "running" ? (
         <span className="text-muted-foreground shrink-0 text-[12px]">{t("runningHint")}</span>

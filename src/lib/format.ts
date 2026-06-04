@@ -18,6 +18,28 @@ export function formatCost(
 }
 
 /**
+ * Format a byte count as a compact human-readable string using binary (IEC)
+ * units — KiB/MiB/GiB/TiB, the convention Postgres' `pg_size_pretty` and most
+ * object-store consoles use. Locale-agnostic on purpose: storage units read
+ * the same in Swedish and English, and the operator surfaces show them as a
+ * stable technical figure.
+ *
+ * Examples: "0 B", "512 B", "1.5 KiB", "2.0 MiB", "13.4 GiB"
+ */
+export function formatBytes(bytes: number | null): string {
+  if (bytes === null || bytes < 0 || !Number.isFinite(bytes)) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB", "PiB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(1)} ${units[unit]}`;
+}
+
+/**
  * Format a duration in milliseconds as a compact human-readable string.
  *
  * Examples: "45 s", "12 min 3 s", "2 h 15 min", "3 d 4 h"

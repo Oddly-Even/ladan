@@ -142,26 +142,65 @@ export async function finalizeCollectionMigration(data: FinalizeCollectionJobDat
 }
 
 /**
- * Revert every cut-over collection back to the source model. Safe while the
- * source is still `retained` (cleanup not yet run); after cleanup the source's
- * vectors are gone and rollback is impossible.
+ * Tear down the TARGET model (B) for every collection in a migration and leave
+ * a clean terminal state — the shared core of `rollbackMigration` and
+ * `discardModelMigration`.
+ *
+ * For each collection:
+ *   - if it cut over to B, revert the pin + doc stamps back to A;
+ *   - drop B's footprint entirely (Tier-2 `ce_*` tables, B's chunk rows, and
+ *     B's `collection_embedding_model` membership) via `cleanupRetainedModel`.
+ *
+ * Dropping B's membership is the key fix: a `building` member is maintained
+ * (and rebuilt) by the reconcile worker indefinitely, so leaving it behind — as
+ * the old rollback did — stranded B's vectors with no operator way to reclaim
+ * them. Idempotent: `cleanupRetainedModel` is a no-op when B is already gone.
+ */
+async function tearDownTargetModel(m: typeof modelMigration.$inferSelect): Promise<void> {
+  const toModel = await loadEmbeddingModelRow(m.toModelId);
+  const rows = await db
+    .select({
+      collectionId: modelMigrationCollection.collectionId,
+      status: modelMigrationCollection.status,
+    })
+    .from(modelMigrationCollection)
+    .where(eq(modelMigrationCollection.migrationId, m.id));
+
+  for (const { collectionId, status } of rows) {
+    if (status === "cutover") {
+      await rollbackCollection(collectionId, m.fromModelId, m.toModelId);
+    }
+    await cleanupRetainedModel(collectionId, toModel);
+    await setCollectionStatus(m.id, collectionId, { status: "rolled_back" });
+  }
+}
+
+/**
+ * Revert a migration back to the source model and tear down the target model's
+ * build. Safe while the source is still `retained` (cleanup not yet run); after
+ * cleanup the source's vectors are gone and rollback is impossible.
  */
 export async function rollbackMigration(migrationId: string): Promise<void> {
   const m = await loadMigration(migrationId);
-  const rows = await db
-    .select({ collectionId: modelMigrationCollection.collectionId })
-    .from(modelMigrationCollection)
-    .where(
-      and(
-        eq(modelMigrationCollection.migrationId, migrationId),
-        eq(modelMigrationCollection.status, "cutover"),
-      ),
-    );
-  for (const { collectionId } of rows) {
-    await rollbackCollection(collectionId, m.fromModelId, m.toModelId);
-    await setCollectionStatus(migrationId, collectionId, { status: "reconciling" });
-  }
+  await tearDownTargetModel(m);
   await touchMigration(migrationId, "rolled_back");
+}
+
+/**
+ * Discard a dead migration (`failed` or already `rolled_back`): drop the target
+ * model's stranded build so it stops costing storage and reconcile cycles, and
+ * mark the migration `discarded`. The operator-facing remedy for a failed
+ * migration (whose partial B build is otherwise un-reclaimable) and for any
+ * residue left by a pre-fix rollback. Refused once a migration is `cleaned`
+ * (B is the live active model) or still `running` (a worker may be backfilling).
+ */
+export async function discardModelMigration(migrationId: string): Promise<void> {
+  const m = await loadMigration(migrationId);
+  if (m.status !== "failed" && m.status !== "rolled_back") {
+    throw new Error(`cannot discard a migration in status "${m.status}"`);
+  }
+  await tearDownTargetModel(m);
+  await touchMigration(migrationId, "discarded");
 }
 
 /**

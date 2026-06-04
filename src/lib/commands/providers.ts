@@ -52,6 +52,7 @@ import {
 } from "@/lib/providers/transcription-models";
 import {
   cleanupMigration,
+  discardModelMigration,
   getMigrationProgress,
   listModelMigrations,
   rollbackMigration,
@@ -555,6 +556,23 @@ export function cleanupModelMigrationCommand(authz: AuthzContext, migrationId: s
     },
     async () => {
       await cleanupMigration(migrationId);
+      return { ok: true };
+    },
+  );
+}
+
+export function discardModelMigrationCommand(authz: AuthzContext, migrationId: string) {
+  authz.require("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.model.migrate.discard",
+      ...actorFields(authz),
+      targetType: "model_migration",
+      targetId: migrationId,
+      params: { migrationId },
+    },
+    async () => {
+      await discardModelMigration(migrationId);
       return { ok: true };
     },
   );

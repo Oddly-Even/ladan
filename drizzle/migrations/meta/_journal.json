@@ -484,6 +484,13 @@
       "when": 1780514510040,
       "tag": "0068_small_johnny_blaze",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1780575316821,
+      "tag": "0069_fearless_bushwacker",
+      "breakpoints": true
     }
   ]
 }

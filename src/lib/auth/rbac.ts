@@ -50,6 +50,11 @@ export type Subject =
   | "Evaluation"
   | "Health"
   | "AuditLog"
+  // Platform-storage / hosting-cost meter (the `/usage` page + the
+  // /api/admin/storage endpoint). Admin-only via the `all` wildcard — infra
+  // cost is business-sensitive and the endpoint feeds a central billing
+  // control plane, so editors/viewers get nothing, like Provider.
+  | "Usage"
   | "all";
 
 export type AppAbility = MongoAbility<[Action, Subject]>;

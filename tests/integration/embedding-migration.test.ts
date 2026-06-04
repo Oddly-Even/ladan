@@ -17,6 +17,8 @@ import {
   collection,
   collectionEmbeddingModel,
   dataSource,
+  modelMigration,
+  modelMigrationCollection,
   sourceDocument,
 } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
@@ -41,6 +43,7 @@ import {
   loadEmbeddingModelRow,
   verifyCollectionReady,
 } from "@/lib/migrate/engine";
+import { discardModelMigration, rollbackMigration } from "@/lib/migrate/orchestrate";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { closeReconcileQueueConnections } from "@/lib/queue/reconcile-queue";
@@ -251,5 +254,134 @@ describe("embedding-model migration", () => {
       type: "web_page",
     });
     expect(await tableExists(derivedTableName(aKey))).toBe(false);
+  });
+});
+
+describe("migration teardown (rollback + discard)", () => {
+  /** Build B to `building` with its Tier-2 table materialized, under a tracked migration. */
+  async function buildTargetModel(
+    col: { id: string },
+    a: Awaited<ReturnType<typeof loadEmbeddingModelRow>>,
+    b: Awaited<ReturnType<typeof loadEmbeddingModelRow>>,
+    status: "cutover" | "failed",
+  ): Promise<{ migrationId: string; bKey: DerivedKey }> {
+    await beginCollectionMigration(col.id, b.id);
+    await backfillCollection(col.id, a, b, { embeddingModelFactory: embedderFactory });
+    await reconcileAllTypes(col.id, b.seq, DIM);
+    const bKey: DerivedKey = { collectionId: col.id, modelKey: b.seq, dim: DIM, type: "web_page" };
+    expect(await tableExists(derivedTableName(bKey))).toBe(true);
+
+    const collStatus = status === "cutover" ? "cutover" : "reconciling";
+    if (status === "cutover") await cutoverCollection(col.id, a.id, b.id);
+
+    const [m] = await db
+      .insert(modelMigration)
+      .values({ fromModelId: a.id, toModelId: b.id, status })
+      .returning({ id: modelMigration.id });
+    await db
+      .insert(modelMigrationCollection)
+      .values({ migrationId: m!.id, collectionId: col.id, status: collStatus });
+    return { migrationId: m!.id, bKey };
+  }
+
+  it("rollback reverts to A and fully tears down B (no stranded membership/table/chunks)", async () => {
+    const { col, modelA, modelB } = await seed();
+    const a = await loadEmbeddingModelRow(modelA.id);
+    const b = await loadEmbeddingModelRow(modelB.id);
+    const { migrationId, bKey } = await buildTargetModel(col, a, b, "cutover");
+
+    // Sanity: cut over to B.
+    const [before] = await db
+      .select({ id: collection.embeddingModelId })
+      .from(collection)
+      .where(eq(collection.id, col.id));
+    expect(before?.id).toBe(modelB.id);
+
+    await rollbackMigration(migrationId);
+
+    // Pin reverted to A, A active again.
+    const [after] = await db
+      .select({ id: collection.embeddingModelId })
+      .from(collection)
+      .where(eq(collection.id, col.id));
+    expect(after?.id).toBe(modelA.id);
+
+    // B's footprint is gone: membership, derived table, and chunks.
+    const bMembers = await db
+      .select({ id: collectionEmbeddingModel.embeddingModelId })
+      .from(collectionEmbeddingModel)
+      .where(
+        and(
+          eq(collectionEmbeddingModel.collectionId, col.id),
+          eq(collectionEmbeddingModel.embeddingModelId, modelB.id),
+        ),
+      );
+    expect(bMembers).toHaveLength(0);
+    expect(await tableExists(derivedTableName(bKey))).toBe(false);
+    expect(await countCollectionChunks(col.id, modelB.id)).toBe(0);
+
+    // A's footprint survives — rollback must not touch the model we reverted to.
+    expect(await countCollectionChunks(col.id, modelA.id)).toBe(1);
+
+    // Terminal statuses.
+    const [mig] = await db
+      .select({ status: modelMigration.status })
+      .from(modelMigration)
+      .where(eq(modelMigration.id, migrationId));
+    expect(mig?.status).toBe("rolled_back");
+    const [mc] = await db
+      .select({ status: modelMigrationCollection.status })
+      .from(modelMigrationCollection)
+      .where(eq(modelMigrationCollection.migrationId, migrationId));
+    expect(mc?.status).toBe("rolled_back");
+  });
+
+  it("discard reclaims a failed migration's stranded B build", async () => {
+    const { col, modelA, modelB } = await seed();
+    const a = await loadEmbeddingModelRow(modelA.id);
+    const b = await loadEmbeddingModelRow(modelB.id);
+    const { migrationId, bKey } = await buildTargetModel(col, a, b, "failed");
+
+    // A was never cut over — still active and pinned.
+    const [pin] = await db
+      .select({ id: collection.embeddingModelId })
+      .from(collection)
+      .where(eq(collection.id, col.id));
+    expect(pin?.id).toBe(modelA.id);
+    expect(await tableExists(derivedTableName(bKey))).toBe(true);
+
+    await discardModelMigration(migrationId);
+
+    expect(await tableExists(derivedTableName(bKey))).toBe(false);
+    expect(await countCollectionChunks(col.id, modelB.id)).toBe(0);
+    const bMembers = await db
+      .select({ id: collectionEmbeddingModel.embeddingModelId })
+      .from(collectionEmbeddingModel)
+      .where(
+        and(
+          eq(collectionEmbeddingModel.collectionId, col.id),
+          eq(collectionEmbeddingModel.embeddingModelId, modelB.id),
+        ),
+      );
+    expect(bMembers).toHaveLength(0);
+    // A is untouched and still active.
+    expect(await countCollectionChunks(col.id, modelA.id)).toBe(1);
+    const [mig] = await db
+      .select({ status: modelMigration.status })
+      .from(modelMigration)
+      .where(eq(modelMigration.id, migrationId));
+    expect(mig?.status).toBe("discarded");
+  });
+
+  it("refuses to discard a running migration (a worker may still be backfilling)", async () => {
+    const { col, modelA, modelB } = await seed();
+    const [m] = await db
+      .insert(modelMigration)
+      .values({ fromModelId: modelA.id, toModelId: modelB.id, status: "running" })
+      .returning({ id: modelMigration.id });
+    await db
+      .insert(modelMigrationCollection)
+      .values({ migrationId: m!.id, collectionId: col.id, status: "backfilling" });
+    await expect(discardModelMigration(m!.id)).rejects.toThrow(/cannot discard/);
   });
 });

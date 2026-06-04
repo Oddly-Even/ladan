@@ -139,6 +139,18 @@ const ConfigSchema = z.object({
   // the provider; the per-run jobId already prevents a run executing twice.
   EVAL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
 
+  // Cadence of the `storage-sweep` repeatable job (on the crawl worker) that
+  // measures the instance's platform-storage footprint — Postgres size plus an
+  // authoritative S3 `ListObjectsV2` walk — into `storage_metric_snapshot`. The
+  // S3 walk is O(objects), so this runs far less often than the 1-min refresh
+  // sweep; default 6h. Min 1 min guards against a typo turning it into a busy
+  // loop that hammers S3 list pricing.
+  STORAGE_SWEEP_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(60_000)
+    .default(6 * 60 * 60_000),
+
   // Which queues the combined `worker-all` role consumes. Comma-separated subset
   // of crawl,file-ingest,reconcile,migrate,eval (default: all). Lets one slim
   // deployment split the combined worker across a few containers for independent

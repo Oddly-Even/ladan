@@ -24,6 +24,7 @@ import { recoverOrphanedEvalRuns } from "@/lib/eval/orphans";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
+import { recordStorageSnapshot } from "@/lib/storage-metrics/snapshot";
 import { crawlQueue } from "./queues";
 import { fileIngestQueue } from "./file-ingest-queue";
 
@@ -33,6 +34,9 @@ const STALE_FILE_CEILING_MS = 30 * 60_000; // 30 minutes
 
 const SWEEP_SCHEDULER_ID = "refresh-sweep";
 const SWEEP_INTERVAL_MS = 60_000;
+
+const STORAGE_SWEEP_SCHEDULER_ID = "storage-sweep";
+export const STORAGE_SWEEP_JOB_NAME = "storage-sweep";
 
 /**
  * Register (or upsert) the repeatable scheduler. Idempotent — safe to call
@@ -44,6 +48,28 @@ export async function registerRefreshSweep(): Promise<void> {
     { every: SWEEP_INTERVAL_MS, immediately: false },
     { name: "sweep", data: { crawlSourceId: "" } },
   );
+}
+
+/**
+ * Register the platform-storage snapshot scheduler. Separate from the 1-min
+ * refresh sweep because its S3 `ListObjectsV2` walk is O(objects); cadence is
+ * `STORAGE_SWEEP_INTERVAL_MS` (default 6h). Idempotent.
+ */
+export async function registerStorageSweep(): Promise<void> {
+  await crawlQueue().upsertJobScheduler(
+    STORAGE_SWEEP_SCHEDULER_ID,
+    { every: loadConfig().STORAGE_SWEEP_INTERVAL_MS, immediately: false },
+    { name: STORAGE_SWEEP_JOB_NAME, data: { crawlSourceId: "" } },
+  );
+}
+
+/**
+ * `storage-sweep` tick handler — writes one `storage_metric_snapshot` row.
+ * Fail-soft: a measurement error is logged but never fails the worker (the
+ * meter is observability, not a crawl-critical path).
+ */
+export async function runStorageSweep(): Promise<void> {
+  await recordStorageSnapshot();
 }
 
 /**

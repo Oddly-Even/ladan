@@ -108,6 +108,7 @@ import {
   deleteProviderCredentialCommand,
   deleteRerankModelCommand,
   deleteTranscriptionModelCommand,
+  discardModelMigrationCommand,
   getModelMigrationProgressCommand,
   listCompletionModelsCommand,
   listEmbeddingModelsCommand,
@@ -1027,6 +1028,22 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       confirmSummary: () => "Drop the source model's vectors and finalize this migration.",
     },
     (authz, id) => cleanupModelMigrationCommand(authz, id),
+  ),
+  argOp(
+    {
+      name: "discard_model_migration",
+      resource: "providers",
+      title: "Discard model migration",
+      description:
+        "Tear down the target model's stranded build from a failed or rolled-back migration (drops its Tier-2 tables, chunks, and membership), reclaiming storage.",
+    },
+    "migrationId",
+    uuid("Model migration id (UUID)."),
+    {
+      destructive: true,
+      confirmSummary: () => "Discard this migration's target-model build and reclaim its storage.",
+    },
+    (authz, id) => discardModelMigrationCommand(authz, id),
   ),
 
   // -------------------------------------------------------------------------

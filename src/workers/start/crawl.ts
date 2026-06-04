@@ -14,7 +14,13 @@ import { Worker } from "bullmq";
 import { loadConfig } from "@/lib/config";
 import { redisConnection } from "@/lib/queue/connection";
 import { CRAWL_QUEUE, crawlQueue, type CrawlJobData } from "@/lib/queue/queues";
-import { registerRefreshSweep, runRefreshSweep } from "@/lib/queue/refresh-sweep";
+import {
+  registerRefreshSweep,
+  registerStorageSweep,
+  runRefreshSweep,
+  runStorageSweep,
+  STORAGE_SWEEP_JOB_NAME,
+} from "@/lib/queue/refresh-sweep";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { logger } from "@/lib/logger";
 
@@ -41,7 +47,8 @@ async function cleanupLegacyRecurringSchedulers(): Promise<void> {
 export async function startCrawlWorker(): Promise<Worker<CrawlJobData>> {
   await cleanupLegacyRecurringSchedulers();
   await registerRefreshSweep();
-  logger.info({ scheduler: "refresh-sweep" }, "registered");
+  await registerStorageSweep();
+  logger.info({ schedulers: ["refresh-sweep", "storage-sweep"] }, "registered");
 
   const worker = new Worker<CrawlJobData>(
     CRAWL_QUEUE,
@@ -51,6 +58,12 @@ export async function startCrawlWorker(): Promise<Worker<CrawlJobData>> {
       if (job.name === "sweep") {
         const { enqueued } = await runRefreshSweep();
         log.info({ enqueued }, "sweep tick enqueued run-once jobs");
+        return;
+      }
+
+      if (job.name === STORAGE_SWEEP_JOB_NAME) {
+        await runStorageSweep();
+        log.info("storage sweep recorded snapshot");
         return;
       }
 
