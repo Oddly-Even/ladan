@@ -152,6 +152,9 @@ import {
   searchMunicipalities,
   type Municipality,
 } from "@/lib/crawler/open-eplatform/municipalities";
+import { listFeedTemplates, type FeedTemplate } from "@/lib/crawler/feed/templates";
+import { listMcpTemplates } from "@/lib/mcp/templates/registry";
+import type { McpTemplate } from "@/lib/mcp/templates/types";
 import {
   deleteFileCommand,
   getFilePreviewCommand,
@@ -234,6 +237,62 @@ function toMunicipalityResult(m: Municipality): z.infer<typeof MunicipalityResul
   };
 }
 
+// Curated feed catalog. The feed analogue of `search_municipalities`: mirrors
+// the "Add source" form's feed picker (`listFeedTemplates`) so an agent uses a
+// verified `feedUrl` for `crawlType: "feed"` instead of guessing an RSS URL.
+// Static reference data (no command/DB), so `run` reads it directly.
+const FeedTemplateResultSchema = z.object({
+  id: z.string(),
+  provider: z.string(),
+  label: z.string(),
+  description: z.string(),
+  /** Use as the source `url` together with `crawlType: "feed"`. May be a page URL that autodiscovers the feed. */
+  feedUrl: z.string(),
+});
+function toFeedTemplateResult(t: FeedTemplate): z.infer<typeof FeedTemplateResultSchema> {
+  return {
+    id: t.id,
+    provider: t.provider,
+    label: t.label,
+    description: t.description,
+    feedUrl: t.feedUrl,
+  };
+}
+
+// MCP template catalog. Lists the built-in templates the operator UI
+// provisions servers from, with each template's declared parameters, so an
+// agent knows which template kinds exist and what they require.
+const McpTemplateParamSchema = z.object({
+  key: z.string(),
+  type: z.string(),
+  label: z.string(),
+  description: z.string().nullable(),
+  required: z.boolean(),
+});
+const McpTemplateResultSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  /** Provisioning contract kind, when the template declares one. */
+  setupKind: z.string().nullable(),
+  parameters: z.array(McpTemplateParamSchema),
+});
+function toMcpTemplateResult(t: McpTemplate): z.infer<typeof McpTemplateResultSchema> {
+  return {
+    id: t.id,
+    name: t.name,
+    description: t.description,
+    setupKind: t.setup?.kind ?? null,
+    parameters: Object.entries(t.parameters).map(([key, p]) => ({
+      key,
+      type: p.type,
+      label: p.label,
+      description: p.description ?? null,
+      required: ("required" in p ? p.required : false) ?? false,
+    })),
+  };
+}
+
 export const MANAGEMENT_OPS: ManagementOp[] = [
   // -------------------------------------------------------------------------
   // Collections
@@ -301,6 +360,23 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       description: "List all MCP servers with auth mode and endpoints.",
     },
     (authz) => listMcpServersCommand(authz),
+  ),
+  listOp(
+    {
+      name: "list_mcp_templates",
+      resource: "mcp_servers",
+      title: "List MCP templates",
+      description:
+        "List the built-in MCP server templates the operator UI provisions servers from, each with its declared parameters (key, type, required). Reference data for understanding which template kinds exist and what they need.",
+    },
+    async () => {
+      // Lazy side-effect import to register the built-in templates. Done here
+      // rather than at module top level because the barrel imports this very
+      // registry (the management template), so a top-level import would cycle.
+      await import("@/mcp-templates");
+      return listMcpTemplates().map(toMcpTemplateResult);
+    },
+    z.array(McpTemplateResultSchema),
   ),
   argOp(
     {
@@ -952,13 +1028,24 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
         searchMunicipalities(input.query, input.limit ?? 10).map(toMunicipalityResult),
       ),
   ),
+  listOp(
+    {
+      name: "list_feed_templates",
+      resource: "sources",
+      title: "List feed templates",
+      description:
+        "List the curated RSS/Atom feed catalog (Riksdagen document feeds, SKR, …). Use a row's `feedUrl` as the source `url` together with `crawlType: \"feed\"` — don't guess the feed URL.",
+    },
+    () => Promise.resolve(listFeedTemplates().map(toFeedTemplateResult)),
+    z.array(FeedTemplateResultSchema),
+  ),
   pathBodyOp(
     {
       name: "create_source",
       resource: "sources",
       title: "Create source",
       description:
-        "Create a crawl/sitemap/open_eplatform/feed source for a collection. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities` rather than guessing.",
+        "Create a crawl/sitemap/open_eplatform/feed source for a collection. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities`; for a `feed` source, get the `url` from `list_feed_templates` rather than guessing.",
     },
     "collectionSlug",
     slug(COLLECTION_SLUG),
@@ -973,7 +1060,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "sources",
       title: "Create orphan source",
       description:
-        "Create an unlinked crawl source for later use. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities` rather than guessing.",
+        "Create an unlinked crawl source for later use. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities`; for a `feed` source, get the `url` from `list_feed_templates` rather than guessing.",
     },
     CrawlSourceCreateSchema,
     CrawlSourceCreateSchema.shape,
@@ -1051,7 +1138,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     resource: "sources",
     title: "Update source",
     description:
-      'Edit a crawl source\'s settings within a collection. When switching to `crawlType: "open_eplatform"` (municipal e-services), get the canonical `url` from `search_municipalities` rather than guessing.',
+      'Edit a crawl source\'s settings within a collection. When switching to `crawlType: "open_eplatform"` (municipal e-services), get the canonical `url` from `search_municipalities`; when switching to `crawlType: "feed"`, get the `url` from `list_feed_templates` rather than guessing.',
     readOnly: false,
     inputSchema: {
       collectionSlug: slug(COLLECTION_SLUG),
