@@ -5,25 +5,31 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * "Falu" identity — flat Nordic civic-infrastructure tooling. Warm off-white
+ * paper, near-black ink, true-neutral warm grays, Falu oxide red used sparingly.
+ * Schibsted Grotesk (display) · IBM Plex Sans (body) · IBM Plex Mono (labels).
+ *
  * Brand token usage rules:
  * - `--brand` on: active nav indicator (sidebar left bar), focus rings,
  *   link underlines, soft Badge variant, status indicators.
- * - `--brand` NOT on: default CTAs (those stay near-black `--primary` —
- *   Linear's primary action is dark, not colored), card outlines at rest,
- *   body text.
+ * - `--brand` NOT on: default CTAs (those stay near-black `--primary` — the
+ *   operator UI's primary action is dark ink, not red; a red-filled CTA is a
+ *   marketing-page choice, not an operator one), card outlines at rest, body text.
  *
  * `--accent` is left intact as the menu/select highlight surface; do not
  * repurpose it. Components that use `bg-accent` (dropdown-menu, select item,
  * card hover-grey) rely on that semantic.
  *
- * Alternative brand hues considered: Sapphire `oklch(0.58 0.18 250)`,
- * Slate-teal `oklch(0.62 0.10 200)`. Iris chosen because it sits at hue 280,
- * maximally separated from destructive red (hue 27) and success greens
- * (hue 150) so badges never collide perceptually.
+ * Brand vs destructive: `--brand` is Falu oxide red (hue ~32) and `--destructive`
+ * is a bright alert red (hue ~27) — they share the red family but never collide
+ * perceptually: oxide is dark/desaturated (L≈0.40, C≈0.11) while alert is
+ * bright/saturated (L≈0.58, C≈0.25). Oxide reads as identity, alert as error.
+ * `--tag` stays teal (hue ~195) so categorical resource tags keep a distinct,
+ * non-red hue against the oxide brand.
  */
 
 @theme inline {
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-heading);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -88,27 +94,29 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(0.992 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --surface-1: oklch(0.992 0 0);
-  --surface-2: oklch(0.978 0 0);
-  --surface-sunken: oklch(0.965 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --brand: oklch(0.58 0.21 280);
+  /* Warm paper surfaces (#faf7f1 / #f3efe6 / #ece7da) + near-black ink (#1b1714). */
+  --background: oklch(0.972 0.007 85);
+  --foreground: oklch(0.225 0.008 50);
+  --card: oklch(0.982 0.006 85);
+  --card-foreground: oklch(0.225 0.008 50);
+  --surface-1: oklch(0.982 0.006 85);
+  --surface-2: oklch(0.95 0.009 85);
+  --surface-sunken: oklch(0.928 0.013 85);
+  --popover: oklch(0.985 0.006 85);
+  --popover-foreground: oklch(0.225 0.008 50);
+  --primary: oklch(0.225 0.006 50);
+  --primary-foreground: oklch(0.972 0.007 85);
+  --secondary: oklch(0.95 0.008 85);
+  --secondary-foreground: oklch(0.225 0.006 50);
+  --muted: oklch(0.95 0.008 85);
+  --muted-foreground: oklch(0.555 0.007 75);
+  --accent: oklch(0.95 0.008 85);
+  --accent-foreground: oklch(0.225 0.006 50);
+  /* Falu oxide red (#7B2D26) — identity accent, used sparingly. */
+  --brand: oklch(0.4 0.11 32);
   --brand-foreground: oklch(0.985 0 0);
-  --brand-muted: oklch(0.58 0.21 280 / 0.1);
-  --brand-ring: oklch(0.58 0.21 280 / 0.35);
+  --brand-muted: oklch(0.4 0.11 32 / 0.1);
+  --brand-ring: oklch(0.4 0.11 32 / 0.35);
   --tag: oklch(0.47 0.13 195);
   --tag-foreground: oklch(0.985 0 0);
   --tag-muted: oklch(0.47 0.13 195 / 0.16);
@@ -117,21 +125,22 @@
   --success-muted: oklch(0.62 0.14 150 / 0.12);
   --warning: oklch(0.74 0.15 75);
   --warning-muted: oklch(0.74 0.15 75 / 0.12);
+  /* Bright alert red (#dc2626) — error/destructive only, kept distinct from oxide brand. */
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.93 0 0);
-  --border-strong: oklch(0.88 0 0);
-  --border-subtle: oklch(0.96 0 0);
-  --input: oklch(0.93 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.58 0.21 280);
+  --border: oklch(0.9 0.011 85);
+  --border-strong: oklch(0.79 0.018 85);
+  --border-subtle: oklch(0.93 0.009 85);
+  --input: oklch(0.9 0.011 85);
+  --ring: oklch(0.7 0.006 75);
+  --chart-1: oklch(0.4 0.11 32);
   --chart-2: oklch(0.62 0.17 145);
   --chart-3: oklch(0.74 0.15 75);
   --chart-4: oklch(0.577 0.245 27);
-  --chart-5: oklch(0.556 0 0);
-  --radius: 0.5rem;
+  --chart-5: oklch(0.555 0.007 75);
+  --radius: 0.3125rem;
   /* Map shadcn sidebar tokens onto the project palette: the aside reuses
    * `--surface-sunken` for the panel and `--brand-muted` for hover/active so
-   * the primitive inherits the existing aesthetic (iris-purple highlight, no
+   * the primitive inherits the existing aesthetic (oxide-red highlight, no
    * generic-blue active state). `--sidebar-primary` is left at the neutral
    * shadcn default — the menu-button "outline" variant is the only place that
    * surfaces it and we don't use that variant. */
@@ -146,46 +155,49 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --surface-1: oklch(0.205 0 0);
-  --surface-2: oklch(0.235 0 0);
-  --surface-sunken: oklch(0.17 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --brand: oklch(0.66 0.18 280);
-  --brand-foreground: oklch(0.145 0 0);
-  --brand-muted: oklch(0.66 0.18 280 / 0.16);
-  --brand-ring: oklch(0.66 0.18 280 / 0.45);
+  /* Warm near-black (derived — the Falu prototype is light-only). */
+  --background: oklch(0.18 0.006 60);
+  --foreground: oklch(0.95 0.006 85);
+  --card: oklch(0.215 0.006 60);
+  --card-foreground: oklch(0.95 0.006 85);
+  --surface-1: oklch(0.215 0.006 60);
+  --surface-2: oklch(0.25 0.006 60);
+  --surface-sunken: oklch(0.16 0.006 60);
+  --popover: oklch(0.215 0.006 60);
+  --popover-foreground: oklch(0.95 0.006 85);
+  --primary: oklch(0.92 0.006 85);
+  --primary-foreground: oklch(0.205 0.006 60);
+  --secondary: oklch(0.26 0.006 60);
+  --secondary-foreground: oklch(0.95 0.006 85);
+  --muted: oklch(0.26 0.006 60);
+  --muted-foreground: oklch(0.7 0.006 80);
+  --accent: oklch(0.26 0.006 60);
+  --accent-foreground: oklch(0.95 0.006 85);
+  /* Dusty oxide (#c4796b) — lifted for contrast on warm near-black. */
+  --brand: oklch(0.63 0.085 35);
+  --brand-foreground: oklch(0.18 0.006 60);
+  --brand-muted: oklch(0.63 0.085 35 / 0.16);
+  --brand-ring: oklch(0.63 0.085 35 / 0.45);
   --tag: oklch(0.7 0.11 195);
-  --tag-foreground: oklch(0.145 0 0);
+  --tag-foreground: oklch(0.18 0.006 60);
   --tag-muted: oklch(0.7 0.11 195 / 0.2);
   --tag-ring: oklch(0.7 0.11 195 / 0.45);
   --success: oklch(0.68 0.13 150);
   --success-muted: oklch(0.68 0.13 150 / 0.18);
   --warning: oklch(0.78 0.14 75);
   --warning-muted: oklch(0.78 0.14 75 / 0.18);
+  /* Bright alert red (#f87171) — error/destructive only. */
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --border-strong: oklch(1 0 0 / 16%);
-  --border-subtle: oklch(1 0 0 / 6%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.66 0.18 280);
+  --border: oklch(0.95 0.01 85 / 10%);
+  --border-strong: oklch(0.95 0.01 85 / 16%);
+  --border-subtle: oklch(0.95 0.01 85 / 6%);
+  --input: oklch(0.95 0.01 85 / 15%);
+  --ring: oklch(0.56 0.006 75);
+  --chart-1: oklch(0.63 0.085 35);
   --chart-2: oklch(0.68 0.16 145);
   --chart-3: oklch(0.78 0.14 75);
   --chart-4: oklch(0.704 0.191 22);
-  --chart-5: oklch(0.556 0 0);
+  --chart-5: oklch(0.7 0.006 80);
   --sidebar: var(--surface-sunken);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: oklch(0.922 0 0);
