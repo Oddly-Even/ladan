@@ -19,6 +19,7 @@ import {
   ArrowDown,
   ChevronRight,
   Copy,
+  ListChecks,
   Loader2,
   Paperclip,
   RotateCcw,
@@ -47,6 +48,7 @@ import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playgroun
 import { uploadToStagingAction } from "@/app/actions/tool-playground";
 import type { StagedUploadPublic } from "@/lib/files/staged-files";
 import type { ElicitationUIData } from "@/lib/mcp/chat/elicitation-ui";
+import type { PlanUIData } from "@/lib/mcp/chat/plan-ui";
 import { PlaygroundElicitationForm, type ElicitationAnswer } from "./playground-elicitation-form";
 
 export type PlaygroundChatModelOption = { id: string; name: string };
@@ -636,6 +638,13 @@ function ChatMessage({
                 />,
               );
               i++;
+            } else if (part.type === "data-plan") {
+              // The router decided this turn changes state, so it was planned
+              // first — show the plan as a collapsible step above the answer.
+              blocks.push(
+                <PlanBlock key={`plan-${i}`} data={(part as { data: PlanUIData }).data} />,
+              );
+              i++;
             } else {
               i++;
             }
@@ -650,6 +659,33 @@ function ChatMessage({
         ) : null}
       </div>
     </div>
+  );
+}
+
+function PlanBlock({ data }: { data: PlanUIData }) {
+  const t = useTranslations("McpServers.chat");
+  const planning = data.status === "planning";
+  return (
+    <Collapsible defaultOpen className="bg-muted/40 w-full min-w-0 rounded-md border text-[12px]">
+      <CollapsibleTrigger className="group flex w-full items-center gap-2 px-2.5 py-1.5 text-left">
+        {planning ? (
+          <Loader2 className="text-muted-foreground size-3.5 shrink-0 animate-spin" />
+        ) : (
+          <ListChecks className="text-muted-foreground size-3.5 shrink-0" />
+        )}
+        <span className="font-medium">{planning ? t("planning") : t("plan")}</span>
+        {!planning && data.plan ? (
+          <ChevronRight className="ml-auto size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
+        ) : null}
+      </CollapsibleTrigger>
+      {!planning && data.plan ? (
+        <CollapsibleContent className="px-2.5 pb-2.5">
+          <Markdown className="text-[12px] leading-snug [&>*:first-child]:mt-0">
+            {data.plan}
+          </Markdown>
+        </CollapsibleContent>
+      ) : null}
+    </Collapsible>
   );
 }
 

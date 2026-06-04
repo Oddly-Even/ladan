@@ -16,6 +16,7 @@ import {
   convertToModelMessages,
   createUIMessageStream,
   createUIMessageStreamResponse,
+  generateObject,
   stepCountIs,
   streamText,
   type ModelMessage,
@@ -41,6 +42,7 @@ import {
 import { loadDiscoverySettings } from "@/lib/mcp/discovery";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import type { CallPhase } from "@/lib/usage/types";
+import type { PlanUIData } from "@/lib/mcp/chat/plan-ui";
 import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -99,6 +101,18 @@ const SYSTEM_PROMPT =
 const PLAN_MAX_STEPS = 8;
 
 /**
+ * Per-turn router: decides whether THIS request intends a state change (so the
+ * plan pass is worth running) vs a read-only question. A cheap, tool-free
+ * structured call — replaces the old static "server can mutate ⇒ always plan".
+ */
+const NEEDS_CHANGE_SCHEMA = z.object({ needsChange: z.boolean() });
+const PLAN_ROUTER_SYSTEM =
+  "You are a router for an MCP operator chat. Decide whether fulfilling the user's latest message " +
+  "will require CHANGING server or deployment state — creating, updating, deleting, applying, " +
+  "configuring, linking, or triggering something — as opposed to a read-only question, lookup, or " +
+  "chit-chat. Set needsChange=true only when a state change is clearly intended.";
+
+/**
  * Prepended to the system prompt for a best-effort planning pass that runs
  * before execution on state-changing servers. The model still has every tool
  * (this is encouragement, not a hard gate), but is asked to only RESEARCH with
@@ -145,8 +159,8 @@ function appendAttachmentNote(
   }
 }
 
-/** UI messages for this route carry the custom `data-elicitation` part. */
-type PlaygroundUIMessage = UIMessage<unknown, { elicitation: ElicitationUIData }>;
+/** UI messages for this route carry the custom `data-elicitation` + `data-plan` parts. */
+type PlaygroundUIMessage = UIMessage<unknown, { elicitation: ElicitationUIData; plan: PlanUIData }>;
 
 /**
  * Reconstruct a renderable form from an elicitation request's `requestedSchema`.
@@ -271,13 +285,14 @@ export async function POST(request: Request) {
   const modelMessages = await convertToModelMessages(messages as UIMessage[]);
   appendAttachmentNote(modelMessages, attachments);
 
-  // Best-effort plan-then-act: a non-committal planning pass before execution on
-  // servers that can change state (code-mode gateways — run_code can do anything
-  // — plus any server exposing a destructive tool). Pure read-only servers stay
-  // single-pass. The plan pass keeps the same tools; only the prompt steers it.
+  // Best-effort plan-then-act. Two gates: (1) can this server change state at all
+  // (code-mode gateways — run_code can do anything — or any server with a
+  // destructive tool); only then is it worth (2) routing the specific turn with a
+  // cheap classifier to see whether THIS request intends a change. Pure read-only
+  // servers skip both and stay single-pass.
   const isCodeMode = toolDefs.some((d) => d.name === "run_code");
   const hasDestructive = toolDefs.some((d) => d.annotations?.destructiveHint === true);
-  const shouldPlan = isCodeMode || hasDestructive;
+  const canChangeState = isCodeMode || hasDestructive;
 
   // Re-read the live tool list before each step so load_tools-enabled tools
   // become callable (discovery gateways). Shared by both passes.
@@ -318,11 +333,28 @@ export async function POST(request: Request) {
     execute: async ({ writer }) => {
       streamWriter = writer;
 
-      // Planning pass (best-effort): research + emit a plan, no mutations. Its
-      // text becomes context for the act pass. A plan-pass failure is non-fatal —
-      // fall through to executing directly.
+      // Route this turn: only plan when the request actually intends a change.
       let actMessages: ModelMessage[] = modelMessages;
-      if (shouldPlan) {
+      let needsPlan = false;
+      if (canChangeState) {
+        try {
+          const { object } = await generateObject({
+            model,
+            schema: NEEDS_CHANGE_SCHEMA,
+            system: PLAN_ROUTER_SYSTEM,
+            messages: modelMessages,
+          });
+          needsPlan = object.needsChange;
+        } catch (err) {
+          log.warn({ err }, "plan router failed; skipping planning");
+        }
+      }
+
+      // Planning pass (best-effort): research + emit a plan, no mutations. Shown
+      // as a `data-plan` part (the research tool calls stay hidden); its text
+      // becomes context for the act pass. A failure is non-fatal — execute anyway.
+      if (needsPlan) {
+        writer.write({ type: "data-plan", id: "plan", data: { status: "planning", plan: "" } });
         try {
           const planResult = streamText({
             model,
@@ -334,9 +366,13 @@ export async function POST(request: Request) {
             messages: modelMessages,
             onFinish: ({ totalUsage }) => recordUsage("mcp-chat-plan", totalUsage),
           });
-          writer.merge(planResult.toUIMessageStream());
-          const planText = await planResult.text;
-          if (planText.trim()) {
+          const planText = (await planResult.text).trim();
+          writer.write({
+            type: "data-plan",
+            id: "plan",
+            data: { status: "ready", plan: planText },
+          });
+          if (planText) {
             actMessages = [
               ...modelMessages,
               { role: "assistant", content: planText },
@@ -345,6 +381,7 @@ export async function POST(request: Request) {
           }
         } catch (err) {
           log.warn({ err }, "plan pass failed; proceeding directly to act");
+          writer.write({ type: "data-plan", id: "plan", data: { status: "ready", plan: "" } });
         }
       }
 

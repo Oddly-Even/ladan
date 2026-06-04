@@ -364,6 +364,8 @@
       "toolDone": "klart",
       "toolRunning": "kör…",
       "noToolsUsed": "Svarade utan att anropa något verktyg",
+      "plan": "Plan",
+      "planning": "Planerar…",
       "toolInput": "Indata",
       "toolOutput": "Utdata",
       "toolLinks": "Länkade resurser",

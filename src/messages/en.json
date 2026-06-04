@@ -364,6 +364,8 @@
       "toolDone": "done",
       "toolRunning": "running…",
       "noToolsUsed": "Answered without calling any tool",
+      "plan": "Plan",
+      "planning": "Planning…",
       "toolInput": "Input",
       "toolOutput": "Output",
       "toolLinks": "Linked resources",
