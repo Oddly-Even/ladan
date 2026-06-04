@@ -1,0 +1,1 @@
+ALTER TABLE "rerank_model" ADD COLUMN "max_input_tokens" integer;

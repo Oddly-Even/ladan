@@ -15,6 +15,7 @@ export type CreateRerankModelInput = {
   name: string;
   providerCredentialId: string;
   modelName: string;
+  maxInputTokens?: number | null;
   pricingCurrency?: string | null;
   inputPricePerMillion?: string | null;
 };
@@ -75,6 +76,7 @@ export async function setRerankModelDefault(id: string): Promise<RerankModelRow 
 
 export type UpdateRerankModelInput = {
   name?: string;
+  maxInputTokens?: number | null;
   pricingCurrency?: string | null;
   inputPricePerMillion?: string | null;
 };
@@ -85,6 +87,7 @@ export async function updateRerankModel(
 ): Promise<RerankModelRow | null> {
   const patch: Partial<typeof rerankModel.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
+  if (input.maxInputTokens !== undefined) patch.maxInputTokens = input.maxInputTokens;
   if (input.pricingCurrency !== undefined) patch.pricingCurrency = input.pricingCurrency;
   if (input.inputPricePerMillion !== undefined)
     patch.inputPricePerMillion = input.inputPricePerMillion;
@@ -157,6 +160,8 @@ export type ResolvedRerankModel = {
   providerCredentialId: string;
   modelName: string;
   providerKind: ProviderKind;
+  /** Context window in tokens, or null to use the rerank service's default. */
+  maxInputTokens: number | null;
   pricing: ModelPricing;
 };
 
@@ -166,6 +171,7 @@ export async function resolveRerankModel(rerankModelId: string): Promise<Resolve
       id: rerankModel.id,
       providerCredentialId: rerankModel.providerCredentialId,
       modelName: rerankModel.modelName,
+      maxInputTokens: rerankModel.maxInputTokens,
       pricingCurrency: rerankModel.pricingCurrency,
       inputPricePerMillion: rerankModel.inputPricePerMillion,
       providerKind: providerCredential.kind,
@@ -182,6 +188,7 @@ export async function resolveRerankModel(rerankModelId: string): Promise<Resolve
     providerCredentialId: row.providerCredentialId,
     modelName: row.modelName,
     providerKind: row.providerKind,
+    maxInputTokens: row.maxInputTokens,
     pricing: rowToRerankPricing(row),
   };
 }

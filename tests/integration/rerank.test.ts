@@ -154,6 +154,45 @@ describe("rerankHits", () => {
     expect(row.costTotal).toBeNull();
   });
 
+  it("truncates documents (and query) to the model's max input window before scoring", async () => {
+    const cred = await createProviderCredential({
+      kind: "openai-compatible",
+      label: "berget",
+      apiKey: "sk-test-berget",
+      baseUrl: "https://api.berget.ai/v1",
+    });
+    const model = await createRerankModel({
+      name: "tiny",
+      providerCredentialId: cred.id,
+      modelName: "tiny-reranker",
+      maxInputTokens: 64,
+    });
+
+    let capturedDocs: string[] = [];
+    const capturing: RerankClient = {
+      rerank: async (_query, documents) => {
+        capturedDocs = documents;
+        return { results: [{ index: 0, relevanceScore: 0.9 }], tokens: null };
+      },
+    };
+
+    const long = "x ".repeat(5000); // ~10k chars, far over a 64-token window
+    await rerankHits(
+      {
+        rerankModelId: model.id,
+        query: "q",
+        hits: [hit("a", long, 0.9)],
+        topN: 1,
+        attribution: { mcpServerId: null, toolName: "search_knowledge" },
+      },
+      { rerank: capturing },
+    );
+
+    // 64-token window × 2.5 chars/token = 160-char budget; the document must fit.
+    expect(capturedDocs[0]!.length).toBeLessThanOrEqual(64 * 2.5);
+    expect(capturedDocs[0]!.length).toBeLessThan(long.length);
+  });
+
   it("falls back to dense order (trimmed) when the reranker throws", async () => {
     const model = await makeRerankModel();
     const hits = [hit("a", "alpha", 0.9), hit("b", "beta", 0.8), hit("c", "gamma", 0.7)];

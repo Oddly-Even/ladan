@@ -22,6 +22,30 @@ import type { UsageAttribution } from "@/lib/usage/types";
 
 const log = logger.child({ component: "rerank-service" });
 
+/**
+ * Default context window when a rerank model declares none — the bge-reranker
+ * family (the common open option) caps at 512 tokens, and a document over the
+ * window makes the provider 400 the whole request.
+ */
+const DEFAULT_RERANK_MAX_INPUT_TOKENS = 512;
+/**
+ * Conservative chars-per-token for the budget→char conversion. Swedish on a
+ * multilingual reranker (XLM-RoBERTa-style) tokenizes aggressively — empirically
+ * ~2.9 chars/token — so we assume an even denser 2.5 to leave headroom. Setting
+ * this *at or below* the true minimum is what keeps every (query, document) pair
+ * inside the window; 3.0 was too liberal (a 512-window doc came back 523 tokens).
+ */
+const RERANK_CHARS_PER_TOKEN = 2.5;
+/** Floor so the query never starves a document down to nothing. */
+const RERANK_MIN_DOC_TOKENS = 64;
+/** Special tokens the model wraps each pair in (CLS/SEP …), plus slack. */
+const RERANK_SPECIAL_TOKENS = 8;
+
+function truncateForRerank(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  return text.slice(0, Math.max(maxChars - 1, 0)).trimEnd() + "…";
+}
+
 export type RerankDeps = {
   /** Inject a deterministic reranker in tests (bypasses provider resolution). */
   rerank?: RerankClient;
@@ -58,12 +82,21 @@ export async function rerankHits(
         client = rerankerForCredential(cred, resolved.modelName);
       }
 
+      // The reranker scores each (query, document) pair against a single
+      // context window, so the query eats into every document's budget. Truncate
+      // both to fit — a document over the window otherwise 400s the whole call.
+      const maxTokens = resolved.maxInputTokens ?? DEFAULT_RERANK_MAX_INPUT_TOKENS;
+      // Spend the window on content only — the model's special tokens are free.
+      const contentTokenBudget = Math.max(maxTokens - RERANK_SPECIAL_TOKENS, RERANK_MIN_DOC_TOKENS);
+      const totalCharBudget = Math.floor(contentTokenBudget * RERANK_CHARS_PER_TOKEN);
+      const minDocChars = Math.floor(RERANK_MIN_DOC_TOKENS * RERANK_CHARS_PER_TOKEN);
+      const safeQuery = truncateForRerank(query, Math.max(totalCharBudget - minDocChars, 0));
+      // The query is concatenated with every document, so reserve its length too.
+      const docCharBudget = Math.max(totalCharBudget - safeQuery.length, minDocChars);
+      const documents = hits.map((h) => truncateForRerank(h.text, docCharBudget));
+
       const startedAt = Date.now();
-      const { results, tokens } = await client.rerank(
-        query,
-        hits.map((h) => h.text),
-        topN,
-      );
+      const { results, tokens } = await client.rerank(safeQuery, documents, topN);
       const latencyMs = Date.now() - startedAt;
 
       // Input-billed per million tokens, on the count the provider reported in

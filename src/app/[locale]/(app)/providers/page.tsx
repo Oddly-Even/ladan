@@ -325,6 +325,7 @@ export default async function ProvidersPage() {
                                     id: m.id,
                                     name: m.name,
                                     modelName: m.modelName,
+                                    maxInputTokens: m.maxInputTokens,
                                     pricingCurrency: m.pricingCurrency,
                                     inputPricePerMillion: m.inputPricePerMillion,
                                     isDefault: m.isDefault,

@@ -288,6 +288,10 @@ export const rerankModel = pgTable(
       .notNull(),
     /** Wire-level model id, e.g. `bge-reranker-v2-m3`. */
     modelName: text("model_name").notNull(),
+    /** Reranker context window in tokens. Documents are truncated to fit each
+     * (query, document) pair within it before scoring; NULL falls back to a
+     * conservative 512-token default (the bge-reranker family's window). */
+    maxInputTokens: integer("max_input_tokens"),
     /** Native currency per model — Ladan never converts. Both fields set together or both NULL. */
     pricingCurrency: text("pricing_currency"),
     inputPricePerMillion: numeric("input_price_per_million", { precision: 18, scale: 8 }),

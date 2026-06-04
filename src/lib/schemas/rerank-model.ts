@@ -16,6 +16,22 @@ const RerankPricingShape = {
   inputPricePerMillion: decimalPrice.optional().nullable(),
 };
 
+/**
+ * Reranker context window in tokens. Documents are truncated to fit each
+ * (query, document) pair within it before scoring; omit (or null) to use the
+ * conservative 512-token default.
+ */
+const maxInputTokensField = z
+  .number()
+  .int()
+  .min(1)
+  .max(1_000_000)
+  .optional()
+  .nullable()
+  .describe(
+    "Reranker context window in tokens; documents are truncated to fit. Omit to use the default 512-token window.",
+  );
+
 function refineRerankPricing<T extends z.ZodObject<typeof RerankPricingShape>>(schema: T): T {
   return schema.refine(
     (data) => (data.pricingCurrency == null) === (data.inputPricePerMillion == null),
@@ -31,6 +47,7 @@ export const RerankModelCreateShape = {
   providerCredentialId: z.uuid(),
   /** Wire-level model id, e.g. `bge-reranker-v2-m3`. */
   modelName: z.string().min(1).max(120),
+  maxInputTokens: maxInputTokensField,
   ...RerankPricingShape,
 };
 
@@ -45,6 +62,7 @@ export const RerankModelCreateSchema = refineRerankPricing(
  */
 export const RerankModelUpdateShape = {
   name: z.string().min(1).max(120).optional(),
+  maxInputTokens: maxInputTokensField,
   ...RerankPricingShape,
 };
 

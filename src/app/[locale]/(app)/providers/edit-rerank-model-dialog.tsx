@@ -29,6 +29,7 @@ export type EditableRerankModel = {
   id: string;
   name: string;
   modelName: string;
+  maxInputTokens: number | null;
   pricingCurrency: string | null;
   inputPricePerMillion: string | null;
 };
@@ -52,6 +53,9 @@ export function EditRerankModelDialog({
   const tCommon = useTranslations("Common");
   const router = useRouter();
   const [name, setName] = useState(model.name);
+  const [maxInputTokens, setMaxInputTokens] = useState<string>(
+    model.maxInputTokens != null ? String(model.maxInputTokens) : "",
+  );
   const [pricingCurrency, setPricingCurrency] = useState<string>(model.pricingCurrency ?? "SEK");
   const [price, setPrice] = useState<string>(formatPriceForInput(model.inputPricePerMillion));
   const [submitting, setSubmitting] = useState(false);
@@ -62,12 +66,16 @@ export function EditRerankModelDialog({
     try {
       const nextPrice = price.trim() || null;
       const nextCurrency = nextPrice ? pricingCurrency : null;
+      const trimmedMaxTokens = maxInputTokens.trim();
+      const nextMaxTokens = trimmedMaxTokens ? Number(trimmedMaxTokens) : null;
       const patch: {
         name?: string;
+        maxInputTokens?: number | null;
         pricingCurrency?: string | null;
         inputPricePerMillion?: string | null;
       } = {};
       if (name !== model.name) patch.name = name;
+      if (nextMaxTokens !== model.maxInputTokens) patch.maxInputTokens = nextMaxTokens;
       if (nextCurrency !== model.pricingCurrency) patch.pricingCurrency = nextCurrency;
       if (nextPrice !== formatPriceForInput(model.inputPricePerMillion))
         patch.inputPricePerMillion = nextPrice;
@@ -111,6 +119,19 @@ export function EditRerankModelDialog({
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="rm-edit-max-tokens">{t("maxTokensLabel")}</Label>
+            <Input
+              id="rm-edit-max-tokens"
+              type="text"
+              inputMode="numeric"
+              placeholder={t("maxTokensPlaceholder")}
+              value={maxInputTokens}
+              onChange={(e) => setMaxInputTokens(e.target.value)}
+            />
+            <p className="text-muted-foreground text-[11px]">{t("maxTokensHelp")}</p>
           </div>
 
           <div className="grid gap-2">

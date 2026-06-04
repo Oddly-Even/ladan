@@ -51,6 +51,9 @@ export function NewRerankModelForm({
     lockedCredential ? lockedCredential.id : "",
   );
   const [modelName, setModelName] = useState("");
+  // Most rerankers (the bge-reranker family) cap input at 512 tokens; prefill
+  // that safe default so new models truncate documents to fit out of the box.
+  const [maxInputTokens, setMaxInputTokens] = useState<string>("512");
   const [pricingCurrency, setPricingCurrency] = useState<string>("SEK");
   const [price, setPrice] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
@@ -60,10 +63,12 @@ export function NewRerankModelForm({
     setSubmitting(true);
     try {
       const nextPrice = price.trim() || null;
+      const trimmedMaxTokens = maxInputTokens.trim();
       await createRerankModelAction({
         name,
         providerCredentialId,
         modelName,
+        maxInputTokens: trimmedMaxTokens ? Number(trimmedMaxTokens) : null,
         pricingCurrency: nextPrice ? pricingCurrency : null,
         inputPricePerMillion: nextPrice,
       });
@@ -140,6 +145,19 @@ export function NewRerankModelForm({
           value={modelName}
           onChange={(e) => setModelName(e.target.value)}
         />
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="rm-max-tokens">{t("maxTokensLabel")}</Label>
+        <Input
+          id="rm-max-tokens"
+          type="text"
+          inputMode="numeric"
+          placeholder={t("maxTokensPlaceholder")}
+          value={maxInputTokens}
+          onChange={(e) => setMaxInputTokens(e.target.value)}
+        />
+        <p className="text-muted-foreground text-[11px]">{t("maxTokensHelp")}</p>
       </div>
 
       <div className="grid gap-2">
