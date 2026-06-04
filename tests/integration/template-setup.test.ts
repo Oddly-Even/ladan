@@ -15,10 +15,12 @@ import {
   loadTemplateSetupReadinessForServer,
   TemplateSetupError,
 } from "@/lib/mcp/template-setup";
+import { authzFromActor } from "@/lib/auth/authz-context";
 import { listMcpTemplates } from "@/lib/mcp/templates";
 import "@/mcp-templates";
 
 const DIM = 1536;
+const adminAuthz = authzFromActor({ kind: "operator", userId: "u1", role: "admin" });
 
 let fixtureServer: { url: string; close: () => Promise<void> } | null = null;
 
@@ -108,7 +110,7 @@ describe("template-backed MCP setup", () => {
   });
 
   it("creates a parameter-form template without provisioning collection data", async () => {
-    const result = await createTemplateBackedMcpSetup({
+    const result = await createTemplateBackedMcpSetup(adminAuthz, {
       templateId: "grounding",
       parameterValues: {
         organization_name: "Oddly Even",
@@ -148,6 +150,7 @@ describe("template-backed MCP setup", () => {
     const model = await createModel();
 
     const result = await createTemplateBackedMcpSetup(
+      adminAuthz,
       baseInput(fixtureServer.url, model.id, "new"),
     );
 
@@ -215,7 +218,7 @@ describe("template-backed MCP setup", () => {
       embeddingModelId: model.id,
     });
 
-    const result = await createTemplateBackedMcpSetup({
+    const result = await createTemplateBackedMcpSetup(adminAuthz, {
       ...baseInput(fixtureServer.url, model.id, "reuse"),
       collection: { mode: "reuse", slug: col.slug },
     });
@@ -240,7 +243,7 @@ describe("template-backed MCP setup", () => {
     });
 
     await expect(
-      createTemplateBackedMcpSetup({
+      createTemplateBackedMcpSetup(adminAuthz, {
         ...baseInput(fixtureServer.url, model.id, "mixed"),
         collection: { mode: "reuse", slug: col.slug },
       }),
@@ -264,7 +267,7 @@ describe("template-backed MCP setup", () => {
     });
 
     await expect(
-      createTemplateBackedMcpSetup(baseInput(fixtureServer.url, model.id, "conflict")),
+      createTemplateBackedMcpSetup(adminAuthz, baseInput(fixtureServer.url, model.id, "conflict")),
     ).rejects.toMatchObject({ code: "source_type_conflict" } satisfies Partial<TemplateSetupError>);
   });
 
@@ -273,11 +276,12 @@ describe("template-backed MCP setup", () => {
     const model = await createModel();
 
     const first = await createTemplateBackedMcpSetup(
+      adminAuthz,
       baseInput(fixtureServer.url, model.id, "active"),
     );
     expect(first.runState).toBe("queued");
 
-    const second = await createTemplateBackedMcpSetup({
+    const second = await createTemplateBackedMcpSetup(adminAuthz, {
       ...baseInput(fixtureServer.url, model.id, "active-two"),
       collection: { mode: "reuse", slug: first.collection!.slug },
     });

@@ -1,21 +1,22 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type DB, db } from "@/lib/db/client";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
 import {
   collection,
   collectionSource,
   crawlRun,
   crawlSource,
   dataSource,
-  embeddingModel,
   sourceDocument,
 } from "@/lib/db/schema";
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
-import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { getMcpTemplate } from "@/lib/mcp/templates";
-import { buildParameterSchema } from "@/lib/mcp/templates/schema";
-import { enqueueRun } from "@/lib/sources/crawl-runs";
+import { apply } from "@/lib/config-engine";
 import { addResourceTags, SYSTEM_RESOURCE_TAGS } from "@/lib/resource-tags";
 import type { ResourceTagInput } from "@/lib/resource-tags";
+import type { AuthzContext } from "@/lib/auth/authz-context";
+import { loadEmbeddingModel } from "@/lib/providers/embedding-models";
+import { loadProviderCredential } from "@/lib/providers/credentials";
+import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import type { CollectionPublic } from "@/lib/providers/collections";
 import type { McpServerAuthInput, McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CrawlRunRow, CrawlSourceRow } from "@/lib/providers/types";
@@ -67,38 +68,26 @@ export class TemplateSetupError extends Error {
   }
 }
 
-type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
-
 function sourcePublic(row: CrawlSourceRow): Omit<CrawlSourceRow, "httpAuthPassEncrypted"> {
   const { httpAuthPassEncrypted: _drop, ...rest } = row;
   return rest;
 }
 
-async function assertEmbeddingModelExists(tx: Tx, embeddingModelId: string): Promise<void> {
-  const [row] = await tx
-    .select({ id: embeddingModel.id })
-    .from(embeddingModel)
-    .where(eq(embeddingModel.id, embeddingModelId))
-    .limit(1);
-  if (!row) {
-    throw new TemplateSetupError(
-      "embedding_model_not_found",
-      `embedding_model ${embeddingModelId} not found`,
-    );
-  }
+async function loadCollectionBySlug(slug: string): Promise<CollectionPublic | null> {
+  const [row] = await db.select().from(collection).where(eq(collection.slug, slug)).limit(1);
+  return row ?? null;
 }
 
-async function loadCollectionBySlug(tx: Tx, slug: string): Promise<CollectionPublic | null> {
-  const [row] = await tx.select().from(collection).where(eq(collection.slug, slug)).limit(1);
+async function loadCrawlSourceByUrl(url: string): Promise<CrawlSourceRow | null> {
+  const [row] = await db.select().from(crawlSource).where(eq(crawlSource.url, url)).limit(1);
   return row ?? null;
 }
 
 async function assertDedicatedCollection(
-  tx: Tx,
   collectionId: string,
   setup: CollectionSourceTemplateSetup,
 ): Promise<void> {
-  const sourceTypes = await tx
+  const sourceTypes = await db
     .select({ crawlType: crawlSource.crawlType })
     .from(collectionSource)
     .innerJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId))
@@ -117,212 +106,228 @@ async function latestActiveRunForSource(sourceId: string): Promise<CrawlRunRow |
     .select()
     .from(crawlRun)
     .where(
-      and(eq(crawlRun.crawlSourceId, sourceId), inArray(crawlRun.status, ["queued", "running"])),
+      and(eq(crawlRun.crawlSourceId, sourceId), sql`${crawlRun.status} IN ('queued', 'running')`),
     )
     .orderBy(desc(crawlRun.createdAt))
     .limit(1);
   return row ?? null;
 }
 
+/** Resolve an embedding-model id to the spec's `{provider:{kind,label}, modelName}` ref. */
+async function embeddingModelRef(
+  embeddingModelId: string,
+): Promise<{ provider: { kind: string; label: string }; modelName: string }> {
+  const model = await loadEmbeddingModel(embeddingModelId);
+  if (!model) {
+    throw new TemplateSetupError(
+      "embedding_model_not_found",
+      `embedding_model ${embeddingModelId} not found`,
+    );
+  }
+  const cred = await loadProviderCredential(model.providerCredentialId);
+  if (!cred) {
+    throw new TemplateSetupError(
+      "embedding_model_not_found",
+      `provider credential ${model.providerCredentialId} not found`,
+    );
+  }
+  return { provider: { kind: cred.kind, label: cred.label }, modelName: model.modelName };
+}
+
+/**
+ * Provision a template-backed MCP server (plus, for `collection_source`
+ * templates, a dedicated collection + source) by building a `LadanConfigSpec`
+ * and running it through the config engine — the same create path the
+ * management MCP tool and CLI use. The wizard-specific concerns the generic
+ * engine doesn't own stay here: the dedicated-collection / source-type
+ * validations, the `mcp_generated` / `dedicated` resource tags that drive UI
+ * grouping, and the run/readiness result shape.
+ */
 export async function createTemplateBackedMcpSetup(
+  authz: AuthzContext,
   input: CreateTemplateSetupInput,
 ): Promise<CreateTemplateSetupResult> {
   const template = getMcpTemplate(input.templateId);
-  if (!template)
+  if (!template) {
     throw new TemplateSetupError("template_not_found", `unknown template: ${input.templateId}`);
+  }
 
+  // Parameter-form templates need no collection/source — just the server.
   if (!template.setup || template.setup.kind === "parameter_form") {
-    const mcpServer = await provisionMcpFromTemplate({
-      slug: input.mcp.slug,
-      name: input.mcp.name,
-      templateId: input.templateId,
-      parameterValues: input.parameterValues,
-      toolOverrides: input.mcp.toolOverrides,
-      auth: input.mcp.auth,
+    await apply(authz, {
+      version: 1,
+      mcpServers: [
+        {
+          kind: "template",
+          slug: input.mcp.slug,
+          name: input.mcp.name,
+          templateId: input.templateId,
+          parameterValues: input.parameterValues,
+          toolOverrides: input.mcp.toolOverrides,
+          auth: input.mcp.auth,
+        },
+      ],
     });
+    const mcpServer = await loadMcpServerBySlug(input.mcp.slug);
+    if (!mcpServer) throw new Error("mcp server not found after apply");
     return { collection: null, source: null, mcpServer, run: null, runState: "not-applicable" };
   }
 
   if (template.setup.kind !== "collection_source") {
     throw new TemplateSetupError("template_has_no_setup", `unsupported setup for ${template.id}`);
   }
-  if (!input.collection)
+  if (!input.collection) {
     throw new TemplateSetupError("collection_required", "collection setup required");
+  }
   // A brand-new collection needs a first source to be useful; reusing an
-  // existing (already-populated) collection does not — the source is optional
-  // there, so the operator can just point the server at a collection they
-  // already filled via the normal add-source flow.
+  // existing (already-populated) collection does not.
   const wantsSource = Boolean(input.source?.url);
   if (input.collection.mode === "create" && !wantsSource) {
     throw new TemplateSetupError("source_required", "source setup required");
   }
 
-  const canonicalUrl = wantsSource ? await canonicalizeSourceUrl(input.source!.url) : null;
   const setup = template.setup;
+  const collectionSlug = input.collection.slug;
+  const canonicalUrl = wantsSource ? await canonicalizeSourceUrl(input.source!.url) : null;
 
-  const created = await db.transaction(async (tx) => {
-    let collectionRow: CollectionPublic;
-    const collectionCreated = input.collection!.mode === "create";
-    if (input.collection!.mode === "create") {
-      await assertEmbeddingModelExists(tx, input.collection!.embeddingModelId);
-      const [inserted] = await tx
-        .insert(collection)
-        .values({
-          slug: input.collection!.slug,
-          name: input.collection!.name,
-          embeddingModelId: input.collection!.embeddingModelId,
-        })
-        .returning();
-      if (!inserted) throw new Error("insert returned no collection row");
-      collectionRow = inserted;
-    } else {
-      const existing = await loadCollectionBySlug(tx, input.collection!.slug);
-      if (!existing) {
-        throw new TemplateSetupError(
-          "collection_not_found",
-          `collection ${input.collection!.slug} not found`,
-        );
-      }
-      await assertDedicatedCollection(tx, existing.id, setup);
-      collectionRow = existing;
+  // Validate before any write (the engine wouldn't enforce these wizard rules).
+  let embeddingModel: Awaited<ReturnType<typeof embeddingModelRef>> | undefined;
+  if (input.collection.mode === "create") {
+    embeddingModel = await embeddingModelRef(input.collection.embeddingModelId);
+  } else {
+    const existing = await loadCollectionBySlug(collectionSlug);
+    if (!existing) {
+      throw new TemplateSetupError(
+        "collection_not_found",
+        `collection ${collectionSlug} not found`,
+      );
     }
+    await assertDedicatedCollection(existing.id, setup);
+  }
+  if (canonicalUrl) {
+    const existingSource = await loadCrawlSourceByUrl(canonicalUrl);
+    if (existingSource && existingSource.crawlType !== setup.requiredCrawlType) {
+      throw new TemplateSetupError(
+        "source_type_conflict",
+        `A ${existingSource.crawlType} source already exists for this URL`,
+      );
+    }
+  }
 
-    let sourceRow: CrawlSourceRow | null = null;
-    let sourceCreated = false;
-    if (canonicalUrl) {
-      const [existingSource] = await tx
-        .select()
-        .from(crawlSource)
-        .where(eq(crawlSource.url, canonicalUrl))
-        .limit(1);
-
-      if (existingSource) {
-        if (existingSource.crawlType !== setup.requiredCrawlType) {
-          throw new TemplateSetupError(
-            "source_type_conflict",
-            `A ${existingSource.crawlType} source already exists for this URL`,
-          );
-        }
-        sourceRow = existingSource;
-      } else {
-        const [insertedSource] = await tx
-          .insert(crawlSource)
-          .values({
+  // Build the desired-state spec and converge.
+  const result = await apply(authz, {
+    version: 1,
+    collections:
+      input.collection.mode === "create"
+        ? [{ slug: collectionSlug, name: input.collection.name, embeddingModel }]
+        : [],
+    crawlSources: canonicalUrl
+      ? [
+          {
             url: canonicalUrl,
             crawlType: setup.requiredCrawlType,
             depth: setup.sourceDefaults.depth,
             crawlScope: setup.sourceDefaults.crawlScope,
             indexLinkedFiles: setup.sourceDefaults.indexLinkedFiles,
             excludeUrlPatterns: setup.sourceDefaults.excludeUrlPatterns ?? [],
-            nextRefreshAt: sql`NOW() + (random() * interval '30 minutes')`,
-          })
-          .returning();
-        if (!insertedSource) throw new Error("insert returned no crawl_source row");
-        sourceRow = insertedSource;
-        sourceCreated = true;
-      }
-
-      await tx
-        .insert(collectionSource)
-        .values({ collectionId: collectionRow.id, crawlSourceId: sourceRow.id })
-        .onConflictDoNothing();
-    }
-
-    const parameterValues = {
-      ...input.parameterValues,
-      [setup.collectionParam]: collectionRow.slug,
-    };
-    const parsed = buildParameterSchema(template).parse(parameterValues);
-
-    const mcpServer = await provisionMcpFromTemplate(
+            collections: [collectionSlug],
+            runOnCreate: input.runOnCreate !== false,
+          },
+        ]
+      : [],
+    mcpServers: [
       {
+        kind: "template",
         slug: input.mcp.slug,
         name: input.mcp.name,
-        templateId: template.id,
-        parameterValues: parsed,
+        templateId: input.templateId,
+        parameterValues: { ...input.parameterValues, [setup.collectionParam]: collectionSlug },
         toolOverrides: input.mcp.toolOverrides,
         auth: input.mcp.auth,
       },
-      tx,
-    );
+    ],
+  });
 
-    const tags: ResourceTagInput[] = [];
-    if (collectionCreated) {
-      tags.push(
-        {
-          resourceType: "collection" as const,
-          resourceId: collectionRow.id,
-          ...SYSTEM_RESOURCE_TAGS.mcpGenerated,
-        },
-        {
-          resourceType: "collection" as const,
-          resourceId: collectionRow.id,
-          ...SYSTEM_RESOURCE_TAGS.dedicated,
-        },
-        ...(setup.resourceTags?.collection ?? []).map((tag) => ({
-          resourceType: "collection" as const,
-          resourceId: collectionRow.id,
-          ...tag,
-        })),
-      );
-    }
-    if (sourceCreated && sourceRow) {
-      tags.push(
-        {
-          resourceType: "crawl_source" as const,
-          resourceId: sourceRow.id,
-          ...SYSTEM_RESOURCE_TAGS.mcpGenerated,
-        },
-        ...(setup.resourceTags?.source ?? []).map((tag) => ({
-          resourceType: "crawl_source" as const,
-          resourceId: sourceRow.id,
-          ...tag,
-        })),
-      );
-    }
+  const wasCreated = (type: string, key: string) =>
+    result.plan.actions.some((a) => a.type === type && a.key === key && a.action === "create");
+  const collectionCreated = wasCreated("collections", collectionSlug);
+  const sourceCreated = canonicalUrl ? wasCreated("crawlSources", canonicalUrl) : false;
+
+  const collectionRow = await loadCollectionBySlug(collectionSlug);
+  if (!collectionRow) throw new Error("collection not found after apply");
+  const mcpServer = await loadMcpServerBySlug(input.mcp.slug);
+  if (!mcpServer) throw new Error("mcp server not found after apply");
+  const sourceRow = canonicalUrl ? await loadCrawlSourceByUrl(canonicalUrl) : null;
+
+  // Resource tags the engine doesn't own. addResourceTags is onConflictDoNothing,
+  // so re-applying is idempotent; the mcp_server's template tags are added by the
+  // engine's provision step and any setup.mcpServer tags are re-asserted here.
+  const tags: ResourceTagInput[] = [];
+  if (collectionCreated) {
     tags.push(
-      ...(setup.resourceTags?.mcpServer ?? []).map((tag) => ({
-        resourceType: "mcp_server" as const,
-        resourceId: mcpServer.id,
+      {
+        resourceType: "collection",
+        resourceId: collectionRow.id,
+        ...SYSTEM_RESOURCE_TAGS.mcpGenerated,
+      },
+      {
+        resourceType: "collection",
+        resourceId: collectionRow.id,
+        ...SYSTEM_RESOURCE_TAGS.dedicated,
+      },
+      ...(setup.resourceTags?.collection ?? []).map((tag) => ({
+        resourceType: "collection" as const,
+        resourceId: collectionRow.id,
         ...tag,
       })),
     );
-    await addResourceTags(tags, tx);
-
-    return { collection: collectionRow, source: sourceRow, mcpServer };
-  });
-
-  // Reuse-without-source: nothing to crawl, just the bound server.
-  if (!created.source) {
-    return { ...created, source: null, run: null, runState: "not-applicable" };
   }
+  if (sourceCreated && sourceRow) {
+    tags.push(
+      {
+        resourceType: "crawl_source",
+        resourceId: sourceRow.id,
+        ...SYSTEM_RESOURCE_TAGS.mcpGenerated,
+      },
+      ...(setup.resourceTags?.source ?? []).map((tag) => ({
+        resourceType: "crawl_source" as const,
+        resourceId: sourceRow.id,
+        ...tag,
+      })),
+    );
+  }
+  tags.push(
+    ...(setup.resourceTags?.mcpServer ?? []).map((tag) => ({
+      resourceType: "mcp_server" as const,
+      resourceId: mcpServer.id,
+      ...tag,
+    })),
+  );
+  await addResourceTags(tags, db);
 
-  if (input.runOnCreate === false) {
+  if (!sourceRow) {
     return {
-      ...created,
-      source: sourcePublic(created.source),
+      collection: collectionRow,
+      source: null,
+      mcpServer,
       run: null,
-      runState: "not-queued",
+      runState: "not-applicable",
     };
   }
 
-  const run = await enqueueRun(created.source.id);
-  if (run) {
-    return {
-      ...created,
-      source: sourcePublic(created.source),
-      run,
-      runState: "queued",
-    };
-  }
+  // The engine enqueues a run only when it CREATES the source (runOnCreate in the
+  // adapter's create path). Reconstruct the wizard's runState from the active run.
+  const run = input.runOnCreate === false ? null : await latestActiveRunForSource(sourceRow.id);
+  const runState: CreateTemplateSetupResult["runState"] =
+    input.runOnCreate === false
+      ? "not-queued"
+      : run
+        ? sourceCreated
+          ? "queued"
+          : "already-active"
+        : "not-queued";
 
-  const active = await latestActiveRunForSource(created.source.id);
-  return {
-    ...created,
-    source: sourcePublic(created.source),
-    run: active,
-    runState: active ? "already-active" : "not-queued",
-  };
+  return { collection: collectionRow, source: sourcePublic(sourceRow), mcpServer, run, runState };
 }
 
 export type TemplateSetupReadiness = {

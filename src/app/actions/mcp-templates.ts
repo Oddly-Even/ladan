@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getLocale, getTranslations } from "next-intl/server";
-import { requireCan } from "@/lib/auth/authz";
+import { authzFromSession, requireCan } from "@/lib/auth/authz";
 import { z } from "@/lib/openapi/zod";
 import { CollectionSlugSchema } from "@/lib/schemas/collection";
 import { McpToolOverridesSchema } from "@/lib/schemas/mcp-server";
@@ -321,19 +321,11 @@ export async function createTemplateBackedMcpSetupAction(input: unknown) {
   const t = await getTranslations("Errors");
 
   try {
-    return await withAudit(
-      {
-        action: "admin.mcp_server.create",
-        targetType: "mcp_server",
-        resolveTargetId: (r) => r.mcpServer.id,
-        params: { subtype: "template.setup", ...parsed },
-      },
-      async () => {
-        const result = await createTemplateBackedMcpSetup(parsed);
-        revalidateTemplateSetupPaths(result.collection?.slug ?? null, result.mcpServer.slug);
-        return result;
-      },
-    );
+    // The engine writes through the command layer, so each created resource is
+    // audited individually — no extra wrapper audit here.
+    const result = await createTemplateBackedMcpSetup(await authzFromSession(), parsed);
+    revalidateTemplateSetupPaths(result.collection?.slug ?? null, result.mcpServer.slug);
+    return result;
   } catch (err) {
     if (err instanceof TemplateSetupError) {
       switch (err.code) {

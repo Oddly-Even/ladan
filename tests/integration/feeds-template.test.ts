@@ -23,6 +23,7 @@ import { processCrawlRun } from "@/lib/indexer/process-run";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { createTemplateBackedMcpSetup } from "@/lib/mcp/template-setup";
+import { authzFromActor } from "@/lib/auth/authz-context";
 import { FEED_PROVIDER } from "@/lib/crawler/feed/types";
 import type { CrawlPage } from "@/lib/crawler/crawl-runner";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -32,6 +33,7 @@ import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { reconcileCollection } from "../helpers/reconcile";
 
 const DIM = 1536;
+const adminAuthz = authzFromActor({ kind: "operator", userId: "u1", role: "admin" });
 
 type CallToolText = { content: Array<{ type: string; text?: string }> };
 function textPayload(result: unknown): string {
@@ -231,7 +233,7 @@ describe("template-backed MCP server (feeds template)", () => {
     await reconcileCollection(col.id);
 
     // No `source` provided — reuse the already-populated collection.
-    const result = await createTemplateBackedMcpSetup({
+    const result = await createTemplateBackedMcpSetup(adminAuthz, {
       templateId: "feeds",
       parameterValues: {},
       collection: { mode: "reuse", slug: col.slug },
