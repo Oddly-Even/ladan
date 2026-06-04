@@ -729,6 +729,22 @@
               "label": "Rerank model",
               "description": "Optional reranker for the deep_retrieve candidate pool. When set, the final candidates are reordered by relevance. Leave empty for plain dense ranking."
             },
+            "enable_overview": {
+              "label": "Expose overview",
+              "description": "Add an overview tool that synthesizes a concise, cited 'lägesbild' across many sources for 'give me the overall picture of X' questions — a finished prose answer, not passages. Reads and summarizes multiple sources per call (slower / more costly), so it is opt-in. Requires a synthesis model below."
+            },
+            "overview_model_id": {
+              "label": "Synthesis model",
+              "description": "Completion model that summarizes each source and writes the final cited overview. Required when overview is enabled."
+            },
+            "overview_rerank_model_id": {
+              "label": "Rerank model",
+              "description": "Optional reranker for the overview's retrieved source pool. When set, the most relevant sources are selected before synthesis. Leave empty for plain dense ranking."
+            },
+            "enable_recent_changes": {
+              "label": "Expose list_recent_changes",
+              "description": "Add a list_recent_changes tool — the omvärldsbevakning 'what's new' feed. Lists documents recently added or changed across this server's collections, ordered by change time (no query, no model). Useful for monitoring crawled sources for new or updated content."
+            },
             "enable_ask_user": {
               "label": "Enable \"Ask the user\"",
               "description": "Add an ask_user tool the model can call to ask the user a single multiple-choice question when it needs their input — to disambiguate a request, confirm an action, or choose among options. Elicitation-capable clients render a form; MCP Apps hosts render an interactive card; other hosts show the question and options as text. No model required."
@@ -737,9 +753,25 @@
               "label": "Accept file uploads",
               "description": "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's collections. Uploaded files use the collections' embedding model; pick a chat model below."
             },
+            "file_embedding_model_id": {
+              "label": "Uploaded-file embedding model",
+              "description": "Derived from the server's collections."
+            },
             "file_completion_model_id": {
               "label": "Uploaded-file chat model",
               "description": "Completion model used for qa and summarize over uploaded files."
+            },
+            "enable_feed_search": {
+              "label": "Expose search_feeds",
+              "description": "Add a search_feeds tool for RSS/Atom feed entries: topical search plus a recency listing (latest first), with publish-date and category filters and structured per-entry records. Use when the Collection holds feed sources."
+            },
+            "enable_browse_documents": {
+              "label": "Expose browse_documents",
+              "description": "Add a browse_documents tool that enumerates, counts, and pages through documents by metadata (full-text term, title substring, date range, type) — answering 'list all documents about X' and 'how many documents mention Y', which ranked search can't. SQL over the document set, no model required."
+            },
+            "enable_get_document": {
+              "label": "Expose get_document",
+              "description": "Add a get_document tool that returns one document's full text by exact id or URL. Pairs with browse_documents (and search_knowledge) so the model can read a whole document after locating it. No model required."
             }
           }
         },

@@ -27,41 +27,6 @@ const TEMPLATE_OPERATOR_COPY_IDS = new Set([
   "management",
 ]);
 
-const TEMPLATE_PARAMETER_COPY_IDS: Record<string, ReadonlySet<string>> = {
-  knowledge: new Set([
-    "collections",
-    "result_ui",
-    "rerank_model_id",
-    "enable_deep_retrieve",
-    "judge_model_id",
-    "deep_retrieve_rerank_model_id",
-    "enable_ask_user",
-    "enable_file_upload",
-    "file_completion_model_id",
-  ]),
-  "file-workbench": new Set([
-    "pinned_collections",
-    "enable_file_upload",
-    "embedding_model_id",
-    "completion_model_id",
-    "file_ttl_hours",
-    "max_files_per_session",
-    "skip_session_check",
-  ]),
-  "audio-transcription": new Set([
-    "pinned_collections",
-    "enable_file_upload",
-    "embedding_model_id",
-    "completion_model_id",
-    "transcription_model_id",
-    "file_ttl_hours",
-    "max_files_per_session",
-    "skip_session_check",
-  ]),
-  grounding: new Set(["organization_name", "language", "timezone", "extra_context"]),
-  "open-eplatform": new Set(["municipalityName", "collection"]),
-};
-
 export function getTemplateOperatorCopy(
   t: TemplateTranslator,
   template: { id: string; name: string; description: string },
@@ -76,21 +41,25 @@ export function getTemplateOperatorCopy(
   };
 }
 
+// Localize a parameter's label/description by catalog lookup, falling back to
+// the template's raw (English) copy when no key exists. Keyed off `t.has` rather
+// than a hand-maintained allowlist so a newly added catalog entry is picked up
+// automatically — there is no third place to forget when adding a parameter.
 export function getTemplateParameterOperatorCopy(
   t: TemplateParameterTranslator,
   templateId: string,
   paramKey: string,
   decl: McpTemplateParameter,
 ): ParameterOperatorCopy {
-  if (!TEMPLATE_PARAMETER_COPY_IDS[templateId]?.has(paramKey)) {
-    return { label: decl.label, description: decl.description };
-  }
-
   const labelKey = `templates.${templateId}.parameters.${paramKey}.label`;
   const descriptionKey = `templates.${templateId}.parameters.${paramKey}.description`;
   return {
-    label: t(labelKey),
-    description: decl.description ? t(descriptionKey) : undefined,
+    label: t.has(labelKey) ? t(labelKey) : decl.label,
+    description: decl.description
+      ? t.has(descriptionKey)
+        ? t(descriptionKey)
+        : decl.description
+      : undefined,
   };
 }
 

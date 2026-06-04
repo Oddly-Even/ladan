@@ -729,6 +729,22 @@
               "label": "Rerank-modell",
               "description": "Valfri rerank-modell för deep_retrieves kandidatpool. När den är satt ordnas de slutliga kandidaterna om efter relevans. Lämna tomt för vanlig tät rankning."
             },
+            "enable_overview": {
+              "label": "Exponera overview",
+              "description": "Lägg till ett overview-verktyg som syntetiserar en koncis, citerad lägesbild över många källor för frågor av typen \"ge mig helhetsbilden av X\" — ett färdigt prosasvar, inte passager. Läser och summerar flera källor per anrop (långsammare / dyrare), så det är frivilligt. Kräver en syntesmodell nedan."
+            },
+            "overview_model_id": {
+              "label": "Syntesmodell",
+              "description": "Chattmodell som summerar varje källa och skriver den slutliga citerade lägesbilden. Krävs när overview är aktiverat."
+            },
+            "overview_rerank_model_id": {
+              "label": "Rerank-modell",
+              "description": "Valfri rerank-modell för den källpool som overview hämtar. När den är satt väljs de mest relevanta källorna ut före syntesen. Lämna tomt för vanlig tät rankning."
+            },
+            "enable_recent_changes": {
+              "label": "Exponera list_recent_changes",
+              "description": "Lägg till ett list_recent_changes-verktyg — omvärldsbevakningens \"vad är nytt\"-flöde. Listar dokument som nyligen lagts till eller ändrats i serverns samlingar, ordnade efter ändringstid (ingen fråga, ingen modell). Användbart för att bevaka crawlade källor efter nytt eller uppdaterat innehåll."
+            },
             "enable_ask_user": {
               "label": "Aktivera \"Fråga användaren\"",
               "description": "Lägg till ett ask_user-verktyg som modellen kan anropa för att ställa en flervalsfråga till användaren när den behöver indata — för att reda ut en otydlig förfrågan, bekräfta en åtgärd eller låta användaren välja bland alternativ. Klienter som stöder elicitation visar ett formulär; värdar med MCP Apps visar ett interaktivt kort; andra värdar visar frågan och alternativen som text. Ingen modell krävs."
@@ -737,9 +753,25 @@
               "label": "Ta emot filuppladdningar",
               "description": "Låt anropare ladda upp tillfälliga filer i en chattsession (ingest_urls) och ställa frågor om dem med qa/summarize, sammanvävt med serverns samlingar. Uppladdade filer använder samlingarnas embedding-modell; välj en chattmodell nedan."
             },
+            "file_embedding_model_id": {
+              "label": "Embedding-modell för uppladdade filer",
+              "description": "Härleds från serverns samlingar."
+            },
             "file_completion_model_id": {
               "label": "Chattmodell för uppladdade filer",
               "description": "Chattmodell som används för qa och summarize över uppladdade filer."
+            },
+            "enable_feed_search": {
+              "label": "Exponera search_feeds",
+              "description": "Lägg till ett search_feeds-verktyg för poster i RSS/Atom-flöden: ämnessökning plus en lista sorterad efter aktualitet (senaste först), med filter för publiceringsdatum och kategori samt strukturerade poster per inlägg. Använd när samlingen innehåller flödeskällor."
+            },
+            "enable_browse_documents": {
+              "label": "Exponera browse_documents",
+              "description": "Lägg till ett browse_documents-verktyg som räknar upp, räknar och bläddrar genom dokument utifrån metadata (fulltextterm, titeldel, datumintervall, typ) — och besvarar \"lista alla dokument om X\" och \"hur många dokument nämner Y\", vilket rankad sökning inte klarar. SQL över dokumentmängden, ingen modell krävs."
+            },
+            "enable_get_document": {
+              "label": "Exponera get_document",
+              "description": "Lägg till ett get_document-verktyg som returnerar ett dokuments fulltext via exakt id eller URL. Kompletterar browse_documents (och search_knowledge) så att modellen kan läsa ett helt dokument efter att ha hittat det. Ingen modell krävs."
             }
           }
         },
