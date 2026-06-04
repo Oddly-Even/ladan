@@ -199,6 +199,20 @@ describe("code-mode gateway surface", () => {
     await close();
   });
 
+  it("names invented keys (and the expected set) in the arg-validation error", async () => {
+    const { client, close } = await connect(members);
+    const { text } = await callText(client, "run_code", {
+      // `customer` isn't a param of findCustomer (it's `email`); zod silently
+      // strips it, so the bare error wouldn't mention it — the hint must.
+      code: `try { await codemode.billing.findCustomer({ customer: "a@b.c" }); return "NO ERROR"; }
+             catch (e) { return e.message; }`,
+    });
+    expect(text).not.toContain("NO ERROR");
+    expect(text).toContain("unexpected argument(s) `customer`");
+    expect(text).toContain("expected: `email`");
+    await close();
+  });
+
   it("passes schema-valid input through to the handler", async () => {
     const { client, close } = await connect(members);
     const { text } = await callText(client, "run_code", {

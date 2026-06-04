@@ -28,6 +28,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppLocale } from "@/i18n/routing";
 import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import type { ToolDefinition } from "./types";
+import { argProblemHint } from "./arg-hints";
 import { type CatalogEntry, bm25, buildCatalog } from "./catalog-rank";
 import {
   renderCatalogSummary,
@@ -155,7 +156,9 @@ function parseToolArgs(name: string, schema: z.ZodType, args: unknown): Record<s
       const detail = err.issues
         .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
         .join("; ");
-      throw new Error(`invalid arguments for ${name}: ${detail}`);
+      const keys = schema instanceof z.ZodObject ? Object.keys(schema.shape) : [];
+      const hint = argProblemHint(keys, args);
+      throw new Error(`invalid arguments for ${name}: ${detail}${hint ? ` — ${hint}` : ""}`);
     }
     throw err;
   }

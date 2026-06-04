@@ -15,6 +15,7 @@ import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ManagementOp } from "./types";
 import { MANAGEMENT_OUTPUT_SCHEMAS } from "./output-schemas";
+import { argProblemHint } from "@/lib/mcp/arg-hints";
 import { confirmElicitParams, isConfirmAccepted, needsConfirmResult, textResult } from "./confirm";
 
 const CONFIRM_FIELD: Record<string, z.ZodTypeAny> = {
@@ -28,22 +29,6 @@ const CONFIRM_FIELD: Record<string, z.ZodTypeAny> = {
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-/**
- * Turn the two recurring agent mistakes into self-correcting errors instead of a
- * bare zod message: calling a slug-keyed op with the UUID `id` from a list
- * result, and handing apply_config/plan_config a spec without the `spec` wrapper.
- */
-export function argHint(op: ManagementOp, raw: unknown): string | null {
-  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  if ("slug" in op.inputSchema && r.slug === undefined && typeof r.id === "string") {
-    return "this tool is keyed by `slug` (as returned by list_mcp_servers / list_collections), not the UUID `id`";
-  }
-  if ("spec" in op.inputSchema && r.spec === undefined) {
-    return "pass the LadanConfigSpec under a `spec` key: { spec: <the spec object>, prune?, confirm? }";
-  }
-  return null;
 }
 
 function formatResult(result: unknown): CallToolResult {
@@ -96,7 +81,7 @@ export function buildManagementTool(args: BuildManagementToolArgs): ToolDefiniti
           try {
             parsed = op.parse(raw);
           } catch (err) {
-            const hint = argHint(op, raw);
+            const hint = argProblemHint(Object.keys(inputSchema), raw);
             return textResult(
               `Invalid arguments: ${errMessage(err)}${hint ? ` — ${hint}` : ""}`,
               true,
