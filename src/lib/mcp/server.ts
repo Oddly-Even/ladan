@@ -80,6 +80,14 @@ export type CreateMcpServerOptions = {
    * the gateway). The real `/mcp/{slug}` endpoint never sets it.
    */
   bypassMemberAccess?: boolean;
+  /**
+   * Expose only read-only tools (those whose `annotations.readOnlyHint` is true).
+   * Used by the playground's planning pass so the model can research live state —
+   * including via a code-mode gateway's `run_code`, which then can only reach
+   * read-only members — without being able to mutate anything. The real
+   * `/mcp/{slug}` endpoint never sets it.
+   */
+  readOnlyToolsOnly?: boolean;
   /** @deprecated Pass via `toolDeps.searchDeps` — kept for back-compat. */
   searchDeps?: SearchDeps;
 };
@@ -94,10 +102,15 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     rerankDeps: opts.toolDeps?.rerankDeps,
     ingestUrlDeps: opts.toolDeps?.ingestUrlDeps,
   };
-  const tools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps, {
+  const allTools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps, {
     access: opts.access,
     bypassMemberAccess: opts.bypassMemberAccess,
   });
+  // Planning pass: keep only read-only tools, so even a code-mode `run_code` can
+  // reach nothing that mutates (the member ops are filtered out of the sandbox).
+  const tools = opts.readOnlyToolsOnly
+    ? allTools.filter((t) => t.annotations?.readOnlyHint === true)
+    : allTools;
   // Unified servers pick a managed exposure: `discovery` hides member tools
   // behind search_tools / load_tools; `code` replaces them with search_docs /
   // run_code. Everything else registers flat. The operator playground opts out

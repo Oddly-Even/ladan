@@ -70,16 +70,19 @@ before pointing a real client at `/mcp/<slug>`.
 **Plan-then-act.** On servers that can change state (code-mode gateways, or any
 server exposing a destructive tool), the playground chat routes each turn through
 a cheap classifier (`generateObject`, no tools) to decide whether the request
-actually intends a state change. When it does, a best-effort **planning pass**
-runs first — a turn prompted to research with read-only/lookup tools and write a
-short plan (confirming tool names + argument shapes) without mutating — then an
-execution turn carries the plan out. The plan renders as a collapsible "Plan"
-step above the answer (a `data-plan` UI part) that streams the pass's activity
-live — the research tool calls (with running/done state) and the plan text as
-it's written. It's encouragement via the prompt, not a hard sandbox gate, and a
-plan-pass failure falls back to executing directly. Read-only turns (and
-read-only servers) skip planning entirely. The extra calls are recorded under the
-`mcp-chat-plan` usage phase. Source: `src/app/api/mcp-playground/chat/route.ts`.
+actually intends a state change. When it does, a **planning pass** runs first
+against a **read-only connection** (`readOnlyToolsOnly` — only tools whose
+`readOnlyHint` is true are exposed, so even a code-mode `run_code` reaches no
+mutating member op): it researches the live state, confirms tool names + argument
+shapes, and emits a plan; then a separate execution turn carries it out with the
+full toolset. The plan renders as a collapsible "Plan" step above the answer (a
+`data-plan` UI part) that streams the pass's activity live — the research tool
+calls (with running/done state) and the plan text as it's written. Because the
+plan pass can't mutate, it can't double-execute the task; a plan-pass failure
+falls back to executing directly. Read-only turns (and read-only servers) skip
+planning entirely. The extra calls are recorded under the `mcp-chat-plan` usage
+phase. Source: `src/app/api/mcp-playground/chat/route.ts`,
+`createMcpServerInstance` (`readOnlyToolsOnly`).
 
 ## Sandbox and limits
 

@@ -113,20 +113,18 @@ const PLAN_ROUTER_SYSTEM =
   "chit-chat. Set needsChange=true only when a state change is clearly intended.";
 
 /**
- * Prepended to the system prompt for a best-effort planning pass that runs
- * before execution on state-changing servers. The model still has every tool
- * (this is encouragement, not a hard gate), but is asked to only RESEARCH with
- * read-only/lookup tools and emit a plan — so it confirms tool names + argument
- * shapes against reality before committing, instead of guessing then retrying.
+ * Prepended to the system prompt for the planning pass. The pass runs against a
+ * read-only connection (so the model genuinely can't mutate — see
+ * `readOnlyToolsOnly`), and this asks it to research the live state, confirm tool
+ * names + argument shapes, and emit a plan — instead of guessing then retrying.
  * The act pass then carries the plan out.
  */
 const PLAN_INSTRUCTION =
-  "PLANNING STEP — do not change anything yet. Use only read-only / lookup tools (list, search, " +
-  "get, plan_config, export_config, search_docs, …) to inspect the current state and confirm the " +
-  "exact tools and argument shapes you will need. Do NOT create, update, delete, apply, trigger, or " +
-  "otherwise mutate anything in this step — that happens next. Then output a short numbered plan: " +
-  "for each step, the tool you'll call and the exact argument object. If the request needs no " +
-  "changes (a question or read-only task), reply with one line saying no plan is needed.";
+  "PLANNING STEP — you have READ-ONLY tools only and CANNOT make any changes here, so never claim " +
+  "a change has been done. Inspect the current state and confirm the exact tools and argument shapes " +
+  "you'll need, then output a short numbered plan: for each step, the tool you'll call and the exact " +
+  "argument object. Execution happens in the NEXT step. If the request needs no changes (a question " +
+  "or read-only task), reply with one line saying no plan is needed.";
 
 const ACT_PROMPT =
   "Now carry out the plan: make the changes, calling each tool with the argument shapes you " +
@@ -332,6 +330,11 @@ export async function POST(request: Request) {
   const stream = createUIMessageStream<PlaygroundUIMessage>({
     execute: async ({ writer }) => {
       streamWriter = writer;
+      // Open the assistant message explicitly. createUIMessageStream emits no
+      // start of its own, so without this the pre-merge data-plan writes form one
+      // message and the act stream's own start opens a second (the duplicate Plan
+      // block bug). The act stream below uses sendStart:false to join this one.
+      writer.write({ type: "start" });
 
       // Route this turn: only plan when the request actually intends a change.
       let actMessages: ModelMessage[] = modelMessages;
@@ -350,11 +353,10 @@ export async function POST(request: Request) {
         }
       }
 
-      // Planning pass (best-effort): research + emit a plan, no mutations. Its
-      // activity streams into the `data-plan` part so the operator sees what it
-      // does live — the research tool calls (with state) and the plan text as it
-      // is written. The plan text still feeds the act pass; a failure is
-      // non-fatal — execute anyway.
+      // Planning pass: research + emit a plan against a READ-ONLY connection, so
+      // the model can inspect live state (incl. via a code-mode `run_code`) but
+      // cannot mutate while planning. Activity streams into the `data-plan` part;
+      // the plan text feeds the act pass. A failure is non-fatal — execute anyway.
       if (needsPlan) {
         const steps: PlanStep[] = [];
         let planText = "";
@@ -365,17 +367,19 @@ export async function POST(request: Request) {
             data: { status, plan: planText, steps: [...steps] },
           });
         emitPlan("planning");
+        const planConn = await connectPlaygroundMcpClient({
+          serverSlug,
+          sessionId,
+          flatten: false,
+          operator,
+          locale,
+          readOnlyToolsOnly: true,
+        });
         try {
-          const planResult = streamText({
-            model,
-            system: `${system}\n\n${PLAN_INSTRUCTION}`,
-            tools,
-            activeTools,
-            prepareStep,
-            stopWhen: stepCountIs(PLAN_MAX_STEPS),
-            messages: modelMessages,
-            onFinish: ({ totalUsage }) => recordUsage("mcp-chat-plan", totalUsage),
-          });
+          const planDefs = await listToolsSafe(planConn.client);
+          const planTools = buildAiSdkToolsFromDefs(planConn.client, planDefs);
+          const planInstructions = planConn.client.getInstructions();
+          const planSystem = `${SYSTEM_PROMPT}${planInstructions ? `\n\n${planInstructions}` : ""}\n\n${PLAN_INSTRUCTION}`;
           // `tool-input-start` carries the call id as `id`; `tool-call` /
           // `tool-result` / `tool-error` carry it as `toolCallId` (same value).
           const addStep = (id: string, tool: string) => {
@@ -384,6 +388,20 @@ export async function POST(request: Request) {
               emitPlan("planning");
             }
           };
+          const planResult = streamText({
+            model,
+            system: planSystem,
+            tools: planTools,
+            activeTools: planDefs.map((d) => d.name),
+            prepareStep: discovery
+              ? async () => ({
+                  activeTools: (await listToolsSafe(planConn.client)).map((d) => d.name),
+                })
+              : undefined,
+            stopWhen: stepCountIs(PLAN_MAX_STEPS),
+            messages: modelMessages,
+            onFinish: ({ totalUsage }) => recordUsage("mcp-chat-plan", totalUsage),
+          });
           for await (const ev of planResult.fullStream) {
             if (ev.type === "text-delta") {
               planText += ev.text;
@@ -410,6 +428,8 @@ export async function POST(request: Request) {
         } catch (err) {
           log.warn({ err }, "plan pass failed; proceeding directly to act");
           emitPlan("ready");
+        } finally {
+          await planConn.close();
         }
       }
 
@@ -430,7 +450,9 @@ export async function POST(request: Request) {
           await connection.close();
         },
       });
-      writer.merge(result.toUIMessageStream());
+      // sendStart:false — the start was emitted above, so the answer joins the
+      // same assistant message as the plan instead of opening a second one.
+      writer.merge(result.toUIMessageStream({ sendStart: false }));
     },
   });
 

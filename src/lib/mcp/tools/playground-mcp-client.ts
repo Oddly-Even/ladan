@@ -76,6 +76,12 @@ export type ConnectPlaygroundMcpInput = {
    * caller passes the page locale so titles match the rest of the chrome.
    */
   locale?: AppLocale;
+  /**
+   * Expose only read-only tools (for the chat's planning pass). On a code-mode
+   * gateway this means `run_code` can research live state but reach no mutating
+   * member op. Defaults to false — the normal playground exposes everything.
+   */
+  readOnlyToolsOnly?: boolean;
 };
 
 /**
@@ -118,6 +124,9 @@ export async function connectPlaygroundMcpClient(
     // Always across api_key/oauth members, which the operator (no bearer here,
     // but manage permission on the gateway) should still be able to test.
     bypassMemberAccess: true,
+    // Planning pass: read-only tools only (a code-mode run_code then reaches no
+    // mutating member op).
+    readOnlyToolsOnly: input.readOnlyToolsOnly,
     // Discovery's per-session loaded set keys off this id (Redis restore).
     sessionId,
   });
