@@ -88,6 +88,41 @@ describe("plan()", () => {
     expect(p.summary.create).toBe(0);
   });
 
+  it("flags a changed api-key value as a recreate plan error", async () => {
+    await createProviderCredential({ kind: "openai", label: "main", apiKey: "sk-aaaa" });
+
+    process.env.NEW_KEY = "sk-bbbb";
+    try {
+      const p = await plan(admin, {
+        version: 1,
+        providerCredentials: [
+          { kind: "openai", label: "main", apiKeyRef: { from: "env", var: "NEW_KEY" } },
+        ],
+      });
+      expect(p.errors.some((e) => e.includes("resolves to a different key"))).toBe(true);
+    } finally {
+      delete process.env.NEW_KEY;
+    }
+  });
+
+  it("treats a renamed ref holding the same key as a no-op", async () => {
+    await createProviderCredential({ kind: "openai", label: "main", apiKey: "sk-aaaa" });
+
+    process.env.RENAMED_KEY = "sk-aaaa";
+    try {
+      const p = await plan(admin, {
+        version: 1,
+        providerCredentials: [
+          { kind: "openai", label: "main", apiKeyRef: { from: "env", var: "RENAMED_KEY" } },
+        ],
+      });
+      expect(p.errors).toEqual([]);
+      expect(actionFor(p, "providerCredentials", "openai main")?.action).toBe("no-op");
+    } finally {
+      delete process.env.RENAMED_KEY;
+    }
+  });
+
   it("prunes rows absent from the spec only for managed.prune types", async () => {
     await createProviderCredential({ kind: "openai", label: "main", apiKey: "sk-x" });
 
