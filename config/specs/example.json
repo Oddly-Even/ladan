@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "managed": { "prune": [], "protectExternallyManaged": true },
+  "providerCredentials": [
+    {
+      "kind": "openai",
+      "label": "main",
+      "apiKeyRef": { "from": "env", "var": "OPENAI_API_KEY" }
+    }
+  ],
+  "embeddingModels": [
+    {
+      "provider": { "kind": "openai", "label": "main" },
+      "name": "text-embedding-3-small",
+      "modelName": "text-embedding-3-small",
+      "dim": 1536,
+      "default": true
+    }
+  ],
+  "completionModels": [
+    {
+      "provider": { "kind": "openai", "label": "main" },
+      "name": "gpt-4o-mini",
+      "modelName": "gpt-4o-mini",
+      "default": true,
+      "helperDefault": true
+    }
+  ],
+  "collections": [{ "slug": "docs", "name": "Docs", "embeddingModel": "default" }],
+  "mcpServers": [
+    {
+      "kind": "template",
+      "slug": "docs-kb",
+      "name": "Docs knowledge",
+      "templateId": "knowledge",
+      "parameterValues": { "collections": ["docs"] }
+    }
+  ],
+  "apiKeys": [
+    { "name": "ci", "scopeKind": "restricted", "mcpServers": ["docs-kb"], "apiAccess": true }
+  ]
+}

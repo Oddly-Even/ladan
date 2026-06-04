@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "providerCredentials": [
+    { "kind": "openai", "label": "main", "apiKeyRef": { "from": "env", "var": "OPENAI_API_KEY" } }
+  ],
+  "embeddingModels": [
+    {
+      "provider": { "kind": "openai", "label": "main" },
+      "name": "text-embedding-3-small",
+      "modelName": "text-embedding-3-small",
+      "dim": 1536,
+      "default": true
+    }
+  ],
+  "collections": [
+    { "slug": "hudiksvall", "name": "Hudiksvall" },
+    { "slug": "nordanstig", "name": "Nordanstig" }
+  ],
+  "mcpServers": [
+    {
+      "kind": "template",
+      "slug": "kommun-kb",
+      "name": "Kommun knowledge",
+      "templateId": "knowledge",
+      "parameterValues": { "collections": ["hudiksvall", "nordanstig"] }
+    }
+  ]
+}

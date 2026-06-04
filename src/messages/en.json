@@ -114,6 +114,7 @@
       "users": "Users",
       "apiKeys": "API keys",
       "providers": "Providers & models",
+      "config": "Config (plan/apply)",
       "apiDocs": "API docs",
       "audit": "Logs"
     },
@@ -1470,6 +1471,25 @@
       "deleted": "User deleted",
       "roleSaved": "Role updated"
     }
+  },
+  "Config": {
+    "page": {
+      "metaTitle": "Config",
+      "title": "Declarative config",
+      "subtitle": "Describe desired resources as one spec; plan the delta, then apply. Export the live deployment to a spec."
+    },
+    "specPlaceholder": "Paste a LadanConfigSpec (JSON) here, or click Export to load the current deployment.",
+    "actions": {
+      "plan": "Plan",
+      "apply": "Apply",
+      "export": "Export"
+    },
+    "prune": "Prune (destroy resources absent from the spec)",
+    "newSecrets": "New secrets — store these now, they are not retrievable later",
+    "applied": "Applied.",
+    "exported": "Exported the live deployment into the editor.",
+    "invalidJson": "The spec is not valid JSON.",
+    "needsPrune": "This would destroy resources. Enable Prune to confirm."
   },
   "ApiKeys": {
     "page": {

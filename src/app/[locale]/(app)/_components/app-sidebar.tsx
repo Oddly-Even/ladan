@@ -9,6 +9,7 @@ import {
   ChevronsUpDown,
   Cpu,
   Database,
+  FileCog,
   FlaskConical,
   Globe,
   HeartPulse,
@@ -104,6 +105,7 @@ const ADMIN: NavEntry[] = [
   { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound, can: ["manage", "ApiKey"] },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
+  { href: "/config", labelKey: "nav.config", icon: FileCog, can: ["manage", "McpServer"] },
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
 ];
 

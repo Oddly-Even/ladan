@@ -114,6 +114,7 @@
       "users": "Användare",
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
+      "config": "Konfiguration (plan/apply)",
       "apiDocs": "API-dokumentation",
       "audit": "Loggar"
     },
@@ -1445,6 +1446,25 @@
       "deleted": "Användare borttagen",
       "roleSaved": "Roll uppdaterad"
     }
+  },
+  "Config": {
+    "page": {
+      "metaTitle": "Konfiguration",
+      "title": "Deklarativ konfiguration",
+      "subtitle": "Beskriv önskade resurser i en spec; planera ändringen och tillämpa den. Exportera den nuvarande driften till en spec."
+    },
+    "specPlaceholder": "Klistra in en LadanConfigSpec (JSON) här, eller klicka på Exportera för att läsa in den nuvarande driften.",
+    "actions": {
+      "plan": "Planera",
+      "apply": "Tillämpa",
+      "export": "Exportera"
+    },
+    "prune": "Rensa (ta bort resurser som saknas i specen)",
+    "newSecrets": "Nya hemligheter — spara dessa nu, de kan inte hämtas igen senare",
+    "applied": "Tillämpad.",
+    "exported": "Exporterade den nuvarande driften till redigeraren.",
+    "invalidJson": "Specen är inte giltig JSON.",
+    "needsPrune": "Detta skulle ta bort resurser. Aktivera Rensa för att bekräfta."
   },
   "ApiKeys": {
     "page": {
