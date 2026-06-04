@@ -40,6 +40,7 @@ import {
 } from "@/lib/mcp/chat/mcp-tools-adapter";
 import { loadDiscoverySettings } from "@/lib/mcp/discovery";
 import { recordLlmUsage } from "@/lib/usage/recorder";
+import type { CallPhase } from "@/lib/usage/types";
 import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -93,6 +94,29 @@ const SYSTEM_PROMPT =
   "When a tool returns a linked resource (a reusable URI), you may pass that same URI to other " +
   "tools that accept URLs — e.g. to make an already-uploaded file available to a different tool — " +
   "instead of asking the user to upload it again.";
+
+/** Steps for the (cheaper) planning pass — enough to research, not to execute. */
+const PLAN_MAX_STEPS = 8;
+
+/**
+ * Prepended to the system prompt for a best-effort planning pass that runs
+ * before execution on state-changing servers. The model still has every tool
+ * (this is encouragement, not a hard gate), but is asked to only RESEARCH with
+ * read-only/lookup tools and emit a plan — so it confirms tool names + argument
+ * shapes against reality before committing, instead of guessing then retrying.
+ * The act pass then carries the plan out.
+ */
+const PLAN_INSTRUCTION =
+  "PLANNING STEP — do not change anything yet. Use only read-only / lookup tools (list, search, " +
+  "get, plan_config, export_config, search_docs, …) to inspect the current state and confirm the " +
+  "exact tools and argument shapes you will need. Do NOT create, update, delete, apply, trigger, or " +
+  "otherwise mutate anything in this step — that happens next. Then output a short numbered plan: " +
+  "for each step, the tool you'll call and the exact argument object. If the request needs no " +
+  "changes (a question or read-only task), reply with one line saying no plan is needed.";
+
+const ACT_PROMPT =
+  "Now carry out the plan: make the changes, calling each tool with the argument shapes you " +
+  "confirmed. Skip any step already done, and adjust if the live state differs from the plan.";
 
 /**
  * Fold attached staging URLs into the latest user turn as an instruction to
@@ -247,48 +271,93 @@ export async function POST(request: Request) {
   const modelMessages = await convertToModelMessages(messages as UIMessage[]);
   appendAttachmentNote(modelMessages, attachments);
 
+  // Best-effort plan-then-act: a non-committal planning pass before execution on
+  // servers that can change state (code-mode gateways — run_code can do anything
+  // — plus any server exposing a destructive tool). Pure read-only servers stay
+  // single-pass. The plan pass keeps the same tools; only the prompt steers it.
+  const isCodeMode = toolDefs.some((d) => d.name === "run_code");
+  const hasDestructive = toolDefs.some((d) => d.annotations?.destructiveHint === true);
+  const shouldPlan = isCodeMode || hasDestructive;
+
+  // Re-read the live tool list before each step so load_tools-enabled tools
+  // become callable (discovery gateways). Shared by both passes.
+  const prepareStep = discovery
+    ? async () => ({ activeTools: (await listToolsSafe(connection.client)).map((d) => d.name) })
+    : undefined;
+
   const startedAt = Date.now();
+  const recordUsage = (
+    phase: CallPhase,
+    totalUsage: {
+      inputTokens?: number;
+      outputTokens?: number;
+      inputTokenDetails?: { cacheReadTokens?: number };
+      outputTokenDetails?: { reasoningTokens?: number };
+    },
+  ) =>
+    recordLlmUsage({
+      kind: "complete",
+      provider: resolved.providerKind,
+      modelKind: "completion",
+      modelId: resolved.completionModelId,
+      modelName: resolved.modelName,
+      pricing: resolved.pricing,
+      tokens: {
+        inputTokens: totalUsage.inputTokens,
+        outputTokens: totalUsage.outputTokens,
+        cachedInputTokens: totalUsage.inputTokenDetails?.cacheReadTokens,
+        reasoningTokens: totalUsage.outputTokenDetails?.reasoningTokens,
+      },
+      latencyMs: Date.now() - startedAt,
+      attribution: { phase, mcpServerId: connection.mcpServerId, mcpSessionId: sessionId },
+    });
   // `createUIMessageStream` gives us a writer so the elicitation handler can
   // inject a `data-elicitation` part mid-tool-call; `writer.merge` folds the
   // model's own stream in alongside it.
   const stream = createUIMessageStream<PlaygroundUIMessage>({
-    execute: ({ writer }) => {
+    execute: async ({ writer }) => {
       streamWriter = writer;
+
+      // Planning pass (best-effort): research + emit a plan, no mutations. Its
+      // text becomes context for the act pass. A plan-pass failure is non-fatal —
+      // fall through to executing directly.
+      let actMessages: ModelMessage[] = modelMessages;
+      if (shouldPlan) {
+        try {
+          const planResult = streamText({
+            model,
+            system: `${system}\n\n${PLAN_INSTRUCTION}`,
+            tools,
+            activeTools,
+            prepareStep,
+            stopWhen: stepCountIs(PLAN_MAX_STEPS),
+            messages: modelMessages,
+            onFinish: ({ totalUsage }) => recordUsage("mcp-chat-plan", totalUsage),
+          });
+          writer.merge(planResult.toUIMessageStream());
+          const planText = await planResult.text;
+          if (planText.trim()) {
+            actMessages = [
+              ...modelMessages,
+              { role: "assistant", content: planText },
+              { role: "user", content: ACT_PROMPT },
+            ];
+          }
+        } catch (err) {
+          log.warn({ err }, "plan pass failed; proceeding directly to act");
+        }
+      }
+
       const result = streamText({
         model,
         system,
         tools,
         activeTools,
-        // Re-read the live tool list before each step: once the model calls
-        // load_tools, the newly enabled tools become active and callable.
-        prepareStep: discovery
-          ? async () => ({
-              activeTools: (await listToolsSafe(connection.client)).map((d) => d.name),
-            })
-          : undefined,
+        prepareStep,
         stopWhen: stepCountIs(MAX_STEPS),
-        messages: modelMessages,
+        messages: actMessages,
         onFinish: async ({ totalUsage }) => {
-          await recordLlmUsage({
-            kind: "complete",
-            provider: resolved.providerKind,
-            modelKind: "completion",
-            modelId: resolved.completionModelId,
-            modelName: resolved.modelName,
-            pricing: resolved.pricing,
-            tokens: {
-              inputTokens: totalUsage.inputTokens,
-              outputTokens: totalUsage.outputTokens,
-              cachedInputTokens: totalUsage.inputTokenDetails?.cacheReadTokens,
-              reasoningTokens: totalUsage.outputTokenDetails?.reasoningTokens,
-            },
-            latencyMs: Date.now() - startedAt,
-            attribution: {
-              phase: "mcp-chat-synth",
-              mcpServerId: connection.mcpServerId,
-              mcpSessionId: sessionId,
-            },
-          });
+          await recordUsage("mcp-chat-synth", totalUsage);
           await connection.close();
         },
         onError: async ({ error }) => {

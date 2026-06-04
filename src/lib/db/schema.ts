@@ -1419,6 +1419,7 @@ export const usageEvent = pgTable(
         "overview-map",
         "overview-reduce",
         "eval-score-faithfulness",
+        "mcp-chat-plan",
         "mcp-chat-synth",
         "rerank",
       ],

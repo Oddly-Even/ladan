@@ -67,6 +67,17 @@ The operator playground exercises code mode directly: the chat against a
 code-mode gateway sees `search_docs` + `run_code`, so you can test the flow
 before pointing a real client at `/mcp/<slug>`.
 
+**Plan-then-act.** For servers that can change state (code-mode gateways, or any
+server exposing a destructive tool), the playground chat runs a best-effort
+**planning pass** before executing: a first turn prompted to research with
+read-only/lookup tools and write a short plan (confirming tool names + argument
+shapes) without mutating, then an execution turn that carries the plan out. It's
+encouragement via the prompt, not a hard sandbox gate, and a plan-pass failure
+falls back to executing directly. This cuts the guess-arguments-then-retry loop
+weaker models fall into; it costs a second model call per turn, recorded under
+the `mcp-chat-plan` usage phase. Pure read-only servers stay single-pass.
+Source: `src/app/api/mcp-playground/chat/route.ts`.
+
 ## Sandbox and limits
 
 `run_code` runs in a self-hosted QuickJS/WASM sandbox (`quickjs-emscripten`),
