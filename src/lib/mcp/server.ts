@@ -110,12 +110,14 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     registerUnifiedServerWithCodeMode(server, tools, {
       sessionId: opts.sessionId,
       limits: codeModeLimitsFromConfig(),
+      locale: opts.ctx.locale,
     });
   } else if (exposure && !opts.flattenDiscovery) {
     await registerUnifiedServerWithDiscovery(server, tools, {
       pinned: exposure.pinned,
       serverId: opts.mcpServerId,
       sessionId: opts.sessionId,
+      locale: opts.ctx.locale,
     });
   } else {
     for (const tool of tools) tool.register(server);

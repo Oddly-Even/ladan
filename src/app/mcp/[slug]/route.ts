@@ -192,6 +192,7 @@ async function handle(
               publicBaseUrl: loadConfig().PUBLIC_BASE_URL,
               caller: resolved.identity,
               actor: toolActorFor(resolved),
+              locale: loadConfig().MCP_DEFAULT_LOCALE,
             };
             const mcpServer = await createMcpServerInstance({
               mcpServerId: resolved.id,
@@ -250,6 +251,7 @@ async function handle(
             caller: null,
             supportsElicitation,
             actor: toolActorFor(resolved),
+            locale: loadConfig().MCP_DEFAULT_LOCALE,
           };
           const mcpServer = await createMcpServerInstance({
             mcpServerId: resolved.id,

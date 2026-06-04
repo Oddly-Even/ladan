@@ -659,12 +659,22 @@ export type McpToolResult = CallToolResult;
  */
 import type { CallerIdentity } from "@/lib/auth/oauth/types";
 import type { ToolCallerActor } from "@/lib/auth/authz-context";
+import type { AppLocale } from "@/i18n/routing";
 
 export type ToolContext = {
   mcpServerId: string;
   mcpServerSlug: string;
   publicBaseUrl: string;
   caller: CallerIdentity | null;
+  /**
+   * Deployment default locale for tool *titles*. The dispatch layer
+   * (`materializeServerTools` / the legacy tool-registry path) resolves each
+   * tool's localized default title from this via `defaultToolTitle`; when
+   * absent it falls back to `MCP_DEFAULT_LOCALE`. The `/mcp/{slug}` route and
+   * the playground set it explicitly from config. An explicitly-set title still
+   * wins. Does not affect descriptions or the operator-UI language.
+   */
+  locale?: AppLocale;
   /**
    * The acting principal, for tools that perform privileged operations (the
    * management server). Populated by the `/mcp/{slug}` route from the bearer/

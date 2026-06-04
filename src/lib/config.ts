@@ -268,6 +268,14 @@ const ConfigSchema = z.object({
     .int()
     .min(1024)
     .default(SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT),
+
+  // Deployment default locale for MCP tool *titles* (the human-readable display
+  // label a host/LLM sees — not the wire `name`). Resolved per request from
+  // `defaultToolTitle()` in src/lib/mcp/i18n/tool-titles.ts. Scoped to the MCP
+  // surface only: this does NOT change the operator-UI language (that's next-intl,
+  // cookie/path-based) or tool descriptions (English). Mirrors the operator-UI
+  // default in src/i18n/routing.ts (`sv`). Set to "en" for an English deployment.
+  MCP_DEFAULT_LOCALE: z.enum(["sv", "en"]).default("sv"),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

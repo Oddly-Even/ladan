@@ -115,6 +115,8 @@ import { MANAGEMENT_OPS_BY_NAME } from "@/lib/mcp/tools/management/registry";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
+import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
+import { loadConfig } from "@/lib/config";
 import {
   resolveToolDescriptionOverridePolicy,
   toolNameForTemplateTool,
@@ -878,11 +880,15 @@ export async function materializeServerTools(
       ? descriptionOverrideFor(server.toolOverrides, baseName)
       : undefined;
     const description = override ?? td.description;
+    // Localize the default title from the deployment locale; an explicit
+    // template-/operator-set title (`td.title`) still wins.
+    const title =
+      td.title ?? defaultToolTitle(td.kind, ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE);
     // An operator override is the whole description — never append the auto
     // scope suffix to it. Otherwise scope the ingest/qa/summarize defaults.
     const toolScopeSuffix = !override && SCOPED_FILE_TOOL_KINDS.has(td.kind) ? scopeSuffix : "";
     return toToolDefinition(
-      { ...td, name: wireName, description } as TemplateToolDef,
+      { ...td, name: wireName, description, title } as TemplateToolDef,
       ctx,
       toolDeps,
       toolScopeSuffix,

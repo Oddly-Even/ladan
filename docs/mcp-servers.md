@@ -59,6 +59,12 @@ Tool names are **not** namespaced across separate server connections — that is
 
 Source: `src/lib/mcp/templates/materialize.ts` (`buildServerScopeSuffix`), `src/lib/mcp/tools/file-workbench/authorize.ts`.
 
+## Tool titles localize to the deployment locale
+
+A tool's **title** (the human-readable display label a host/LLM shows, distinct from the wire `name`) is rendered in the deployment's default locale, set by `MCP_DEFAULT_LOCALE` (`sv` | `en`, default `sv`). E.g. `ask_user` reads "Fråga användaren om mer information" on a Swedish deployment and "Ask the user a multiple-choice question" on an English one. This covers **titles only** — tool **descriptions** stay English (the primary tool-selection signal the LLM reads) — and is independent of the operator-UI language. An explicitly-set title (a template that names the title, or a future per-server override) wins over the localized default. The catalog lives in `src/lib/mcp/i18n/tool-titles.ts`; add a Swedish title there when introducing a new tool kind.
+
+Source: `src/lib/mcp/i18n/tool-titles.ts`, `src/lib/config.ts` (`MCP_DEFAULT_LOCALE`).
+
 ## Server description
 
 Every server carries an optional **operator-facing description** (`mcp_server.description`) — a free-text summary of what the server is for. It is purely admin-UI chrome: shown on the server list card and detail page, and folded into the list search box so operators can filter a crowded deployment by purpose, not just by name. It is **never sent over the `/mcp/{slug}` wire** — the MCP `initialize` response is left to `serverInfo` (name/version), and the LLM-facing surface stays governed by per-tool descriptions. (The protocol's optional `instructions` field is deliberately not populated from it; operator chrome and LLM guidance are kept separate.)

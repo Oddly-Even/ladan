@@ -105,11 +105,16 @@ describe("Unified MCP server — progressive tool discovery", () => {
     const unified = await makeUnified({ enabled: true, pinned: [] });
     const client = await connectedClient(unified.id);
 
-    const names = (await client.listTools()).tools.map((t) => t.name);
+    const tools = (await client.listTools()).tools;
+    const names = tools.map((t) => t.name);
     expect(names).toContain("search_tools");
     expect(names).toContain("load_tools");
     expect(names).not.toContain("alpha__get_chat_grounding");
     expect(names).not.toContain("beta__get_chat_grounding");
+    // Meta-tool titles localize from MCP_DEFAULT_LOCALE (default "sv"); see
+    // src/lib/mcp/i18n/tool-titles.ts and discovery.ts.
+    expect(tools.find((t) => t.name === "search_tools")?.title).toBe("Sök verktyg");
+    expect(tools.find((t) => t.name === "load_tools")?.title).toBe("Ladda verktyg");
   });
 
   it("keeps pinned tools visible from the start", async () => {

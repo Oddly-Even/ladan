@@ -25,6 +25,8 @@
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { AppLocale } from "@/i18n/routing";
+import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import type { ToolDefinition } from "./types";
 import { type CatalogEntry, bm25, buildCatalog } from "./catalog-rank";
 import {
@@ -198,6 +200,8 @@ function buildProviders(
 export type CodeModeOptions = {
   sessionId?: string;
   limits?: Partial<SandboxLimits>;
+  /** Deployment locale for the meta-tool titles; falls back to MCP_DEFAULT_LOCALE. */
+  locale?: AppLocale;
 };
 
 export function registerUnifiedServerWithCodeMode(
@@ -214,20 +218,22 @@ export function registerUnifiedServerWithCodeMode(
     outputSchema: t.outputSchema,
   }));
 
-  registerSearchDocs(server, catalog, docs);
-  registerRunCode(server, memberTools, handlers, opts);
+  const locale = opts.locale ?? loadConfig().MCP_DEFAULT_LOCALE;
+  registerSearchDocs(server, catalog, docs, locale);
+  registerRunCode(server, memberTools, handlers, opts, locale);
 }
 
 function registerSearchDocs(
   server: McpServer,
   catalog: CatalogEntry[],
   docs: ToolDocInput[],
+  locale: AppLocale,
 ): void {
   const docByName = new Map(docs.map((d) => [d.name, d]));
   server.registerTool(
     "search_docs",
     {
-      title: "Search the code-mode API",
+      title: defaultToolTitle("search_docs", locale) ?? "Search the code-mode API",
       description:
         "Search this server's tools and get back their TypeScript signatures as a `codemode.*` API, then write a SINGLE `run_code` program that calls them (each `codemode.*` function is async — await it). Omit the query to list the ENTIRE catalog of available tools. The catalog is larger than any one search returns, so before telling the user a capability is missing or that you lack permission, search here (or browse the full catalog with an empty query) — a tool you haven't looked up yet is not the same as a tool that doesn't exist.",
       inputSchema: {
@@ -277,11 +283,12 @@ function registerRunCode(
   memberTools: ToolDefinition[],
   handlers: Map<string, ToolHandler>,
   opts: CodeModeOptions,
+  locale: AppLocale,
 ): void {
   server.registerTool(
     "run_code",
     {
-      title: "Run orchestration code",
+      title: defaultToolTitle("run_code", locale) ?? "Run orchestration code",
       description:
         "Run ONE async JavaScript program that does the whole task by orchestrating this server's tools via the `codemode.*` API (call `search_docs` first for signatures). Each `codemode.<member>.<tool>(args)` is async — `await` it. Strongly prefer a single `run_code` call: chain several tool calls, loop, join, and filter inside the program, then `return` ONLY the data you need. This replaces many separate tool calls with one and keeps just the final result instead of every intermediate response in the conversation. No network, filesystem, or imports are available.",
       inputSchema: {

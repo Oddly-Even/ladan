@@ -1,6 +1,6 @@
 {
   "name": "get_document",
-  "title": "Get document",
+  "title": "Hämta dokument",
   "description": "Fetch ONE document in full by its exact `document_id` (from browse_documents / search_knowledge results) or its `url`. Returns the document's full text plus metadata (title, url, type, dates). Provide exactly one of `document_id` or `url`. This is an exact lookup, not a search — to find documents use browse_documents (enumerate/count) or search_knowledge (ranked relevance) first, then fetch the one you want here.",
   "inputSchema": {
     "type": "object",

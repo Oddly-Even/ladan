@@ -23,6 +23,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
 import { redisConnection } from "@/lib/queue/connection";
+import type { AppLocale } from "@/i18n/routing";
+import { loadConfig } from "@/lib/config";
+import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import { getMcpTemplate } from "./templates/registry";
 import type { ToolDefinition } from "./types";
 import { type CatalogEntry, bm25, buildCatalog } from "./catalog-rank";
@@ -102,8 +105,15 @@ export async function loadDiscoverySettings(serverId: string): Promise<Discovery
 export async function registerUnifiedServerWithDiscovery(
   server: McpServer,
   memberTools: ToolDefinition[],
-  opts: { pinned: string[]; serverId: string; sessionId: string | undefined },
+  opts: {
+    pinned: string[];
+    serverId: string;
+    sessionId: string | undefined;
+    /** Deployment locale for the meta-tool titles; falls back to MCP_DEFAULT_LOCALE. */
+    locale?: AppLocale;
+  },
 ): Promise<void> {
+  const locale = opts.locale ?? loadConfig().MCP_DEFAULT_LOCALE;
   const pinned = new Set(opts.pinned);
   const catalog = buildCatalog(memberTools);
 
@@ -137,15 +147,15 @@ export async function registerUnifiedServerWithDiscovery(
     if (!pinned.has(name) && !loaded.has(name)) handle.disable();
   }
 
-  registerSearchTool(server, catalog);
-  registerLoadTool(server, catalog, handles, opts.serverId);
+  registerSearchTool(server, catalog, locale);
+  registerLoadTool(server, catalog, handles, opts.serverId, locale);
 }
 
-function registerSearchTool(server: McpServer, catalog: CatalogEntry[]): void {
+function registerSearchTool(server: McpServer, catalog: CatalogEntry[], locale: AppLocale): void {
   server.registerTool(
     "search_tools",
     {
-      title: "Search tools",
+      title: defaultToolTitle("search_tools", locale) ?? "Search tools",
       description:
         "Search this server's tool catalog by keyword and get back the names and descriptions of the most relevant tools. Many of this server's tools are hidden until you load them: call this first to discover what is available, then call `load_tools` with the names you want before invoking them.",
       inputSchema: {
@@ -203,12 +213,13 @@ function registerLoadTool(
   catalog: CatalogEntry[],
   handles: Map<string, ToolHandle>,
   serverId: string,
+  locale: AppLocale,
 ): void {
   const known = new Set(catalog.map((c) => c.name));
   server.registerTool(
     "load_tools",
     {
-      title: "Load tools",
+      title: defaultToolTitle("load_tools", locale) ?? "Load tools",
       description:
         "Activate one or more tools by exact name (from search_tools) so they appear in the tool list and become callable. Call this before invoking a tool that isn't yet listed.",
       inputSchema: {

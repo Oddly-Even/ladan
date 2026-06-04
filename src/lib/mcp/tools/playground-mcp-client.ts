@@ -95,6 +95,7 @@ export async function connectPlaygroundMcpClient(
     actor: input.operator
       ? { kind: "operator", userId: input.operator.userId, role: input.operator.role }
       : null,
+    locale: loadConfig().MCP_DEFAULT_LOCALE,
   };
 
   const sessionId = input.sessionId ?? randomUUID();

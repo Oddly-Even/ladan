@@ -55,6 +55,8 @@ import {
 import { listToolsForMcpServer, callerCanAccessMember, type McpCallerAccess } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
+import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
+import { loadConfig } from "@/lib/config";
 import type { ToolContext } from "./templates/types";
 import type { ToolDeps } from "./server";
 
@@ -218,7 +220,12 @@ export async function toolsForMcpServer(
       continue;
     }
     const wireName = opts.namePrefix ? `${opts.namePrefix}__${row.toolName}` : row.toolName;
-    tools.push(build(wireName, row.config, row.description, row.title, ctx, toolDeps));
+    // Localize the default title from the deployment locale; an explicit row title wins.
+    const title =
+      row.title ??
+      defaultToolTitle(row.toolKind, ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE) ??
+      null;
+    tools.push(build(wireName, row.config, row.description, title, ctx, toolDeps));
   }
   return tools;
 }
@@ -281,6 +288,7 @@ async function materializeUnifiedServerTools(
       publicBaseUrl: ctx.publicBaseUrl,
       caller: ctx.caller,
       actor: ctx.actor,
+      locale: ctx.locale,
     };
     const memberTools = await toolsForMcpServer(member.serverId, memberCtx, toolDeps, {
       namePrefix: member.prefix,

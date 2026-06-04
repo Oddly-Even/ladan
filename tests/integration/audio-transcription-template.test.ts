@@ -180,6 +180,7 @@ beforeAll(async () => {
     mcpServerSlug: slug,
     publicBaseUrl: PUBLIC_BASE_URL,
     caller: null,
+    locale: "sv",
   };
 });
 
