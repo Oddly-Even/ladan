@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ChevronRight, Copy, Loader2, Paperclip, RotateCcw, Send, Wrench, X } from "lucide-react";
 
@@ -50,6 +50,7 @@ export function PlaygroundChatPanel({
 }) {
   const t = useTranslations("McpServers.chat");
   const tReset = useTranslations("McpServers.playground.resetConfirm");
+  const locale = useLocale();
   const session = usePlaygroundSession();
   const sessionId = session?.sessionId ?? "";
 
@@ -242,6 +243,7 @@ export function PlaygroundChatPanel({
           sessionId,
           completionModelId: modelId,
           attachments: sentAttachments,
+          locale,
         },
       },
     );

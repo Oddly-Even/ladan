@@ -21,6 +21,7 @@ import type { UserRole } from "@/lib/auth/rbac";
 import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import type { ToolContext } from "@/lib/mcp/templates/types";
+import type { AppLocale } from "@/i18n/routing";
 
 /** Handles a server-initiated `elicitation/create`, returning the user's answer. */
 export type ElicitationHandler = (params: ElicitRequest["params"]) => Promise<ElicitResult>;
@@ -67,6 +68,14 @@ export type ConnectPlaygroundMcpInput = {
    * for non-privileged servers (management tools then deny → fail safe).
    */
   operator?: { userId: string; role: UserRole };
+  /**
+   * Operator's active UI locale, used for the localized default tool *titles*
+   * the playground surfaces (e.g. the code-mode `search_docs` / `run_code`
+   * meta-tools). Falls back to `MCP_DEFAULT_LOCALE` when omitted — that default
+   * is correct for a real wire client but wrong for the operator UI, where the
+   * caller passes the page locale so titles match the rest of the chrome.
+   */
+  locale?: AppLocale;
 };
 
 /**
@@ -95,7 +104,7 @@ export async function connectPlaygroundMcpClient(
     actor: input.operator
       ? { kind: "operator", userId: input.operator.userId, role: input.operator.role }
       : null,
-    locale: loadConfig().MCP_DEFAULT_LOCALE,
+    locale: input.locale ?? loadConfig().MCP_DEFAULT_LOCALE,
   };
 
   const sessionId = input.sessionId ?? randomUUID();

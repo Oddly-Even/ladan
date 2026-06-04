@@ -24,6 +24,7 @@ import {
 } from "ai";
 import type { ElicitRequest } from "@modelcontextprotocol/sdk/types.js";
 import { requireCanApi } from "@/lib/auth/authz";
+import { routing } from "@/i18n/routing";
 import { resolveCompletionModel, chatModelForCredential } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import {
@@ -58,6 +59,8 @@ const BodySchema = z.object({
    * server's own tool — we never ingest server-side (mirrors the wire flow).
    */
   attachments: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(),
+  /** Operator's active UI locale, so localized tool titles match the page chrome. */
+  locale: z.enum(routing.locales).optional(),
 });
 
 /** Cap the agentic loop so a misbehaving model can't run tools indefinitely.
@@ -169,7 +172,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid request body" }, { status: 400 });
   }
-  const { serverSlug, completionModelId, sessionId, messages, attachments } = parsed.data;
+  const { serverSlug, completionModelId, sessionId, messages, attachments, locale } = parsed.data;
 
   const resolved = await resolveCompletionModel(completionModelId);
   const cred = await loadProviderCredential(resolved.providerCredentialId);
@@ -204,6 +207,7 @@ export async function POST(request: Request) {
     flatten: false,
     onElicit,
     operator,
+    locale,
   });
   const liveDefs = await listToolsSafe(connection.client);
   const discovery = await loadDiscoverySettings(connection.mcpServerId);
@@ -220,6 +224,7 @@ export async function POST(request: Request) {
       sessionId,
       flatten: true,
       operator,
+      locale,
     });
     const catalog = await listToolsSafe(flat.client);
     await flat.close();
