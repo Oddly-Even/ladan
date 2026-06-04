@@ -536,6 +536,16 @@ function buildChatContext(messages: ChatUIMessage[], serverSlug: string): string
         block.push(segs.join("\n"));
       } else if (part.type === "data-elicitation") {
         block.push(`_[elicitation prompt]_`);
+      } else if (part.type === "data-plan") {
+        // The planning phase: the research tool calls it made (read-only) + the
+        // plan it produced. Included so the copied context shows how it decided.
+        const plan = (part as { data: PlanUIData }).data;
+        const segs: string[] = ["**Plan**"];
+        if (plan.steps.length > 0) {
+          segs.push(plan.steps.map((s) => `- ${s.tool} (${s.state})`).join("\n"));
+        }
+        if (plan.plan.trim()) segs.push(plan.plan.trim());
+        block.push(segs.join("\n\n"));
       }
     }
     if (block.length === 0) continue;
