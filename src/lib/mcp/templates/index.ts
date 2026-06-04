@@ -18,6 +18,12 @@ export {
   validateToolDescriptionOverridesForTemplate,
 } from "./description-policy";
 export type { ResolvedToolDescriptionOverridePolicy } from "./description-policy";
+export { deriveTemplateToolCapabilities } from "./tool-capabilities";
+export type {
+  TemplateToolCapabilities,
+  ToggleToolCapability,
+  ParamEntry as ToolCapabilityParamEntry,
+} from "./tool-capabilities";
 export type {
   McpTemplate,
   McpTemplateResourceTag,

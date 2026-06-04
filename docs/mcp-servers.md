@@ -39,11 +39,22 @@ A template defines a parameter form and the set of tools a server exposes. The b
 
 Adding a template is a one-file change in `src/mcp-templates/` plus a `registerMcpTemplate(...)` line in `src/mcp-templates/index.ts`.
 
+### Per-tool configuration surface
+
+For a template with switchable tools (`knowledge`), the detail page shows one **card per tool** with an on/off switch, including the tools that aren't currently exposed (shown dimmed). The always-on core tool (`search_knowledge`) carries an "always on" badge instead of a switch, with its own settings (interactive result cards, rerank model) in its disclosure. Flipping a tool on:
+
+- **needs no model** (e.g. `ask_user`, `browse_documents`) → saves immediately;
+- **needs a model** (e.g. `overview` → synthesis model, `deep_retrieve` → judge model) → expands the card to collect the model inline; Save is blocked until the required model is picked. A flag that exposes several tools at once (`enable_file_upload` → five file tools) is one grouped card.
+
+The full tool catalog — active and inactive — is derived by probing the template's pure `materialize(params)` (flip one flag, diff the tool list), so `materialize` stays the single source of truth and adding a new tool kind needs no UI change. Saving runs `materialize` server-side (`assertUniqueTemplateToolNames`), so a config that enables a tool without its required model is rejected before it can break the live `/mcp/{slug}`. Collections (the server's data source) keep a compact **Data source** header with its own editor. Templates without switchable tools (their only flags are locked, e.g. file-workbench's always-on upload) keep the plain tool list + Configuration box.
+
+Source: `src/lib/mcp/templates/tool-capabilities.ts`, `src/app/[locale]/(app)/mcp-servers/[slug]/_components/tool-capability-card.tsx`, `…/data-source-panel.tsx`, `src/lib/mcp/templates/description-policy.ts` (`assertUniqueTemplateToolNames`).
+
 ### File intake is a capability, not a template
 
 Whether a server **accepts file uploads** is derived from its tools, not from a hardcoded template list: a server accepts uploads iff its materialized tool set includes a file-intake tool (`ingest_urls`). Any template can opt in by emitting the shared file-tools bundle (`fileToolDefs` in `src/mcp-templates/shared/file-tools.ts`) — `file-workbench` and `audio-transcription` are built on it, and `knowledge` opts in via `enable_file_upload`. There is no template id to add to an allowlist.
 
-**Uniform configuration.** Every file-capable template presents file upload the same way: an "Accept file uploads" toggle in the config box with the file settings (models, TTL, cap, session behaviour) nested beneath it. On `knowledge` the toggle is switchable; on `file-workbench`/`audio-transcription` it is **locked on** (file upload is the template's purpose — always on, can't be deactivated).
+**Uniform configuration.** File upload presents as an "Accept file uploads" toggle with its file settings (models, TTL, cap, session behaviour) nested beneath it. On `knowledge` the toggle is switchable and lives on its own tool card (the [per-tool surface](#per-tool-configuration-surface)); on `file-workbench`/`audio-transcription` it is **locked on** (file upload is the template's purpose — always on, can't be deactivated) and shown in the Configuration box.
 
 **The embedding model follows the collections.** Uploaded files and a server's collections are searched together, so they must share one embedding model. The uploaded-file embedding model is therefore **derived from the server's collections whenever it has any** — `knowledge` (always has collections) never asks for it; `file-workbench`/`audio` derive it from pinned collections and only ask when there are none. Pinning collections that don't share a model is rejected at save (`deriveFromCollections` flag + `deriveCollectionBoundModels`). Audio acceptance is likewise derived: a server accepts audio only when its intake tool carries a transcription model. Template-materialized tool names are checked for uniqueness at save time, so two file-capable features in one server can't collide.
 

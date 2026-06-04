@@ -302,6 +302,7 @@
       "managementBadge": "Management",
       "toolSurfaceTitle": "Tool surface",
       "toolSurfaceHint": "Materialized by the <code>{templateId}</code> template. Edit Configuration above to change.",
+      "capabilitySurfaceHint": "Every tool this server can expose. Toggle a tool on or off; tools that need a model reveal their settings inline.",
       "gatewayToolSurfaceHint": "Every tool this gateway exposes, namespaced by member prefix. Pinned tools stay visible on the wire; the rest are reached via tool discovery. Test any tool below.",
       "discoveryToolSurfaceHint": "Every tool this server exposes. Pinned tools stay visible on the wire; the rest are reached via tool discovery (search_tools / load_tools). Test tools via the sandbox chat.",
       "discoveryHelp": "The server starts with only the search_tools/load_tools pair plus the pinned tools exposed; the rest stay hidden until the model loads them. Keeps the large tool surface from flooding the client's context.",
@@ -321,6 +322,19 @@
       "playgroundTitle": "Playground",
       "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh.",
       "unifiedBadge": "Gateway"
+    },
+    "toolSurface": {
+      "dataSourceTitle": "Data source",
+      "dataSourceDialogTitle": "Edit data source",
+      "dataSourceDialogDescription": "Choose the collections this server searches over.",
+      "alwaysOn": "Always on",
+      "editSettings": "Settings",
+      "toolCount": "{count} tools",
+      "toggleAria": "Toggle {tool}",
+      "enabledToast": "{tool} enabled",
+      "disabledToast": "{tool} disabled",
+      "savedToast": "Settings saved",
+      "updateFailedToast": "Could not update the server"
     },
     "chat": {
       "widgetTitle": "Chat preview",
@@ -676,6 +690,7 @@
       "selectCompletionModel": "Select a chat model…",
       "selectRerankModel": "Select a rerank model…",
       "selectTranscriptionModel": "Select a transcription model…",
+      "loadingModels": "Loading models…",
       "rerankNone": "None (dense ranking)",
       "unsupportedType": "Unsupported parameter type: {type}",
       "alwaysOn": "Always on for this template.",

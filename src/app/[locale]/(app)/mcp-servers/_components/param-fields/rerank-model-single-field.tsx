@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Label } from "@/components/ui/label";
@@ -28,6 +29,10 @@ export function RerankModelSingleField({
 }) {
   const t = useTranslations("McpServers.paramFields");
   const [options, setOptions] = useState<{ id: string; name: string }[]>([]);
+  // Start in a loading state so the field doesn't flash the red "no models"
+  // hint before the self-fetch resolves (visible when this renders inside a
+  // popover that mounts on open).
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -37,6 +42,9 @@ export function RerankModelSingleField({
       })
       .catch(() => {
         // Leave empty — the field shows the "no models" hint.
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -52,7 +60,12 @@ export function RerankModelSingleField({
       {decl.description ? (
         <p className="text-muted-foreground text-[11px]">{decl.description}</p>
       ) : null}
-      {options.length === 0 ? (
+      {loading ? (
+        <p className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+          <Loader2 className="size-3 animate-spin" />
+          {t("loadingModels")}
+        </p>
+      ) : options.length === 0 ? (
         <p className="text-destructive text-[11px]">{t("noRerankModels")}</p>
       ) : (
         <ModelSelect

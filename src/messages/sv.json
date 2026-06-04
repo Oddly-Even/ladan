@@ -302,6 +302,7 @@
       "managementBadge": "Management",
       "toolSurfaceTitle": "Verktygsyta",
       "toolSurfaceHint": "Materialiseras av mallen <code>{templateId}</code>. Redigera konfigurationen ovan för att ändra.",
+      "capabilitySurfaceHint": "Alla verktyg servern kan exponera. Slå på eller av ett verktyg; verktyg som behöver en modell visar sina inställningar direkt.",
       "gatewayToolSurfaceHint": "Alla verktyg den här gatewayen exponerar, namngivna med medlemmens prefix. Fästa verktyg är alltid synliga på tråden; övriga nås via verktygsupptäckt. Testa valfritt verktyg nedan.",
       "discoveryToolSurfaceHint": "Alla verktyg servern exponerar. De fästa visas direkt på tråden; resten nås via verktygsupptäckt (search_tools / load_tools). Testa verktygen via sandlådans chatt.",
       "discoveryHelp": "Servern startar med bara search_tools/load_tools plus de fästa verktygen; resten är dolda tills modellen laddar dem. Håller den stora verktygsytan från att flöda över klientens kontext.",
@@ -321,6 +322,19 @@
       "playgroundTitle": "Sandlåda",
       "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om.",
       "unifiedBadge": "Gateway"
+    },
+    "toolSurface": {
+      "dataSourceTitle": "Datakälla",
+      "dataSourceDialogTitle": "Redigera datakälla",
+      "dataSourceDialogDescription": "Välj vilka samlingar servern söker i.",
+      "alwaysOn": "Alltid på",
+      "editSettings": "Inställningar",
+      "toolCount": "{count} verktyg",
+      "toggleAria": "Slå på/av {tool}",
+      "enabledToast": "{tool} aktiverat",
+      "disabledToast": "{tool} inaktiverat",
+      "savedToast": "Inställningarna sparades",
+      "updateFailedToast": "Kunde inte uppdatera servern"
     },
     "chat": {
       "widgetTitle": "Chattförhandsvisning",
@@ -676,6 +690,7 @@
       "selectCompletionModel": "Välj en chattmodell…",
       "selectRerankModel": "Välj en rerank-modell…",
       "selectTranscriptionModel": "Välj en transkriberingsmodell…",
+      "loadingModels": "Laddar modeller…",
       "rerankNone": "Ingen (tät rankning)",
       "unsupportedType": "Parametertyp stöds inte: {type}",
       "alwaysOn": "Alltid på för den här mallen.",

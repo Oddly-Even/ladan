@@ -316,6 +316,10 @@ export async function updateMcpServerParameters(
   const patch: Partial<typeof mcpServer.$inferInsert> = { parameterValues };
   const existing = await loadMcpServerBySlug(slug);
   const template = existing?.templateId ? getMcpTemplate(existing.templateId) : null;
+  // Runs `materialize` — so besides name uniqueness it also rejects a config
+  // that enables a tool without its required model (materialize throws). This
+  // is the backstop behind the per-tool toggles' client-side guard; keep it
+  // throwing (don't wrap materialize in try/catch) or broken configs persist.
   if (template) assertUniqueTemplateToolNames(template, parameterValues);
   if (toolOverrides !== undefined) {
     patch.toolOverrides = template

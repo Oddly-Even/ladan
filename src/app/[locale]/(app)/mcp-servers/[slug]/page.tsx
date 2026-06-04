@@ -39,10 +39,17 @@ import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-butto
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
-import { resolveToolDescriptionOverridePolicy, toolNameForTemplateTool } from "@/lib/mcp/templates";
+import {
+  deriveTemplateToolCapabilities,
+  resolveToolDescriptionOverridePolicy,
+  toolNameForTemplateTool,
+} from "@/lib/mcp/templates";
+import type { TemplateToolDef } from "@/lib/mcp/templates";
 import { ToolSpecDisclosure, type ToolSpecItem } from "./_components/tool-spec-disclosure";
 import { ToolListReveal } from "./_components/tool-list-reveal";
 import { TemplateToolDescriptionActions } from "./_components/template-tool-description-actions";
+import { ToolCapabilityList, type CapabilityToolView } from "./_components/tool-capability-card";
+import { DataSourcePanel } from "./_components/data-source-panel";
 import { ServerDescriptionActions } from "./_components/server-description-actions";
 import { loadTemplateSetupReadinessForServer } from "@/lib/mcp/template-setup";
 import { TemplateSetupReadinessPanel } from "./_components/template-setup-readiness-panel";
@@ -470,6 +477,104 @@ export default async function McpServerDetailPage({
           {isTemplateBacked ? (
             template ? (
               (() => {
+                // Templates that expose toggleable tools (e.g. knowledge) get the
+                // per-tool capability surface: one card per tool with an on/off
+                // switch + inline settings, replacing the separate Konfiguration
+                // panel. Templates without toggles keep the plain list below.
+                const capabilities = deriveTemplateToolCapabilities(
+                  template,
+                  server.parameterValues ?? {},
+                );
+                // Only templates with a genuinely switchable tool get the
+                // capability surface. A template whose only flags are locked
+                // (file-workbench / audio-transcription: file upload is always
+                // on) keeps the plain list + config box below.
+                const hasSwitchableTool = capabilities.toggles.some(
+                  (tg) => !(tg.flagDecl.type === "boolean" && tg.flagDecl.locked),
+                );
+                const useCapabilityUi = !discoveryEnabled && hasSwitchableTool;
+                if (useCapabilityUi) {
+                  const enrichToolDef = (
+                    def: TemplateToolDef,
+                    active: boolean,
+                  ): CapabilityToolView => {
+                    const meta = TOOL_KIND_METADATA[def.kind];
+                    const name = toolNameForTemplateTool(def);
+                    const descriptionOverride = descriptionOverrideFor(server.toolOverrides, name);
+                    const descriptionPolicy = resolveToolDescriptionOverridePolicy(def);
+                    const defaultDescription = def.description ?? meta?.defaultDescription ?? null;
+                    return {
+                      name,
+                      kind: def.kind,
+                      title: def.title ?? meta?.defaultTitle ?? def.kind,
+                      description:
+                        (active && descriptionPolicy.enabled ? descriptionOverride : undefined) ??
+                        defaultDescription,
+                      defaultDescription,
+                      hasDescriptionOverride: Boolean(
+                        active && descriptionPolicy.enabled && descriptionOverride,
+                      ),
+                      descriptionPolicy,
+                      annotations: meta?.defaultAnnotations ?? null,
+                      params: meta?.params ?? [],
+                    };
+                  };
+                  const coreView = {
+                    tools: capabilities.coreToolDefs.map((def) => enrichToolDef(def, true)),
+                    settings: capabilities.coreSettings,
+                  };
+                  const toggleViews = capabilities.toggles.map((cap) => ({
+                    flagKey: cap.flagKey,
+                    flagDecl: cap.flagDecl,
+                    tools: cap.toolDefs.map((def) => enrichToolDef(def, cap.enabled)),
+                    dependents: cap.dependents,
+                    requiredToEnableKeys: cap.requiredToEnableKeys,
+                    enabled: cap.enabled,
+                    requiresConfig: cap.requiresConfig,
+                  }));
+                  return (
+                    <div className="mt-8 grid gap-8">
+                      <DataSourcePanel
+                        serverSlug={server.slug}
+                        templateId={template.id}
+                        parameterValues={server.parameterValues ?? {}}
+                        dataSourceParams={capabilities.dataSourceParams}
+                        collections={collections}
+                        embeddingModels={embeddingModelOptions}
+                        completionModels={completionModelOptions}
+                      />
+                      {setupReadiness ? (
+                        <TemplateSetupReadinessPanel readiness={setupReadiness} />
+                      ) : null}
+                      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+                        <section className="grid min-w-0 gap-3">
+                          <h2 className="text-base font-medium tracking-[-0.01em]">
+                            {t("toolSurfaceTitle")}
+                          </h2>
+                          <p className="text-muted-foreground text-[11px] leading-snug">
+                            {t("capabilitySurfaceHint")}
+                          </p>
+                          <ToolCapabilityList
+                            serverSlug={server.slug}
+                            templateId={template.id}
+                            parameterValues={server.parameterValues ?? {}}
+                            collections={collections}
+                            embeddingModels={embeddingModelOptions}
+                            completionModels={completionModelOptions}
+                            core={coreView}
+                            toggles={toggleViews}
+                          />
+                        </section>
+                        {filePanels}
+                      </div>
+                      <PlaygroundChatLauncher
+                        serverSlug={server.slug}
+                        completionModels={completionModelOptions}
+                      />
+                    </div>
+                  );
+                }
+
                 // Discovery-enabled templates (management) mirror the gateway
                 // surface: the search_tools/load_tools meta-tools, pinned badges,
                 // and a `discovery` badge in place of the Test button (management
