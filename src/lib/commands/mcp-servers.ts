@@ -12,9 +12,11 @@ import { CollectionSlugSchema } from "@/lib/schemas/collection";
 import { McpServerAuthSchema } from "@/lib/schemas/mcp-server";
 import type {
   McpServerCreate,
+  McpServerFromTemplateCreate,
   McpServerToolAdd,
   McpServerToolUpdate,
   McpServerUpdate,
+  McpToolOverrides,
 } from "@/lib/schemas/mcp-server";
 import {
   addToolToMcpServer,
@@ -26,9 +28,14 @@ import {
   listToolsForMcpServer,
   loadMcpServerBySlug,
   updateMcpServer,
+  updateMcpServerParameters,
+  updateMcpServerTemplate,
   updateMcpServerTool,
   updateUnifiedMembers,
 } from "@/lib/mcp/mcp-servers";
+import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
+import { buildParameterSchema, getMcpTemplate } from "@/lib/mcp/templates";
+import { deriveCollectionBoundModels } from "@/lib/mcp/templates/collection-derived-models";
 import { actorFields } from "./audit";
 
 export function listMcpServersCommand(authz: AuthzContext) {
@@ -52,6 +59,101 @@ export function createMcpServerCommand(authz: AuthzContext, input: McpServerCrea
       params: input,
     },
     () => createMcpServer({ slug: input.slug, name: input.name, auth: input.auth }),
+  );
+}
+
+/**
+ * Create a template-backed MCP server (e.g. `knowledge`, `file-workbench`,
+ * `open-eplatform`). The sibling of `createMcpServerCommand`/`createUnifiedServerCommand`
+ * for the third creation path — `provisionMcpFromTemplate` validates
+ * `parameterValues` against the template's parameter schema. `params` logs only
+ * slug + templateId (parameterValues may carry secrets).
+ */
+export function createTemplateServerCommand(
+  authz: AuthzContext,
+  input: McpServerFromTemplateCreate & { externallyManaged?: boolean },
+) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.mcp_server.create",
+      ...actorFields(authz),
+      targetType: "mcp_server",
+      resolveTargetId: (s) => s.id,
+      params: { subtype: "template", slug: input.slug, templateId: input.templateId },
+    },
+    () => provisionMcpFromTemplate(input),
+  );
+}
+
+/**
+ * Update a template-backed server's `parameterValues` (e.g. the collections a
+ * knowledge server searches). Validates + derives against the template the same
+ * way provisioning does, so the stored values stay consistent. The sibling of
+ * `updateMcpServerCommand` for the one field that command can't touch.
+ */
+export function updateMcpServerParametersCommand(
+  authz: AuthzContext,
+  slug: string,
+  parameterValues: Record<string, unknown>,
+  toolOverrides?: McpToolOverrides,
+) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.mcp_server.update",
+      ...actorFields(authz),
+      targetType: "mcp_server",
+      resolveTargetId: (s) => s.id,
+      params: { subtype: "parameters", slug },
+    },
+    async () => {
+      const server = await loadMcpServerBySlug(slug);
+      if (!server) throw new Error(`mcp_server ${slug} not found`);
+      if (!server.templateId) {
+        throw new Error(`mcp_server ${slug} is not template-backed`);
+      }
+      const template = getMcpTemplate(server.templateId);
+      if (!template) throw new Error(`template ${server.templateId} not registered`);
+      const derived = await deriveCollectionBoundModels(template, parameterValues);
+      const validated = buildParameterSchema(template).parse(derived);
+      const updated = await updateMcpServerParameters(slug, validated, toolOverrides);
+      if (!updated) throw new Error(`mcp_server ${slug} not found`);
+      return updated;
+    },
+  );
+}
+
+/**
+ * Swap a template server's `templateId` (and parameter values) in place,
+ * validating + deriving against the NEW template. Preserves the row id so
+ * api-key scopes and gateway memberships survive the change.
+ */
+export function updateMcpServerTemplateCommand(
+  authz: AuthzContext,
+  slug: string,
+  templateId: string,
+  parameterValues: Record<string, unknown>,
+  toolOverrides?: McpToolOverrides,
+) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.mcp_server.update",
+      ...actorFields(authz),
+      targetType: "mcp_server",
+      resolveTargetId: (s) => s.id,
+      params: { subtype: "template", slug, templateId },
+    },
+    async () => {
+      const template = getMcpTemplate(templateId);
+      if (!template) throw new Error(`template ${templateId} not registered`);
+      const derived = await deriveCollectionBoundModels(template, parameterValues);
+      const validated = buildParameterSchema(template).parse(derived);
+      const updated = await updateMcpServerTemplate(slug, templateId, validated, toolOverrides);
+      if (!updated) throw new Error(`mcp_server ${slug} not found`);
+      return updated;
+    },
   );
 }
 

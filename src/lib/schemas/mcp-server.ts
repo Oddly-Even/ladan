@@ -184,10 +184,18 @@ export const McpServerUpdateSchema = z
      * the existing value untouched.
      */
     requiredScopes: z.array(z.string().min(1).max(200)).max(50).nullable().optional(),
+    /**
+     * Change how `/mcp/{slug}` authenticates callers (api_key | oauth | none).
+     * Omitting it leaves the mode unchanged. Switching to `api_key` leaves any
+     * existing scoped keys in place; switching to `none` makes the server
+     * publicly callable.
+     */
+    auth: McpServerAuthSchema.optional(),
   })
   .openapi("McpServerUpdate");
 
 export type McpServerCreate = z.infer<typeof McpServerCreateSchema>;
+export type McpServerFromTemplateCreate = z.infer<typeof McpServerFromTemplateCreateSchema>;
 export type McpServerUpdate = z.infer<typeof McpServerUpdateSchema>;
 export type McpServerToolAdd = z.infer<typeof McpServerToolAddSchema>;
 export type McpServerToolUpdate = z.infer<typeof McpServerToolUpdateSchema>;

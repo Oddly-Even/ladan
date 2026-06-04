@@ -337,6 +337,37 @@ export async function updateMcpServerParameters(
   return publicShape(updated);
 }
 
+/**
+ * Swap a template-backed server's template (and parameter values) IN PLACE,
+ * preserving the row id — so api-key scopes and gateway memberships keyed by that
+ * id stay attached (a delete + recreate would orphan them). Caller validates
+ * `parameterValues` against the new template's schema.
+ */
+export async function updateMcpServerTemplate(
+  slug: string,
+  templateId: string,
+  parameterValues: Record<string, unknown>,
+  toolOverrides?: McpToolOverrides,
+): Promise<McpServerPublic | null> {
+  const patch: Partial<typeof mcpServer.$inferInsert> = { templateId, parameterValues };
+  const template = getMcpTemplate(templateId);
+  if (template) assertUniqueTemplateToolNames(template, parameterValues);
+  if (toolOverrides !== undefined) {
+    patch.toolOverrides = template
+      ? validateToolDescriptionOverridesForTemplate(template, parameterValues, toolOverrides)
+      : parseToolOverrides(toolOverrides);
+  }
+  const [updated] = await db
+    .update(mcpServer)
+    .set(patch)
+    .where(eq(mcpServer.slug, slug))
+    .returning();
+  if (!updated) return null;
+  const { invalidateResolutionCache } = await import("./templates/materialize");
+  invalidateResolutionCache(updated.id);
+  return publicShape(updated);
+}
+
 export async function updateTemplateToolDescriptionOverride(
   slug: string,
   toolName: string,
@@ -395,6 +426,8 @@ export type UpdateMcpServerInput = {
    * scope checking; a non-empty array to replace the default.
    */
   requiredScopes?: string[] | null;
+  /** Change the auth mode (api_key | oauth | none). Omitted ⇒ unchanged. */
+  auth?: McpServerAuthInput;
 };
 
 export async function updateMcpServer(
@@ -404,7 +437,12 @@ export async function updateMcpServer(
   const patch: Partial<typeof mcpServer.$inferInsert> = {};
   if (input.name !== undefined) patch.name = input.name;
   if (input.description !== undefined) patch.description = input.description;
-  if (input.requiredScopes !== undefined) {
+  if (input.auth !== undefined) {
+    // An explicit auth block sets the mode (and oauth scopes) outright.
+    const cols = buildAuthColumns(input.auth);
+    patch.authMode = cols.authMode;
+    patch.requiredScopes = cols.requiredScopes;
+  } else if (input.requiredScopes !== undefined) {
     // Only honour scope edits on oauth-mode rows. Skip silently otherwise —
     // scopes on an api_key-mode server would be misleading (api_keys
     // authorize at the key level, not via JWT scope claims).

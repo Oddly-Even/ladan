@@ -21,6 +21,8 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
+import { createTemplateServerCommand } from "@/lib/commands/mcp-servers";
+import { authzFromActor, AuthzError } from "@/lib/auth/authz-context";
 import {
   apiKeyHasAccessToMcp,
   createApiKey,
@@ -116,6 +118,45 @@ describe("provisionMcpFromTemplate (generic POST /api/mcp-servers)", () => {
         },
       }),
     ).rejects.toThrow(/invalid parameterValues/i);
+  });
+});
+
+describe("createTemplateServerCommand", () => {
+  it("provisions a template-backed server under an admin authz", async () => {
+    const { embedding, completion } = await makeFileWorkbenchModels();
+    const admin = authzFromActor({ kind: "operator", userId: "u1", role: "admin" });
+
+    const created = await createTemplateServerCommand(admin, {
+      slug: "fw-cmd",
+      name: "FW via command",
+      templateId: "file-workbench",
+      parameterValues: {
+        embedding_model_id: embedding.id,
+        completion_model_id: completion.id,
+      },
+    });
+
+    expect(created.slug).toBe("fw-cmd");
+    expect(created.templateId).toBe("file-workbench");
+    expect(created.mcpEndpoint).toMatch(/\/mcp\/fw-cmd$/);
+  });
+
+  it("denies a non-admin before provisioning anything", async () => {
+    const viewer = authzFromActor({ kind: "operator", userId: "u2", role: "viewer" });
+
+    // authz.require runs synchronously before the audited body, so the denial
+    // throws at call time rather than rejecting a promise.
+    expect(() =>
+      createTemplateServerCommand(viewer, {
+        slug: "denied-server",
+        name: "denied",
+        templateId: "file-workbench",
+        parameterValues: {},
+      }),
+    ).toThrow(AuthzError);
+
+    const items = await listMcpServers();
+    expect(items.find((s) => s.slug === "denied-server")).toBeUndefined();
   });
 });
 

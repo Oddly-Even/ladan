@@ -11,10 +11,10 @@
  */
 import { NextResponse } from "next/server";
 import { requireCanApi } from "@/lib/auth/authz";
-import { withAudit } from "@/lib/audit/audited";
+import { authzFromActor } from "@/lib/auth/authz-context";
+import { createTemplateServerCommand } from "@/lib/commands/mcp-servers";
 import { McpServerFromTemplateCreateSchema } from "@/lib/schemas/mcp-server";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
-import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export async function GET(_request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { denied } = await requireCanApi("manage", "McpServer");
+  const { user, denied } = await requireCanApi("manage", "McpServer");
   if (denied) return denied;
 
   const parsed = McpServerFromTemplateCreateSchema.safeParse(await request.json());
@@ -35,18 +35,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
 
+  const authz = authzFromActor({ kind: "operator", userId: user!.id, role: user!.role });
   try {
-    const created = await withAudit(
-      {
-        action: "admin.mcp_server.create",
-        targetType: "mcp_server",
-        params: {
-          slug: parsed.data.slug,
-          templateId: parsed.data.templateId,
-        },
-      },
-      async () => provisionMcpFromTemplate({ ...parsed.data, externallyManaged: true }),
-    );
+    const created = await createTemplateServerCommand(authz, {
+      ...parsed.data,
+      externallyManaged: true,
+    });
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
