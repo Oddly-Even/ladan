@@ -1314,6 +1314,7 @@
       },
       "item": {
         "actionsAriaLabel": "Filåtgärder",
+        "selectAria": "Markera {name}",
         "previewTitle": "Förhandsgranska extraherad markdown",
         "previewUnavailable": "Förhandsgranskning tillgänglig när statusen är klar",
         "pages": "{count} sidor",
@@ -1333,7 +1334,8 @@
           "ready": "klar",
           "failed": "misslyckad",
           "processing": "bearbetar",
-          "queued": "köad"
+          "queued": "köad",
+          "uploading": "laddar upp"
         },
         "relative": {
           "justNow": "nyss",
@@ -1344,16 +1346,26 @@
       },
       "upload": {
         "openButton": "+ Ladda upp fil",
-        "title": "Ladda upp fil",
-        "description": "PDF, DOCX, Markdown eller vanlig text. Filen chunkas + embeddas mot samlingens fastlåsta embedding-modell och blir sökbar via <code>search_knowledge</code> tillsammans med indexerade sidor.",
-        "dropPrompt": "Släpp en fil här eller klicka för att välja",
+        "dropPrompt": "Släpp filer här eller klicka på + Ladda upp fil",
+        "dropActive": "Släpp för att ladda upp",
         "acceptedTypes": "PDF · DOCX · MD · TXT",
         "unsupportedType": "Filtypen stöds inte: {mime}. Stöds: PDF, DOCX, MD, TXT.",
         "unsupportedTypeUnknown": "okänd",
-        "submit": "Ladda upp",
-        "submitting": "Laddar upp…",
-        "toastSuccess": "Laddade upp {name}. Bearbetar i bakgrunden…",
-        "toastErrorFallback": "Uppladdning misslyckades"
+        "uploadingProgress": "Laddar upp {done}/{total}…",
+        "uploadedCount": "Laddade upp {count, plural, =1 {# fil} other {# filer}}. Bearbetar i bakgrunden…",
+        "uploadFailedCount": "{count, plural, =1 {# fil kunde inte laddas upp} other {# filer kunde inte laddas upp}}",
+        "uploadedPartial": "Laddade upp {ok} av {total}, {failed} misslyckades"
+      },
+      "bulk": {
+        "selectAll": "Markera alla",
+        "selectedCount": "{count} markerade",
+        "deleteSelected": "Ta bort markerade ({count})",
+        "confirmTitle": "Ta bort {count, plural, =1 {# fil} other {# filer}}?",
+        "confirmBody": "De markerade filerna tas bort från samlingen. Deras chunks och embeddings tas bort i kaskad, och de lagrade filerna raderas från objektlagringen. Detta kan inte ångras.",
+        "confirm": "Ta bort",
+        "deleting": "Tar bort…",
+        "toastDeleted": "Tog bort {count, plural, =1 {# fil} other {# filer}}",
+        "toastFailed": "{count, plural, =1 {# fil} other {# filer}} kunde inte tas bort"
       },
       "preview": {
         "pages": "{count} sidor",

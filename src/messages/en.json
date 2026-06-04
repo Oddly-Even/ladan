@@ -1339,6 +1339,7 @@
       },
       "item": {
         "actionsAriaLabel": "File actions",
+        "selectAria": "Select {name}",
         "previewTitle": "Preview extracted markdown",
         "previewUnavailable": "Preview available once status is ready",
         "pages": "{count} pages",
@@ -1358,7 +1359,8 @@
           "ready": "ready",
           "failed": "failed",
           "processing": "processing",
-          "queued": "queued"
+          "queued": "queued",
+          "uploading": "uploading"
         },
         "relative": {
           "justNow": "just now",
@@ -1369,16 +1371,26 @@
       },
       "upload": {
         "openButton": "+ Upload file",
-        "title": "Upload file",
-        "description": "PDF, DOCX, Markdown, or plain text. The file is chunked + embedded against the Collection's pinned embedding model and becomes searchable through <code>search_knowledge</code> alongside other data sources.",
-        "dropPrompt": "Drop a file here or click to choose",
+        "dropPrompt": "Drop files here or click + Upload file",
+        "dropActive": "Drop to upload",
         "acceptedTypes": "PDF · DOCX · MD · TXT",
         "unsupportedType": "Unsupported file type: {mime}. Supported: PDF, DOCX, MD, TXT.",
         "unsupportedTypeUnknown": "unknown",
-        "submit": "Upload",
-        "submitting": "Uploading…",
-        "toastSuccess": "Uploaded {name}. Processing in background…",
-        "toastErrorFallback": "Upload failed"
+        "uploadingProgress": "Uploading {done}/{total}…",
+        "uploadedCount": "Uploaded {count, plural, =1 {# file} other {# files}}. Processing in background…",
+        "uploadFailedCount": "{count, plural, =1 {# file failed to upload} other {# files failed to upload}}",
+        "uploadedPartial": "Uploaded {ok} of {total}, {failed} failed"
+      },
+      "bulk": {
+        "selectAll": "Select all",
+        "selectedCount": "{count} selected",
+        "deleteSelected": "Delete selected ({count})",
+        "confirmTitle": "Delete {count, plural, =1 {# file} other {# files}}?",
+        "confirmBody": "The selected files will be removed from the Collection. Their chunks and embeddings cascade out, and the stored files are deleted from object storage. This cannot be undone.",
+        "confirm": "Delete",
+        "deleting": "Deleting…",
+        "toastDeleted": "Removed {count, plural, =1 {# file} other {# files}}",
+        "toastFailed": "{count, plural, =1 {# file} other {# files}} could not be removed"
       },
       "preview": {
         "pages": "{count} pages",

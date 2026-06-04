@@ -19,9 +19,10 @@ export async function getFilePreviewAction(slug: string, fileId: string) {
 }
 
 /**
- * Session-auth upload path used by the in-app `UploadFileDialog`. Server
- * actions transport FormData natively, so the dialog doesn't need to set
+ * Session-auth upload path used by the in-app files panel dropzone. Server
+ * actions transport FormData natively, so the client doesn't need to set
  * any auth headers — the session cookie is attached by Next automatically.
+ * Multi-file upload is a client-side loop calling this once per file.
  */
 export async function uploadFileAction(slug: string, formData: FormData) {
   const file = formData.get("file");
