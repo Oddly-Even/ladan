@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig, configDefaults } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -13,6 +13,11 @@ export default defineConfig({
   optimizeDeps: { exclude: ["zod"] },
   ssr: { noExternal: ["zod"] },
   test: {
+    // Never glob into agent git worktrees under `.claude/worktrees/**` — they
+    // are stale checkouts at other commits and, running against the shared test
+    // DB, collide with the real suite. (test.exclude replaces the defaults, so
+    // re-include them.)
+    exclude: [...configDefaults.exclude, "**/.claude/**"],
     globalSetup: ["./tests/global-setup.ts"],
     setupFiles: ["./tests/setup-env.ts"],
     testTimeout: 60_000,

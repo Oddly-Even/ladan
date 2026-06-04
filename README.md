@@ -131,6 +131,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Configuration reference](docs/configuration.md)
 - [MCP servers (templates, gateways, ask_user)](docs/mcp-servers.md)
 - [Management MCP server (manage Ladan over MCP)](docs/management-mcp.md)
+- [Declarative configuration (plan/apply)](docs/declarative-config.md)
 - [Consuming Ladan MCP servers (client system prompt)](docs/consuming-servers.md)
 - [RAG retrieval modes](docs/rag-retrieval-modes.md)
 - [Omvärldsbevakning (monitoring for new and changed content)](docs/omvarldsbevakning.md)
