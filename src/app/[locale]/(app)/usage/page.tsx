@@ -24,10 +24,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
-// Surface only the meaningfully-sized tables — past ~20 rows it's noise. The
-// heavy consumers (embedding_cache, chunk, ce_* vector tables) always sort top.
-const TOP_TABLES = 20;
-
 export default async function UsagePage() {
   await requireCan("read", "Usage");
 
@@ -85,19 +81,19 @@ export default async function UsagePage() {
       <section className="mb-8 grid gap-6 lg:grid-cols-2">
         <Card className="overflow-hidden">
           <div className="text-muted-foreground border-b px-4 py-2 text-[11px] tracking-wide uppercase">
-            {t("tables.heading")}
+            {t("byType.heading")}
           </div>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-4">{t("tables.colTable")}</TableHead>
-                <TableHead className="pr-4 text-right">{t("tables.colSize")}</TableHead>
+                <TableHead className="pl-4">{t("byType.colType")}</TableHead>
+                <TableHead className="pr-4 text-right">{t("byType.colSize")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {stats.tableSizes.slice(0, TOP_TABLES).map((row) => (
-                <TableRow key={row.table}>
-                  <TableCell className="py-2 pl-4 font-mono text-xs">{row.table}</TableCell>
+              {stats.categorySizes.map((row) => (
+                <TableRow key={row.category}>
+                  <TableCell className="py-2 pl-4">{t(`categories.${row.category}`)}</TableCell>
                   <TableCell className="py-2 pr-4 text-right tabular-nums">
                     {formatBytes(row.bytes)}
                   </TableCell>

@@ -108,6 +108,14 @@ describe("loadStorageStats", () => {
     const tableNames = stats.tableSizes.map((t) => t.table);
     expect(tableNames).toContain("uploaded_file");
     expect(tableNames).toContain("embedding_cache");
+    // ...and collapses into the five operator-facing categories.
+    expect(stats.categorySizes.map((c) => c.category).sort()).toEqual([
+      "content",
+      "crawl",
+      "files",
+      "system",
+      "vectors",
+    ]);
     // No sweep has run yet.
     expect(stats.s3Bytes).toBeNull();
     expect(stats.s3ObjectCount).toBeNull();

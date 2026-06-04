@@ -19,15 +19,16 @@ Ladan is single-tenant per deployment — each customer runs their own instance.
 
 `loadStorageStats()` (`src/lib/storage-metrics/aggregates.ts`) returns:
 
-| Field                                                                                         | Meaning                                                                    | Freshness        |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------- |
-| `dbBytes`                                                                                     | `pg_database_size(current_database())`                                     | live             |
-| `tableSizes[]`                                                                                | per-table `pg_total_relation_size` (heap + TOAST + indexes), largest-first | live             |
-| `trackedBytes`                                                                                | `SUM(size_bytes)` across `uploaded_file` + `file_asset` + `staged_file`    | live             |
-| `fileCount` / `chunkCount` / `embeddingCacheRows` / `collectionCount` / `sourceDocumentCount` | row counts                                                                 | live             |
-| `perCollection[]`                                                                             | tracked file bytes + file/source counts per knowledge space                | live             |
-| `s3Bytes` / `s3ObjectCount`                                                                   | authoritative bucket footprint from a paginated `ListObjectsV2` walk       | last sweep (≈6h) |
-| `measuredAt`                                                                                  | when the S3 numbers were last measured (`null` before the first sweep)     | —                |
+| Field                                                                                         | Meaning                                                                           | Freshness        |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------- |
+| `dbBytes`                                                                                     | `pg_database_size(current_database())`                                            | live             |
+| `tableSizes[]`                                                                                | raw per-table `pg_total_relation_size` (heap + TOAST + indexes) — endpoint detail | live             |
+| `categorySizes[]`                                                                             | `tableSizes` collapsed into 5 operator-facing categories (the `/usage` view)      | live             |
+| `trackedBytes`                                                                                | `SUM(size_bytes)` across `uploaded_file` + `file_asset` + `staged_file`           | live             |
+| `fileCount` / `chunkCount` / `embeddingCacheRows` / `collectionCount` / `sourceDocumentCount` | row counts                                                                        | live             |
+| `perCollection[]`                                                                             | tracked file bytes + file/source counts per knowledge space                       | live             |
+| `s3Bytes` / `s3ObjectCount`                                                                   | authoritative bucket footprint from a paginated `ListObjectsV2` walk              | last sweep (≈6h) |
+| `measuredAt`                                                                                  | when the S3 numbers were last measured (`null` before the first sweep)            | —                |
 
 **The heavy consumers** are `embedding_cache` (Tier-1 native vectors as `real[]`), `chunk` (the indexed text), and the runtime-provisioned `ce_*` Tier-2 vector tables with their HNSW indexes — `tableSizes[]` surfaces all of them, including the dynamic `ce_*` tables.
 
@@ -50,7 +51,7 @@ A repeatable BullMQ job (`storage-sweep`) registered on the crawl worker alongsi
 
 Both are **admin-only** (the `Usage` RBAC subject — editors and viewers get nothing, like provider credentials):
 
-- **`/usage`** — operator UI page: KPI tiles (DB size, object storage, object count, files, chunks, embedding-cache rows), the largest-tables breakdown, and a per-knowledge-space table.
+- **`/usage`** — operator UI page: KPI tiles (DB size, object storage, object count, files, chunks, embedding-cache rows), a **storage-by-type** breakdown (vectors · indexed content · files · web crawl data · system & logs — raw table names are not exposed), and a per-knowledge-space table.
 - **`GET /api/admin/storage`** — machine-readable JSON in the same `StorageStats` shape, for a central billing control plane to scrape with an admin API key. No locale prefix (machine route, English-only).
 
 ## Configuration

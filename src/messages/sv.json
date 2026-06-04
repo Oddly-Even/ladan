@@ -2605,7 +2605,7 @@
     "page": {
       "metaTitle": "Lagring & drift",
       "title": "Lagring & drift",
-      "subtitle": "Plattformens fotavtryck för den här instansen — Postgres och objektlagring. Skilt från modellkostnad."
+      "subtitle": "Plattformens fotavtryck för den här instansen — databas och objektlagring. Skilt från modellkostnad."
     },
     "kpi": {
       "dbSize": "Databasstorlek",
@@ -2618,11 +2618,6 @@
     },
     "measuredAt": "Mätt {time}",
     "s3Pending": "Inväntar första svepet",
-    "tables": {
-      "heading": "Största tabeller",
-      "colTable": "Tabell",
-      "colSize": "Storlek"
-    },
     "collections": {
       "heading": "Per kunskapsyta",
       "colName": "Namn",
@@ -2630,6 +2625,18 @@
       "colSources": "Källor",
       "colBytes": "Filstorlek",
       "empty": "Inga filer uppladdade ännu."
+    },
+    "byType": {
+      "heading": "Lagring per typ",
+      "colType": "Typ",
+      "colSize": "Storlek"
+    },
+    "categories": {
+      "vectors": "Vektorinbäddningar",
+      "content": "Indexerat innehåll",
+      "files": "Filer",
+      "crawl": "Webbinsamlingsdata",
+      "system": "System & loggar"
     }
   }
 }

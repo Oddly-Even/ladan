@@ -2605,7 +2605,7 @@
     "page": {
       "metaTitle": "Storage & hosting",
       "title": "Storage & hosting",
-      "subtitle": "Platform footprint for this instance — Postgres and object storage. Distinct from model-inference cost."
+      "subtitle": "Platform footprint for this instance — database and object storage. Distinct from model-inference cost."
     },
     "kpi": {
       "dbSize": "Database size",
@@ -2618,11 +2618,6 @@
     },
     "measuredAt": "Measured {time}",
     "s3Pending": "Awaiting first sweep",
-    "tables": {
-      "heading": "Largest tables",
-      "colTable": "Table",
-      "colSize": "Size"
-    },
     "collections": {
       "heading": "By knowledge space",
       "colName": "Name",
@@ -2630,6 +2625,18 @@
       "colSources": "Sources",
       "colBytes": "File bytes",
       "empty": "No file uploads yet."
+    },
+    "byType": {
+      "heading": "Storage by type",
+      "colType": "Type",
+      "colSize": "Size"
+    },
+    "categories": {
+      "vectors": "Vector embeddings",
+      "content": "Indexed content",
+      "files": "Files",
+      "crawl": "Web crawl data",
+      "system": "System & logs"
     }
   }
 }

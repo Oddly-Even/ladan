@@ -14,13 +14,17 @@ import { desc } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storageMetricSnapshot } from "@/lib/db/schema";
 import { databaseBytes, tableSizes, type TableSize } from "./db-size";
+import { categorizeTables, type CategorySize } from "./categories";
 import { perCollectionStorage, trackedStats, type CollectionStorage } from "./tracked-bytes";
 
 export type StorageStats = {
   /** Live: pg_database_size(current_database()). */
   dbBytes: number;
-  /** Live: per-table size breakdown (heap + TOAST + indexes), largest-first. */
+  /** Live: raw per-table size breakdown (heap + TOAST + indexes), largest-first.
+   *  Detail for the machine endpoint; the UI renders `categorySizes` instead. */
   tableSizes: TableSize[];
+  /** Live: `tableSizes` collapsed into plain-language categories for operators. */
+  categorySizes: CategorySize[];
   /** Live: SUM(size_bytes) across the file tiers. */
   trackedBytes: number;
   fileCount: number;
@@ -61,6 +65,7 @@ export async function loadStorageStats(): Promise<StorageStats> {
   return {
     dbBytes,
     tableSizes: tables,
+    categorySizes: categorizeTables(tables),
     trackedBytes: tracked.trackedBytes,
     fileCount: tracked.fileCount,
     chunkCount: tracked.chunkCount,
