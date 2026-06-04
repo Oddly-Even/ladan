@@ -30,6 +30,22 @@ function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * Turn the two recurring agent mistakes into self-correcting errors instead of a
+ * bare zod message: calling a slug-keyed op with the UUID `id` from a list
+ * result, and handing apply_config/plan_config a spec without the `spec` wrapper.
+ */
+export function argHint(op: ManagementOp, raw: unknown): string | null {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if ("slug" in op.inputSchema && r.slug === undefined && typeof r.id === "string") {
+    return "this tool is keyed by `slug` (as returned by list_mcp_servers / list_collections), not the UUID `id`";
+  }
+  if ("spec" in op.inputSchema && r.spec === undefined) {
+    return "pass the LadanConfigSpec under a `spec` key: { spec: <the spec object>, prune?, confirm? }";
+  }
+  return null;
+}
+
 function formatResult(result: unknown): CallToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(result ?? null, null, 2) }],
@@ -80,7 +96,11 @@ export function buildManagementTool(args: BuildManagementToolArgs): ToolDefiniti
           try {
             parsed = op.parse(raw);
           } catch (err) {
-            return textResult(`Invalid arguments: ${errMessage(err)}`, true);
+            const hint = argHint(op, raw);
+            return textResult(
+              `Invalid arguments: ${errMessage(err)}${hint ? ` — ${hint}` : ""}`,
+              true,
+            );
           }
 
           if (op.destructive && (raw as { confirm?: unknown }).confirm !== true) {

@@ -16,7 +16,7 @@ export default defineMcpTemplate({
   id: "management",
   name: "Management",
   description:
-    "Operator control plane: manage collections, sources, MCP servers, API keys, providers/models, users, evaluations, and uploaded files over MCP. Mirrors the admin UI; admin-only.",
+    "Operator control plane: manage collections, sources, MCP servers, API keys, providers/models, users, evaluations, and uploaded files over MCP. Mirrors the admin UI; admin-only. For structural or multi-resource changes (changing a server's auth mode, connecting a server to collections, switching server kind, or editing several resources at once), prefer the declarative flow — export_config → edit → apply_config — over the per-resource create/update tools.",
   tags: [{ key: "template:management", label: "Management", kind: "system" }],
   parameters: {},
   setup: { kind: "parameter_form" },

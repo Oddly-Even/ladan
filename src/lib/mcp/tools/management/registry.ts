@@ -10,6 +10,9 @@
  */
 import { z } from "zod";
 import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "./types";
+// Schema only (cycle-safe): the engine itself is lazy-imported in the run
+// handlers, since it transitively imports this registry via the templates barrel.
+import { LadanConfigSpecSchema } from "@/lib/config-engine/spec";
 
 import { CollectionCreateWithMcpSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
 import {
@@ -293,6 +296,45 @@ function toMcpTemplateResult(t: McpTemplate): z.infer<typeof McpTemplateResultSc
   };
 }
 
+// Declarative config-engine op I/O. The `spec` input is the full LadanConfigSpec;
+// outputs model the Plan / ApplyResult so code mode renders real return types.
+const ConfigPlanActionSchema = z.object({
+  type: z.string(),
+  label: z.string(),
+  key: z.string(),
+  action: z.enum(["create", "update", "delete", "no-op"]),
+  changedFields: z.array(z.string()).optional(),
+  prune: z.boolean().optional(),
+});
+const ConfigPlanSchema = z.object({
+  actions: z.array(ConfigPlanActionSchema),
+  summary: z.object({
+    create: z.number(),
+    update: z.number(),
+    delete: z.number(),
+    noop: z.number(),
+  }),
+  deletes: z.array(ConfigPlanActionSchema),
+  errors: z.array(z.string()),
+});
+const ConfigApplyResultSchema = z.object({
+  plan: ConfigPlanSchema,
+  applied: z.boolean(),
+  newSecrets: z.array(
+    z.object({
+      resource: z.string(),
+      key: z.string(),
+      secret: z.string(),
+      note: z.string().optional(),
+    }),
+  ),
+});
+const ConfigPlanInputSchema = z.object({ spec: LadanConfigSpecSchema });
+const ConfigApplyInputSchema = z.object({
+  spec: LadanConfigSpecSchema,
+  prune: z.boolean().optional(),
+});
+
 export const MANAGEMENT_OPS: ManagementOp[] = [
   // -------------------------------------------------------------------------
   // Collections
@@ -395,7 +437,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "create_mcp_server",
       resource: "mcp_servers",
       title: "Create MCP server",
-      description: "Create a freeform MCP server. `auth` defaults to api_key when omitted.",
+      description:
+        "Create a freeform MCP server. `auth` defaults to api_key when omitted. To create a template- or collection-backed server (e.g. a knowledge server over collections), use apply_config with a template/module spec instead.",
     },
     McpServerCreateSchema,
     McpServerCreateSchema.shape,
@@ -407,7 +450,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "update_mcp_server",
       resource: "mcp_servers",
       title: "Update MCP server",
-      description: "Edit an MCP server's name, description, or OAuth required scopes.",
+      description:
+        "Edit an MCP server's name, description, auth mode (api_key | oauth | none), or OAuth required scopes. To connect a server to collections or change its kind (freeform↔template↔unified), use the declarative export_config → apply_config flow instead — those aren't editable here.",
     },
     "slug",
     slug("MCP server slug."),
@@ -1579,6 +1623,62 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     CancelRunShape,
     {},
     (authz, input) => cancelEvalRunCommand(authz, input),
+  ),
+  // -------------------------------------------------------------------------
+  // Declarative config (Terraform-style plan/apply/export)
+  // -------------------------------------------------------------------------
+  bodyOp(
+    {
+      name: "plan_config",
+      resource: "config",
+      title: "Plan config",
+      description:
+        "Compute the delta between a declarative LadanConfigSpec and the live deployment (create/update/delete/no-op per resource), without writing. Use this to preview an apply_config. `errors` must be empty before apply. Call as plan_config({ spec: <the spec> }) — the spec goes under a `spec` key (the same shape export_config returns).",
+    },
+    ConfigPlanInputSchema,
+    ConfigPlanInputSchema.shape,
+    { readOnly: true, output: ConfigPlanSchema },
+    async (authz, input) => {
+      const { plan } = await import("@/lib/config-engine");
+      return plan(authz, input.spec);
+    },
+  ),
+  bodyOp(
+    {
+      name: "apply_config",
+      resource: "config",
+      title: "Apply config",
+      description:
+        "Converge the deployment to a declarative LadanConfigSpec: create/update resources by natural key, run module expansion, and (when `prune` is true) DELETE managed resources absent from the spec. Idempotent — re-applying the same spec is a no-op. Returns the executed plan plus any one-time api-key tokens minted (store them; not retrievable later). Call as apply_config({ spec: <the spec>, prune?, confirm? }) — the spec goes under a `spec` key (edit what export_config returns). Changing a template server's templateId (e.g. knowledge → open-eplatform) is applied in place, preserving the server and its api-key scopes; changing a server's `kind` is not allowed (delete + recreate instead).",
+    },
+    ConfigApplyInputSchema,
+    ConfigApplyInputSchema.shape,
+    {
+      destructive: true,
+      confirmSummary: (v) =>
+        v.prune
+          ? "Apply config and DESTROY managed resources absent from the spec (prune enabled)."
+          : "Apply config (create/update only; no deletions).",
+      output: ConfigApplyResultSchema,
+    },
+    async (authz, input) => {
+      const { apply } = await import("@/lib/config-engine");
+      return apply(authz, input.spec, { allowPrune: input.prune ?? false });
+    },
+  ),
+  listOp(
+    {
+      name: "export_config",
+      resource: "config",
+      title: "Export config",
+      description:
+        "Export the live deployment as a declarative LadanConfigSpec (flat — concrete resources, not modules). Secrets are emitted as placeholder refs, never values, so the result is safe to commit and re-apply (export → plan is all no-op).",
+    },
+    async (authz) => {
+      const { exportSpec } = await import("@/lib/config-engine");
+      return exportSpec(authz);
+    },
+    LadanConfigSpecSchema,
   ),
 ];
 
