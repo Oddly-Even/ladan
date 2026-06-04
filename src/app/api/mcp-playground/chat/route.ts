@@ -236,6 +236,14 @@ export async function POST(request: Request) {
   }
   const tools = buildAiSdkToolsFromDefs(connection.client, toolDefs);
 
+  // Fold the server's MCP `instructions` (returned at `initialize`) into the
+  // system prompt, the same way a real MCP host would. Code-mode servers ship a
+  // names-only index of the whole `codemode.*` surface here, so the model sees
+  // every available tool up front instead of guessing from BM25 search_docs
+  // hits. Discovery/flat servers set no instructions → prompt is unchanged.
+  const serverInstructions = connection.client.getInstructions();
+  const system = serverInstructions ? `${SYSTEM_PROMPT}\n\n${serverInstructions}` : SYSTEM_PROMPT;
+
   const modelMessages = await convertToModelMessages(messages as UIMessage[]);
   appendAttachmentNote(modelMessages, attachments);
 
@@ -248,7 +256,7 @@ export async function POST(request: Request) {
       streamWriter = writer;
       const result = streamText({
         model,
-        system: SYSTEM_PROMPT,
+        system,
         tools,
         activeTools,
         // Re-read the live tool list before each step: once the model calls
