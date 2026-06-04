@@ -32,6 +32,7 @@ import { type CatalogEntry, bm25, buildCatalog } from "./catalog-rank";
 import {
   renderCatalogSummary,
   renderCodemodeApi,
+  renderSymbolIndex,
   splitName,
   type ToolDocInput,
 } from "@/lib/codemode/catalog-docs";
@@ -204,6 +205,28 @@ export type CodeModeOptions = {
   locale?: AppLocale;
 };
 
+/**
+ * Server `instructions` for a code-mode gateway: a names-only index of the whole
+ * `codemode.*` surface plus how to use it. The MCP `initialize` result carries
+ * this, so a client folds it into the model's context up front — the model sees
+ * every available tool name (where to start) before it calls `search_docs` for a
+ * signature or writes `run_code`. English only, like every MCP-wire surface.
+ */
+export function codeModeInstructions(memberTools: ToolDefinition[]): string {
+  const docs: ToolDocInput[] = memberTools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    inputSchema: t.inputSchema,
+    outputSchema: t.outputSchema,
+  }));
+  return [
+    `This server runs in code mode. It exposes two tools: \`search_docs\` (look up a tool's TypeScript signature) and \`run_code\` (run ONE async JavaScript program that orchestrates the tools below via the \`codemode.*\` API). Don't expect the member tools as individual wire tools — call them from inside \`run_code\` as \`await codemode.<member>.<tool>(args)\`.`,
+    ``,
+    `Available tools (${docs.length}) — call \`search_docs\` with a keyword for a tool's full signature before using it:`,
+    renderSymbolIndex(docs),
+  ].join("\n");
+}
+
 export function registerUnifiedServerWithCodeMode(
   server: McpServer,
   memberTools: ToolDefinition[],
@@ -235,14 +258,14 @@ function registerSearchDocs(
     {
       title: defaultToolTitle("search_docs", locale) ?? "Search the code-mode API",
       description:
-        "Search this server's tools and get back their TypeScript signatures as a `codemode.*` API, then write a SINGLE `run_code` program that calls them (each `codemode.*` function is async — await it). Omit the query to list the ENTIRE catalog of available tools. The catalog is larger than any one search returns, so before telling the user a capability is missing or that you lack permission, search here (or browse the full catalog with an empty query) — a tool you haven't looked up yet is not the same as a tool that doesn't exist.",
+        "Discover this server's tools as a `codemode.*` TypeScript API, then write a SINGLE `run_code` program that calls them (each `codemode.*` function is async — await it). CALL THIS WITH NO ARGUMENTS FIRST to get the COMPLETE list of every available tool (an index of names, or full signatures on a small server) — start here so you know what exists. Pass a `query` to get full TypeScript signatures for the tools matching those keywords. The catalog is larger than any keyword search returns, so before telling the user a capability is missing or that you lack permission, list everything with no arguments — a tool you haven't looked up yet is not the same as a tool that doesn't exist.",
       inputSchema: {
         query: z
           .string()
           .max(200)
           .optional()
           .describe(
-            "Keywords describing the capability you need, e.g. 'search knowledge'. Omit to browse.",
+            "Keywords describing the capability you need, e.g. 'search knowledge'. OMIT this entirely to list every available tool — do that first to see the full catalog.",
           ),
       },
     },
@@ -264,8 +287,11 @@ function registerSearchDocs(
       }
       const hits = bm25(trimmed, catalog);
       if (hits.length === 0) {
+        // No keyword match — don't dead-end. Return the full names-only index so
+        // the model can see every tool that exists (the query was just off) and
+        // pick one to look up, instead of concluding a capability is missing.
         return textResult(
-          `No tool matched "${trimmed}". This server has ${docs.length} tool(s) — try broader or different keywords.`,
+          `No tool name/description matched "${trimmed}". This is the COMPLETE ${docs.length}-tool catalog — the capability you want is likely here under a different name. (Tip: call search_docs with NO arguments any time to get this full list.) Call search_docs again with one of these names (or a keyword from it) for its full signature:\n\n${renderSymbolIndex(docs)}`,
         );
       }
       const hitDocs = hits

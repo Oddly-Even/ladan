@@ -20,7 +20,11 @@ import type { IngestUrlDeps } from "./tools/file-workbench/ingest-url";
 import type { ToolContext } from "./templates/types";
 import type { McpCallerAccess } from "./mcp-servers";
 import { loadDiscoverySettings, registerUnifiedServerWithDiscovery } from "./discovery";
-import { codeModeLimitsFromConfig, registerUnifiedServerWithCodeMode } from "./code-mode";
+import {
+  codeModeInstructions,
+  codeModeLimitsFromConfig,
+  registerUnifiedServerWithCodeMode,
+} from "./code-mode";
 
 /**
  * Per-tool-kind test-injection seams. Production callers (the MCP route
@@ -81,14 +85,6 @@ export type CreateMcpServerOptions = {
 };
 
 export async function createMcpServerInstance(opts: CreateMcpServerOptions): Promise<McpServer> {
-  // Identify the server by slug so a client connected to several Ladan MCP
-  // servers at once can tell them apart (a bare "ladan" collides). Tools are
-  // still namespaced per-member on unified servers — this is the transport-
-  // level server identity, not the tool names.
-  const server = new McpServer({ name: `ladan-${opts.ctx.mcpServerSlug}`, version: "0.1.0" });
-  // Patch registerTool so every tool handler runs inside a
-  // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
-  instrumentToolHandlers(server);
   const toolDeps: ToolDeps = {
     searchDeps: opts.toolDeps?.searchDeps ?? opts.searchDeps,
     qaGraphDeps: opts.toolDeps?.qaGraphDeps,
@@ -109,6 +105,24 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // testable — but code mode is the operator's chosen surface, so it still
   // applies in the playground (the chat exercises search_docs / run_code).
   const exposure = await loadDiscoverySettings(opts.mcpServerId);
+
+  // Code-mode servers advertise a names-only index of the whole `codemode.*`
+  // surface in `instructions`, so the model sees what exists at `initialize`
+  // (the member tools aren't listed as wire tools). Computed before construction
+  // because the SDK reads `instructions` only from the constructor options.
+  const instructions = exposure?.mode === "code" ? codeModeInstructions(tools) : undefined;
+
+  // Identify the server by slug so a client connected to several Ladan MCP
+  // servers at once can tell them apart (a bare "ladan" collides). Tools are
+  // still namespaced per-member on unified servers — this is the transport-
+  // level server identity, not the tool names.
+  const server = new McpServer(
+    { name: `ladan-${opts.ctx.mcpServerSlug}`, version: "0.1.0" },
+    instructions ? { instructions } : undefined,
+  );
+  // Patch registerTool so every tool handler runs inside a
+  // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
+  instrumentToolHandlers(server);
   if (exposure?.mode === "code") {
     registerUnifiedServerWithCodeMode(server, tools, {
       sessionId: opts.sessionId,

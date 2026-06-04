@@ -14,6 +14,13 @@ signatures with `search_docs`, then writes a short JavaScript program with
 `run_code` that orchestrates them in a single call — loops, joins, filtering,
 and branching without a round trip per tool.
 
+The server's `initialize` response carries an `instructions` block with a
+names-only index of the whole surface (one line per member,
+`codemode.<member>: toolA, toolB`). Clients fold `instructions` into the model's
+context, so it sees every available tool name up front — where to start — before
+calling `search_docs` for a signature. Source: `codeModeInstructions` +
+`renderSymbolIndex`.
+
 Source: `src/lib/mcp/code-mode.ts`, `src/lib/codemode/**`, `src/lib/mcp/server.ts`.
 
 ## The two tools

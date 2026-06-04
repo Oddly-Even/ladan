@@ -74,6 +74,35 @@ export function renderCatalogSummary(tools: ToolDocInput[]): string {
     .join("\n");
 }
 
+/**
+ * Names-only index of the whole `codemode.*` surface, grouped by member
+ * namespace — one line per member (`codemode.<member>: toolA, toolB`) plus a
+ * line for any un-namespaced tools. No signatures or descriptions, so it stays
+ * compact enough to advertise in the server's `instructions` (always-in-context
+ * at `initialize`), letting a client see what exists and where to start before
+ * it calls `search_docs` for a signature.
+ */
+export function renderSymbolIndex(tools: ToolDocInput[]): string {
+  const byNamespace = new Map<string, string[]>();
+  const flat: string[] = [];
+  for (const tool of tools) {
+    const { namespace, fn } = splitName(tool.name);
+    if (namespace === null) {
+      flat.push(fn);
+      continue;
+    }
+    const bucket = byNamespace.get(namespace) ?? [];
+    bucket.push(fn);
+    byNamespace.set(namespace, bucket);
+  }
+  const lines: string[] = [];
+  for (const fn of flat) lines.push(`- codemode.${fn}`);
+  for (const [namespace, fns] of byNamespace) {
+    lines.push(`- codemode.${namespace}: ${fns.join(", ")}`);
+  }
+  return lines.join("\n");
+}
+
 /** Render the full `declare namespace codemode { ... }` API for a tool set. */
 export function renderCodemodeApi(tools: ToolDocInput[]): string {
   const byNamespace = new Map<string | null, ToolDocInput[]>();

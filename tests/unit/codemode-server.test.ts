@@ -10,7 +10,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { registerUnifiedServerWithCodeMode } from "@/lib/mcp/code-mode";
+import { codeModeInstructions, registerUnifiedServerWithCodeMode } from "@/lib/mcp/code-mode";
 import type { ToolDefinition } from "@/lib/mcp/types";
 
 function def(
@@ -97,6 +97,28 @@ async function callText(
 }
 
 describe("code-mode gateway surface", () => {
+  it("a connected client reads the symbol index from server instructions", async () => {
+    // Mirrors how `server.ts` wires it: instructions are set on the McpServer
+    // constructor, and a client receives them in the `initialize` result. This
+    // is the contract the playground chat relies on to fold the index into the
+    // system prompt.
+    const server = new McpServer(
+      { name: "test-gateway", version: "0.0.0" },
+      { instructions: codeModeInstructions(members) },
+    );
+    registerUnifiedServerWithCodeMode(server, members);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: "test-client", version: "0.0.0" });
+    await client.connect(clientTransport);
+    const instructions = client.getInstructions();
+    expect(instructions).toContain(
+      "- codemode.billing: findCustomer, listInvoices, totals, deny, ingest",
+    );
+    expect(instructions).toContain("search_docs");
+    await client.close();
+  });
+
   it("exposes exactly search_docs + run_code on the wire", async () => {
     const { client, close } = await connect(members);
     const { tools } = await client.listTools();
@@ -118,6 +140,17 @@ describe("code-mode gateway surface", () => {
     const { text } = await callText(client, "search_docs", {});
     expect(text).toContain("function findCustomer(args: {");
     expect(text).toContain("function listInvoices(args: {");
+    await close();
+  });
+
+  it("search_docs with no keyword match returns the full names-only index, not a dead end", async () => {
+    const { client, close } = await connect(members);
+    const { text } = await callText(client, "search_docs", { query: "zzz-nonexistent-capability" });
+    expect(text).toContain("COMPLETE");
+    expect(text).toContain("- codemode.billing: findCustomer, listInvoices, totals, deny, ingest");
+    // index only — not a "try broader keywords" dead end, and not full signatures
+    expect(text).not.toContain("try broader");
+    expect(text).not.toContain("function findCustomer(");
     await close();
   });
 
@@ -173,6 +206,17 @@ describe("code-mode gateway surface", () => {
     });
     expect(JSON.parse(text)).toEqual({ count: 2 });
     await close();
+  });
+
+  it("codeModeInstructions advertises a names-only index of every member tool", () => {
+    const text = codeModeInstructions(members);
+    expect(text).toContain("code mode");
+    expect(text).toContain("search_docs");
+    expect(text).toContain("run_code");
+    expect(text).toContain(`Available tools (${members.length})`);
+    expect(text).toContain("- codemode.billing: findCustomer, listInvoices, totals, deny, ingest");
+    // index only — no full signatures
+    expect(text).not.toContain("function findCustomer(");
   });
 
   it("propagates a member tool error message to a guest catch", async () => {

@@ -10,6 +10,7 @@ import { argsTypeFromShape, jsonSchemaToTs } from "@/lib/codemode/zod-to-ts";
 import {
   renderCatalogSummary,
   renderCodemodeApi,
+  renderSymbolIndex,
   renderToolSignature,
 } from "@/lib/codemode/catalog-docs";
 
@@ -114,6 +115,25 @@ describe("renderCatalogSummary", () => {
     expect(out).toContain("- codemode.management.list_collections — List all collections.");
     // one line per tool
     expect(out.split("\n")).toHaveLength(2);
+  });
+});
+
+describe("renderSymbolIndex", () => {
+  it("groups names by member, one line per namespace, no signatures", () => {
+    const out = renderSymbolIndex([
+      { name: "wiki__search_knowledge", description: "Search.", inputSchema: { q: z.string() } },
+      { name: "wiki__deep_retrieve", description: "Deep.", inputSchema: {} },
+      { name: "feeds__search_feeds", description: "Feeds.", inputSchema: {} },
+    ]);
+    expect(out).toContain("- codemode.wiki: search_knowledge, deep_retrieve");
+    expect(out).toContain("- codemode.feeds: search_feeds");
+    expect(out).not.toContain("function");
+    expect(out.split("\n")).toHaveLength(2);
+  });
+
+  it("lists un-namespaced tools on their own line", () => {
+    const out = renderSymbolIndex([{ name: "ping", description: "Ping.", inputSchema: {} }]);
+    expect(out).toBe("- codemode.ping");
   });
 });
 
