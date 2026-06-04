@@ -12,12 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import type { ToolParamMeta } from "@/lib/mcp/tools/tool-metadata";
-import type {
-  McpTemplateParameter,
-  ResolvedToolDescriptionOverridePolicy,
-} from "@/lib/mcp/templates";
+import type { McpTemplateParameter } from "@/lib/mcp/templates";
+import { type CapabilityToolView } from "@/lib/mcp/templates/tool-view";
 import { updateServerParametersAction } from "@/app/actions/mcp-templates";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import {
@@ -31,20 +27,9 @@ import { withTemplateParameterOperatorCopy } from "../../_components/template-op
 import { ToolSpecBody } from "./tool-spec-disclosure";
 import { TemplateToolDescriptionActions } from "./template-tool-description-actions";
 
-type ParamEntry = [string, McpTemplateParameter];
+export type { CapabilityToolView };
 
-/** Per-tool display info, mirroring the `previewTools` enrichment in page.tsx. */
-export type CapabilityToolView = {
-  name: string;
-  kind: string;
-  title: string;
-  description: string | null;
-  defaultDescription: string | null;
-  hasDescriptionOverride: boolean;
-  descriptionPolicy: ResolvedToolDescriptionOverridePolicy;
-  annotations: ToolAnnotations | null;
-  params: ToolParamMeta[];
-};
+type ParamEntry = [string, McpTemplateParameter];
 
 export type CoreCapabilityView = {
   tools: CapabilityToolView[];
@@ -96,10 +81,12 @@ export function ToolCapabilityList({
 /**
  * A card whose chrome (title, wire name, kind badge, header actions, and an
  * optional spec/settings disclosure) is shared by the always-on core card and
- * the toggleable cards. The two differ only in their header control (an
- * "always on" badge vs. a Switch) and how settings are committed.
+ * the toggleable cards — on the detail page (settings in a gear popover, saved
+ * per-card) AND the create wizard (settings inline via `body`, written to form
+ * state). The two differ only in their header control (an "always on" badge vs.
+ * a Switch) and how/where settings are edited.
  */
-function CapabilityCardShell({
+export function CapabilityCardShell({
   title,
   subtitle,
   kindLabel,
@@ -110,6 +97,8 @@ function CapabilityCardShell({
   settingsOpen,
   onSettingsOpenChange,
   spec,
+  specOpen: controlledSpecOpen,
+  onSpecOpenChange,
 }: {
   title: string;
   subtitle: React.ReactNode;
@@ -119,18 +108,26 @@ function CapabilityCardShell({
   headerActions?: React.ReactNode;
   /**
    * Settings editor. Rendered in a popover anchored to a gear button (so it
-   * never shares the chevron's vertical space, which is the read-only spec).
-   * Omit when the tool has no settings.
+   * never shares the chevron's vertical space). Omit when the tool has no
+   * settings. Used by the detail page; the wizard puts its inline settings in
+   * `spec` (the chevron) instead.
    */
   settingsForm?: React.ReactNode;
   settingsOpen?: boolean;
   onSettingsOpenChange?: (open: boolean) => void;
-  /** Read-only spec node(s), shown when the chevron is open. */
+  /** Content shown when the chevron is open — read-only spec (detail page) or
+   * the inline settings form (wizard). */
   spec?: React.ReactNode;
+  /** Controlled chevron state; falls back to internal state when omitted. */
+  specOpen?: boolean;
+  onSpecOpenChange?: (open: boolean) => void;
 }) {
   const t = useTranslations("McpServers.toolSpec");
   const tSurface = useTranslations("McpServers.toolSurface");
-  const [specOpen, setSpecOpen] = useState(false);
+  const [internalSpecOpen, setInternalSpecOpen] = useState(false);
+  const specOpen = controlledSpecOpen ?? internalSpecOpen;
+  const setSpecOpen = (open: boolean) =>
+    onSpecOpenChange ? onSpecOpenChange(open) : setInternalSpecOpen(open);
   return (
     <Card className={cn("gap-0 overflow-hidden p-0", dim && "opacity-65")}>
       <div className="flex items-center justify-between gap-3 px-3 py-2">
@@ -169,7 +166,7 @@ function CapabilityCardShell({
           {spec ? (
             <button
               type="button"
-              onClick={() => setSpecOpen((open) => !open)}
+              onClick={() => setSpecOpen(!specOpen)}
               aria-label={t("showSpec")}
               aria-expanded={specOpen}
               className={cn(

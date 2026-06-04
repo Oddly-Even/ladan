@@ -42,6 +42,7 @@ import {
   groupParameterEntries,
   visibleParameterEntries,
 } from "./param-fields";
+import { ToolCapabilityFormList } from "../[slug]/_components/tool-capability-form";
 import { AuthSection } from "./auth-section";
 import type {
   CollectionOption,
@@ -116,6 +117,7 @@ export function TemplatePickerDialog({
 }) {
   const t = useTranslations("McpServers.templatePicker");
   const tCommon = useTranslations("Common");
+  const tSurface = useTranslations("McpServers.toolSurface");
   const eligible = useMemo(
     () => (templateFilter ? templates.filter(templateFilter) : templates),
     [templates, templateFilter],
@@ -246,6 +248,13 @@ export function TemplatePickerDialog({
   function onParamChange(paramKey: string, value: unknown) {
     setParamValues((prev) => ({ ...prev, [paramKey]: value }));
   }
+
+  // Templates with a switchable tool (knowledge) render the unified per-tool
+  // card surface; others keep the plain ParamFieldGroup form. Mirrors the
+  // detail page's gate so create + detail look the same.
+  const capabilities = selectedTemplate?.capabilities ?? null;
+  const useCapabilityUi =
+    !collectionSourceSetup && !!capabilities?.toggles.some((toggle) => !toggle.locked);
 
   function onSlugChange(next: string) {
     setSlug(next);
@@ -692,21 +701,55 @@ export function TemplatePickerDialog({
                       />
                     ) : null}
 
-                    {groupParameterEntries(
-                      visibleParameterEntries(remainingParameterEntries, effectiveParamValues),
-                    ).map((group) => (
-                      <ParamFieldGroup
-                        key={group.key}
-                        group={group}
-                        templateId={selectedTemplate?.id ?? ""}
-                        values={effectiveParamValues}
-                        collections={collections}
-                        completionModels={completionModels}
-                        embeddingModels={embeddingModels}
-                        onParamChange={onParamChange}
-                        onMunicipalityPick={onMunicipalityPick}
-                      />
-                    ))}
+                    {useCapabilityUi && capabilities && selectedTemplate ? (
+                      <>
+                        {capabilities.dataSourceParams.length > 0 ? (
+                          <div className="grid gap-3">
+                            <h3 className="text-sm font-medium tracking-[-0.01em]">
+                              {tSurface("dataSourceTitle")}
+                            </h3>
+                            {capabilities.dataSourceParams.map(([key, decl]) => (
+                              <ParamField
+                                key={key}
+                                templateId={selectedTemplate.id}
+                                paramKey={key}
+                                decl={decl}
+                                value={effectiveParamValues[key]}
+                                collections={collections}
+                                completionModels={completionModels}
+                                embeddingModels={embeddingModels}
+                                onChange={(v) => onParamChange(key, v)}
+                              />
+                            ))}
+                          </div>
+                        ) : null}
+                        <ToolCapabilityFormList
+                          templateId={selectedTemplate.id}
+                          capabilities={capabilities}
+                          values={effectiveParamValues}
+                          onParamChange={onParamChange}
+                          collections={collections}
+                          embeddingModels={embeddingModels}
+                          completionModels={completionModels}
+                        />
+                      </>
+                    ) : (
+                      groupParameterEntries(
+                        visibleParameterEntries(remainingParameterEntries, effectiveParamValues),
+                      ).map((group) => (
+                        <ParamFieldGroup
+                          key={group.key}
+                          group={group}
+                          templateId={selectedTemplate?.id ?? ""}
+                          values={effectiveParamValues}
+                          collections={collections}
+                          completionModels={completionModels}
+                          embeddingModels={embeddingModels}
+                          onParamChange={onParamChange}
+                          onMunicipalityPick={onMunicipalityPick}
+                        />
+                      ))
+                    )}
                   </section>
                 </div>
               ) : null}

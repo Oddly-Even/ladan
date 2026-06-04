@@ -1,21 +1,24 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { requireCan } from "@/lib/auth/authz";
 import { z } from "@/lib/openapi/zod";
 import { CollectionSlugSchema } from "@/lib/schemas/collection";
 import { McpToolOverridesSchema } from "@/lib/schemas/mcp-server";
 import {
   buildParameterSchema,
+  deriveTemplateToolCapabilities,
   getMcpTemplate,
   listMcpTemplates,
   resolveToolDescriptionOverridePolicy,
   toolNameForTemplateTool,
   type ResolvedToolDescriptionOverridePolicy,
 } from "@/lib/mcp/templates";
+import { enrichToolView, type CapabilityToolView } from "@/lib/mcp/templates/tool-view";
 import { deriveCollectionBoundModels } from "@/lib/mcp/templates/collection-derived-models";
 import type { McpTemplate, McpTemplateParameter } from "@/lib/mcp/templates";
+import type { AppLocale } from "@/i18n/routing";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import {
   createMcpServerFromTemplate,
@@ -34,6 +37,33 @@ export type TemplateToolForUi = {
   description: string | null;
 };
 
+type ParamEntry = [string, McpTemplateParameter];
+
+/** A tool-gating flag + the tool(s) it exposes, serialized for the wizard. */
+export type TemplateToggleForUi = {
+  flagKey: string;
+  flagDecl: McpTemplateParameter;
+  tools: CapabilityToolView[];
+  dependents: ParamEntry[];
+  requiredToEnableKeys: string[];
+  requiresConfig: boolean;
+  locked: boolean;
+};
+
+/**
+ * The capability surface (data source + always-on core tool + toggleable tools)
+ * a template exposes, derived server-side so the client wizard — which can't run
+ * the template's `materialize` function — can render the per-tool card UI. The
+ * volatile `enabled` per toggle is omitted: the wizard computes it from its live
+ * form values.
+ */
+export type TemplateCapabilitiesForUi = {
+  dataSourceParams: ParamEntry[];
+  coreTools: CapabilityToolView[];
+  coreSettings: ParamEntry[];
+  toggles: TemplateToggleForUi[];
+};
+
 export type TemplateForUi = {
   id: string;
   name: string;
@@ -47,6 +77,12 @@ export type TemplateForUi = {
     defaultDescription: string | null;
     policy: ResolvedToolDescriptionOverridePolicy;
   } | null;
+  /**
+   * Per-tool capability surface for the create wizard's card UI. Optional so
+   * the detail page / collections panel can build a `TemplateForUi` literal
+   * without it (they derive capabilities separately).
+   */
+  capabilities?: TemplateCapabilitiesForUi;
 };
 
 function toolForUi(tool: ReturnType<McpTemplate["materialize"]>[number]): TemplateToolForUi {
@@ -58,7 +94,25 @@ function toolForUi(tool: ReturnType<McpTemplate["materialize"]>[number]): Templa
   };
 }
 
-function toUi(t: McpTemplate): TemplateForUi {
+function templateCapabilitiesForUi(t: McpTemplate, locale: AppLocale): TemplateCapabilitiesForUi {
+  const caps = deriveTemplateToolCapabilities(t, {});
+  return {
+    dataSourceParams: caps.dataSourceParams,
+    coreTools: caps.coreToolDefs.map((def) => enrichToolView(def, { locale })),
+    coreSettings: caps.coreSettings,
+    toggles: caps.toggles.map((tg) => ({
+      flagKey: tg.flagKey,
+      flagDecl: tg.flagDecl,
+      tools: tg.toolDefs.map((def) => enrichToolView(def, { locale })),
+      dependents: tg.dependents,
+      requiredToEnableKeys: tg.requiredToEnableKeys,
+      requiresConfig: tg.requiresConfig,
+      locked: tg.flagDecl.type === "boolean" && tg.flagDecl.locked === true,
+    })),
+  };
+}
+
+function toUi(t: McpTemplate, locale: AppLocale): TemplateForUi {
   const tools = previewTemplateTools(t);
   // The first tool is the "primary" one the step-3 description editor targets.
   const primary = tools[0] ?? null;
@@ -77,6 +131,7 @@ function toUi(t: McpTemplate): TemplateForUi {
           policy: resolveToolDescriptionOverridePolicy(primary),
         }
       : null,
+    capabilities: templateCapabilitiesForUi(t, locale),
   };
 }
 
@@ -137,7 +192,8 @@ function previewParameterValues(template: McpTemplate): Record<string, unknown> 
 
 export async function listTemplatesAction(): Promise<TemplateForUi[]> {
   await requireCan("manage", "McpServer");
-  return listMcpTemplates().map(toUi);
+  const locale = (await getLocale()) as AppLocale;
+  return listMcpTemplates().map((t) => toUi(t, locale));
 }
 
 const CreateInputSchema = z.object({

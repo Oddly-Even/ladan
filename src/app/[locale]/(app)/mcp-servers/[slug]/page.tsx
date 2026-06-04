@@ -39,6 +39,7 @@ import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-butto
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
+import { enrichToolView } from "@/lib/mcp/templates/tool-view";
 import type { AppLocale } from "@/i18n/routing";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
 import {
@@ -503,28 +504,8 @@ export default async function McpServerDetailPage({
                   const enrichToolDef = (
                     def: TemplateToolDef,
                     active: boolean,
-                  ): CapabilityToolView => {
-                    const meta = TOOL_KIND_METADATA[def.kind];
-                    const name = toolNameForTemplateTool(def);
-                    const descriptionOverride = descriptionOverrideFor(server.toolOverrides, name);
-                    const descriptionPolicy = resolveToolDescriptionOverridePolicy(def);
-                    const defaultDescription = def.description ?? meta?.defaultDescription ?? null;
-                    return {
-                      name,
-                      kind: def.kind,
-                      title: def.title ?? defaultToolTitle(def.kind, locale) ?? def.kind,
-                      description:
-                        (active && descriptionPolicy.enabled ? descriptionOverride : undefined) ??
-                        defaultDescription,
-                      defaultDescription,
-                      hasDescriptionOverride: Boolean(
-                        active && descriptionPolicy.enabled && descriptionOverride,
-                      ),
-                      descriptionPolicy,
-                      annotations: meta?.defaultAnnotations ?? null,
-                      params: meta?.params ?? [],
-                    };
-                  };
+                  ): CapabilityToolView =>
+                    enrichToolView(def, { locale, toolOverrides: server.toolOverrides, active });
                   const coreView = {
                     tools: capabilities.coreToolDefs.map((def) => enrichToolDef(def, true)),
                     settings: capabilities.coreSettings,

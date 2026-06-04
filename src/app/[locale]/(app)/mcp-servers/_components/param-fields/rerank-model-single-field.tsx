@@ -61,10 +61,12 @@ export function RerankModelSingleField({
         <p className="text-muted-foreground text-[11px]">{decl.description}</p>
       ) : null}
       {loading ? (
-        <p className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-          <Loader2 className="size-3 animate-spin" />
+        // Match the SelectTrigger's box (border + h-8) so the field doesn't grow
+        // when the async list resolves and swaps the spinner for the dropdown.
+        <div className="border-input text-muted-foreground flex h-8 w-full items-center gap-1.5 rounded-lg border px-2.5 text-sm">
+          <Loader2 className="size-3.5 animate-spin" />
           {t("loadingModels")}
-        </p>
+        </div>
       ) : options.length === 0 ? (
         <p className="text-destructive text-[11px]">{t("noRerankModels")}</p>
       ) : (
