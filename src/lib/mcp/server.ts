@@ -14,6 +14,7 @@ import type { SearchDeps } from "./search-service";
 import type { QaGraphDeps } from "@/lib/llm/graphs/qa";
 import type { SummarizeGraphDeps } from "@/lib/llm/graphs/summarize";
 import type { DeepRetrieveGraphDeps } from "@/lib/llm/graphs/deep-retrieve";
+import type { OverviewGraphDeps } from "@/lib/llm/graphs/overview";
 import type { RerankDeps } from "./rerank-service";
 import type { IngestUrlDeps } from "./tools/file-workbench/ingest-url";
 import type { ToolContext } from "./templates/types";
@@ -32,6 +33,7 @@ export type ToolDeps = {
   qaGraphDeps?: QaGraphDeps;
   summarizeGraphDeps?: SummarizeGraphDeps;
   deepRetrieveGraphDeps?: DeepRetrieveGraphDeps;
+  overviewGraphDeps?: OverviewGraphDeps;
   rerankDeps?: RerankDeps;
   ingestUrlDeps?: IngestUrlDeps;
 };
@@ -92,6 +94,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     qaGraphDeps: opts.toolDeps?.qaGraphDeps,
     summarizeGraphDeps: opts.toolDeps?.summarizeGraphDeps,
     deepRetrieveGraphDeps: opts.toolDeps?.deepRetrieveGraphDeps,
+    overviewGraphDeps: opts.toolDeps?.overviewGraphDeps,
     rerankDeps: opts.toolDeps?.rerankDeps,
     ingestUrlDeps: opts.toolDeps?.ingestUrlDeps,
   };

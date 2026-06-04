@@ -47,6 +47,7 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return toolDef.kind;
     case "search_knowledge":
     case "deep_retrieve":
+    case "overview":
     case "search_eservices":
     case "search_feeds":
     case "list_recent_changes":

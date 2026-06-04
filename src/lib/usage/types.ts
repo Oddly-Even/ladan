@@ -21,6 +21,8 @@ export type CallPhase =
   | "summarize-reduce"
   | "deep-retrieve-analyze"
   | "deep-retrieve-grade"
+  | "overview-map"
+  | "overview-reduce"
   | "eval-score-faithfulness"
   | "mcp-chat-synth"
   | "rerank";

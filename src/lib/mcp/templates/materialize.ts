@@ -32,6 +32,12 @@ import {
   type DeepRetrieveConfig,
 } from "@/lib/mcp/tools/deep-retrieve";
 import {
+  OVERVIEW_KIND,
+  OverviewConfigSchema,
+  buildOverviewTool,
+  type OverviewConfig,
+} from "@/lib/mcp/tools/overview";
+import {
   FILE_WORKBENCH_INGEST_URL_KIND,
   buildFileWorkbenchIngestUrlTool,
 } from "@/lib/mcp/tools/file-workbench/ingest-url";
@@ -281,6 +287,13 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof OVERVIEW_KIND;
+      name: string;
+      title: string | undefined;
+      config: OverviewConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof FILE_WORKBENCH_INGEST_URL_KIND;
       name: string;
       title: string | undefined;
@@ -447,6 +460,19 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
           collectionIds: toolDef.collections,
           completionModelId: toolDef.completionModelId,
           ...(toolDef.maxHops !== undefined ? { maxHops: toolDef.maxHops } : {}),
+          ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
+        }),
+        description: toolDef.description,
+      };
+    }
+    case "overview": {
+      return {
+        kind: OVERVIEW_KIND,
+        name: toolDef.name ?? OVERVIEW_KIND,
+        title: toolDef.title,
+        config: OverviewConfigSchema.parse({
+          collectionIds: toolDef.collections,
+          completionModelId: toolDef.completionModelId,
           ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
         }),
         description: toolDef.description,
@@ -662,6 +688,22 @@ function toToolDefinition(
           ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
           : mergedGraphDeps;
       return buildDeepRetrieveTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+        ctx,
+        graphDeps,
+        rerankDeps: toolDeps.rerankDeps,
+      });
+    }
+    case OVERVIEW_KIND: {
+      const mergedGraphDeps = toolDeps.overviewGraphDeps ?? {};
+      const graphDeps =
+        toolDeps.searchDeps && !mergedGraphDeps.searchDeps
+          ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
+          : mergedGraphDeps;
+      return buildOverviewTool({
         toolName: mat.name,
         title: mat.title,
         config: mat.config,

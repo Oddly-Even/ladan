@@ -311,6 +311,25 @@ export type DeepRetrieveToolDef = {
 };
 
 /**
+ * overview: corpus-level synthesis ("lägesbild") across many sources. Runs a
+ * server-side broad-retrieve → per-source map → grounded-reduce graph and
+ * returns a cited prose answer (not passages). See `tools/overview.ts`.
+ */
+export type OverviewToolDef = {
+  kind: "overview";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+  /** completion_model.id used for the per-source map + the synthesis reduce. */
+  completionModelId: string;
+  /** Optional rerank_model.id — when set, the retrieved pool is reranked before synthesis. */
+  rerankModelId?: string;
+};
+
+/**
  * file-workbench: ask a question against uploaded files + pinned collections.
  * Backed by a LangGraph state machine (embed → retrieve → synthesize).
  */
@@ -572,6 +591,7 @@ export type ManagementToolDef = {
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | DeepRetrieveToolDef
+  | OverviewToolDef
   | AskUserToolDef
   | FileWorkbenchIngestUrlToolDef
   | FileWorkbenchQaToolDef

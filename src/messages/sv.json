@@ -49,9 +49,11 @@
     "dedicated": "Dedikerad",
     "templateKnowledge": "Kunskapssök",
     "templateFileWorkbench": "Filverktyg",
+    "templateAudioTranscription": "Ljudtranskribering",
     "templateGrounding": "Chattgrundning",
     "templateAppsDemo": "MCP Apps-demo",
-    "templateManagement": "Management"
+    "templateManagement": "Management",
+    "feeds": "Flöden"
   },
   "Auth": {
     "metaTitle": "Logga in",

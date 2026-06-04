@@ -24,6 +24,7 @@ import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 const SV_TITLES: Record<string, string> = {
   search_knowledge: "Sök i kunskapsbanken",
   deep_retrieve: "Fördjupad sökning",
+  overview: "Ämnesöversikt",
   grounding: "Hämta chattkontext",
   search_eservices: "Sök e-tjänster",
   search_feeds: "Sök i flöden",
@@ -62,6 +63,7 @@ const EN_TITLES_EXTRA: Record<string, string> = {
   get_document: "Get document",
   browse_documents: "Browse documents",
   list_recent_changes: "Recent changes",
+  overview: "Topic overview",
   search_eservices: "Search e-services",
   search_feeds: "Search feeds",
   // Gateway meta-tools — keep in sync with code-mode.ts / discovery.ts fallbacks.

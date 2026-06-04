@@ -1,0 +1,68 @@
+{
+  "name": "overview",
+  "title": "Ämnesöversikt",
+  "description": "Build a concise, cited situational overview ('lägesbild') of a topic by synthesizing across many sources in this knowledge base — for 'give me the overall picture of X' questions that no single passage answers. Returns FINISHED prose with inline [n] citations, not passages. Slower and more costly than a search (it reads and summarizes many sources), so use it for genuine overview/synthesis questions; for a specific fact use search_knowledge, and to enumerate or count documents use browse_documents. Optionally bound by date to get 'the picture on X over <period>'. The answer is a text block; structuredContent carries the citations.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512,
+        "description": "The topic to build an overview of, in natural language."
+      },
+      "top_k": {
+        "description": "How many sources to synthesize across (1-20, default 8). More sources = broader but slower.",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+      },
+      "filters": {
+        "description": "Optional metadata filters applied before synthesis.",
+        "type": "object",
+        "properties": {
+          "types": {
+            "description": "Restrict to these source kinds. Narrows within the tool's configured types; values outside that set are ignored.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "e_service",
+                "web_page",
+                "file",
+                "document",
+                "feed_entry"
+              ]
+            }
+          },
+          "date_from": {
+            "description": "Only synthesize content dated on or after this ISO-8601 date (inclusive). Filters by publish/modify date, falling back to fetch time.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "date_to": {
+            "description": "Only synthesize content dated on or before this ISO-8601 date (inclusive).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "execution": {
+    "taskSupport": "forbidden"
+  }
+}

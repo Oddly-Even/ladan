@@ -52,6 +52,7 @@ import {
   GetDocumentConfigSchema,
   buildGetDocumentTool,
 } from "./tools/get-document";
+import { OVERVIEW_KIND, OverviewConfigSchema, buildOverviewTool } from "./tools/overview";
 import { listToolsForMcpServer, callerCanAccessMember, type McpCallerAccess } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
@@ -130,6 +131,22 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
     return buildDeepRetrieveTool({
       toolName,
       config: DeepRetrieveConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+      ctx,
+      graphDeps,
+      rerankDeps: toolDeps.rerankDeps,
+    });
+  },
+  [OVERVIEW_KIND]: (toolName, config, description, title, ctx, toolDeps) => {
+    const mergedGraphDeps = toolDeps.overviewGraphDeps ?? {};
+    const graphDeps =
+      toolDeps.searchDeps && !mergedGraphDeps.searchDeps
+        ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
+        : mergedGraphDeps;
+    return buildOverviewTool({
+      toolName,
+      config: OverviewConfigSchema.parse(config),
       title: title || undefined,
       description: description || undefined,
       ctx,

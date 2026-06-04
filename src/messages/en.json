@@ -49,9 +49,11 @@
     "dedicated": "Dedicated",
     "templateKnowledge": "Knowledge search",
     "templateFileWorkbench": "File workbench",
+    "templateAudioTranscription": "Audio transcription",
     "templateGrounding": "Chat grounding",
     "templateAppsDemo": "MCP Apps demo",
-    "templateManagement": "Management"
+    "templateManagement": "Management",
+    "feeds": "Feeds"
   },
   "Auth": {
     "metaTitle": "Sign in",

@@ -60,6 +60,29 @@ export default defineMcpTemplate({
       required: false,
       dependsOn: "enable_deep_retrieve",
     },
+    enable_overview: {
+      type: "boolean",
+      label: "Expose overview",
+      description:
+        "Add an overview tool that synthesizes a concise, cited 'lägesbild' across many sources for 'give me the overall picture of X' questions — a finished prose answer, not passages. Reads and summarizes multiple sources per call (slower / more costly), so it is opt-in. Requires a synthesis model below.",
+      defaultValue: false,
+    },
+    overview_model_id: {
+      type: "completion_model_single",
+      label: "Synthesis model",
+      description:
+        "Completion model that summarizes each source and writes the final cited overview. Required when overview is enabled.",
+      required: false,
+      dependsOn: "enable_overview",
+    },
+    overview_rerank_model_id: {
+      type: "rerank_model_single",
+      label: "Rerank model",
+      description:
+        "Optional reranker for the overview's retrieved source pool. When set, the most relevant sources are selected before synthesis. Leave empty for plain dense ranking.",
+      required: false,
+      dependsOn: "enable_overview",
+    },
     enable_recent_changes: {
       type: "boolean",
       label: "Expose list_recent_changes",
@@ -133,6 +156,7 @@ export default defineMcpTemplate({
     // own optional reranker so each tool's settings stay self-contained.
     const searchRerankModelId = asModelId(params.rerank_model_id);
     const deepRerankModelId = asModelId(params.deep_retrieve_rerank_model_id);
+    const overviewRerankModelId = asModelId(params.overview_rerank_model_id);
     const tools: TemplateToolDef[] = [
       {
         kind: "search_knowledge",
@@ -152,6 +176,20 @@ export default defineMcpTemplate({
         collections,
         completionModelId: judgeModelId,
         ...(deepRerankModelId ? { rerankModelId: deepRerankModelId } : {}),
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
+    if (params.enable_overview === true) {
+      const overviewModelId =
+        typeof params.overview_model_id === "string" ? params.overview_model_id : "";
+      if (!overviewModelId) {
+        throw new Error("enable_overview requires a synthesis model (overview_model_id)");
+      }
+      tools.push({
+        kind: "overview",
+        collections,
+        completionModelId: overviewModelId,
+        ...(overviewRerankModelId ? { rerankModelId: overviewRerankModelId } : {}),
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }

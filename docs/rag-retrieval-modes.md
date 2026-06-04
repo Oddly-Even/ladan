@@ -56,6 +56,20 @@ Like `search_knowledge`, it returns _passages, not a finished answer_ — the cl
 
 `deep_retrieve` is **opt-in per server**: enable it on the `knowledge` template (`Expose deep_retrieve`) and assign a **judge model** (`judge_model_id`, the operator-configured completion model that plans and grades). It is slower and more costly than a single search, so the tool description steers the LLM to reserve it for depth. Source: `src/lib/mcp/tools/deep-retrieve.ts` and the loop in `src/lib/llm/graphs/deep-retrieve.ts`.
 
+## Overview (corpus synthesis)
+
+`overview` is the one strategy that returns a **finished, cited answer** rather than passages. It answers "give me the overall picture of X" — a _lägesbild_ — where no single chunk is the answer and the value is synthesis across many sources. Where `deep_retrieve` returns the ranked chunks for the client model to write from, `overview` does the writing server-side.
+
+It's a map-reduce over a broad retrieval:
+
+1. **Retrieve** — broad, page-level `searchKnowledge` (one full source page per hit), at a higher `top_k` than a normal search, optionally date-bounded and type-filtered. When a rerank model is configured, the pool is over-fetched and reranked down to `top_k` first.
+2. **Map** — one LLM call per source produces a query-focused summary (bounded concurrency, like `summarize`). A source the map step judges off-topic is dropped, so an imperfect retrieval doesn't pollute the synthesis.
+3. **Reduce** — a single grounded pass fuses the per-source summaries into prose with `[n]` citations.
+
+The wire shape mirrors `qa`: the prose is a `text` block, and `structuredContent` carries `{ answer, citations, source_count }`. While it runs it emits best-effort `notifications/progress` ("retrieving… reading… synthesizing").
+
+`overview` is **opt-in per server**: enable it on the `knowledge` template (`Expose overview`) and assign a **synthesis model** (`overview_model_id`, used for both the per-source map and the final reduce); an optional `overview_rerank_model_id` sharpens which sources are synthesized. Because it makes one LLM call per source plus a synthesis call, it is the most expensive strategy per invocation — the tool description steers the LLM to reserve it for genuine overview questions (use `search_knowledge` for a fact, `browse_documents` to enumerate). Cost is recorded under the `overview-map` / `overview-reduce` phases. Source: `src/lib/mcp/tools/overview.ts` and the graph in `src/lib/llm/graphs/overview.ts`.
+
 ## Reranking
 
 Reranking is a **post-retrieval** reorder, layered on top of a strategy rather than a strategy itself. When an operator sets a **rerank model**, retrieval over-fetches a larger candidate pool and a dedicated rerank model reorders it by relevance, trimmed back down to `top_k`:
@@ -109,18 +123,19 @@ The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "w
 
 ## Choosing a strategy
 
-| You need…                                          | Use                              |
-| -------------------------------------------------- | -------------------------------- |
-| A specific fact or short, exact answer             | `search_knowledge` `precise`     |
-| Context to explain or synthesize                   | `search_knowledge` `broad`       |
-| A multi-part, comparison, or research-style answer | `deep_retrieve`                  |
-| A list of e-services to surface or link            | `search_eservices`               |
-| To list, count, or page documents by metadata      | `browse_documents`               |
-| To read one specific document in full              | `get_document`                   |
-| Sharper ordering on precise / deep results         | enable a rerank model            |
-| To restrict a tool to certain source kinds         | `types` config / `filters.types` |
-| The latest / most recent content on a topic        | `sort: recency`                  |
-| Results from a specific time window                | `filters.date_from` / `date_to`  |
+| You need…                                                  | Use                              |
+| ---------------------------------------------------------- | -------------------------------- |
+| A specific fact or short, exact answer                     | `search_knowledge` `precise`     |
+| Context to explain or synthesize                           | `search_knowledge` `broad`       |
+| A multi-part, comparison, or research-style answer         | `deep_retrieve`                  |
+| A finished, cited overview synthesized across many sources | `overview`                       |
+| A list of e-services to surface or link                    | `search_eservices`               |
+| To list, count, or page documents by metadata              | `browse_documents`               |
+| To read one specific document in full                      | `get_document`                   |
+| Sharper ordering on precise / deep results                 | enable a rerank model            |
+| To restrict a tool to certain source kinds                 | `types` config / `filters.types` |
+| The latest / most recent content on a topic                | `sort: recency`                  |
+| Results from a specific time window                        | `filters.date_from` / `date_to`  |
 
 ## Extending the retrieval set
 

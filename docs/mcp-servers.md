@@ -17,17 +17,17 @@ The server list under `/mcp-servers` has type tabs — **All · Servers · Gatew
 
 A template defines a parameter form and the set of tools a server exposes. The built-ins:
 
-| Template (`id`)       | Name                                  | Tools exposed                                                                                |
-| --------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `knowledge`           | Knowledge search                      | `search_knowledge`, optional `deep_retrieve`, `browse_documents`, `get_document`, `ask_user` |
-| `file-workbench`      | File workbench                        | `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`                                |
-| `audio-transcription` | Audio transcription                   | `ingest_audiofiles`, `transcribe`, `audio_metadata`, `list_files`, `qa`, `summarize`         |
-| `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                         |
-| `open-eplatform`      | Municipal e-services (Open ePlatform) | `search_eservices`                                                                           |
-| `feeds`               | RSS/Atom feeds                        | `search_feeds`                                                                               |
-| `management`          | Management (admin control plane)      | ~80 operator tools behind discovery (`list_collections`, `create_mcp_server`, …)             |
+| Template (`id`)       | Name                                  | Tools exposed                                                                                            |
+| --------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `knowledge`           | Knowledge search                      | `search_knowledge`, optional `deep_retrieve`, `overview`, `browse_documents`, `get_document`, `ask_user` |
+| `file-workbench`      | File workbench                        | `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`                                            |
+| `audio-transcription` | Audio transcription                   | `ingest_audiofiles`, `transcribe`, `audio_metadata`, `list_files`, `qa`, `summarize`                     |
+| `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                                     |
+| `open-eplatform`      | Municipal e-services (Open ePlatform) | `search_eservices`                                                                                       |
+| `feeds`               | RSS/Atom feeds                        | `search_feeds`                                                                                           |
+| `management`          | Management (admin control plane)      | ~80 operator tools behind discovery (`list_collections`, `create_mcp_server`, …)                         |
 
-- **`knowledge`** — semantic search over a set of Collections. See [RAG retrieval modes](./rag-retrieval-modes.md). All referenced Collections must share one embedding model. Can optionally **accept file uploads** too (`enable_file_upload` — adds `ingest_urls`/`qa`/`summarize` over ad-hoc files, blended with the server's collections). Toggle **Expose search_feeds** to add the feed tool alongside `search_knowledge` for a mixed Collection. Toggle **Expose browse_documents** / **Expose get_document** to add metadata enumeration (list / count / page documents) and exact full-document fetch — the non-ranking surface for "list all documents about X", "how many mention Y", and "open this one in full" (see [RAG retrieval modes](./rag-retrieval-modes.md#specialized-browse_documents-and-get_document)).
+- **`knowledge`** — semantic search over a set of Collections. See [RAG retrieval modes](./rag-retrieval-modes.md). All referenced Collections must share one embedding model. Can optionally **accept file uploads** too (`enable_file_upload` — adds `ingest_urls`/`qa`/`summarize` over ad-hoc files, blended with the server's collections). Toggle **Expose search_feeds** to add the feed tool alongside `search_knowledge` for a mixed Collection. Toggle **Expose browse_documents** / **Expose get_document** to add metadata enumeration (list / count / page documents) and exact full-document fetch — the non-ranking surface for "list all documents about X", "how many mention Y", and "open this one in full" (see [RAG retrieval modes](./rag-retrieval-modes.md#specialized-browse_documents-and-get_document)). Toggle **Expose overview** (with a synthesis model) to add a tool that returns a finished, cited "lägesbild" synthesized across many sources (see [Overview](./rag-retrieval-modes.md#overview-corpus-synthesis)).
 - **`file-workbench`** — ad-hoc file Q&A and summarization for chat-style hosts. See [File uploads and file-workbench](./file-workbench.md).
 - **`audio-transcription`** — upload audio in chat, transcribe with timestamps, then ask questions. See [Audio transcription](./audio-transcription.md).
 - **`grounding`** — `get_chat_grounding` returns today's date plus operator-configured organization context (name, language, timezone, free-form extras), so a chat LLM answers date- and org-sensitive questions correctly. No retrieval, no model required.
