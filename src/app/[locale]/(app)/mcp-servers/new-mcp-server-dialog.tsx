@@ -32,6 +32,7 @@ export function NewMcpServerDialog({
   embeddingModels,
   defaultEmbeddingModelId,
   defaultCompletionModelId,
+  defaultTranscriptionModelId,
   memberCandidates,
 }: {
   templates: TemplateForUi[];
@@ -40,6 +41,7 @@ export function NewMcpServerDialog({
   embeddingModels: EmbeddingModelOption[];
   defaultEmbeddingModelId?: string;
   defaultCompletionModelId?: string;
+  defaultTranscriptionModelId?: string;
   memberCandidates: MemberCandidate[];
 }) {
   const t = useTranslations("McpServers.newDialog");
@@ -95,6 +97,7 @@ export function NewMcpServerDialog({
         embeddingModels={embeddingModels}
         defaultEmbeddingModelId={defaultEmbeddingModelId}
         defaultCompletionModelId={defaultCompletionModelId}
+        defaultTranscriptionModelId={defaultTranscriptionModelId}
       />
       <UnifiedServerDialog
         open={unifiedOpen}

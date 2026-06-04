@@ -16,7 +16,7 @@ import {
   type ResolvedToolDescriptionOverridePolicy,
 } from "@/lib/mcp/templates";
 import { enrichToolView, type CapabilityToolView } from "@/lib/mcp/templates/tool-view";
-import { deriveCollectionBoundModels } from "@/lib/mcp/templates/collection-derived-models";
+import { resolveTemplateParameterValues } from "@/lib/mcp/provisioning";
 import type { McpTemplate, McpTemplateParameter } from "@/lib/mcp/templates";
 import type { AppLocale } from "@/i18n/routing";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
@@ -211,13 +211,14 @@ export async function createServerFromTemplateAction(input: unknown) {
   const template = getMcpTemplate(parsed.templateId);
   if (!template) throw new Error(`unknown template id: ${parsed.templateId}`);
 
-  // Derive collection-bound models (uploaded-file embedding model = collections'
-  // shared model) BEFORE validation, so a required derived field is filled when
-  // collections are present. Then re-validate against the template's own schema
-  // (the generic Zod above only enforces shape; this enforces semantics).
-  const derivedParams = await deriveCollectionBoundModels(template, parsed.parameterValues);
+  // Resolve parameter values BEFORE validation: back-fill deployment-default
+  // models for omitted picks, then derive collection-bound models (uploaded-file
+  // embedding model = collections' shared model). Same pipeline the programmatic
+  // provisioning path runs, so the UI never drifts. Then re-validate against the
+  // template's own schema (the generic Zod above only enforces shape).
+  const resolvedParams = await resolveTemplateParameterValues(template, parsed.parameterValues);
   const paramSchema = buildParameterSchema(template);
-  const validatedParams = paramSchema.parse(derivedParams);
+  const validatedParams = paramSchema.parse(resolvedParams);
 
   return withAudit(
     {
@@ -259,8 +260,8 @@ export async function updateServerParametersAction(slug: string, input: unknown)
   }
   const template = getMcpTemplate(server.templateId);
   if (!template) throw new Error(`template ${server.templateId} not registered`);
-  const derived = await deriveCollectionBoundModels(template, parsed.parameterValues);
-  const validated = buildParameterSchema(template).parse(derived);
+  const resolved = await resolveTemplateParameterValues(template, parsed.parameterValues);
+  const validated = buildParameterSchema(template).parse(resolved);
   return withAudit(
     {
       action: "admin.mcp_server.update",

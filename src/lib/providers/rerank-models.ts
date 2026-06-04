@@ -54,6 +54,12 @@ export async function loadRerankModel(id: string): Promise<RerankModelRow | null
   return row ?? null;
 }
 
+/** The deployment default rerank model, or null when none is registered. */
+export async function loadDefaultRerankModel(): Promise<RerankModelRow | null> {
+  const [row] = await db.select().from(rerankModel).where(eq(rerankModel.isDefault, true)).limit(1);
+  return row ?? null;
+}
+
 /** Flip the default flag onto `id`. Transactional clear-then-set. */
 export async function setRerankModelDefault(id: string): Promise<RerankModelRow | null> {
   return db.transaction(async (tx) => {

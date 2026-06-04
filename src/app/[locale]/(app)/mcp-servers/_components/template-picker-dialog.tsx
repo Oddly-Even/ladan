@@ -97,6 +97,7 @@ export function TemplatePickerDialog({
   embeddingModels = [],
   defaultEmbeddingModelId,
   defaultCompletionModelId,
+  defaultTranscriptionModelId,
   initialParameterValues,
   templateFilter,
   triggerLabel,
@@ -111,6 +112,8 @@ export function TemplatePickerDialog({
   defaultEmbeddingModelId?: string;
   /** Pre-fills `completion_model_single` params for any selected template. */
   defaultCompletionModelId?: string;
+  /** Pre-fills `transcription_model_single` params for any selected template. */
+  defaultTranscriptionModelId?: string;
   initialParameterValues?: Record<string, unknown>;
   templateFilter?: (t: TemplateForUi) => boolean;
   triggerLabel?: string;
@@ -227,11 +230,14 @@ export function TemplatePickerDialog({
     collections.some((collection) => collection.slug === setupCollectionSlug);
 
   // Derived view of parameter values that overlays deployment-wide model
-  // defaults for any `embedding_model_single` / `completion_model_single`
-  // param the operator hasn't filled in. Re-derived per render (cheap —
-  // template parameter sets are tiny), so flipping templates immediately
-  // shows the right pre-fill without an effect. Operator edits override
-  // because `paramValues` is spread last.
+  // defaults for any `embedding_model_single` / `completion_model_single` /
+  // `transcription_model_single` param the operator hasn't filled in. Mirrors
+  // the server-side `fillModelDefaults` so the wizard's required-field gate
+  // matches what provisioning would accept. Rerank is intentionally excluded
+  // (blank = plain dense ranking). Re-derived per render (cheap — template
+  // parameter sets are tiny), so flipping templates immediately shows the
+  // right pre-fill without an effect. Operator edits override because
+  // `paramValues` is spread last.
   const effectiveParamValues: Record<string, unknown> = (() => {
     if (!selectedTemplate) return paramValues;
     const seeded: Record<string, unknown> = {};
@@ -240,6 +246,8 @@ export function TemplatePickerDialog({
         seeded[key] = defaultEmbeddingModelId;
       } else if (decl.type === "completion_model_single" && defaultCompletionModelId) {
         seeded[key] = defaultCompletionModelId;
+      } else if (decl.type === "transcription_model_single" && defaultTranscriptionModelId) {
+        seeded[key] = defaultTranscriptionModelId;
       }
     }
     return { ...seeded, ...paramValues };

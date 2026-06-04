@@ -29,7 +29,16 @@ import {
   setCompletionModelDefault,
   setCompletionModelHelperDefault,
 } from "@/lib/providers/completion-models";
-import { createCollectionWithPairedMcp } from "@/lib/providers/collections";
+import {
+  createRerankModel,
+  loadDefaultRerankModel,
+  setRerankModelDefault,
+} from "@/lib/providers/rerank-models";
+import {
+  createTranscriptionModel,
+  loadDefaultTranscriptionModel,
+} from "@/lib/providers/transcription-models";
+import { createCollection, createCollectionWithPairedMcp } from "@/lib/providers/collections";
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled templates.
@@ -43,7 +52,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, collection, embedding_model, embedding_cache, completion_model, rerank_model, transcription_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -280,5 +289,146 @@ describe("provisionMcpFromTemplate default-model fallback", () => {
     const params = created.parameterValues as Record<string, unknown>;
     expect(params.embedding_model_id).toBe(embedding.id);
     expect(params.completion_model_id).toBe(completion.id);
+  });
+
+  it("fills the transcription model for audio-transcription from the deployment default", async () => {
+    const cred = await makeCredential();
+    const embedding = await createEmbeddingModel({
+      name: "Default emb",
+      providerCredentialId: cred.id,
+      modelName: "emb",
+      dim: DIM,
+    });
+    const completion = await createCompletionModel({
+      name: "Default chat",
+      providerCredentialId: cred.id,
+      modelName: "chat",
+    });
+    const transcription = await createTranscriptionModel({
+      name: "Default whisper",
+      providerCredentialId: cred.id,
+      modelName: "whisper-1",
+    });
+
+    const created = await provisionMcpFromTemplate({
+      slug: "audio-implicit",
+      name: "Audio implicit",
+      templateId: "audio-transcription",
+      parameterValues: {}, // all three model ids omitted on purpose
+    });
+
+    const params = created.parameterValues as Record<string, unknown>;
+    expect(params.embedding_model_id).toBe(embedding.id);
+    expect(params.completion_model_id).toBe(completion.id);
+    expect(params.transcription_model_id).toBe(transcription.id);
+  });
+
+  it("does NOT auto-fill the optional rerank model even when a default exists", async () => {
+    const cred = await makeCredential();
+    await createEmbeddingModel({
+      name: "Default emb",
+      providerCredentialId: cred.id,
+      modelName: "emb",
+      dim: DIM,
+    });
+    const rerank = await createRerankModel({
+      name: "Default rerank",
+      providerCredentialId: cred.id,
+      modelName: "rerank-1",
+    });
+    expect(rerank.isDefault).toBe(true);
+    const col = await createCollection({ slug: "kn-col", name: "KB" });
+
+    // A bare knowledge server pins one collection but leaves every rerank
+    // param blank. Rerank is opt-in ("blank = plain dense ranking"), so the
+    // default must NOT be back-filled.
+    const created = await provisionMcpFromTemplate({
+      slug: "kn-no-rerank",
+      name: "Knowledge no rerank",
+      templateId: "knowledge",
+      parameterValues: { collections: [col.slug] },
+    });
+
+    const params = created.parameterValues as Record<string, unknown>;
+    expect(params.rerank_model_id).toBeUndefined();
+    expect(params.deep_retrieve_rerank_model_id).toBeUndefined();
+    expect(params.overview_rerank_model_id).toBeUndefined();
+  });
+
+  it("skips defaulting a model hidden behind an off toggle, fills it when on", async () => {
+    const cred = await makeCredential();
+    await createEmbeddingModel({
+      name: "Default emb",
+      providerCredentialId: cred.id,
+      modelName: "emb",
+      dim: DIM,
+    });
+    const completion = await createCompletionModel({
+      name: "Default chat",
+      providerCredentialId: cred.id,
+      modelName: "chat",
+    });
+    const col = await createCollection({ slug: "kn-dr-col", name: "KB" });
+
+    // deep_retrieve OFF → judge_model_id (dependsOn enable_deep_retrieve) is
+    // not in play, so it must stay unfilled.
+    const off = await provisionMcpFromTemplate({
+      slug: "kn-dr-off",
+      name: "DR off",
+      templateId: "knowledge",
+      parameterValues: { collections: [col.slug], enable_deep_retrieve: false },
+    });
+    expect((off.parameterValues as Record<string, unknown>).judge_model_id).toBeUndefined();
+
+    // deep_retrieve ON, judge omitted → filled from the completion default.
+    const on = await provisionMcpFromTemplate({
+      slug: "kn-dr-on",
+      name: "DR on",
+      templateId: "knowledge",
+      parameterValues: { collections: [col.slug], enable_deep_retrieve: true },
+    });
+    expect((on.parameterValues as Record<string, unknown>).judge_model_id).toBe(completion.id);
+  });
+});
+
+describe("default rerank/transcription loaders", () => {
+  it("loadDefaultRerankModel / loadDefaultTranscriptionModel return null then the default", async () => {
+    expect(await loadDefaultRerankModel()).toBeNull();
+    expect(await loadDefaultTranscriptionModel()).toBeNull();
+
+    const cred = await makeCredential();
+    const rerank = await createRerankModel({
+      name: "Only rerank",
+      providerCredentialId: cred.id,
+      modelName: "rerank-1",
+    });
+    const transcription = await createTranscriptionModel({
+      name: "Only whisper",
+      providerCredentialId: cred.id,
+      modelName: "whisper-1",
+    });
+
+    expect((await loadDefaultRerankModel())?.id).toBe(rerank.id);
+    expect((await loadDefaultTranscriptionModel())?.id).toBe(transcription.id);
+  });
+
+  it("setRerankModelDefault swaps the default transactionally", async () => {
+    const cred = await makeCredential();
+    const a = await createRerankModel({
+      name: "A",
+      providerCredentialId: cred.id,
+      modelName: "a",
+    });
+    const b = await createRerankModel({
+      name: "B",
+      providerCredentialId: cred.id,
+      modelName: "b",
+    });
+    expect(a.isDefault).toBe(true);
+    expect(b.isDefault).toBe(false);
+
+    const updated = await setRerankModelDefault(b.id);
+    expect(updated?.isDefault).toBe(true);
+    expect((await loadDefaultRerankModel())?.id).toBe(b.id);
   });
 });

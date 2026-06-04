@@ -14,6 +14,7 @@ import { eq } from "drizzle-orm";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModels } from "@/lib/providers/completion-models";
+import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { loadConfig } from "@/lib/config";
@@ -60,18 +61,29 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function McpServersPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "McpServer");
   const params = await searchParams;
-  const [servers, templates, collectionRows, models, completionModels, t, tCard, tTags, tCommon] =
-    await Promise.all([
-      listMcpServers(),
-      listTemplatesAction(),
-      listCollections(),
-      listEmbeddingModels(),
-      listCompletionModels(),
-      getTranslations("McpServers.list"),
-      getTranslations("McpServers.card"),
-      getTranslations("ResourceTags"),
-      getTranslations("Common"),
-    ]);
+  const [
+    servers,
+    templates,
+    collectionRows,
+    models,
+    completionModels,
+    transcriptionModels,
+    t,
+    tCard,
+    tTags,
+    tCommon,
+  ] = await Promise.all([
+    listMcpServers(),
+    listTemplatesAction(),
+    listCollections(),
+    listEmbeddingModels(),
+    listCompletionModels(),
+    listTranscriptionModels(),
+    getTranslations("McpServers.list"),
+    getTranslations("McpServers.card"),
+    getTranslations("ResourceTags"),
+    getTranslations("Common"),
+  ]);
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
 
   // Resolve Collections with their embedding-model metadata so the template
@@ -117,6 +129,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
 
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
   const defaultCompletionModelId = completionModels.find((m) => m.isDefault)?.id;
+  const defaultTranscriptionModelId = transcriptionModels.find((m) => m.isDefault)?.id;
 
   const toolNamesByServer: Record<string, string[]> = {};
   await Promise.all(
@@ -272,6 +285,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
             embeddingModels={embeddingModelOptions}
             defaultEmbeddingModelId={defaultEmbeddingModelId}
             defaultCompletionModelId={defaultCompletionModelId}
+            defaultTranscriptionModelId={defaultTranscriptionModelId}
             memberCandidates={memberCandidates}
           />
         }
@@ -290,6 +304,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
               embeddingModels={embeddingModelOptions}
               defaultEmbeddingModelId={defaultEmbeddingModelId}
               defaultCompletionModelId={defaultCompletionModelId}
+              defaultTranscriptionModelId={defaultTranscriptionModelId}
               memberCandidates={memberCandidates}
             />
           }

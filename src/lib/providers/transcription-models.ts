@@ -66,6 +66,22 @@ export async function loadTranscriptionModel(id: string): Promise<TranscriptionM
 }
 
 /**
+ * The deployment default transcription model (bare row), or null when none is
+ * registered. Sibling of `loadDefaultEmbeddingModel` / `loadDefaultCompletionModel`
+ * — used by template provisioning to back-fill an omitted transcription model.
+ * For the resolved-with-pricing shape used at audio-ingest time, use
+ * `resolveDefaultTranscriptionModel` instead.
+ */
+export async function loadDefaultTranscriptionModel(): Promise<TranscriptionModelRow | null> {
+  const [row] = await db
+    .select()
+    .from(transcriptionModel)
+    .where(eq(transcriptionModel.isDefault, true))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
  * Flip the default flag onto `id`. Verify the target row exists (and lock it)
  * BEFORE clearing the current default — otherwise a stale UI action or bad id
  * would clear every default and set none, leaving audio ingest with "no

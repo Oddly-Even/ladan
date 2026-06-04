@@ -54,6 +54,15 @@ type SharedProps = {
   collections: CollectionOption[];
   embeddingModels: EmbeddingModelOption[];
   completionModels: CompletionModelOption[];
+  /**
+   * Deployment-wide model defaults. Pre-seed a blank required `completion` /
+   * `transcription` model param when a tool is enabled, so the operator can
+   * accept the configured default without re-picking it (mirrors the create
+   * wizard's overlay and the server-side `fillModelDefaults`). Rerank is
+   * intentionally excluded — blank means "plain dense ranking".
+   */
+  defaultCompletionModelId?: string;
+  defaultTranscriptionModelId?: string;
 };
 
 function nonEmpty(value: unknown): boolean {
@@ -200,6 +209,8 @@ function SettingsForm({
   collections,
   embeddingModels,
   completionModels,
+  defaultCompletionModelId,
+  defaultTranscriptionModelId,
   onCancel,
   onSaved,
 }: SharedProps & {
@@ -215,8 +226,22 @@ function SettingsForm({
   const router = useRouter();
   const [isSaving, startSaving] = useTransition();
   const visible = visibleParameterEntries(fields, parameterValues);
+  // Overlay deployment-default model ids onto blank required model params so
+  // enabling a tool (e.g. deep_retrieve → judge model) doesn't force a re-pick
+  // when a default is configured. Operator picks win; rerank is excluded.
   const [draft, setDraft] = useState<Record<string, unknown>>(() =>
-    Object.fromEntries(visible.map(([k]) => [k, parameterValues[k]])),
+    Object.fromEntries(
+      visible.map(([k, decl]) => {
+        const current = parameterValues[k];
+        if (!nonEmpty(current)) {
+          if (decl.type === "completion_model_single" && defaultCompletionModelId)
+            return [k, defaultCompletionModelId];
+          if (decl.type === "transcription_model_single" && defaultTranscriptionModelId)
+            return [k, defaultTranscriptionModelId];
+        }
+        return [k, current];
+      }),
+    ),
   );
 
   const visibleKeys = new Set(visible.map(([k]) => k));

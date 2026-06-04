@@ -25,6 +25,7 @@ import {
 } from "@/lib/mcp/templates/collection-derived-models";
 import { loadDefaultEmbeddingModel } from "@/lib/providers/embedding-models";
 import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
+import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
 import { addResourceTags } from "@/lib/resource-tags";
 import type { McpToolOverrides } from "@/lib/mcp/tool-overrides";
 import type { McpTemplate } from "./templates/types";
@@ -40,12 +41,17 @@ function mcpEndpointFor(slug: string): string {
 }
 
 /**
- * Fill in deployment-wide default model ids for any `embedding_model_single`
- * or `completion_model_single` parameter the caller omitted. We don't
- * override values the caller explicitly supplied — only fill genuinely
- * missing keys. Throws no errors when defaults are absent; the zod
- * validation downstream surfaces the missing-required-param case with the
- * exact field path.
+ * Fill in deployment-wide default model ids for any `embedding_model_single`,
+ * `completion_model_single`, or `transcription_model_single` parameter the
+ * caller omitted. We don't override values the caller explicitly supplied —
+ * only fill genuinely missing keys. Throws no errors when defaults are absent;
+ * the zod validation downstream surfaces the missing-required-param case with
+ * the exact field path.
+ *
+ * `rerank_model_single` is deliberately NOT defaulted: a blank reranker means
+ * "plain dense ranking", and auto-filling it would silently turn on reranking
+ * (extra latency + per-search cost) on servers that never opted in. Rerank
+ * stays an explicit operator pick.
  */
 async function fillModelDefaults(
   template: McpTemplate,
@@ -63,9 +69,30 @@ async function fillModelDefaults(
     } else if (decl.type === "completion_model_single") {
       const def = await loadDefaultCompletionModel();
       if (def) out[key] = def.id;
+    } else if (decl.type === "transcription_model_single") {
+      const def = await loadDefaultTranscriptionModel();
+      if (def) out[key] = def.id;
     }
   }
   return out;
+}
+
+/**
+ * The single parameter-resolution pipeline shared by every provisioning entry
+ * path (REST, template-setup, and both operator-UI actions): fill deployment
+ * defaults for omitted model params, THEN derive collection-bound models.
+ *
+ * Order matters — defaults fill first so collection-derivation can override the
+ * embedding model when collections are present (uploaded files share their
+ * collections' model). Does NOT validate; callers run
+ * `buildParameterSchema(template).(safe)parse(...)` on the result.
+ */
+export async function resolveTemplateParameterValues(
+  template: McpTemplate,
+  raw: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const withDefaults = await fillModelDefaults(template, raw);
+  return deriveCollectionBoundModels(template, withDefaults);
 }
 
 export type ProvisionTemplateArgs = {
@@ -113,16 +140,11 @@ export async function provisionMcpFromTemplate(
     throw new Error(`unknown template: ${args.templateId}`);
   }
 
-  // Fall back to deployment-wide defaults for any `embedding_model_single` /
-  // `completion_model_single` parameter the caller didn't supply. Lets
-  // upstream integrations (and curl smoke tests) provision file-workbench
-  // servers without having to hardcode model ids — operators set the
-  // defaults once at /providers.
-  const withDefaults = await fillModelDefaults(template, args.parameterValues);
-  // Derive collection-bound models (uploaded-file embedding model follows the
-  // collections) before validating — fills a required derived field when
-  // collections are present.
-  const withDerived = await deriveCollectionBoundModels(template, withDefaults);
+  // Fall back to deployment-wide defaults for any omitted model param, then
+  // derive collection-bound models, before validating. Lets upstream
+  // integrations (and curl smoke tests) provision servers without hardcoding
+  // model ids — operators set the defaults once at /providers.
+  const withDerived = await resolveTemplateParameterValues(template, args.parameterValues);
 
   const parsed = buildParameterSchema(template).safeParse(withDerived);
   if (!parsed.success) {

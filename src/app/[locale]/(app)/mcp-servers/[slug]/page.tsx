@@ -6,6 +6,7 @@ import { requireCan } from "@/lib/auth/authz";
 import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModels } from "@/lib/providers/completion-models";
+import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import {
   listGatewaysReferencingMember,
   listMcpServers,
@@ -85,16 +86,25 @@ export default async function McpServerDetailPage({
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [collectionRows, models, completionModelRows, usage, keysWithAccess, tags, usedByGateways] =
-    await Promise.all([
-      listCollections(),
-      listEmbeddingModels(),
-      listCompletionModels(),
-      mcpServerUsageSummary(server.id),
-      server.authMode === "api_key" ? listApiKeysForMcpServer(server.id) : Promise.resolve([]),
-      listResourceTagsById("mcp_server", server.id),
-      listGatewaysReferencingMember(server.id),
-    ]);
+  const [
+    collectionRows,
+    models,
+    completionModelRows,
+    transcriptionModelRows,
+    usage,
+    keysWithAccess,
+    tags,
+    usedByGateways,
+  ] = await Promise.all([
+    listCollections(),
+    listEmbeddingModels(),
+    listCompletionModels(),
+    listTranscriptionModels(),
+    mcpServerUsageSummary(server.id),
+    server.authMode === "api_key" ? listApiKeysForMcpServer(server.id) : Promise.resolve([]),
+    listResourceTagsById("mcp_server", server.id),
+    listGatewaysReferencingMember(server.id),
+  ]);
 
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;
@@ -125,6 +135,8 @@ export default async function McpServerDetailPage({
     modelName: m.modelName,
     providerCredentialId: m.providerCredentialId,
   }));
+  const defaultCompletionModelId = completionModelRows.find((m) => m.isDefault)?.id;
+  const defaultTranscriptionModelId = transcriptionModelRows.find((m) => m.isDefault)?.id;
 
   const isUnified = server.members != null;
   const isTemplateBacked = !isUnified && server.templateId !== null;
@@ -548,6 +560,8 @@ export default async function McpServerDetailPage({
                             collections={collections}
                             embeddingModels={embeddingModelOptions}
                             completionModels={completionModelOptions}
+                            defaultCompletionModelId={defaultCompletionModelId}
+                            defaultTranscriptionModelId={defaultTranscriptionModelId}
                             core={coreView}
                             toggles={toggleViews}
                           />
