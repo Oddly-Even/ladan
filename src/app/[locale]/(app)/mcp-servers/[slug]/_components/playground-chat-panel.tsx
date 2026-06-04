@@ -15,7 +15,17 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ChevronRight, Copy, Loader2, Paperclip, RotateCcw, Send, Wrench, X } from "lucide-react";
+import {
+  ArrowDown,
+  ChevronRight,
+  Copy,
+  Loader2,
+  Paperclip,
+  RotateCcw,
+  Send,
+  Wrench,
+  X,
+} from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
@@ -69,6 +79,20 @@ export function PlaygroundChatPanel({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const seenToolCallsRef = useRef<Set<string>>(new Set());
+  // Whether we're currently following the bottom of the thread. This is an
+  // *intent* flag, not a per-frame measurement: user input (wheel/touch) flips
+  // it off when the user scrolls away (so streaming tokens stop pinning them
+  // down) and a scroll back to the bottom flips it on. Submitting re-arms it.
+  // The ref is the hot-path source of truth (read synchronously by the pin
+  // effect); `following` mirrors it only to drive the jump-to-bottom pill.
+  const stickToBottomRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const lastTouchYRef = useRef(0);
+  // Drives the jump-to-bottom pill. Deliberately *decoupled* from the follow
+  // flag and given a wide hysteresis band (show >120px, hide <64px — see the
+  // scroll handler) so it never toggles while the user lingers a few px off the
+  // bottom. Tying it to the follow flag is what made it flicker there.
+  const [showJump, setShowJump] = useState(false);
 
   // Lazy useState holds one stable transport instance for the component's life
   // (the body is static; per-request fields go through sendMessage's `body`).
@@ -128,14 +152,62 @@ export function PlaygroundChatPanel({
     prevSessionIdRef.current = sessionId;
   }, [sessionId, clearConversation]);
 
-  // Keep the thread pinned to the bottom as content streams in, but only when
-  // the user is already near the bottom — don't yank them down if they've
-  // scrolled up to read an earlier message or a tool's output.
+  // Flip the follow flag from *user input*, not a measured distance. wheel/touch
+  // events are never produced by our own programmatic scrollTop writes, so an
+  // upward gesture unsticks on the very first tick instead of racing (and losing
+  // to) the per-token snap-to-bottom — which is why a slow scroll-up used to get
+  // eaten. The scroll listener only ever re-sticks (when the user returns to the
+  // bottom); its decreased-scrollTop branch is the fallback unstick for keyboard
+  // and scrollbar input, unambiguous because programmatic writes only scroll down.
   useEffect(() => {
     const el = threadRef.current;
     if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
-    if (nearBottom) el.scrollTop = el.scrollHeight;
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0) stickToBottomRef.current = false;
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      lastTouchYRef.current = e.touches[0]?.clientY ?? 0;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const y = e.touches[0]?.clientY ?? 0;
+      if (y > lastTouchYRef.current) stickToBottomRef.current = false; // finger down = scrolling up
+      lastTouchYRef.current = y;
+    };
+    const onScroll = () => {
+      const st = el.scrollTop;
+      const distance = el.scrollHeight - st - el.clientHeight;
+      if (st < lastScrollTopRef.current - 1) {
+        stickToBottomRef.current = false; // keyboard / scrollbar moved up
+      } else if (distance < 24) {
+        stickToBottomRef.current = true; // returned to the bottom → follow again
+      }
+      lastScrollTopRef.current = st;
+      // Wide gap between these two thresholds = no toggling while hovering near
+      // the bottom; in the 64–120px dead band the pill keeps its current state.
+      if (distance > 120) setShowJump(true);
+      else if (distance < 64) setShowJump(false);
+    };
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: true });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  // Keep the thread pinned to the bottom as content streams in, but only while
+  // we're following — don't yank the user down if they've scrolled up to read
+  // an earlier message or a tool's output. Re-sync lastScrollTop so the scroll
+  // event this triggers isn't misread as a user moving up.
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el || !stickToBottomRef.current) return;
+    el.scrollTop = el.scrollHeight;
+    lastScrollTopRef.current = el.scrollTop;
   }, [messages, status]);
 
   // Refresh the shared Files panel as soon as *any* tool call finishes (not at
@@ -235,6 +307,9 @@ export function PlaygroundChatPanel({
     const sentAttachments = attachments.map((a) => ({ name: a.name, url: a.url }));
     setInput("");
     setAttachments([]);
+    // Sending always snaps back to and follows the bottom, even if the user had
+    // scrolled up while reading the previous turn.
+    stickToBottomRef.current = true;
     void sendMessage(
       { text },
       {
@@ -302,30 +377,55 @@ export function PlaygroundChatPanel({
         </Tooltip>
       </div>
 
-      <div
-        ref={threadRef}
-        className="bg-surface-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-lg border p-3"
-      >
-        {messages.length === 0 ? (
-          <p className="text-muted-foreground m-auto max-w-xs text-center text-[12px] leading-snug">
-            {t("threadEmpty")}
-          </p>
-        ) : (
-          messages.map((m) => (
-            <ChatMessage
-              key={m.id}
-              message={m}
-              answeredElicitations={answeredElicitations}
-              onAnswerElicitation={answerElicitation}
-            />
-          ))
-        )}
-        {status === "submitted" ? (
-          <div className="text-muted-foreground flex items-center gap-2 text-[12px]">
-            <Loader2 className="size-3.5 animate-spin" />
-            {t("thinking")}
-          </div>
-        ) : null}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={threadRef}
+          className="bg-surface-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-lg border p-3"
+        >
+          {messages.length === 0 ? (
+            <p className="text-muted-foreground m-auto max-w-xs text-center text-[12px] leading-snug">
+              {t("threadEmpty")}
+            </p>
+          ) : (
+            messages.map((m) => (
+              <ChatMessage
+                key={m.id}
+                message={m}
+                answeredElicitations={answeredElicitations}
+                onAnswerElicitation={answerElicitation}
+              />
+            ))
+          )}
+          {status === "submitted" ? (
+            <div className="text-muted-foreground flex items-center gap-2 text-[12px]">
+              <Loader2 className="size-3.5 animate-spin" />
+              {t("thinking")}
+            </div>
+          ) : null}
+        </div>
+        {/* Always mounted so it can animate in *and* out; hidden state is
+            inert (no pointer events, untabbable) and faded/scaled/nudged down. */}
+        <Button
+          size="icon-sm"
+          variant="secondary"
+          aria-label={t("scrollToBottom")}
+          aria-hidden={!showJump}
+          tabIndex={showJump ? 0 : -1}
+          onClick={() => {
+            const el = threadRef.current;
+            if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+            stickToBottomRef.current = true;
+            setShowJump(false);
+          }}
+          className={cn(
+            "absolute bottom-3 left-1/2 rounded-full shadow-md transition-all duration-200 ease-out motion-reduce:transition-none",
+            showJump
+              ? "-translate-x-1/2 translate-y-0 scale-100 opacity-100"
+              : "pointer-events-none -translate-x-1/2 translate-y-1 scale-95 opacity-0",
+          )}
+        >
+          <ArrowDown />
+        </Button>
       </div>
 
       {error ? <p className="text-destructive text-[12px]">{t("streamError")}</p> : null}

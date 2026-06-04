@@ -349,6 +349,7 @@
       "contextCopyFailed": "Kunde inte kopiera till urklipp",
       "threadEmpty": "Ställ en fråga. Modellen väljer verktygen — så här beter sig servern för en riktig chattklient.",
       "thinking": "Tänker…",
+      "scrollToBottom": "Bläddra till senaste",
       "inputPlaceholder": "Ställ en fråga…",
       "send": "Skicka",
       "streamError": "Något gick fel när svaret skulle genereras. Försök igen.",

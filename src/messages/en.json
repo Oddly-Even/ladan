@@ -349,6 +349,7 @@
       "contextCopyFailed": "Could not copy to clipboard",
       "threadEmpty": "Ask a question. The model picks the tools — this is how the server behaves for a real chat client.",
       "thinking": "Thinking…",
+      "scrollToBottom": "Scroll to latest",
       "inputPlaceholder": "Ask something…",
       "send": "Send",
       "streamError": "Something went wrong while generating the answer. Try again.",
