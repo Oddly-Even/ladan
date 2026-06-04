@@ -4,9 +4,21 @@
  * Types only — imported by both the server route and the client chat panel, so
  * keep it free of runtime/server imports.
  */
+
+/** A research tool call the plan pass makes, surfaced live so you see what it does. */
+export type PlanStep = {
+  /** toolCallId — stable across the call's lifecycle (running → done/error). */
+  id: string;
+  /** Wire tool name being called (e.g. `search_docs`, `run_code`). */
+  tool: string;
+  state: "running" | "done" | "error";
+};
+
 export type PlanUIData = {
   /** `planning` while the plan pass runs; `ready` once its plan text is in. */
   status: "planning" | "ready";
-  /** The plan text once ready (empty while planning, or if the plan pass failed). */
+  /** The plan text, streamed as the model writes it (empty until it starts). */
   plan: string;
+  /** Research tool calls the plan pass makes, in order, with live state. */
+  steps: PlanStep[];
 };

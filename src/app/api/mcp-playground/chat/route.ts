@@ -42,7 +42,7 @@ import {
 import { loadDiscoverySettings } from "@/lib/mcp/discovery";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import type { CallPhase } from "@/lib/usage/types";
-import type { PlanUIData } from "@/lib/mcp/chat/plan-ui";
+import type { PlanStep, PlanUIData } from "@/lib/mcp/chat/plan-ui";
 import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -350,11 +350,21 @@ export async function POST(request: Request) {
         }
       }
 
-      // Planning pass (best-effort): research + emit a plan, no mutations. Shown
-      // as a `data-plan` part (the research tool calls stay hidden); its text
-      // becomes context for the act pass. A failure is non-fatal — execute anyway.
+      // Planning pass (best-effort): research + emit a plan, no mutations. Its
+      // activity streams into the `data-plan` part so the operator sees what it
+      // does live — the research tool calls (with state) and the plan text as it
+      // is written. The plan text still feeds the act pass; a failure is
+      // non-fatal — execute anyway.
       if (needsPlan) {
-        writer.write({ type: "data-plan", id: "plan", data: { status: "planning", plan: "" } });
+        const steps: PlanStep[] = [];
+        let planText = "";
+        const emitPlan = (status: PlanUIData["status"]) =>
+          writer.write({
+            type: "data-plan",
+            id: "plan",
+            data: { status, plan: planText, steps: [...steps] },
+          });
+        emitPlan("planning");
         try {
           const planResult = streamText({
             model,
@@ -366,12 +376,30 @@ export async function POST(request: Request) {
             messages: modelMessages,
             onFinish: ({ totalUsage }) => recordUsage("mcp-chat-plan", totalUsage),
           });
-          const planText = (await planResult.text).trim();
-          writer.write({
-            type: "data-plan",
-            id: "plan",
-            data: { status: "ready", plan: planText },
-          });
+          // `tool-input-start` carries the call id as `id`; `tool-call` /
+          // `tool-result` / `tool-error` carry it as `toolCallId` (same value).
+          const addStep = (id: string, tool: string) => {
+            if (!steps.some((s) => s.id === id)) {
+              steps.push({ id, tool, state: "running" });
+              emitPlan("planning");
+            }
+          };
+          for await (const ev of planResult.fullStream) {
+            if (ev.type === "text-delta") {
+              planText += ev.text;
+              emitPlan("planning");
+            } else if (ev.type === "tool-input-start") {
+              addStep(ev.id, ev.toolName);
+            } else if (ev.type === "tool-call") {
+              addStep(ev.toolCallId, ev.toolName);
+            } else if (ev.type === "tool-result" || ev.type === "tool-error") {
+              const s = steps.find((x) => x.id === ev.toolCallId);
+              if (s) s.state = ev.type === "tool-error" ? "error" : "done";
+              emitPlan("planning");
+            }
+          }
+          planText = planText.trim();
+          emitPlan("ready");
           if (planText) {
             actMessages = [
               ...modelMessages,
@@ -381,7 +409,7 @@ export async function POST(request: Request) {
           }
         } catch (err) {
           log.warn({ err }, "plan pass failed; proceeding directly to act");
-          writer.write({ type: "data-plan", id: "plan", data: { status: "ready", plan: "" } });
+          emitPlan("ready");
         }
       }
 

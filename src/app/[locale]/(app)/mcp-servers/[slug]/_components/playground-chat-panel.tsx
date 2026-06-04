@@ -17,6 +17,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   ArrowDown,
+  Check,
   ChevronRight,
   Copy,
   ListChecks,
@@ -665,6 +666,7 @@ function ChatMessage({
 function PlanBlock({ data }: { data: PlanUIData }) {
   const t = useTranslations("McpServers.chat");
   const planning = data.status === "planning";
+  const hasBody = data.steps.length > 0 || data.plan.trim().length > 0;
   return (
     <Collapsible defaultOpen className="bg-muted/40 w-full min-w-0 rounded-md border text-[12px]">
       <CollapsibleTrigger className="group flex w-full items-center gap-2 px-2.5 py-1.5 text-left">
@@ -674,15 +676,33 @@ function PlanBlock({ data }: { data: PlanUIData }) {
           <ListChecks className="text-muted-foreground size-3.5 shrink-0" />
         )}
         <span className="font-medium">{planning ? t("planning") : t("plan")}</span>
-        {!planning && data.plan ? (
+        {hasBody ? (
           <ChevronRight className="ml-auto size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
         ) : null}
       </CollapsibleTrigger>
-      {!planning && data.plan ? (
-        <CollapsibleContent className="px-2.5 pb-2.5">
-          <Markdown className="text-[12px] leading-snug [&>*:first-child]:mt-0">
-            {data.plan}
-          </Markdown>
+      {hasBody ? (
+        <CollapsibleContent className="grid gap-1.5 px-2.5 pb-2.5">
+          {data.steps.length > 0 ? (
+            <ul className="grid gap-0.5">
+              {data.steps.map((s) => (
+                <li key={s.id} className="text-muted-foreground flex items-center gap-1.5">
+                  {s.state === "running" ? (
+                    <Loader2 className="size-3 shrink-0 animate-spin" />
+                  ) : s.state === "error" ? (
+                    <X className="text-destructive size-3 shrink-0" />
+                  ) : (
+                    <Check className="text-success size-3 shrink-0" />
+                  )}
+                  <code className="text-[11px]">{s.tool}</code>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {data.plan.trim() ? (
+            <Markdown className="text-[12px] leading-snug [&>*:first-child]:mt-0">
+              {data.plan}
+            </Markdown>
+          ) : null}
         </CollapsibleContent>
       ) : null}
     </Collapsible>

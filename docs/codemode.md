@@ -74,8 +74,9 @@ actually intends a state change. When it does, a best-effort **planning pass**
 runs first — a turn prompted to research with read-only/lookup tools and write a
 short plan (confirming tool names + argument shapes) without mutating — then an
 execution turn carries the plan out. The plan renders as a collapsible "Plan"
-step above the answer (a `data-plan` UI part); the research tool calls stay
-hidden. It's encouragement via the prompt, not a hard sandbox gate, and a
+step above the answer (a `data-plan` UI part) that streams the pass's activity
+live — the research tool calls (with running/done state) and the plan text as
+it's written. It's encouragement via the prompt, not a hard sandbox gate, and a
 plan-pass failure falls back to executing directly. Read-only turns (and
 read-only servers) skip planning entirely. The extra calls are recorded under the
 `mcp-chat-plan` usage phase. Source: `src/app/api/mcp-playground/chat/route.ts`.
