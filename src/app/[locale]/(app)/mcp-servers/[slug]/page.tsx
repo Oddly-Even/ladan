@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listCollections } from "@/lib/providers/collections";
@@ -38,6 +38,8 @@ import { DiscoveryPanel } from "./_components/discovery-panel";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import { PlaygroundSessionProvider } from "@/app/[locale]/(app)/_components/playground-session-context";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
+import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
+import type { AppLocale } from "@/i18n/routing";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
 import {
   deriveTemplateToolCapabilities,
@@ -74,6 +76,10 @@ export default async function McpServerDetailPage({
   const { slug } = await params;
   const t = await getTranslations("McpServers.detail");
   const tList = await getTranslations("McpServers.list");
+  // Operator UI locale — used to resolve localized default tool titles for kinds
+  // that have no TOOL_KIND_METADATA entry (overview, ask_user, browse_documents, …).
+  // The route is under [locale], so the active value is always a valid AppLocale.
+  const locale = (await getLocale()) as AppLocale;
 
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
@@ -235,7 +241,7 @@ export default async function McpServerDetailPage({
           memberTools.push({
             name,
             kind: def.kind,
-            title: def.title ?? meta?.defaultTitle ?? def.kind,
+            title: def.title ?? defaultToolTitle(def.kind, locale) ?? def.kind,
             description: def.description ?? meta?.defaultDescription ?? null,
             annotations: meta?.defaultAnnotations ?? null,
             params: meta?.params ?? [],
@@ -251,7 +257,7 @@ export default async function McpServerDetailPage({
           memberTools.push({
             name,
             kind: row.toolKind,
-            title: row.title ?? meta?.defaultTitle ?? row.toolKind,
+            title: row.title ?? defaultToolTitle(row.toolKind, locale) ?? row.toolKind,
             description: row.description ?? meta?.defaultDescription ?? null,
             annotations: meta?.defaultAnnotations ?? null,
             params: meta?.params ?? [],
@@ -318,7 +324,7 @@ export default async function McpServerDetailPage({
         return {
           name,
           kind: t.kind,
-          title: t.title ?? meta?.defaultTitle ?? t.kind,
+          title: t.title ?? defaultToolTitle(t.kind, locale) ?? t.kind,
           description:
             (descriptionPolicy.enabled ? descriptionOverride : undefined) ?? defaultDescription,
           defaultDescription,
@@ -506,7 +512,7 @@ export default async function McpServerDetailPage({
                     return {
                       name,
                       kind: def.kind,
-                      title: def.title ?? meta?.defaultTitle ?? def.kind,
+                      title: def.title ?? defaultToolTitle(def.kind, locale) ?? def.kind,
                       description:
                         (active && descriptionPolicy.enabled ? descriptionOverride : undefined) ??
                         defaultDescription,
