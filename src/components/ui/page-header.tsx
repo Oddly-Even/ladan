@@ -48,7 +48,7 @@ export function PageHeader({
         <div className="flex min-w-0 items-center gap-4">
           {media ? <div className="shrink-0">{media}</div> : null}
           <div className="min-w-0">
-            <h1 className="text-foreground text-[22px] leading-7 font-semibold tracking-[-0.015em]">
+            <h1 className="text-foreground font-heading text-[22px] leading-7 font-semibold tracking-[-0.015em]">
               {title}
             </h1>
             {subtitle ? (
