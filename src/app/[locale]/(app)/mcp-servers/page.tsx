@@ -492,7 +492,7 @@ function ServerCard({
           </span>
         </div>
         {s.description ? (
-          <p className="text-muted-foreground line-clamp-2 max-w-prose text-[13px] leading-snug">
+          <p className="text-muted-foreground line-clamp-2 text-[13px] leading-snug">
             {s.description}
           </p>
         ) : null}

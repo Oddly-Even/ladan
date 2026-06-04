@@ -84,9 +84,7 @@ export function ServerDescriptionActions({
   return (
     <div className="flex items-start justify-between gap-3">
       {persisted ? (
-        <p className="text-muted-foreground max-w-prose font-mono text-sm leading-relaxed">
-          {persisted}
-        </p>
+        <p className="text-muted-foreground font-mono text-sm leading-relaxed">{persisted}</p>
       ) : (
         <p className="text-muted-foreground/70 self-center font-mono text-sm">{t("empty")}</p>
       )}
