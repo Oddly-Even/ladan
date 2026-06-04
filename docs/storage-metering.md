@@ -49,8 +49,9 @@ A repeatable BullMQ job (`storage-sweep`) registered on the crawl worker alongsi
 
 ## Surfaces
 
-Both are **admin-only** (the `Usage` RBAC subject — editors and viewers get nothing, like provider credentials):
+All are **admin-only** (the `Usage` RBAC subject — editors and viewers get nothing, like provider credentials):
 
+- **Overview / dashboard** (`/`) — a **Storage** summary panel: total used (with a 30-day growth sparkline) split into its two tiers — **database** and **file storage** (`dbBytes` + live tracked file bytes, which reconcile to the total) — plus the **file count**, linking through to `/usage`. Backed by `loadStorageSummary()` (a lean composition that uses the live tracked file footprint rather than the authoritative S3 walk, so it's instant and has no pre-sweep gap). The panel is hidden for operators who can't read `Usage`.
 - **`/usage`** — operator UI page: KPI tiles (DB size, object storage, object count, files, chunks, embedding-cache rows), a **storage-by-type** breakdown (vectors · indexed content · files · web crawl data · system & logs — raw table names are not exposed), and a per-knowledge-space table.
 - **`GET /api/admin/storage`** — machine-readable JSON in the same `StorageStats` shape, for a central billing control plane to scrape with an admin API key. No locale prefix (machine route, English-only).
 
@@ -62,4 +63,4 @@ Both are **admin-only** (the `Usage` RBAC subject — editors and viewers get no
 
 See [Configuration reference](./configuration.md) and [Deploy](./deploy.md#horizontal--add-replicas).
 
-Source: `src/lib/storage-metrics/**`, `src/lib/queue/refresh-sweep.ts` (`registerStorageSweep` / `runStorageSweep`), `src/app/[locale]/(app)/usage/page.tsx`, `src/app/api/admin/storage/route.ts`, `src/lib/db/schema.ts` (`storageMetricSnapshot`).
+Source: `src/lib/storage-metrics/**` (`summary.ts` for the overview panel), `src/lib/queue/refresh-sweep.ts` (`registerStorageSweep` / `runStorageSweep`), `src/app/[locale]/(app)/page.tsx`, `src/app/[locale]/(app)/usage/page.tsx`, `src/app/api/admin/storage/route.ts`, `src/lib/db/schema.ts` (`storageMetricSnapshot`).

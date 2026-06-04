@@ -175,7 +175,7 @@ export default async function ProvidersPage() {
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
                         {t("embeddingSectionTitle")}
                       </AccordionTrigger>
-                      <AccordionContent>
+                      <AccordionContent className="pb-1">
                         {provEmbeddings.length === 0 ? (
                           <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
                             {t("embeddingSectionEmpty")}
@@ -248,7 +248,7 @@ export default async function ProvidersPage() {
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
                         {t("chatSectionTitle")}
                       </AccordionTrigger>
-                      <AccordionContent>
+                      <AccordionContent className="pb-1">
                         {provCompletions.length === 0 ? (
                           <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
                             {t("chatSectionEmpty")}
@@ -297,7 +297,7 @@ export default async function ProvidersPage() {
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
                         {t("rerankSectionTitle")}
                       </AccordionTrigger>
-                      <AccordionContent>
+                      <AccordionContent className="pb-1">
                         {provReranks.length === 0 ? (
                           <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
                             {t("rerankSectionEmpty")}
@@ -344,7 +344,7 @@ export default async function ProvidersPage() {
                       <AccordionTrigger className="text-muted-foreground px-4 text-[10px] font-medium tracking-wide uppercase">
                         {t("transcriptionSectionTitle")}
                       </AccordionTrigger>
-                      <AccordionContent>
+                      <AccordionContent className="pb-1">
                         {provTranscriptions.length === 0 ? (
                           <div className="text-muted-foreground px-4 py-6 text-center text-[12px]">
                             {t("transcriptionSectionEmpty")}

@@ -19,6 +19,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { loadStorageStats } from "@/lib/storage-metrics/aggregates";
+import { loadStorageSummary } from "@/lib/storage-metrics/summary";
 import { perCollectionStorage, trackedStats } from "@/lib/storage-metrics/tracked-bytes";
 
 const DIM = 1536;
@@ -155,5 +156,57 @@ describe("loadStorageStats", () => {
     expect(stats.s3Bytes).toBe(999);
     expect(stats.s3ObjectCount).toBe(7);
     expect(stats.measuredAt).toBe("2026-06-02T00:00:00.000Z");
+  });
+});
+
+describe("loadStorageSummary", () => {
+  it("splits the database and file tiers, with the snapshot growth series", async () => {
+    await seedCollectionWithFiles("c1", [42]);
+    await db.insert(storageMetricSnapshot).values([
+      {
+        ts: new Date("2026-06-01T00:00:00Z"),
+        dbBytes: 100,
+        s3Bytes: 111,
+        s3ObjectCount: 5,
+        trackedBytes: 10,
+        fileCount: 1,
+        chunkCount: 0,
+        embeddingCacheRows: 0,
+        collectionCount: 0,
+        tableSizes: [],
+      },
+      {
+        ts: new Date("2026-06-02T00:00:00Z"),
+        dbBytes: 200,
+        s3Bytes: 999,
+        s3ObjectCount: 7,
+        trackedBytes: 50,
+        fileCount: 1,
+        chunkCount: 0,
+        embeddingCacheRows: 0,
+        collectionCount: 0,
+        tableSizes: [],
+      },
+    ]);
+
+    const summary = await loadStorageSummary();
+    // Live tracked file footprint + count.
+    expect(summary.fileBytes).toBe(42);
+    expect(summary.fileCount).toBe(1);
+    // Live DB size is non-zero, and the two tiers reconcile to the total.
+    expect(summary.dbBytes).toBeGreaterThan(0);
+    expect(summary.totalBytes).toBe(summary.dbBytes + summary.fileBytes);
+    // db + tracked files per snapshot, oldest→newest.
+    expect(summary.trend).toEqual([110, 250]);
+  });
+
+  it("returns a live total with no trend before the first sweep", async () => {
+    const summary = await loadStorageSummary();
+    expect(summary.totalBytes).toBeGreaterThan(0);
+    expect(summary.totalBytes).toBe(summary.dbBytes + summary.fileBytes);
+    expect(summary.trend).toEqual([]);
+    // No files uploaded yet on this instance.
+    expect(summary.fileBytes).toBe(0);
+    expect(summary.fileCount).toBe(0);
   });
 });

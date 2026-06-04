@@ -23,7 +23,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { updateCompletionModelAction } from "@/app/actions/providers";
+import { Switch } from "@/components/ui/switch";
+import {
+  setCompletionModelDefaultAction,
+  setCompletionModelHelperDefaultAction,
+  updateCompletionModelAction,
+} from "@/app/actions/providers";
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 import { formatPriceForInput } from "./format-price";
 
@@ -38,7 +43,7 @@ export type EditableCompletionModel = {
 };
 
 export function EditCompletionModelDialog(props: {
-  model: EditableCompletionModel;
+  model: EditableCompletionModel & { isDefault: boolean; isHelperDefault: boolean };
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -56,13 +61,15 @@ function EditCompletionModelForm({
   model,
   onOpenChange,
 }: {
-  model: EditableCompletionModel;
+  model: EditableCompletionModel & { isDefault: boolean; isHelperDefault: boolean };
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("Providers.completion");
   const tCommon = useTranslations("Common");
   const router = useRouter();
+  const [settingDefault, setSettingDefault] = useState(false);
+  const [settingHelperDefault, setSettingHelperDefault] = useState(false);
   const [name, setName] = useState(model.name);
   const [pricingCurrency, setPricingCurrency] = useState<string>(model.pricingCurrency ?? "USD");
   const [inputPrice, setInputPrice] = useState<string>(
@@ -120,6 +127,37 @@ function EditCompletionModelForm({
     }
   }
 
+  // Defaults are exclusive and set-only — toggling on promotes this model; there
+  // is no "un-default". Both fire their dedicated action immediately, independent
+  // of the form's Save button.
+  async function onSetDefault() {
+    if (model.isDefault || settingDefault) return;
+    setSettingDefault(true);
+    try {
+      await setCompletionModelDefaultAction(model.id);
+      toast.success(t("row.toastSetDefault", { name: model.name }));
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("row.toastSetDefaultFailed"));
+    } finally {
+      setSettingDefault(false);
+    }
+  }
+
+  async function onSetHelperDefault() {
+    if (model.isHelperDefault || settingHelperDefault) return;
+    setSettingHelperDefault(true);
+    try {
+      await setCompletionModelHelperDefaultAction(model.id);
+      toast.success(t("row.toastSetHelperDefault", { name: model.name }));
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("row.toastSetHelperDefaultFailed"));
+    } finally {
+      setSettingHelperDefault(false);
+    }
+  }
+
   return (
     <>
       <DialogHeader>
@@ -132,6 +170,34 @@ function EditCompletionModelForm({
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={onSubmit} className="grid gap-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="grid gap-0.5">
+            <Label htmlFor="edit-completion-default">{t("row.setDefault")}</Label>
+            <p className="text-muted-foreground text-xs">{t("setDefaultHelp")}</p>
+          </div>
+          <Switch
+            id="edit-completion-default"
+            checked={model.isDefault}
+            disabled={model.isDefault || settingDefault}
+            onCheckedChange={(checked) => {
+              if (checked) void onSetDefault();
+            }}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="grid gap-0.5">
+            <Label htmlFor="edit-completion-helper-default">{t("row.setHelperDefault")}</Label>
+            <p className="text-muted-foreground text-xs">{t("setHelperDefaultHelp")}</p>
+          </div>
+          <Switch
+            id="edit-completion-helper-default"
+            checked={model.isHelperDefault}
+            disabled={model.isHelperDefault || settingHelperDefault}
+            onCheckedChange={(checked) => {
+              if (checked) void onSetHelperDefault();
+            }}
+          />
+        </div>
         <div className="grid gap-2">
           <Label htmlFor="edit-completion-name">{t("displayNameLabel")}</Label>
           <Input

@@ -215,6 +215,14 @@
       "auditDetail": "{count, number} händelser · {last}",
       "tracingOn": "Exporterar till Langfuse · {env}",
       "tracingOff": "Av – sätt OTEL_ENABLED + Langfuse-nycklar"
+    },
+    "storage": {
+      "title": "Lagring",
+      "viewDetails": "Visa lagringsdetaljer",
+      "totalUsed": "Totalt använt",
+      "database": "Databas",
+      "fileStorage": "Fillagring",
+      "files": "Filer"
     }
   },
   "McpServers": {
@@ -1657,6 +1665,7 @@
       "addButton": "Lägg till",
       "toastRegistered": "Embedding-modell registrerad",
       "toastRegisterFailed": "Kunde inte registrera modell",
+      "setDefaultHelp": "Använd den här modellen som standard för embedding i installationen.",
       "editTitle": "Redigera embedding-modell",
       "editDescription": "Wire-nivå modell-id (<code>{modelName}</code>), dimensionen ({dim}) och kopplingen till uppgiften är oföränderliga — att ändra dem skulle göra befintliga embeddings föräldralösa. Registrera en ny modell och indexera om för att ändra dem. Redigeringar här påverkar endast framtida indexering + sökningar.",
       "editPricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Välj den valuta din leverantör fakturerar dig i — Ladan konverterar inte mellan valutor. Lämna priset tomt för att räkna tokens utan kostnad.",
@@ -1744,6 +1753,8 @@
       "registerButton": "Registrera",
       "toastRegistered": "Chattmodell registrerad",
       "toastRegisterFailed": "Kunde inte registrera modell",
+      "setDefaultHelp": "Använd den här modellen som standardchattmodell i installationen.",
+      "setHelperDefaultHelp": "Använd den här modellen för enklare hjälpuppgifter (rubriker, sammanfattningar).",
       "editTitle": "Redigera chattmodell",
       "editDescription": "Wire-nivå modell-id (<code>{modelName}</code>) och kopplingen till uppgiften är oföränderliga. Redigera visningsnamn och prissättning här; registrera en ny modell för att peka på ett annat wire-id.",
       "editPricingHelp": "Svenska leverantörer (AI Sweden, Spaces, Telia) debiterar i SEK; OpenAI / Anthropic i USD. Input + output-priser fylls i tillsammans (eller båda lämnas tomma); cachad input är valfritt och gäller endast om din leverantör stödjer prompt-cache. Ladan konverterar inte mellan valutor.",
@@ -1792,6 +1803,7 @@
       "registerButton": "Registrera rerank-modell",
       "toastRegistered": "Rerank-modell registrerad",
       "toastRegisterFailed": "Kunde inte registrera rerank-modell",
+      "setDefaultHelp": "Använd den här modellen som standard för rerank i installationen.",
       "editTitle": "Redigera rerank-modell",
       "editDescription": "Uppdatera visningsnamn och pris. Leverantör och modell-id är låsta.",
       "editPricingHelp": "Per 1M input-tokens, i modellens egen valuta.",
@@ -1828,6 +1840,7 @@
       "registerButton": "Registrera transkriberingsmodell",
       "toastRegistered": "Transkriberingsmodell registrerad",
       "toastRegisterFailed": "Kunde inte registrera transkriberingsmodell",
+      "setDefaultHelp": "Använd den här modellen som standard för transkribering i installationen.",
       "editTitle": "Redigera transkriberingsmodell",
       "editDescription": "Uppdatera visningsnamnet och prissättningen. Leverantören och modell-id:t är låsta.",
       "editPricingHelp": "Per ljudminut, i modellens egen valuta.",

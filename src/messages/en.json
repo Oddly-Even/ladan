@@ -215,6 +215,14 @@
       "auditDetail": "{count, number} events · {last}",
       "tracingOn": "Exporting to Langfuse · {env}",
       "tracingOff": "Off — set OTEL_ENABLED + Langfuse keys"
+    },
+    "storage": {
+      "title": "Storage",
+      "viewDetails": "View storage details",
+      "totalUsed": "Total used",
+      "database": "Database",
+      "fileStorage": "File storage",
+      "files": "Files"
     }
   },
   "McpServers": {
@@ -1682,6 +1690,7 @@
       "addButton": "Add",
       "toastRegistered": "Embedding model registered",
       "toastRegisterFailed": "Failed to register model",
+      "setDefaultHelp": "Use this model as the deployment's default embedding model.",
       "editTitle": "Edit embedding model",
       "editDescription": "The wire-level model id (<code>{modelName}</code>), the dimension ({dim}), and the credential link are immutable — changing them would orphan existing embeddings. To change them, register a new model and re-index. Edits here only affect future ingestion + queries.",
       "editPricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Pick the currency your provider invoices you in — Ladan does not convert between currencies. Leave the price blank to record tokens without cost.",
@@ -1769,6 +1778,8 @@
       "registerButton": "Register",
       "toastRegistered": "Chat model registered",
       "toastRegisterFailed": "Failed to register model",
+      "setDefaultHelp": "Use this model as the deployment's default chat model.",
+      "setHelperDefaultHelp": "Use this model for lightweight helper tasks (titles, summaries).",
       "editTitle": "Edit chat model",
       "editDescription": "Wire-level model id (<code>{modelName}</code>) and the credential link are immutable. Edit display name and pricing here; register a new model to point at a different wire id.",
       "editPricingHelp": "Swedish providers (AI Sweden, Spaces, Telia) bill in SEK; OpenAI / Anthropic in USD. Input + output prices are filled together (or both left blank); cached-input is optional and only applies if your provider supports prompt caching. Ladan does not convert between currencies.",
@@ -1817,6 +1828,7 @@
       "registerButton": "Register rerank model",
       "toastRegistered": "Rerank model registered",
       "toastRegisterFailed": "Failed to register rerank model",
+      "setDefaultHelp": "Use this model as the deployment's default rerank model.",
       "editTitle": "Edit rerank model",
       "editDescription": "Update the display name and pricing. The provider and model id are fixed.",
       "editPricingHelp": "Per 1M input tokens, in the model's native currency.",
@@ -1853,6 +1865,7 @@
       "registerButton": "Register transcription model",
       "toastRegistered": "Transcription model registered",
       "toastRegisterFailed": "Failed to register transcription model",
+      "setDefaultHelp": "Use this model as the deployment's default transcription model.",
       "editTitle": "Edit transcription model",
       "editDescription": "Update the display name and pricing. The provider and model id are fixed.",
       "editPricingHelp": "Per minute of audio, in the model's native currency.",

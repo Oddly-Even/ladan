@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Gauge,
   Globe,
+  HardDrive,
   Library,
   Minus,
   Plug,
@@ -29,7 +30,9 @@ import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { auditLogStats } from "@/lib/audit/queries";
 import { langfuseExportStatus } from "@/lib/otel/langfuse-status";
-import { formatCost } from "@/lib/format";
+import { authorize } from "@/lib/auth/authz";
+import { loadStorageSummary } from "@/lib/storage-metrics/summary";
+import { formatBytes, formatCost } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
@@ -62,6 +65,7 @@ export default async function DashboardPage() {
     t,
     format,
     now,
+    auth,
   ] = await Promise.all([
     listCollectionsWithStats(),
     listAllDataSources(),
@@ -75,8 +79,13 @@ export default async function DashboardPage() {
     getTranslations("Dashboard"),
     getFormatter(),
     getNow(),
+    authorize(),
   ]);
   const langfuse = langfuseExportStatus();
+
+  // The full storage breakdown lives on /usage (gated on `read` Usage); only
+  // summarize it here for operators who can see that page.
+  const storage = auth.ability.can("read", "Usage") ? await loadStorageSummary() : null;
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
@@ -300,6 +309,47 @@ export default async function DashboardPage() {
           </div>
         </Card>
       </section>
+
+      {storage ? (
+        <Card className="grid gap-4 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <PanelHeading icon={HardDrive} title={t("storage.title")} />
+            <Link
+              href="/usage"
+              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12px] transition-colors"
+            >
+              {t("storage.viewDetails")}
+              <ArrowRight className="size-3.5" strokeWidth={1.75} />
+            </Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <FeaturedMetric
+              label={t("storage.totalUsed")}
+              value={formatBytes(storage.totalBytes)}
+              points={storage.trend}
+              trend={trendOf(storage.trend)}
+            />
+            <FeaturedMetric
+              label={t("storage.database")}
+              value={formatBytes(storage.dbBytes)}
+              points={[]}
+              trend="flat"
+            />
+            <FeaturedMetric
+              label={t("storage.fileStorage")}
+              value={formatBytes(storage.fileBytes)}
+              points={[]}
+              trend="flat"
+            />
+            <FeaturedMetric
+              label={t("storage.files")}
+              value={format.number(storage.fileCount)}
+              points={[]}
+              trend="flat"
+            />
+          </div>
+        </Card>
+      ) : null}
 
       <Card className="flex flex-row flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
         <span className="text-muted-foreground text-[12px] font-medium">

@@ -22,7 +22,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { updateTranscriptionModelAction } from "@/app/actions/providers";
+import { Switch } from "@/components/ui/switch";
+import {
+  setTranscriptionModelDefaultAction,
+  updateTranscriptionModelAction,
+} from "@/app/actions/providers";
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 
 export type EditableTranscriptionModel = {
@@ -44,13 +48,14 @@ export function EditTranscriptionModelDialog({
   open,
   onOpenChange,
 }: {
-  model: EditableTranscriptionModel;
+  model: EditableTranscriptionModel & { isDefault: boolean };
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("Providers.transcription");
   const tCommon = useTranslations("Common");
   const router = useRouter();
+  const [settingDefault, setSettingDefault] = useState(false);
   const [name, setName] = useState(model.name);
   const [pricingCurrency, setPricingCurrency] = useState<string>(model.pricingCurrency ?? "EUR");
   const [price, setPrice] = useState<string>(formatPriceForInput(model.pricePerMinute));
@@ -87,6 +92,23 @@ export function EditTranscriptionModelDialog({
     }
   }
 
+  // Default is exclusive and set-only — toggling on promotes this model; there
+  // is no "un-default". Fires the dedicated action immediately, independent of
+  // the form's Save button.
+  async function onSetDefault() {
+    if (model.isDefault || settingDefault) return;
+    setSettingDefault(true);
+    try {
+      await setTranscriptionModelDefaultAction(model.id);
+      toast.success(t("row.toastSetDefault", { name: model.name }));
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("row.toastSetDefaultFailed"));
+    } finally {
+      setSettingDefault(false);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -95,6 +117,20 @@ export function EditTranscriptionModelDialog({
           <DialogDescription>{t("editDescription")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="grid gap-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="grid gap-0.5">
+              <Label htmlFor="tm-edit-default">{t("row.setDefault")}</Label>
+              <p className="text-muted-foreground text-xs">{t("setDefaultHelp")}</p>
+            </div>
+            <Switch
+              id="tm-edit-default"
+              checked={model.isDefault}
+              disabled={model.isDefault || settingDefault}
+              onCheckedChange={(checked) => {
+                if (checked) void onSetDefault();
+              }}
+            />
+          </div>
           <div className="grid gap-1">
             <Label className="text-muted-foreground text-xs">{t("wireModelLabel")}</Label>
             <div className="border-border bg-muted/30 rounded-md border px-2.5 py-1.5 font-mono text-sm">

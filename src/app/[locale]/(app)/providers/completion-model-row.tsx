@@ -16,6 +16,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -49,6 +50,7 @@ export function CompletionModelRow({
   cost: ModelCostView;
 }) {
   const t = useTranslations("Providers.completion.row");
+  const tCommon = useTranslations("Common");
   const format = useFormatter();
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -114,36 +116,9 @@ export function CompletionModelRow({
 
   return (
     <>
-      <TableRow
-        onClick={() => setOpen(true)}
-        className="group/row hover:bg-surface-2 cursor-pointer"
-      >
+      <TableRow>
         <TableCell className="px-4">
           <div className="flex items-center gap-2">
-            {!model.isDefault ? (
-              <button
-                type="button"
-                onClick={onToggleDefault}
-                disabled={busy}
-                title={t("setDefault")}
-                aria-label={t("ariaSetDefault", { name: model.name })}
-                className="text-muted-foreground hover:text-brand inline-flex shrink-0 cursor-pointer items-center transition-colors disabled:cursor-wait disabled:opacity-50"
-              >
-                <Star aria-hidden strokeWidth={1.75} className="size-4" />
-              </button>
-            ) : null}
-            {!model.isHelperDefault ? (
-              <button
-                type="button"
-                onClick={onToggleHelperDefault}
-                disabled={busy}
-                title={t("setHelperDefault")}
-                aria-label={t("ariaSetHelperDefault", { name: model.name })}
-                className="text-muted-foreground hover:text-brand inline-flex shrink-0 cursor-pointer items-center transition-colors disabled:cursor-wait disabled:opacity-50"
-              >
-                <Sparkles aria-hidden strokeWidth={1.75} className="size-4" />
-              </button>
-            ) : null}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="truncate text-[13px] font-medium tracking-[-0.005em]">
@@ -159,11 +134,6 @@ export function CompletionModelRow({
                     {t("helperDefaultBadge")}
                   </Badge>
                 ) : null}
-                <Pencil
-                  aria-hidden
-                  strokeWidth={1.75}
-                  className="text-muted-foreground size-3 shrink-0 opacity-0 transition-opacity duration-150 group-hover/row:opacity-100"
-                />
               </div>
               {model.modelName !== model.name ? (
                 <div className="text-muted-foreground truncate font-mono text-[11px]">
@@ -194,6 +164,23 @@ export function CompletionModelRow({
             {/* Portaled, but React events bubble through the component tree —
                 stop here so a menu click never opens the row's edit dialog. */}
             <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+              <DropdownMenuItem onClick={() => setOpen(true)}>
+                <Pencil />
+                {tCommon("edit")}
+              </DropdownMenuItem>
+              {!model.isDefault ? (
+                <DropdownMenuItem disabled={busy} onClick={onToggleDefault}>
+                  <Star />
+                  {t("setDefault")}
+                </DropdownMenuItem>
+              ) : null}
+              {!model.isHelperDefault ? (
+                <DropdownMenuItem disabled={busy} onClick={onToggleHelperDefault}>
+                  <Sparkles />
+                  {t("setHelperDefault")}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuSeparator />
               {inUse ? (
                 <Tooltip>
                   <TooltipTrigger

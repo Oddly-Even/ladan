@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -24,7 +25,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { updateEmbeddingModelAction } from "@/app/actions/providers";
+import {
+  setEmbeddingModelDefaultAction,
+  updateEmbeddingModelAction,
+} from "@/app/actions/providers";
 import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 import { CUSTOM_PREFIX_ID, PREFIX_PRESETS, matchPrefixPreset } from "./embedding-prefix-presets";
 import { formatPriceForInput } from "./format-price";
@@ -43,7 +47,7 @@ export type EditableEmbeddingModel = {
 };
 
 export function EditEmbeddingModelDialog(props: {
-  model: EditableEmbeddingModel;
+  model: EditableEmbeddingModel & { isDefault: boolean };
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -63,13 +67,14 @@ function EditEmbeddingModelForm({
   model,
   onOpenChange,
 }: {
-  model: EditableEmbeddingModel;
+  model: EditableEmbeddingModel & { isDefault: boolean };
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("Providers.embedding");
   const tCommon = useTranslations("Common");
   const router = useRouter();
+  const [settingDefault, setSettingDefault] = useState(false);
   const [name, setName] = useState(model.name);
   const [chunkSize, setChunkSize] = useState(model.chunkSize);
   const [chunkOverlap, setChunkOverlap] = useState(model.chunkOverlap);
@@ -133,6 +138,23 @@ function EditEmbeddingModelForm({
     }
   }
 
+  // Default is exclusive and set-only — toggling on promotes this model; there
+  // is no "un-default" (you make another model the default instead). Fires the
+  // dedicated action immediately, independent of the form's Save button.
+  async function onSetDefault() {
+    if (model.isDefault || settingDefault) return;
+    setSettingDefault(true);
+    try {
+      await setEmbeddingModelDefaultAction(model.id);
+      toast.success(t("row.toastSetDefault", { name: model.name }));
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("row.toastSetDefaultFailed"));
+    } finally {
+      setSettingDefault(false);
+    }
+  }
+
   return (
     <>
       <DialogHeader>
@@ -146,6 +168,20 @@ function EditEmbeddingModelForm({
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={onSubmit} className="grid gap-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="grid gap-0.5">
+            <Label htmlFor="edit-default">{t("row.setDefault")}</Label>
+            <p className="text-muted-foreground text-xs">{t("setDefaultHelp")}</p>
+          </div>
+          <Switch
+            id="edit-default"
+            checked={model.isDefault}
+            disabled={model.isDefault || settingDefault}
+            onCheckedChange={(checked) => {
+              if (checked) void onSetDefault();
+            }}
+          />
+        </div>
         <div className="grid gap-2">
           <Label htmlFor="edit-name">{t("displayNameLabel")}</Label>
           <Input id="edit-name" required value={name} onChange={(e) => setName(e.target.value)} />
