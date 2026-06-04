@@ -38,6 +38,12 @@ export default defineConfig({
         test: {
           ...testShared,
           name: "unit",
+          // Vitest 4 refuses to schedule two projects that have different
+          // `maxWorkers` under the same `sequence.groupOrder` (default 0). The
+          // integration project pins `maxWorkers: WORKER_COUNT`, so the two
+          // diverge — give each a distinct group order. Lower runs first, so the
+          // fast unit lane leads.
+          sequence: { groupOrder: 0 },
           // Pure logic + a few in-process HTTP fixture servers — no Postgres,
           // Redis, or MinIO, so no globalSetup and nothing to serialize. Files
           // still fan out across forks (fileParallelism is on by default);
@@ -54,6 +60,8 @@ export default defineConfig({
         test: {
           ...testShared,
           name: "integration",
+          // Distinct group order from `unit` (see note there); runs after it.
+          sequence: { groupOrder: 1 },
           include: ["tests/integration/**/*.test.ts"],
           // Provisions one ladan_test_<k> database per worker once per run; see
           // tests/global-setup.ts.
