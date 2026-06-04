@@ -1059,39 +1059,17 @@
     },
     "newDialog": {
       "openButton": "+ New knowledge space",
-      "steps": {
-        "1": {
-          "title": "Name the knowledge space",
-          "description": "Pick the stable identity and embedding model for this collection."
-        },
-        "2": {
-          "title": "Add a first data source",
-          "description": "Start with one URL now, or skip and add sources later from the Sources tab."
-        },
-        "3": {
-          "title": "Expose it through MCP",
-          "description": "Create a knowledge endpoint now, or keep the space private until you are ready."
-        }
-      },
-      "stepIndicator": "Step {current} of {total}",
+      "title": "Create knowledge space",
+      "description": "Pick the stable identity and embedding model for this collection. Add sources and expose it through MCP afterward.",
       "slugLabel": "Slug",
       "slugPlaceholder": "my-knowledge-space",
       "nameLabel": "Name",
       "namePlaceholder": "My knowledge space",
       "modelLabel": "Embedding model",
       "modelPlaceholder": "Choose a model",
-      "dim": "dim {dim}",
-      "addSourceLabel": "Add an initial data source",
-      "exposeMcpLabel": "Create an MCP endpoint for this space",
-      "mcpSlugLabel": "Endpoint slug",
-      "mcpNameLabel": "Endpoint name",
-      "defaultMcpName": "{name} knowledge endpoint",
-      "back": "Back",
-      "next": "Next",
       "create": "Create",
       "creating": "Creating…",
-      "toastSuccessWithMcp": "Knowledge space created with an MCP endpoint.",
-      "toastSuccessWithoutMcp": "Knowledge space created.",
+      "toastSuccess": "Knowledge space created.",
       "toastErrorFallback": "Failed to create collection"
     },
     "card": {

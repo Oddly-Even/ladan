@@ -1034,39 +1034,17 @@
     },
     "newDialog": {
       "openButton": "+ Ny kunskapsyta",
-      "steps": {
-        "1": {
-          "title": "Namnge kunskapsytan",
-          "description": "Välj stabil identitet och embedding-modell för samlingen."
-        },
-        "2": {
-          "title": "Lägg till en första datakälla",
-          "description": "Börja med en URL nu, eller hoppa över och lägg till källor senare från fliken Källor."
-        },
-        "3": {
-          "title": "Exponera via MCP",
-          "description": "Skapa en kunskaps-MCP nu, eller håll ytan privat tills den är redo."
-        }
-      },
-      "stepIndicator": "Steg {current} av {total}",
+      "title": "Skapa kunskapsyta",
+      "description": "Välj stabil identitet och embedding-modell för samlingen. Lägg till källor och exponera via MCP efteråt.",
       "slugLabel": "Slug",
       "slugPlaceholder": "min-kunskapsyta",
       "nameLabel": "Namn",
       "namePlaceholder": "Min kunskapsyta",
       "modelLabel": "Embedding-modell",
       "modelPlaceholder": "Välj en modell",
-      "dim": "{dim}d",
-      "addSourceLabel": "Lägg till en initial datakälla",
-      "exposeMcpLabel": "Skapa en MCP för ytan",
-      "mcpSlugLabel": "MCP-slug",
-      "mcpNameLabel": "MCP-namn",
-      "defaultMcpName": "{name} kunskaps-MCP",
-      "back": "Tillbaka",
-      "next": "Nästa",
       "create": "Skapa",
       "creating": "Skapar…",
-      "toastSuccessWithMcp": "Kunskapsyta skapad med MCP.",
-      "toastSuccessWithoutMcp": "Kunskapsyta skapad.",
+      "toastSuccess": "Kunskapsyta skapad.",
       "toastErrorFallback": "Kunde inte skapa samling"
     },
     "card": {
