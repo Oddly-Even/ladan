@@ -89,7 +89,10 @@ Or use the operator UI under `/providers` and `/`.
 | `bun run worker:files:start`     | File-ingest worker without watch                                           |
 | `bun run worker:reconcile:dev`   | Reconcile worker with `--watch` (derived search-index tables)              |
 | `bun run worker:reconcile:start` | Reconcile worker without watch                                             |
-| `bun run test`                   | Vitest (serial - see note below)                                           |
+| `bun run test`                   | Vitest, full suite (both projects, parallel - see note below)              |
+| `bun run test:unit`              | Pure-logic tests only (no DB/Redis/MinIO, ~4 s) - the fast iteration lane  |
+| `bun run test:changed`           | Only tests affected by working-tree changes (`--changed`, import-graph)    |
+| `bun run test:integration`       | DB-backed `tests/integration/**` lane only                                 |
 | `bun run lint`                   | ESLint                                                                     |
 | `bun run typecheck`              | `tsc --noEmit`                                                             |
 | `bun run format`                 | Prettier write                                                             |
@@ -98,7 +101,14 @@ Or use the operator UI under `/providers` and `/`.
 | `bun run db:studio`              | Drizzle Studio at <https://local.drizzle.studio>                           |
 | `bun run cli`                    | Operator CLI (`bootstrap`, provider/collection management)                 |
 
-Tests are serial by design (`pool: forks` + `singleFork: true`) - they share the devcontainer's Postgres and Redis. Don't try to parallelize them; the suite TRUNCATEs between files.
+### Test lanes and parallelism
+
+The suite is split into two Vitest projects (`vitest.config.ts`):
+
+- **`unit`** - pure logic in `tests/unit/**` + `src/**/__tests__/**`. No Postgres/Redis/MinIO and no `globalSetup`, so it runs in ~4 s. This is the lane to run while iterating.
+- **`integration`** - the DB-backed `tests/integration/**`. It runs in **parallel**: each Vitest worker fork gets its own `ladan_test_<n>` database and Redis logical-DB index (`tests/setup-env.ts` + `tests/helpers/worker-db.ts`), so files fan out across forks without clobbering each other - the per-file `TRUNCATE` contract holds within each per-worker namespace. `tests/global-setup.ts` provisions the databases by migrating worker 1's DB once and cloning the rest with `CREATE DATABASE … TEMPLATE` (a fast file copy that carries the extensions). MinIO needs no per-worker split: every storage key is scoped by a `uuid()` id, so keys are globally unique and no test scans the whole bucket.
+
+Worker count is `TEST_WORKERS` (default 4, capped at 15 - Redis exposes logical DBs 0-15 and index 0 is the dev worker's). The full suite is ~55 s parallel vs ~3.5 min serial. CI runs `TEST_WORKERS=$(nproc) bun run test`. While iterating, prefer `bun run test:unit` or `bun run test:changed`; run the full `bun run test` before committing.
 
 ## Inspecting the MCP server
 

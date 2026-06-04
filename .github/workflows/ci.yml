@@ -40,7 +40,8 @@ jobs:
       REDIS_URL: redis://localhost:6379
       # tests/global-setup.ts + tests/setup-env.ts default to the dev-container
       # hostnames (`postgres` / `redis` / `minio`). In CI everything is on
-      # localhost, so override here.
+      # localhost, so override here. TEST_DATABASE_URL / TEST_REDIS_URL are the
+      # *base* — each worker derives `ladan_test_<n>` + Redis index `<n>` from it.
       ADMIN_DATABASE_URL: postgres://ladan:ladan@localhost:5432/ladan
       TEST_DATABASE_URL: postgres://ladan:ladan@localhost:5432/ladan_test
       TEST_REDIS_URL: redis://localhost:6379/1
@@ -94,4 +95,8 @@ jobs:
         run: bun run format:check
 
       - name: Test
-        run: bun run test
+        # The integration suite gives each Vitest worker its own
+        # `ladan_test_<n>` DB + Redis index, so it parallelises across the
+        # runner's cores. `nproc` is 4 on GitHub-hosted ubuntu-latest;
+        # WORKER_COUNT caps at 15 (Redis logical-DB limit).
+        run: TEST_WORKERS=$(nproc) bun run test

@@ -80,6 +80,17 @@ docker exec ladan-dev bash -lc "cd /workspace && bun run test"
 docker exec ladan-dev bash -lc "cd /workspace && bun run format"
 ```
 
+### Test lanes (use the fast one while iterating)
+
+The Vitest suite is split into two projects so you don't pay the full cost on every edit:
+
+- **`bun run test:unit`** — the ~290 pure-logic tests (`tests/unit/**` + `src/**/__tests__/**`). No Postgres/Redis/MinIO, no `globalSetup`; runs in **~4 s**. Use this constantly while iterating on non-DB code.
+- **`bun run test:changed`** — only the test files transitively affected by your working-tree changes (Vitest `--changed`, import-graph driven). No subsystem map to maintain. Use this after an edit to run "the relevant tests".
+- **`bun run test:integration`** — the DB-backed `tests/integration/**` lane only.
+- **`bun run test`** — the full gate (both projects). Run this once **before commit**, not on every edit.
+
+The integration lane runs in **parallel**: each Vitest worker gets its own `ladan_test_<n>` database (cloned from a migrated template) + Redis logical-DB index, so files fan out across forks. Worker count is `TEST_WORKERS` (default 4, capped at 15). The full suite is ~55 s parallel vs ~3.5 min serial. CI sets `TEST_WORKERS=$(nproc)`. See `docs/development.md`.
+
 **Always go through the package.json scripts.** Do not invoke underlying binaries directly. Examples of what NOT to do:
 
 - `docker exec ladan-dev bunx prettier --write .` → use `bun run format`

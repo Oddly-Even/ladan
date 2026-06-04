@@ -3,19 +3,25 @@
  * vitest.config.ts). Sets the env vars our modules read at import time so
  * `src/lib/config.ts`, `src/lib/db/client.ts`, etc. can resolve cleanly.
  *
- * `DATABASE_URL` is overridden by `global-setup.ts` to point at the
- * freshly-created `ladan_test` database.
+ * `DATABASE_URL` / `REDIS_URL` are pointed at this fork's per-worker slice
+ * (`ladan_test_<VITEST_POOL_ID>` + matching Redis index), which
+ * `global-setup.ts` provisions. The pure `unit` project never connects, so the
+ * values it computes here are inert.
  */
-// Force-override DATABASE_URL so tests can never accidentally hit the dev DB,
-// even when compose-env sets it to the dev value.
-process.env.DATABASE_URL =
-  process.env.TEST_DATABASE_URL ?? "postgres://ladan:ladan@postgres:5432/ladan_test";
+import { currentWorkerId, workerDatabaseUrl, workerRedisUrl } from "./helpers/worker-db";
 
-// Same trick for Redis: route tests to DB index 1 (Redis supports 16 logical
-// DBs per instance). The dev worker uses index 0 — without this, a running
-// `bun run worker:dev` cancels test-created schedulers via the self-healing
-// path (it can't find the test-only crawl_source in its own DB).
-process.env.REDIS_URL = process.env.TEST_REDIS_URL ?? "redis://redis:6379/1";
+const workerId = currentWorkerId();
+
+// Force-override DATABASE_URL so tests can never accidentally hit the dev DB,
+// even when compose-env sets it to the dev value. Each integration fork gets
+// its own `ladan_test_<id>` database so files can run in parallel.
+process.env.DATABASE_URL = workerDatabaseUrl(workerId);
+
+// Same trick for Redis: route this fork to its own logical DB (Redis supports
+// 16 indices per instance). The dev worker uses index 0 — without this, a
+// running `bun run worker:dev` cancels test-created schedulers via the
+// self-healing path (it can't find the test-only crawl_source in its own DB).
+process.env.REDIS_URL = workerRedisUrl(workerId);
 
 // 32 bytes of 0x01 — fine for tests, never use in prod.
 process.env.APP_ENCRYPTION_KEY ??= Buffer.alloc(32, 1).toString("base64");
