@@ -169,20 +169,6 @@ export function createOrphanSourceCommand(authz: AuthzContext, input: CrawlSourc
   );
 }
 
-export function deleteSourceCommand(authz: AuthzContext, collectionSlug: string, sourceId: string) {
-  authz.require("update", "Source");
-  return withAudit(
-    {
-      action: "admin.crawl_source.delete",
-      ...actorFields(authz),
-      targetType: "crawl_source",
-      targetId: sourceId,
-      params: { collectionSlug, sourceId },
-    },
-    () => deleteCrawlSource(sourceId),
-  );
-}
-
 export function deleteSourceStandaloneCommand(authz: AuthzContext, sourceId: string) {
   authz.require("update", "Source");
   return withAudit(

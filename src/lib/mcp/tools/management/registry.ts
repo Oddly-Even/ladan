@@ -135,7 +135,6 @@ import {
   createPushSourceCommand,
   createSourceCommand,
   createSubScopeCommand,
-  deleteSourceCommand,
   deleteSourceStandaloneCommand,
   linkExistingSourceCommand,
   linkSourceToCollectionsCommand,
@@ -1220,14 +1219,15 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     name: "delete_source",
     resource: "sources",
     title: "Delete source",
-    description: "Delete a crawl source from a collection.",
+    description:
+      "Remove a crawl source from a collection — fully deletes the source (and its pages/runs/embeddings) when no other collection still references it.",
     readOnly: false,
     destructive: true,
     inputSchema: { collectionSlug: slug(COLLECTION_SLUG), sourceId: uuid(SOURCE_ID) },
     parse: (raw) =>
       z.object({ collectionSlug: z.string(), sourceId: z.string().uuid() }).parse(raw),
     confirmSummary: (a) => `Delete crawl source ${a.sourceId} from "${a.collectionSlug}".`,
-    run: (authz, a) => deleteSourceCommand(authz, a.collectionSlug, a.sourceId),
+    run: (authz, a) => unlinkSourceCommand(authz, a.collectionSlug, a.sourceId),
   }),
   argOp(
     {
@@ -1241,20 +1241,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     { destructive: true, confirmSummary: (id) => `Delete crawl source ${id} and all its data.` },
     (authz, id) => deleteSourceStandaloneCommand(authz, id),
   ),
-  defineOp<{ collectionSlug: string; sourceId: string }>({
-    name: "unlink_source",
-    resource: "sources",
-    title: "Unlink source",
-    description:
-      "Remove a crawl source from a collection (fully deletes it if no collection still references it).",
-    readOnly: false,
-    destructive: true,
-    inputSchema: { collectionSlug: slug(COLLECTION_SLUG), sourceId: uuid(SOURCE_ID) },
-    parse: (raw) =>
-      z.object({ collectionSlug: z.string(), sourceId: z.string().uuid() }).parse(raw),
-    confirmSummary: (a) => `Unlink crawl source ${a.sourceId} from "${a.collectionSlug}".`,
-    run: (authz, a) => unlinkSourceCommand(authz, a.collectionSlug, a.sourceId),
-  }),
   argOp(
     {
       name: "pause_source",

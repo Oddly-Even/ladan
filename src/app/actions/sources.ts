@@ -31,7 +31,6 @@ import {
   createPushSourceCommand,
   createSourceCommand,
   createSubScopeCommand,
-  deleteSourceCommand,
   deleteSourceStandaloneCommand,
   linkExistingSourceCommand,
   linkSourceToCollectionsCommand,
@@ -187,12 +186,6 @@ export async function createOrphanSourceAction(input: unknown) {
   );
   revalidatePath("/crawls");
   return source;
-}
-
-export async function deleteSourceAction(collectionSlug: string, sourceId: string) {
-  const result = await deleteSourceCommand(await authzFromSession(), collectionSlug, sourceId);
-  revalidatePath(`/collections/${collectionSlug}`);
-  return result;
 }
 
 export async function deleteSourceStandaloneAction(sourceId: string) {
