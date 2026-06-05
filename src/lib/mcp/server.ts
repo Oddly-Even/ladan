@@ -10,6 +10,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { instrumentToolHandlers } from "./instrument";
 import { toolsForMcpServer } from "./tool-registry";
+import { toolKindAllowedByCapabilities } from "./tools/capabilities";
 import type { SearchDeps } from "./search-service";
 import type { QaGraphDeps } from "@/lib/llm/graphs/qa";
 import type { SummarizeGraphDeps } from "@/lib/llm/graphs/summarize";
@@ -118,15 +119,27 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     rerankDeps: opts.toolDeps?.rerankDeps,
     ingestUrlDeps: opts.toolDeps?.ingestUrlDeps,
   };
+  // The resolved api_key's ceiling (api_key callers only). `collectionIds`
+  // clamps retrieval at build time inside toolsForMcpServer; `capabilities`
+  // filters the built tool list below. Both null ⇒ unscoped/legacy key, oauth/
+  // none, or a non-route caller (playground) → no narrowing.
+  const keyCapabilities = opts.access?.keyCeiling?.capabilities ?? null;
   const allTools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps, {
     access: opts.access,
     bypassMemberAccess: opts.bypassMemberAccess,
+    collectionCeiling: opts.access?.keyCeiling?.collectionIds ?? null,
   });
+  // Capability scope: drop any tool whose kind's bundle the key wasn't granted.
+  // Un-bundled kinds (grounding, ask_user, the privileged op surfaces) pass
+  // through; a null ceiling allows everything. Disallowed tools are never
+  // registered ⇒ tools/list, tools/call, and the REST projection all reject
+  // them automatically.
   // Planning pass: keep only read-only tools, so even a code-mode `run_code` can
   // reach nothing that mutates (the member ops are filtered out of the sandbox).
   // REST/OpenAPI projection: drop excluded tools, and session tools unless the
   // caller (an api_key server) can derive a session id.
   const tools = allTools.filter((t) => {
+    if (!toolKindAllowedByCapabilities(t.kind ?? "", keyCapabilities)) return false;
     if (opts.readOnlyToolsOnly && t.annotations?.readOnlyHint !== true) return false;
     if (opts.restProjectionOnly) {
       const proj = t.restProjection ?? "stateless";

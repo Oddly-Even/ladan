@@ -19,6 +19,15 @@ export type ToolDefinition = {
   name: string;
   title: string;
   description: string;
+  /**
+   * The tool KIND (implementation) this def was built from — e.g.
+   * `search_knowledge`, `file_workbench_qa`. Stamped by the registry/materialize
+   * layer (it's otherwise dropped after materialization). Consumed by the
+   * per-request capability filter (`capabilityForToolKind`) so a scoped api_key
+   * exposes only the bundles it was granted. Undefined for ad-hoc defs that
+   * don't originate from a kind.
+   */
+  kind?: string;
   annotations?: ToolAnnotations;
   /**
    * How this tool projects onto the REST/OpenAPI surface (the OpenWebUI

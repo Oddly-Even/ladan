@@ -167,6 +167,28 @@ Source: `src/app/api/mcp-playground/chat/route.ts`, `src/lib/mcp/chat/mcp-tools-
 
 Each template-backed and gateway server has its own auth mode (`api_key` | `oauth` | `none`). API keys and operator sessions are **not** valid for `/mcp/{slug}` — only a per-server bearer or an OAuth token is. Rotate a lost bearer with `POST /api/mcp-servers/{id}/rotate-bearer`. See [Integrations](./integrations.md) and [OAuth setup](./oauth.md) for the full model.
 
+## Caller-scoped API keys (collections + capabilities)
+
+An `api_key` is more than an on/off grant for an `api_key`-mode server. Beyond the **server axis** (`all` vs restricted to specific MCP servers), a key carries two independent **caller-scope** axes that only ever _narrow_ what a single shared server exposes — so one gateway server can back many consumers (e.g. one Eneo assistant per key) without server-per-scope proliferation:
+
+- **Collections** — a collection-id ceiling. When set, every retrieval tool's configured collections are intersected with it at the per-request build, and a retrieval tool clamped to zero reachable collections is dropped. Absent ⇒ all collections.
+- **Capabilities** — a set of all-or-nothing tool **bundles**. Absent ⇒ all capabilities. The bundles (defined in `src/lib/mcp/tools/capabilities.ts`):
+  - `knowledge` → `search_knowledge`, `browse_documents`, `get_document`, `list_recent_changes`
+  - `deep_retrieve` → `deep_retrieve` · `overview` → `overview`
+  - `file_workbench` → the **whole** intake→qa→summarize→list→delete→table→transcribe cluster (granting it grants upload; you can't get `qa` without `ingest`)
+  - `feeds` → `search_feeds` · `eservices` → `search_eservices`
+  - `grounding` and `ask_user` are always-on (ungated); `management_op` / `openwebui_model_op` are separate privileged surfaces, not part of a knowledge gateway's capability set.
+
+Both axes are enforced once, at the per-request server build (`createMcpServerInstance`), so the MCP wire **and** the OpenAPI projection inherit them: disallowed tools are never registered, so `tools/list`, `tools/call`, and the REST surface all reject them automatically. Today's unscoped keys are unaffected (both axes absent ⇒ unrestricted).
+
+**Where the universe lives.** The server (gateway) holds the capability _universe_ + infra (model bindings, file TTLs, the `types` ceiling, auth mode, addressable URL) and its collection list is the _ceiling_; the key is the _selection_ within it. You mint a **key** per consumer, never a server. Servers still multiply only on bounded infra axes (a different embedding model, a different auth mode).
+
+**Creator-ceiling attenuation.** When the credential _minting_ a key is itself a scoped api-key (the management-MCP path), the new/edited child scope must be ⊆ the minting key's own collection + capability ceiling — a scoped key can never mint a broader one. Operators (UI) and unscoped/admin keys are unrestricted. This lets a consumer (e.g. Eneo) hold a per-group credential that bounds what an assistant-creator may even grant, with Ladan — not just the consumer's UI — enforcing it.
+
+Mint and edit these from the `/api-keys` UI (Collections + Capabilities pickers, with a per-key scope summary chip), or programmatically via the management MCP `create_api_key` / `set_api_key_scope` ops (`collections` + `capabilities` fields).
+
+Source: `src/lib/mcp/tools/capabilities.ts`, `src/lib/auth/api-keys.ts` (`resolveApiKeyCeiling`), `src/lib/mcp/server.ts` (capability filter), `src/lib/mcp/templates/materialize.ts` + `src/lib/mcp/tool-registry.ts` (collection clamp), `src/lib/commands/api-keys.ts` (attenuation).
+
 ## OpenAPI tool-server projection
 
 The same server is also exposed as an **OpenAPI tool server** — the surface OpenWebUI (and any OpenAPI tool-server host) consumes. It is a second _protocol projection_ of the same `mcp_server` row, not a separate object: tools are still composed only via MCP; OpenAPI just renders an already-assembled toolset over REST. Two routes appear automatically:

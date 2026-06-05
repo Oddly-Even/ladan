@@ -42,3 +42,74 @@ export const SESSION_SCOPED_TOOL_KINDS: ReadonlySet<string> = new Set([
 export function isSessionScopedToolKind(kind: string): boolean {
   return SESSION_SCOPED_TOOL_KINDS.has(kind);
 }
+
+/**
+ * Capability bundles — the unit at which an `api_key` grants access to a
+ * gateway's tools. A bundle is all-or-nothing: granting `file_workbench` grants
+ * the whole intake→qa→summarize→… cluster (you can't get `qa` without `ingest`),
+ * and granting `knowledge` grants search + the browse/get/recent-changes read
+ * tools together. This is what lets Eneo express "this assistant gets exactly
+ * these tools" as a small fixed set of toggles rather than per-tool wiring.
+ *
+ * Kinds NOT mapped to a bundle are **always-on / not capability-gated**:
+ *   - `grounding` — free context, granted unconditionally.
+ *   - `ask_user` / `apps_demo_greeting` — content-free UI affordances.
+ *   - `management_op` / `openwebui_model_op` — privileged control-plane surfaces,
+ *     not part of a knowledge gateway's capability set (a scoped key never
+ *     reaches a management server in practice; if it did, the bundle filter must
+ *     not silently strip these — that's the management server's own authz job).
+ * So when a key carries a capability scope, an un-bundled kind passes the filter
+ * unchanged; only bundled kinds are gated.
+ */
+export const CAPABILITIES = [
+  "knowledge",
+  "deep_retrieve",
+  "overview",
+  "file_workbench",
+  "feeds",
+  "eservices",
+] as const;
+export type Capability = (typeof CAPABILITIES)[number];
+
+const CAPABILITY_SET: ReadonlySet<string> = new Set(CAPABILITIES);
+
+export function isCapability(value: string): value is Capability {
+  return CAPABILITY_SET.has(value);
+}
+
+/** Non-file-workbench kind → bundle. The file cluster is `SESSION_SCOPED_TOOL_KINDS`. */
+const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
+  search_knowledge: "knowledge",
+  browse_documents: "knowledge",
+  get_document: "knowledge",
+  list_recent_changes: "knowledge",
+  deep_retrieve: "deep_retrieve",
+  overview: "overview",
+  search_feeds: "feeds",
+  search_eservices: "eservices",
+};
+
+/**
+ * The capability bundle a tool kind belongs to, or `null` for an always-on /
+ * not-capability-gated kind (grounding, ask_user, the privileged op surfaces).
+ * A `null` result means the kind is exempt from capability-scope filtering.
+ */
+export function capabilityForToolKind(kind: string): Capability | null {
+  if (SESSION_SCOPED_TOOL_KINDS.has(kind)) return "file_workbench";
+  return CAPABILITY_BY_TOOL_KIND[kind] ?? null;
+}
+
+/**
+ * Whether a key whose capability ceiling is `allowed` may expose a tool of this
+ * kind. `allowed === null` ⇒ unrestricted (legacy/unscoped key) ⇒ always true.
+ * Un-bundled kinds (capability `null`) are always allowed.
+ */
+export function toolKindAllowedByCapabilities(
+  kind: string,
+  allowed: readonly Capability[] | null,
+): boolean {
+  if (allowed === null) return true;
+  const cap = capabilityForToolKind(kind);
+  if (cap === null) return true;
+  return allowed.includes(cap);
+}

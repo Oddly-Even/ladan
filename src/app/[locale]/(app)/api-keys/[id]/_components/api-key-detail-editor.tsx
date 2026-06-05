@@ -16,46 +16,56 @@ import {
 } from "@/components/ui/card";
 import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
-import { cn } from "@/lib/utils";
 import {
   deleteApiKeyAction,
   revokeApiKeyAction,
   rotateApiKeyAction,
   setApiKeyScopeAction,
-  updateApiKeyAction,
 } from "@/app/actions/api-keys";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
+import { ScopeFields, type CollectionOption } from "../../_components/scope-fields";
+import { SelectableList, type SelectableItem } from "../../_components/selectable-list";
 
 type ServerOption = { id: string; slug: string; name: string };
 
 export function ApiKeyDetailEditor({
   apiKeyId,
-  name,
   scopeKind: initialScopeKind,
   mcpServerIds: initialMcpServerIds,
   apiAccess: initialApiAccess,
+  collectionIds: initialCollectionIds,
+  capabilities: initialCapabilities,
   servers,
+  collections,
   revoked,
 }: {
   apiKeyId: string;
-  name: string;
   scopeKind: "all" | "restricted";
   mcpServerIds: string[];
   apiAccess: boolean;
+  collectionIds: string[];
+  capabilities: Capability[] | null;
   servers: ServerOption[];
+  collections: CollectionOption[];
   revoked: boolean;
 }) {
   const t = useTranslations("ApiKeys.detail");
   const tToast = useTranslations("ApiKeys.toast");
   const tErr = useTranslations("ApiKeys.errors");
+  const tnd = useTranslations("ApiKeys.newDialog");
+  const tw = useTranslations("ApiKeys.wizard");
   const router = useRouter();
 
-  const [editName, setEditName] = useState(name);
   const [scopeKind, setScopeKind] = useState<"all" | "restricted">(initialScopeKind);
   const [selected, setSelected] = useState<Set<string>>(new Set(initialMcpServerIds));
+  const [selectedCollections, setSelectedCollections] = useState<Set<string>>(
+    new Set(initialCollectionIds),
+  );
+  const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(
+    new Set(initialCapabilities ?? []),
+  );
   const [apiAccess, setApiAccess] = useState(initialApiAccess);
-  const [savingName, setSavingName] = useState(false);
   const [savingScope, setSavingScope] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [revoking, setRevoking] = useState(false);
@@ -70,20 +80,29 @@ export function ApiKeyDetailEditor({
     });
   }
 
-  async function onSaveName(e: React.FormEvent) {
-    e.preventDefault();
-    if (editName.trim() === name) return;
-    setSavingName(true);
-    try {
-      await updateApiKeyAction(apiKeyId, { name: editName.trim() });
-      toast.success(tToast("renamed"));
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : tErr("updateFailed"));
-    } finally {
-      setSavingName(false);
-    }
+  function toggleCollection(id: string) {
+    setSelectedCollections((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
+
+  function toggleCapability(cap: Capability) {
+    setSelectedCapabilities((prev) => {
+      const next = new Set(prev);
+      if (next.has(cap)) next.delete(cap);
+      else next.add(cap);
+      return next;
+    });
+  }
+
+  const serverItems: SelectableItem[] = servers.map((s) => ({
+    id: s.id,
+    label: s.name,
+    sublabel: s.slug,
+  }));
 
   async function onSaveScope() {
     if (scopeKind === "restricted" && selected.size === 0) {
@@ -91,12 +110,20 @@ export function ApiKeyDetailEditor({
       return;
     }
     setSavingScope(true);
+    const collections = selectedCollections.size > 0 ? [...selectedCollections] : undefined;
+    const capabilities = selectedCapabilities.size > 0 ? [...selectedCapabilities] : undefined;
     try {
       await setApiKeyScopeAction(
         apiKeyId,
         scopeKind === "restricted"
-          ? { scopeKind: "restricted", mcpServerIds: [...selected], apiAccess }
-          : { scopeKind: "all", apiAccess },
+          ? {
+              scopeKind: "restricted",
+              mcpServerIds: [...selected],
+              apiAccess,
+              collections,
+              capabilities,
+            }
+          : { scopeKind: "all", apiAccess, collections, capabilities },
       );
       toast.success(tToast("scopeSaved"));
       router.refresh();
@@ -153,27 +180,6 @@ export function ApiKeyDetailEditor({
     <div className="grid gap-4">
       <Card>
         <CardHeader>
-          <CardTitle>{t("renameSectionTitle")}</CardTitle>
-          <CardDescription>{t("renameSubtitle")}</CardDescription>
-        </CardHeader>
-        <form onSubmit={onSaveName}>
-          <CardContent>
-            <Input
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              className="max-w-sm"
-            />
-          </CardContent>
-          <CardFooter className="justify-end">
-            <Button type="submit" disabled={savingName || editName.trim() === name}>
-              {savingName ? t("savingName") : t("saveNameButton")}
-            </Button>
-          </CardFooter>
-        </form>
-      </Card>
-
-      <Card>
-        <CardHeader>
           <CardTitle>{t("scopeSectionTitle")}</CardTitle>
           <CardDescription>{t("scopeSectionSubtitle")}</CardDescription>
         </CardHeader>
@@ -182,41 +188,23 @@ export function ApiKeyDetailEditor({
             value={scopeKind}
             onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
           >
-            <RadioGroupCard value="all" title={t("scopeSectionTitle")} />
-            <RadioGroupCard value="restricted" title="Restricted" />
+            <RadioGroupCard value="all" title={tnd("scopeAll")} description={tnd("scopeAllHelp")} />
+            <RadioGroupCard
+              value="restricted"
+              title={tnd("scopeRestricted")}
+              description={tnd("scopeRestrictedHelp")}
+            />
           </RadioGroup>
           {scopeKind === "restricted" ? (
-            <div className="border-border bg-surface-1 grid max-h-56 gap-1 overflow-y-auto rounded-md border p-1">
-              {servers.length === 0 ? (
-                <p className="text-muted-foreground py-4 text-center text-[12px]">
-                  No api_key-mode MCP servers exist yet.
-                </p>
-              ) : (
-                servers.map((s) => {
-                  const isChecked = selected.has(s.id);
-                  return (
-                    <label
-                      key={s.id}
-                      className={cn(
-                        "hover:bg-surface-2 flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-                      )}
-                    >
-                      <Checkbox
-                        checked={isChecked}
-                        onCheckedChange={() => toggleServer(s.id)}
-                        className="mt-0.5"
-                      />
-                      <div className="grid min-w-0 gap-0.5">
-                        <span className="truncate font-medium">{s.name}</span>
-                        <span className="text-muted-foreground font-mono text-[11px]">
-                          {s.slug}
-                        </span>
-                      </div>
-                    </label>
-                  );
-                })
-              )}
-            </div>
+            <SelectableList
+              items={serverItems}
+              selected={selected}
+              onToggle={toggleServer}
+              searchPlaceholder={tw("serverSearchPlaceholder")}
+              emptyText={tnd("noServersAvailable")}
+              noMatchText={tw("noServerMatch")}
+              countLabel={(n) => tw("serversSelected", { count: n })}
+            />
           ) : null}
           <label className="flex items-start gap-2 text-sm">
             <Checkbox
@@ -229,6 +217,14 @@ export function ApiKeyDetailEditor({
               <span className="text-muted-foreground text-[11px]">{t("apiAccessHelp")}</span>
             </div>
           </label>
+
+          <ScopeFields
+            collections={collections}
+            selectedCollections={selectedCollections}
+            onToggleCollection={toggleCollection}
+            selectedCapabilities={selectedCapabilities}
+            onToggleCapability={toggleCapability}
+          />
         </CardContent>
         <CardFooter className="justify-end">
           <Button onClick={onSaveScope} disabled={savingScope}>

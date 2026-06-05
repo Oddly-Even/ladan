@@ -10,8 +10,10 @@ import { Badge } from "@/components/ui/badge";
 import { requireCan } from "@/lib/auth/authz";
 import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listCollections } from "@/lib/providers/collections";
 import { ApiKeyRevealBanner } from "./_components/api-key-reveal-banner";
 import { ApiKeyDetailEditor } from "./_components/api-key-detail-editor";
+import { ApiKeyNameEditor } from "./_components/api-key-name-editor";
 
 export const dynamic = "force-dynamic";
 
@@ -29,22 +31,28 @@ export async function generateMetadata({
 export default async function ApiKeyDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await requireCan("manage", "ApiKey");
   const { id } = await params;
-  const [key, servers] = await Promise.all([loadApiKeyWithScope(id), listMcpServers()]);
+  const [key, servers, collections] = await Promise.all([
+    loadApiKeyWithScope(id),
+    listMcpServers(),
+    listCollections(),
+  ]);
   if (!key) notFound();
   const t = await getTranslations("ApiKeys.detail");
   const tList = await getTranslations("ApiKeys.list");
+  const tScope = await getTranslations("ApiKeys.scope");
   const fmt = await getFormatter();
 
   const apiKeyServers = servers
     .filter((s) => s.authMode === "api_key")
     .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
+  const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 
   return (
     <div>
       <PageHeader
         backHref="/api-keys"
         backLabel={t("backLabel")}
-        title={key.name}
+        title={<ApiKeyNameEditor apiKeyId={key.id} name={key.name} />}
         media={
           <Avatar size="lg" className="rounded-md">
             <AvatarFallback className="bg-brand-muted text-foreground rounded-md">
@@ -61,6 +69,16 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
                 ? tList("scopeAll")
                 : tList("scopeRestrictedCount", { count: key.mcpServerIds.length })}
             </Badge>
+            {key.capabilities !== null ? (
+              <Badge variant="soft" className="font-mono text-[11px]">
+                {tScope("capabilitiesCount", { count: key.capabilities.length })}
+              </Badge>
+            ) : null}
+            {key.collectionIds.length > 0 ? (
+              <Badge variant="soft" className="font-mono text-[11px]">
+                {tScope("collectionsCount", { count: key.collectionIds.length })}
+              </Badge>
+            ) : null}
             {key.apiAccess ? (
               <Badge variant="soft" className="font-mono text-[11px]">
                 {tList("scopeApi")}
@@ -89,11 +107,13 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
       <div className="mt-5">
         <ApiKeyDetailEditor
           apiKeyId={key.id}
-          name={key.name}
           scopeKind={key.scopeKind}
           mcpServerIds={key.mcpServerIds}
           apiAccess={key.apiAccess}
+          collectionIds={key.collectionIds}
+          capabilities={key.capabilities}
           servers={apiKeyServers}
+          collections={collectionOptions}
           revoked={key.revokedAt !== null}
         />
       </div>

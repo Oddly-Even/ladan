@@ -37,6 +37,7 @@ import {
 import type { CollectionWithOptionalMcp, CollectionPublic } from "@/lib/providers/collections";
 import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { ApiKeyPublic, ApiKeyWithScope, ApiKeyWithCleartext } from "@/lib/auth/api-keys";
+import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 import type { UserPublic } from "@/lib/auth/users";
 import type {
   ProviderCredentialPublic,
@@ -91,10 +92,13 @@ const CollectionWithMcp = z.object({
 const ApiKeyPublicSchema = createSelectSchema(apiKey).omit({
   tokenHash: true,
   tokenLookupPrefix: true,
+  capabilityScope: true,
 }) satisfies z.ZodType<ApiKeyPublic>;
 const ApiKeyWithScope = ApiKeyPublicSchema.extend({
   scopeKind: z.enum(["all", "restricted"]),
   mcpServerIds: z.array(z.string()),
+  collectionIds: z.array(z.string()),
+  capabilities: z.array(z.enum(CAPABILITIES)).nullable(),
 }) satisfies z.ZodType<ApiKeyWithScope>;
 const ApiKeyWithCleartext = ApiKeyPublicSchema.extend({
   cleartext: z.string(),

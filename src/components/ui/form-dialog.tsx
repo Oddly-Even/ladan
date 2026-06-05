@@ -70,8 +70,13 @@ export function FormDialog({
             <DialogDescription className={descriptionClassName}>{description}</DialogDescription>
           ) : null}
         </DialogHeader>
-        <form onSubmit={onSubmit} className="grid gap-4">
-          {children}
+        <form onSubmit={onSubmit} className="grid min-h-0 gap-4">
+          {/* Cap the body and scroll it internally so a tall form (e.g. the
+              api-key scope pickers) can't overflow the viewport; header + footer
+              stay pinned. `-mx-1 px-1` keeps focus rings from clipping at the
+              scroll edge. Short forms are unaffected — the cap only engages when
+              content exceeds it. */}
+          <div className="-mx-1 grid max-h-[60dvh] gap-4 overflow-y-auto px-1">{children}</div>
           <DialogFooter>
             <Button
               type="button"

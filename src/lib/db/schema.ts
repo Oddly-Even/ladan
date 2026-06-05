@@ -3,6 +3,7 @@ import type { RobotsSnapshot } from "@/lib/crawler/robots";
 import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import type { EvalConfig, EvalRunSummary, ExpectedSource, SearchHit } from "@/lib/eval/types";
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
   bigint,
@@ -676,11 +677,41 @@ export const apiKey = pgTable(
     tokenLookupPrefix: text("token_lookup_prefix").notNull(),
     scopeKind: text("scope_kind", { enum: ["all", "restricted"] }).notNull(),
     apiAccess: boolean("api_access").notNull().default(true),
+    /**
+     * Capability ceiling — the bundles (`knowledge`, `file_workbench`, …) this
+     * key may exercise over a gateway. `null` ⇒ all capabilities (unscoped /
+     * legacy key). Composes with `scopeKind`/`api_key_mcp_server` (the server
+     * axis) and `api_key_collection` (the collection axis): server access first,
+     * then capability + collection narrowing at request build time. Lean jsonb —
+     * a small fixed enum with no FK. See `src/lib/mcp/tools/capabilities.ts`.
+     */
+    capabilityScope: jsonb("capability_scope").$type<Capability[] | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (t) => [index("api_key_lookup_prefix_idx").on(t.tokenLookupPrefix)],
+);
+
+/**
+ * Collection ceiling for a key — the set of Collections a key's retrieval tools
+ * may reach. Rows present ⇒ the key is restricted to exactly these collections
+ * (retrieval configs are intersected with this set at request build time, and a
+ * tool clamped to zero collections is dropped). **Absent ⇒ unrestricted**
+ * (back-compat: today's keys have no rows here). Independent of `scopeKind`
+ * (the server axis) — a key can be server-`all` yet collection-scoped.
+ */
+export const apiKeyCollection = pgTable(
+  "api_key_collection",
+  {
+    apiKeyId: uuid("api_key_id")
+      .references(() => apiKey.id, { onDelete: "cascade" })
+      .notNull(),
+    collectionId: uuid("collection_id")
+      .references(() => collection.id, { onDelete: "cascade" })
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.apiKeyId, t.collectionId] })],
 );
 
 /**

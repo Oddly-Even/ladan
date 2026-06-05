@@ -9,26 +9,57 @@ import { z } from "@/lib/openapi/zod";
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import {
+  assertCollectionsExist,
   createApiKey,
   deleteApiKey,
   listApiKeys,
   loadApiKeyWithScope,
+  resolveApiKeyCeiling,
   revokeApiKey,
   rotateApiKey,
   setApiKeyScope,
   updateApiKey,
 } from "@/lib/auth/api-keys";
+import { CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
 import { actorFields } from "./audit";
 
 const NameSchema = z.string().min(1).max(120);
 
+/**
+ * The two caller-scope axes (collections + capabilities), shared by create and
+ * set-scope. Both narrow only: omit `collections` for "all collections", omit
+ * `capabilities` for "all capabilities". They compose with the server axis
+ * (scopeKind / mcpServerIds) — a key can be server-`all` yet collection-scoped.
+ */
+const CollectionsField = z
+  .array(z.string().uuid())
+  .optional()
+  .describe(
+    "Collection-id ceiling. Omit for all collections; otherwise the key's retrieval is clamped to exactly these.",
+  );
+const CapabilitiesField = z
+  .array(z.enum(CAPABILITIES))
+  .min(1)
+  .optional()
+  .describe(
+    "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices). Omit for all capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio).",
+  );
+
 export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
-  z.object({ name: NameSchema, scopeKind: z.literal("all"), apiAccess: z.boolean() }),
+  z.object({
+    name: NameSchema,
+    scopeKind: z.literal("all"),
+    apiAccess: z.boolean(),
+    collections: CollectionsField,
+    capabilities: CapabilitiesField,
+  }),
   z.object({
     name: NameSchema,
     scopeKind: z.literal("restricted"),
     mcpServerIds: z.array(z.string().uuid()).min(1),
     apiAccess: z.boolean(),
+    collections: CollectionsField,
+    capabilities: CapabilitiesField,
   }),
 ]);
 export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
@@ -42,6 +73,8 @@ export const ApiKeyCreateWireShape = {
     .optional()
     .describe("Required (≥1) when scopeKind is 'restricted'; omit for 'all'."),
   apiAccess: z.boolean().describe("Whether the key may call the REST API in addition to MCP."),
+  collections: CollectionsField,
+  capabilities: CapabilitiesField,
 };
 
 export const ApiKeyUpdateSchema = z.object({ name: NameSchema.optional() });
@@ -49,11 +82,18 @@ export const ApiKeyUpdateShape = ApiKeyUpdateSchema.shape;
 export type ApiKeyUpdateInput = z.infer<typeof ApiKeyUpdateSchema>;
 
 export const ApiKeyScopeSchema = z.discriminatedUnion("scopeKind", [
-  z.object({ scopeKind: z.literal("all"), apiAccess: z.boolean() }),
+  z.object({
+    scopeKind: z.literal("all"),
+    apiAccess: z.boolean(),
+    collections: CollectionsField,
+    capabilities: CapabilitiesField,
+  }),
   z.object({
     scopeKind: z.literal("restricted"),
     mcpServerIds: z.array(z.string().uuid()).min(1),
     apiAccess: z.boolean(),
+    collections: CollectionsField,
+    capabilities: CapabilitiesField,
   }),
 ]);
 export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
@@ -65,7 +105,51 @@ export const ApiKeyScopeWireShape = {
     .optional()
     .describe("Required (≥1) when scopeKind is 'restricted'; omit for 'all'."),
   apiAccess: z.boolean(),
+  collections: CollectionsField,
+  capabilities: CapabilitiesField,
 };
+
+/**
+ * Creator-ceiling attenuation ("Anna can't grant salaries"): when the *calling*
+ * credential is itself a scoped api-key, a newly minted/edited child scope must
+ * be ⊆ the caller's own collection + capability ceiling. Operators (UI) and
+ * unscoped/admin keys are unrestricted. This is the server-side gate behind the
+ * UI's picker narrowing — defense-in-depth so a scoped key can never mint a
+ * broader one (which would also be a privilege-escalation hole).
+ */
+async function assertWithinCallerCeiling(
+  authz: AuthzContext,
+  child: { collections?: string[]; capabilities?: Capability[] },
+): Promise<void> {
+  if (authz.actorKind !== "api-key" || !authz.actorRef) return;
+  const parent = await resolveApiKeyCeiling(authz.actorRef);
+  if (parent.collectionIds !== null) {
+    const childCols = child.collections ?? [];
+    if (childCols.length === 0) {
+      throw new Error(
+        "a collection-scoped api key cannot mint a key with unrestricted collections",
+      );
+    }
+    const allowed = new Set(parent.collectionIds);
+    const outside = childCols.filter((id) => !allowed.has(id));
+    if (outside.length > 0) {
+      throw new Error(`collection(s) outside the minting key's ceiling: ${outside.join(", ")}`);
+    }
+  }
+  if (parent.capabilities !== null) {
+    const childCaps = child.capabilities ?? [];
+    if (childCaps.length === 0) {
+      throw new Error(
+        "a capability-scoped api key cannot mint a key with unrestricted capabilities",
+      );
+    }
+    const allowed = new Set(parent.capabilities);
+    const outside = childCaps.filter((c) => !allowed.has(c));
+    if (outside.length > 0) {
+      throw new Error(`capabilit(ies) outside the minting key's ceiling: ${outside.join(", ")}`);
+    }
+  }
+}
 
 export function listApiKeysCommand(authz: AuthzContext) {
   authz.require("manage", "ApiKey");
@@ -89,19 +173,35 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         scopeKind: input.scopeKind,
         apiAccess: input.apiAccess,
         ...(input.scopeKind === "restricted" ? { mcpServerIds: input.mcpServerIds } : {}),
+        ...(input.collections ? { collections: input.collections } : {}),
+        ...(input.capabilities ? { capabilities: input.capabilities } : {}),
       },
     },
-    () =>
-      createApiKey(
+    async () => {
+      await assertCollectionsExist(input.collections ?? []);
+      await assertWithinCallerCeiling(authz, {
+        collections: input.collections,
+        capabilities: input.capabilities,
+      });
+      return createApiKey(
         input.scopeKind === "restricted"
           ? {
               name: input.name,
               scopeKind: "restricted",
               mcpServerIds: input.mcpServerIds,
               apiAccess: input.apiAccess,
+              collectionIds: input.collections,
+              capabilities: input.capabilities,
             }
-          : { name: input.name, scopeKind: "all", apiAccess: input.apiAccess },
-      ),
+          : {
+              name: input.name,
+              scopeKind: "all",
+              apiAccess: input.apiAccess,
+              collectionIds: input.collections,
+              capabilities: input.capabilities,
+            },
+      );
+    },
   );
 }
 
@@ -134,10 +234,20 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
       params: input,
     },
     async () => {
+      await assertCollectionsExist(input.collections ?? []);
+      await assertWithinCallerCeiling(authz, {
+        collections: input.collections,
+        capabilities: input.capabilities,
+      });
       const updated = await setApiKeyScope(id, {
         scopeKind: input.scopeKind,
         mcpServerIds: input.scopeKind === "restricted" ? input.mcpServerIds : [],
         apiAccess: input.apiAccess,
+        // Both axes are a full replace from the UI/MCP caller — pass through
+        // even when empty/absent so clearing a scope works (empty array ⇒
+        // unrestricted collections; `null` capabilities ⇒ all capabilities).
+        collectionIds: input.collections ?? [],
+        capabilities: input.capabilities ?? null,
       });
       if (!updated) throw new Error(`api_key ${id} not found`);
       return updated;

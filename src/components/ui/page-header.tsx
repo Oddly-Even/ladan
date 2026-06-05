@@ -25,7 +25,7 @@ export function PageHeader({
   action,
   className,
 }: {
-  title: string;
+  title: React.ReactNode;
   subtitle?: React.ReactNode;
   media?: React.ReactNode;
   backHref?: string;

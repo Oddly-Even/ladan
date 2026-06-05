@@ -923,7 +923,50 @@ export type MaterializeOptions = {
    * name, since that is how they are keyed on the member row.
    */
   namePrefix?: string;
+  /**
+   * The resolved api_key's collection ceiling. When non-null, each retrieval
+   * tool's `collections` (and qa's `pinnedCollectionIds`) is intersected with
+   * it; a retrieval tool clamped to zero collections is dropped. Null ⇒ no clamp.
+   */
+  collectionCeiling?: string[] | null;
 };
+
+/** Template tool-def kinds that pin a `collections` array (vs qa's `pinnedCollectionIds`). */
+const COLLECTION_BEARING_KINDS: ReadonlySet<TemplateToolDef["kind"]> = new Set([
+  "search_knowledge",
+  "deep_retrieve",
+  "overview",
+  "search_eservices",
+  "search_feeds",
+  "list_recent_changes",
+  "browse_documents",
+  "get_document",
+]);
+
+/**
+ * Intersect a resolved tool def's collection ids with the key's ceiling.
+ * Returns `null` (drop the tool) when a collection-bearing retrieval tool clamps
+ * to zero — a tool with no reachable collections is noise. `file_workbench_qa`
+ * keeps its tool identity even with zero pinned collections (it can still answer
+ * over session-uploaded files), so its `pinnedCollectionIds` is clamped but the
+ * tool is never dropped. A `null` ceiling passes the def through untouched.
+ */
+function clampToolDefCollections(
+  td: TemplateToolDef,
+  ceiling: string[] | null,
+): TemplateToolDef | null {
+  if (ceiling === null) return td;
+  const allowed = new Set(ceiling);
+  if (COLLECTION_BEARING_KINDS.has(td.kind) && "collections" in td) {
+    const clamped = td.collections.filter((id) => allowed.has(id));
+    if (clamped.length === 0) return null;
+    return { ...td, collections: clamped };
+  }
+  if (td.kind === "file_workbench_qa") {
+    return { ...td, pinnedCollectionIds: td.pinnedCollectionIds.filter((id) => allowed.has(id)) };
+  }
+  return td;
+}
 
 export async function materializeServerTools(
   server: TemplateBackedServerRow,
@@ -945,7 +988,11 @@ export async function materializeServerTools(
     template,
     server.parameterValues ?? {},
   );
-  const toolDefs = template.materialize(resolved);
+  const ceiling = opts.collectionCeiling ?? null;
+  const toolDefs = template
+    .materialize(resolved)
+    .map((td) => clampToolDefCollections(td, ceiling))
+    .filter((td): td is TemplateToolDef => td !== null);
   const scopeSuffix = buildServerScopeSuffix(
     ctx.mcpServerSlug,
     serverCollectionNames(template, resolved, collectionNames),
@@ -974,6 +1021,8 @@ export async function materializeServerTools(
     // Stamp REST/OpenAPI projection class from the kind (the wire name is
     // customizable + prefixed on gateways, so the kind is the stable signal).
     def.restProjection = restProjectionForKind(td.kind);
+    // Carry the kind through for the per-request capability filter (api_key scope).
+    def.kind = td.kind;
     return def;
   });
 }

@@ -59,7 +59,9 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
       secret: cleartext,
       note: "store now — the token is not retrievable later",
     });
-    return { ...row, scopeKind: s.scopeKind, mcpServerIds };
+    // The declarative spec doesn't (yet) model the collection/capability
+    // ceilings, so config-managed keys are always unrestricted on those axes.
+    return { ...row, scopeKind: s.scopeKind, mcpServerIds, collectionIds: [], capabilities: null };
   },
 
   update: async (authz, s, a, ctx) => {

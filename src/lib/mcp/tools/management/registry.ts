@@ -634,7 +634,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "create_api_key",
       resource: "api_keys",
       title: "Create API key",
-      description: "Mint an API key. Returns the cleartext token once — store it securely.",
+      description:
+        "Mint an API key, optionally caller-scoped to specific collections and capability bundles (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices) so it sees exactly that knowledge + those tools over a shared gateway — no per-assistant server needed. Omit `collections`/`capabilities` for unrestricted. Returns the cleartext token once — store it securely.",
     },
     ApiKeyCreateSchema,
     ApiKeyCreateWireShape,
@@ -661,7 +662,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "api_keys",
       title: "Set API key scope",
       description:
-        "Change an API key's scope (all vs restricted to specific MCP servers) and API access.",
+        "Change an API key's scope: server axis (all vs restricted to specific MCP servers), REST API access, and the caller-scope axes — `collections` (collection-id ceiling) and `capabilities` (bundles). Both caller-scope axes are a full replace: pass them to set, omit `collections` for all collections and `capabilities` for all capabilities.",
     },
     "id",
     uuid("API key id (UUID)."),

@@ -142,7 +142,11 @@ export async function projectedSessionToolNames(ctx: RestProjectionContext): Pro
     toolCtxFor(ctx),
     {},
     {
-      access: { apiKeyId: ctx.resolved.apiKeyId, identity: ctx.resolved.identity },
+      access: {
+        apiKeyId: ctx.resolved.apiKeyId,
+        identity: ctx.resolved.identity,
+        keyCeiling: ctx.resolved.keyCeiling,
+      },
     },
   );
   return new Set(defs.filter((d) => d.restProjection === "session").map((d) => d.name));
@@ -162,7 +166,11 @@ export async function connectRestProjectionClient(
   return connectInProcessMcpClient({
     mcpServerId: ctx.resolved.id,
     ctx: toolCtxFor(ctx),
-    access: { apiKeyId: ctx.resolved.apiKeyId, identity: ctx.resolved.identity },
+    access: {
+      apiKeyId: ctx.resolved.apiKeyId,
+      identity: ctx.resolved.identity,
+      keyCeiling: ctx.resolved.keyCeiling,
+    },
     flatten: true,
     restProjectionOnly: true,
     includeSessionTools: projectsSessionTools(ctx.resolved),

@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
 import { KeyRound } from "lucide-react";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 
-import { Link } from "@/i18n/navigation";
 import { requireCan } from "@/lib/auth/authz";
 import { listApiKeys } from "@/lib/auth/api-keys";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
-import { Item, ItemActions, ItemContent, ItemTitle } from "@/components/ui/item";
-import { Badge } from "@/components/ui/badge";
+import { listCollections } from "@/lib/providers/collections";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NewApiKeyDialog } from "./new-api-key-dialog";
+import { ApiKeysBrowser, type ApiKeyListRow } from "./_components/api-keys-browser";
 
 export const dynamic = "force-dynamic";
 
@@ -22,18 +21,37 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ApiKeysPage() {
   await requireCan("manage", "ApiKey");
   const t = await getTranslations("ApiKeys");
-  const fmt = await getFormatter();
-  const [keys, servers] = await Promise.all([listApiKeys(), listMcpServers()]);
+  const [keys, servers, collections] = await Promise.all([
+    listApiKeys(),
+    listMcpServers(),
+    listCollections(),
+  ]);
   const apiKeyServers = servers
     .filter((s) => s.authMode === "api_key")
     .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
+  const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
+
+  // Counts + ISO dates only — keeps the client payload small at hundreds of keys.
+  const rows: ApiKeyListRow[] = keys.map((k) => ({
+    id: k.id,
+    name: k.name,
+    tokenPreview: k.tokenPreview,
+    scopeKind: k.scopeKind,
+    mcpServerCount: k.mcpServerIds.length,
+    apiAccess: k.apiAccess,
+    capabilityCount: k.capabilities?.length ?? null,
+    collectionCount: k.collectionIds.length,
+    createdAt: k.createdAt.toISOString(),
+    lastUsedAt: k.lastUsedAt ? k.lastUsedAt.toISOString() : null,
+    revoked: k.revokedAt !== null,
+  }));
 
   return (
     <div>
       <PageHeader
         title={t("page.title")}
         subtitle={t("page.subtitle")}
-        action={<NewApiKeyDialog servers={apiKeyServers} />}
+        action={<NewApiKeyDialog servers={apiKeyServers} collections={collectionOptions} />}
       />
 
       {keys.length === 0 ? (
@@ -41,57 +59,12 @@ export default async function ApiKeysPage() {
           icon={<KeyRound className="size-5" strokeWidth={1.5} />}
           title={t("empty.title")}
           description={t("empty.subtitle")}
-          primaryAction={<NewApiKeyDialog servers={apiKeyServers} />}
+          primaryAction={
+            <NewApiKeyDialog servers={apiKeyServers} collections={collectionOptions} />
+          }
         />
       ) : (
-        <div className="grid gap-3">
-          {keys.map((k) => (
-            <Item
-              key={k.id}
-              variant="outline"
-              interactive
-              render={<Link href={`/api-keys/${k.id}`} />}
-            >
-              <ItemContent className="gap-2">
-                <ItemTitle className="text-foreground line-clamp-none tracking-[-0.005em]">
-                  {k.name}
-                </ItemTitle>
-                <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px]">
-                  <span>{t("list.preview", { token: k.tokenPreview })}</span>
-                  <span aria-hidden>·</span>
-                  <span>
-                    {t("list.created", {
-                      date: fmt.dateTime(k.createdAt, { dateStyle: "short" }),
-                    })}
-                  </span>
-                  <span aria-hidden>·</span>
-                  <span>
-                    {k.lastUsedAt
-                      ? t("list.lastUsed", { date: fmt.relativeTime(k.lastUsedAt) })
-                      : t("list.lastUsedNever")}
-                  </span>
-                </div>
-              </ItemContent>
-              <ItemActions className="self-start">
-                {k.revokedAt ? (
-                  <Badge variant="outline" className="font-mono text-[10px]">
-                    {t("list.revoked")}
-                  </Badge>
-                ) : null}
-                <Badge variant="soft" className="font-mono text-[11px]">
-                  {k.scopeKind === "all"
-                    ? t("list.scopeAll")
-                    : t("list.scopeRestrictedCount", { count: k.mcpServerIds.length })}
-                </Badge>
-                {k.apiAccess ? (
-                  <Badge variant="soft" className="font-mono text-[11px]">
-                    {t("list.scopeApi")}
-                  </Badge>
-                ) : null}
-              </ItemActions>
-            </Item>
-          ))}
-        </div>
+        <ApiKeysBrowser keys={rows} />
       )}
     </div>
   );

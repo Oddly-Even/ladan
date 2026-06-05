@@ -179,6 +179,13 @@ export type ToolsForServerOptions = {
    * testable in-process. The real `/mcp/{slug}` endpoint never sets it.
    */
   bypassMemberAccess?: boolean;
+  /**
+   * The resolved api_key's collection ceiling. When non-null, every retrieval
+   * tool's `collectionIds` (and qa's `pinnedCollectionIds`) is intersected with
+   * this set at build time, and a retrieval tool clamped to zero collections is
+   * dropped. Null/absent ⇒ no clamp (unscoped/legacy key, oauth/none, playground).
+   */
+  collectionCeiling?: string[] | null;
 };
 
 export async function toolsForMcpServer(
@@ -211,6 +218,7 @@ export async function toolsForMcpServer(
       access,
       toolDeps,
       opts.bypassMemberAccess ?? false,
+      opts.collectionCeiling ?? null,
     );
   }
 
@@ -224,7 +232,7 @@ export async function toolsForMcpServer(
       },
       ctx,
       toolDeps,
-      { namePrefix: opts.namePrefix },
+      { namePrefix: opts.namePrefix, collectionCeiling: opts.collectionCeiling ?? null },
     );
   }
 
@@ -237,17 +245,43 @@ export async function toolsForMcpServer(
       console.warn(`Unknown MCP tool kind "${row.toolKind}" on server ${mcpServerId}; skipping.`);
       continue;
     }
+    // Clamp the legacy row's collectionIds to the key's ceiling before building;
+    // a retrieval tool clamped to zero collections is dropped (mirrors the
+    // template path in materialize.ts).
+    const clamp = clampLegacyConfig(row.toolKind, row.config, opts.collectionCeiling ?? null);
+    if (clamp.drop) continue;
     const wireName = opts.namePrefix ? `${opts.namePrefix}__${row.toolName}` : row.toolName;
     // Localize the default title from the deployment locale; an explicit row title wins.
     const title =
       row.title ??
       defaultToolTitle(row.toolKind, ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE) ??
       null;
-    const def = build(wireName, row.config, row.description, title, ctx, toolDeps);
+    const def = build(wireName, clamp.config, row.description, title, ctx, toolDeps);
     def.restProjection = restProjectionForKind(row.toolKind);
+    def.kind = row.toolKind;
     tools.push(def);
   }
   return tools;
+}
+
+/**
+ * Intersect a legacy `mcp_server_tool` row's `config.collectionIds` with the
+ * key's collection ceiling. Returns `{ drop: true }` when a collection-bearing
+ * tool clamps to zero (so the caller skips it). A `null` ceiling (unscoped key)
+ * passes the config through untouched.
+ */
+function clampLegacyConfig(
+  toolKind: string,
+  config: Record<string, unknown>,
+  ceiling: string[] | null,
+): { drop: false; config: Record<string, unknown> } | { drop: true } {
+  if (ceiling === null) return { drop: false, config };
+  const raw = config.collectionIds;
+  if (!Array.isArray(raw)) return { drop: false, config };
+  const allowed = new Set(ceiling);
+  const clamped = raw.filter((id): id is string => typeof id === "string" && allowed.has(id));
+  if (clamped.length === 0) return { drop: true };
+  return { drop: false, config: { ...config, collectionIds: clamped } };
 }
 
 /**
@@ -263,6 +297,7 @@ async function materializeUnifiedServerTools(
   access: McpCallerAccess,
   toolDeps: ToolDeps,
   bypassMemberAccess: boolean,
+  collectionCeiling: string[] | null,
 ): Promise<ToolDefinition[]> {
   if (unified.members.length === 0) return [];
   const memberIds = unified.members.map((m) => m.serverId);
@@ -312,6 +347,7 @@ async function materializeUnifiedServerTools(
     };
     const memberTools = await toolsForMcpServer(member.serverId, memberCtx, toolDeps, {
       namePrefix: member.prefix,
+      collectionCeiling,
     });
     for (const t of memberTools) {
       if (seen.has(t.name)) {

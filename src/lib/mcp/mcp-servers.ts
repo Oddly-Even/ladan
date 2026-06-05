@@ -14,7 +14,12 @@
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
-import { apiKeyHasAccessToMcp, resolveApiKey } from "@/lib/auth/api-keys";
+import {
+  apiKeyHasAccessToMcp,
+  resolveApiKey,
+  resolveApiKeyCeiling,
+  type ApiKeyCeiling,
+} from "@/lib/auth/api-keys";
 import { loadConfig } from "@/lib/config";
 import { getMcpTemplate } from "@/lib/mcp/templates/registry";
 import {
@@ -562,6 +567,14 @@ export type ResolveMcpServerSuccess = {
   identity: CallerIdentity | null;
   /** Resolved `api_key.id` (api_key mode only). Null in oauth mode. */
   apiKeyId: string | null;
+  /**
+   * The resolved key's collection + capability ceiling (api_key mode only).
+   * Null in oauth / none mode. Resolved once here so the per-request server
+   * build can clamp retrieval collections + filter tools by capability without
+   * re-querying. An unscoped/legacy key resolves to `{ collectionIds: null,
+   * capabilities: null }` (both axes unrestricted).
+   */
+  keyCeiling: ApiKeyCeiling | null;
   /** Audience that the JWT was validated against (oauth only). */
   audience: string | null;
   /** Effective scopes the JWT had to carry (oauth only). */
@@ -618,6 +631,7 @@ export async function resolveMcpServerForRequest(
       authMode: "none",
       identity: null,
       apiKeyId: null,
+      keyCeiling: null,
       audience: null,
       effectiveScopes: [],
     };
@@ -656,6 +670,7 @@ export async function resolveMcpServerForRequest(
         slug: row.slug,
       };
     }
+    const keyCeiling = await resolveApiKeyCeiling(resolved.apiKeyId);
     return {
       ok: true,
       id: row.id,
@@ -663,6 +678,7 @@ export async function resolveMcpServerForRequest(
       authMode: "api_key",
       identity: null,
       apiKeyId: resolved.apiKeyId,
+      keyCeiling,
       audience: null,
       effectiveScopes: [],
     };
@@ -729,6 +745,7 @@ export async function resolveMcpServerForRequest(
       authMode: "oauth",
       identity,
       apiKeyId: null,
+      keyCeiling: null,
       audience,
       effectiveScopes: effectiveRequiredScopes,
     };
@@ -767,6 +784,14 @@ export type McpCallerAccess = {
   apiKeyId: string | null;
   /** OAuth identity (with scopes) when the caller authenticated via JWT. */
   identity: CallerIdentity | null;
+  /**
+   * The resolved key's collection + capability ceiling (api_key callers only).
+   * Threaded from `resolveMcpServerForRequest` so the per-request server build
+   * clamps retrieval collections + filters tools by capability without
+   * re-querying. Null/absent ⇒ no key ceiling applies (oauth/none, or a
+   * non-route caller like the playground that bypasses scope).
+   */
+  keyCeiling?: ApiKeyCeiling | null;
 };
 
 /**

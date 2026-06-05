@@ -17,16 +17,39 @@
  */
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { apiKey, apiKeyDataSource, apiKeyMcpServer } from "@/lib/db/schema";
+import {
+  apiKey,
+  apiKeyCollection,
+  apiKeyDataSource,
+  apiKeyMcpServer,
+  collection,
+} from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
 
 export type ApiKeyRow = typeof apiKey.$inferSelect;
 
-export type ApiKeyPublic = Omit<ApiKeyRow, "tokenHash" | "tokenLookupPrefix">;
+export type ApiKeyPublic = Omit<ApiKeyRow, "tokenHash" | "tokenLookupPrefix" | "capabilityScope">;
 
 export type ApiKeyWithScope = ApiKeyPublic & {
   scopeKind: "all" | "restricted";
   mcpServerIds: string[];
+  /**
+   * Collection ceiling. `[]` ⇒ unrestricted (no `api_key_collection` rows);
+   * a non-empty array ⇒ the key's retrieval is clamped to exactly these ids.
+   */
+  collectionIds: string[];
+  /** Capability ceiling. `null` ⇒ all capabilities; otherwise the granted bundles. */
+  capabilities: Capability[] | null;
+};
+
+/**
+ * The request-time enforcement ceiling for a resolved key. `collectionIds: null`
+ * and `capabilities: null` both mean "unrestricted on that axis" (legacy keys).
+ */
+export type ApiKeyCeiling = {
+  collectionIds: string[] | null;
+  capabilities: Capability[] | null;
 };
 
 export type ApiKeyWithCleartext = ApiKeyPublic & {
@@ -37,7 +60,7 @@ const TOKEN_LOOKUP_PREFIX_LEN = 12;
 const LAST_USED_DEBOUNCE = sql`interval '1 minute'`;
 
 function publicShape(row: ApiKeyRow): ApiKeyPublic {
-  const { tokenHash: _h, tokenLookupPrefix: _p, ...rest } = row;
+  const { tokenHash: _h, tokenLookupPrefix: _p, capabilityScope: _c, ...rest } = row;
   return rest;
 }
 
@@ -50,6 +73,13 @@ export type CreateApiKeyInput = {
   scopeKind: "all" | "restricted";
   /** Required when `scopeKind === 'restricted'`; ignored when `'all'`. */
   mcpServerIds?: string[];
+  /**
+   * Collection ceiling. Omit / empty ⇒ unrestricted. When non-empty, the key's
+   * retrieval tools are clamped to exactly these collection ids at request time.
+   */
+  collectionIds?: string[];
+  /** Capability ceiling. Omit ⇒ all capabilities; otherwise the granted bundles. */
+  capabilities?: Capability[];
   /** Defaults to `true` when omitted. */
   apiAccess?: boolean;
 };
@@ -65,6 +95,8 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
   if (input.scopeKind === "restricted" && ids.length === 0) {
     throw new Error("restricted api keys require at least one mcpServerId");
   }
+  const collectionIds = input.collectionIds ?? [];
+  const capabilities = input.capabilities ?? null;
 
   const bearer = await mintBearer();
 
@@ -78,6 +110,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         tokenLookupPrefix: prefixOf(bearer.cleartext),
         scopeKind: input.scopeKind,
         apiAccess: input.apiAccess ?? true,
+        capabilityScope: capabilities,
       })
       .returning();
     if (!inserted) throw new Error("api_key insert returned no row");
@@ -86,6 +119,14 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         ids.map((mcpServerId) => ({
           apiKeyId: inserted.id,
           mcpServerId,
+        })),
+      );
+    }
+    if (collectionIds.length > 0) {
+      await tx.insert(apiKeyCollection).values(
+        collectionIds.map((collectionId) => ({
+          apiKeyId: inserted.id,
+          collectionId,
         })),
       );
     }
@@ -98,25 +139,33 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
 export async function listApiKeys(): Promise<ApiKeyWithScope[]> {
   const rows = await db.select().from(apiKey).orderBy(apiKey.createdAt);
   if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
   const joins = await db
     .select()
     .from(apiKeyMcpServer)
-    .where(
-      inArray(
-        apiKeyMcpServer.apiKeyId,
-        rows.map((r) => r.id),
-      ),
-    );
+    .where(inArray(apiKeyMcpServer.apiKeyId, ids));
+  const collJoins = await db
+    .select()
+    .from(apiKeyCollection)
+    .where(inArray(apiKeyCollection.apiKeyId, ids));
   const byKey = new Map<string, string[]>();
   for (const j of joins) {
     const arr = byKey.get(j.apiKeyId) ?? [];
     arr.push(j.mcpServerId);
     byKey.set(j.apiKeyId, arr);
   }
+  const collByKey = new Map<string, string[]>();
+  for (const j of collJoins) {
+    const arr = collByKey.get(j.apiKeyId) ?? [];
+    arr.push(j.collectionId);
+    collByKey.set(j.apiKeyId, arr);
+  }
   return rows.map((r) => ({
     ...publicShape(r),
     scopeKind: r.scopeKind,
     mcpServerIds: byKey.get(r.id) ?? [],
+    collectionIds: collByKey.get(r.id) ?? [],
+    capabilities: r.capabilityScope ?? null,
   }));
 }
 
@@ -132,10 +181,57 @@ export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope |
     .select({ mcpServerId: apiKeyMcpServer.mcpServerId })
     .from(apiKeyMcpServer)
     .where(eq(apiKeyMcpServer.apiKeyId, id));
+  const collJoins = await db
+    .select({ collectionId: apiKeyCollection.collectionId })
+    .from(apiKeyCollection)
+    .where(eq(apiKeyCollection.apiKeyId, id));
   return {
     ...publicShape(row),
     scopeKind: row.scopeKind,
     mcpServerIds: joins.map((j) => j.mcpServerId),
+    collectionIds: collJoins.map((j) => j.collectionId),
+    capabilities: row.capabilityScope ?? null,
+  };
+}
+
+/**
+ * Load a key's request-time enforcement ceiling: its collection set (`null`
+ * when no `api_key_collection` rows ⇒ unrestricted) and capability bundles
+ * (`null` ⇒ all). Called once per request when the bearer resolves, so the
+ * per-request server build can clamp retrieval collections + filter tools by
+ * capability without re-querying.
+ */
+/**
+ * Throw if any id doesn't reference an existing Collection — a clean error for
+ * the command layer before we lean on the `api_key_collection` FK. No-op for an
+ * empty list (unrestricted).
+ */
+export async function assertCollectionsExist(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const rows = await db
+    .select({ id: collection.id })
+    .from(collection)
+    .where(inArray(collection.id, ids));
+  const found = new Set(rows.map((r) => r.id));
+  const missing = ids.filter((id) => !found.has(id));
+  if (missing.length > 0) {
+    throw new Error(`collection(s) not found: ${missing.join(", ")}`);
+  }
+}
+
+export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeiling> {
+  const [row] = await db
+    .select({ capabilityScope: apiKey.capabilityScope })
+    .from(apiKey)
+    .where(eq(apiKey.id, apiKeyId))
+    .limit(1);
+  const collRows = await db
+    .select({ collectionId: apiKeyCollection.collectionId })
+    .from(apiKeyCollection)
+    .where(eq(apiKeyCollection.apiKeyId, apiKeyId));
+  return {
+    collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
+    capabilities: row?.capabilityScope ?? null,
   };
 }
 
@@ -161,7 +257,22 @@ export async function updateApiKey(
  */
 export async function setApiKeyScope(
   id: string,
-  scope: { scopeKind: "all" | "restricted"; mcpServerIds: string[]; apiAccess: boolean },
+  scope: {
+    scopeKind: "all" | "restricted";
+    mcpServerIds: string[];
+    apiAccess: boolean;
+    /**
+     * Collection ceiling — full replace when provided (empty ⇒ unrestricted,
+     * rows cleared). **Omit** to leave the existing collection rows untouched
+     * (back-compat callers that only manage the server axis).
+     */
+    collectionIds?: string[];
+    /**
+     * Capability ceiling — full replace when provided (`null` ⇒ all
+     * capabilities). **Omit** (`undefined`) to leave the column untouched.
+     */
+    capabilities?: Capability[] | null;
+  },
 ): Promise<ApiKeyWithScope | null> {
   if (scope.scopeKind === "restricted" && scope.mcpServerIds.length === 0 && !scope.apiAccess) {
     throw new Error("key must have at least one access grant (MCP servers or API)");
@@ -172,7 +283,12 @@ export async function setApiKeyScope(
   return db.transaction(async (tx) => {
     const [updated] = await tx
       .update(apiKey)
-      .set({ scopeKind: scope.scopeKind, apiAccess: scope.apiAccess })
+      .set({
+        scopeKind: scope.scopeKind,
+        apiAccess: scope.apiAccess,
+        // Only rewrite the capability column when the caller passed it.
+        ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
+      })
       .where(eq(apiKey.id, id))
       .returning();
     if (!updated) return null;
@@ -185,10 +301,30 @@ export async function setApiKeyScope(
         })),
       );
     }
+    // Only touch the collection axis when the caller passed it (full replace).
+    if (scope.collectionIds !== undefined) {
+      await tx.delete(apiKeyCollection).where(eq(apiKeyCollection.apiKeyId, id));
+      if (scope.collectionIds.length > 0) {
+        await tx.insert(apiKeyCollection).values(
+          scope.collectionIds.map((collectionId) => ({
+            apiKeyId: id,
+            collectionId,
+          })),
+        );
+      }
+    }
+    // Re-read both axes so the returned shape always reflects the persisted
+    // state (whether or not this call rewrote them).
+    const collRows = await tx
+      .select({ collectionId: apiKeyCollection.collectionId })
+      .from(apiKeyCollection)
+      .where(eq(apiKeyCollection.apiKeyId, id));
     return {
       ...publicShape(updated),
       scopeKind: updated.scopeKind,
       mcpServerIds: scope.scopeKind === "restricted" ? scope.mcpServerIds : [],
+      collectionIds: collRows.map((r) => r.collectionId),
+      capabilities: updated.capabilityScope ?? null,
     };
   });
 }
@@ -349,6 +485,7 @@ export async function listApiKeysForMcpServer(mcpServerId: string): Promise<ApiK
       tokenLookupPrefix: apiKey.tokenLookupPrefix,
       scopeKind: apiKey.scopeKind,
       apiAccess: apiKey.apiAccess,
+      capabilityScope: apiKey.capabilityScope,
       createdAt: apiKey.createdAt,
       lastUsedAt: apiKey.lastUsedAt,
       revokedAt: apiKey.revokedAt,
