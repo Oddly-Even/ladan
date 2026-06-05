@@ -603,6 +603,13 @@
       "toastCopied": "Bearer-token kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
     },
+    "protocols": {
+      "openapiUrlLabel": "URL för OpenAPI-verktygsserver",
+      "openapiHint": "Lägg till den här URL:en som en OpenAPI-verktygsserver i OpenWebUI (eller annan OpenAPI-värd). För api_key-servrar klistrar du in en API-nyckel med åtkomst till den här servern som bearer-token.",
+      "copy": "Kopiera",
+      "copyAriaLabel": "Kopiera OpenAPI-URL",
+      "toastCopied": "OpenAPI-URL kopierad"
+    },
     "playground": {
       "sessionBar": {
         "label": "Playground · Mcp-Session-Id",

@@ -55,6 +55,7 @@ import { TemplateToolDescriptionActions } from "./_components/template-tool-desc
 import { ToolCapabilityList, type CapabilityToolView } from "./_components/tool-capability-card";
 import { DataSourcePanel } from "./_components/data-source-panel";
 import { ServerDescriptionActions } from "./_components/server-description-actions";
+import { OpenApiUrlPanel } from "./_components/openapi-url-panel";
 import { loadTemplateSetupReadinessForServer } from "@/lib/mcp/template-setup";
 import { TemplateSetupReadinessPanel } from "./_components/template-setup-readiness-panel";
 import { UnifiedConfigPanel, type UnifiedMemberView } from "./_components/unified-config-panel";
@@ -421,6 +422,12 @@ export default async function McpServerDetailPage({
       <Card className="mb-8 px-4 py-3">
         <ServerDescriptionActions serverSlug={server.slug} description={server.description} />
       </Card>
+
+      {/* OpenAPI tool-server projection: only api_key / none servers project
+          (oauth stays MCP-only). The OpenAPI spec lives beside the MCP endpoint. */}
+      {server.authMode !== "oauth" ? (
+        <OpenApiUrlPanel specUrl={`${endpoint}/openapi.json`} />
+      ) : null}
 
       {isUnified ? (
         <PlaygroundSessionProvider>

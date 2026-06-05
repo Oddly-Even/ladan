@@ -88,6 +88,22 @@ export type CreateMcpServerOptions = {
    * `/mcp/{slug}` endpoint never sets it.
    */
   readOnlyToolsOnly?: boolean;
+  /**
+   * Restrict to tools projectable onto the REST/OpenAPI surface (the OpenWebUI
+   * tool-server adapter, `/mcp/{slug}/openapi.json` + `/tools/{name}`). Drops
+   * `restProjection === "excluded"` tools (elicitation, management, curated-out
+   * heavy tools) and, unless `includeSessionTools`, `"session"` tools too. Also
+   * suppresses gateway code/discovery exposure (those are MCP-only affordances).
+   * The real `/mcp/{slug}` MCP endpoint never sets it.
+   */
+  restProjectionOnly?: boolean;
+  /**
+   * Within `restProjectionOnly`, also expose `"session"` tools (file-workbench).
+   * Set by the REST adapter only for `api_key` servers, where a per-caller
+   * session id can be derived from OpenWebUI's `X-Session-Id`. `none` servers
+   * leave it false (no accountable identity to namespace uploads).
+   */
+  includeSessionTools?: boolean;
   /** @deprecated Pass via `toolDeps.searchDeps` — kept for back-compat. */
   searchDeps?: SearchDeps;
 };
@@ -108,9 +124,17 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   });
   // Planning pass: keep only read-only tools, so even a code-mode `run_code` can
   // reach nothing that mutates (the member ops are filtered out of the sandbox).
-  const tools = opts.readOnlyToolsOnly
-    ? allTools.filter((t) => t.annotations?.readOnlyHint === true)
-    : allTools;
+  // REST/OpenAPI projection: drop excluded tools, and session tools unless the
+  // caller (an api_key server) can derive a session id.
+  const tools = allTools.filter((t) => {
+    if (opts.readOnlyToolsOnly && t.annotations?.readOnlyHint !== true) return false;
+    if (opts.restProjectionOnly) {
+      const proj = t.restProjection ?? "stateless";
+      if (proj === "excluded") return false;
+      if (proj === "session" && !opts.includeSessionTools) return false;
+    }
+    return true;
+  });
   // Unified servers pick a managed exposure: `discovery` hides member tools
   // behind search_tools / load_tools; `code` replaces them with search_docs /
   // run_code. Everything else registers flat. The operator playground opts out
@@ -123,7 +147,12 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // surface in `instructions`, so the model sees what exists at `initialize`
   // (the member tools aren't listed as wire tools). Computed before construction
   // because the SDK reads `instructions` only from the constructor options.
-  const instructions = exposure?.mode === "code" ? codeModeInstructions(tools) : undefined;
+  // The REST/OpenAPI projection always registers the filtered flat tool list:
+  // code mode's `run_code` and discovery's `load_tools` are stateful, MCP-only
+  // affordances (and run_code could reach non-rest-safe members), so they are
+  // suppressed when projecting over REST.
+  const managedExposure = opts.restProjectionOnly ? undefined : exposure;
+  const instructions = managedExposure?.mode === "code" ? codeModeInstructions(tools) : undefined;
 
   // Identify the server by slug so a client connected to several Ladan MCP
   // servers at once can tell them apart (a bare "ladan" collides). Tools are
@@ -136,15 +165,15 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // Patch registerTool so every tool handler runs inside a
   // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
   instrumentToolHandlers(server);
-  if (exposure?.mode === "code") {
+  if (managedExposure?.mode === "code") {
     registerUnifiedServerWithCodeMode(server, tools, {
       sessionId: opts.sessionId,
       limits: codeModeLimitsFromConfig(),
       locale: opts.ctx.locale,
     });
-  } else if (exposure && !opts.flattenDiscovery) {
+  } else if (managedExposure && !opts.flattenDiscovery) {
     await registerUnifiedServerWithDiscovery(server, tools, {
-      pinned: exposure.pinned,
+      pinned: managedExposure.pinned,
       serverId: opts.mcpServerId,
       sessionId: opts.sessionId,
       locale: opts.ctx.locale,

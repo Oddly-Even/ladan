@@ -603,6 +603,13 @@
       "toastCopied": "Bearer copied",
       "toastCopyFailed": "Copy failed"
     },
+    "protocols": {
+      "openapiUrlLabel": "OpenAPI tool-server URL",
+      "openapiHint": "Add this URL as an OpenAPI tool server in OpenWebUI (or any OpenAPI tool host). For api_key servers, paste an API key with access to this server as the bearer token.",
+      "copy": "Copy",
+      "copyAriaLabel": "Copy OpenAPI URL",
+      "toastCopied": "OpenAPI URL copied"
+    },
     "playground": {
       "sessionBar": {
         "label": "Playground · Mcp-Session-Id",

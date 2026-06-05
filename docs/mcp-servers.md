@@ -157,3 +157,26 @@ Source: `src/app/api/mcp-playground/chat/route.ts`, `src/lib/mcp/chat/mcp-tools-
 ## Auth, bearers, and rotation
 
 Each template-backed and gateway server has its own auth mode (`api_key` | `oauth` | `none`). API keys and operator sessions are **not** valid for `/mcp/{slug}` — only a per-server bearer or an OAuth token is. Rotate a lost bearer with `POST /api/mcp-servers/{id}/rotate-bearer`. See [Integrations](./integrations.md) and [OAuth setup](./oauth.md) for the full model.
+
+## OpenAPI tool-server projection
+
+The same server is also exposed as an **OpenAPI tool server** — the surface OpenWebUI (and any OpenAPI tool-server host) consumes. It is a second _protocol projection_ of the same `mcp_server` row, not a separate object: tools are still composed only via MCP; OpenAPI just renders an already-assembled toolset over REST. Two routes appear automatically:
+
+- `GET /mcp/{slug}/openapi.json` — an **OpenAPI 3.1** document, one `POST /tools/{name}` operation per projected tool. Each operation's request body is the tool's JSON Schema (the MCP SDK already emits 2020-12, which 3.1 embeds directly); the response is the MCP `CallToolResult` as JSON (`content` / `structuredContent` / `isError`).
+- `POST /mcp/{slug}/tools/{name}` — runs the tool through the same in-process path the MCP wire uses and returns that JSON. Every call writes an `mcp.tool.call` audit row (`params.transport = "openapi"`), same action as the wire.
+
+**Which servers project.** Only `api_key` and `none` servers. `api_key` maps 1:1 onto OpenWebUI's bearer field — paste a Ladan API key with access to the server. `oauth` servers are **not** projected (OpenWebUI's OpenAPI tool servers can't drive an authorization-code flow); both routes return `404`. The OpenAPI URL is shown on the server detail page for projected servers. See [Add Ladan to OpenWebUI](./openwebui.md).
+
+**Tool projection classes (`restProjectionForKind`).** Each tool kind is one of:
+
+- **`stateless`** — pure request/response (`search_knowledge`, `grounding`, browse/get, recent changes, e-services, feeds). Projects on any `api_key`/`none` server.
+- **`session`** — file-workbench (`ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`, table tools). A stateful multi-call flow keyed on a session id. **Projects on `api_key` servers only**, with the session derived from OpenWebUI's per-chat `X-Session-Id` header, **namespaced by the api key** (`sha256(apiKeyId:X-Session-Id)`) so one caller's chat can't reach another's files. A session tool called with no `X-Session-Id` returns `400`. `none` servers omit session tools entirely. File entry is **URL-based** (`ingest_urls` over a URL staged via `/api/uploads`) — OpenWebUI does not forward chat-attached files to tool servers (see [Add Ladan to OpenWebUI → Working with files](./openwebui.md#working-with-files)).
+- **`excluded`** — never projected: `ask_user` (needs elicitation — OpenWebUI restricts interactive prompts to native Python tools), `management_op` (the privileged control plane), and — as a revisitable curation choice — `deep_retrieve` / `overview` (heavy multi-hop loops that emit `notifications/progress`).
+
+Gateways flatten to their full member tool list (no progressive `load_tools` / code-mode over REST).
+
+**Browser-side calls.** OpenWebUI calls user-configured tool servers from the browser, so Ladan's CORS allow-lists `X-Session-Id` (and `Authorization`) and the host must be browser-reachable.
+
+**Security posture.** Going OpenAPI moves the server out from behind a host's admin gate — Ladan's per-key authz (`api_key` scoping via `api_key_mcp_server`) becomes the access-control boundary, not defense-in-depth.
+
+Source: `src/app/mcp/[slug]/openapi.json/route.ts`, `src/app/mcp/[slug]/tools/[toolName]/route.ts`, `src/lib/mcp/rest-projection.ts`, `src/lib/openapi/mcp-tool-spec.ts`, `src/lib/mcp/tools/tool-metadata.ts` (`restProjectionForKind`).

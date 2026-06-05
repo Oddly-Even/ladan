@@ -281,6 +281,39 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
 };
 
 /**
+ * How a tool kind projects onto the OpenAPI/REST surface (the OpenWebUI
+ * tool-server projection). Single source of truth for the `restProjection` flag
+ * the registry stamps onto every `ToolDefinition`.
+ *
+ *   - `"session"` — `file_workbench_*` (matched by prefix). Stateful multi-call
+ *     flow keyed on a session id (ingest → qa/summarize). Projects only on
+ *     `api_key` servers, with the session derived from OpenWebUI's per-chat
+ *     `X-Session-Id` header (see `src/lib/mcp/rest-projection.ts`).
+ *   - `"excluded"` — never projected:
+ *       · `ask_user` — needs server→client elicitation; OpenWebUI restricts
+ *         interactive prompts to native Python tools, impossible over OpenAPI.
+ *       · `management_op` — the privileged, mutating operator control plane;
+ *         kept off the lower-trust REST transport.
+ *       · `deep_retrieve` / `overview` — a **curation** choice (heavy multi-hop
+ *         loops that emit `notifications/progress`); revisitable once a
+ *         streaming-OpenAPI transport carries progress, not a hard limit.
+ *   - `"stateless"` — everything else (`search_knowledge`, `grounding`,
+ *     browse/get, recent changes, e-services, feeds): pure request/response.
+ */
+const REST_EXCLUDED_TOOL_KINDS: ReadonlySet<string> = new Set([
+  "ask_user",
+  "deep_retrieve",
+  "overview",
+  "management_op",
+]);
+
+export function restProjectionForKind(kind: string): "stateless" | "session" | "excluded" {
+  if (kind.startsWith("file_workbench_")) return "session";
+  if (REST_EXCLUDED_TOOL_KINDS.has(kind)) return "excluded";
+  return "stateless";
+}
+
+/**
  * Does this tool kind take a `url` / `urls` input? Used by the playground to
  * decide whether to offer the generic "stage a file → temp URL" affordance —
  * any server whose tools consume a URL can use a staged `/api/uploads/{id}`

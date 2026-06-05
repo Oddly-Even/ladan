@@ -12,8 +12,12 @@
 export const MCP_CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS, DELETE",
+  // `X-Session-Id` is sent by OpenWebUI on every browser-side OpenAPI tool call
+  // (the per-chat session key we derive file-workbench sessions from). Browser
+  // preflight rejects the call unless it's allow-listed here — applies to the
+  // stateless search projection too, not just file-workbench.
   "Access-Control-Allow-Headers":
-    "Authorization, Content-Type, Mcp-Session-Id, Last-Event-ID, Mcp-Protocol-Version",
+    "Authorization, Content-Type, Mcp-Session-Id, X-Session-Id, Last-Event-ID, Mcp-Protocol-Version",
   "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version",
   "Access-Control-Max-Age": "86400",
 };

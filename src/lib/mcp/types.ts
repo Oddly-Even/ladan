@@ -20,6 +20,18 @@ export type ToolDefinition = {
   title: string;
   description: string;
   annotations?: ToolAnnotations;
+  /**
+   * How this tool projects onto the REST/OpenAPI surface (the OpenWebUI
+   * tool-server projection). Set centrally by the registry/materialize layer
+   * from the tool's kind (see `restProjectionForKind`), not by individual
+   * builders. Undefined is treated as `"stateless"`.
+   *   - `"stateless"` — pure request/response; projects on any api_key/none server.
+   *   - `"session"`   — needs per-call session continuity (file-workbench); projects
+   *                     only on `api_key` servers, keyed on a derived session id.
+   *   - `"excluded"`  — never projected: elicitation (impossible over REST),
+   *                     the management control plane, or curated-out heavy tools.
+   */
+  restProjection?: "stateless" | "session" | "excluded";
   inputSchema: Record<string, z.ZodTypeAny>;
   /**
    * Optional result schema (a full Zod type — object, array, union, …).

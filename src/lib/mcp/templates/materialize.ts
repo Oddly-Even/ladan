@@ -121,6 +121,7 @@ import { MANAGEMENT_OPS_BY_NAME } from "@/lib/mcp/tools/management/registry";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
+import { restProjectionForKind } from "@/lib/mcp/tools/tool-metadata";
 import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import { loadConfig } from "@/lib/config";
 import {
@@ -929,12 +930,16 @@ export async function materializeServerTools(
     // An operator override is the whole description — never append the auto
     // scope suffix to it. Otherwise scope the ingest/qa/summarize defaults.
     const toolScopeSuffix = !override && SCOPED_FILE_TOOL_KINDS.has(td.kind) ? scopeSuffix : "";
-    return toToolDefinition(
+    const def = toToolDefinition(
       { ...td, name: wireName, description, title } as TemplateToolDef,
       ctx,
       toolDeps,
       toolScopeSuffix,
     );
+    // Stamp REST/OpenAPI projection class from the kind (the wire name is
+    // customizable + prefixed on gateways, so the kind is the stable signal).
+    def.restProjection = restProjectionForKind(td.kind);
+    return def;
   });
 }
 

@@ -53,6 +53,7 @@ import {
   buildGetDocumentTool,
 } from "./tools/get-document";
 import { OVERVIEW_KIND, OverviewConfigSchema, buildOverviewTool } from "./tools/overview";
+import { restProjectionForKind } from "./tools/tool-metadata";
 import { listToolsForMcpServer, callerCanAccessMember, type McpCallerAccess } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
@@ -242,7 +243,9 @@ export async function toolsForMcpServer(
       row.title ??
       defaultToolTitle(row.toolKind, ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE) ??
       null;
-    tools.push(build(wireName, row.config, row.description, title, ctx, toolDeps));
+    const def = build(wireName, row.config, row.description, title, ctx, toolDeps);
+    def.restProjection = restProjectionForKind(row.toolKind);
+    tools.push(def);
   }
   return tools;
 }

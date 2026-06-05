@@ -18,7 +18,7 @@ import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadConfig } from "@/lib/config";
 import type { UserRole } from "@/lib/auth/rbac";
-import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
+import { loadMcpServerBySlug, type McpCallerAccess } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { AppLocale } from "@/i18n/routing";
@@ -85,9 +85,87 @@ export type ConnectPlaygroundMcpInput = {
 };
 
 /**
- * Open a connected in-memory MCP client against the named server. The caller
- * owns the lifecycle — invoke `close()` once all tool calls are done (after a
- * streaming response finishes, not before).
+ * Transport-agnostic input for the in-process MCP client. The caller builds the
+ * `ToolContext` + `McpCallerAccess` from whatever surface it represents
+ * (operator playground, or the real request-resolved identity behind the
+ * OpenAPI tool-server adapter) and owns the lifecycle.
+ */
+export type ConnectInProcessMcpInput = {
+  mcpServerId: string;
+  /** Per-call tool context (caller identity, actor, locale, elicitation flag). */
+  ctx: ToolContext;
+  /** Caller credential context — consulted by unified servers for member access. */
+  access?: McpCallerAccess;
+  /** Session id threaded to tools as `extra.sessionId`. Defaults to a random UUID. */
+  sessionId?: string;
+  /** Expose a gateway's full member tool list flat (skip discovery handshake). Default `true`. */
+  flatten?: boolean;
+  /** Skip the unified per-member access check. Playground-only — never set on the wire. */
+  bypassMemberAccess?: boolean;
+  /** Expose only read-only tools (planning pass). */
+  readOnlyToolsOnly?: boolean;
+  /** Restrict to tools projectable over REST/OpenAPI (drops `excluded`). OpenAPI adapter. */
+  restProjectionOnly?: boolean;
+  /** Within `restProjectionOnly`, also expose `session` (file-workbench) tools. */
+  includeSessionTools?: boolean;
+  /** Wire a server→client elicitation handler (advertises the `elicitation` capability). */
+  onElicit?: ElicitationHandler;
+};
+
+/**
+ * Open a connected in-memory MCP client against a server id, driving the real
+ * tool builders + ctx wiring through an `InMemoryTransport` pair — same code as
+ * the wire, different transport. The caller owns the lifecycle: invoke `close()`
+ * once all tool calls are done (after a streaming response finishes, not before).
+ */
+export async function connectInProcessMcpClient(
+  input: ConnectInProcessMcpInput,
+): Promise<PlaygroundMcpConnection> {
+  const sessionId = input.sessionId ?? randomUUID();
+  const mcpServer = await createMcpServerInstance({
+    mcpServerId: input.mcpServerId,
+    ctx: input.ctx,
+    access: input.access,
+    flattenDiscovery: input.flatten ?? true,
+    bypassMemberAccess: input.bypassMemberAccess ?? false,
+    readOnlyToolsOnly: input.readOnlyToolsOnly,
+    restProjectionOnly: input.restProjectionOnly,
+    includeSessionTools: input.includeSessionTools,
+    // Discovery's per-session loaded set keys off this id (Redis restore).
+    sessionId,
+  });
+
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  // Set BEFORE connect: the SDK captures the transport reference at connect
+  // time and reads `transport.sessionId` when populating `extra.sessionId`.
+  serverTransport.sessionId = sessionId;
+  await mcpServer.connect(serverTransport);
+
+  const client = new Client(
+    { name: "ladan-in-process", version: "1.0.0" },
+    input.onElicit ? { capabilities: { elicitation: {} } } : undefined,
+  );
+  if (input.onElicit) {
+    const handler = input.onElicit;
+    client.setRequestHandler(ElicitRequestSchema, (req) => handler(req.params));
+  }
+  await client.connect(clientTransport);
+
+  return {
+    client,
+    mcpServerId: input.mcpServerId,
+    sessionId,
+    close: async () => {
+      await client.close().catch(() => {});
+    },
+  };
+}
+
+/**
+ * Open a connected in-memory MCP client against the named server, with the
+ * operator-playground context (no OAuth caller; operator actor; member access
+ * bypassed so a gateway is fully testable). The caller owns the lifecycle —
+ * invoke `close()` once all tool calls are done.
  */
 export async function connectPlaygroundMcpClient(
   input: ConnectPlaygroundMcpInput,
@@ -113,46 +191,20 @@ export async function connectPlaygroundMcpClient(
     locale: input.locale ?? loadConfig().MCP_DEFAULT_LOCALE,
   };
 
-  const sessionId = input.sessionId ?? randomUUID();
-  const mcpServer = await createMcpServerInstance({
+  return connectInProcessMcpClient({
     mcpServerId: server.id,
     ctx,
     // Operator playground: expose a gateway's full tool catalog flat (per-tool
     // dialog / catalog enumeration) — unless the caller wants the real discovery
     // surface (the chat, to exercise + show search_tools / load_tools).
-    flattenDiscovery: input.flatten ?? true,
+    flatten: input.flatten ?? true,
     // Always across api_key/oauth members, which the operator (no bearer here,
     // but manage permission on the gateway) should still be able to test.
     bypassMemberAccess: true,
     // Planning pass: read-only tools only (a code-mode run_code then reaches no
     // mutating member op).
     readOnlyToolsOnly: input.readOnlyToolsOnly,
-    // Discovery's per-session loaded set keys off this id (Redis restore).
-    sessionId,
+    sessionId: input.sessionId,
+    onElicit: input.onElicit,
   });
-
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  // Set BEFORE connect: the SDK captures the transport reference at connect
-  // time and reads `transport.sessionId` when populating `extra.sessionId`.
-  serverTransport.sessionId = sessionId;
-  await mcpServer.connect(serverTransport);
-
-  const client = new Client(
-    { name: "playground", version: "1.0.0" },
-    input.onElicit ? { capabilities: { elicitation: {} } } : undefined,
-  );
-  if (input.onElicit) {
-    const handler = input.onElicit;
-    client.setRequestHandler(ElicitRequestSchema, (req) => handler(req.params));
-  }
-  await client.connect(clientTransport);
-
-  return {
-    client,
-    mcpServerId: server.id,
-    sessionId,
-    close: async () => {
-      await client.close().catch(() => {});
-    },
-  };
 }
