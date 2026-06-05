@@ -109,7 +109,7 @@
       "webSources": "Sources",
       "webHealth": "Health",
       "crawls": "Web crawls",
-      "mcpServers": "MCP endpoints",
+      "mcpServers": "Servers",
       "health": "Health",
       "users": "Users",
       "apiKeys": "API keys",
@@ -158,7 +158,7 @@
       "collections": "Knowledge spaces",
       "crawls": "Web crawls",
       "health": "Health",
-      "mcpServers": "MCP endpoints",
+      "mcpServers": "Servers",
       "users": "Users",
       "apiKeys": "API keys",
       "providers": "Providers & models",
@@ -604,11 +604,26 @@
       "toastCopyFailed": "Copy failed"
     },
     "protocols": {
-      "openapiUrlLabel": "OpenAPI tool-server URL",
-      "openapiHint": "Add this URL as an OpenAPI tool server in OpenWebUI (or any OpenAPI tool host). For api_key servers, paste an API key with access to this server as the bearer token.",
-      "copy": "Copy",
-      "copyAriaLabel": "Copy OpenAPI URL",
-      "toastCopied": "OpenAPI URL copied"
+      "connect": {
+        "title": "Connect",
+        "subtitle": "This server is reachable over two protocols. Copy an endpoint into your client.",
+        "mcpUrlLabel": "MCP endpoint",
+        "mcpHint": "For MCP-native clients (Claude Desktop, OpenWebUI's native MCP, IDE agents). Works in all auth modes.",
+        "openapiUrlLabel": "OpenAPI tool-server URL",
+        "openapiHint": "For OpenWebUI and any OpenAPI tool host. For api_key servers, paste an API key with access to this server as the bearer token.",
+        "oauthNoOpenapi": "OAuth servers are exposed over MCP only — they are not projected as an OpenAPI tool server.",
+        "copyAriaLabel": "Copy {label}",
+        "toastCopied": "{label} copied",
+        "guideTitle": "Learn more about OpenWebUI",
+        "step1": "Mint an API key with access to this server under API keys (api_key servers only).",
+        "step2": "In OpenWebUI, open Settings → Tools and add an OpenAPI tool server.",
+        "step3": "Paste the OpenAPI tool-server URL above; paste the API key as the bearer token.",
+        "step4": "Ask a question in chat — the model calls the projected tools and grounded results come back.",
+        "projectionNote": "A curated subset of tools is projected: stateless tools (search, grounding, browse, recent changes, e-services, feeds). Interactive tools (ask_user, deep_retrieve, overview) and management tools are not projected.",
+        "bridgeNote": "File-workbench tools (ingest, summarize, Q&A) need an api_key server plus the OpenWebUI file bridge.",
+        "docsLink": "OpenWebUI setup guide",
+        "bridgeLink": "Get the file-bridge tool"
+      }
     },
     "playground": {
       "sessionBar": {

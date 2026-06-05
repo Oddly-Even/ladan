@@ -10,7 +10,7 @@ This is the same server you manage under `/mcp-servers`, exposed over a second p
 
 1. **Have an `api_key` (or `none`) MCP server.** Create one from a template under `/mcp-servers` (e.g. the `knowledge` template bound to a Collection). `oauth`-mode servers are not projectable.
 2. **Mint an API key with access to it.** Under `/api-keys`, create a key scoped to the server (or a global key). Copy the cleartext — it is shown once.
-3. **Copy the OpenAPI URL.** On the server's detail page, the **OpenAPI tool-server URL** panel shows:
+3. **Copy the OpenAPI URL.** On the server's detail page, the **Connect** panel shows both the MCP endpoint and the **OpenAPI tool-server URL**:
 
    ```
    https://<your-ladan-host>/mcp/<slug>/openapi.json

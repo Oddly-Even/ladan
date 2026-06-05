@@ -109,7 +109,7 @@
       "webSources": "Källor",
       "webHealth": "Hälsa",
       "crawls": "Webbkällor",
-      "mcpServers": "MCP:s",
+      "mcpServers": "Servrar",
       "health": "Hälsa",
       "users": "Användare",
       "apiKeys": "API-nycklar",
@@ -158,7 +158,7 @@
       "collections": "Kunskapsytor",
       "crawls": "Webbkällor",
       "health": "Hälsa",
-      "mcpServers": "MCP:s",
+      "mcpServers": "Servrar",
       "users": "Användare",
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
@@ -604,11 +604,26 @@
       "toastCopyFailed": "Kopiering misslyckades"
     },
     "protocols": {
-      "openapiUrlLabel": "URL för OpenAPI-verktygsserver",
-      "openapiHint": "Lägg till den här URL:en som en OpenAPI-verktygsserver i OpenWebUI (eller annan OpenAPI-värd). För api_key-servrar klistrar du in en API-nyckel med åtkomst till den här servern som bearer-token.",
-      "copy": "Kopiera",
-      "copyAriaLabel": "Kopiera OpenAPI-URL",
-      "toastCopied": "OpenAPI-URL kopierad"
+      "connect": {
+        "title": "Anslut",
+        "subtitle": "Den här servern nås via två protokoll. Kopiera en slutpunkt till din klient.",
+        "mcpUrlLabel": "MCP-endpoint",
+        "mcpHint": "För MCP-native klienter (Claude Desktop, OpenWebUI:s inbyggda MCP, IDE-agenter). Fungerar i alla autentiseringslägen.",
+        "openapiUrlLabel": "URL för OpenAPI-verktygsserver",
+        "openapiHint": "För OpenWebUI och andra OpenAPI-värdar. För api_key-servrar klistrar du in en API-nyckel med åtkomst till den här servern som bearer-token.",
+        "oauthNoOpenapi": "OAuth-servrar exponeras endast via MCP – de projiceras inte som OpenAPI-verktygsserver.",
+        "copyAriaLabel": "Kopiera {label}",
+        "toastCopied": "{label} kopierad",
+        "guideTitle": "Läs mer om OpenWebUI",
+        "step1": "Skapa en API-nyckel med åtkomst till den här servern under API-nycklar (endast api_key-servrar).",
+        "step2": "I OpenWebUI öppnar du Inställningar → Verktyg och lägger till en OpenAPI-verktygsserver.",
+        "step3": "Klistra in URL:en för OpenAPI-verktygsservern ovan och klistra in API-nyckeln som bearer-token.",
+        "step4": "Ställ en fråga i chatten – modellen anropar de projicerade verktygen och grundade resultat kommer tillbaka.",
+        "projectionNote": "Ett kurerat urval av verktyg projiceras: tillståndslösa verktyg (sök, grundning, bläddra, senaste ändringar, e-tjänster, flöden). Interaktiva verktyg (ask_user, deep_retrieve, overview) och hanteringsverktyg projiceras inte.",
+        "bridgeNote": "File-workbench-verktyg (ingest, sammanfattning, frågor och svar) kräver en api_key-server plus OpenWebUI-filbryggan.",
+        "docsLink": "Installationsguide för OpenWebUI",
+        "bridgeLink": "Hämta filbryggan"
+      }
     },
     "playground": {
       "sessionBar": {

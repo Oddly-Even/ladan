@@ -55,7 +55,7 @@ import { TemplateToolDescriptionActions } from "./_components/template-tool-desc
 import { ToolCapabilityList, type CapabilityToolView } from "./_components/tool-capability-card";
 import { DataSourcePanel } from "./_components/data-source-panel";
 import { ServerDescriptionActions } from "./_components/server-description-actions";
-import { OpenApiUrlPanel } from "./_components/openapi-url-panel";
+import { ConnectPanel } from "./_components/connect-panel";
 import { loadTemplateSetupReadinessForServer } from "@/lib/mcp/template-setup";
 import { TemplateSetupReadinessPanel } from "./_components/template-setup-readiness-panel";
 import { UnifiedConfigPanel, type UnifiedMemberView } from "./_components/unified-config-panel";
@@ -64,6 +64,13 @@ import { PlaygroundChatLauncher } from "./_components/playground-chat-launcher";
 import "@/mcp-templates";
 
 export const dynamic = "force-dynamic";
+
+// OpenWebUI integration references. Docs live in `docs/**` (English-only markdown,
+// not served by the operator UI), and the file-bridge artifact lives in the repo —
+// both are linked at GitHub, not in-app paths.
+const DOCS_OPENWEBUI_URL = "https://github.com/Oddly-Even/ladan/blob/main/docs/openwebui.md";
+const BRIDGE_ARTIFACT_URL =
+  "https://raw.githubusercontent.com/oddly-even/ladan/main/integrations/openwebui/ladan_file_bridge.owui-tool.json";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("McpServers.detail");
@@ -380,10 +387,6 @@ export default async function McpServerDetailPage({
           <span className="grid min-w-0 gap-2">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
               <span>{server.slug}</span>
-              <span aria-hidden>·</span>
-              <span className="min-w-0 truncate" title={endpoint}>
-                {endpoint}
-              </span>
             </span>
             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               {isManagement ? (
@@ -423,11 +426,16 @@ export default async function McpServerDetailPage({
         <ServerDescriptionActions serverSlug={server.slug} description={server.description} />
       </Card>
 
-      {/* OpenAPI tool-server projection: only api_key / none servers project
-          (oauth stays MCP-only). The OpenAPI spec lives beside the MCP endpoint. */}
-      {server.authMode !== "oauth" ? (
-        <OpenApiUrlPanel specUrl={`${endpoint}/openapi.json`} />
-      ) : null}
+      {/* Connect surface: the MCP wire endpoint (all auth modes) plus the OpenAPI
+          tool-server projection (api_key / none only — oauth stays MCP-only). */}
+      <ConnectPanel
+        mcpEndpoint={endpoint}
+        openApiUrl={server.authMode === "oauth" ? null : `${endpoint}/openapi.json`}
+        authMode={server.authMode}
+        docsUrl={DOCS_OPENWEBUI_URL}
+        bridgeUrl={BRIDGE_ARTIFACT_URL}
+        needsBridge={server.authMode === "api_key"}
+      />
 
       {isUnified ? (
         <PlaygroundSessionProvider>
