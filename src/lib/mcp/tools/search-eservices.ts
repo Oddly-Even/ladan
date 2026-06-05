@@ -19,6 +19,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { kNNOverCollections, type RawSearchHit, type SearchDeps } from "@/lib/mcp/search-service";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import {
   OPEN_EPLATFORM_PROVIDER,
   OpenEplatformPageMetadataSchema,
@@ -26,6 +27,15 @@ import {
 } from "@/lib/crawler/open-eplatform/types";
 
 export const SEARCH_ESERVICES_KIND = "search_eservices";
+
+// Pure search tool: read-only, non-destructive. Without this the read-only-only
+// filter (e.g. the public completion-endpoint runner) drops it.
+const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
 
 export const SearchEservicesConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
@@ -93,10 +103,11 @@ export function buildSearchEservicesTool(args: BuildSearchEservicesArgs): ToolDe
     title,
     description,
     inputSchema,
+    annotations: READ_ONLY_ANNOTATIONS,
     register(server: McpServer) {
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema },
+        { title, description, inputSchema, annotations: READ_ONLY_ANNOTATIONS },
         async ({ query, top_k }) => {
           // Over-fetch raw chunk hits because we dedupe by page below
           // (multi-chunk per service emits 2-3 chunks per e-service — the
