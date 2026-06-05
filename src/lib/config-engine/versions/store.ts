@@ -106,6 +106,45 @@ export async function markActive(id: string): Promise<ConfigVersionRow> {
   });
 }
 
+/**
+ * Record a new active version directly from a spec (no draft), superseding the
+ * current active, in one transaction. For system write-backs that keep the
+ * document in sync with a sanctioned out-of-band change (the model-migration
+ * cutover) — the change already happened in the live tables, so this reflects
+ * it into the document as a new version rather than going through promote/apply.
+ */
+export async function supersedeWithSpec(
+  spec: LadanConfigSpec,
+  label: string,
+  createdBy: string | null,
+): Promise<ConfigVersionRow> {
+  return db.transaction(async (tx) => {
+    const [prev] = await tx
+      .select({ id: configVersion.id })
+      .from(configVersion)
+      .where(eq(configVersion.status, "active"))
+      .limit(1);
+    await tx
+      .update(configVersion)
+      .set({ status: "superseded" })
+      .where(eq(configVersion.status, "active"));
+    const [row] = await tx
+      .insert(configVersion)
+      .values({
+        status: "active",
+        spec,
+        label,
+        contentHash: specContentHash(spec),
+        parentId: prev?.id ?? null,
+        createdBy,
+        activatedAt: new Date(),
+      })
+      .returning();
+    if (!row) throw new Error("config write-back insert returned no row");
+    return row;
+  });
+}
+
 export async function discardDraft(id: string): Promise<{ found: boolean }> {
   const deleted = await db
     .delete(configVersion)

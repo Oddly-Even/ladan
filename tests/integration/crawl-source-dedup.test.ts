@@ -5,37 +5,13 @@
  * of crawlType, depth, or embedding model. The unique constraint on
  * `crawl_source.url` enforces this at the DB level.
  */
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-
-vi.mock("@/lib/auth/session", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/auth/session")>();
-  return {
-    ...actual,
-    requireSessionApi: async () => ({
-      session: {
-        userId: "00000000-0000-0000-0000-000000000001",
-        issuer: "local" as const,
-        mustChangeCredentials: false,
-        issuedAt: 0,
-        expiresAt: Number.MAX_SAFE_INTEGER,
-      },
-      denied: null,
-    }),
-    getSession: async () => null,
-  };
-});
-
-// Routes now gate on `requireCanApi` (RBAC). Stub it to land inside the
-// handler as an authorized operator; the role matrix is covered by
-// tests/integration/rbac.test.ts.
-vi.mock("@/lib/auth/authz", () => ({
-  requireCanApi: async () => ({ user: null, denied: null }),
-}));
 
 import { db } from "@/lib/db/client";
 import { collectionSource, crawlSource } from "@/lib/db/schema";
-import { POST as createSourceRoute } from "@/app/api/collections/[slug]/sources/route";
+import { authzFromActor } from "@/lib/auth/authz-context";
+import { createSourceCommand } from "@/lib/commands/sources";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -43,6 +19,8 @@ import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
 const DIM = 1536;
+
+const admin = authzFromActor({ kind: "operator", userId: "u1", role: "admin" });
 
 afterAll(async () => {
   await closeQueueConnections();
@@ -184,71 +162,46 @@ describe("createCrawlSourceForCollection — source-level dedup", () => {
   });
 });
 
-describe("POST /api/collections/[slug]/sources — status code reflects dedup", () => {
+describe("createSourceCommand — create + dedup", () => {
   it("accepts and returns custom exclude URL patterns on create", async () => {
     const { id: modelId } = await makeEmbeddingModel("http-excludes");
     const { slug } = await makeCollection("http-excludes", modelId);
     const patterns = ["/search?**", "/kalender/**"];
 
-    const res = await createSourceRoute(
-      new Request(`http://localhost:3001/api/collections/${slug}/sources`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          url: "https://example.com/http-excludes",
-          crawlType: "crawl",
-          depth: 1,
-          excludeUrlPatterns: patterns,
-        }),
-      }),
-      { params: Promise.resolve({ slug }) },
-    );
-
-    expect(res.status).toBe(201);
-    const body = (await res.json()) as { id: string; excludeUrlPatterns: string[] };
-    expect(body.excludeUrlPatterns).toEqual(patterns);
+    const created = await createSourceCommand(admin, slug, {
+      url: "https://example.com/http-excludes",
+      crawlType: "crawl",
+      depth: 1,
+      excludeUrlPatterns: patterns,
+    });
+    expect(created.excludeUrlPatterns).toEqual(patterns);
 
     const [row] = await db
       .select()
       .from(crawlSource)
-      .where(sql`id = ${body.id}`);
+      .where(sql`id = ${created.id}`);
     expect(row?.excludeUrlPatterns).toEqual(patterns);
   });
 
-  it("returns 200 (not 201) when an existing source is reused", async () => {
+  it("reuses the existing source row when a different collection registers the same URL", async () => {
     const { id: modelId } = await makeEmbeddingModel("http");
     const { slug: a } = await makeCollection("http-a", modelId);
     const { slug: b } = await makeCollection("http-b", modelId);
 
-    const body = {
+    const input = {
       url: "https://example.com/http-dedup",
       crawlType: "crawl" as const,
       depth: 0,
     };
 
-    // First call: new source → 201.
-    const r1 = await createSourceRoute(
-      new Request(`http://localhost:3001/api/collections/${a}/sources`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      }),
-      { params: Promise.resolve({ slug: a }) },
-    );
-    expect(r1.status).toBe(201);
-    const j1 = (await r1.json()) as { id: string };
+    const first = await createCrawlSourceForCollection(a, input);
+    expect(first.reused).toBe(false);
 
-    // Second call from a different collection: reuse → 200.
-    const r2 = await createSourceRoute(
-      new Request(`http://localhost:3001/api/collections/${b}/sources`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      }),
-      { params: Promise.resolve({ slug: b }) },
-    );
-    expect(r2.status).toBe(200);
-    const j2 = (await r2.json()) as { id: string };
-    expect(j2.id).toBe(j1.id);
+    const second = await createCrawlSourceForCollection(b, input);
+    expect(second.reused).toBe(true);
+    expect(second.source.id).toBe(first.source.id);
+
+    const sources = await db.select().from(crawlSource);
+    expect(sources).toHaveLength(1);
   });
 });

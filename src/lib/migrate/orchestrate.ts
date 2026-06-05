@@ -40,6 +40,7 @@ import {
   type FinalizeCollectionJobData,
   type MigrateCollectionJobData,
 } from "@/lib/queue/migrate-queue";
+import { writeBackCollectionModel } from "./config-writeback";
 import { logger } from "@/lib/logger";
 
 const log = logger.child({ mod: "migrate-orchestrate" });
@@ -137,6 +138,9 @@ export async function finalizeCollectionMigration(data: FinalizeCollectionJobDat
 
   await setCollectionStatus(migrationId, collectionId, { status: "ready" });
   await cutoverCollection(collectionId, fromModelId, toModelId);
+  // Reflect the new model into the active config document (write-back) so the
+  // drift check stays green and the document remains the source of truth.
+  await writeBackCollectionModel(collectionId, toModelId);
   await setCollectionStatus(migrationId, collectionId, { status: "cutover" });
   await maybeCompleteMigration(migrationId);
 }
@@ -169,6 +173,8 @@ async function tearDownTargetModel(m: typeof modelMigration.$inferSelect): Promi
   for (const { collectionId, status } of rows) {
     if (status === "cutover") {
       await rollbackCollection(collectionId, m.fromModelId, m.toModelId);
+      // Write back the revert so the document tracks the rolled-back model too.
+      await writeBackCollectionModel(collectionId, m.fromModelId);
     }
     await cleanupRetainedModel(collectionId, toModel);
     await setCollectionStatus(m.id, collectionId, { status: "rolled_back" });

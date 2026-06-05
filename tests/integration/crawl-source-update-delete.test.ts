@@ -1,38 +1,12 @@
 /**
- * Integration tests for the PATCH + DELETE handlers at
- * `/api/collections/[slug]/sources/[sourceId]`. Exercises the route directly
- * (not via service-layer calls) so the scope guard and audit wrapping are
- * on the path. The session auth gate is mocked — the per-route session
- * cookie behavior is covered by the proxy/middleware tests; here we just
- * need to land inside the handler with a known operator identity.
+ * Integration tests for crawl-source update + unlink. The REST handlers that
+ * used to wrap these were removed (config is authored through the config
+ * document now), so the tests drive the underlying command/service layer
+ * directly: `updateSourceCommand` / `unlinkSourceCommand` plus
+ * `loadCrawlSourceInCollection` for the collection-scope guard.
  */
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-
-vi.mock("@/lib/auth/session", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/auth/session")>();
-  return {
-    ...actual,
-    requireSessionApi: async () => ({
-      session: {
-        userId: "00000000-0000-0000-0000-000000000001",
-        issuer: "local" as const,
-        mustChangeCredentials: false,
-        issuedAt: 0,
-        expiresAt: Number.MAX_SAFE_INTEGER,
-      },
-      denied: null,
-    }),
-    getSession: async () => null,
-  };
-});
-
-// The routes now gate on `requireCanApi` (RBAC). Stub it to land inside the
-// handler as an authorized operator; the role matrix itself is covered by
-// tests/integration/rbac.test.ts.
-vi.mock("@/lib/auth/authz", () => ({
-  requireCanApi: async () => ({ user: null, denied: null }),
-}));
 
 import { db } from "@/lib/db/client";
 import {
@@ -44,10 +18,8 @@ import {
   sourceDocument,
   sourceDocumentRelation,
 } from "@/lib/db/schema";
-import {
-  DELETE as routeDelete,
-  PATCH as routePatch,
-} from "@/app/api/collections/[slug]/sources/[sourceId]/route";
+import { authzFromActor } from "@/lib/auth/authz-context";
+import { unlinkSourceCommand, updateSourceCommand } from "@/lib/commands/sources";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
@@ -56,10 +28,13 @@ import {
   createCrawlSourceForCollection,
   linkedFilesForSource,
   listPagesForSource,
+  loadCrawlSourceInCollection,
 } from "@/lib/sources/crawl-sources";
 import { closeQueueConnections, crawlQueue } from "@/lib/queue/queues";
 
 const DIM = 1536;
+
+const admin = authzFromActor({ kind: "operator", userId: "u1", role: "admin" });
 
 afterAll(async () => {
   await closeQueueConnections();
@@ -94,20 +69,6 @@ async function bootstrapCollection(slug: string): Promise<{ slug: string }> {
     embeddingModelId: model.id,
   });
   return { slug: c.slug };
-}
-
-function patchRequest(slug: string, sourceId: string, body: unknown): Request {
-  return new Request(`http://localhost:3001/api/collections/${slug}/sources/${sourceId}`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
-function deleteRequest(slug: string, sourceId: string): Request {
-  return new Request(`http://localhost:3001/api/collections/${slug}/sources/${sourceId}`, {
-    method: "DELETE",
-  });
 }
 
 describe("source page listing", () => {
@@ -198,7 +159,7 @@ describe("source page listing", () => {
   });
 });
 
-describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
+describe("updateSourceCommand", () => {
   it("updates the url and returns the public row", async () => {
     const { slug } = await bootstrapCollection("patch-url");
     const { source } = await createCrawlSourceForCollection(slug, {
@@ -207,16 +168,11 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
       depth: 1,
     });
 
-    const res = await routePatch(
-      patchRequest(slug, source.id, { url: "https://example.com/new" }),
-      {
-        params: Promise.resolve({ slug, sourceId: source.id }),
-      },
-    );
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { id: string; url: string };
-    expect(body.id).toBe(source.id);
-    expect(body.url).toBe("https://example.com/new");
+    const updated = await updateSourceCommand(admin, slug, source.id, {
+      url: "https://example.com/new",
+    });
+    expect(updated.id).toBe(source.id);
+    expect(updated.url).toBe("https://example.com/new");
 
     const [row] = await db
       .select()
@@ -234,13 +190,10 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
     });
 
     const patterns = ["/search?**", "/kalender/**"];
-    const res = await routePatch(patchRequest(slug, source.id, { excludeUrlPatterns: patterns }), {
-      params: Promise.resolve({ slug, sourceId: source.id }),
+    const updated = await updateSourceCommand(admin, slug, source.id, {
+      excludeUrlPatterns: patterns,
     });
-
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { excludeUrlPatterns: string[] };
-    expect(body.excludeUrlPatterns).toEqual(patterns);
+    expect(updated.excludeUrlPatterns).toEqual(patterns);
 
     const [row] = await db
       .select()
@@ -265,17 +218,12 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
       depth: 1,
     });
 
-    const setRes = await routePatch(
-      patchRequest(slug, source.id, { maxRequestsPerMinute: 12, requestDelaySeconds: 3 }),
-      { params: Promise.resolve({ slug, sourceId: source.id }) },
-    );
-    expect(setRes.status).toBe(200);
-    const setBody = (await setRes.json()) as {
-      maxRequestsPerMinute: number | null;
-      requestDelaySeconds: number | null;
-    };
-    expect(setBody.maxRequestsPerMinute).toBe(12);
-    expect(setBody.requestDelaySeconds).toBe(3);
+    const set = await updateSourceCommand(admin, slug, source.id, {
+      maxRequestsPerMinute: 12,
+      requestDelaySeconds: 3,
+    });
+    expect(set.maxRequestsPerMinute).toBe(12);
+    expect(set.requestDelaySeconds).toBe(3);
 
     const [afterSet] = await db
       .select()
@@ -285,13 +233,7 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
     expect(afterSet?.requestDelaySeconds).toBe(3);
 
     // null resets a field to the deployment default without touching the other.
-    const clearRes = await routePatch(
-      patchRequest(slug, source.id, { requestDelaySeconds: null }),
-      {
-        params: Promise.resolve({ slug, sourceId: source.id }),
-      },
-    );
-    expect(clearRes.status).toBe(200);
+    await updateSourceCommand(admin, slug, source.id, { requestDelaySeconds: null });
 
     const [afterClear] = await db
       .select()
@@ -301,7 +243,7 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
     expect(afterClear?.maxRequestsPerMinute).toBe(12);
   });
 
-  it("returns 404 when the source is not linked to the named collection", async () => {
+  it("scope guard: a source is not loadable through a collection it isn't linked to", async () => {
     const { slug: slugA } = await bootstrapCollection("patch-a");
     const { slug: slugB } = await bootstrapCollection("patch-b");
     const { source } = await createCrawlSourceForCollection(slugA, {
@@ -310,11 +252,10 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
       depth: 0,
     });
 
-    const res = await routePatch(
-      patchRequest(slugB, source.id, { url: "https://example.com/sneak" }),
-      { params: Promise.resolve({ slug: slugB, sourceId: source.id }) },
-    );
-    expect(res.status).toBe(404);
+    // The collection-scoped loader (what the route used to 404 on) returns null
+    // when the source isn't linked to the named collection.
+    await expect(loadCrawlSourceInCollection(slugB, source.id)).resolves.toBeNull();
+    await expect(loadCrawlSourceInCollection(slugA, source.id)).resolves.not.toBeNull();
 
     // Source untouched.
     const [row] = await db
@@ -323,26 +264,9 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
       .where(sql`id = ${source.id}`);
     expect(row?.url).toBe("https://example.com/scoped");
   });
-
-  it("rejects a malformed body with 400 and includes Zod issues", async () => {
-    const { slug } = await bootstrapCollection("patch-bad");
-    const { source } = await createCrawlSourceForCollection(slug, {
-      url: "https://example.com/bad",
-      crawlType: "crawl",
-      depth: 0,
-    });
-
-    const res = await routePatch(patchRequest(slug, source.id, { depth: -1 }), {
-      params: Promise.resolve({ slug, sourceId: source.id }),
-    });
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: string; issues: unknown[] };
-    expect(body.error).toBe("validation");
-    expect(Array.isArray(body.issues)).toBe(true);
-  });
 });
 
-describe("DELETE /api/collections/[slug]/sources/[sourceId]", () => {
+describe("unlinkSourceCommand", () => {
   it("unlinks from one collection while the source survives in another", async () => {
     const { slug: slugA } = await bootstrapCollection("del-a");
     const { slug: slugB } = await bootstrapCollection("del-b");
@@ -359,11 +283,8 @@ describe("DELETE /api/collections/[slug]/sources/[sourceId]", () => {
     if (!b) throw new Error("test setup: collection B missing");
     await db.insert(collectionSource).values({ collectionId: b.id, crawlSourceId: source.id });
 
-    const res = await routeDelete(deleteRequest(slugA, source.id), {
-      params: Promise.resolve({ slug: slugA, sourceId: source.id }),
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ unlinked: true, deleted: false, remainingLinkCount: 1 });
+    const result = await unlinkSourceCommand(admin, slugA, source.id);
+    expect(result).toEqual({ kind: "unlinked", remainingLinkCount: 1 });
 
     // Source row still present.
     const [row] = await db
@@ -381,11 +302,8 @@ describe("DELETE /api/collections/[slug]/sources/[sourceId]", () => {
       depth: 0,
     });
 
-    const res = await routeDelete(deleteRequest(slug, source.id), {
-      params: Promise.resolve({ slug, sourceId: source.id }),
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ unlinked: true, deleted: true, remainingLinkCount: 0 });
+    const result = await unlinkSourceCommand(admin, slug, source.id);
+    expect(result).toEqual({ kind: "unlinked-and-deleted" });
 
     // Source gone.
     const [row] = await db
@@ -395,7 +313,7 @@ describe("DELETE /api/collections/[slug]/sources/[sourceId]", () => {
     expect(row).toBeUndefined();
   });
 
-  it("returns 404 when the source isn't linked to the named collection", async () => {
+  it("returns not-linked when the source isn't linked to the named collection", async () => {
     const { slug: slugA } = await bootstrapCollection("del-scope-a");
     const { slug: slugB } = await bootstrapCollection("del-scope-b");
     const { source } = await createCrawlSourceForCollection(slugA, {
@@ -404,10 +322,8 @@ describe("DELETE /api/collections/[slug]/sources/[sourceId]", () => {
       depth: 0,
     });
 
-    const res = await routeDelete(deleteRequest(slugB, source.id), {
-      params: Promise.resolve({ slug: slugB, sourceId: source.id }),
-    });
-    expect(res.status).toBe(404);
+    const result = await unlinkSourceCommand(admin, slugB, source.id);
+    expect(result).toEqual({ kind: "not-linked" });
 
     const [row] = await db
       .select()

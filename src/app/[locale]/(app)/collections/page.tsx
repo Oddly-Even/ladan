@@ -73,7 +73,6 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
     new Set(["all", "exposed", "private"]),
   );
   const statusFilter = option(firstParam(params.status), new Set(["all", "attention", "empty"]));
-  const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator"]));
   const tagOptions = resourceTagFilterOptions(
     collections.flatMap((collection) => collection.tags),
     t("filters.allTags"),
@@ -111,7 +110,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "model", "exposure", "status", "owner", "tag"] as const) {
+  for (const key of ["q", "model", "exposure", "status", "tag"] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
@@ -154,7 +153,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       ) : (
         <>
           <ListFilterControls
-            key={`${query}|${modelFilter}|${exposureFilter}|${statusFilter}|${ownerFilter}|${tagFilter}`}
+            key={`${query}|${modelFilter}|${exposureFilter}|${statusFilter}|${tagFilter}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
@@ -193,15 +192,6 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
                   { value: "all", label: t("filters.allStatus") },
                   { value: "attention", label: t("filters.needsAttention") },
                   { value: "empty", label: t("filters.empty") },
-                ],
-              },
-              {
-                name: "owner",
-                label: t("filters.ownerLabel"),
-                value: ownerFilter,
-                options: [
-                  { value: "all", label: t("filters.allOwners") },
-                  { value: "operator", label: t("filters.operatorOwned") },
                 ],
               },
               {

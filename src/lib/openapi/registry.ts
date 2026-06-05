@@ -7,31 +7,17 @@
  */
 import { OpenAPIRegistry } from "@asteasolutions/zod-to-openapi";
 import { z } from "@/lib/openapi/zod";
-import {
-  ProviderCredentialCreateSchema,
-  ProviderCredentialPublicSchema,
-} from "@/lib/schemas/provider-credential";
-import {
-  EmbeddingModelCreateSchema,
-  EmbeddingModelPublicSchema,
-} from "@/lib/schemas/embedding-model";
-import { CompletionModelPublicSchema } from "@/lib/schemas/completion-model";
-import { CollectionCreateSchema, CollectionPublicSchema } from "@/lib/schemas/collection";
-import {
-  CollectionWithPairedMcpSchema,
-  McpServerFromTemplateCreateSchema,
-  McpServerPublicSchema,
-} from "@/lib/schemas/mcp-server";
-import { CrawlSourcePublicSchema, CrawlSourceUpdateSchema } from "@/lib/schemas/crawl-source";
+import { ProviderCredentialPublicSchema } from "@/lib/schemas/provider-credential";
+import { EmbeddingModelPublicSchema } from "@/lib/schemas/embedding-model";
+import { CollectionPublicSchema } from "@/lib/schemas/collection";
+import { McpServerPublicSchema } from "@/lib/schemas/mcp-server";
+import { CrawlSourcePublicSchema } from "@/lib/schemas/crawl-source";
 import { CrawlRunPublicSchema } from "@/lib/schemas/crawl-run";
 import {
   CrawlSourcePreviewInputSchema,
   CrawlSourcePreviewSchema,
 } from "@/lib/schemas/crawl-source-preview";
-import {
-  CollectionSourceCreateSchema,
-  SourceDocumentUpsertSchema,
-} from "@/lib/schemas/data-source";
+import { SourceDocumentUpsertSchema } from "@/lib/schemas/data-source";
 
 export const registry = new OpenAPIRegistry();
 
@@ -91,27 +77,6 @@ registry.registerPath({
 
 // Provider credentials
 registry.registerPath({
-  method: "post",
-  path: "/api/provider-credentials",
-  summary: "Register an LLM provider credential",
-  security: adminAuth,
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: ProviderCredentialCreateSchema } },
-    },
-  },
-  responses: {
-    201: {
-      description: "Credential registered (API key encrypted at rest)",
-      content: { "application/json": { schema: ProviderCredentialPublicSchema } },
-    },
-    400: { description: "Validation error" },
-    401: { description: "Missing or invalid operator session" },
-  },
-});
-
-registry.registerPath({
   method: "get",
   path: "/api/provider-credentials",
   summary: "List provider credentials (preview only — never returns the key)",
@@ -129,42 +94,7 @@ registry.registerPath({
   },
 });
 
-registry.registerPath({
-  method: "delete",
-  path: "/api/provider-credentials/{id}",
-  summary: "Delete a provider credential",
-  security: adminAuth,
-  request: { params: z.object({ id: z.uuid() }) },
-  responses: {
-    204: { description: "Deleted" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Not found" },
-  },
-});
-
 // Embedding models
-registry.registerPath({
-  method: "post",
-  path: "/api/embedding-models",
-  summary:
-    "Register an embedding model. Lazily creates `chunk_embedding_{dim}` if no model with that dim exists yet.",
-  security: adminAuth,
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: EmbeddingModelCreateSchema } },
-    },
-  },
-  responses: {
-    201: {
-      description: "Model registered",
-      content: { "application/json": { schema: EmbeddingModelPublicSchema } },
-    },
-    400: { description: "Validation error" },
-    401: { description: "Missing or invalid operator session" },
-  },
-});
-
 registry.registerPath({
   method: "get",
   path: "/api/embedding-models",
@@ -183,67 +113,7 @@ registry.registerPath({
   },
 });
 
-registry.registerPath({
-  method: "post",
-  path: "/api/embedding-models/{id}/set-default",
-  summary:
-    "Mark an embedding model as the deployment-wide default (used to pre-fill the operator's collection-create + template-pick dialogs). The previous default is cleared in the same transaction.",
-  security: adminAuth,
-  request: { params: z.object({ id: z.uuid() }) },
-  responses: {
-    200: {
-      description: "Default updated",
-      content: { "application/json": { schema: EmbeddingModelPublicSchema } },
-    },
-    400: { description: "Invalid id" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Not found" },
-  },
-});
-
-registry.registerPath({
-  method: "post",
-  path: "/api/completion-models/{id}/set-default",
-  summary:
-    "Mark a completion model as the deployment-wide default (used to pre-fill the operator's file-workbench template parameter form). The previous default is cleared in the same transaction.",
-  security: adminAuth,
-  request: { params: z.object({ id: z.uuid() }) },
-  responses: {
-    200: {
-      description: "Default updated",
-      content: { "application/json": { schema: CompletionModelPublicSchema } },
-    },
-    400: { description: "Invalid id" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Not found" },
-  },
-});
-
 // Collections
-registry.registerPath({
-  method: "post",
-  path: "/api/collections",
-  summary:
-    "Create a Collection together with its paired `knowledge` MCP server (1:1 by slug). The MCP bearer is returned in plaintext exactly once.",
-  security: adminAuth,
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: CollectionCreateSchema } },
-    },
-  },
-  responses: {
-    201: {
-      description: "Collection + paired MCP server created",
-      content: { "application/json": { schema: CollectionWithPairedMcpSchema } },
-    },
-    400: { description: "Validation error" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Embedding model not found" },
-    409: { description: "Slug already taken (collection or paired MCP)" },
-  },
-});
-
 registry.registerPath({
   method: "get",
   path: "/api/collections",
@@ -259,20 +129,6 @@ registry.registerPath({
       },
     },
     401: { description: "Missing or invalid operator session" },
-  },
-});
-
-registry.registerPath({
-  method: "delete",
-  path: "/api/collections/{slug}",
-  summary:
-    "Delete a Collection AND cascade its paired MCP server (matched by slug). Sources stay (they may be referenced by other Collections). To delete sources too, see DELETE /api/sources/{id}.",
-  security: adminAuth,
-  request: { params: z.object({ slug: z.string() }) },
-  responses: {
-    204: { description: "Deleted" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Not found" },
   },
 });
 
@@ -293,73 +149,6 @@ registry.registerPath({
       },
     },
     401: { description: "Missing or invalid operator session" },
-  },
-});
-
-registry.registerPath({
-  method: "post",
-  path: "/api/mcp-servers",
-  summary:
-    "Provision a template-backed MCP server. Used by upstream hosts to mint a per-tenant `file-workbench` server; the paired `knowledge` server is auto-spawned via POST /api/collections instead. Bearer is returned in plaintext exactly once.",
-  security: adminAuth,
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: McpServerFromTemplateCreateSchema } },
-    },
-  },
-  responses: {
-    201: {
-      description: "MCP server created",
-      content: { "application/json": { schema: McpServerPublicSchema } },
-    },
-    400: { description: "Validation error or unknown template" },
-    401: { description: "Missing or invalid operator session" },
-    409: { description: "Slug already taken" },
-  },
-});
-
-registry.registerPath({
-  method: "post",
-  path: "/api/mcp-servers/{id}/rotate-bearer",
-  summary:
-    "Mint a fresh bearer for an existing MCP server. The new plaintext is returned exactly once; the old bearer is rejected immediately on /mcp/{slug}.",
-  security: adminAuth,
-  request: { params: z.object({ id: z.uuid() }) },
-  responses: {
-    200: {
-      description: "Bearer rotated",
-      content: { "application/json": { schema: McpServerPublicSchema } },
-    },
-    400: { description: "Invalid id" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Not found" },
-  },
-});
-
-registry.registerPath({
-  method: "delete",
-  path: "/api/sources/{id}",
-  summary:
-    "Delete a CrawlSource and cascade-remove its runs/pages/chunks/embeddings. Only allowed when no Collection still references the source; otherwise returns 409 with the list of referencing Collection ids.",
-  security: adminAuth,
-  request: { params: z.object({ id: z.uuid() }) },
-  responses: {
-    204: { description: "Deleted" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Not found" },
-    409: {
-      description: "Source still linked to one or more Collections; unlink first",
-      content: {
-        "application/json": {
-          schema: z.object({
-            error: z.string(),
-            linkedCollectionIds: z.array(z.uuid()),
-            hint: z.string(),
-          }),
-        },
-      },
-    },
   },
 });
 
@@ -388,30 +177,6 @@ registry.registerPath({
 
 // Crawl sources
 registry.registerPath({
-  method: "post",
-  path: "/api/collections/{slug}/sources",
-  summary:
-    "Register a data source within a Collection. `kind: web` creates a crawl source; `kind: push` creates a webhook/API-fed source.",
-  security: adminAuth,
-  request: {
-    params: z.object({ slug: z.string() }),
-    body: {
-      required: true,
-      content: { "application/json": { schema: CollectionSourceCreateSchema } },
-    },
-  },
-  responses: {
-    201: {
-      description: "Source registered",
-      content: { "application/json": { schema: CrawlSourcePublicSchema } },
-    },
-    400: { description: "Validation error" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Collection not found" },
-  },
-});
-
-registry.registerPath({
   method: "get",
   path: "/api/collections/{slug}/sources",
   summary: "List crawl sources in a Collection",
@@ -427,63 +192,6 @@ registry.registerPath({
       },
     },
     401: { description: "Missing or invalid operator session" },
-  },
-});
-
-registry.registerPath({
-  method: "patch",
-  path: "/api/collections/{slug}/sources/{sourceId}",
-  summary:
-    "Patch-update a crawl source. Every body field is optional; absent fields are unchanged. The `slug` segment scopes the call — a 404 is returned when the source isn't linked to this Collection.",
-  security: adminAuth,
-  request: {
-    params: z.object({ slug: z.string(), sourceId: z.uuid() }),
-    body: {
-      required: true,
-      content: { "application/json": { schema: CrawlSourceUpdateSchema } },
-    },
-  },
-  responses: {
-    200: {
-      description: "Source updated",
-      content: { "application/json": { schema: CrawlSourcePublicSchema } },
-    },
-    400: { description: "Validation error" },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Source not found in this collection" },
-  },
-});
-
-const UnlinkSourceResponseSchema = z
-  .object({
-    unlinked: z.literal(true),
-    deleted: z
-      .boolean()
-      .describe(
-        "True when the unlink dropped the source's last collection link and the source row (with all its runs/pages/embeddings) was cascade-deleted.",
-      ),
-    remainingLinkCount: z
-      .number()
-      .int()
-      .nonnegative()
-      .describe("Number of Collections still referencing the source after the unlink."),
-  })
-  .openapi("UnlinkSourceResponse");
-
-registry.registerPath({
-  method: "delete",
-  path: "/api/collections/{slug}/sources/{sourceId}",
-  summary:
-    "Unlink a crawl source from this Collection. If no other Collection references the source afterwards, the source row is cascade-deleted (runs, pages, embeddings, scheduler all go with it). Otherwise the source stays alive for the remaining Collections. To force-delete regardless of links, see DELETE /api/sources/{id}.",
-  security: adminAuth,
-  request: { params: z.object({ slug: z.string(), sourceId: z.uuid() }) },
-  responses: {
-    200: {
-      description: "Source unlinked (and maybe cascade-deleted)",
-      content: { "application/json": { schema: UnlinkSourceResponseSchema } },
-    },
-    401: { description: "Missing or invalid operator session" },
-    404: { description: "Source not linked to this collection" },
   },
 });
 

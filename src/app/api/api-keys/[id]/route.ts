@@ -1,37 +1,15 @@
 /**
  * `/api/api-keys/[id]` — admin REST for a single key.
- *  - `GET`    returns the key + its scope rows.
- *  - `PATCH`  updates name or scope.
- *  - `DELETE` removes the row.
+ *  - `GET` returns the key + its scope rows.
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireCanApi } from "@/lib/auth/authz";
-import {
-  deleteApiKey,
-  loadApiKeyWithScope,
-  setApiKeyScope,
-  updateApiKey,
-} from "@/lib/auth/api-keys";
-import { withAudit } from "@/lib/audit/audited";
+import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
 
 export const dynamic = "force-dynamic";
 
 const ParamsSchema = z.object({ id: z.string().uuid() });
-
-const PatchInputSchema = z.object({
-  name: z.string().min(1).max(120).optional(),
-  scope: z
-    .discriminatedUnion("scopeKind", [
-      z.object({ scopeKind: z.literal("all"), apiAccess: z.boolean() }),
-      z.object({
-        scopeKind: z.literal("restricted"),
-        mcpServerIds: z.array(z.string().uuid()).min(1),
-        apiAccess: z.boolean(),
-      }),
-    ])
-    .optional(),
-});
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { denied } = await requireCanApi("manage", "ApiKey");
@@ -41,63 +19,4 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const row = await loadApiKeyWithScope(parsed.data.id);
   if (!row) return new Response(null, { status: 404 });
   return NextResponse.json(row);
-}
-
-export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { denied } = await requireCanApi("manage", "ApiKey");
-  if (denied) return denied;
-  const parsed = ParamsSchema.safeParse(await params);
-  if (!parsed.success) return NextResponse.json({ error: "invalid id" }, { status: 400 });
-
-  const body = PatchInputSchema.safeParse(await request.json());
-  if (!body.success) {
-    return NextResponse.json({ error: "validation", issues: body.error.issues }, { status: 400 });
-  }
-
-  const result = await withAudit(
-    {
-      action: "admin.api_key.update",
-      targetType: "api_key",
-      targetId: parsed.data.id,
-      params: body.data,
-    },
-    async () => {
-      if (body.data.name !== undefined) {
-        const updated = await updateApiKey(parsed.data.id, { name: body.data.name });
-        if (!updated) return null;
-      }
-      if (body.data.scope) {
-        const updated = await setApiKeyScope(parsed.data.id, {
-          scopeKind: body.data.scope.scopeKind,
-          mcpServerIds:
-            body.data.scope.scopeKind === "restricted" ? body.data.scope.mcpServerIds : [],
-          apiAccess: body.data.scope.apiAccess,
-        });
-        if (!updated) return null;
-      }
-      return loadApiKeyWithScope(parsed.data.id);
-    },
-  );
-
-  if (!result) return new Response(null, { status: 404 });
-  return NextResponse.json(result);
-}
-
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { denied } = await requireCanApi("manage", "ApiKey");
-  if (denied) return denied;
-  const parsed = ParamsSchema.safeParse(await params);
-  if (!parsed.success) return NextResponse.json({ error: "invalid id" }, { status: 400 });
-
-  const found = await withAudit(
-    {
-      action: "admin.api_key.delete",
-      targetType: "api_key",
-      targetId: parsed.data.id,
-      params: { id: parsed.data.id },
-    },
-    async () => deleteApiKey(parsed.data.id),
-  );
-  if (!found) return new Response(null, { status: 404 });
-  return new Response(null, { status: 204 });
 }
