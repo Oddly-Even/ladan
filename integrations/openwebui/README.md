@@ -26,12 +26,35 @@ model ─▶ qa / summarize(file_id)    (Ladan OpenAPI tool)
 
 **Install**
 
-1. OpenWebUI → Workspace → Tools → **+** → paste `ladan_file_bridge.py` → Save.
-2. Open the tool's **Valves** and set `ladan_base_url` and `ladan_api_key`
-   (an api_key with access to the target Ladan MCP server — the same key on the
-   Ladan OpenAPI tool-server connection).
-3. Enable **both** this tool and the Ladan OpenAPI tool server for the chat/model.
+Two ways to get the tool in:
+
+- **One-click import (recommended):** OpenWebUI → Workspace → Tools → **Import** →
+  pick [`ladan_file_bridge.owui-tool.json`](./ladan_file_bridge.owui-tool.json).
+  Users without the repo can import straight from the raw GitHub URL's downloaded
+  file:
+  `https://raw.githubusercontent.com/oddly-even/ladan/main/integrations/openwebui/ladan_file_bridge.owui-tool.json`
+- **Paste the source:** Workspace → Tools → **+ New Tool** → paste
+  `ladan_file_bridge.py` → Save.
+
+Then, regardless of how you added it:
+
+1. Open the tool's **Valves** and set `ladan_base_url` and `ladan_api_key` (an
+   api_key with access to the target Ladan MCP server — the same key on the Ladan
+   OpenAPI tool-server connection). Valves and access **do not** travel in the
+   import file (they're per-instance), so set them now.
+2. Set the tool's **Access** to **Public** if you want every user to have it.
+3. Enable **both** this tool and the Ladan OpenAPI tool server for the chat/model
+   (see the default-on setup in [`docs/openwebui.md`](../../docs/openwebui.md)).
 4. Attach a document and ask the model to ingest/analyze it.
+
+**Regenerating the import file.** `ladan_file_bridge.owui-tool.json` is generated
+from `ladan_file_bridge.py` — after editing the `.py`, regenerate so they stay in
+sync (`specs` are re-derived by OpenWebUI on import, so the generator leaves them
+empty):
+
+```sh
+bun integrations/openwebui/gen-tool-json.mjs
+```
 
 **Status: prototype.** It prefers the original file bytes (best fidelity for
 PDF/DOCX/CSV) via OpenWebUI internals, falling back to OpenWebUI's extracted text
