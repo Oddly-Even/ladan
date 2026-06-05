@@ -1842,6 +1842,56 @@ export const evalResult = pgTable(
   ],
 );
 
+/**
+ * `completion_endpoint` — an operator-published inference surface. Unlike an
+ * `mcp_server` (which exposes tools), a completion endpoint runs a completion
+ * model over one or more attached MCP servers (read-only) and is what an
+ * external site calls for a grounded chat. Access is public-by-slug, gated by
+ * per-IP/per-session rate limits + optional Cloudflare Turnstile (secret
+ * encrypted at rest, like provider credentials).
+ */
+export const completionEndpoint = pgTable("completion_endpoint", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  completionModelId: uuid("completion_model_id")
+    .references(() => completionModel.id, { onDelete: "restrict" })
+    .notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  // Access policy.
+  sessionTtlSeconds: integer("session_ttl_seconds").notNull().default(900),
+  rateLimitPerIp: integer("rate_limit_per_ip").notNull().default(20),
+  rateLimitWindowSeconds: integer("rate_limit_window_seconds").notNull().default(3600),
+  chatMaxPerSession: integer("chat_max_per_session").notNull().default(30),
+  // Cloudflare Turnstile, per-endpoint (no env). Sitekey is public; the secret
+  // is AES-GCM ciphertext like provider keys, with a last-4 preview for the UI.
+  turnstileSitekey: text("turnstile_sitekey"),
+  turnstileSecretEncrypted: bytea("turnstile_secret_encrypted"),
+  turnstileSecretPreview: text("turnstile_secret_preview"),
+  turnstileExpectedHostname: text("turnstile_expected_hostname"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** MCP servers attached to a completion endpoint (ordered). Many-to-many. */
+export const completionEndpointServer = pgTable(
+  "completion_endpoint_server",
+  {
+    endpointId: uuid("endpoint_id")
+      .references(() => completionEndpoint.id, { onDelete: "cascade" })
+      .notNull(),
+    mcpServerId: uuid("mcp_server_id")
+      .references(() => mcpServer.id, { onDelete: "restrict" })
+      .notNull(),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.endpointId, t.mcpServerId] }),
+    index("completion_endpoint_server_endpoint_idx").on(t.endpointId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // `chunk_embedding_{dim}` tables are NOT defined here. They're created at
 // runtime (lazily, on first registration of an embedding_model with that dim)

@@ -114,6 +114,7 @@
       "users": "Users",
       "apiKeys": "API keys",
       "providers": "Providers & models",
+      "completionEndpoints": "Completion endpoints",
       "config": "Config (plan/apply)",
       "openwebui": "OpenWebUI",
       "apiDocs": "API docs",
@@ -166,6 +167,65 @@
       "sources": "Overview",
       "evaluations": "Evaluation",
       "runs": "Runs"
+    }
+  },
+  "CompletionEndpoints": {
+    "metaTitle": "Completion endpoints",
+    "title": "Completion endpoints",
+    "subtitle": "Publish a chat endpoint — a completion model over one or more MCP servers (read-only) — for embedding on an external site. Access is open by slug with rate limits and optional Turnstile.",
+    "emptyTitle": "No completion endpoints yet",
+    "emptyDescription": "Create one to expose a grounded chat for a knowledge base.",
+    "newButton": "New endpoint",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "modelLabel": "Model",
+    "serversLabel": "MCP servers",
+    "edit": "Edit",
+    "delete": "Delete",
+    "try": "Try",
+    "form": {
+      "newTitle": "New completion endpoint",
+      "editTitle": "Edit completion endpoint",
+      "name": "Name",
+      "slug": "Slug",
+      "slugHelp": "Public URL handle. Lowercase letters, digits and dashes.",
+      "model": "Completion model",
+      "servers": "MCP servers (read-only)",
+      "serversHelp": "One or more. Servers that aren't 'none'-auth are exposed publicly, read-only.",
+      "nonNoneWarning": "exposed publicly (read-only)",
+      "enabled": "Enabled",
+      "advanced": "Access & limits",
+      "sessionTtl": "Session TTL (seconds)",
+      "rateLimitPerIp": "Mints per IP",
+      "rateWindow": "Rate window (seconds)",
+      "chatMax": "Chat turns per session",
+      "turnstileSitekey": "Turnstile sitekey (public)",
+      "turnstileSecret": "Turnstile secret",
+      "turnstileSecretKeep": "Leave blank to keep the current secret.",
+      "turnstileHostname": "Turnstile expected hostname",
+      "add": "Create",
+      "save": "Save",
+      "saving": "Saving…",
+      "noModels": "Register a completion model first (Providers & models).",
+      "noServers": "Create an MCP server first."
+    },
+    "deleteConfirm": {
+      "title": "Delete endpoint?",
+      "description": "Its public chat slug stops working immediately. This can't be undone.",
+      "confirm": "Delete"
+    },
+    "toast": {
+      "created": "Endpoint created",
+      "updated": "Endpoint updated",
+      "deleted": "Endpoint deleted",
+      "failed": "Something went wrong"
+    },
+    "tryPanel": {
+      "title": "Try endpoint",
+      "placeholder": "Ask a question…",
+      "send": "Ask",
+      "empty": "Ask a question to test the endpoint's model + servers.",
+      "error": "Something went wrong. Try again."
     }
   },
   "Dashboard": {

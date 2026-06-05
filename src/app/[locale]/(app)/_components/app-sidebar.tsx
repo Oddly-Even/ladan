@@ -18,6 +18,7 @@ import {
   Library,
   LayoutDashboard,
   LogOut,
+  MessagesSquare,
   Monitor,
   Moon,
   PlugZap,
@@ -107,6 +108,12 @@ const ADMIN: NavEntry[] = [
   { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound, can: ["manage", "ApiKey"] },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
+  {
+    href: "/completion-endpoints",
+    labelKey: "nav.completionEndpoints",
+    icon: MessagesSquare,
+    can: ["manage", "CompletionEndpoint"],
+  },
   { href: "/config", labelKey: "nav.config", icon: FileCog, can: ["manage", "McpServer"] },
   {
     href: "/integrations/openwebui",

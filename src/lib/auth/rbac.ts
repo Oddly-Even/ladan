@@ -44,6 +44,11 @@ export type Subject =
   | "User"
   | "ApiKey"
   | "McpServer"
+  // Published inference surface (a completion model + attached MCP servers,
+  // exposed for public chat). Admin-only via the `all` wildcard — it pins a
+  // paid model behind a public endpoint, so like Provider/McpServer it's
+  // managed by admins only.
+  | "CompletionEndpoint"
   // Eval / feedback harness. Admin-only (manage via the `all` wildcard) — it
   // can trigger LLM-judge spend and exposes retrieval internals, so editors/
   // viewers get no access, like Provider and McpServer.
