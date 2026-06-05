@@ -403,6 +403,92 @@
       "showSpec": "Visa verktygsspecifikation",
       "hideSpec": "Dölj verktygsspecifikation"
     },
+    "toolFlow": {
+      "viewFlow": "Visa flöde",
+      "dialogTitle": "Verktygets anropsflöde",
+      "dialogDescription": "En stegvis förhandsvisning av vad verktyget gör internt när det anropas.",
+      "sidebarHeader": "Verktyg",
+      "loopLabel": "Slinga",
+      "empty": "Välj ett verktyg för att se dess flöde.",
+      "nodeType": {
+        "request": "Begäran",
+        "process": "Bearbetning",
+        "decision": "Beslut",
+        "loop": "Slinga",
+        "response": "Svar"
+      },
+      "stepTitle": {
+        "request": "Begäran",
+        "execute": "Utför",
+        "response": "Svar",
+        "analyze": "Analysera",
+        "retrieve": "Hämta",
+        "grade": "Bedöm",
+        "assemble": "Sammanställ",
+        "map": "Sammanfatta",
+        "reduce": "Syntetisera",
+        "embed": "Vektorisera",
+        "synthesize": "Syntetisera",
+        "load": "Läs in"
+      },
+      "stepDesc": {
+        "simple": {
+          "request": "Klienten anropar verktyget med sina indata.",
+          "response": "Returnera resultatet till klienten."
+        },
+        "execute": {
+          "generic": "Kör verktygets operation och ta fram ett resultat.",
+          "search_knowledge": "Vektorisera frågan och gör en vektorsökning över de konfigurerade samlingarna; returnera de top_k mest relevanta sidorna.",
+          "search_eservices": "Vektorisera frågan och gör en vektorsökning över e-tjänstsidorna; returnera de top_k bästa träffarna.",
+          "grounding": "Sammanställ dagens datum och den operatörskonfigurerade organisationskontexten.",
+          "browse_documents": "Filtrera och sidindela samlingens dokument efter metadata; returnera en sida plus totalt antal.",
+          "get_document": "Slå upp ett enskilt dokument via id eller URL och returnera hela innehållet.",
+          "list_recent_changes": "Lista de dokument som ändrats inom det angivna intervallet, nyast först.",
+          "search_feeds": "Sök i de konfigurerade flödena och returnera de matchande posterna.",
+          "file_workbench_ingest_url": "Hämta varje URL, extrahera texten, dela upp den i stycken och vektorisera den för sökning; returnera ett file_id per URL.",
+          "file_workbench_transcribe": "Transkribera den uppladdade ljudfilen till text med tidsstämplar per segment.",
+          "file_workbench_audio_metadata": "Avläs den uppladdade ljudfilens tekniska metadata och inbäddade taggar — ingen transkribering.",
+          "file_workbench_list_files": "Lista filerna som laddats upp i sessionen med id, typ, storlek och status.",
+          "file_workbench_delete_file": "Ta bort en fil som laddats upp i sessionen.",
+          "file_workbench_inspect_table": "Inspektera en tabellfils kolumner, radantal och några exempelrader.",
+          "file_workbench_query_table": "Kör en DuckDB-SQL-fråga mot tabellfilen (exponerad som tabellen `t`) och returnera raderna."
+        },
+        "dr": {
+          "request": "Klienten anropar deep_retrieve med en fråga och valfritt top_k.",
+          "analyze": "En LLM delar upp frågan i 1–3 fokuserade sökfrågor.",
+          "retrieve": "Gör en vektorsökning för varje fråga och slå sedan ihop och avduplicera kandidatstyckena.",
+          "grade": "En LLM bedömer vilka kandidater som är relevanta och om de räcker.",
+          "assemble": "Sortera de relevanta styckena efter poäng och begränsa till top_k.",
+          "response": "Returnera de rangordnade, grundade styckena med citatmetadata — klienten skriver svaret."
+        },
+        "ov": {
+          "request": "Klienten anropar overview med en fråga och valfritt top_k.",
+          "retrieve": "Bred sökning på sidnivå för ämnet; kan avgränsas på datum och typ.",
+          "map": "Sammanfatta varje källsida för sig med en LLM, med begränsad parallellitet.",
+          "reduce": "Smält samman sammanfattningarna per källa till en grundad syntes med [n]-citat.",
+          "response": "Returnera den färdiga översiktstexten plus dess citatlista över N källor."
+        },
+        "qa": {
+          "request": "Klienten anropar qa med en fråga och de relevanta file_ids.",
+          "embed": "Vektorisera frågan med den fastnålade samlingens inbäddningsmodell.",
+          "retrieve": "Sök i de uppladdade filerna och serverns fastnålade samlingar efter relevanta stycken.",
+          "synthesize": "En LLM skriver ett grundat svar som citerar de hämtade källorna med nummer.",
+          "response": "Returnera svaret med dess numrerade citat."
+        },
+        "sum": {
+          "request": "Klienten anropar summarize med ett file_id och en valfri stil.",
+          "load": "Läs in filens alla stycken i ordning.",
+          "map": "Sammanfatta varje stycke för sig med en LLM, med begränsad parallellitet.",
+          "reduce": "Slå samman sammanfattningarna per stycke till en slutlig sammanfattning i vald stil.",
+          "response": "Returnera den färdiga sammanfattningen."
+        }
+      },
+      "loop": {
+        "dr": {
+          "grade": "Om luckor kvarstår, förfina frågan och sök igen — begränsat av maxHops."
+        }
+      }
+    },
     "toolDescriptions": {
       "regenerate": "Generera om beskrivning",
       "edit": "Redigera beskrivning",

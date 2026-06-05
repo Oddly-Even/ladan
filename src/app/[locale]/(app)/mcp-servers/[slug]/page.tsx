@@ -51,6 +51,8 @@ import {
 import type { TemplateToolDef } from "@/lib/mcp/templates";
 import { ToolSpecDisclosure, type ToolSpecItem } from "./_components/tool-spec-disclosure";
 import { ToolListReveal } from "./_components/tool-list-reveal";
+import { ToolFlowProvider, ToolFlowTrigger } from "./_components/tool-flow-provider";
+import { toFlowTool, type FlowToolSummary } from "@/lib/mcp/tools/flow-tool-summary";
 import { TemplateToolDescriptionActions } from "./_components/template-tool-description-actions";
 import { ToolCapabilityList, type CapabilityToolView } from "./_components/tool-capability-card";
 import { DataSourcePanel } from "./_components/data-source-panel";
@@ -447,58 +449,63 @@ export default async function McpServerDetailPage({
             candidates={unifiedData!.candidates}
           />
           <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <section className="grid min-w-0 gap-3">
-              <h2 className="text-base font-medium tracking-[-0.01em]">{t("toolSurfaceTitle")}</h2>
-              <p className="text-muted-foreground text-[11px] leading-snug">
-                {server.discoveryConfig?.mode === "code"
-                  ? t("gatewayToolSurfaceHintCode")
-                  : t("gatewayToolSurfaceHint")}
-              </p>
-              {unifiedData!.gatewayTools.length === 0 ? (
-                <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
-              ) : (
-                (() => {
-                  const renderGatewayCard = (tool: GatewayTool, key: string) => (
-                    <ToolSpecDisclosure
-                      key={key}
-                      tool={tool}
-                      actions={
-                        <>
-                          {tool.pinned ? (
-                            <Badge variant="soft" className="text-[10px]">
-                              {t("pinnedBadge")}
-                            </Badge>
-                          ) : null}
-                          {tool.testable ? (
-                            <TestToolButton
-                              serverSlug={server.slug}
-                              toolName={tool.name}
-                              toolKind={tool.kind}
-                              description={tool.description}
-                            />
-                          ) : (
-                            <Badge variant="outline" className="text-[10px]">
-                              {t(tool.reach === "code" ? "codeBadge" : "discoveryBadge")}
-                            </Badge>
-                          )}
-                        </>
-                      }
-                    />
-                  );
-                  const gw = unifiedData!.gatewayTools;
-                  return (
-                    <ToolListReveal
-                      pinned={gw
-                        .filter((tool) => tool.meta || tool.pinned)
-                        .map((tool, i) => renderGatewayCard(tool, `pin-${tool.name}-${i}`))}
-                      collapsible={gw
-                        .filter((tool) => !tool.meta && !tool.pinned)
-                        .map((tool, i) => renderGatewayCard(tool, `col-${tool.name}-${i}`))}
-                    />
-                  );
-                })()
-              )}
-            </section>
+            <ToolFlowProvider tools={unifiedData!.gatewayTools.map(toFlowTool)}>
+              <section className="grid min-w-0 gap-3">
+                <h2 className="text-base font-medium tracking-[-0.01em]">
+                  {t("toolSurfaceTitle")}
+                </h2>
+                <p className="text-muted-foreground text-[11px] leading-snug">
+                  {server.discoveryConfig?.mode === "code"
+                    ? t("gatewayToolSurfaceHintCode")
+                    : t("gatewayToolSurfaceHint")}
+                </p>
+                {unifiedData!.gatewayTools.length === 0 ? (
+                  <span className="text-muted-foreground text-[12px] italic">{t("noTools")}</span>
+                ) : (
+                  (() => {
+                    const renderGatewayCard = (tool: GatewayTool, key: string) => (
+                      <ToolSpecDisclosure
+                        key={key}
+                        tool={tool}
+                        actions={
+                          <>
+                            <ToolFlowTrigger name={tool.name} />
+                            {tool.pinned ? (
+                              <Badge variant="soft" className="text-[10px]">
+                                {t("pinnedBadge")}
+                              </Badge>
+                            ) : null}
+                            {tool.testable ? (
+                              <TestToolButton
+                                serverSlug={server.slug}
+                                toolName={tool.name}
+                                toolKind={tool.kind}
+                                description={tool.description}
+                              />
+                            ) : (
+                              <Badge variant="outline" className="text-[10px]">
+                                {t(tool.reach === "code" ? "codeBadge" : "discoveryBadge")}
+                              </Badge>
+                            )}
+                          </>
+                        }
+                      />
+                    );
+                    const gw = unifiedData!.gatewayTools;
+                    return (
+                      <ToolListReveal
+                        pinned={gw
+                          .filter((tool) => tool.meta || tool.pinned)
+                          .map((tool, i) => renderGatewayCard(tool, `pin-${tool.name}-${i}`))}
+                        collapsible={gw
+                          .filter((tool) => !tool.meta && !tool.pinned)
+                          .map((tool, i) => renderGatewayCard(tool, `col-${tool.name}-${i}`))}
+                      />
+                    );
+                  })()
+                )}
+              </section>
+            </ToolFlowProvider>
             {filePanels}
           </div>
           <PlaygroundChatLauncher
@@ -546,6 +553,12 @@ export default async function McpServerDetailPage({
                     enabled: cap.enabled,
                     requiresConfig: cap.requiresConfig,
                   }));
+                  // Every tool the capability cards render — including disabled
+                  // toggles — so each card's "View flow" trigger resolves.
+                  const capabilityFlowTools: FlowToolSummary[] = [
+                    ...coreView.tools,
+                    ...toggleViews.flatMap((tg) => tg.tools),
+                  ].map(toFlowTool);
                   return (
                     <div className="mt-8 grid gap-8">
                       <DataSourcePanel
@@ -561,26 +574,28 @@ export default async function McpServerDetailPage({
                         <TemplateSetupReadinessPanel readiness={setupReadiness} />
                       ) : null}
                       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-                        <section className="grid min-w-0 gap-3">
-                          <h2 className="text-base font-medium tracking-[-0.01em]">
-                            {t("toolSurfaceTitle")}
-                          </h2>
-                          <p className="text-muted-foreground text-[11px] leading-snug">
-                            {t("capabilitySurfaceHint")}
-                          </p>
-                          <ToolCapabilityList
-                            serverSlug={server.slug}
-                            templateId={template.id}
-                            parameterValues={server.parameterValues ?? {}}
-                            collections={collections}
-                            embeddingModels={embeddingModelOptions}
-                            completionModels={completionModelOptions}
-                            defaultCompletionModelId={defaultCompletionModelId}
-                            defaultTranscriptionModelId={defaultTranscriptionModelId}
-                            core={coreView}
-                            toggles={toggleViews}
-                          />
-                        </section>
+                        <ToolFlowProvider tools={capabilityFlowTools}>
+                          <section className="grid min-w-0 gap-3">
+                            <h2 className="text-base font-medium tracking-[-0.01em]">
+                              {t("toolSurfaceTitle")}
+                            </h2>
+                            <p className="text-muted-foreground text-[11px] leading-snug">
+                              {t("capabilitySurfaceHint")}
+                            </p>
+                            <ToolCapabilityList
+                              serverSlug={server.slug}
+                              templateId={template.id}
+                              parameterValues={server.parameterValues ?? {}}
+                              collections={collections}
+                              embeddingModels={embeddingModelOptions}
+                              completionModels={completionModelOptions}
+                              defaultCompletionModelId={defaultCompletionModelId}
+                              defaultTranscriptionModelId={defaultTranscriptionModelId}
+                              core={coreView}
+                              toggles={toggleViews}
+                            />
+                          </section>
+                        </ToolFlowProvider>
                         {filePanels}
                       </div>
                       <PlaygroundChatLauncher
@@ -590,6 +605,13 @@ export default async function McpServerDetailPage({
                     </div>
                   );
                 }
+
+                // Tools reachable from this surface's "View flow" triggers (the
+                // discovery meta-tools are only present in discovery mode).
+                const previewFlowTools: FlowToolSummary[] = [
+                  ...(discoveryEnabled ? discoveryMetaTools : []),
+                  ...previewTools,
+                ].map(toFlowTool);
 
                 // Discovery-enabled templates (management) mirror the gateway
                 // surface: the search_tools/load_tools meta-tools, pinned badges,
@@ -615,6 +637,7 @@ export default async function McpServerDetailPage({
                           tool={tool}
                           actions={
                             <>
+                              <ToolFlowTrigger name={tool.name} />
                               {tool.pinned ? (
                                 <Badge variant="soft" className="text-[10px]">
                                   {t("pinnedBadge")}
@@ -644,9 +667,12 @@ export default async function McpServerDetailPage({
                                   key={`meta-${tool.name}-${i}`}
                                   tool={tool}
                                   actions={
-                                    <Badge variant="outline" className="text-[10px]">
-                                      {t("discoveryBadge")}
-                                    </Badge>
+                                    <>
+                                      <ToolFlowTrigger name={tool.name} />
+                                      <Badge variant="outline" className="text-[10px]">
+                                        {t("discoveryBadge")}
+                                      </Badge>
+                                    </>
                                   }
                                 />
                               ))}
@@ -685,6 +711,7 @@ export default async function McpServerDetailPage({
                             tool={tool}
                             actions={
                               <>
+                                <ToolFlowTrigger name={tool.name} />
                                 <TestToolButton
                                   serverSlug={server.slug}
                                   toolName={tool.name}
@@ -744,7 +771,7 @@ export default async function McpServerDetailPage({
                       />
                     ) : null}
                     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-                      {toolSurface}
+                      <ToolFlowProvider tools={previewFlowTools}>{toolSurface}</ToolFlowProvider>
                       {filePanels}
                     </div>
                     <PlaygroundChatLauncher
@@ -765,26 +792,39 @@ export default async function McpServerDetailPage({
           ) : (
             <div className="mt-8">
               <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-                <section className="grid min-w-0 gap-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-base font-medium tracking-[-0.01em]">
-                      {t("toolsHeading", { count: legacyTools.length })}
-                    </h2>
-                    <AddSearchToolButton serverSlug={server.slug} collections={collections} />
-                  </div>
-                  <McpServerToolsPanel
-                    serverSlug={server.slug}
-                    tools={legacyTools.map((leg) => ({
-                      id: leg.id,
-                      toolKind: leg.toolKind,
-                      toolName: leg.toolName,
-                      title: leg.title,
+                <ToolFlowProvider
+                  tools={legacyTools.map((leg) =>
+                    toFlowTool({
+                      name: leg.toolName,
+                      kind: leg.toolKind,
+                      title:
+                        leg.title ?? TOOL_KIND_METADATA[leg.toolKind]?.defaultTitle ?? leg.toolKind,
                       description: leg.description,
-                      config: leg.config,
-                    }))}
-                    collections={collections}
-                  />
-                </section>
+                      params: TOOL_KIND_METADATA[leg.toolKind]?.params,
+                    }),
+                  )}
+                >
+                  <section className="grid min-w-0 gap-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-base font-medium tracking-[-0.01em]">
+                        {t("toolsHeading", { count: legacyTools.length })}
+                      </h2>
+                      <AddSearchToolButton serverSlug={server.slug} collections={collections} />
+                    </div>
+                    <McpServerToolsPanel
+                      serverSlug={server.slug}
+                      tools={legacyTools.map((leg) => ({
+                        id: leg.id,
+                        toolKind: leg.toolKind,
+                        toolName: leg.toolName,
+                        title: leg.title,
+                        description: leg.description,
+                        config: leg.config,
+                      }))}
+                      collections={collections}
+                    />
+                  </section>
+                </ToolFlowProvider>
                 {filePanels}
               </div>
               <PlaygroundChatLauncher

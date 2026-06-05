@@ -403,6 +403,92 @@
       "showSpec": "Show tool specification",
       "hideSpec": "Hide tool specification"
     },
+    "toolFlow": {
+      "viewFlow": "View flow",
+      "dialogTitle": "Tool call flow",
+      "dialogDescription": "A step-by-step preview of what this tool does internally when it is called.",
+      "sidebarHeader": "Tools",
+      "loopLabel": "Loop",
+      "empty": "Select a tool to see its flow.",
+      "nodeType": {
+        "request": "Request",
+        "process": "Process",
+        "decision": "Decision",
+        "loop": "Loop",
+        "response": "Response"
+      },
+      "stepTitle": {
+        "request": "Request",
+        "execute": "Execute",
+        "response": "Response",
+        "analyze": "Analyze",
+        "retrieve": "Retrieve",
+        "grade": "Grade",
+        "assemble": "Assemble",
+        "map": "Map",
+        "reduce": "Reduce",
+        "embed": "Embed",
+        "synthesize": "Synthesize",
+        "load": "Load"
+      },
+      "stepDesc": {
+        "simple": {
+          "request": "The client calls the tool with its inputs.",
+          "response": "Return the result to the client."
+        },
+        "execute": {
+          "generic": "Run the tool's operation and produce a result.",
+          "search_knowledge": "Embed the query and run a vector search over the configured collection(s); return the top_k pages.",
+          "search_eservices": "Embed the query and run a vector search over the e-service pages; return the top_k matches.",
+          "grounding": "Assemble today's date and the operator-configured organization grounding context.",
+          "browse_documents": "Filter and paginate the collection's documents by metadata; return a page plus the total count.",
+          "get_document": "Look up a single document by id or URL and return its full content.",
+          "list_recent_changes": "List the documents that changed in the requested window, newest first.",
+          "search_feeds": "Search the configured feeds and return the matching entries.",
+          "file_workbench_ingest_url": "Fetch each URL, extract its text, chunk and embed it for retrieval; return a file_id per URL.",
+          "file_workbench_transcribe": "Transcribe the uploaded audio file to text with per-segment timestamps.",
+          "file_workbench_audio_metadata": "Probe the uploaded audio file for technical metadata and embedded tags — no transcription.",
+          "file_workbench_list_files": "List the files uploaded in the current session with their id, type, size, and status.",
+          "file_workbench_delete_file": "Delete one file uploaded in the current session.",
+          "file_workbench_inspect_table": "Inspect a tabular file's columns, row count, and a few sample rows.",
+          "file_workbench_query_table": "Run a DuckDB SQL query against the tabular file (exposed as table `t`) and return the rows."
+        },
+        "dr": {
+          "request": "The client calls deep_retrieve with a query and optional top_k.",
+          "analyze": "An LLM splits the question into 1–3 focused search queries.",
+          "retrieve": "Run a vector search for each query, then merge and dedupe the candidate chunks.",
+          "grade": "An LLM judges which candidates are relevant and whether they're sufficient.",
+          "assemble": "Sort the relevant chunks by score and trim to top_k.",
+          "response": "Return the ranked, grounded passages with citation metadata — the client writes the answer."
+        },
+        "ov": {
+          "request": "The client calls overview with a query and optional top_k.",
+          "retrieve": "Broad, page-level vector search for the topic; optionally date- and type-filtered.",
+          "map": "Summarize each source page individually with an LLM, at bounded concurrency.",
+          "reduce": "Fuse the per-source summaries into one grounded synthesis with [n] citations.",
+          "response": "Return the finished overview prose plus its citation list across N sources."
+        },
+        "qa": {
+          "request": "The client calls qa with a question and the relevant file_ids.",
+          "embed": "Embed the question with the pinned collection's embedding model.",
+          "retrieve": "Search the uploaded files and the server's pinned collections for relevant passages.",
+          "synthesize": "An LLM writes a grounded answer that cites the retrieved sources by number.",
+          "response": "Return the answer with its numbered citations."
+        },
+        "sum": {
+          "request": "The client calls summarize with a file_id and an optional style.",
+          "load": "Load all of the file's chunks in order.",
+          "map": "Summarize each chunk individually with an LLM, at bounded concurrency.",
+          "reduce": "Join the per-chunk summaries into one final summary in the chosen style.",
+          "response": "Return the finished summary."
+        }
+      },
+      "loop": {
+        "dr": {
+          "grade": "If gaps remain, refine the query and search again — bounded by maxHops."
+        }
+      }
+    },
     "toolDescriptions": {
       "regenerate": "Regenerate description",
       "edit": "Edit description",

@@ -72,6 +72,12 @@ Tool names are **not** namespaced across separate server connections — that is
 
 Source: `src/lib/mcp/templates/materialize.ts` (`buildServerScopeSuffix`), `src/lib/mcp/tools/file-workbench/authorize.ts`.
 
+### Tool call flow preview
+
+Every tool card on a server's detail page has a **View flow** button. It opens a modal — focused on that tool, with a sidebar to switch between the server's other tools — that renders the tool's call flow as a top-to-bottom node timeline: a single-call tool reads `request → execute → response`, while the multi-hop graphs expand into their real internal phases (`deep_retrieve`: analyze → retrieve → grade, looping back to retrieve until sufficient → assemble; `overview`: retrieve → map → reduce). It is a **conceptual preview** derived from the graph definitions, not a recorded call — the node shape carries a stable per-step `id` so a future iteration can overlay real per-call input/output and status. `tool-flow-spec.ts` holds structure only (ids, node types, loop edges, message keys); the step titles and descriptions are localized chrome in `McpServers.toolFlow` (sv + en).
+
+Source: `src/lib/mcp/tools/tool-flow-spec.ts`, `src/app/[locale]/(app)/mcp-servers/[slug]/_components/tool-flow-dialog.tsx` + `…/tool-flow-provider.tsx`, `src/messages/{sv,en}.json` (`McpServers.toolFlow`).
+
 ## Tool titles localize to the deployment locale
 
 A tool's **title** (the human-readable display label a host/LLM shows, distinct from the wire `name`) is rendered in the deployment's default locale, set by `MCP_DEFAULT_LOCALE` (`sv` | `en`, default `sv`). E.g. `ask_user` reads "Fråga användaren om mer information" on a Swedish deployment and "Ask the user a multiple-choice question" on an English one. This covers **titles only** — tool **descriptions** stay English (the primary tool-selection signal the LLM reads) — and is independent of the operator-UI language. An explicitly-set title (a template that names the title, or a future per-server override) wins over the localized default. The catalog lives in `src/lib/mcp/i18n/tool-titles.ts`; add a Swedish title there when introducing a new tool kind.

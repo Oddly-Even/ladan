@@ -26,6 +26,7 @@ import {
 import { withTemplateParameterOperatorCopy } from "../../_components/template-operator-copy";
 import { ToolSpecBody } from "./tool-spec-disclosure";
 import { TemplateToolDescriptionActions } from "./template-tool-description-actions";
+import { ToolFlowTrigger } from "./tool-flow-provider";
 
 export type { CapabilityToolView };
 
@@ -313,6 +314,7 @@ function CoreCapabilityCard({ core, ...shared }: SharedProps & { core: CoreCapab
       }
       headerActions={
         <>
+          <ToolFlowTrigger name={tool.name} />
           <TestToolButton
             serverSlug={shared.serverSlug}
             toolName={tool.name}
@@ -467,6 +469,7 @@ function ToggleCapabilityCard({
       }
       headerActions={
         <>
+          {!grouped ? <ToolFlowTrigger name={primary.name} /> : null}
           {enabled && !grouped ? (
             <TestToolButton
               serverSlug={shared.serverSlug}
@@ -535,24 +538,27 @@ function GroupedToolList({
       {tools.map((tool) => (
         <div key={tool.name} className="flex items-center justify-between gap-2">
           <code className="text-muted-foreground truncate font-mono text-[11px]">{tool.name}</code>
-          {enabled ? (
-            <div className="flex items-center gap-1">
-              <TestToolButton
-                serverSlug={serverSlug}
-                toolName={tool.name}
-                toolKind={tool.kind}
-                description={tool.description}
-              />
-              <TemplateToolDescriptionActions
-                serverSlug={serverSlug}
-                toolName={tool.name}
-                currentDescription={tool.description}
-                defaultDescription={tool.defaultDescription}
-                hasOverride={tool.hasDescriptionOverride}
-                policy={tool.descriptionPolicy}
-              />
-            </div>
-          ) : null}
+          <div className="flex items-center gap-1">
+            <ToolFlowTrigger name={tool.name} />
+            {enabled ? (
+              <>
+                <TestToolButton
+                  serverSlug={serverSlug}
+                  toolName={tool.name}
+                  toolKind={tool.kind}
+                  description={tool.description}
+                />
+                <TemplateToolDescriptionActions
+                  serverSlug={serverSlug}
+                  toolName={tool.name}
+                  currentDescription={tool.description}
+                  defaultDescription={tool.defaultDescription}
+                  hasOverride={tool.hasDescriptionOverride}
+                  policy={tool.descriptionPolicy}
+                />
+              </>
+            ) : null}
+          </div>
         </div>
       ))}
     </div>

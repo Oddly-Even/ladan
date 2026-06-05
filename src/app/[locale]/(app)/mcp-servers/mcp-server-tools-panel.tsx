@@ -23,6 +23,7 @@ import {
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import { ToolSpecDisclosure } from "./[slug]/_components/tool-spec-disclosure";
 import { ToolListReveal } from "./[slug]/_components/tool-list-reveal";
+import { ToolFlowTrigger } from "./[slug]/_components/tool-flow-provider";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 
 export type ToolListItem = {
@@ -88,6 +89,7 @@ export function McpServerToolsPanel({
                 }}
                 actions={
                   <>
+                    <ToolFlowTrigger name={t.toolName} />
                     <TestToolButton
                       serverSlug={serverSlug}
                       toolName={t.toolName}

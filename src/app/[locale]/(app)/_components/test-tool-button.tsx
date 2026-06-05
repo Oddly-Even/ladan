@@ -17,16 +17,17 @@ import { ToolPlaygroundDialog } from "./tool-playground-dialog";
  * the same affordance. Sessions for file-workbench tools are synthesized
  * (and operator-overridable) inside the dialog.
  *
- * Renders as a small icon-led button by default; pass `variant`/`size` to
- * adapt to the surrounding affordances.
+ * Renders as a subtle icon-only ghost button by default (a play icon, with the
+ * label as a tooltip); pass `variant`/`size` to adapt to the surrounding
+ * affordances.
  */
 export function TestToolButton({
   serverSlug,
   toolName,
   toolKind,
   description,
-  variant = "outline",
-  size = "sm",
+  variant = "ghost",
+  size = "icon-sm",
 }: {
   serverSlug: string;
   toolName: string;
@@ -40,9 +41,15 @@ export function TestToolButton({
 
   return (
     <>
-      <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}>
+      <Button
+        type="button"
+        variant={variant}
+        size={size}
+        onClick={() => setOpen(true)}
+        aria-label={t("testButton")}
+        title={t("testButton")}
+      >
         <Play />
-        {t("testButton")}
       </Button>
       <ToolPlaygroundDialog
         mode={{ kind: "tool", serverSlug, toolName, toolKind, description }}
