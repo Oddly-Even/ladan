@@ -88,6 +88,8 @@ export type AuditAction =
   | "admin.openwebui_connection.create"
   | "admin.openwebui_connection.update"
   | "admin.openwebui_connection.delete"
+  | "admin.openwebui_connection.pair"
+  | "admin.openwebui_connection.unpair"
   | "admin.audit.view";
 
 export type AuditResult = "ok" | "error";

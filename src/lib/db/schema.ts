@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { RobotsSnapshot } from "@/lib/crawler/robots";
 import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import type { EvalConfig, EvalRunSummary, ExpectedSource, SearchHit } from "@/lib/eval/types";
+import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
   bigint,
@@ -98,11 +99,31 @@ export const openwebuiConnection = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     label: text("label").notNull(),
     baseUrl: text("base_url").notNull(),
+    /**
+     * Host (incl. port) parsed from `base_url`. Denormalized + uniquely indexed
+     * so `findConnectionSecretForUrl` is an exact-match lookup, not a full-table
+     * JS scan, and one OpenWebUI host maps to exactly one connection (one OWUI =
+     * one pairing).
+     */
+    host: text("host").notNull(),
     adminTokenEncrypted: bytea("admin_token_encrypted").notNull(),
     adminTokenPreview: text("admin_token_preview").notNull(),
+    /**
+     * The restricted-scope `api_key` OpenWebUI calls back with once paired.
+     * `set null` on delete so revoking the key doesn't orphan the row; pairing
+     * reuses this id (cleartext is unrecoverable, so a re-pair never re-mints).
+     */
+    callbackApiKeyId: uuid("callback_api_key_id").references(() => apiKey.id, {
+      onDelete: "set null",
+    }),
+    /** OpenWebUI-side state created at pairing time; null until paired. */
+    owuiConfig: jsonb("owui_config").$type<OwuiPairingConfig>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("openwebui_connection_label_uq").on(t.label)],
+  (t) => [
+    uniqueIndex("openwebui_connection_label_uq").on(t.label),
+    uniqueIndex("openwebui_connection_host_uq").on(t.host),
+  ],
 );
 
 export const embeddingModel = pgTable(

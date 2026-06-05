@@ -1,0 +1,265 @@
+/**
+ * OpenWebUI pairing (Phase 2: callback key + tool-server registration).
+ *
+ * `pairConnection` derives the reverse-direction OpenWebUI config from the
+ * stored admin connection: it mints a restricted callback api_key scoped to the
+ * exposed MCP servers and registers one OpenAPI tool server per server in
+ * OpenWebUI's `TOOL_SERVER_CONNECTIONS`. OpenWebUI is stubbed via a stateful
+ * fetch mock that persists the posted tool-server list so re-pair idempotency
+ * is observable. Also asserts the Phase 1 host-uniqueness invariant.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sql } from "drizzle-orm";
+
+import { db } from "@/lib/db/client";
+import { apiKey, openwebuiConnection } from "@/lib/db/schema";
+import {
+  createConnection,
+  findConnectionSecretForUrl,
+  getConnectionPublic,
+} from "@/lib/openwebui/connection";
+import { pairConnection, unpairConnection } from "@/lib/openwebui/pairing";
+import { loadConfig } from "@/lib/config";
+import { createMcpServer, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import { loadApiKeyWithScope, resolveApiKey } from "@/lib/auth/api-keys";
+
+type ToolServerEntry = {
+  url: string;
+  path?: string;
+  auth_type?: string | null;
+  key?: string | null;
+  [k: string]: unknown;
+};
+
+type ToolForm = { id: string; name: string; content: string; meta: unknown };
+
+/**
+ * Stateful in-memory OpenWebUI covering the full pairing surface: tool-server
+ * config, the bridge tool (create/get/update/delete), valve writes, and the
+ * config export/import. State persists across calls so re-pair / unpair are
+ * observable; mutations are recorded for assertions.
+ */
+function stubOpenWebUi(seed: ToolServerEntry[] = []) {
+  let connections: ToolServerEntry[] = [...seed];
+  const tools = new Map<string, ToolForm>();
+  const valveWrites: { id: string; valves: Record<string, unknown> }[] = [];
+  const toolCreates: ToolForm[] = [];
+  const toolUpdates: string[] = [];
+  const toolDeletes: string[] = [];
+  let lastImportedConfig: Record<string, unknown> | null = null;
+
+  const fn = vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(init.body as string) : undefined;
+    const json = (b: unknown, status = 200) =>
+      ({ ok: status < 300, status, text: async () => JSON.stringify(b) }) as Response;
+
+    if (url.endsWith("/api/v1/configs/tool_servers")) {
+      if (method === "POST") {
+        connections = (body as { TOOL_SERVER_CONNECTIONS: ToolServerEntry[] })
+          .TOOL_SERVER_CONNECTIONS;
+        return json({ TOOL_SERVER_CONNECTIONS: connections });
+      }
+      return json({ TOOL_SERVER_CONNECTIONS: connections });
+    }
+    if (url.endsWith("/api/v1/configs/export")) return json({ EXISTING: "keep-me" });
+    if (url.endsWith("/api/v1/configs/import")) {
+      lastImportedConfig = (body as { config: Record<string, unknown> }).config;
+      return json({ ok: true });
+    }
+
+    // Bridge tool endpoints. Match the specific suffixes before the bare get-by-id.
+    const idMatch = url.match(
+      /\/api\/v1\/tools\/id\/([^/]+)(?:\/(update|delete|valves\/update))?$/,
+    );
+    if (url.endsWith("/api/v1/tools/create") && method === "POST") {
+      const t = body as ToolForm;
+      tools.set(t.id, t);
+      toolCreates.push(t);
+      return json(t);
+    }
+    if (idMatch) {
+      const id = decodeURIComponent(idMatch[1]!);
+      const op = idMatch[2];
+      if (op === "valves/update") {
+        valveWrites.push({ id, valves: body as Record<string, unknown> });
+        return json(body);
+      }
+      if (op === "update") {
+        tools.set(id, body as ToolForm);
+        toolUpdates.push(id);
+        return json(body);
+      }
+      if (op === "delete" && method === "DELETE") {
+        toolDeletes.push(id);
+        tools.delete(id);
+        return json(true);
+      }
+      // bare GET /id/{id} — 404 when absent (existence probe).
+      const t = tools.get(id);
+      return t ? json(t) : json({}, 404);
+    }
+
+    return json({}, 404);
+  });
+  vi.stubGlobal("fetch", fn);
+  return {
+    current: () => connections,
+    valveWrites,
+    toolCreates,
+    toolUpdates,
+    toolDeletes,
+    importedConfig: () => lastImportedConfig,
+  };
+}
+
+let connectionId: string;
+
+beforeEach(async () => {
+  await db.delete(openwebuiConnection);
+  await db.delete(apiKey);
+  await db.execute(sql`TRUNCATE mcp_server RESTART IDENTITY CASCADE`);
+  const conn = await createConnection({
+    label: "Prod",
+    baseUrl: "https://chat.example.org",
+    adminToken: "admin-token-xyz",
+  });
+  connectionId = conn.id;
+});
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  await db.delete(openwebuiConnection);
+  await db.delete(apiKey);
+});
+
+describe("OpenWebUI pairing — callback key + tool servers", () => {
+  it("mints a restricted key scoped to the exposed servers and registers them as tool servers", async () => {
+    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const b = await createMcpServer({ slug: "svc", name: "Services", auth: { mode: "api_key" } });
+    const stub = stubOpenWebUi();
+
+    const result = await pairConnection(connectionId, { exposedServerIds: [a.id, b.id] });
+
+    // (a) the callback key is restricted, scoped to exactly the exposed servers.
+    expect(result.keyReused).toBe(false);
+    const scope = await loadApiKeyWithScope(result.callbackApiKeyId);
+    expect(scope?.scopeKind).toBe("restricted");
+    expect([...(scope?.mcpServerIds ?? [])].sort()).toEqual([a.id, b.id].sort());
+
+    // (b) one tool-server entry per exposed server, posted with the right
+    // URL + bearer, and the installed key resolves back to the minted key.
+    const entries = stub.current();
+    expect(entries).toHaveLength(2);
+    const kb = entries.find((e) => e.url === mcpEndpointFor("kb"))!;
+    expect(kb).toMatchObject({ path: "openapi.json", auth_type: "bearer", type: "openapi" });
+    expect(typeof kb.key).toBe("string");
+    const resolved = await resolveApiKey(kb.key as string);
+    expect(resolved?.apiKeyId).toBe(result.callbackApiKeyId);
+
+    expect(result.toolServerUrls.sort()).toEqual(
+      [mcpEndpointFor("kb"), mcpEndpointFor("svc")].sort(),
+    );
+
+    // (c) the bridge tool is pushed and its valves point Ladan at PUBLIC_BASE_URL
+    // and OpenWebUI at the connection's base URL; ladan_api_key is the minted key.
+    expect(stub.toolCreates.map((t) => t.id)).toContain("ladan_file_bridge");
+    expect(result.bridgeToolId).toBe("ladan_file_bridge");
+    expect(stub.valveWrites).toHaveLength(1);
+    const valves = stub.valveWrites[0]!.valves;
+    expect(valves).toMatchObject({
+      ladan_base_url: loadConfig().PUBLIC_BASE_URL,
+      owui_files_base_url: "https://chat.example.org",
+      mode: "auto",
+    });
+    expect((await resolveApiKey(valves.ladan_api_key as string))?.apiKeyId).toBe(
+      result.callbackApiKeyId,
+    );
+
+    // forward-headers flag written best-effort, preserving the rest of the config.
+    expect(stub.importedConfig()).toMatchObject({
+      EXISTING: "keep-me",
+      ENABLE_FORWARD_USER_INFO_HEADERS: true,
+    });
+    expect(result.forwardHeadersSet).toBe(true);
+  });
+
+  it("preserves foreign tool-server entries and is idempotent on re-pair (reuses the key, no dups)", async () => {
+    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const foreign: ToolServerEntry = {
+      url: "https://other.example/api",
+      path: "openapi.json",
+      auth_type: "bearer",
+      key: "foreign-secret",
+    };
+    const stub = stubOpenWebUi([foreign]);
+
+    const first = await pairConnection(connectionId, { exposedServerIds: [a.id] });
+    const installedKey = stub.current().find((e) => e.url === mcpEndpointFor("kb"))!.key;
+
+    const second = await pairConnection(connectionId, { exposedServerIds: [a.id] });
+
+    // Same key id, flagged as reused (cleartext was unrecoverable).
+    expect(second.callbackApiKeyId).toBe(first.callbackApiKeyId);
+    expect(second.keyReused).toBe(true);
+
+    const entries = stub.current();
+    // Foreign entry untouched; Ladan entry present exactly once → no duplicates.
+    expect(entries).toHaveLength(2);
+    expect(entries.find((e) => e.url === foreign.url)).toMatchObject({ key: "foreign-secret" });
+    const kb = entries.filter((e) => e.url === mcpEndpointFor("kb"));
+    expect(kb).toHaveLength(1);
+    // Reuse must not rewrite the already-installed secret.
+    expect(kb[0]!.key).toBe(installedKey);
+
+    // Bridge updated in place (not re-created); valves NOT rewritten on reuse
+    // (the cleartext is unrecoverable, a partial write would wipe ladan_api_key).
+    expect(stub.toolCreates).toHaveLength(1);
+    expect(stub.toolUpdates).toContain("ladan_file_bridge");
+    expect(stub.valveWrites).toHaveLength(1);
+  });
+
+  it("unpair revokes the callback key and removes the tool servers + bridge", async () => {
+    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const foreign: ToolServerEntry = { url: "https://other.example/api", path: "openapi.json" };
+    const stub = stubOpenWebUi([foreign]);
+
+    const paired = await pairConnection(connectionId, { exposedServerIds: [a.id] });
+    const installedKey = stub.current().find((e) => e.url === mcpEndpointFor("kb"))!.key as string;
+
+    const result = await unpairConnection(connectionId);
+    expect(result.revokedApiKeyId).toBe(paired.callbackApiKeyId);
+
+    // Key revoked → it no longer resolves; the bridge is deleted; only the
+    // foreign tool-server entry remains.
+    expect(await resolveApiKey(installedKey)).toBeNull();
+    expect(stub.toolDeletes).toContain("ladan_file_bridge");
+    expect(stub.current()).toEqual([foreign]);
+
+    // Pairing state cleared on our row.
+    const conn = await getConnectionPublic(connectionId);
+    expect(conn?.callbackApiKeyId).toBeNull();
+    expect(conn?.owuiConfig).toBeNull();
+  });
+
+  it("rejects exposing an oauth-mode server", async () => {
+    const o = await createMcpServer({ slug: "secure", name: "Secure", auth: { mode: "oauth" } });
+    stubOpenWebUi();
+    await expect(pairConnection(connectionId, { exposedServerIds: [o.id] })).rejects.toThrow(
+      /oauth-mode/,
+    );
+  });
+
+  it("enforces host uniqueness and resolves the secret by host", async () => {
+    // Phase 1: one OpenWebUI host = one connection.
+    await expect(
+      createConnection({ label: "Dup", baseUrl: "https://chat.example.org/", adminToken: "x" }),
+    ).rejects.toThrow();
+
+    const hit = await findConnectionSecretForUrl(
+      "https://chat.example.org/api/v1/files/abc/content",
+    );
+    expect(hit?.token).toBe("admin-token-xyz");
+    expect(await findConnectionSecretForUrl("https://elsewhere.test/x")).toBeNull();
+  });
+});

@@ -25,6 +25,35 @@ export type OpenWebUiModel = {
   [key: string]: unknown;
 };
 
+/**
+ * One entry in OpenWebUI's `TOOL_SERVER_CONNECTIONS` admin config — an OpenAPI
+ * (or MCP) tool server. Matches OpenWebUI's `ToolServerConnection`, which is
+ * `extra='allow'`, so we keep it loose and round-trip unknown fields on upsert.
+ */
+export type OpenWebUiToolServer = {
+  url: string;
+  path: string;
+  /** `openapi` (default) or `mcp`. */
+  type?: string | null;
+  auth_type?: string | null;
+  key?: string | null;
+  config?: Record<string, unknown> | null;
+  info?: Record<string, unknown> | null;
+  [key: string]: unknown;
+};
+
+/**
+ * An OpenWebUI tool (the native Python tool the bridge is pushed as). Loose for
+ * the same reason as the model shape — only the fields pairing touches are named.
+ */
+export type OpenWebUiTool = {
+  id: string;
+  name?: string;
+  content?: string;
+  meta?: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
 export class OpenWebUiApiError extends Error {
   readonly status: number;
   readonly body: string;
@@ -45,6 +74,38 @@ export type OpenWebUiClient = {
   updateModel(id: string, patch: DeepPartial<OpenWebUiModel>): Promise<OpenWebUiModel>;
   deleteModel(id: string): Promise<unknown>;
   toggleModel(id: string): Promise<OpenWebUiModel>;
+
+  // --- Pairing: tool-server registration (configs/tool_servers) ---
+  /** Current `TOOL_SERVER_CONNECTIONS` list. */
+  getToolServers(): Promise<OpenWebUiToolServer[]>;
+  /** Replace `TOOL_SERVER_CONNECTIONS` with `servers`; returns the persisted list. */
+  setToolServers(servers: OpenWebUiToolServer[]): Promise<OpenWebUiToolServer[]>;
+
+  // --- Pairing: bridge tool (tools/*) ---
+  listTools(): Promise<OpenWebUiTool[]>;
+  /** Returns null when no tool with that id exists (404). */
+  getTool(id: string): Promise<OpenWebUiTool | null>;
+  /** Full create — OpenWebUI's `ToolForm` (id, name, content, meta). */
+  createTool(body: OpenWebUiToolCreate): Promise<OpenWebUiTool>;
+  /** Full replace — the update endpoint takes a complete `ToolForm`, not a partial. */
+  updateTool(id: string, body: OpenWebUiToolCreate): Promise<OpenWebUiTool>;
+  /** Set the tool's valve values; OpenWebUI filters nulls + drops unset fields. */
+  setToolValves(id: string, valves: Record<string, unknown>): Promise<unknown>;
+  /** Delete a tool by id (no-op-safe: a 404 is swallowed). */
+  deleteTool(id: string): Promise<void>;
+
+  // --- Pairing: server config (configs/export|import) ---
+  exportConfig(): Promise<Record<string, unknown>>;
+  /** Merge-import a partial config (e.g. `ENABLE_FORWARD_USER_INFO_HEADERS`). */
+  importConfig(config: Record<string, unknown>): Promise<unknown>;
+};
+
+/** Body for `createTool` / `updateTool` — OpenWebUI's `ToolForm`. */
+export type OpenWebUiToolCreate = {
+  id: string;
+  name: string;
+  content: string;
+  meta: { description?: string | null; manifest?: Record<string, unknown> };
 };
 
 export type DeepPartial<T> = {
@@ -56,7 +117,7 @@ export function createOpenWebUiClient(conn: { baseUrl: string; token: string }):
 
   async function call(
     path: string,
-    init: { method: "GET" | "POST"; body?: unknown } = { method: "GET" },
+    init: { method: "GET" | "POST" | "DELETE"; body?: unknown } = { method: "GET" },
   ): Promise<unknown> {
     const res = await fetch(`${base}${path}`, {
       method: init.method,
@@ -82,6 +143,29 @@ export function createOpenWebUiClient(conn: { baseUrl: string; token: string }):
     // Some builds wrap the list under `{ data: [...] }`.
     if (value && typeof value === "object" && Array.isArray((value as { data?: unknown }).data)) {
       return (value as { data: OpenWebUiModel[] }).data;
+    }
+    return [];
+  }
+
+  /** `call`, but a 404 resolves to null instead of throwing (for existence probes). */
+  async function callMaybe(path: string): Promise<unknown> {
+    try {
+      return await call(path);
+    } catch (err) {
+      if (err instanceof OpenWebUiApiError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
+  function asToolServerArray(value: unknown): OpenWebUiToolServer[] {
+    const list = (value as { TOOL_SERVER_CONNECTIONS?: unknown })?.TOOL_SERVER_CONNECTIONS;
+    return Array.isArray(list) ? (list as OpenWebUiToolServer[]) : [];
+  }
+
+  function asToolArray(value: unknown): OpenWebUiTool[] {
+    if (Array.isArray(value)) return value as OpenWebUiTool[];
+    if (value && typeof value === "object" && Array.isArray((value as { data?: unknown }).data)) {
+      return (value as { data: OpenWebUiTool[] }).data;
     }
     return [];
   }
@@ -116,6 +200,57 @@ export function createOpenWebUiClient(conn: { baseUrl: string; token: string }):
       return (await call(`/api/v1/models/model/toggle?id=${encodeURIComponent(id)}`, {
         method: "POST",
       })) as OpenWebUiModel;
+    },
+
+    async getToolServers() {
+      return asToolServerArray(await call("/api/v1/configs/tool_servers"));
+    },
+    async setToolServers(servers) {
+      return asToolServerArray(
+        await call("/api/v1/configs/tool_servers", {
+          method: "POST",
+          body: { TOOL_SERVER_CONNECTIONS: servers },
+        }),
+      );
+    },
+
+    async listTools() {
+      return asToolArray(await call("/api/v1/tools/"));
+    },
+    async getTool(id) {
+      return (await callMaybe(
+        `/api/v1/tools/id/${encodeURIComponent(id)}`,
+      )) as OpenWebUiTool | null;
+    },
+    async createTool(body) {
+      return (await call("/api/v1/tools/create", { method: "POST", body })) as OpenWebUiTool;
+    },
+    async updateTool(id, body) {
+      return (await call(`/api/v1/tools/id/${encodeURIComponent(id)}/update`, {
+        method: "POST",
+        body,
+      })) as OpenWebUiTool;
+    },
+    async setToolValves(id, valves) {
+      return call(`/api/v1/tools/id/${encodeURIComponent(id)}/valves/update`, {
+        method: "POST",
+        body: valves,
+      });
+    },
+    async deleteTool(id) {
+      try {
+        await call(`/api/v1/tools/id/${encodeURIComponent(id)}/delete`, { method: "DELETE" });
+      } catch (err) {
+        if (err instanceof OpenWebUiApiError && err.status === 404) return;
+        throw err;
+      }
+    },
+
+    async exportConfig() {
+      return (await call("/api/v1/configs/export")) as Record<string, unknown>;
+    },
+    async importConfig(config) {
+      return call("/api/v1/configs/import", { method: "POST", body: { config } });
     },
   };
 }

@@ -56,6 +56,7 @@ import {
   SubScopeCreateSchema,
 } from "@/lib/schemas/crawl-source";
 import { PushSourceCreateSchema } from "@/lib/schemas/data-source";
+import { OpenWebUiPairSchema, OpenWebUiPairShape } from "@/lib/schemas/openwebui";
 
 import {
   createCollectionCommand,
@@ -165,6 +166,11 @@ import {
   listFilesForCollectionCommand,
   reingestFileCommand,
 } from "@/lib/commands/uploaded-files";
+import {
+  listOpenWebUiConnectionsCommand,
+  pairOpenWebUiConnectionCommand,
+  unpairOpenWebUiConnectionCommand,
+} from "@/lib/commands/openwebui";
 import {
   createLocalUserCommand,
   CreateLocalUserSchema,
@@ -551,6 +557,52 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     UpdateUnifiedInputShape,
     {},
     (authz, s, body) => updateUnifiedMembersCommand(authz, s, body),
+  ),
+
+  // -------------------------------------------------------------------------
+  // OpenWebUI pairing
+  // -------------------------------------------------------------------------
+  listOp(
+    {
+      name: "list_openwebui_connections",
+      resource: "mcp_servers",
+      title: "List OpenWebUI connections",
+      description:
+        "List stored OpenWebUI connections (base URL + token preview, callback-key id, paired tool-server URLs). Use a connection id with pair_openwebui_connection.",
+    },
+    (authz) => listOpenWebUiConnectionsCommand(authz),
+  ),
+  pathBodyOp(
+    {
+      name: "pair_openwebui_connection",
+      resource: "mcp_servers",
+      title: "Pair OpenWebUI connection",
+      description:
+        "Auto-configure the reverse direction in OpenWebUI: mint a restricted callback API key scoped to the chosen MCP servers, register each as an OpenAPI tool server, push the file-bridge tool, and set its valves. Idempotent — re-pairing reuses the key and adds no duplicate tool servers. Get exposedServerIds from list_mcp_servers (api_key-mode servers only; oauth servers are rejected).",
+    },
+    "connectionId",
+    uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
+    OpenWebUiPairSchema,
+    OpenWebUiPairShape,
+    {},
+    (authz, id, body) => pairOpenWebUiConnectionCommand(authz, id, body),
+  ),
+  argOp(
+    {
+      name: "unpair_openwebui_connection",
+      resource: "mcp_servers",
+      title: "Unpair OpenWebUI connection",
+      description:
+        "Tear down a pairing: revoke the callback API key, remove the registered tool servers, and delete the bridge tool from OpenWebUI.",
+    },
+    "connectionId",
+    uuid("OpenWebUI connection id (UUID)."),
+    {
+      destructive: true,
+      confirmSummary: () =>
+        "Unpair OpenWebUI — revokes the callback key and removes the tool servers + bridge.",
+    },
+    (authz, id) => unpairOpenWebUiConnectionCommand(authz, id),
   ),
 
   // -------------------------------------------------------------------------

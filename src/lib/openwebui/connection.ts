@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { openwebuiConnection } from "@/lib/db/schema";
 import { decryptString, encryptString, preview } from "@/lib/crypto/encryption";
+import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
 
 export type OpenWebUiConnectionRow = typeof openwebuiConnection.$inferSelect;
 
@@ -37,6 +38,7 @@ export async function createConnection(
     .values({
       label: input.label,
       baseUrl: normalizeBaseUrl(input.baseUrl),
+      host: normalizeHost(input.baseUrl),
       adminTokenEncrypted: encryptString(input.adminToken),
       adminTokenPreview: preview(input.adminToken),
     })
@@ -73,6 +75,7 @@ export async function updateConnection(
   const patch: Partial<typeof openwebuiConnection.$inferInsert> = {
     label: input.label,
     baseUrl: normalizeBaseUrl(input.baseUrl),
+    host: normalizeHost(input.baseUrl),
   };
   const token = input.adminToken?.trim();
   if (token) {
@@ -129,21 +132,48 @@ export async function findConnectionSecretForUrl(
   } catch {
     return null;
   }
-  const rows = await db.select().from(openwebuiConnection);
-  const match = rows.find((row) => hostOf(row.baseUrl) === targetHost);
-  if (!match) return null;
-  return { baseUrl: match.baseUrl, token: decryptString(match.adminTokenEncrypted) };
+  const [row] = await db
+    .select()
+    .from(openwebuiConnection)
+    .where(eq(openwebuiConnection.host, targetHost))
+    .limit(1);
+  if (!row) return null;
+  return { baseUrl: row.baseUrl, token: decryptString(row.adminTokenEncrypted) };
 }
 
-function hostOf(raw: string): string | null {
-  try {
-    return new URL(raw).host;
-  } catch {
-    return null;
-  }
+/**
+ * Internal: record the OpenWebUI-side state created by a successful pairing
+ * (the callback key id + `owui_config`). Called by the pairing service after it
+ * has provisioned tool servers / bridge in OpenWebUI.
+ */
+export async function persistPairingState(
+  id: string,
+  state: { callbackApiKeyId: string; owuiConfig: OwuiPairingConfig },
+): Promise<void> {
+  await db
+    .update(openwebuiConnection)
+    .set({ callbackApiKeyId: state.callbackApiKeyId, owuiConfig: state.owuiConfig })
+    .where(eq(openwebuiConnection.id, id));
+}
+
+/** Internal: clear pairing state on unpair (key revoked + OWUI-side torn down). */
+export async function clearPairingState(id: string): Promise<void> {
+  await db
+    .update(openwebuiConnection)
+    .set({ callbackApiKeyId: null, owuiConfig: null })
+    .where(eq(openwebuiConnection.id, id));
 }
 
 /** Trim a trailing slash so route concatenation (`${base}/api/v1/...`) is clean. */
 function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, "");
+}
+
+/**
+ * Parse the host (incl. port) from a base URL for the unique `host` column.
+ * Throws on an unparseable URL — create/update validate the URL upstream, so a
+ * bad value here is a programming error, not operator input.
+ */
+function normalizeHost(raw: string): string {
+  return new URL(raw.trim()).host;
 }

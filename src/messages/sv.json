@@ -1636,6 +1636,21 @@
       "slugHelp": "Används i endpoint-URL:en: /mcp/<slug>. Små bokstäver, siffror och bindestreck.",
       "toastCreated": "MCP-server skapad.",
       "toastFailed": "Det gick inte att skapa MCP-servern."
+    },
+    "pair": {
+      "button": "Para ihop",
+      "pairedBadge": "Ihopparad · {count, plural, one {# verktygsserver} other {# verktygsservrar}}",
+      "unpairButton": "Koppla isär",
+      "title": "Para ihop med OpenWebUI",
+      "description": "Ladan konfigurerar OpenWebUI-sidan åt dig: en återanrops-API-nyckel skapas, de valda MCP-servrarna registreras som verktygsservrar och filbryggan installeras — du slipper ställa in det manuellt.",
+      "serversLabel": "Exponera dessa MCP-servrar",
+      "serversHelp": "OpenWebUI kan då anropa verktygen på de valda servrarna. oauth-skyddade servrar kan inte exponeras på det här sättet.",
+      "pairing": "Parar ihop…",
+      "pairButton": "Para ihop",
+      "toastPaired": "Ihopparad med OpenWebUI.",
+      "toastUnpaired": "Frånkopplad från OpenWebUI.",
+      "toastFailed": "Det gick inte att slutföra parningen.",
+      "unpairConfirm": "Koppla isär från OpenWebUI? Detta återkallar återanropsnyckeln och tar bort verktygsservrarna och bryggan."
     }
   },
   "ApiKeys": {

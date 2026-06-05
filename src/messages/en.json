@@ -1661,6 +1661,21 @@
       "slugHelp": "Used in the endpoint URL: /mcp/<slug>. Lowercase letters, digits, and hyphens.",
       "toastCreated": "MCP server created.",
       "toastFailed": "Could not create the MCP server."
+    },
+    "pair": {
+      "button": "Pair",
+      "pairedBadge": "Paired · {count, plural, one {# tool server} other {# tool servers}}",
+      "unpairButton": "Unpair",
+      "title": "Pair with OpenWebUI",
+      "description": "Ladan configures the OpenWebUI side for you: it mints a callback API key, registers the selected MCP servers as tool servers, and installs the file bridge — no manual valve setup.",
+      "serversLabel": "Expose these MCP servers",
+      "serversHelp": "OpenWebUI will be able to call the tools on the selected servers. oauth-protected servers can't be exposed this way.",
+      "pairing": "Pairing…",
+      "pairButton": "Pair",
+      "toastPaired": "Paired with OpenWebUI.",
+      "toastUnpaired": "Unpaired from OpenWebUI.",
+      "toastFailed": "Could not complete the pairing.",
+      "unpairConfirm": "Unpair from OpenWebUI? This revokes the callback key and removes the tool servers and bridge."
     }
   },
   "ApiKeys": {

@@ -22,3 +22,15 @@ export const OpenWebUiConnectionUpdateShape = {
 };
 export const OpenWebUiConnectionUpdateSchema = z.object(OpenWebUiConnectionUpdateShape);
 export type OpenWebUiConnectionUpdate = z.infer<typeof OpenWebUiConnectionUpdateSchema>;
+
+/**
+ * Input for pairing a connection: which Ladan MCP servers to expose to
+ * OpenWebUI as OpenAPI tool servers. The callback api_key is minted
+ * restricted-scoped to exactly these servers. `*Shape` is reused by the
+ * management MCP op's `inputSchema` and the web action.
+ */
+export const OpenWebUiPairShape = {
+  exposedServerIds: z.array(z.string().uuid()).min(1).max(50),
+};
+export const OpenWebUiPairSchema = z.object(OpenWebUiPairShape);
+export type OpenWebUiPair = z.infer<typeof OpenWebUiPairSchema>;

@@ -173,6 +173,32 @@ Same flow as any Ladan server (see [Setup](#setup)), with one reversal: now **Op
 
 > **Security.** The connection's admin token grants global model-config rights. Anyone who can call these tools (anyone with an API key scoped to this MCP server) can reconfigure or delete model presets across the whole OpenWebUI instance. Scope the API key to just this server, treat it like an admin credential, and prefer a dedicated OpenWebUI service account as the token's owner.
 
+## One-click pairing (Ladan configures OpenWebUI for you)
+
+Everything in [Default-on in every chat](#default-on-in-every-chat-adminglobal-tool-server) is manual: add a global tool server, mint a key, import the bridge, set its valves, flip `ENABLE_FORWARD_USER_INFO_HEADERS`. Because Ladan already stores an OpenWebUI **admin** connection (the same record the [model-preset integration](#configuring-openwebui-model-presets-from-chat-reverse-direction) uses), it can do that whole OpenWebUI-side setup for you with the admin token it already holds.
+
+**Trigger it** from **Ladan ▸ Integrations ▸ OpenWebUI**: on a connection, click **Pair**, tick which MCP servers to expose, and confirm. (An operator chatting with the management MCP server can do the same via the `pair_openwebui_connection` tool — `list_openwebui_connections` + `list_mcp_servers` find the ids.)
+
+**What pairing does**, all against the connection's admin token:
+
+1. **Mints a restricted callback API key** scoped to exactly the servers you picked (reused on re-pair — see idempotency below).
+2. **Registers each picked server as an OpenAPI tool server** in OpenWebUI (`TOOL_SERVER_CONNECTIONS`): `url = ${PUBLIC_BASE_URL}/mcp/<slug>`, `path = openapi.json`, `auth_type = bearer`, `key =` the callback key. Existing/foreign tool servers are left untouched; re-pairing adds no duplicates.
+3. **Pushes the file bridge** (`ladan_file_bridge`) via `tools/create` (or updates it if already present) — no manual import.
+4. **Sets the bridge valves** — `ladan_base_url = PUBLIC_BASE_URL`, `ladan_api_key =` the callback key, `owui_files_base_url =` the connection's base URL, `mode = auto`.
+5. **Best-effort sets `ENABLE_FORWARD_USER_INFO_HEADERS=true`** via `configs/import`.
+
+**Idempotency / unpair.** Re-pairing reuses the stored callback key (its cleartext can't be recovered, so the already-installed secret is left as-is — a genuine rotation is **Unpair → Pair**) and reconciles structure without duplicating tool servers. **Unpair** revokes the callback key, removes the registered tool servers, and deletes the bridge.
+
+**Prerequisite:** for a global/server-side tool server, `PUBLIC_BASE_URL` must be reachable from OpenWebUI's backend (pairing reports a notice; it doesn't verify reachability for you). For pull-mode file ingest, the same `URL_INGEST_ALLOW_PRIVATE_IPS` / `URL_INGEST_ALLOWLIST` rules as [Pull mode](#pull-mode-ladan-fetches-the-original-from-openwebui) apply.
+
+**What pairing does _not_ automate** (the OpenWebUI side it can't safely own):
+
+- **Model-preset settings.** Native function calling, File Context off, Builtin ▸ Knowledge Base off, the system prompt, and **binding the tool server + bridge to a model** are still yours to set per the [verified model settings](#verified-working-setup-v096-gpt-oss-120b) — pairing deliberately leaves the model/prompt choice alone.
+- **No model preset is created** — that's the operator's base-model/prompt decision.
+- **`ENABLE_FORWARD_USER_INFO_HEADERS` may need an OpenWebUI restart** to take effect; pairing sets it best-effort and surfaces a notice rather than asserting success.
+
+Source: [`src/lib/openwebui/pairing.ts`](../src/lib/openwebui/pairing.ts), [`src/lib/commands/openwebui.ts`](../src/lib/commands/openwebui.ts), [`integrations/openwebui/gen-tool-json.mjs`](../integrations/openwebui/gen-tool-json.mjs).
+
 ## Security
 
 Adding Ladan over OpenAPI means OpenWebUI's admin gate is no longer what protects it — **Ladan's per-key authorization is the access-control boundary**. Scope each API key to exactly the server(s) it should reach (restricted keys via `api_key_mcp_server`), and rotate keys you no longer trust. See [Integrations and authentication model](./integrations.md).

@@ -11,6 +11,17 @@ function stubClient(): OpenWebUiClient {
     updateModel: vi.fn(async () => ({ id: "m1" })),
     deleteModel: vi.fn(async () => ({ ok: true })),
     toggleModel: vi.fn(async () => ({ id: "m1" })),
+    // Pairing surface — unused by the model ops under test, stubbed for the type.
+    getToolServers: vi.fn(async () => []),
+    setToolServers: vi.fn(async () => []),
+    listTools: vi.fn(async () => []),
+    getTool: vi.fn(async () => null),
+    createTool: vi.fn(async (b) => ({ id: b.id })),
+    updateTool: vi.fn(async (id) => ({ id })),
+    setToolValves: vi.fn(async () => ({})),
+    deleteTool: vi.fn(async () => {}),
+    exportConfig: vi.fn(async () => ({})),
+    importConfig: vi.fn(async () => ({})),
   };
 }
 

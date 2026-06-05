@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ConnectionDialog } from "./_components/connection-dialog";
 import { DeleteConnectionButton } from "./_components/delete-connection-button";
 import { ConnectServerButton } from "./_components/connect-server-button";
+import { PairConnectionButton } from "./_components/pair-connection-button";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,12 @@ export default async function OpenWebUiIntegrationPage() {
     list.push({ slug: s.slug, name: s.name });
     serversByConnection.set(connId, list);
   }
+
+  // Servers the operator can expose to OpenWebUI as tool servers. oauth-mode
+  // slugs can't use the static-bearer tool-server surface, so they're excluded.
+  const pairableServers = servers
+    .filter((s) => s.authMode !== "oauth")
+    .map((s) => ({ id: s.id, name: s.name, slug: s.slug }));
 
   return (
     <div>
@@ -70,6 +77,12 @@ export default async function OpenWebUiIntegrationPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
+                    <PairConnectionButton
+                      connectionId={c.id}
+                      paired={c.owuiConfig != null}
+                      pairedCount={c.owuiConfig?.toolServerUrls.length ?? 0}
+                      servers={pairableServers}
+                    />
                     <ConnectionDialog
                       connection={{
                         id: c.id,

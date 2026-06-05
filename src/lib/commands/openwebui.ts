@@ -10,13 +10,18 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import type { OpenWebUiConnectionCreate, OpenWebUiConnectionUpdate } from "@/lib/schemas/openwebui";
+import type {
+  OpenWebUiConnectionCreate,
+  OpenWebUiConnectionUpdate,
+  OpenWebUiPair,
+} from "@/lib/schemas/openwebui";
 import {
   createConnection,
   deleteConnection,
   listConnections,
   updateConnection,
 } from "@/lib/openwebui/connection";
+import { pairConnection, unpairConnection } from "@/lib/openwebui/pairing";
 import { actorFields } from "./audit";
 
 export function listOpenWebUiConnectionsCommand(authz: AuthzContext) {
@@ -70,6 +75,38 @@ export function updateOpenWebUiConnectionCommand(
       if (!updated) throw new Error(`openwebui_connection ${id} not found`);
       return updated;
     },
+  );
+}
+
+export function pairOpenWebUiConnectionCommand(
+  authz: AuthzContext,
+  id: string,
+  input: OpenWebUiPair,
+) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.openwebui_connection.pair",
+      ...actorFields(authz),
+      targetType: "openwebui_connection",
+      targetId: id,
+      params: { connectionId: id, exposedServerIds: input.exposedServerIds },
+    },
+    () => pairConnection(id, { exposedServerIds: input.exposedServerIds }),
+  );
+}
+
+export function unpairOpenWebUiConnectionCommand(authz: AuthzContext, id: string) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.openwebui_connection.unpair",
+      ...actorFields(authz),
+      targetType: "openwebui_connection",
+      targetId: id,
+      params: { connectionId: id },
+    },
+    () => unpairConnection(id),
   );
 }
 

@@ -1,0 +1,16 @@
+/**
+ * Shape persisted on `openwebui_connection.owui_config` once a connection is
+ * paired — a record of the OpenWebUI-side state the pairing flow created, so a
+ * re-pair can reconcile idempotently and an unpair can tear it down.
+ *
+ * Lives in its own module (not `schema.ts`, not `connection.ts`) so both the
+ * Drizzle table type and the service layer can import it without a cycle.
+ */
+export type OwuiPairingConfig = {
+  /** Tool-server entry URLs registered in OpenWebUI (one per exposed MCP server). */
+  toolServerUrls: string[];
+  /** OpenWebUI id of the pushed `ladan_file_bridge` tool. */
+  bridgeToolId: string;
+  /** Whether `ENABLE_FORWARD_USER_INFO_HEADERS` was set during pairing. */
+  forwardHeadersSet: boolean;
+};
