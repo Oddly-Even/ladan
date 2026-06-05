@@ -77,8 +77,8 @@ type NavEntry = {
 const TOP_LEVEL: NavEntry[] = [{ href: "/", labelKey: "nav.dashboard", icon: LayoutDashboard }];
 
 const KNOWLEDGE: NavEntry[] = [
+  { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound, can: ["manage", "ApiKey"] },
   { href: "/collections", labelKey: "nav.collections", icon: Library, can: ["read", "Collection"] },
-  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   {
     href: "/evaluations",
     labelKey: "nav.evaluations",
@@ -105,7 +105,7 @@ const WEB_OPERATIONS: NavEntry[] = [
 
 const ADMIN: NavEntry[] = [
   { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
-  { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound, can: ["manage", "ApiKey"] },
+  { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
   { href: "/config", labelKey: "nav.config", icon: FileCog, can: ["manage", "McpServer"] },
   {

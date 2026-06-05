@@ -32,16 +32,19 @@ const TOTAL_STEPS = 3;
 export function NewApiKeyDialog({
   servers,
   collections,
+  initialOpen = false,
 }: {
   servers: ServerOption[];
   collections: CollectionOption[];
+  /** Auto-open on mount — used by the Dashboard "Connect an integration" CTA (`?new=1`). */
+  initialOpen?: boolean;
 }) {
   const t = useTranslations("ApiKeys");
   const tw = useTranslations("ApiKeys.wizard");
   const tCommon = useTranslations("Common");
   const router = useRouter();
 
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [step, setStep] = useState<WizardStep>(1);
   const [name, setName] = useState("");
   const [scopeKind, setScopeKind] = useState<"all" | "restricted">("all");
@@ -308,6 +311,9 @@ export function NewApiKeyDialog({
                         }
                       />
                     </div>
+                    <p className="text-muted-foreground text-[12px] leading-snug">
+                      {tw("reviewNextHint")}
+                    </p>
                   </div>
                 ) : null}
               </div>

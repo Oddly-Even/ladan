@@ -109,10 +109,10 @@
       "webSources": "Sources",
       "webHealth": "Health",
       "crawls": "Web crawls",
-      "mcpServers": "Servers",
+      "mcpServers": "Endpoints",
       "health": "Health",
       "users": "Users",
-      "apiKeys": "API keys",
+      "apiKeys": "Access",
       "providers": "Providers & models",
       "config": "Config (plan/apply)",
       "openwebui": "OpenWebUI",
@@ -159,9 +159,9 @@
       "collections": "Knowledge spaces",
       "crawls": "Web crawls",
       "health": "Health",
-      "mcpServers": "Servers",
+      "mcpServers": "Endpoints",
       "users": "Users",
-      "apiKeys": "API keys",
+      "apiKeys": "Access",
       "providers": "Providers & models",
       "sources": "Overview",
       "evaluations": "Evaluation",
@@ -196,7 +196,8 @@
       "title": "Shortcuts",
       "collections": "All knowledge spaces",
       "crawls": "All data sources",
-      "mcp": "MCP endpoints"
+      "mcp": "MCP endpoints",
+      "connectIntegration": "Connect an integration"
     },
     "activity": {
       "title": "Last 24 h",
@@ -231,11 +232,11 @@
       "metaTitle": "MCP endpoints",
       "header": {
         "title": "MCP endpoints",
-        "subtitle": "Endpoints expose one or more knowledge spaces to MCP clients. Click into an endpoint to manage tools, templates, and access."
+        "subtitle": "An endpoint is a wire that exposes knowledge over MCP. You need only a handful — one per authentication mode or embedding model. To give a single integration scoped access, create an Access grant instead."
       },
       "empty": {
-        "title": "No MCP servers yet",
-        "description": "Create one to start exposing tools to AI agents over MCP."
+        "title": "No endpoints yet",
+        "description": "Create one for a new authentication mode or embedding model. To grant an integration scoped access, use Access instead."
       },
       "unknownModel": "(unknown)",
       "externallyManaged": {
@@ -307,8 +308,8 @@
       }
     },
     "detail": {
-      "metaTitle": "MCP server",
-      "backLabel": "MCP servers",
+      "metaTitle": "MCP endpoint",
+      "backLabel": "MCP endpoints",
       "templateLabel": "template: {templateId}",
       "managementBadge": "Management",
       "toolSurfaceTitle": "Tool surface",
@@ -538,7 +539,8 @@
       "fromTemplate": "From a template",
       "fromTemplateHelp": "Configure one tool set (knowledge, files, grounding …).",
       "unified": "Gateway server",
-      "unifiedHelp": "Bundle several existing servers' tools behind one endpoint."
+      "unifiedHelp": "Bundle several existing servers' tools behind one endpoint.",
+      "gateNote": "Endpoints are rare infra — one per auth mode or embedding model. To give an integration scoped access, create an Access grant instead."
     },
     "authMode": {
       "label": "Authentication",
@@ -1037,16 +1039,19 @@
       }
     },
     "keysWithAccess": {
-      "title": "Keys with access",
-      "subtitle": "API keys that can authorize requests to this server — global keys plus any restricted keys scoped to this slug.",
-      "emptyTitle": "No keys grant access yet",
-      "emptyDescription": "Mint a key on the API keys page; pick this server in its scope (or use a global key).",
-      "manageLink": "Manage at API keys →",
+      "title": "Grants using this endpoint",
+      "subtitle": "Access grants that can authorize requests to this endpoint — global grants plus any restricted grants scoped to this slug.",
+      "emptyTitle": "No grants reach this endpoint yet",
+      "emptyDescription": "Create a grant on the Access page; pick this endpoint in its scope (or use a global grant).",
+      "manageLink": "Manage in Access →",
       "colName": "Name",
       "colToken": "Token",
       "colScope": "Scope",
       "globalBadge": "global",
-      "restrictedBadge": "restricted"
+      "restrictedBadge": "restricted",
+      "notGovernedTitle": "Not governed by Access grants",
+      "notGovernedPublic": "This endpoint is public (no authentication) — any client can reach it, so there are no grants to manage.",
+      "notGovernedOauth": "This endpoint is OAuth-fronted — callers authenticate with an OAuth token, not an Access grant."
     },
     "unified": {
       "createTitle": "New unified server",
@@ -1680,18 +1685,18 @@
   },
   "ApiKeys": {
     "page": {
-      "metaTitle": "API keys",
-      "title": "API keys",
-      "subtitle": "Bearer credentials used by integrations to call MCP server endpoints. A key can be global (any api_key-mode server) or restricted to specific MCP servers. Tokens are shown exactly once at creation — store them with the same hygiene you'd give a production secret.",
-      "newButton": "+ New API key"
+      "metaTitle": "Access",
+      "title": "Access",
+      "subtitle": "Grant an integration — an assistant, OpenWebUI, or an agent — scoped access to your endpoints. Each grant carries a bearer token, shown exactly once at creation; store it with the same hygiene you'd give a production secret.",
+      "newButton": "+ New grant"
     },
     "empty": {
-      "title": "No API keys yet",
-      "subtitle": "Create one to let an integration call your MCP servers."
+      "title": "No access grants yet",
+      "subtitle": "Create one to let an integration reach your endpoints."
     },
     "list": {
-      "scopeAll": "All MCP servers",
-      "scopeRestrictedCount": "{count, plural, one {# MCP server} other {# MCP servers}}",
+      "scopeAll": "All endpoints",
+      "scopeRestrictedCount": "{count, plural, one {# endpoint} other {# endpoints}}",
       "scopeApi": "API",
       "preview": "token …{token}",
       "created": "Created {date}",
@@ -1700,25 +1705,25 @@
       "revoked": "Revoked",
       "manage": "Manage",
       "searchPlaceholder": "Search by name or token…",
-      "filterAll": "All keys",
+      "filterAll": "All grants",
       "filterActive": "Active",
       "filterRevoked": "Revoked",
       "filterScoped": "Scoped only",
       "resultCount": "Showing {shown} of {total}",
-      "noMatches": "No API keys match your search."
+      "noMatches": "No grants match your search."
     },
     "scope": {
       "collectionsLabel": "Collections",
-      "collectionsAllHint": "All collections. Select to limit this key to specific collections.",
-      "collectionsSomeHint": "This key can only retrieve from the selected collections.",
+      "collectionsAllHint": "All collections. Select to limit this grant to specific collections.",
+      "collectionsSomeHint": "This grant can only retrieve from the selected collections.",
       "collectionsSearchPlaceholder": "Search collections…",
       "noCollections": "No collections exist yet.",
       "noCollectionMatch": "No collections match your search.",
       "collectionsCount": "{count, plural, one {# collection} other {# collections}}",
       "collectionsSelected": "{count} selected",
       "capabilitiesLabel": "Capabilities",
-      "capabilitiesAllHint": "All capabilities. Select to limit this key to specific tool bundles.",
-      "capabilitiesSomeHint": "This key can only use the selected capability bundles.",
+      "capabilitiesAllHint": "All capabilities. Select to limit this grant to specific tool bundles.",
+      "capabilitiesSomeHint": "This grant can only use the selected capability bundles.",
       "capabilitiesCount": "{count, plural, one {# capability} other {# capabilities}}",
       "fileWorkbenchHint": "Includes upload, Q&A, summarize, tables, audio",
       "capability": {
@@ -1731,67 +1736,88 @@
       }
     },
     "wizard": {
-      "sidebarDescription": "Mint a bearer for an integration and scope what it can reach.",
+      "sidebarDescription": "Give an integration scoped access to your endpoints, and decide exactly what it can reach.",
       "stepIndicator": "Step {current} / {total}",
       "summaryLabel": "Summary",
-      "summaryUnnamed": "Unnamed key",
+      "summaryUnnamed": "Unnamed grant",
       "allCollections": "All collections",
       "allCapabilities": "All capabilities",
       "next": "Next",
       "back": "Back",
-      "reviewServerScope": "MCP server scope",
+      "reviewServerScope": "Endpoint scope",
       "valueYes": "Yes",
       "valueNo": "No",
-      "serverSearchPlaceholder": "Search MCP servers…",
-      "noServerMatch": "No servers match your search.",
+      "serverSearchPlaceholder": "Search endpoints…",
+      "noServerMatch": "No endpoints match your search.",
       "serversSelected": "{count} selected",
       "steps": {
         "basics": "Basics",
-        "basicsDescription": "Name, server scope, API access.",
+        "basicsDescription": "Name, endpoint scope, API access.",
         "scope": "Scope",
         "scopeDescription": "Collections and capabilities.",
         "review": "Review",
         "reviewDescription": "Confirm and create."
       },
       "step1Title": "Name and access",
-      "step1Description": "Give the key a name and choose which MCP servers it may authorize.",
-      "step2Title": "What this key can reach",
+      "step1Description": "Give the grant a name and choose which endpoints it may reach.",
+      "step2Title": "What this grant can reach",
       "step2Description": "Narrow to specific collections and capability bundles, or leave both as All.",
       "step3Title": "Review",
-      "step3Description": "The token is shown once after creation — store it immediately."
+      "step3Description": "The token is shown once after creation — you'll get it, plus the endpoint URLs, on the next screen.",
+      "reviewNextHint": "After you create the grant, the next screen shows the endpoint URL(s) and the one-time token to hand to the integration."
     },
     "newDialog": {
-      "title": "New API key",
-      "description": "Pick a name and choose which MCP servers this key may access.",
+      "title": "New access grant",
+      "description": "Pick a name and choose which endpoints this grant may reach.",
       "nameLabel": "Name",
       "namePlaceholder": "Chat backend production",
       "scopeLabel": "Scope",
-      "scopeAll": "All MCP servers",
-      "scopeAllHelp": "Accepted by every api_key-mode server in this deployment.",
-      "scopeRestricted": "Specific MCP servers",
-      "scopeRestrictedHelp": "Pick one or more servers below.",
-      "noServersAvailable": "No api_key-mode MCP servers exist yet. Create one first.",
+      "scopeAll": "All endpoints",
+      "scopeAllHelp": "Accepted by every api_key-mode endpoint in this deployment.",
+      "scopeRestricted": "Specific endpoints",
+      "scopeRestrictedHelp": "Pick one or more endpoints below.",
+      "noServersAvailable": "No api_key-mode endpoints exist yet. Create one first.",
       "apiAccessLabel": "API access",
-      "apiAccessHelp": "Allow this key to call REST API endpoints such as file uploads (/api/uploads).",
-      "create": "Create key",
+      "apiAccessHelp": "Allow this grant to call REST API endpoints such as file uploads (/api/uploads).",
+      "create": "Create grant",
       "creating": "Creating…"
     },
-    "reveal": {
-      "title": "Copy this token now",
-      "description": "We never store the cleartext — once you dismiss this banner, the only way to recover access is to rotate the key.",
-      "copyButton": "Copy",
-      "copied": "Copied",
-      "dismiss": "I've stored it safely"
+    "connect": {
+      "title": "Connect",
+      "subtitle": "Hand the integration one of these endpoint URLs together with the token above.",
+      "reachesAll": "This grant reaches all api_key-mode endpoints.",
+      "reachesCount": "Reaches {count, plural, one {# endpoint} other {# endpoints}}",
+      "mcpUrlLabel": "MCP endpoint",
+      "openapiUrlLabel": "OpenAPI tool-server URL",
+      "tokenLabel": "Bearer token",
+      "tokenHintReveal": "Shown once, just now — copy it before you leave this page.",
+      "tokenHintGone": "Shown only once at creation. Rotate the grant to mint a fresh token.",
+      "copyAriaLabel": "Copy {label}",
+      "toastCopied": "{label} copied",
+      "noEndpoints": "This grant reaches no endpoints yet. Add one in Scope below.",
+      "viewEndpoint": "Open endpoint"
+    },
+    "effectiveTools": {
+      "title": "Effective tools",
+      "subtitle": "What this grant actually exposes — its capabilities over its collections, per endpoint it reaches. Test any tool to see its real, scoped result.",
+      "noEndpoints": "This grant reaches no endpoints yet.",
+      "endpointEmpty": "No tools — its capability scope excludes everything this endpoint offers.",
+      "toolCount": "{count, plural, one {# tool} other {# tools}}"
+    },
+    "playground": {
+      "title": "Playground",
+      "subtitle": "Chat against an endpoint as this grant — the model only sees the grant's tools and collections, exactly as the integration would on the wire.",
+      "endpointPlaceholder": "Pick an endpoint"
     },
     "detail": {
-      "backLabel": "API keys",
+      "backLabel": "Access",
       "scopeSectionTitle": "Scope",
-      "scopeSectionSubtitle": "Decide which MCP servers this key may access.",
+      "scopeSectionSubtitle": "Decide which endpoints this grant may reach.",
       "apiAccessLabel": "API access",
-      "apiAccessHelp": "Allow this key to call REST API endpoints such as file uploads.",
+      "apiAccessHelp": "Allow this grant to call REST API endpoints such as file uploads.",
       "renameSectionTitle": "Name",
-      "renameSubtitle": "What this key is called in the UI.",
-      "editNameAria": "Rename API key",
+      "renameSubtitle": "What this grant is called in the UI.",
+      "editNameAria": "Rename grant",
       "saveNameButton": "Save name",
       "savingName": "Saving…",
       "saveScopeButton": "Save scope",
@@ -1802,34 +1828,34 @@
       "rotating": "Rotating…",
       "rotateConfirm": "Rotate this key? The previous token will stop working immediately.",
       "revokeSectionTitle": "Revoke",
-      "revokeSubtitle": "Mark this key as revoked. Existing requests fail; the row is kept for audit history.",
-      "revokeButton": "Revoke key",
+      "revokeSubtitle": "Mark this grant as revoked. Existing requests fail; the row is kept for audit history.",
+      "revokeButton": "Revoke grant",
       "revoking": "Revoking…",
-      "revokeConfirm": "Revoke this key? Integrations using it will stop working.",
-      "revokedAlready": "This key has been revoked.",
+      "revokeConfirm": "Revoke this grant? Integrations using it will stop working.",
+      "revokedAlready": "This grant has been revoked.",
       "deleteSectionTitle": "Delete",
-      "deleteSubtitle": "Remove this key entirely. Audit rows pointing at it stay; the row no longer exists.",
-      "deleteButton": "Delete key",
+      "deleteSubtitle": "Remove this grant entirely. Audit rows pointing at it stay; the row no longer exists.",
+      "deleteButton": "Delete grant",
       "deleting": "Deleting…",
-      "deleteConfirm": "Delete this key? This is permanent.",
+      "deleteConfirm": "Delete this grant? This is permanent.",
       "dangerZoneTitle": "Danger zone",
       "dangerZoneSubtitle": "Irreversible actions. Proceed with care."
     },
     "errors": {
       "nameRequired": "Name is required.",
-      "scopeRequired": "Pick at least one MCP server for a restricted key.",
-      "notFound": "API key not found.",
-      "alreadyRevoked": "This key has already been revoked.",
-      "createFailed": "Failed to create API key.",
-      "rotateFailed": "Failed to rotate API key.",
-      "revokeFailed": "Failed to revoke API key.",
-      "updateFailed": "Failed to update API key."
+      "scopeRequired": "Pick at least one endpoint for a restricted grant.",
+      "notFound": "Access grant not found.",
+      "alreadyRevoked": "This grant has already been revoked.",
+      "createFailed": "Failed to create access grant.",
+      "rotateFailed": "Failed to rotate token.",
+      "revokeFailed": "Failed to revoke access grant.",
+      "updateFailed": "Failed to update access grant."
     },
     "toast": {
-      "created": "API key created",
-      "rotated": "API key rotated",
-      "revoked": "API key revoked",
-      "deleted": "API key deleted",
+      "created": "Access grant created",
+      "rotated": "Token rotated",
+      "revoked": "Access grant revoked",
+      "deleted": "Access grant deleted",
       "scopeSaved": "Scope saved",
       "renamed": "Name saved"
     }

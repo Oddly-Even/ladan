@@ -9,6 +9,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -85,6 +86,10 @@ export function NewMcpServerDialog({
               </span>
             </div>
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <p className="text-muted-foreground px-2 py-1.5 text-[11px] leading-snug">
+            {t("gateNote")}
+          </p>
         </DropdownMenuContent>
       </DropdownMenu>
 

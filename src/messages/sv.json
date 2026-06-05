@@ -109,10 +109,10 @@
       "webSources": "Källor",
       "webHealth": "Hälsa",
       "crawls": "Webbkällor",
-      "mcpServers": "Servrar",
+      "mcpServers": "Endpoints",
       "health": "Hälsa",
       "users": "Användare",
-      "apiKeys": "API-nycklar",
+      "apiKeys": "Åtkomst",
       "providers": "Leverantörer & modeller",
       "config": "Konfiguration (plan/apply)",
       "openwebui": "OpenWebUI",
@@ -159,9 +159,9 @@
       "collections": "Kunskapsytor",
       "crawls": "Webbkällor",
       "health": "Hälsa",
-      "mcpServers": "Servrar",
+      "mcpServers": "Endpoints",
       "users": "Användare",
-      "apiKeys": "API-nycklar",
+      "apiKeys": "Åtkomst",
       "providers": "Leverantörer & modeller",
       "sources": "Översikt",
       "evaluations": "Utvärdering",
@@ -196,7 +196,8 @@
       "title": "Genvägar",
       "collections": "Alla kunskapsytor",
       "crawls": "Alla datakällor",
-      "mcp": "MCP:s"
+      "mcp": "MCP-endpoints",
+      "connectIntegration": "Anslut en integration"
     },
     "activity": {
       "title": "Senaste 24 h",
@@ -228,14 +229,14 @@
   },
   "McpServers": {
     "list": {
-      "metaTitle": "MCP:s",
+      "metaTitle": "MCP-endpoints",
       "header": {
-        "title": "MCP:s",
-        "subtitle": "MCP:s exponerar en eller flera kunskapsytor för MCP-klienter. Klicka in på en MCP för att hantera verktyg, mallar och åtkomst."
+        "title": "MCP-endpoints",
+        "subtitle": "En endpoint är en kanal som exponerar kunskap via MCP. Du behöver bara ett fåtal — en per autentiseringsläge eller inbäddningsmodell. För att ge en enskild integration avgränsad åtkomst skapar du en åtkomst i stället."
       },
       "empty": {
-        "title": "Inga MCP-servrar än",
-        "description": "Skapa en för att börja exponera verktyg till AI-agenter via MCP."
+        "title": "Inga endpoints än",
+        "description": "Skapa en för ett nytt autentiseringsläge eller en ny inbäddningsmodell. För att ge en integration avgränsad åtkomst använder du Åtkomst i stället."
       },
       "unknownModel": "(okänd)",
       "externallyManaged": {
@@ -307,8 +308,8 @@
       }
     },
     "detail": {
-      "metaTitle": "MCP-server",
-      "backLabel": "MCP-servrar",
+      "metaTitle": "MCP-endpoint",
+      "backLabel": "MCP-endpoints",
       "templateLabel": "mall: {templateId}",
       "managementBadge": "Management",
       "toolSurfaceTitle": "Verktygsyta",
@@ -538,7 +539,8 @@
       "fromTemplate": "Från en mall",
       "fromTemplateHelp": "Konfigurera en verktygsuppsättning (kunskap, filer, grounding …).",
       "unified": "Gateway-server",
-      "unifiedHelp": "Samla flera befintliga servrars verktyg bakom en endpoint."
+      "unifiedHelp": "Samla flera befintliga servrars verktyg bakom en endpoint.",
+      "gateNote": "Endpoints är sällsynt infrastruktur — en per autentiseringsläge eller inbäddningsmodell. För att ge en integration avgränsad åtkomst skapar du en åtkomst i stället."
     },
     "authMode": {
       "label": "Autentisering",
@@ -693,7 +695,7 @@
     "protocols": {
       "connect": {
         "title": "Anslut",
-        "subtitle": "Den här servern nås via två protokoll. Kopiera en slutpunkt till din klient.",
+        "subtitle": "Den här servern nås via två protokoll. Kopiera en endpoint till din klient.",
         "mcpUrlLabel": "MCP-endpoint",
         "mcpHint": "För MCP-native klienter (Claude Desktop, OpenWebUI:s inbyggda MCP, IDE-agenter). Fungerar i alla autentiseringslägen.",
         "openapiUrlLabel": "URL för OpenAPI-verktygsserver",
@@ -1037,16 +1039,19 @@
       }
     },
     "keysWithAccess": {
-      "title": "Nycklar med åtkomst",
-      "subtitle": "API-nycklar som får anropa den här servern — globala nycklar plus eventuella begränsade nycklar som listar den här sluggen.",
-      "emptyTitle": "Inga nycklar ger åtkomst än",
-      "emptyDescription": "Skapa en nyckel under API-nycklar; välj den här servern i nyckelns behörighet (eller använd en global nyckel).",
-      "manageLink": "Hantera under API-nycklar →",
+      "title": "Åtkomster som använder den här endpointen",
+      "subtitle": "Åtkomster som får anropa den här endpointen — globala åtkomster plus eventuella begränsade åtkomster som listar den här sluggen.",
+      "emptyTitle": "Ingen åtkomst når den här endpointen än",
+      "emptyDescription": "Skapa en åtkomst under Åtkomst; välj den här endpointen i dess behörighet (eller använd en global åtkomst).",
+      "manageLink": "Hantera under Åtkomst →",
       "colName": "Namn",
       "colToken": "Token",
       "colScope": "Behörighet",
       "globalBadge": "global",
-      "restrictedBadge": "begränsad"
+      "restrictedBadge": "begränsad",
+      "notGovernedTitle": "Styrs inte av åtkomster",
+      "notGovernedPublic": "Den här endpointen är öppen (ingen autentisering) — vilken klient som helst kan nå den, så det finns inga åtkomster att hantera.",
+      "notGovernedOauth": "Den här endpointen skyddas av OAuth — anropare autentiserar med en OAuth-token, inte med en åtkomst."
     },
     "unified": {
       "createTitle": "Ny enhetlig server",
@@ -1655,18 +1660,18 @@
   },
   "ApiKeys": {
     "page": {
-      "metaTitle": "API-nycklar",
-      "title": "API-nycklar",
-      "subtitle": "Bearer-uppgifter som integrationer använder för att anropa MCP-servrar. En nyckel kan gälla alla MCP-servrar i api_key-läge eller begränsas till specifika servrar. Tokens visas exakt en gång vid skapandet — förvara dem lika noga som vilken produktionshemlighet som helst.",
-      "newButton": "+ Ny API-nyckel"
+      "metaTitle": "Åtkomst",
+      "title": "Åtkomst",
+      "subtitle": "Ge en integration — en assistent, OpenWebUI eller en agent — avgränsad åtkomst till dina endpoints. Varje åtkomst bär en bearer-token som visas exakt en gång vid skapandet; förvara den lika noga som vilken produktionshemlighet som helst.",
+      "newButton": "+ Ny åtkomst"
     },
     "empty": {
-      "title": "Inga API-nycklar ännu",
-      "subtitle": "Skapa en för att låta en integration anropa dina MCP-servrar."
+      "title": "Inga åtkomster ännu",
+      "subtitle": "Skapa en för att låta en integration nå dina endpoints."
     },
     "list": {
-      "scopeAll": "Alla MCP-servrar",
-      "scopeRestrictedCount": "{count, plural, one {# MCP-server} other {# MCP-servrar}}",
+      "scopeAll": "Alla endpoints",
+      "scopeRestrictedCount": "{count, plural, one {# endpoint} other {# endpoints}}",
       "scopeApi": "API",
       "preview": "token …{token}",
       "created": "Skapad {date}",
@@ -1675,25 +1680,25 @@
       "revoked": "Spärrad",
       "manage": "Hantera",
       "searchPlaceholder": "Sök på namn eller token…",
-      "filterAll": "Alla nycklar",
+      "filterAll": "Alla åtkomster",
       "filterActive": "Aktiva",
       "filterRevoked": "Spärrade",
       "filterScoped": "Endast avgränsade",
       "resultCount": "Visar {shown} av {total}",
-      "noMatches": "Inga API-nycklar matchar din sökning."
+      "noMatches": "Inga åtkomster matchar din sökning."
     },
     "scope": {
       "collectionsLabel": "Samlingar",
-      "collectionsAllHint": "Alla samlingar. Välj för att begränsa nyckeln till specifika samlingar.",
-      "collectionsSomeHint": "Nyckeln kan bara hämta från de valda samlingarna.",
+      "collectionsAllHint": "Alla samlingar. Välj för att begränsa åtkomsten till specifika samlingar.",
+      "collectionsSomeHint": "Åtkomsten kan bara hämta från de valda samlingarna.",
       "collectionsSearchPlaceholder": "Sök samlingar…",
       "noCollections": "Det finns inga samlingar ännu.",
       "noCollectionMatch": "Inga samlingar matchar din sökning.",
       "collectionsCount": "{count, plural, one {# samling} other {# samlingar}}",
       "collectionsSelected": "{count} valda",
       "capabilitiesLabel": "Funktioner",
-      "capabilitiesAllHint": "Alla funktioner. Välj för att begränsa nyckeln till specifika verktygspaket.",
-      "capabilitiesSomeHint": "Nyckeln kan bara använda de valda funktionspaketen.",
+      "capabilitiesAllHint": "Alla funktioner. Välj för att begränsa åtkomsten till specifika verktygspaket.",
+      "capabilitiesSomeHint": "Åtkomsten kan bara använda de valda funktionspaketen.",
       "capabilitiesCount": "{count, plural, one {# funktion} other {# funktioner}}",
       "fileWorkbenchHint": "Inkluderar uppladdning, frågor och svar, sammanfattning, tabeller, ljud",
       "capability": {
@@ -1706,67 +1711,88 @@
       }
     },
     "wizard": {
-      "sidebarDescription": "Skapa en bearer för en integration och avgränsa vad den når.",
+      "sidebarDescription": "Ge en integration avgränsad åtkomst till dina endpoints och bestäm exakt vad den når.",
       "stepIndicator": "Steg {current} / {total}",
       "summaryLabel": "Sammanfattning",
-      "summaryUnnamed": "Namnlös nyckel",
+      "summaryUnnamed": "Namnlös åtkomst",
       "allCollections": "Alla samlingar",
       "allCapabilities": "Alla funktioner",
       "next": "Nästa",
       "back": "Tillbaka",
-      "reviewServerScope": "MCP-serverbehörighet",
+      "reviewServerScope": "Endpoint-behörighet",
       "valueYes": "Ja",
       "valueNo": "Nej",
-      "serverSearchPlaceholder": "Sök MCP-servrar…",
-      "noServerMatch": "Inga servrar matchar din sökning.",
+      "serverSearchPlaceholder": "Sök endpoints…",
+      "noServerMatch": "Inga endpoints matchar din sökning.",
       "serversSelected": "{count} valda",
       "steps": {
         "basics": "Grundläggande",
-        "basicsDescription": "Namn, serverbehörighet, API-åtkomst.",
+        "basicsDescription": "Namn, endpoint-behörighet, API-åtkomst.",
         "scope": "Räckvidd",
         "scopeDescription": "Samlingar och funktioner.",
         "review": "Granska",
         "reviewDescription": "Bekräfta och skapa."
       },
       "step1Title": "Namn och åtkomst",
-      "step1Description": "Ge nyckeln ett namn och välj vilka MCP-servrar den får auktorisera.",
-      "step2Title": "Vad nyckeln når",
+      "step1Description": "Ge åtkomsten ett namn och välj vilka endpoints den får nå.",
+      "step2Title": "Vad den här åtkomsten når",
       "step2Description": "Begränsa till specifika samlingar och funktionspaket, eller lämna båda som Alla.",
       "step3Title": "Granska",
-      "step3Description": "Token visas en gång efter skapandet — spara den direkt."
+      "step3Description": "Token visas en gång efter skapandet — du får den, tillsammans med endpoint-URL:erna, på nästa skärm.",
+      "reviewNextHint": "När du har skapat åtkomsten visar nästa skärm endpoint-URL:erna och engångstoken att lämna till integrationen."
     },
     "newDialog": {
-      "title": "Ny API-nyckel",
-      "description": "Välj ett namn och vilka MCP-servrar nyckeln får anropa.",
+      "title": "Ny åtkomst",
+      "description": "Välj ett namn och vilka endpoints den här åtkomsten får nå.",
       "nameLabel": "Namn",
       "namePlaceholder": "Chattbackend produktion",
       "scopeLabel": "Behörighet",
-      "scopeAll": "Alla MCP-servrar",
-      "scopeAllHelp": "Accepteras av samtliga MCP-servrar i api_key-läge i den här installationen.",
-      "scopeRestricted": "Specifika MCP-servrar",
-      "scopeRestrictedHelp": "Välj en eller flera servrar nedan.",
-      "noServersAvailable": "Det finns inga MCP-servrar i api_key-läge ännu. Skapa en först.",
+      "scopeAll": "Alla endpoints",
+      "scopeAllHelp": "Accepteras av samtliga endpoints i api_key-läge i den här installationen.",
+      "scopeRestricted": "Specifika endpoints",
+      "scopeRestrictedHelp": "Välj en eller flera endpoints nedan.",
+      "noServersAvailable": "Det finns inga endpoints i api_key-läge ännu. Skapa en först.",
       "apiAccessLabel": "API-åtkomst",
-      "apiAccessHelp": "Tillåt nyckeln att anropa REST API-slutpunkter som filuppladdning (/api/uploads).",
-      "create": "Skapa nyckel",
+      "apiAccessHelp": "Tillåt den här åtkomsten att anropa REST API-endpoints som filuppladdning (/api/uploads).",
+      "create": "Skapa åtkomst",
       "creating": "Skapar…"
     },
-    "reveal": {
-      "title": "Kopiera token nu",
-      "description": "Vi lagrar aldrig klartexten — när du stänger den här rutan är det bara rotation som återställer åtkomst.",
-      "copyButton": "Kopiera",
-      "copied": "Kopierad",
-      "dismiss": "Jag har sparat den"
+    "connect": {
+      "title": "Anslut",
+      "subtitle": "Lämna en av dessa endpoint-URL:er till integrationen tillsammans med token ovan.",
+      "reachesAll": "Den här åtkomsten når alla endpoints i api_key-läge.",
+      "reachesCount": "Når {count, plural, one {# endpoint} other {# endpoints}}",
+      "mcpUrlLabel": "MCP-endpoint",
+      "openapiUrlLabel": "OpenAPI-verktygsserver-URL",
+      "tokenLabel": "Bearer-token",
+      "tokenHintReveal": "Visas en gång, precis nu — kopiera den innan du lämnar sidan.",
+      "tokenHintGone": "Visas bara en gång vid skapandet. Rotera åtkomsten för att skapa en ny token.",
+      "copyAriaLabel": "Kopiera {label}",
+      "toastCopied": "{label} kopierad",
+      "noEndpoints": "Den här åtkomsten når inga endpoints än. Lägg till en under Behörighet nedan.",
+      "viewEndpoint": "Öppna endpoint"
+    },
+    "effectiveTools": {
+      "title": "Tillgängliga verktyg",
+      "subtitle": "Vad den här åtkomsten faktiskt exponerar — dess funktioner över dess samlingar, per endpoint den når. Testa ett verktyg för att se dess faktiska, avgränsade resultat.",
+      "noEndpoints": "Den här åtkomsten når inga endpoints än.",
+      "endpointEmpty": "Inga verktyg — dess funktionsbehörighet utesluter allt den här endpointen erbjuder.",
+      "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}"
+    },
+    "playground": {
+      "title": "Sandlåda",
+      "subtitle": "Chatta mot en endpoint som den här åtkomsten — modellen ser bara åtkomstens verktyg och samlingar, precis som integrationen gör på riktigt.",
+      "endpointPlaceholder": "Välj en endpoint"
     },
     "detail": {
-      "backLabel": "API-nycklar",
+      "backLabel": "Åtkomst",
       "scopeSectionTitle": "Behörighet",
-      "scopeSectionSubtitle": "Välj vilka MCP-servrar nyckeln får anropa.",
+      "scopeSectionSubtitle": "Välj vilka endpoints den här åtkomsten får nå.",
       "apiAccessLabel": "API-åtkomst",
-      "apiAccessHelp": "Tillåt nyckeln att anropa REST API-slutpunkter som filuppladdning.",
+      "apiAccessHelp": "Tillåt den här åtkomsten att anropa REST API-endpoints som filuppladdning.",
       "renameSectionTitle": "Namn",
-      "renameSubtitle": "Vad nyckeln heter i gränssnittet.",
-      "editNameAria": "Byt namn på API-nyckel",
+      "renameSubtitle": "Vad den här åtkomsten heter i gränssnittet.",
+      "editNameAria": "Byt namn på åtkomst",
       "saveNameButton": "Spara namn",
       "savingName": "Sparar…",
       "saveScopeButton": "Spara behörighet",
@@ -1775,36 +1801,36 @@
       "rotateSubtitle": "Skapa en ny klartext-token. Den tidigare slutar fungera direkt.",
       "rotateButton": "Rotera",
       "rotating": "Roterar…",
-      "rotateConfirm": "Rotera den här nyckeln? Den tidigare token slutar fungera direkt.",
+      "rotateConfirm": "Rotera den här åtkomsten? Den tidigare token slutar fungera direkt.",
       "revokeSectionTitle": "Spärra",
-      "revokeSubtitle": "Markera nyckeln som spärrad. Pågående anrop misslyckas; raden ligger kvar för audit-historik.",
-      "revokeButton": "Spärra nyckel",
+      "revokeSubtitle": "Markera åtkomsten som spärrad. Pågående anrop misslyckas; raden ligger kvar för audit-historik.",
+      "revokeButton": "Spärra åtkomst",
       "revoking": "Spärrar…",
-      "revokeConfirm": "Spärra den här nyckeln? Integrationer som använder den slutar fungera.",
-      "revokedAlready": "Den här nyckeln är spärrad.",
+      "revokeConfirm": "Spärra den här åtkomsten? Integrationer som använder den slutar fungera.",
+      "revokedAlready": "Den här åtkomsten är spärrad.",
       "deleteSectionTitle": "Ta bort",
-      "deleteSubtitle": "Ta bort nyckeln helt. Audit-rader som pekar på den finns kvar; själva raden försvinner.",
-      "deleteButton": "Ta bort nyckel",
+      "deleteSubtitle": "Ta bort åtkomsten helt. Audit-rader som pekar på den finns kvar; själva raden försvinner.",
+      "deleteButton": "Ta bort åtkomst",
       "deleting": "Tar bort…",
-      "deleteConfirm": "Ta bort den här nyckeln? Det går inte att ångra.",
+      "deleteConfirm": "Ta bort den här åtkomsten? Det går inte att ångra.",
       "dangerZoneTitle": "Farozon",
       "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig."
     },
     "errors": {
       "nameRequired": "Namn krävs.",
-      "scopeRequired": "Välj minst en MCP-server för en begränsad nyckel.",
-      "notFound": "API-nyckel hittades inte.",
-      "alreadyRevoked": "Nyckeln är redan spärrad.",
-      "createFailed": "Kunde inte skapa API-nyckeln.",
-      "rotateFailed": "Kunde inte rotera API-nyckeln.",
-      "revokeFailed": "Kunde inte spärra API-nyckeln.",
-      "updateFailed": "Kunde inte uppdatera API-nyckeln."
+      "scopeRequired": "Välj minst en endpoint för en begränsad åtkomst.",
+      "notFound": "Åtkomsten hittades inte.",
+      "alreadyRevoked": "Åtkomsten är redan spärrad.",
+      "createFailed": "Kunde inte skapa åtkomsten.",
+      "rotateFailed": "Kunde inte rotera token.",
+      "revokeFailed": "Kunde inte spärra åtkomsten.",
+      "updateFailed": "Kunde inte uppdatera åtkomsten."
     },
     "toast": {
-      "created": "API-nyckel skapad",
-      "rotated": "API-nyckel roterad",
-      "revoked": "API-nyckel spärrad",
-      "deleted": "API-nyckel borttagen",
+      "created": "Åtkomst skapad",
+      "rotated": "Token roterad",
+      "revoked": "Åtkomst spärrad",
+      "deleted": "Åtkomst borttagen",
       "scopeSaved": "Behörighet sparad",
       "renamed": "Namn sparat"
     }

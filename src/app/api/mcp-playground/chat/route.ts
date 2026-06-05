@@ -51,6 +51,13 @@ const log = logger.child({ component: "mcp-playground-chat" });
 
 const BodySchema = z.object({
   serverSlug: z.string().min(1),
+  /**
+   * When set, the chat runs under this Access grant's effective scope — the
+   * grant's collection + capability ceiling is applied to the tool surface, so
+   * the operator sees exactly what that integration's bearer would drive. The
+   * gate then becomes `manage ApiKey`. Omit it for the plain endpoint playground.
+   */
+  apiKeyId: z.string().uuid().optional(),
   completionModelId: z.string().uuid(),
   /** Shared playground session id, so files ingested in the session are visible. */
   sessionId: z.string().min(1),
@@ -197,18 +204,21 @@ function reconstructForm(params: ElicitRequest["params"]): {
 }
 
 export async function POST(request: Request) {
-  const { user, denied } = await requireCanApi("manage", "McpServer");
+  const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "invalid request body" }, { status: 400 });
+  }
+  const { serverSlug, apiKeyId, completionModelId, sessionId, messages, attachments, locale } =
+    parsed.data;
+
+  // Grant-scoped runs are gated on `manage ApiKey` (the resource being tested is
+  // the grant); the plain endpoint playground stays `manage McpServer`.
+  const { user, denied } = await requireCanApi("manage", apiKeyId ? "ApiKey" : "McpServer");
   if (denied) return denied;
   // Thread the authenticated operator so privileged tools (the management
   // server) authorize against the real session + RBAC role over the in-memory
   // transport. The route is already admin-gated above.
   const operator = user ? { userId: user.id, role: user.role } : undefined;
-
-  const parsed = BodySchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
-    return NextResponse.json({ error: "invalid request body" }, { status: 400 });
-  }
-  const { serverSlug, completionModelId, sessionId, messages, attachments, locale } = parsed.data;
 
   const resolved = await resolveCompletionModel(completionModelId);
   const cred = await loadProviderCredential(resolved.providerCredentialId);
@@ -239,6 +249,7 @@ export async function POST(request: Request) {
   // starts as just those meta-tools (+ pinned); it grows as the model loads.
   const connection = await connectPlaygroundMcpClient({
     serverSlug,
+    apiKeyId,
     sessionId,
     flatten: false,
     onElicit,
@@ -257,6 +268,7 @@ export async function POST(request: Request) {
   if (discovery) {
     const flat = await connectPlaygroundMcpClient({
       serverSlug,
+      apiKeyId,
       sessionId,
       flatten: true,
       operator,
@@ -369,6 +381,7 @@ export async function POST(request: Request) {
         emitPlan("planning");
         const planConn = await connectPlaygroundMcpClient({
           serverSlug,
+          apiKeyId,
           sessionId,
           flatten: false,
           operator,

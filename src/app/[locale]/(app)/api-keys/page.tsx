@@ -18,9 +18,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
-export default async function ApiKeysPage() {
+export default async function ApiKeysPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await requireCan("manage", "ApiKey");
   const t = await getTranslations("ApiKeys");
+  // The Dashboard "Connect an integration" CTA links here with ?new=1 to start the wizard.
+  const openWizard = (await searchParams).new === "1";
   const [keys, servers, collections] = await Promise.all([
     listApiKeys(),
     listMcpServers(),
@@ -51,7 +57,13 @@ export default async function ApiKeysPage() {
       <PageHeader
         title={t("page.title")}
         subtitle={t("page.subtitle")}
-        action={<NewApiKeyDialog servers={apiKeyServers} collections={collectionOptions} />}
+        action={
+          <NewApiKeyDialog
+            servers={apiKeyServers}
+            collections={collectionOptions}
+            initialOpen={openWizard}
+          />
+        }
       />
 
       {keys.length === 0 ? (

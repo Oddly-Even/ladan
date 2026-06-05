@@ -26,6 +26,7 @@ export function TestToolButton({
   toolName,
   toolKind,
   description,
+  apiKeyId,
   variant = "ghost",
   size = "icon-sm",
 }: {
@@ -33,6 +34,8 @@ export function TestToolButton({
   toolName: string;
   toolKind: string;
   description?: string | null;
+  /** When set, the test runs under this Access grant's effective scope. */
+  apiKeyId?: string;
   variant?: React.ComponentProps<typeof Button>["variant"];
   size?: React.ComponentProps<typeof Button>["size"];
 }) {
@@ -52,7 +55,7 @@ export function TestToolButton({
         <Play />
       </Button>
       <ToolPlaygroundDialog
-        mode={{ kind: "tool", serverSlug, toolName, toolKind, description }}
+        mode={{ kind: "tool", serverSlug, toolName, toolKind, description, apiKeyId }}
         open={open}
         onOpenChange={setOpen}
       />

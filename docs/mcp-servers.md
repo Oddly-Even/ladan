@@ -11,6 +11,8 @@ Two objects, two jobs — keep them distinct:
 - A **server** (`mcp_server`) is a **universe + infra + an addressable endpoint**. It owns what is a _deployment_ concern: the `/mcp/{slug}` URL, the auth mode (`api_key` | `oauth` | `none`), the template that fixes _which tool kinds are even possible_, the model bindings (embedding for intake, completion for deep_retrieve/overview, rerank), file TTLs + per-session caps, the `types` ceiling, and the collection set that bounds the embedding-coherent universe. Servers no longer multiply per use-case — only on bounded **infra** axes (a different embedding model, a different auth mode, a genuinely different profile). A handful, not one-per-assistant.
 - An **api_key** is the **selection within a server's universe**. It carries the _per-consumer_ scope: which servers (the server axis), which collections, and which capability bundles. It only ever **narrows**. You mint a key per consumer (e.g. one per Eneo / OpenWebUI assistant), never a server.
 
+**In the operator UI these two objects are labeled to match their roles:** the server surface is **Endpoints** (`/mcp-servers`, under _Knowledge_) — a rare infra mount point you create only for a new auth mode or embedding model; the key surface is **Access** (`/api-keys`, under _Administration_) — the day-to-day per-integration grant you create to give an assistant/agent/OpenWebUI scoped access. The Access detail's **Connect** panel shows the endpoint URL(s) a grant reaches together with its one-time bearer; an Endpoint's **Grants using this endpoint** panel shows the reverse (`none`/`oauth` endpoints show an explainer there instead, since they are not governed by grants).
+
 **The ceiling chain.** Scope composes top-down, each layer a subset of the one above:
 
 ```

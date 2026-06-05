@@ -836,11 +836,9 @@ export default async function McpServerDetailPage({
         </PlaygroundSessionProvider>
       )}
 
-      {server.authMode === "api_key" ? (
-        <div className="mt-8">
-          <KeysWithAccessPanel keys={keysWithAccess} />
-        </div>
-      ) : null}
+      <div className="mt-8">
+        <KeysWithAccessPanel keys={keysWithAccess} authMode={server.authMode} />
+      </div>
 
       <div className="mt-8">
         <UsageSummarySection summary={usage} />

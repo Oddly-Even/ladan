@@ -39,12 +39,20 @@ export type RunToolViaMcpInput = {
    * casual test runs don't have to type one.
    */
   sessionId?: string;
+  /**
+   * Test under an Access grant's effective scope. When set, the tool runs with
+   * the grant's collection + capability ceiling applied (same as the wire) — so
+   * a clamped retrieval tool only sees the grant's collections. Omit for the
+   * plain endpoint playground.
+   */
+  apiKeyId?: string;
 };
 
 export async function runToolViaMcp(input: RunToolViaMcpInput): Promise<PlaygroundResult> {
   const { client, close } = await connectPlaygroundMcpClient({
     serverSlug: input.serverSlug,
     sessionId: input.sessionId,
+    apiKeyId: input.apiKeyId,
   });
 
   try {

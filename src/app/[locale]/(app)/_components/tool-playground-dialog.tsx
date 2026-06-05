@@ -50,6 +50,8 @@ type Mode = {
   toolName: string;
   toolKind: string;
   description?: string | null;
+  /** When set, runs under this Access grant's effective scope (collection + capability ceiling). */
+  apiKeyId?: string;
 };
 
 type FieldDecl =
@@ -231,12 +233,12 @@ export function ToolPlaygroundDialog({
   const refreshFiles = useCallback(async () => {
     if (!sessionId || !hasFileFields) return;
     try {
-      const rows = await listFilesInPlaygroundAction(mode.serverSlug, sessionId);
+      const rows = await listFilesInPlaygroundAction(mode.serverSlug, sessionId, mode.apiKeyId);
       setSessionFiles(rows.map((r) => ({ file_id: r.file_id, name: r.name, status: r.status })));
     } catch {
       // non-critical — fields still accept manual input
     }
-  }, [sessionId, hasFileFields, mode.serverSlug]);
+  }, [sessionId, hasFileFields, mode.serverSlug, mode.apiKeyId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -262,7 +264,7 @@ export function ToolPlaygroundDialog({
         for (const file of pickedFiles) {
           const fd = new FormData();
           fd.set("file", file);
-          const staged = await uploadToStagingAction(fd);
+          const staged = await uploadToStagingAction(fd, mode.apiKeyId);
           uploadedUrls.push(staged.url);
         }
         const mergedUrls = [...uploadedUrls, ...manualUrls];
@@ -279,6 +281,7 @@ export function ToolPlaygroundDialog({
         toolName: mode.toolName,
         args: argsForRun,
         sessionId: sessionScoped ? sessionId : undefined,
+        apiKeyId: mode.apiKeyId,
       });
       setResult(res);
     } catch (err) {

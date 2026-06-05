@@ -57,9 +57,12 @@ export type PlaygroundChatModelOption = { id: string; name: string };
 export function PlaygroundChatPanel({
   serverSlug,
   completionModels,
+  apiKeyId,
 }: {
   serverSlug: string;
   completionModels: PlaygroundChatModelOption[];
+  /** When set, the chat runs under this Access grant's effective scope (collection + capability ceiling). */
+  apiKeyId?: string;
 }) {
   const t = useTranslations("McpServers.chat");
   const tReset = useTranslations("McpServers.playground.resetConfirm");
@@ -267,7 +270,7 @@ export function PlaygroundChatPanel({
       for (const file of files) {
         const fd = new FormData();
         fd.set("file", file);
-        const staged = await uploadToStagingAction(fd);
+        const staged = await uploadToStagingAction(fd, apiKeyId);
         setAttachments((prev) => [...prev, staged]);
         // Surface it in the shared "Temp uploads" panel as soon as it's staged.
         session?.addStagedFiles([staged]);
@@ -318,6 +321,7 @@ export function PlaygroundChatPanel({
       {
         body: {
           serverSlug,
+          apiKeyId,
           sessionId,
           completionModelId: modelId,
           attachments: sentAttachments,
