@@ -16,6 +16,8 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog, ConfirmDialog } from "@/components/ui/form-dialog";
+import { ChatThread } from "@/app/[locale]/(app)/_components/chat-thread";
+import { ChatComposer } from "@/app/[locale]/(app)/_components/chat-composer";
 import {
   createCompletionEndpointAction,
   deleteCompletionEndpointAction,
@@ -426,69 +428,27 @@ function NumField({
 function EndpointTryPanel({ endpointId }: { endpointId: string }) {
   const t = useTranslations("CompletionEndpoints.tryPanel");
   const [sessionId] = useState(() => crypto.randomUUID());
-  const [input, setInput] = useState("");
   const [transport] = useState(
     () =>
-      new DefaultChatTransport({
-        api: `/api/completion-endpoints/${endpointId}/preview-chat`,
-        prepareSendMessagesRequest: ({ messages }) => ({ body: { sessionId, messages } }),
-      }),
+      new DefaultChatTransport({ api: `/api/completion-endpoints/${endpointId}/preview-chat` }),
   );
   const { messages, sendMessage, status, error } = useChat({ transport });
   const busy = status === "submitted" || status === "streaming";
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const text = input.trim();
-    if (!text || busy) return;
-    setInput("");
-    void sendMessage({ text });
-  }
-
+  // Same thread + composer (scrolling, focus, file upload) as the MCP-server
+  // "try in chat". The endpoint's model + servers are resolved server-side, so
+  // the request body only carries the session id and any attachments.
   return (
-    <div className="grid gap-3">
-      <div className="bg-surface-1 grid max-h-72 gap-2 overflow-y-auto rounded-lg border p-3">
-        {messages.length === 0 ? (
-          <p className="text-muted-foreground text-center text-[12px]">{t("empty")}</p>
-        ) : (
-          messages.map((m) => {
-            const isUser = m.role === "user";
-            return (
-              <div key={m.id} className={isUser ? "flex justify-end" : "flex justify-start"}>
-                <div
-                  className={
-                    isUser
-                      ? "bg-primary text-primary-foreground max-w-[85%] rounded-lg px-3 py-2 text-[13px]"
-                      : "bg-surface-2 max-w-[90%] rounded-lg border px-3 py-2 text-[13px] whitespace-pre-wrap"
-                  }
-                >
-                  {m.parts.map((part, i) => {
-                    if (part.type === "text") return <span key={i}>{(part as { text: string }).text}</span>;
-                    if (part.type === "dynamic-tool") {
-                      const p = part as { toolName?: string; state?: string };
-                      const done = p.state === "output-available" || p.state === "output-error";
-                      return (
-                        <span key={i} className="text-muted-foreground block font-mono text-[11px]">
-                          · {p.toolName ?? "tool"}
-                          {done ? " ✓" : "…"}
-                        </span>
-                      );
-                    }
-                    return null;
-                  })}
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+    <div className="flex h-[26rem] min-h-0 flex-col gap-3">
+      <ChatThread messages={messages} status={status} emptyText={t("empty")} />
       {error ? <p className="text-destructive text-[12px]">{t("error")}</p> : null}
-      <form className="flex items-end gap-2" onSubmit={submit}>
-        <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder={t("placeholder")} disabled={busy} />
-        <Button type="submit" disabled={busy || !input.trim()}>
-          {t("send")}
-        </Button>
-      </form>
+      <ChatComposer
+        busy={busy}
+        placeholder={t("placeholder")}
+        onSend={(text, attachments) => {
+          void sendMessage({ text }, { body: { sessionId, attachments } });
+        }}
+      />
     </div>
   );
 }

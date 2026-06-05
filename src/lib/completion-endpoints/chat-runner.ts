@@ -37,54 +37,106 @@ export type RunEndpointChatInput = {
   serverSlugs: string[];
   sessionId: string;
   modelMessages: ModelMessage[];
+  /** Files staged via /api/uploads; handed to the model as URLs to ingest itself. */
+  attachments?: { name: string; url: string }[];
   locale: AppLocale;
 };
 
 /**
- * Connect the attached servers and return a streamed `Response`. Throws if a
- * connection fails (the caller maps that to 502) — it closes any already-opened
- * connections first so a partial failure never leaks one.
+ * Fold attached staging URLs into the latest user turn as an instruction to
+ * ingest them with the server's own tool (mirrors the operator playground).
+ */
+function appendAttachmentNote(
+  modelMessages: ModelMessage[],
+  attachments: { name: string; url: string }[] | undefined,
+): void {
+  if (!attachments || attachments.length === 0) return;
+  const note =
+    `The user attached ${attachments.length} file(s). Ingest them with the appropriate tool ` +
+    `before answering, using these URLs:\n` +
+    attachments.map((a) => `- ${a.name}: ${a.url}`).join("\n");
+  const last = modelMessages[modelMessages.length - 1];
+  if (last && last.role === "user") {
+    if (typeof last.content === "string") last.content = `${last.content}\n\n${note}`;
+    else last.content.push({ type: "text", text: `\n\n${note}` });
+  } else {
+    modelMessages.push({ role: "user", content: note });
+  }
+}
+
+/**
+ * Sanitize an MCP server slug into an MCP-safe tool-name prefix
+ * (`^[a-z0-9_]+$`, capped at 32 like gateway member prefixes). Slugs may carry
+ * hyphens, which aren't valid in tool names, so collapse them to `_`.
+ */
+function toolPrefix(slug: string): string {
+  const p = slug
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 32);
+  return p || "srv";
+}
+
+/**
+ * Connect the attached servers and return a streamed `Response`. A server that
+ * fails to connect is skipped (logged); only errors if none connect. Each
+ * server's tools are namespaced by a slug prefix so duplicate tool names across
+ * servers stay distinct.
  */
 export async function runEndpointChat(input: RunEndpointChatInput): Promise<Response> {
-  const connections: Awaited<ReturnType<typeof connectPlaygroundMcpClient>>[] = [];
-  try {
-    for (const serverSlug of input.serverSlugs) {
-      connections.push(
-        await connectPlaygroundMcpClient({
-          serverSlug,
-          sessionId: input.sessionId,
-          flatten: false,
-          operator: undefined,
-          readOnlyToolsOnly: true,
-          locale: input.locale,
-        }),
-      );
+  // Connect each attached server independently: a single misconfigured server
+  // (e.g. one pointing at a deleted collection) is skipped with a warning rather
+  // than failing the whole endpoint. Only error if none connect.
+  type Connection = Awaited<ReturnType<typeof connectPlaygroundMcpClient>>;
+  const connected: { conn: Connection; serverSlug: string }[] = [];
+  for (const serverSlug of input.serverSlugs) {
+    try {
+      const conn = await connectPlaygroundMcpClient({
+        serverSlug,
+        sessionId: input.sessionId,
+        flatten: false,
+        operator: undefined,
+        readOnlyToolsOnly: true,
+        locale: input.locale,
+      });
+      connected.push({ conn, serverSlug });
+    } catch (err) {
+      log.warn({ err, serverSlug }, "endpoint chat: skipping attached server that failed to connect");
     }
-  } catch (err) {
-    await Promise.all(connections.map((c) => c.close().catch(() => {})));
-    throw err;
+  }
+  if (connected.length === 0) {
+    throw new Error("no attached MCP server could be connected");
   }
 
-  // Merge each server's tools into one set. On a name collision the first server
-  // wins (prefixed composition is what MCP gateways are for — attach a gateway).
+  // Always namespace each server's tools by a sanitized slug prefix
+  // (`hudiksvall__search_eservices`), so two servers exposing the same tool name
+  // stay distinct and the model can target each. Mirrors gateway tool prefixing.
+  // The AI SDK key is what the model calls; `execute` still invokes the original
+  // tool name on its own client (see mcp-tools-adapter), so re-keying is safe.
   const tools: ToolSet = {};
   const instructions: string[] = [];
-  for (const conn of connections) {
+  for (const { conn, serverSlug } of connected) {
     const defs = await listToolsSafe(conn.client);
     const built = buildAiSdkToolsFromDefs(conn.client, defs);
+    const prefix = toolPrefix(serverSlug);
     for (const [name, tool] of Object.entries(built)) {
-      if (name in tools) {
-        log.warn({ name }, "duplicate tool across endpoint servers; keeping first");
+      const key = `${prefix}__${name}`;
+      if (key in tools) {
+        // Only possible if two distinct slugs sanitize to the same prefix.
+        log.warn({ key, serverSlug }, "endpoint chat: prefixed tool name collides; skipping");
         continue;
       }
-      tools[name] = tool;
+      tools[key] = tool;
     }
     const ins = conn.client.getInstructions();
     if (ins) instructions.push(ins);
   }
   const system = instructions.length ? `${SYSTEM_PROMPT}\n\n${instructions.join("\n\n")}` : SYSTEM_PROMPT;
 
-  const closeAll = () => Promise.all(connections.map((c) => c.close().catch(() => {})));
+  appendAttachmentNote(input.modelMessages, input.attachments);
+
+  const closeAll = () => Promise.all(connected.map(({ conn }) => conn.close().catch(() => {})));
   const startedAt = Date.now();
   const { resolved } = input;
 
@@ -111,7 +163,7 @@ export async function runEndpointChat(input: RunEndpointChatInput): Promise<Resp
         latencyMs: Date.now() - startedAt,
         attribution: {
           phase: "mcp-chat-synth",
-          mcpServerId: connections[0]?.mcpServerId ?? null,
+          mcpServerId: connected[0]?.conn.mcpServerId ?? null,
           mcpSessionId: input.sessionId,
         },
       }).catch((err) => log.warn({ err }, "endpoint chat: usage record failed"));

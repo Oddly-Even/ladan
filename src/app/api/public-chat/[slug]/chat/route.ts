@@ -24,7 +24,10 @@ export const dynamic = "force-dynamic";
 
 const log = logger.child({ component: "public-chat" });
 
-const BodySchema = z.object({ messages: z.array(z.unknown()) });
+const BodySchema = z.object({
+  messages: z.array(z.unknown()),
+  attachments: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(),
+});
 
 function bearerToken(request: Request): string | null {
   const match = /^Bearer\s+(.+)$/i.exec((request.headers.get("authorization") ?? "").trim());
@@ -80,6 +83,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       serverSlugs: ep.serverSlugs,
       sessionId: claims.sessionId,
       modelMessages,
+      attachments: parsed.data.attachments,
       locale: loadConfig().MCP_DEFAULT_LOCALE,
     });
     return withMcpCors(response);

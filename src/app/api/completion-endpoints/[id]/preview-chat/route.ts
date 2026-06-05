@@ -23,6 +23,7 @@ const log = logger.child({ component: "endpoint-preview-chat" });
 const BodySchema = z.object({
   sessionId: z.string().min(1),
   messages: z.array(z.unknown()),
+  attachments: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(),
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -61,6 +62,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       serverSlugs: ep.serverSlugs,
       sessionId: parsed.data.sessionId,
       modelMessages,
+      attachments: parsed.data.attachments,
       locale: loadConfig().MCP_DEFAULT_LOCALE,
     });
   } catch (err) {
