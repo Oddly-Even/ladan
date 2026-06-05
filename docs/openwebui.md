@@ -108,6 +108,50 @@ Why this stays isolated and is simpler:
 
 > **Isolated trial vs org-wide rollout.** Trial: Direct (per-user) server + private model + `X-Session-Id`, no env var, no admin-wide change, reversible per account. Rollout: admin/global server + `ENABLE_FORWARD_USER_INFO_HEADERS` + shared model, default-on for everyone (the section above). The trial maps cleanly onto the rollout when you're ready — same tools, same model settings, you just promote the Direct server to a global one and move the settings onto the shared model.
 
+## Configuring OpenWebUI model presets from chat (reverse direction)
+
+Everything above is OpenWebUI **calling into** Ladan. The `openwebui-models` integration runs the other way: it gives a chat LLM tools that **call back into** OpenWebUI's admin model API (`/api/v1/models/...`) to read and reconfigure your workspace **model presets** — system prompt, parameter overrides (temperature, `num_ctx`), base-model binding — mid-conversation. So a user can say "give this model a terser system prompt" and the model applies it through tool calls.
+
+It's an opt-in integration with its own admin surface; it does not appear in the generic template gallery.
+
+### Step 1 — mint an OpenWebUI admin API token
+
+The model-management routes are admin-only, so the token must belong to an OpenWebUI **admin** account.
+
+1. **Enable API keys** (instance setting, default off): Admin Panel ▸ Settings ▸ General ▸ **Enable API Keys** → Save (env `ENABLE_API_KEY=true`). Some builds also gate routes behind `ENABLE_API_KEY_ENDPOINT_RESTRICTIONS` — turn it off or allowlist the model endpoints.
+2. **Generate the key from your account** (not the Admin Panel): avatar ▸ **Settings ▸ Account ▸ API keys ▸ Create new secret key**. Copy the `sk-…` value. It inherits the account's role, so use an admin account — ideally a dedicated service account you control.
+
+### Step 2 — store the connection in Ladan
+
+Open **OpenWebUI** under the operator nav (`/integrations/openwebui`), **Add connection**: a label, the OpenWebUI base URL, and the admin token. The token is AES-GCM encrypted at rest (same as provider credentials); only its last 4 chars are shown afterward.
+
+**The base URL must be reachable from the Ladan server process** (the tools `fetch` from there, not the browser):
+
+- OpenWebUI on the host or another container that publishes a host port, with Ladan in a container on Docker Desktop → `http://host.docker.internal:<port>`.
+- OpenWebUI on the same Docker network as Ladan → the service name + its internal port, e.g. `http://open-webui:8080`.
+- Verify before saving: `curl http://<base-url>/api/config` from inside the Ladan container should return `{"name":"Open WebUI",…}`.
+
+### Step 3 — create the MCP server
+
+From the connection, click **Create MCP server**. This provisions an `api_key` MCP server bound to the connection (the `openwebui-models` template, hidden from the generic gallery) and opens its detail page.
+
+### Step 4 — add it back into OpenWebUI as a tool server
+
+Same flow as any Ladan server (see [Setup](#setup)), with one reversal: now **OpenWebUI calls Ladan**.
+
+1. **Mint a Ladan API key** scoped to this server (`/api-keys`).
+2. **Add it in OpenWebUI** — for a quick per-user trial use **Settings ▸ Tools** (a _Direct_ server, called **browser-side**, so a browser-reachable Ladan URL like `http://localhost:3001/mcp/<slug>` works). URL = the server's base `…/mcp/<slug>`; Bearer = the Ladan key. For an org-wide/global tool server (Admin ▸ Tools, called **server-side** from the OpenWebUI container) use a container-reachable Ladan URL (`http://host.docker.internal:3001/mcp/<slug>`) and set `ENABLE_FORWARD_USER_INFO_HEADERS=true`.
+3. **Use Native function calling.** On the model preset: Advanced Params ▸ **Function Calling = Native**. OpenWebUI's default prompt-based mode calls these tools unreliably.
+4. **In chat**, enable the tool and ask e.g. "list my OpenWebUI models" → `list_models`.
+
+**Tools** (one per OpenWebUI op): `list_models`, `list_base_models`, `get_model` (read); `update_model`, `create_model`, `toggle_model`, `delete_model` (mutating). The typical flow is **list → get → update**: the model lists presets to find the `model_id`, then updates it. `update_model` changes only the fields you pass — Ladan GETs the current preset, merges your fields, and POSTs the whole object back (OpenWebUI's update is a full replace).
+
+**Confirmation.** Mutating tools require confirmation before they run: an interactive prompt where the client supports MCP elicitation, otherwise an explicit `confirm: true` argument. Over OpenWebUI's stateless OpenAPI tool server the model can't be prompted interactively, so the tool's first response tells it to re-call with `confirm: true` — expect a two-step call for any change.
+
+> **Version caveat.** OpenWebUI's `/api/v1/models/...` routes are marked experimental and have shifted between versions. If a call fails, confirm the route shape on your build: set `ENV=dev` and open `/docs`, or watch the request a model's edit page fires in your browser's network tab. `Source:` [`src/mcp-templates/openwebui-models.ts`](../src/mcp-templates/openwebui-models.ts), [`src/lib/openwebui/client.ts`](../src/lib/openwebui/client.ts), [`src/lib/openwebui/ops.ts`](../src/lib/openwebui/ops.ts).
+
+> **Security.** The connection's admin token grants global model-config rights. Anyone who can call these tools (anyone with an API key scoped to this MCP server) can reconfigure or delete model presets across the whole OpenWebUI instance. Scope the API key to just this server, treat it like an admin credential, and prefer a dedicated OpenWebUI service account as the token's owner.
+
 ## Security
 
 Adding Ladan over OpenAPI means OpenWebUI's admin gate is no longer what protects it — **Ladan's per-key authorization is the access-control boundary**. Scope each API key to exactly the server(s) it should reach (restricted keys via `api_key_mcp_server`), and rotate keys you no longer trust. See [Integrations and authentication model](./integrations.md).

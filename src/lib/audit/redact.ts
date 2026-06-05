@@ -29,6 +29,8 @@ const SENSITIVE_KEYS = new Set(
     "authorization",
     "bearer",
     "token",
+    "admintoken",
+    "admin_token",
     "password",
     "apiKey",
     "api_key",

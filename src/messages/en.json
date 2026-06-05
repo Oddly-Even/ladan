@@ -115,6 +115,7 @@
       "apiKeys": "API keys",
       "providers": "Providers & models",
       "config": "Config (plan/apply)",
+      "openwebui": "OpenWebUI",
       "apiDocs": "API docs",
       "audit": "Logs",
       "usage": "Storage & hosting"
@@ -1611,6 +1612,56 @@
     "exported": "Exported the live deployment into the editor.",
     "invalidJson": "The spec is not valid JSON.",
     "needsPrune": "This would destroy resources. Enable Prune to confirm."
+  },
+  "OpenWebUI": {
+    "page": {
+      "metaTitle": "OpenWebUI",
+      "title": "OpenWebUI",
+      "subtitle": "Connect an OpenWebUI instance so a chat LLM can configure its model presets (system prompt, parameters, base model) through MCP tools.",
+      "emptyTitle": "No OpenWebUI connections",
+      "emptyDescription": "Add a connection with your OpenWebUI base URL and an admin API token to expose model-admin tools.",
+      "tokenPreview": "token ····{preview}",
+      "serversSectionTitle": "MCP server",
+      "noServers": "No MCP server provisioned for this connection yet."
+    },
+    "connection": {
+      "newButton": "Add connection",
+      "editButton": "Edit",
+      "newTitle": "Add OpenWebUI connection",
+      "editTitle": "Edit OpenWebUI connection",
+      "newDescription": "Store the base URL and an admin API token of your OpenWebUI instance. The token is encrypted at rest.",
+      "editDescription": "Update the connection. Leave the token blank to keep the stored one.",
+      "saving": "Saving…",
+      "saveButton": "Save",
+      "labelLabel": "Label",
+      "labelPlaceholder": "Production OpenWebUI",
+      "baseUrlLabel": "Base URL",
+      "baseUrlPlaceholder": "https://chat.example.org",
+      "baseUrlHelp": "The root URL of the OpenWebUI instance, without a trailing path.",
+      "tokenLabel": "Admin API token",
+      "tokenHelp": "An OpenWebUI admin API token. Anyone who can call these tools can reconfigure models, so use an admin key you control.",
+      "tokenKeepPlaceholder": "Keep stored token (····{preview})",
+      "toastAdded": "Connection added.",
+      "toastUpdated": "Connection updated.",
+      "toastFailed": "Could not save the connection.",
+      "deleteTooltip": "Delete connection",
+      "deleteInUse": "Remove the {count, plural, one {# MCP server} other {# MCP servers}} using this connection first.",
+      "deleteConfirm": "Delete the OpenWebUI connection \"{label}\"?",
+      "toastDeleted": "Connection deleted.",
+      "toastDeleteFailed": "Could not delete the connection."
+    },
+    "connect": {
+      "button": "Create MCP server",
+      "title": "Create OpenWebUI model-admin server",
+      "description": "Provision an MCP server whose tools configure this OpenWebUI instance's model presets. You'll get an OpenAPI URL to add to OpenWebUI as a tool server.",
+      "creating": "Creating…",
+      "createButton": "Create server",
+      "nameLabel": "Name",
+      "slugLabel": "Slug",
+      "slugHelp": "Used in the endpoint URL: /mcp/<slug>. Lowercase letters, digits, and hyphens.",
+      "toastCreated": "MCP server created.",
+      "toastFailed": "Could not create the MCP server."
+    }
   },
   "ApiKeys": {
     "page": {

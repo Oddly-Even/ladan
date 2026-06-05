@@ -17,15 +17,16 @@ The server list under `/mcp-servers` has type tabs — **All · Servers · Gatew
 
 A template defines a parameter form and the set of tools a server exposes. The built-ins:
 
-| Template (`id`)       | Name                                  | Tools exposed                                                                                            |
-| --------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `knowledge`           | Knowledge search                      | `search_knowledge`, optional `deep_retrieve`, `overview`, `browse_documents`, `get_document`, `ask_user` |
-| `file-workbench`      | File workbench                        | `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`                                            |
-| `audio-transcription` | Audio transcription                   | `ingest_audiofiles`, `transcribe`, `audio_metadata`, `list_files`, `qa`, `summarize`                     |
-| `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                                     |
-| `open-eplatform`      | Municipal e-services (Open ePlatform) | `search_eservices`                                                                                       |
-| `feeds`               | RSS/Atom feeds                        | `search_feeds`                                                                                           |
-| `management`          | Management (admin control plane)      | ~80 operator tools behind discovery (`list_collections`, `create_mcp_server`, …)                         |
+| Template (`id`)       | Name                                  | Tools exposed                                                                                                  |
+| --------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `knowledge`           | Knowledge search                      | `search_knowledge`, optional `deep_retrieve`, `overview`, `browse_documents`, `get_document`, `ask_user`       |
+| `file-workbench`      | File workbench                        | `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`                                                  |
+| `audio-transcription` | Audio transcription                   | `ingest_audiofiles`, `transcribe`, `audio_metadata`, `list_files`, `qa`, `summarize`                           |
+| `grounding`           | Chat grounding                        | `get_chat_grounding`                                                                                           |
+| `open-eplatform`      | Municipal e-services (Open ePlatform) | `search_eservices`                                                                                             |
+| `feeds`               | RSS/Atom feeds                        | `search_feeds`                                                                                                 |
+| `management`          | Management (admin control plane)      | ~80 operator tools behind discovery (`list_collections`, `create_mcp_server`, …)                               |
+| `openwebui-models`    | OpenWebUI model admin (integration)   | `list_models`, `list_base_models`, `get_model`, `update_model`, `create_model`, `toggle_model`, `delete_model` |
 
 - **`knowledge`** — semantic search over a set of Collections. See [RAG retrieval modes](./rag-retrieval-modes.md). All referenced Collections must share one embedding model. Can optionally **accept file uploads** too (`enable_file_upload` — adds `ingest_urls`/`qa`/`summarize` over ad-hoc files, blended with the server's collections). Toggle **Expose search_feeds** to add the feed tool alongside `search_knowledge` for a mixed Collection. Toggle **Expose browse_documents** / **Expose get_document** to add metadata enumeration (list / count / page documents) and exact full-document fetch — the non-ranking surface for "list all documents about X", "how many mention Y", and "open this one in full" (see [RAG retrieval modes](./rag-retrieval-modes.md#specialized-browse_documents-and-get_document)). Toggle **Expose overview** (with a synthesis model) to add a tool that returns a finished, cited "lägesbild" synthesized across many sources (see [Overview](./rag-retrieval-modes.md#overview-corpus-synthesis)).
 - **`file-workbench`** — ad-hoc file Q&A and summarization for chat-style hosts. See [File uploads and file-workbench](./file-workbench.md).
@@ -35,7 +36,9 @@ A template defines a parameter form and the set of tools a server exposes. The b
 - **`feeds`** — `search_feeds` over a Collection of RSS/Atom feed sources: topical search plus a recency listing (latest first) with publish-date and category filters, returning structured per-entry records. Setup either creates a `crawlType=feed` source from a feed URL (or a page that autodiscovers one), or — when reusing a collection that already holds feed sources — binds to it with no URL needed. See [Feeds](./crawling.md#feeds-rssatom).
 - **`management`** — the operator control plane over MCP: ~80 tools that do anything the admin UI can (manage collections, sources, MCP servers, API keys, providers/models, users, evaluations, files). Admin-only, behind progressive discovery, with elicitation-gated destructive actions. Attach only to an `api_key`-auth server (a key granted access carries admin authority). See [Management MCP server](./management-mcp.md).
 
-> A development-only `apps-demo` template exists for exercising the MCP Apps flow; it is never registered in production (`NODE_ENV === "production"` skips it), so it never appears in the operator template list.
+- **`openwebui-models`** — an opt-in **integration** template (not a knowledge surface): its tools call an external OpenWebUI instance's admin model API to configure that instance's workspace model presets (system prompt, parameters, base model) from chat. It is `hidden` from the generic template gallery and provisioned from the dedicated OpenWebUI admin page (`/integrations/openwebui`), which supplies the encrypted connection (base URL + admin token) the tools call. Mutating tools confirm before running. See [Configuring OpenWebUI model presets from chat](./openwebui.md#configuring-openwebui-model-presets-from-chat-reverse-direction). `Source:` `src/mcp-templates/openwebui-models.ts`, `src/lib/openwebui/`.
+
+> A development-only `apps-demo` template exists for exercising the MCP Apps flow; it is never registered in production (`NODE_ENV === "production"` skips it), so it never appears in the operator template list. The `openwebui-models` template is `hidden` for a different reason — it's an integration provisioned from its own admin surface, not the gallery.
 
 Adding a template is a one-file change in `src/mcp-templates/` plus a `registerMcpTemplate(...)` line in `src/mcp-templates/index.ts`.
 

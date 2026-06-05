@@ -79,6 +79,32 @@ export const providerCredential = pgTable(
   (t) => [uniqueIndex("provider_credential_kind_label_uq").on(t.kind, t.label)],
 );
 
+// ---------------------------------------------------------------------------
+// OpenWebUI integration
+// ---------------------------------------------------------------------------
+
+/**
+ * A stored connection to an external OpenWebUI instance, used by the
+ * `openwebui-models` MCP integration to call OpenWebUI's admin API
+ * (`/api/v1/models/...`) on the operator's behalf. Mirrors `provider_credential`:
+ * the admin token is AES-GCM encrypted at rest (`src/lib/crypto/encryption.ts`)
+ * and only its last 4 chars (`admin_token_preview`) are shown in the UI. The
+ * token is decrypted only at tool-call time. Multiple rows are allowed (e.g.
+ * staging + prod), referenced by id from a server's template parameters.
+ */
+export const openwebuiConnection = pgTable(
+  "openwebui_connection",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    label: text("label").notNull(),
+    baseUrl: text("base_url").notNull(),
+    adminTokenEncrypted: bytea("admin_token_encrypted").notNull(),
+    adminTokenPreview: text("admin_token_preview").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("openwebui_connection_label_uq").on(t.label)],
+);
+
 export const embeddingModel = pgTable(
   "embedding_model",
   {

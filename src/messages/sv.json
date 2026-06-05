@@ -115,6 +115,7 @@
       "apiKeys": "API-nycklar",
       "providers": "Leverantörer & modeller",
       "config": "Konfiguration (plan/apply)",
+      "openwebui": "OpenWebUI",
       "apiDocs": "API-dokumentation",
       "audit": "Loggar",
       "usage": "Lagring & drift"
@@ -1586,6 +1587,56 @@
     "exported": "Exporterade den nuvarande driften till redigeraren.",
     "invalidJson": "Specen är inte giltig JSON.",
     "needsPrune": "Detta skulle ta bort resurser. Aktivera Rensa för att bekräfta."
+  },
+  "OpenWebUI": {
+    "page": {
+      "metaTitle": "OpenWebUI",
+      "title": "OpenWebUI",
+      "subtitle": "Anslut en OpenWebUI-instans så att en chatt-LLM kan konfigurera dess modellförval (systemprompt, parametrar, basmodell) via MCP-verktyg.",
+      "emptyTitle": "Inga OpenWebUI-anslutningar",
+      "emptyDescription": "Lägg till en anslutning med din OpenWebUI-bas-URL och en admin-API-token för att exponera verktyg för modelladministration.",
+      "tokenPreview": "token ····{preview}",
+      "serversSectionTitle": "MCP-server",
+      "noServers": "Ingen MCP-server är ännu skapad för den här anslutningen."
+    },
+    "connection": {
+      "newButton": "Lägg till anslutning",
+      "editButton": "Redigera",
+      "newTitle": "Lägg till OpenWebUI-anslutning",
+      "editTitle": "Redigera OpenWebUI-anslutning",
+      "newDescription": "Spara bas-URL och en admin-API-token för din OpenWebUI-instans. Token krypteras i vila.",
+      "editDescription": "Uppdatera anslutningen. Lämna token tom för att behålla den sparade.",
+      "saving": "Sparar…",
+      "saveButton": "Spara",
+      "labelLabel": "Etikett",
+      "labelPlaceholder": "OpenWebUI produktion",
+      "baseUrlLabel": "Bas-URL",
+      "baseUrlPlaceholder": "https://chat.example.org",
+      "baseUrlHelp": "OpenWebUI-instansens rot-URL, utan avslutande sökväg.",
+      "tokenLabel": "Admin-API-token",
+      "tokenHelp": "En admin-API-token för OpenWebUI. Alla som kan anropa verktygen kan ändra modeller, så använd en admin-nyckel du själv kontrollerar.",
+      "tokenKeepPlaceholder": "Behåll sparad token (····{preview})",
+      "toastAdded": "Anslutning tillagd.",
+      "toastUpdated": "Anslutning uppdaterad.",
+      "toastFailed": "Det gick inte att spara anslutningen.",
+      "deleteTooltip": "Ta bort anslutning",
+      "deleteInUse": "Ta först bort {count, plural, one {# MCP-server} other {# MCP-servrar}} som använder anslutningen.",
+      "deleteConfirm": "Ta bort OpenWebUI-anslutningen ”{label}”?",
+      "toastDeleted": "Anslutning borttagen.",
+      "toastDeleteFailed": "Det gick inte att ta bort anslutningen."
+    },
+    "connect": {
+      "button": "Skapa MCP-server",
+      "title": "Skapa server för OpenWebUI-modelladministration",
+      "description": "Skapa en MCP-server vars verktyg konfigurerar modellförvalen i den här OpenWebUI-instansen. Du får en OpenAPI-URL att lägga till i OpenWebUI som verktygsserver.",
+      "creating": "Skapar…",
+      "createButton": "Skapa server",
+      "nameLabel": "Namn",
+      "slugLabel": "Slug",
+      "slugHelp": "Används i endpoint-URL:en: /mcp/<slug>. Små bokstäver, siffror och bindestreck.",
+      "toastCreated": "MCP-server skapad.",
+      "toastFailed": "Det gick inte att skapa MCP-servern."
+    }
   },
   "ApiKeys": {
     "page": {

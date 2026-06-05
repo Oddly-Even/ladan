@@ -118,6 +118,9 @@ import { ASK_USER_KIND, buildAskUserTool } from "@/lib/mcp/tools/ask-user";
 import { MANAGEMENT_OP_KIND } from "@/lib/mcp/tools/management/types";
 import { buildManagementTool } from "@/lib/mcp/tools/management/build";
 import { MANAGEMENT_OPS_BY_NAME } from "@/lib/mcp/tools/management/registry";
+import { OPENWEBUI_MODEL_OP_KIND } from "@/lib/mcp/tools/openwebui/types";
+import { buildOpenWebUiModelTool } from "@/lib/mcp/tools/openwebui/build";
+import { OPENWEBUI_MODEL_OPS_BY_NAME } from "@/lib/openwebui/ops";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolDeps } from "@/lib/mcp/server";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
@@ -429,6 +432,16 @@ export type MaterializedToolConfig =
       op: string;
       title: string | undefined;
       description: string | undefined;
+    }
+  | {
+      kind: typeof OPENWEBUI_MODEL_OP_KIND;
+      name: string;
+      /** Registry key for the op; the builder looks the handler up by it. */
+      op: string;
+      /** openwebui_connection.id whose secret the op loads at call time. */
+      connectionId: string;
+      title: string | undefined;
+      description: string | undefined;
     };
 
 /**
@@ -656,6 +669,16 @@ function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig 
         description: toolDef.description,
       };
     }
+    case "openwebui_model_op": {
+      return {
+        kind: OPENWEBUI_MODEL_OP_KIND,
+        name: toolDef.name ?? toolDef.op,
+        op: toolDef.op,
+        connectionId: toolDef.connectionId,
+        title: toolDef.title,
+        description: toolDef.description,
+      };
+    }
   }
 }
 
@@ -862,6 +885,18 @@ function toToolDefinition(
       const op = MANAGEMENT_OPS_BY_NAME.get(mat.op);
       if (!op) throw new Error(`unknown management op "${mat.op}"`);
       return buildManagementTool({ toolName: mat.name, op, ctx });
+    }
+    case OPENWEBUI_MODEL_OP_KIND: {
+      const op = OPENWEBUI_MODEL_OPS_BY_NAME.get(mat.op);
+      if (!op) throw new Error(`unknown openwebui model op "${mat.op}"`);
+      return buildOpenWebUiModelTool({
+        toolName: mat.name,
+        op,
+        connectionId: mat.connectionId,
+        ctx,
+        title: mat.title,
+        description: mat.description,
+      });
     }
   }
 }

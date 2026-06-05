@@ -588,6 +588,26 @@ export type ManagementToolDef = {
   descriptionOverride?: ToolDescriptionOverridePolicy;
 };
 
+/**
+ * openwebui_model_op: one OpenWebUI model-admin operation (list/get/update/
+ * create/delete/toggle a workspace model preset). The `op` field is the
+ * registry key in `src/lib/openwebui/ops.ts`; the `openwebui-models` template
+ * emits one of these per registry entry, carrying the `openwebui_connection`
+ * id whose base URL + admin token the op calls at runtime. See
+ * `tools/openwebui/build.ts`.
+ */
+export type OpenWebUiModelOpToolDef = {
+  kind: "openwebui_model_op";
+  /** Registry key (op name); also the default wire tool name. */
+  op: string;
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** `openwebui_connection.id` resolved from the template's `connection_id` param. */
+  connectionId: string;
+};
+
 export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | DeepRetrieveToolDef
@@ -609,7 +629,8 @@ export type TemplateToolDef =
   | BrowseDocumentsToolDef
   | GetDocumentToolDef
   | AppsDemoGreetingToolDef
-  | ManagementToolDef;
+  | ManagementToolDef
+  | OpenWebUiModelOpToolDef;
 
 // ---------------------------------------------------------------------------
 // Template definition
@@ -624,6 +645,14 @@ export type McpTemplate = {
    * operator-facing resource tags, not LLM-facing tool descriptions.
    */
   tags?: McpTemplateResourceTag[];
+  /**
+   * Hide this template from the generic "create MCP server from template"
+   * gallery. Used by integration templates (e.g. `openwebui-models`) that are
+   * provisioned from their own dedicated admin surface and aren't relevant to
+   * operators who don't use that integration. Such servers still work fully
+   * once created — this only affects discovery in the gallery.
+   */
+  hidden?: boolean;
   parameters: Record<string, McpTemplateParameter>;
   /**
    * Optional operator-provisioning contract. Templates that require backing

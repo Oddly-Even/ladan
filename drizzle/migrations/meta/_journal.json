@@ -498,6 +498,13 @@
       "when": 1780582778977,
       "tag": "0070_red_chameleon",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1780660570812,
+      "tag": "0071_cultured_changeling",
+      "breakpoints": true
     }
   ]
 }

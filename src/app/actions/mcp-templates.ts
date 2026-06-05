@@ -193,7 +193,11 @@ function previewParameterValues(template: McpTemplate): Record<string, unknown> 
 export async function listTemplatesAction(): Promise<TemplateForUi[]> {
   await requireCan("manage", "McpServer");
   const locale = (await getLocale()) as AppLocale;
-  return listMcpTemplates().map((t) => toUi(t, locale));
+  // `hidden` templates (e.g. the openwebui-models integration) are provisioned
+  // from their own dedicated admin surface, not this generic gallery.
+  return listMcpTemplates()
+    .filter((t) => !t.hidden)
+    .map((t) => toUi(t, locale));
 }
 
 const CreateInputSchema = z.object({

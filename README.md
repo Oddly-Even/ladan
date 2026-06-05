@@ -133,7 +133,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Management MCP server (manage Ladan over MCP)](docs/management-mcp.md)
 - [Declarative configuration (plan/apply)](docs/declarative-config.md)
 - [Consuming Ladan MCP servers (client system prompt)](docs/consuming-servers.md)
-- [Add Ladan to OpenWebUI (OpenAPI tool server)](docs/openwebui.md)
+- [OpenWebUI integration (OpenAPI tool server + model-admin from chat)](docs/openwebui.md)
 - [RAG retrieval modes](docs/rag-retrieval-modes.md)
 - [Omvärldsbevakning (monitoring for new and changed content)](docs/omvarldsbevakning.md)
 - [Evaluation harness](docs/evaluation.md)

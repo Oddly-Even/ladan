@@ -20,6 +20,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  PlugZap,
   ScrollText,
   Server,
   Sun,
@@ -107,6 +108,12 @@ const ADMIN: NavEntry[] = [
   { href: "/api-keys", labelKey: "nav.apiKeys", icon: KeyRound, can: ["manage", "ApiKey"] },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
   { href: "/config", labelKey: "nav.config", icon: FileCog, can: ["manage", "McpServer"] },
+  {
+    href: "/integrations/openwebui",
+    labelKey: "nav.openwebui",
+    icon: PlugZap,
+    can: ["manage", "McpServer"],
+  },
   { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
 ];
