@@ -1,8 +1,37 @@
 # MCP servers
 
-Ladan publishes knowledge to AI clients as **MCP servers** — each one a standards-compliant Streamable HTTP endpoint at `/mcp/{slug}`. This page covers the two kinds of server (template-backed and gateway), the built-in templates, progressive tool discovery, and the optional `ask_user` tool.
+Ladan publishes knowledge to AI clients as **MCP servers** — each one a standards-compliant Streamable HTTP endpoint at `/mcp/{slug}`. This page covers how servers and keys split responsibility (the mental model), the two kinds of server (template-backed and gateway), the built-in templates, progressive tool discovery, and the optional `ask_user` tool.
 
 For the retrieval strategies the knowledge tools implement, see [RAG retrieval modes](./rag-retrieval-modes.md). For how callers authenticate, see [Integrations and authentication model](./integrations.md) and [OAuth setup](./oauth.md).
+
+## Servers, keys, and scope (the mental model)
+
+Two objects, two jobs — keep them distinct:
+
+- A **server** (`mcp_server`) is a **universe + infra + an addressable endpoint**. It owns what is a _deployment_ concern: the `/mcp/{slug}` URL, the auth mode (`api_key` | `oauth` | `none`), the template that fixes _which tool kinds are even possible_, the model bindings (embedding for intake, completion for deep_retrieve/overview, rerank), file TTLs + per-session caps, the `types` ceiling, and the collection set that bounds the embedding-coherent universe. Servers no longer multiply per use-case — only on bounded **infra** axes (a different embedding model, a different auth mode, a genuinely different profile). A handful, not one-per-assistant.
+- An **api_key** is the **selection within a server's universe**. It carries the _per-consumer_ scope: which servers (the server axis), which collections, and which capability bundles. It only ever **narrows**. You mint a key per consumer (e.g. one per Eneo / OpenWebUI assistant), never a server.
+
+**The ceiling chain.** Scope composes top-down, each layer a subset of the one above:
+
+```
+deployment
+  ⊇ minting credential   (the creator ceiling — what an assistant-creator may even grant)
+    ⊇ assistant key      (collections + capabilities baked into the key)
+      ⊇ per-request selection   (a future axis — Mode B / OWUI per-user)
+```
+
+Ladan enforces each `⊆` at the right point: the **creator ceiling at mint time** (attenuation — a scoped key can't mint a broader one) and the **assistant key at the per-request server build** (tool filter + collection clamp), so the MCP wire and the OpenAPI projection inherit it identically. This is defense-in-depth — the gate is Ladan's, not just the consumer's UI.
+
+**Ladan models no "assistant".** The assistant↔key mapping lives in the consumer (Eneo holds it). Ladan ships **one generic primitive** — the per-key scope — and the consumer composes "assistants" on top of it.
+
+**Two credential modes at invocation** (the ceiling _source_ swaps; the enforcement clamp is identical):
+
+- **Mode A — assistant credential (shipped).** The consumer calls with the assistant's scoped key; every caller gets the scope the creator defined; the human caller is audit-only, not a scope input.
+- **Mode B — caller-delegated / on-behalf-of (Phase 2, not yet built).** The consumer forwards the end-user's identity; effective scope = caller entitlements ∩ assistant scope. Same assistant, different knowledge per caller. It drives both Eneo on-behalf-of and OpenWebUI per-user visibility, and layers onto the _same_ clamp as a third ceiling source — no new enforcement point.
+
+For the operator "how" — the pickers, the capability bundles, and the enforcement files — see [Caller-scoped API keys](#caller-scoped-api-keys-collections--capabilities) below.
+
+Source: `src/lib/auth/api-keys.ts` (`resolveApiKeyCeiling`), `src/lib/mcp/server.ts` (capability filter + collection clamp), `src/lib/mcp/tools/capabilities.ts` (bundles), `src/lib/commands/api-keys.ts` (mint-time attenuation).
 
 ## Two kinds of server
 

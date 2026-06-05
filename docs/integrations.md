@@ -5,10 +5,10 @@
 Three independent auth surfaces - don't confuse them:
 
 - **Operator session** gates the operator UI and `/api/*` admin REST routes. Backed by a `user` row (argon2id `passwordHash` for `source='local'`, or an OIDC upsert for `source='idp'`). `POST /api/auth/login` sets a signed encrypted cookie; subsequent requests carry it. The deployment ships seeded with one bootstrap user (`admin` / `admin`, `mustChangeCredentials=true`); first login is force-redirected to `/login/change-credentials`. Optional OIDC adds a "Sign in with IdP" button when `OAUTH_CLIENT_ID` + `OAUTH_CLIENT_SECRET` are set.
-- **API keys** gate the `/api/uploads` and `/api/uploads/{id}` staging-tier endpoints over `Authorization: Bearer <api_key>`. Mint them in the `/api-keys` UI or via `bun run cli` - plaintext is shown exactly once at creation. API keys are independent of operator sessions and are the right credential for upstream-host integrations.
-- **Per-MCP-server bearers** gate `/mcp/{slug}`. Each MCP server has its own argon2id-hashed bearer minted at creation time. API keys and operator sessions are **not** valid for `/mcp/{slug}`.
+- **API keys** are the bearer credential for machine integrations, over `Authorization: Bearer <api_key>`. One key authorizes (a) the `/api/uploads` staging-tier endpoints + the REST API (when its `apiAccess` flag is on) and (b) every `api_key`-mode MCP server it is scoped to. The api_key is also the **scoping primitive**: a key narrows which servers, which collections, and which capability bundles it can reach — enforced at the per-request MCP build, so the MCP wire and the OpenAPI projection inherit it (see [Caller-scoped API keys](./mcp-servers.md#caller-scoped-api-keys-collections--capabilities)). Mint them in the `/api-keys` UI or via `bun run cli`; plaintext is shown exactly once at creation. API keys are independent of operator sessions.
+- **`/mcp/{slug}` authenticates per the server's `auth_mode`** — `api_key` (an `api_key` row's bearer: prefix-indexed lookup, argon2-verified, then scope-clamped), `oauth` (a JWT validated against `OAUTH_ISSUER`), or `none` (open, no bearer). Operator sessions are **never** valid for `/mcp/{slug}`.
 
-For OAuth-mode MCP servers, see [OAuth resource-server setup](./oauth.md).
+For OAuth-mode MCP servers, see [OAuth resource-server setup](./oauth.md). For the server-vs-key mental model, see [Servers, keys, and scope](./mcp-servers.md#servers-keys-and-scope-the-mental-model).
 
 ## Operator roles (RBAC)
 
