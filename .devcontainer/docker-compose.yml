@@ -27,6 +27,9 @@ services:
       # Topology-coupled to the compose network — these live with the compose
       # file, not the env. Secrets (APP_ENCRYPTION_KEY, ADMIN_SECRET) come
       # from .env.local (gitignored), which Bun and Next.js auto-load.
+      # Lets Ladan pull files from the in-cluster OpenWebUI sibling (private
+      # IP) for the file-bridge pull path — see docs/openwebui.md.
+      URL_INGEST_ALLOW_PRIVATE_IPS: true
       DATABASE_URL: postgres://ladan:ladan@postgres:5432/ladan
       REDIS_URL: redis://redis:6379
       # S3-compatible object storage (MinIO in dev). Production deployments

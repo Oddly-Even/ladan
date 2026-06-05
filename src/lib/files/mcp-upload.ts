@@ -192,11 +192,14 @@ export async function performMcpUploadFromUrl(
   slug: string,
   sessionId: string | undefined,
   url: string,
-  opts: { filename?: string } = {},
+  opts: { filename?: string; headers?: Record<string, string> } = {},
 ): Promise<McpUploadResult> {
   let fetched;
   try {
-    fetched = await fetchFileFromUrl(url, { filenameHint: opts.filename });
+    fetched = await fetchFileFromUrl(url, {
+      filenameHint: opts.filename,
+      ...(opts.headers ? { headers: opts.headers } : {}),
+    });
   } catch (err) {
     if (err instanceof UrlIngestError) {
       throw new McpUploadError(err.message, err.status);

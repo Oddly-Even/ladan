@@ -12,21 +12,36 @@ WHAT THIS IS
 A small OpenWebUI **Tool** (runs inside OpenWebUI, NOT inside Ladan) that bridges
 the one gap between a chat-attached file and Ladan's file-workbench tools.
 
-Why it's needed: OpenWebUI does *not* forward an attached file to an OpenAPI tool
-server — the tool only receives the JSON args the model chose. But a native
-OpenWebUI tool (this) DOES receive the attached file via the injected `__files__`
-parameter. So this tool takes the dropped file, stages it to Ladan's
-`POST /api/uploads`, and returns the resulting Ladan URL. The model then calls
-Ladan's own `ingest_urls` tool (from the Ladan OpenAPI tool server) with that URL.
+Why it's needed: OpenWebUI does *not* forward an attached file (or even its
+`file_id`) to an OpenAPI tool server — the tool only receives the JSON args the
+model chose. But a native OpenWebUI tool (this) DOES receive the attached file
+via the injected `__files__` parameter. So this tool surfaces a URL the model
+can hand to Ladan's own `ingest_urls` tool (from the Ladan OpenAPI tool server).
 
-This keeps Ladan's MCP/OpenAPI surfaces spec-pure — no proprietary `__files__`
-handling leaks into Ladan; the OpenWebUI-specific glue lives here, on the
-OpenWebUI side.
+Two ways to surface that URL — choose with the `mode` valve:
 
-    user drops file ─▶ stage_attached_files_to_ladan()  (this tool)
-                         └─▶ POST {ladan}/api/uploads ─▶ {url}
-    model ─▶ ingest_urls(urls=[url])   (Ladan OpenAPI tool) ─▶ file_id
-    model ─▶ qa / summarize(file_id)   (Ladan OpenAPI tool)
+  • PULL (preferred): return OpenWebUI's official content URL
+    `{owui}/api/v1/files/{id}/content`. Ladan fetches the ORIGINAL bytes
+    straight from OpenWebUI's stable public API — no reaching into OpenWebUI
+    internals, no byte copy through this tool. Requires Ladan to be able to
+    reach OpenWebUI (sibling service) and to hold an OpenWebUI connection
+    (Ladan ▸ Integrations ▸ OpenWebUI) so it can authenticate the fetch.
+
+  • PUSH (fallback): read the bytes here and POST them to Ladan's
+    `POST /api/uploads`, returning the resulting Ladan staging URL. Used when
+    Ladan cannot reach OpenWebUI. The original-bytes read uses OpenWebUI
+    internals that vary by version; falls back to extracted text.
+
+Either way Ladan's MCP/OpenAPI surfaces stay spec-pure — no proprietary
+`__files__` handling leaks into Ladan; the OpenWebUI-specific glue lives here.
+
+    PULL: user drops file ─▶ stage_attached_files_to_ladan()  (this tool)
+                              └─▶ {owui}/api/v1/files/{id}/content
+          model ─▶ ingest_urls(urls=[url])  (Ladan) ─▶ Ladan pulls original bytes
+    PUSH: user drops file ─▶ stage_attached_files_to_ladan()  (this tool)
+                              └─▶ POST {ladan}/api/uploads ─▶ {url}
+          model ─▶ ingest_urls(urls=[url])  (Ladan OpenAPI tool) ─▶ file_id
+          model ─▶ qa / summarize(file_id)   (Ladan OpenAPI tool)
 
 SETUP
 -----
@@ -34,18 +49,23 @@ SETUP
 2. Open its Valves and set `ladan_base_url` + `ladan_api_key` (an api_key with
    access to the target Ladan MCP server — the same key you put on the Ladan
    OpenAPI tool-server connection).
-3. Enable BOTH this tool and the Ladan OpenAPI tool server for the model/chat.
-4. Attach a file and ask the model to ingest/analyze it.
+3. For PULL mode: set `owui_files_base_url` to the address Ladan reaches this
+   OpenWebUI at (same as the base URL of the matching Ladan ▸ Integrations ▸
+   OpenWebUI connection, e.g. `http://open-webui:8080`). Leave `mode=auto`.
+4. Enable BOTH this tool and the Ladan OpenAPI tool server for the model/chat.
+5. Attach a file and ask the model to ingest/analyze it.
 
-STATUS: prototype. The "original bytes" path uses OpenWebUI internals that vary
-by version and falls back to OpenWebUI's extracted text if unavailable — verify
-behaviour against your instance (the tool reports which path it used).
+STATUS: prototype. The PUSH "original bytes" path uses OpenWebUI internals that
+vary by version and falls back to OpenWebUI's extracted text if unavailable —
+verify behaviour against your instance (the tool reports which path it used).
 """
 
 from __future__ import annotations
 
+import inspect
 import io
-from typing import Any
+import mimetypes
+from typing import Any, Literal
 
 import requests
 from pydantic import BaseModel, Field
@@ -62,11 +82,27 @@ class Tools:
             description="A Ladan api_key with access to the target MCP server. "
             "Same key used on the Ladan OpenAPI tool-server connection.",
         )
+        mode: Literal["auto", "push", "pull"] = Field(
+            default="auto",
+            description="How to surface the file to Ladan. 'pull' returns "
+            "OpenWebUI's /api/v1/files/{id}/content URL for Ladan to fetch the "
+            "original bytes itself (needs `owui_files_base_url` + a Ladan "
+            "OpenWebUI connection). 'push' reads the bytes here and POSTs them "
+            "to Ladan. 'auto' = pull when `owui_files_base_url` is set and the "
+            "file has an id, else push.",
+        )
+        owui_files_base_url: str = Field(
+            default="",
+            description="PULL mode only: the address LADAN reaches THIS OpenWebUI "
+            "at (e.g. http://open-webui:8080). Must equal the base URL of the "
+            "matching Ladan ▸ Integrations ▸ OpenWebUI connection. Leave empty to "
+            "disable pull (auto then always pushes).",
+        )
         prefer_original_bytes: bool = Field(
             default=True,
-            description="Try to upload the ORIGINAL file bytes (best fidelity for "
-            "PDF/DOCX/CSV). Falls back to OpenWebUI's extracted text if the "
-            "original can't be read.",
+            description="PUSH mode only: try to upload the ORIGINAL file bytes "
+            "(best fidelity for PDF/DOCX/CSV). Falls back to OpenWebUI's extracted "
+            "text if the original can't be read.",
         )
         request_timeout_s: int = Field(default=120, description="Per-upload HTTP timeout.")
 
@@ -99,6 +135,16 @@ class Tools:
         lines: list[str] = []
         staged_any = False
 
+        owui_base = self.valves.owui_files_base_url.rstrip("/")
+        if self.valves.mode == "pull" and not owui_base:
+            return (
+                "PULL mode requires `owui_files_base_url` (the address Ladan reaches "
+                "this OpenWebUI at, e.g. http://open-webui:8080). Set it, or switch "
+                "`mode` to auto/push."
+            )
+        # Pull when configured; auto falls back to push per-file when a file has no id.
+        prefer_pull = bool(owui_base) and self.valves.mode in ("auto", "pull")
+
         for item in files:
             f = item.get("file", item) if isinstance(item, dict) else {}
             file_id = (f.get("id") if isinstance(f, dict) else None) or (
@@ -111,6 +157,15 @@ class Tools:
                 or "upload.bin"
             )
 
+            # PULL: hand Ladan OpenWebUI's official content URL and let it fetch the
+            # original bytes itself. No byte copy, no OpenWebUI-internals dance.
+            if prefer_pull and file_id:
+                url = f"{owui_base}/api/v1/files/{file_id}/content"
+                staged_any = True
+                lines.append(f"- {filename} (pull) → {url}")
+                continue
+
+            # PUSH (fallback): read the bytes here and upload them to Ladan.
             data, send_name, mime, how = await self._load_bytes(f, item, file_id, filename)
             if data is None:
                 keys = list(item.keys()) if isinstance(item, dict) else type(item).__name__
@@ -168,16 +223,21 @@ class Tools:
         """
         why = ""
         # 1) Best fidelity: the original stored bytes, via OpenWebUI internals.
-        #    NOTE: `Files.get_file_by_id` is an async coroutine on OpenWebUI 0.9.x —
-        #    it MUST be awaited; calling it sync yields a coroutine whose `.path` is
-        #    None, silently skipping this path (the bug that hid behind the old bare
-        #    except). `Storage.get_file` is sync and returns a local path string.
+        #    `Files.get_file_by_id` (the models/ table-layer method) is SYNC on
+        #    the OpenWebUI versions we've seen — the async `get_file_by_id` is the
+        #    FastAPI *router* handler, a different symbol. Don't bet on either:
+        #    call it, and only await if it actually returned an awaitable. (The old
+        #    unconditional `await` raised TypeError on the sync method, got swallowed
+        #    by the except, and silently forced the extracted-text fallback every
+        #    time.) `Storage.get_file` is sync and returns a local path string.
         if self.valves.prefer_original_bytes and file_id:
             try:
                 from open_webui.models.files import Files  # type: ignore
                 from open_webui.storage.provider import Storage  # type: ignore
 
-                rec = await Files.get_file_by_id(file_id)
+                rec = Files.get_file_by_id(file_id)
+                if inspect.isawaitable(rec):
+                    rec = await rec
                 if rec is not None and getattr(rec, "path", None):
                     got = Storage.get_file(rec.path)
                     raw: bytes | None = None
@@ -188,7 +248,11 @@ class Tools:
                             raw = fh.read()
                     if raw:
                         meta = getattr(rec, "meta", None) or {}
-                        mime = meta.get("content_type") or "application/octet-stream"
+                        mime = (
+                            meta.get("content_type")
+                            or mimetypes.guess_type(filename)[0]
+                            or "application/octet-stream"
+                        )
                         return raw, filename, mime, "original"
                     why = "stored file was empty"
                 else:

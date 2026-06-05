@@ -49,6 +49,7 @@ import {
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { buildFileRef, parseFileRef } from "./file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
+import { findConnectionSecretForUrl } from "@/lib/openwebui/connection";
 
 export const FILE_WORKBENCH_INGEST_URL_KIND = "file_workbench_ingest_url" as const;
 
@@ -163,8 +164,15 @@ async function ingestOne(
       fileId = parseFileRef(uploaded.file_id).uuid;
       mimeType = uploaded.mime_type;
     } else {
-      // External URL: fetch via SSRF-guarded HTTP, then persist + ingest.
-      const uploaded = await performMcpUploadFromUrl(ctx.mcpServerSlug, sessionId, rawUrl);
+      // External URL: fetch via SSRF-guarded HTTP, then persist + ingest. If
+      // the URL's host matches a configured OpenWebUI connection, attach that
+      // connection's bearer so an `/api/v1/files/{id}/content` pull is
+      // authenticated — the credential is resolved + decrypted server-side and
+      // never crosses the model. Non-OWUI URLs resolve to null (unauthenticated).
+      const owui = await findConnectionSecretForUrl(rawUrl);
+      const uploaded = await performMcpUploadFromUrl(ctx.mcpServerSlug, sessionId, rawUrl, {
+        ...(owui ? { headers: { authorization: `Bearer ${owui.token}` } } : {}),
+      });
       fileId = parseFileRef(uploaded.file_id).uuid;
       mimeType = uploaded.mime_type;
     }

@@ -111,6 +111,38 @@ export async function loadConnectionSecret(
   return { baseUrl: row.baseUrl, token: decryptString(row.adminTokenEncrypted) };
 }
 
+/**
+ * Internal: find a stored connection whose `base_url` host matches `rawUrl`'s
+ * host and return its decrypted `{ baseUrl, token }`. Used by the file-ingest
+ * path to authenticate a pull from OpenWebUI's `/api/v1/files/{id}/content`
+ * (the native bridge tool, in pull mode, hands the model that URL). Matching is
+ * on host (incl. port) only — exact, never a substring — so the bearer is
+ * attached solely when the target is a known, operator-configured OpenWebUI.
+ * Returns null for an unparseable URL or no match.
+ */
+export async function findConnectionSecretForUrl(
+  rawUrl: string,
+): Promise<{ baseUrl: string; token: string } | null> {
+  let targetHost: string;
+  try {
+    targetHost = new URL(rawUrl).host;
+  } catch {
+    return null;
+  }
+  const rows = await db.select().from(openwebuiConnection);
+  const match = rows.find((row) => hostOf(row.baseUrl) === targetHost);
+  if (!match) return null;
+  return { baseUrl: match.baseUrl, token: decryptString(match.adminTokenEncrypted) };
+}
+
+function hostOf(raw: string): string | null {
+  try {
+    return new URL(raw).host;
+  } catch {
+    return null;
+  }
+}
+
 /** Trim a trailing slash so route concatenation (`${base}/api/v1/...`) is clean. */
 function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, "");

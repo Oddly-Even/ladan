@@ -36,7 +36,12 @@ File-workbench is a multi-call flow — `ingest_urls` mints a `file_id`, then `q
 2. Have the model call `ingest_urls` with that URL. `ingest_urls` reads the bytes server-side and returns a `file_id`.
 3. Ask about it with `qa` / `summarize` in the same chat.
 
-**Smoother "drop a file in chat" UX (the bridge).** A native OpenWebUI **tool** _can_ access the attached file (via OpenWebUI's `__files__`), so it can do the staging step for the user. The bridge ships at [`integrations/openwebui/`](../integrations/openwebui/README.md): **import** `ladan_file_bridge.owui-tool.json` (Workspace ▸ Tools ▸ Import) or paste `ladan_file_bridge.py` (Workspace ▸ Tools ▸ + New Tool), then set its Valves (`ladan_base_url`, `ladan_api_key`) and bind it alongside the Ladan OpenAPI tool server. Then the model can ingest a dropped file directly — the bridge stages it to `/api/uploads` and hands back the URL for `ingest_urls`. This runs entirely on the OpenWebUI side; Ladan's surfaces stay unchanged. (OpenWebUI's own `/api/v1/files` store is auth-gated to OpenWebUI and not reachable by Ladan, so it can't bridge the file — hence staging to Ladan's `/api/uploads`.)
+**Smoother "drop a file in chat" UX (the bridge).** A native OpenWebUI **tool** _can_ access the attached file (via OpenWebUI's `__files__`), so it can surface a URL the model hands to `ingest_urls`. The bridge ships at [`integrations/openwebui/`](../integrations/openwebui/README.md): **import** `ladan_file_bridge.owui-tool.json` (Workspace ▸ Tools ▸ Import) or paste `ladan_file_bridge.py` (Workspace ▸ Tools ▸ + New Tool), then set its Valves and bind it alongside the Ladan OpenAPI tool server. The bridge supports two modes (its `mode` valve):
+
+- **Pull (preferred).** The bridge returns OpenWebUI's official content URL, `{owui}/api/v1/files/{id}/content`, and Ladan fetches the **original** bytes itself — clean PDF/DOCX/CSV via OpenWebUI's stable public API, with none of the OpenWebUI-internals byte-reading the push path needs. Requires (a) Ladan to be able to reach OpenWebUI (sibling service), and (b) a stored **OpenWebUI connection** (Ladan ▸ Integrations ▸ OpenWebUI — the same record the `openwebui-models` integration uses) so Ladan can authenticate the fetch. Set the bridge's `owui_files_base_url` valve to the address Ladan reaches OpenWebUI at (e.g. `http://open-webui:8080`), matching that connection's base URL. See [Pull mode](#pull-mode-ladan-fetches-the-original-from-openwebui) below.
+- **Push (fallback).** The bridge reads the file bytes itself and POSTs them to Ladan's `/api/uploads`, handing back the staging URL for `ingest_urls`. Use this when Ladan **cannot** reach OpenWebUI. The original-bytes read uses OpenWebUI internals that vary by version and falls back to OpenWebUI's extracted text.
+
+Either way this runs on the OpenWebUI side; Ladan's MCP/OpenAPI surfaces stay unchanged.
 
 ### Required model settings for the bridge (verified, v0.9.6)
 
@@ -49,7 +54,23 @@ The bridge only fires if the model is actually configured to call tools. On the 
 
 **The audit log is the only proof.** A chat that _says_ it uploaded and ingested can be fabricated from injected RAG content. Confirm a real run in Ladan's `audit_log`: `file.upload.accept` → `file.ingest.start`/`finish` → `mcp.tool.call ingest_urls` → `mcp.tool.call qa`. If those rows aren't there, it didn't happen.
 
-> **OpenWebUI version note.** The bridge reads the original bytes via OpenWebUI internals (`Files.get_file_by_id` + `Storage.get_file`). On v0.9.x `Files.get_file_by_id` is **async** and the bridge `await`s it; `Storage.get_file` is sync and returns a local path. If a future OpenWebUI changes that API the bridge surfaces the failure reason in its tool output, so update `_load_bytes` accordingly. Source: [`integrations/openwebui/ladan_file_bridge.py`](../integrations/openwebui/ladan_file_bridge.py).
+> **OpenWebUI version note (push mode).** The push path reads the original bytes via OpenWebUI internals (`Files.get_file_by_id` + `Storage.get_file`). The bridge calls `Files.get_file_by_id` and awaits the result **only if it's awaitable** (`inspect.isawaitable`), so it works whether that table-layer method is sync or async on your version; `Storage.get_file` is sync and returns a local path. If a future OpenWebUI changes that API the bridge surfaces the failure reason in its tool output and falls back to extracted text. **Pull mode sidesteps this entirely** — it never touches OpenWebUI internals. Source: [`integrations/openwebui/ladan_file_bridge.py`](../integrations/openwebui/ladan_file_bridge.py).
+
+### Pull mode (Ladan fetches the original from OpenWebUI)
+
+In pull mode the bridge does **not** copy bytes — it returns OpenWebUI's content URL and Ladan downloads the original file itself. This is the higher-fidelity path (no internals dance, official API) and is the default when configured.
+
+**What to set:**
+
+1. **A stored OpenWebUI connection** under Ladan ▸ Integrations ▸ OpenWebUI (base URL + an OpenWebUI **admin** API token). Ladan reuses this connection's credential to authenticate the `/api/v1/files/{id}/content` fetch — the token is AES-GCM encrypted at rest, resolved server-side, and **never crosses the model**. (This is the same connection record the `openwebui-models` integration uses; one connection serves both.)
+2. **The bridge's `owui_files_base_url` valve** = the address Ladan reaches OpenWebUI at, which must equal that connection's base URL (host **and** port — Ladan matches the fetched URL's host against stored connections). E.g. `http://open-webui:8080`.
+3. **`URL_INGEST_ALLOW_PRIVATE_IPS=true`** on Ladan when OpenWebUI is an in-cluster sibling on a private address (the SSRF guard otherwise blocks private IPs). Alternatively add the host to `URL_INGEST_ALLOWLIST`.
+
+**How it routes:** when `ingest_urls` receives a URL whose host matches a stored OpenWebUI connection, Ladan attaches that connection's bearer for the fetch; the bearer is dropped on any cross-origin redirect (e.g. a 302 to presigned object storage). Non-OpenWebUI URLs are fetched unauthenticated as before.
+
+**Caveat — credential breadth.** The stored OpenWebUI admin token can read **any** user's file content via `/api/v1/files/{id}/content`. That's acceptable under Ladan's single-tenant-per-deployment model (one org, one trusted Ladan instance), but use a dedicated service account for the token and keep it admin-scoped to file reads where your OpenWebUI build allows it.
+
+The audit trail for a pull is `ingest_urls (mcp.tool.call)` → `file.ingest.start` → `file.ingest.finish`, with the ingested file carrying **original** extraction (real page count) rather than extracted text. Source: [`src/lib/files/url-ingest.ts`](../src/lib/files/url-ingest.ts), [`src/lib/openwebui/connection.ts`](../src/lib/openwebui/connection.ts).
 
 ### Default-on in every chat (admin/global tool server)
 

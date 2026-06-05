@@ -13,6 +13,13 @@
  *      exceeds `MAX_UPLOAD_BYTES`. The check also re-runs on the actual
  *      bytes (a server can lie in headers).
  *   3. MIME: validate against the extractor registry before persisting.
+ *   4. Credential leak across redirects: when the caller supplies auth
+ *      `headers` (e.g. an OpenWebUI bearer to fetch `/api/v1/files/{id}/content`),
+ *      they must reach ONLY the originally-addressed host. We follow redirects
+ *      manually and re-send the auth headers solely on hops whose host matches
+ *      the original — so a 302 to presigned object storage (different host)
+ *      never carries the bearer. Relying on `fetch`'s implicit cross-origin
+ *      stripping would be a silent dependency on undici internals.
  *
  * Out of scope (acceptable risk for the single-tenant deployment):
  *   - DNS rebinding (resolve at lookup-time vs fetch-time). Single-tenant,
@@ -22,6 +29,7 @@ import { lookup } from "node:dns/promises";
 import { isIPv4, isIPv6 } from "node:net";
 import { loadConfig } from "@/lib/config";
 import { getExtractor } from "./extractors";
+import { getTabularKind } from "./tabular";
 
 export class UrlIngestError extends Error {
   readonly status: number;
@@ -41,26 +49,58 @@ export type FetchedFile = {
 };
 
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 export async function fetchFileFromUrl(
   rawUrl: string,
   opts: {
     filenameHint?: string;
     timeoutMs?: number;
+    /**
+     * Extra request headers (e.g. `{ authorization: "Bearer …" }`) for an
+     * authenticated upstream such as OpenWebUI's `/content` endpoint. Sent
+     * only to the originally-addressed host — see threat-model note (4).
+     */
+    headers?: Record<string, string>;
   } = {},
 ): Promise<FetchedFile> {
   const url = await assertPublicHttpUrl(rawUrl);
   const cfg = loadConfig();
   const maxBytes = cfg.MAX_UPLOAD_BYTES;
 
+  // One AbortController bounds the whole follow-redirects loop, not each hop.
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS);
 
+  // The host the auth headers were minted for. Auth is re-sent only on hops
+  // to this exact host; any cross-origin redirect (e.g. presigned S3) drops it.
+  const authHost = opts.headers ? url.host : null;
+
   let response: Response;
   try {
-    response = await fetch(url, { signal: controller.signal, redirect: "follow" });
+    let current = url;
+    for (let hop = 0; ; hop++) {
+      const sendAuth = opts.headers && current.host === authHost;
+      response = await fetch(current, {
+        signal: controller.signal,
+        redirect: "manual",
+        ...(sendAuth ? { headers: opts.headers } : {}),
+      });
+      if (!REDIRECT_STATUSES.has(response.status)) break;
+      const location = response.headers.get("location");
+      if (!location) break; // a redirect status with no Location — treat as terminal
+      if (hop >= MAX_REDIRECTS) {
+        throw new UrlIngestError(`too many redirects (> ${MAX_REDIRECTS})`, 502);
+      }
+      // Resolve relative Locations against the current URL, then re-run the
+      // SSRF guard on every hop (a redirect could aim at a private address).
+      const next = new URL(location, current);
+      current = await assertPublicHttpUrl(next.toString());
+    }
   } catch (err) {
     clearTimeout(timeout);
+    if (err instanceof UrlIngestError) throw err;
     if (err instanceof Error && err.name === "AbortError") {
       throw new UrlIngestError("URL fetch timed out", 504);
     }
@@ -108,10 +148,23 @@ export async function fetchFileFromUrl(
     );
   }
 
-  const mimeType = (
-    response.headers.get("content-type") ?? "application/octet-stream"
-  ).toLowerCase();
-  if (!getExtractor(mimeType)) {
+  const filename =
+    opts.filenameHint ??
+    filenameFromContentDisposition(response.headers.get("content-disposition")) ??
+    filenameFromUrl(url) ??
+    "downloaded";
+
+  // Trust the declared content-type, but when it's missing or the generic
+  // `application/octet-stream` (OpenWebUI's `/content` serves some files that
+  // way), fall back to guessing from the filename extension. The accept set
+  // mirrors `persistMcpUpload`'s — text extractors AND tabular kinds — so a
+  // CSV/XLSX URL isn't rejected here only to be accepted downstream.
+  const declaredMime = (response.headers.get("content-type") ?? "").toLowerCase().split(";")[0]!;
+  const mimeType =
+    declaredMime && declaredMime !== "application/octet-stream"
+      ? declaredMime
+      : (guessMimeFromFilename(filename) ?? (declaredMime || "application/octet-stream"));
+  if (!getExtractor(mimeType) && !getTabularKind(mimeType)) {
     throw new UrlIngestError(`unsupported content-type from URL: ${mimeType}`, 415);
   }
 
@@ -127,13 +180,28 @@ export async function fetchFileFromUrl(
   }
   const bytes = Buffer.from(arrayBuffer);
 
-  const filename =
-    opts.filenameHint ??
-    filenameFromContentDisposition(response.headers.get("content-disposition")) ??
-    filenameFromUrl(url) ??
-    "downloaded";
-
   return { bytes, mimeType, filename, finalUrl: finalUrl || url.toString() };
+}
+
+/**
+ * Extension → MIME for the supported ingest set, used only when the server
+ * gives us no usable content-type. Kept in lockstep with the extractor
+ * (`extractors/index.ts`) and tabular (`tabular/index.ts`) registries.
+ */
+const EXTENSION_MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  md: "text/markdown",
+  markdown: "text/markdown",
+  txt: "text/plain",
+  csv: "text/csv",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+
+function guessMimeFromFilename(filename: string): string | undefined {
+  const dot = filename.lastIndexOf(".");
+  if (dot < 0) return undefined;
+  return EXTENSION_MIME[filename.slice(dot + 1).toLowerCase()];
 }
 
 // ---------------------------------------------------------------------------
