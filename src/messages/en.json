@@ -1383,6 +1383,8 @@
       },
       "bulk": {
         "selectAll": "Select all",
+        "selectAllMatching": "Select all {count} files in the collection",
+        "clearSelection": "Clear selection",
         "selectedCount": "{count} selected",
         "deleteSelected": "Delete selected ({count})",
         "confirmTitle": "Delete {count, plural, =1 {# file} other {# files}}?",
@@ -1390,7 +1392,12 @@
         "confirm": "Delete",
         "deleting": "Deleting…",
         "toastDeleted": "Removed {count, plural, =1 {# file} other {# files}}",
-        "toastFailed": "{count, plural, =1 {# file} other {# files}} could not be removed"
+        "toastFailed": "Couldn't delete the files"
+      },
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page}"
       },
       "preview": {
         "pages": "{count} pages",

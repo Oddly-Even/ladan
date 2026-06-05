@@ -3,15 +3,24 @@
 import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
+  bulkDeleteFilesCommand,
   deleteFileCommand,
   getFilePreviewCommand,
-  listFilesForCollectionCommand,
+  listFilesPageCommand,
   reingestFileCommand,
   uploadFileCommand,
 } from "@/lib/commands/uploaded-files";
+import {
+  BulkDeleteFilesSelectorSchema,
+  type BulkDeleteFilesSelector,
+} from "@/lib/schemas/uploaded-file";
 
-export async function listFilesForCollectionAction(slug: string) {
-  return listFilesForCollectionCommand(await authzFromSession(), slug);
+/** Returns one page of files plus the collection's total count for pagination. */
+export async function listFilesForCollectionAction(
+  slug: string,
+  opts?: { limit?: number; offset?: number },
+) {
+  return listFilesPageCommand(await authzFromSession(), slug, opts);
 }
 
 export async function getFilePreviewAction(slug: string, fileId: string) {
@@ -36,6 +45,17 @@ export async function uploadFileAction(slug: string, formData: FormData) {
 
 export async function deleteFileAction(slug: string, fileId: string) {
   const result = await deleteFileCommand(await authzFromSession(), slug, fileId);
+  revalidatePath(`/collections/${slug}`);
+  return result;
+}
+
+/**
+ * Bulk delete in one request + one audit row. `selector` is either an explicit
+ * id list or "all except these" (the select-all-across-pages mode).
+ */
+export async function bulkDeleteFilesAction(slug: string, selector: BulkDeleteFilesSelector) {
+  const parsed = BulkDeleteFilesSelectorSchema.parse(selector);
+  const result = await bulkDeleteFilesCommand(await authzFromSession(), slug, parsed);
   revalidatePath(`/collections/${slug}`);
   return result;
 }

@@ -1358,6 +1358,8 @@
       },
       "bulk": {
         "selectAll": "Markera alla",
+        "selectAllMatching": "Markera alla {count} filer i samlingen",
+        "clearSelection": "Avmarkera alla",
         "selectedCount": "{count} markerade",
         "deleteSelected": "Ta bort markerade ({count})",
         "confirmTitle": "Ta bort {count, plural, =1 {# fil} other {# filer}}?",
@@ -1365,7 +1367,12 @@
         "confirm": "Ta bort",
         "deleting": "Tar bort…",
         "toastDeleted": "Tog bort {count, plural, =1 {# fil} other {# filer}}",
-        "toastFailed": "{count, plural, =1 {# fil} other {# filer}} kunde inte tas bort"
+        "toastFailed": "Det gick inte att ta bort filerna"
+      },
+      "pagination": {
+        "previous": "Föregående",
+        "next": "Nästa",
+        "page": "Sida {page}"
       },
       "preview": {
         "pages": "{count} sidor",

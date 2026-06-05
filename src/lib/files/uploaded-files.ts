@@ -4,7 +4,7 @@
  * the REST route; ingestion (extract + chunk + embed + persist) lives in
  * the worker.
  */
-import { and, desc, eq, gt, isNull, like, or } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, like, notInArray, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, uploadedFile } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -161,6 +161,16 @@ export async function listUploadedFilesForCollection(
     .orderBy(desc(uploadedFile.createdAt))
     .limit(limit)
     .offset(offset);
+}
+
+/** Total file count for a Collection (by slug) — drives pagination. */
+export async function countUploadedFilesForCollection(collectionSlug: string): Promise<number> {
+  const [row] = await db
+    .select({ value: count() })
+    .from(uploadedFile)
+    .innerJoin(collection, eq(collection.id, uploadedFile.collectionId))
+    .where(eq(collection.slug, collectionSlug));
+  return row?.value ?? 0;
 }
 
 export type UploadedFilePreview = UploadedFilePublic & {
@@ -567,6 +577,76 @@ export async function deleteUploadedFile(id: string): Promise<{ deleted: boolean
     await enqueueReconcileForCollections([row.collectionId]);
   }
   return { deleted: true };
+}
+
+/**
+ * Selector for {@link bulkDeleteUploadedFiles}:
+ *   - `{ ids }`      — delete exactly these files (intersected with the
+ *                      collection, so cross-collection ids are ignored).
+ *   - `{ all, exceptIds }` — delete every file in the collection except these
+ *                      (the "select all N across pages, minus a few" mode).
+ */
+export type BulkDeleteSelector = { ids: string[] } | { all: true; exceptIds: string[] };
+
+/**
+ * Batch delete: one DB delete, one batched asset/S3 cleanup, one reconcile
+ * enqueue per affected collection. Always scoped to `collectionSlug` so an
+ * `ids` selector can never reach into another collection. Returns the number
+ * of rows actually removed. Same orphan-tolerant S3 stance as the single
+ * {@link deleteUploadedFile}: a failed object delete is logged, not fatal.
+ */
+export async function bulkDeleteUploadedFiles(
+  collectionSlug: string,
+  selector: BulkDeleteSelector,
+): Promise<{ deleted: number }> {
+  const [col] = await db
+    .select({ id: collection.id })
+    .from(collection)
+    .where(eq(collection.slug, collectionSlug))
+    .limit(1);
+  if (!col) return { deleted: 0 };
+
+  // Resolve the concrete id list, always scoped to this collection.
+  let ids: string[];
+  if ("ids" in selector) {
+    if (selector.ids.length === 0) return { deleted: 0 };
+    const rows = await db
+      .select({ id: uploadedFile.id })
+      .from(uploadedFile)
+      .where(and(eq(uploadedFile.collectionId, col.id), inArray(uploadedFile.id, selector.ids)));
+    ids = rows.map((r) => r.id);
+  } else {
+    const scope =
+      selector.exceptIds.length > 0
+        ? and(
+            eq(uploadedFile.collectionId, col.id),
+            notInArray(uploadedFile.id, selector.exceptIds),
+          )
+        : eq(uploadedFile.collectionId, col.id);
+    const rows = await db.select({ id: uploadedFile.id }).from(uploadedFile).where(scope);
+    ids = rows.map((r) => r.id);
+  }
+  if (ids.length === 0) return { deleted: 0 };
+
+  // Asset objects first (before the cascade removes the file_asset rows).
+  await deleteAssetObjectsForFiles(ids);
+
+  const rows = await db
+    .delete(uploadedFile)
+    .where(inArray(uploadedFile.id, ids))
+    .returning({ storageKey: uploadedFile.storageKey, collectionId: uploadedFile.collectionId });
+
+  const results = await Promise.allSettled(rows.map((r) => s3Storage().delete(r.storageKey)));
+  const orphaned = results.filter((r) => r.status === "rejected").length;
+  if (orphaned > 0) {
+    console.warn("bulk s3 delete: some objects left behind", { orphaned, total: rows.length });
+  }
+
+  if (col.id) {
+    // Chunks cascade-deleted by FK; reconcile drops their derived-table rows.
+    await enqueueReconcileForCollections([col.id]);
+  }
+  return { deleted: rows.length };
 }
 
 export async function countFilesForCollection(collectionId: string): Promise<number> {

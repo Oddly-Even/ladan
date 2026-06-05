@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Download, FileText, Loader2, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileText,
+  Loader2,
+  MoreHorizontal,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,9 +26,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+} from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
+import { pageItems } from "@/app/[locale]/(app)/_components/page-items";
 import {
+  bulkDeleteFilesAction,
   deleteFileAction,
   listFilesForCollectionAction,
   reingestFileAction,
@@ -28,7 +44,11 @@ import {
 } from "@/app/actions/uploaded-files";
 import { FilePreviewDialog } from "./file-preview-dialog";
 
-type UploadedFileRow = Awaited<ReturnType<typeof listFilesForCollectionAction>>[number];
+/** Files per page in the panel; also drives the server page's first-page fetch. */
+export const FILES_PAGE_SIZE = 20;
+
+type FilesPage = Awaited<ReturnType<typeof listFilesForCollectionAction>>;
+type UploadedFileRow = FilesPage["items"][number];
 
 /** Client-only optimistic row shown while a file's multipart POST is in flight. */
 type UploadingRow = { tempId: string; name: string; sizeBytes: number };
@@ -44,36 +64,47 @@ const ACCEPTED_MIME_TYPES = [
 const ACCEPTED_EXTENSIONS = ".pdf,.docx,.md,.txt";
 
 /**
- * Live-updating panel of files attached to a Collection.
+ * Live-updating, paginated panel of files attached to a Collection.
  *
  * The whole panel is a dropzone: drop one or more files anywhere on it, or
  * click "+ Ladda upp fil" to multi-select from the OS picker. Each file is
- * uploaded with its own multipart POST (sequential — keeps the endpoint simple
- * and gives per-file error reporting); an optimistic "uploading" row renders
- * immediately and is replaced by the real `queued` row once the panel's polling
- * loop picks it up.
+ * uploaded with its own multipart POST (sequential); an optimistic "uploading"
+ * row renders immediately and is swapped for the real `queued` row once the
+ * current page is re-fetched.
  *
- * Polling strategy: 3s while any row is `queued`/`processing`, 30s otherwise
- * (covers the case of a new upload arriving from another tab). The client
- * fetches the full list each tick rather than per-row to keep the request
- * count bounded — file counts per Collection are operator-sized.
+ * Data: the panel fetches its current page via `listFilesForCollectionAction`
+ * (`{ items, total }`) — on mount, on page change, after every mutation, and on
+ * a poll (3s while any row is `queued`/`processing`, else 30s). `initialFiles` /
+ * `initialTotal` seed page 1 so there's no first-paint flash.
+ *
+ * Selection has two modes so an operator can clear out a large Collection:
+ *   - explicit ids (`selectedIds`) — the default, may span pages;
+ *   - "all matching" (`allMatching` + `excludedIds`) — every file in the
+ *     collection minus a few, deleted server-side in one request.
  */
 export function UploadedFilesPanel({
   collectionSlug,
   initialFiles,
+  initialTotal,
 }: {
   collectionSlug: string;
   initialFiles: UploadedFileRow[];
+  initialTotal: number;
 }) {
   const tDetail = useTranslations("Collections.detail");
   const tPanel = useTranslations("Collections.files.panel");
   const tUpload = useTranslations("Collections.files.upload");
   const tBulk = useTranslations("Collections.files.bulk");
-  const router = useRouter();
+  const tPag = useTranslations("Collections.files.pagination");
   const [files, setFiles] = useState<UploadedFileRow[]>(initialFiles);
+  const [total, setTotal] = useState(initialTotal);
+  const [page, setPage] = useState(1);
   const [uploading, setUploading] = useState<UploadingRow[]>([]);
   const [dragActive, setDragActive] = useState(false);
+  // Selection: explicit-ids mode vs "all matching minus excludedIds" mode.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [allMatching, setAllMatching] = useState(false);
+  const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -81,43 +112,52 @@ export function UploadedFilesPanel({
   // SSR and the lint rules stay happy; uniqueness within a session is enough.
   const tempIdRef = useRef(0);
 
-  // Re-seed from the server snapshot whenever the page re-renders (e.g. after
-  // `router.refresh()` on upload / delete / re-ingest). Without this the
-  // useState would freeze at first-mount and ignore subsequent server data.
-  // Pattern: store-previous-prop, then conditional setState during render —
-  // see https://react.dev/reference/react/useState#storing-information-from-previous-renders
-  const [seedRef, setSeedRef] = useState(initialFiles);
-  if (seedRef !== initialFiles) {
-    setSeedRef(initialFiles);
-    setFiles(initialFiles);
-    // The refreshed snapshot already contains the just-uploaded rows (as
-    // `queued`), so drop the optimistic placeholders in the same render —
-    // an atomic swap rather than removing them one-by-one mid-batch.
-    setUploading([]);
-  }
+  const pageCount = Math.max(1, Math.ceil(total / FILES_PAGE_SIZE));
 
+  const fetchPage = useCallback(
+    async (target: number) => {
+      try {
+        const res = await listFilesForCollectionAction(collectionSlug, {
+          limit: FILES_PAGE_SIZE,
+          offset: (target - 1) * FILES_PAGE_SIZE,
+        });
+        setFiles(res.items);
+        setTotal(res.total);
+        return res;
+      } catch {
+        return null;
+      }
+    },
+    [collectionSlug],
+  );
+
+  // Fetch on mount + whenever the page changes, then poll the current page.
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     async function tick() {
-      try {
-        const next = await listFilesForCollectionAction(collectionSlug);
-        if (cancelled) return;
-        setFiles(next);
-        const hasActive = next.some((f) => f.status === "queued" || f.status === "processing");
-        timer = setTimeout(tick, hasActive ? 3_000 : 30_000);
-      } catch {
-        if (cancelled) return;
-        timer = setTimeout(tick, 30_000);
-      }
+      const res = await fetchPage(page);
+      if (cancelled) return;
+      const hasActive =
+        res?.items.some((f) => f.status === "queued" || f.status === "processing") ?? false;
+      timer = setTimeout(tick, hasActive ? 3_000 : 30_000);
     }
-    timer = setTimeout(tick, 5_000);
+    void tick();
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [collectionSlug]);
+  }, [fetchPage, page]);
+
+  // A row mutated (single delete / re-ingest) — refetch and clamp the page if
+  // it just emptied out.
+  const onRowChanged = useCallback(async () => {
+    const res = await fetchPage(page);
+    if (res && res.items.length === 0 && page > 1) {
+      setPage(Math.max(1, Math.ceil(res.total / FILES_PAGE_SIZE)));
+    }
+  }, [fetchPage, page]);
 
   async function uploadFiles(picked: File[]) {
     if (picked.length === 0) return;
@@ -138,11 +178,13 @@ export function UploadedFilesPanel({
     }
     if (accepted.length === 0) return;
 
+    // New files are newest-first → page 1. Jump there so the optimistic rows
+    // (and then the real `queued` rows) are actually visible.
+    setPage(1);
     setUploading((prev) => [...prev, ...accepted.map((a) => a.row)]);
 
     // Sequential — no thundering herd of multipart POSTs. A single toast tracks
-    // the batch (`done/total`) instead of one toast per file; each temp row is
-    // removed as its upload resolves.
+    // the batch (`done/total`) instead of one toast per file.
     const total = accepted.length;
     const toastId = `upload-${accepted[0]?.row.tempId ?? "batch"}`;
     let done = 0;
@@ -160,8 +202,8 @@ export function UploadedFilesPanel({
         if (err instanceof Error) lastError = err.message;
       } finally {
         done += 1;
-        // Placeholder rows stay put until the refreshed snapshot swaps them out
-        // (see the re-seed block) — only the progress toast advances per file.
+        // Placeholder rows stay put until the page-1 refetch swaps them out —
+        // only the progress toast advances per file.
         if (done < total) {
           toast.loading(tUpload("uploadingProgress", { done, total }), { id: toastId });
         }
@@ -183,9 +225,10 @@ export function UploadedFilesPanel({
       });
     }
 
-    // Let the server snapshot + polling loop take over watching the new rows
-    // through queued → processing → ready/failed.
-    router.refresh();
+    // Atomic swap: pull the fresh page 1 (now containing the queued rows), then
+    // drop the optimistic placeholders.
+    await fetchPage(1);
+    setUploading([]);
   }
 
   function onDrop(e: React.DragEvent) {
@@ -194,56 +237,98 @@ export function UploadedFilesPanel({
     void uploadFiles(Array.from(e.dataTransfer.files ?? []));
   }
 
+  // --- selection -----------------------------------------------------------
+  const isSelected = (id: string) => (allMatching ? !excludedIds.has(id) : selectedIds.has(id));
+  const selectedCount = allMatching ? Math.max(0, total - excludedIds.size) : selectedIds.size;
+
   function toggleSelected(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    if (allMatching) {
+      setExcludedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+    }
   }
 
-  // Only ids that still exist count — stale selections (deleted elsewhere /
-  // pruned by polling) are ignored rather than tracked separately.
-  const selectedExisting = files.filter((f) => selectedIds.has(f.id)).map((f) => f.id);
-  const selectedCount = selectedExisting.length;
-  const allSelected = files.length > 0 && selectedCount === files.length;
-  const someSelected = selectedCount > 0 && !allSelected;
+  const pageAllSelected = files.length > 0 && files.every((f) => isSelected(f.id));
+  const pageSomeSelected = files.some((f) => isSelected(f.id)) && !pageAllSelected;
 
-  function toggleSelectAll() {
-    setSelectedIds(allSelected ? new Set() : new Set(files.map((f) => f.id)));
+  function toggleSelectPage() {
+    const pageIds = files.map((f) => f.id);
+    const select = !pageAllSelected;
+    if (allMatching) {
+      setExcludedIds((prev) => {
+        const next = new Set(prev);
+        // select → un-exclude; deselect → exclude
+        for (const id of pageIds) {
+          if (select) next.delete(id);
+          else next.add(id);
+        }
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of pageIds) {
+          if (select) next.add(id);
+          else next.delete(id);
+        }
+        return next;
+      });
+    }
+  }
+
+  function enableAllMatching() {
+    setAllMatching(true);
+    setExcludedIds(new Set());
+    setSelectedIds(new Set());
+  }
+
+  function clearSelection() {
+    setAllMatching(false);
+    setExcludedIds(new Set());
+    setSelectedIds(new Set());
   }
 
   async function onBulkDelete() {
-    if (selectedExisting.length === 0) {
+    if (selectedCount === 0) {
       setConfirmingBulkDelete(false);
       return;
     }
     setBulkBusy(true);
-    let failed = 0;
-    for (const id of selectedExisting) {
-      try {
-        await deleteFileAction(collectionSlug, id);
-      } catch {
-        failed += 1;
-      }
+    try {
+      const selector = allMatching
+        ? { all: true as const, exceptIds: [...excludedIds] }
+        : { ids: [...selectedIds] };
+      const { deleted } = await bulkDeleteFilesAction(collectionSlug, selector);
+      toast.success(tBulk("toastDeleted", { count: deleted }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : tBulk("toastFailed"));
+    } finally {
+      setBulkBusy(false);
+      setConfirmingBulkDelete(false);
+      clearSelection();
+      await onRowChanged();
     }
-    const ok = selectedExisting.length - failed;
-    if (failed === 0) toast.success(tBulk("toastDeleted", { count: ok }));
-    else toast.error(tBulk("toastFailed", { count: failed }));
-    setBulkBusy(false);
-    setConfirmingBulkDelete(false);
-    setSelectedIds(new Set());
-    router.refresh();
   }
 
   const isEmpty = files.length === 0 && uploading.length === 0;
+  const offerSelectAllMatching = pageAllSelected && !allMatching && total > files.length;
 
   return (
     <section className="grid gap-3">
       <div className="flex min-h-9 items-center justify-between">
         <h2 className="text-base font-medium tracking-[-0.01em]">
-          {tDetail("uploadedFilesHeading", { count: files.length })}
+          {tDetail("uploadedFilesHeading", { count: total })}
         </h2>
         <div className="flex items-center gap-2">
           {selectedCount > 0 ? (
@@ -310,11 +395,11 @@ export function UploadedFilesPanel({
         ) : (
           <CardContent className="p-0">
             {files.length > 0 ? (
-              <div className="border-border flex items-center gap-3 border-b px-4 py-2">
+              <div className="border-border flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
                 <Checkbox
-                  checked={allSelected}
-                  indeterminate={someSelected}
-                  onCheckedChange={toggleSelectAll}
+                  checked={pageAllSelected}
+                  indeterminate={pageSomeSelected}
+                  onCheckedChange={toggleSelectPage}
                   aria-label={tBulk("selectAll")}
                 />
                 <span className="text-muted-foreground text-xs">
@@ -322,6 +407,24 @@ export function UploadedFilesPanel({
                     ? tBulk("selectedCount", { count: selectedCount })
                     : tBulk("selectAll")}
                 </span>
+                {offerSelectAllMatching ? (
+                  <button
+                    type="button"
+                    onClick={enableAllMatching}
+                    className="text-brand text-xs underline-offset-2 hover:underline"
+                  >
+                    {tBulk("selectAllMatching", { count: total })}
+                  </button>
+                ) : null}
+                {allMatching || selectedCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={clearSelection}
+                    className="text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline"
+                  >
+                    {tBulk("clearSelection")}
+                  </button>
+                ) : null}
               </div>
             ) : null}
             <ul className="divide-border divide-y">
@@ -333,8 +436,9 @@ export function UploadedFilesPanel({
                   key={f.id}
                   file={f}
                   collectionSlug={collectionSlug}
-                  selected={selectedIds.has(f.id)}
+                  selected={isSelected(f.id)}
                   onToggleSelected={() => toggleSelected(f.id)}
+                  onChanged={onRowChanged}
                 />
               ))}
             </ul>
@@ -348,6 +452,19 @@ export function UploadedFilesPanel({
         ) : null}
       </Card>
 
+      {pageCount > 1 ? (
+        <PanelPagination
+          page={page}
+          pageCount={pageCount}
+          onPage={setPage}
+          labels={{
+            previous: tPag("previous"),
+            next: tPag("next"),
+            page: (n) => tPag("page", { page: n }),
+          }}
+        />
+      ) : null}
+
       <ConfirmDialog
         open={confirmingBulkDelete}
         onOpenChange={setConfirmingBulkDelete}
@@ -360,6 +477,59 @@ export function UploadedFilesPanel({
         onConfirm={onBulkDelete}
       />
     </section>
+  );
+}
+
+function PanelPagination({
+  page,
+  pageCount,
+  onPage,
+  labels,
+}: {
+  page: number;
+  pageCount: number;
+  onPage: (page: number) => void;
+  labels: { previous: string; next: string; page: (page: number) => string };
+}) {
+  return (
+    <Pagination>
+      <PaginationContent>
+        <PaginationItem>
+          <Button variant="ghost" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+            <ChevronLeft data-icon="inline-start" />
+            <span className="hidden sm:inline">{labels.previous}</span>
+          </Button>
+        </PaginationItem>
+        {pageItems(page, pageCount).map((item, index) => (
+          <PaginationItem key={`${item}-${index}`}>
+            {item === "ellipsis" ? (
+              <PaginationEllipsis />
+            ) : (
+              <Button
+                variant={item === page ? "outline" : "ghost"}
+                size="icon"
+                aria-current={item === page ? "page" : undefined}
+                aria-label={labels.page(item)}
+                onClick={() => onPage(item)}
+              >
+                {item}
+              </Button>
+            )}
+          </PaginationItem>
+        ))}
+        <PaginationItem>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={page >= pageCount}
+            onClick={() => onPage(page + 1)}
+          >
+            <span className="hidden sm:inline">{labels.next}</span>
+            <ChevronRight data-icon="inline-end" />
+          </Button>
+        </PaginationItem>
+      </PaginationContent>
+    </Pagination>
   );
 }
 
@@ -410,15 +580,16 @@ function UploadedFileItem({
   collectionSlug,
   selected,
   onToggleSelected,
+  onChanged,
 }: {
   file: UploadedFileRow;
   collectionSlug: string;
   selected: boolean;
   onToggleSelected: () => void;
+  onChanged: () => void;
 }) {
   const t = useTranslations("Collections.files.item");
   const tBytes = useTranslations("Collections.files.bytes");
-  const router = useRouter();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -428,7 +599,7 @@ function UploadedFileItem({
     try {
       await deleteFileAction(collectionSlug, file.id);
       toast.success(t("toastRemoved", { name: file.name }));
-      router.refresh();
+      onChanged();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastDeleteFailed"));
     } finally {
@@ -442,7 +613,7 @@ function UploadedFileItem({
     try {
       await reingestFileAction(collectionSlug, file.id);
       toast.success(t("toastReQueued", { name: file.name }));
-      router.refresh();
+      onChanged();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastReingestFailed"));
     } finally {

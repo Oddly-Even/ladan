@@ -14,12 +14,23 @@ export const dynamic = "force-dynamic";
 
 type Params = Promise<{ slug: string }>;
 
+function numericParam(raw: string | null): number | undefined {
+  if (raw === null) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 export async function GET(request: Request, ctx: { params: Params }) {
   const { denied } = await requireCanApi("read", "Collection");
   if (denied) return denied;
   const { slug } = await ctx.params;
 
-  const files = await listUploadedFilesForCollection(slug);
+  // Optional pagination. `listUploadedFilesForCollection` clamps limit to
+  // [1, 500]; bad/absent values fall back to its defaults.
+  const url = new URL(request.url);
+  const limit = numericParam(url.searchParams.get("limit"));
+  const offset = numericParam(url.searchParams.get("offset"));
+  const files = await listUploadedFilesForCollection(slug, { limit, offset });
   return NextResponse.json(
     files.map((f) => ({
       id: f.id,

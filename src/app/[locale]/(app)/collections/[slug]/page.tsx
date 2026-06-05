@@ -20,7 +20,10 @@ import { listCollections } from "@/lib/providers/collections";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listResourceTagsById } from "@/lib/resource-tags";
-import { listUploadedFilesForCollection } from "@/lib/files/uploaded-files";
+import {
+  countUploadedFilesForCollection,
+  listUploadedFilesForCollection,
+} from "@/lib/files/uploaded-files";
 import { listDataSourcesForCollection } from "@/lib/data-sources/data-sources";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { collectionUsageSummary } from "@/lib/usage/summary";
@@ -35,7 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SourceRow } from "./source-card";
 import { CollectionActions } from "./collection-actions";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
-import { UploadedFilesPanel } from "./uploaded-files-panel";
+import { FILES_PAGE_SIZE, UploadedFilesPanel } from "./uploaded-files-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
 import { ResourceTagBadges } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
@@ -64,6 +67,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     sources,
     dataSources,
     files,
+    filesTotal,
     mcpServers,
     templates,
     allCollectionRows,
@@ -74,7 +78,8 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   ] = await Promise.all([
     listCrawlSourcesForCollection(slug),
     listDataSourcesForCollection(slug),
-    listUploadedFilesForCollection(slug),
+    listUploadedFilesForCollection(slug, { limit: FILES_PAGE_SIZE }),
+    countUploadedFilesForCollection(slug),
     listMcpServersForCollection(c.id, c.slug),
     listTemplatesAction(),
     listCollections(),
@@ -263,7 +268,11 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         </TabsContent>
 
         <TabsContent value="content">
-          <UploadedFilesPanel collectionSlug={c.slug} initialFiles={files} />
+          <UploadedFilesPanel
+            collectionSlug={c.slug}
+            initialFiles={files}
+            initialTotal={filesTotal}
+          />
         </TabsContent>
 
         <TabsContent value="crawls">

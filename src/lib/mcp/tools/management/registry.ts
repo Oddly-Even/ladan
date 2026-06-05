@@ -159,6 +159,7 @@ import { listFeedTemplates, type FeedTemplate } from "@/lib/crawler/feed/templat
 import { listMcpTemplates } from "@/lib/mcp/templates/registry";
 import type { McpTemplate } from "@/lib/mcp/templates/types";
 import {
+  bulkDeleteFilesCommand,
   deleteFileCommand,
   getFilePreviewCommand,
   listFilesForCollectionCommand,
@@ -1411,6 +1412,25 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     parse: (raw) => z.object({ collectionSlug: z.string(), fileId: z.string().uuid() }).parse(raw),
     run: (authz, a) => reingestFileCommand(authz, a.collectionSlug, a.fileId),
+  }),
+  defineOp<{ collectionSlug: string; fileIds: string[] }>({
+    name: "bulk_delete_files",
+    resource: "files",
+    title: "Bulk delete files",
+    description: "Delete several uploaded files (and their chunks/embeddings) in one call.",
+    readOnly: false,
+    destructive: true,
+    inputSchema: {
+      collectionSlug: slug(COLLECTION_SLUG),
+      fileIds: z.array(z.string().uuid()).describe("Uploaded file ids (UUIDs)."),
+    },
+    parse: (raw) =>
+      z
+        .object({ collectionSlug: z.string(), fileIds: z.array(z.string().uuid()).min(1) })
+        .parse(raw),
+    confirmSummary: (a) =>
+      `Delete ${a.fileIds.length} uploaded file(s) from "${a.collectionSlug}".`,
+    run: (authz, a) => bulkDeleteFilesCommand(authz, a.collectionSlug, { ids: a.fileIds }),
   }),
 
   // -------------------------------------------------------------------------

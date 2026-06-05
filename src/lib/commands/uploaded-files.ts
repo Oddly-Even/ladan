@@ -7,18 +7,66 @@
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import {
+  bulkDeleteUploadedFiles,
+  countUploadedFilesForCollection,
   deleteUploadedFile,
   listUploadedFilesForCollection,
   loadUploadedFilePreview,
   loadUploadedFileScopedTo,
+  type BulkDeleteSelector,
 } from "@/lib/files/uploaded-files";
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
 import { performUpload } from "@/lib/files/upload";
 import { actorFields } from "./audit";
 
-export function listFilesForCollectionCommand(authz: AuthzContext, slug: string) {
+/** Array form — used by the management MCP `list_files` tool (output schema). */
+export function listFilesForCollectionCommand(
+  authz: AuthzContext,
+  slug: string,
+  opts?: { limit?: number; offset?: number },
+) {
   authz.require("read", "Collection");
-  return listUploadedFilesForCollection(slug);
+  return listUploadedFilesForCollection(slug, opts);
+}
+
+/** Paginated form — `{ items, total }`, used by the web Files panel. */
+export async function listFilesPageCommand(
+  authz: AuthzContext,
+  slug: string,
+  opts?: { limit?: number; offset?: number },
+) {
+  authz.require("read", "Collection");
+  const [items, total] = await Promise.all([
+    listUploadedFilesForCollection(slug, opts),
+    countUploadedFilesForCollection(slug),
+  ]);
+  return { items, total };
+}
+
+export function bulkDeleteFilesCommand(
+  authz: AuthzContext,
+  slug: string,
+  selector: BulkDeleteSelector,
+) {
+  authz.require("update", "Collection");
+  const mode = "ids" in selector ? "ids" : "all";
+  const requested = "ids" in selector ? selector.ids.length : undefined;
+  return withAudit(
+    {
+      // Same vocabulary choice as `file.delete` (line below) — bundle under
+      // collection update with a subtype tag; one audit row for the batch.
+      action: "admin.collection.update",
+      ...actorFields(authz),
+      targetType: "uploaded_file",
+      params: {
+        subtype: "file.bulk_delete",
+        collectionSlug: slug,
+        mode,
+        ...(requested !== undefined ? { requested } : {}),
+      },
+    },
+    () => bulkDeleteUploadedFiles(slug, selector),
+  );
 }
 
 export async function getFilePreviewCommand(authz: AuthzContext, slug: string, fileId: string) {

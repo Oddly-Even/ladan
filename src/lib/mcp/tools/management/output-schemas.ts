@@ -375,6 +375,7 @@ export const MANAGEMENT_OUTPUT_SCHEMAS = {
   list_files: z.array(UploadedFile),
   get_file_preview: UploadedFilePreview,
   delete_file: z.object({ deleted: z.boolean() }),
+  bulk_delete_files: z.object({ deleted: z.number() }),
   reingest_file: z.object({ enqueued: z.literal(true) }),
   // evaluations
   create_eval_set: idResult,
