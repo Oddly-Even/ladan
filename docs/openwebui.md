@@ -84,6 +84,30 @@ The full drop-file → answer flow, confirmed end-to-end in Ladan's `audit_log` 
 
 A strong tool-calling model matters: weak function-callers narrate fake tool calls instead of emitting them.
 
+## Trying Ladan in isolation (scoped trial, no org-wide changes)
+
+The setup above wires Ladan in as the org-wide knowledge handler — an admin/global tool server plus an instance-wide env var, on the shared model everyone uses. To **evaluate Ladan for one user or a small group** on a live OpenWebUI instance without touching global config or affecting anyone else, scope it instead: a **private model preset** plus **per-user Direct tool servers**. Nothing global changes, and teardown is deleting what you added.
+
+Why this stays isolated and is simpler:
+
+- **A private model preset** carries all the Ladan-specific settings (Native calling, File Context off, builtin Knowledge Base off, system prompt, bound tools). Set its **Access** to just yourself or a trial group → the org's existing models and users are untouched.
+- **Per-user Direct tool servers** (Settings ▸ Tools, not Admin ▸ Integrations) are scoped to the individual account that adds them.
+- **No `ENABLE_FORWARD_USER_INFO_HEADERS`.** Direct servers are called **browser-side**, where OpenWebUI sends `X-Session-Id` automatically — so file-workbench sessions work with **zero** instance-wide changes (that env var is only for the server-side global path).
+
+**Who can set it up.** An **admin** can do a self-contained trial entirely within their own account (admins always have the needed permissions). To let non-admin trial users self-serve, an admin grants the trial **group** the `features.direct_tool_servers` and `workspace.tools` permissions (Admin ▸ Users ▸ Groups ▸ permissions) — both default off.
+
+**Steps (per trial user):**
+
+1. **Mint a Ladan api_key** scoped to just the trial MCP server (`/api-keys`).
+2. **Add the file-workbench as a Direct tool server:** Settings ▸ Tools ▸ add an OpenAPI tool server. URL = the **base** `https://<your-ladan-host>/mcp/<slug>` (browser-reachable; `http://localhost:3001/mcp/<slug>` for local dev). Bearer = the api_key. (Same base-URL rule as the global case — don't append `/openapi.json`.)
+3. **Import the bridge privately:** Workspace ▸ Tools ▸ Import `ladan_file_bridge.owui-tool.json`, set its Valves, and leave **Access = Private** (just you) — not Public.
+4. **Create a private model preset** "Ladan Trial": duplicate your base model, apply the [verified model settings](#verified-working-setup-v096-gpt-oss-120b) (Native, File Context off, Knowledge Base off, system prompt), bind the bridge under Tools, and set the preset's **Access** to yourself or the trial group.
+5. **Use it:** pick the "Ladan Trial" model, enable the Direct file-workbench tool for the chat, drop a file. Confirm in Ladan's `audit_log` exactly as above.
+
+**Teardown:** delete the Direct tool server, the imported bridge tool, and the private model preset. Revoke the api_key. Nothing else on the instance was changed.
+
+> **Isolated trial vs org-wide rollout.** Trial: Direct (per-user) server + private model + `X-Session-Id`, no env var, no admin-wide change, reversible per account. Rollout: admin/global server + `ENABLE_FORWARD_USER_INFO_HEADERS` + shared model, default-on for everyone (the section above). The trial maps cleanly onto the rollout when you're ready — same tools, same model settings, you just promote the Direct server to a global one and move the settings onto the shared model.
+
 ## Security
 
 Adding Ladan over OpenAPI means OpenWebUI's admin gate is no longer what protects it — **Ladan's per-key authorization is the access-control boundary**. Scope each API key to exactly the server(s) it should reach (restricted keys via `api_key_mcp_server`), and rotate keys you no longer trust. See [Integrations and authentication model](./integrations.md).
