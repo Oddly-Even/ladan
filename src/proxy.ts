@@ -47,6 +47,10 @@ const PUBLIC_API_PREFIXES = [
   // the asset id), not session-gated: MCP hosts GET these to render answer
   // markdown without an operator cookie.
   "/api/assets",
+  // Public completion-endpoint chat (session-token + CORS auth in the route,
+  // not the operator cookie) — browsers call it cross-origin, so it must skip
+  // the operator-session gate here like /mcp/ does.
+  "/api/public-chat",
 ];
 const CHANGE_CREDENTIALS_API_PATHS = ["/api/auth/change-credentials"];
 
