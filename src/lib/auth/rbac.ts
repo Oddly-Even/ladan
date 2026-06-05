@@ -60,6 +60,10 @@ export type Subject =
   // cost is business-sensitive and the endpoint feeds a central billing
   // control plane, so editors/viewers get nothing, like Provider.
   | "Usage"
+  // Declarative config document (drafts + promote/apply). Admin-only via the
+  // `all` wildcard — promotion converges the whole deployment (providers,
+  // models, MCP servers, keys), so it sits above every other admin subject.
+  | "Config"
   | "all";
 
 export type AppAbility = MongoAbility<[Action, Subject]>;

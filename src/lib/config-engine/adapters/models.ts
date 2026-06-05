@@ -121,6 +121,8 @@ function makeModelAdapter<TSpec extends ModelSpec, TActual extends ModelRow>(
       return Object.keys(want).filter((k) => want[k] !== undefined && !sameField(want[k], have[k]));
     },
 
+    refs: (s) => [{ type: "providerCredentials", key: `${s.provider.kind} ${s.provider.label}` }],
+
     create: (authz, s, ctx) => config.create(authz, ctx.providerIdByRef(s.provider), s),
 
     update: async (authz, s, a) => {

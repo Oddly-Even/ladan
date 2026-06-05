@@ -59,6 +59,8 @@ export const crawlSourcesAdapter: ResourceAdapter<SpecCrawlSource, TActual> = {
   // applied by the engine's own gate). See risks.
   list: () => listAllCrawlSources(),
 
+  refs: (s) => s.collections.map((slug) => ({ type: "collections" as const, key: slug })),
+
   fromDb: (a) => ({
     url: a.url,
     crawlType: a.crawlType,

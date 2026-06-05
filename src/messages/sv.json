@@ -1632,19 +1632,42 @@
   "Config": {
     "page": {
       "metaTitle": "Konfiguration",
-      "title": "Deklarativ konfiguration",
-      "subtitle": "Beskriv önskade resurser i en spec; planera ändringen och tillämpa den. Exportera den nuvarande driften till en spec."
+      "title": "Konfiguration",
+      "subtitle": "Hela driften som ett versionshanterat dokument. Redigera ett utkast, se hur det är ogiltigt och befordra ett giltigt utkast till att bli den aktiva konfigurationen."
     },
-    "specPlaceholder": "Klistra in en LadanConfigSpec (JSON) här, eller klicka på Exportera för att läsa in den nuvarande driften.",
-    "actions": {
-      "plan": "Planera",
-      "apply": "Tillämpa",
-      "export": "Exportera"
+    "versions": {
+      "title": "Versioner",
+      "empty": "Inga versioner ännu. Skapa ett utkast för att börja.",
+      "newDraft": "Nytt utkast",
+      "fork": "Förgrena till utkast",
+      "created": "Skapad {date}"
     },
+    "status": {
+      "active": "Aktiv",
+      "draft": "Utkast",
+      "superseded": "Ersatt"
+    },
+    "editor": {
+      "draftTitle": "Redigerar utkast #{seq}",
+      "readonlyTitle": "Version #{seq}",
+      "placeholder": "En LadanConfigSpec (JSON). Skapa ett utkast från den aktiva versionen, eller klistra in en spec.",
+      "save": "Spara",
+      "validate": "Validera",
+      "promote": "Befordra",
+      "discard": "Förkasta",
+      "selectPrompt": "Välj en version, eller skapa ett utkast för att börja redigera."
+    },
+    "planOk": "Inga fel — redo att befordras.",
+    "planErrors": "{count, plural, one {# fel} other {# fel}} — åtgärda innan du befordrar.",
     "prune": "Rensa (ta bort resurser som saknas i specen)",
     "newSecrets": "Nya hemligheter — spara dessa nu, de kan inte hämtas igen senare",
-    "applied": "Tillämpad.",
-    "exported": "Exporterade den nuvarande driften till redigeraren.",
+    "toast": {
+      "draftCreated": "Utkast skapat.",
+      "saved": "Utkast sparat.",
+      "promoted": "Befordrad till aktiv.",
+      "discarded": "Utkast förkastat.",
+      "forked": "Förgrenat till ett nytt utkast."
+    },
     "invalidJson": "Specen är inte giltig JSON.",
     "needsPrune": "Detta skulle ta bort resurser. Aktivera Rensa för att bekräfta."
   },

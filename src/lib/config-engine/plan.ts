@@ -79,6 +79,29 @@ export async function plan(authz: AuthzContext, rawSpec: unknown): Promise<Plan>
     (actualsByType.get("collections") as Array<{ slug: string }>).map((c) => c.slug),
   );
 
+  // Natural keys that WILL exist after this apply: live rows ∪ spec entries.
+  // Reference checks (below) resolve against this union so an entry that
+  // references a resource created in the same spec doesn't false-positive.
+  const willExist = new Map<ManagedResourceType, Set<string>>();
+  const labelByType = new Map<ManagedResourceType, string>();
+  for (const adapter of ENGINE_ADAPTERS) {
+    labelByType.set(adapter.type, adapter.label);
+    const set = new Set<string>();
+    for (const a of actualsByType.get(adapter.type) ?? []) {
+      // Keying errors are reported by the main loop's safeKey; swallow here.
+      try {
+        set.add(adapter.actualKey(a, ctx));
+      } catch {
+        /* unkeyable live row — surfaced below */
+      }
+    }
+    for (const s of (spec[adapter.type] as unknown[]) ?? []) set.add(adapter.specKey(s));
+    willExist.set(adapter.type, set);
+  }
+  // A collection's `mcpExposure` provisions a paired knowledge server (same
+  // slug) that is excluded from spec.mcpServers but still exists at runtime.
+  for (const slug of paired) willExist.get("mcpServers")?.add(slug);
+
   for (const adapter of ENGINE_ADAPTERS) {
     const isMcp = adapter.type === "mcpServers";
     const specEntries = ((spec[adapter.type] as unknown[]) ?? []).filter(
@@ -139,6 +162,23 @@ export async function plan(authz: AuthzContext, rawSpec: unknown): Promise<Plan>
         action: "delete",
         prune: true,
       });
+    }
+  }
+
+  // Reference existence: every natural-key ref a spec entry makes must resolve
+  // against `willExist` (live ∪ spec). This is what surfaces a typo'd model /
+  // provider / server reference at plan time instead of crashing at apply.
+  for (const adapter of ENGINE_ADAPTERS) {
+    if (!adapter.refs) continue;
+    for (const s of (spec[adapter.type] as unknown[]) ?? []) {
+      for (const ref of adapter.refs(s)) {
+        if (!willExist.get(ref.type)?.has(ref.key)) {
+          const refLabel = labelByType.get(ref.type) ?? ref.type;
+          errors.push(
+            `${adapter.label} "${adapter.specKey(s)}": references missing ${refLabel} "${ref.key}"`,
+          );
+        }
+      }
     }
   }
 

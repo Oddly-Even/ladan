@@ -1,7 +1,8 @@
 /**
  * The ordered adapter registry. Forward order is the create/update dependency
  * order (a resource appears after everything it references): provider
- * credentials → models → collections → crawl sources → mcp servers → api keys.
+ * credentials → models → collections → crawl sources → mcp servers →
+ * completion endpoints → api keys.
  * apply() walks this order for create/update and the reverse for delete.
  *
  * The registry is heterogeneous (each adapter has its own TSpec/TActual); the
@@ -19,6 +20,7 @@ import {
 import { collectionsAdapter } from "./adapters/collections";
 import { crawlSourcesAdapter } from "./adapters/crawl-sources";
 import { mcpServersAdapter } from "./adapters/mcp-servers";
+import { completionEndpointsAdapter } from "./adapters/completion-endpoints";
 import { apiKeysAdapter } from "./adapters/api-keys";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,5 +35,6 @@ export const ENGINE_ADAPTERS: AnyResourceAdapter[] = [
   collectionsAdapter,
   crawlSourcesAdapter,
   mcpServersAdapter,
+  completionEndpointsAdapter,
   apiKeysAdapter,
 ];

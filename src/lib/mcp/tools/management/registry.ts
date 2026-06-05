@@ -354,6 +354,16 @@ const ConfigApplyInputSchema = z.object({
   prune: z.boolean().optional(),
 });
 
+// Versioned-document op I/O (drafts + promote).
+const CreateDraftInputSchema = z.object({
+  forkFromActive: z.boolean().optional(),
+  label: z.string().optional(),
+});
+const DraftIdInputSchema = z.object({ id: z.string() });
+const UpdateDraftInputSchema = z.object({ id: z.string(), spec: LadanConfigSpecSchema });
+const PromoteDraftInputSchema = z.object({ id: z.string(), prune: z.boolean().optional() });
+const DiffVersionsInputSchema = z.object({ aId: z.string(), bId: z.string() });
+
 export const MANAGEMENT_OPS: ManagementOp[] = [
   // -------------------------------------------------------------------------
   // Collections
@@ -1819,6 +1829,142 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       return exportSpec(authz);
     },
     LadanConfigSpecSchema,
+  ),
+  // -------------------------------------------------------------------------
+  // Versioned config document (drafts → validate → promote)
+  // -------------------------------------------------------------------------
+  listOp(
+    {
+      name: "list_config_versions",
+      resource: "config",
+      title: "List config versions",
+      description:
+        "List every stored config version (active, superseded, and drafts), newest first. The single `active` version is the currently-applied desired state.",
+    },
+    async (authz) => {
+      const { listConfigVersionsCommand } = await import("@/lib/commands/config-versions");
+      return listConfigVersionsCommand(authz);
+    },
+  ),
+  bodyOp(
+    {
+      name: "get_config_version",
+      resource: "config",
+      title: "Get config version",
+      description: "Load one config version by id, including its full spec.",
+    },
+    DraftIdInputSchema,
+    DraftIdInputSchema.shape,
+    { readOnly: true },
+    async (authz, input) => {
+      const { getConfigVersionCommand } = await import("@/lib/commands/config-versions");
+      return getConfigVersionCommand(authz, input.id);
+    },
+  ),
+  bodyOp(
+    {
+      name: "create_draft",
+      resource: "config",
+      title: "Create config draft",
+      description:
+        "Create a new draft config version. `forkFromActive: true` seeds it from the current active version (recommended); otherwise it starts empty. Drafts are mutable scratch and may be invalid — edit with update_draft, check with validate_config, and make live with promote_config.",
+    },
+    CreateDraftInputSchema,
+    CreateDraftInputSchema.shape,
+    {},
+    async (authz, input) => {
+      const { createDraftCommand } = await import("@/lib/commands/config-versions");
+      return createDraftCommand(authz, input);
+    },
+  ),
+  bodyOp(
+    {
+      name: "update_draft",
+      resource: "config",
+      title: "Update config draft",
+      description:
+        "Replace a draft's spec with a full LadanConfigSpec (same shape export_config returns) and return the freshly-computed plan. Saving a plan-invalid draft is allowed — `plan.errors` tells you how it's invalid so you can resolve it iteratively. Call as update_draft({ id, spec }).",
+    },
+    UpdateDraftInputSchema,
+    UpdateDraftInputSchema.shape,
+    {},
+    async (authz, input) => {
+      const { updateDraftCommand } = await import("@/lib/commands/config-versions");
+      return updateDraftCommand(authz, input.id, input.spec);
+    },
+  ),
+  bodyOp(
+    {
+      name: "validate_config",
+      resource: "config",
+      title: "Validate config draft",
+      description:
+        "Validate a draft against the live deployment without writing. Returns located `issues` (structural field paths, unresolved references, secrets to supply at promote) with severity, plus the full `plan`. `ok` must be true before promote_config will accept it.",
+    },
+    DraftIdInputSchema,
+    DraftIdInputSchema.shape,
+    { readOnly: true },
+    async (authz, input) => {
+      const { validateDraftCommand } = await import("@/lib/commands/config-versions");
+      return validateDraftCommand(authz, input.id);
+    },
+  ),
+  bodyOp(
+    {
+      name: "promote_config",
+      resource: "config",
+      title: "Promote config draft",
+      description:
+        "Promote a draft to active: apply it through the engine (create/update by natural key; DELETE managed resources absent from the spec when `prune`), then mark it the single active version and supersede the prior one. Refuses a draft whose plan has errors. Secrets are resolved from their SecretRefs (env/file) at apply time. Returns the executed plan plus any one-time api-key tokens minted.",
+    },
+    PromoteDraftInputSchema,
+    PromoteDraftInputSchema.shape,
+    {
+      destructive: true,
+      confirmSummary: (v) =>
+        v.prune
+          ? "Promote draft and DESTROY managed resources absent from it (prune enabled)."
+          : "Promote draft to active (create/update only; no deletions).",
+    },
+    async (authz, input) => {
+      const { promoteDraftCommand } = await import("@/lib/commands/config-versions");
+      return promoteDraftCommand(authz, input.id, { prune: input.prune ?? false });
+    },
+  ),
+  bodyOp(
+    {
+      name: "discard_draft",
+      resource: "config",
+      title: "Discard config draft",
+      description:
+        "Delete a draft version. Only drafts can be discarded; active/superseded history is immutable.",
+    },
+    DraftIdInputSchema,
+    DraftIdInputSchema.shape,
+    {
+      destructive: true,
+      confirmSummary: () => "Discard this draft config version.",
+    },
+    async (authz, input) => {
+      const { discardDraftCommand } = await import("@/lib/commands/config-versions");
+      return discardDraftCommand(authz, input.id);
+    },
+  ),
+  bodyOp(
+    {
+      name: "diff_config_versions",
+      resource: "config",
+      title: "Diff config versions",
+      description:
+        "Per-resource-type counts of how version `bId` differs from version `aId` (added / removed). Useful for comparing a draft against the active version.",
+    },
+    DiffVersionsInputSchema,
+    DiffVersionsInputSchema.shape,
+    { readOnly: true },
+    async (authz, input) => {
+      const { diffConfigVersionsCommand } = await import("@/lib/commands/config-versions");
+      return diffConfigVersionsCommand(authz, input.aId, input.bId);
+    },
   ),
 ];
 

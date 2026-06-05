@@ -28,6 +28,11 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
 
   list: (authz) => listApiKeysCommand(authz),
 
+  refs: (s) =>
+    s.scopeKind === "restricted"
+      ? s.mcpServers.map((slug) => ({ type: "mcpServers" as const, key: slug }))
+      : [],
+
   fromDb: (a, ctx) => ({
     name: a.name,
     scopeKind: a.scopeKind,

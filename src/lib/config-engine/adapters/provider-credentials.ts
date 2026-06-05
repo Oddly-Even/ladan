@@ -30,6 +30,8 @@ export const providerCredentialsAdapter: ResourceAdapter<
 
   list: (authz) => listProviderCredentialsCommand(authz),
 
+  requiredSecrets: (s) => [{ field: "apiKeyRef", label: "API key", present: Boolean(s.apiKeyRef) }],
+
   fromDb: (a) => ({
     kind: a.kind,
     label: a.label,

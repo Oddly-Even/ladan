@@ -1657,19 +1657,42 @@
   "Config": {
     "page": {
       "metaTitle": "Config",
-      "title": "Declarative config",
-      "subtitle": "Describe desired resources as one spec; plan the delta, then apply. Export the live deployment to a spec."
+      "title": "Configuration",
+      "subtitle": "The whole deployment as one versioned document. Edit a draft, see how it's invalid, and promote a valid draft to become the active configuration."
     },
-    "specPlaceholder": "Paste a LadanConfigSpec (JSON) here, or click Export to load the current deployment.",
-    "actions": {
-      "plan": "Plan",
-      "apply": "Apply",
-      "export": "Export"
+    "versions": {
+      "title": "Versions",
+      "empty": "No versions yet. Create a draft to begin.",
+      "newDraft": "New draft",
+      "fork": "Fork to draft",
+      "created": "Created {date}"
     },
+    "status": {
+      "active": "Active",
+      "draft": "Draft",
+      "superseded": "Superseded"
+    },
+    "editor": {
+      "draftTitle": "Editing draft #{seq}",
+      "readonlyTitle": "Version #{seq}",
+      "placeholder": "A LadanConfigSpec (JSON). Create a draft from the active version, or paste a spec.",
+      "save": "Save",
+      "validate": "Validate",
+      "promote": "Promote",
+      "discard": "Discard",
+      "selectPrompt": "Select a version, or create a draft to start editing."
+    },
+    "planOk": "No errors — ready to promote.",
+    "planErrors": "{count, plural, one {# error} other {# errors}} — resolve before promoting.",
     "prune": "Prune (destroy resources absent from the spec)",
     "newSecrets": "New secrets — store these now, they are not retrievable later",
-    "applied": "Applied.",
-    "exported": "Exported the live deployment into the editor.",
+    "toast": {
+      "draftCreated": "Draft created.",
+      "saved": "Draft saved.",
+      "promoted": "Promoted to active.",
+      "discarded": "Draft discarded.",
+      "forked": "Forked to a new draft."
+    },
     "invalidJson": "The spec is not valid JSON.",
     "needsPrune": "This would destroy resources. Enable Prune to confirm."
   },

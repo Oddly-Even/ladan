@@ -28,6 +28,8 @@ export interface ResolveCtx {
   providerRefById(id: string): ProviderRef | undefined;
   embeddingModelIdByRef(ref: ModelRef): string;
   embeddingModelRefById(id: string): ModelRef | undefined;
+  completionModelIdByRef(ref: ModelRef): string;
+  completionModelRefById(id: string): ModelRef | undefined;
   collectionIdBySlug(slug: string): string;
   collectionSlugById(id: string): string | undefined;
   mcpServerIdBySlug(slug: string): string;
@@ -79,6 +81,23 @@ export interface ResourceAdapter<TSpec, TActual> {
    */
   diff(s: TSpec, a: TActual, ctx: ResolveCtx): string[];
 
+  /**
+   * Natural-key references this spec entry makes to OTHER managed resources, for
+   * plan-time existence checks against live rows ∪ spec entries (so a reference
+   * to a resource created in the same spec resolves). Secret/env refs are NOT
+   * included — those resolve at apply time. Omit when the resource has no refs.
+   */
+  refs?(s: TSpec): Array<{ type: ManagedResourceType; key: string }>;
+
+  /**
+   * Secrets this spec entry needs supplied to be CREATED (resolved at promote
+   * time). `present` is whether the entry currently carries the ref. Validation
+   * reports an absent one as a warning on a draft (supply it at promote) and a
+   * blocking error at promote if a create still lacks it. Omit when the resource
+   * needs no secret. `field` is the dotted path within the entry (e.g. "apiKeyRef").
+   */
+  requiredSecrets?(s: TSpec): Array<{ field: string; label: string; present: boolean }>;
+
   /** `secrets` receives any one-time secret minted on create (api-key token). */
   create(authz: AuthzContext, s: TSpec, ctx: ResolveCtx, secrets: SecretSink): Promise<TActual>;
   update(authz: AuthzContext, s: TSpec, a: TActual, ctx: ResolveCtx): Promise<TActual>;
@@ -96,7 +115,7 @@ export function stableEqual(a: unknown, b: unknown): boolean {
   return stableStringify(a) === stableStringify(b);
 }
 
-function stableStringify(value: unknown): string {
+export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   const entries = Object.entries(value as Record<string, unknown>)

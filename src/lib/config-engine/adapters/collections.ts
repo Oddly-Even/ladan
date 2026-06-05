@@ -25,6 +25,16 @@ export const collectionsAdapter: ResourceAdapter<SpecCollection, CollectionPubli
 
   list: (authz) => listCollectionsCommand(authz),
 
+  refs: (s) =>
+    s.embeddingModel && s.embeddingModel !== "default"
+      ? [
+          {
+            type: "embeddingModels" as const,
+            key: `${s.embeddingModel.provider.kind} ${s.embeddingModel.provider.label} ${s.embeddingModel.modelName}`,
+          },
+        ]
+      : [],
+
   fromDb: (a, ctx) => ({
     slug: a.slug,
     name: a.name,

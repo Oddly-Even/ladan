@@ -1,0 +1,211 @@
+/**
+ * Pure transforms over a `LadanConfigSpec`. Each is `(spec, input) => spec` —
+ * no DB access, no validation beyond what the types enforce — keyed by the same
+ * natural key the adapters use (provider `${kind} ${label}`, model
+ * `${kind} ${label} ${modelName}`, collection/server/endpoint slug, source url,
+ * api-key name). This is the single definition the draft editor and (per the
+ * plan's phase E2) the per-resource UI pages both build on: an operator op
+ * becomes a transform of the working draft, never a direct table write.
+ *
+ * Transforms return a new spec (the input is not mutated).
+ */
+import type {
+  LadanConfigSpec,
+  ModelRef,
+  ProviderRef,
+  SpecApiKey,
+  SpecCollection,
+  SpecCompletionEndpoint,
+  SpecCompletionModel,
+  SpecCrawlSource,
+  SpecEmbeddingModel,
+  SpecMcpServer,
+  SpecProviderCredential,
+  SpecRerankModel,
+  SpecTranscriptionModel,
+} from "./spec";
+
+export const providerKey = (p: { kind: string; label: string }): string => `${p.kind} ${p.label}`;
+export const providerRefKey = (r: ProviderRef): string => providerKey(r);
+export const modelKey = (m: { provider: ProviderRef; modelName: string }): string =>
+  `${m.provider.kind} ${m.provider.label} ${m.modelName}`;
+export const refModelKey = (ref: ModelRef): string => modelKey(ref);
+
+function upsert<T>(arr: readonly T[], item: T, keyOf: (t: T) => string): T[] {
+  const k = keyOf(item);
+  return [...arr.filter((x) => keyOf(x) !== k), item];
+}
+
+function removeByKey<T>(arr: readonly T[], key: string, keyOf: (t: T) => string): T[] {
+  return arr.filter((x) => keyOf(x) !== key);
+}
+
+// --- provider credentials -------------------------------------------------
+
+export function upsertProviderCredential(
+  spec: LadanConfigSpec,
+  input: SpecProviderCredential,
+): LadanConfigSpec {
+  return { ...spec, providerCredentials: upsert(spec.providerCredentials, input, providerKey) };
+}
+
+export function removeProviderCredential(spec: LadanConfigSpec, ref: ProviderRef): LadanConfigSpec {
+  return {
+    ...spec,
+    providerCredentials: removeByKey(spec.providerCredentials, providerRefKey(ref), providerKey),
+  };
+}
+
+// --- models ---------------------------------------------------------------
+
+export function upsertEmbeddingModel(
+  spec: LadanConfigSpec,
+  input: SpecEmbeddingModel,
+): LadanConfigSpec {
+  return { ...spec, embeddingModels: upsert(spec.embeddingModels, input, modelKey) };
+}
+
+export function upsertCompletionModel(
+  spec: LadanConfigSpec,
+  input: SpecCompletionModel,
+): LadanConfigSpec {
+  return { ...spec, completionModels: upsert(spec.completionModels, input, modelKey) };
+}
+
+export function upsertRerankModel(spec: LadanConfigSpec, input: SpecRerankModel): LadanConfigSpec {
+  return { ...spec, rerankModels: upsert(spec.rerankModels, input, modelKey) };
+}
+
+export function upsertTranscriptionModel(
+  spec: LadanConfigSpec,
+  input: SpecTranscriptionModel,
+): LadanConfigSpec {
+  return { ...spec, transcriptionModels: upsert(spec.transcriptionModels, input, modelKey) };
+}
+
+export function removeEmbeddingModel(spec: LadanConfigSpec, ref: ModelRef): LadanConfigSpec {
+  return {
+    ...spec,
+    embeddingModels: removeByKey(spec.embeddingModels, refModelKey(ref), modelKey),
+  };
+}
+
+export function removeCompletionModel(spec: LadanConfigSpec, ref: ModelRef): LadanConfigSpec {
+  return {
+    ...spec,
+    completionModels: removeByKey(spec.completionModels, refModelKey(ref), modelKey),
+  };
+}
+
+export function removeRerankModel(spec: LadanConfigSpec, ref: ModelRef): LadanConfigSpec {
+  return { ...spec, rerankModels: removeByKey(spec.rerankModels, refModelKey(ref), modelKey) };
+}
+
+export function removeTranscriptionModel(spec: LadanConfigSpec, ref: ModelRef): LadanConfigSpec {
+  return {
+    ...spec,
+    transcriptionModels: removeByKey(spec.transcriptionModels, refModelKey(ref), modelKey),
+  };
+}
+
+/** Set the single `default` model in a family by ref, clearing the others. */
+export function setEmbeddingModelDefault(spec: LadanConfigSpec, ref: ModelRef): LadanConfigSpec {
+  const key = refModelKey(ref);
+  return {
+    ...spec,
+    embeddingModels: spec.embeddingModels.map((m) => ({ ...m, default: modelKey(m) === key })),
+  };
+}
+
+export function setCompletionModelDefault(spec: LadanConfigSpec, ref: ModelRef): LadanConfigSpec {
+  const key = refModelKey(ref);
+  return {
+    ...spec,
+    completionModels: spec.completionModels.map((m) => ({ ...m, default: modelKey(m) === key })),
+  };
+}
+
+export function setCompletionModelHelperDefault(
+  spec: LadanConfigSpec,
+  ref: ModelRef,
+): LadanConfigSpec {
+  const key = refModelKey(ref);
+  return {
+    ...spec,
+    completionModels: spec.completionModels.map((m) => ({
+      ...m,
+      helperDefault: modelKey(m) === key,
+    })),
+  };
+}
+
+export function setRerankModelDefault(spec: LadanConfigSpec, ref: ModelRef): LadanConfigSpec {
+  const key = refModelKey(ref);
+  return {
+    ...spec,
+    rerankModels: spec.rerankModels.map((m) => ({ ...m, default: modelKey(m) === key })),
+  };
+}
+
+export function setTranscriptionModelDefault(
+  spec: LadanConfigSpec,
+  ref: ModelRef,
+): LadanConfigSpec {
+  const key = refModelKey(ref);
+  return {
+    ...spec,
+    transcriptionModels: spec.transcriptionModels.map((m) => ({
+      ...m,
+      default: modelKey(m) === key,
+    })),
+  };
+}
+
+// --- collections / sources / servers / endpoints / keys -------------------
+
+const bySlug = (x: { slug: string }): string => x.slug;
+const byUrl = (x: { url: string }): string => x.url;
+const byName = (x: { name: string }): string => x.name;
+
+export function upsertCollection(spec: LadanConfigSpec, input: SpecCollection): LadanConfigSpec {
+  return { ...spec, collections: upsert(spec.collections, input, bySlug) };
+}
+
+export function removeCollection(spec: LadanConfigSpec, slug: string): LadanConfigSpec {
+  return { ...spec, collections: removeByKey(spec.collections, slug, bySlug) };
+}
+
+export function upsertCrawlSource(spec: LadanConfigSpec, input: SpecCrawlSource): LadanConfigSpec {
+  return { ...spec, crawlSources: upsert(spec.crawlSources, input, byUrl) };
+}
+
+export function removeCrawlSource(spec: LadanConfigSpec, url: string): LadanConfigSpec {
+  return { ...spec, crawlSources: removeByKey(spec.crawlSources, url, byUrl) };
+}
+
+export function upsertMcpServer(spec: LadanConfigSpec, input: SpecMcpServer): LadanConfigSpec {
+  return { ...spec, mcpServers: upsert(spec.mcpServers, input, bySlug) };
+}
+
+export function removeMcpServer(spec: LadanConfigSpec, slug: string): LadanConfigSpec {
+  return { ...spec, mcpServers: removeByKey(spec.mcpServers, slug, bySlug) };
+}
+
+export function upsertCompletionEndpoint(
+  spec: LadanConfigSpec,
+  input: SpecCompletionEndpoint,
+): LadanConfigSpec {
+  return { ...spec, completionEndpoints: upsert(spec.completionEndpoints, input, bySlug) };
+}
+
+export function removeCompletionEndpoint(spec: LadanConfigSpec, slug: string): LadanConfigSpec {
+  return { ...spec, completionEndpoints: removeByKey(spec.completionEndpoints, slug, bySlug) };
+}
+
+export function upsertApiKey(spec: LadanConfigSpec, input: SpecApiKey): LadanConfigSpec {
+  return { ...spec, apiKeys: upsert(spec.apiKeys, input, byName) };
+}
+
+export function removeApiKey(spec: LadanConfigSpec, name: string): LadanConfigSpec {
+  return { ...spec, apiKeys: removeByKey(spec.apiKeys, name, byName) };
+}

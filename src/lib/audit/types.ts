@@ -93,6 +93,10 @@ export type AuditAction =
   | "admin.openwebui_connection.delete"
   | "admin.openwebui_connection.pair"
   | "admin.openwebui_connection.unpair"
+  | "admin.config.draft_create"
+  | "admin.config.draft_update"
+  | "admin.config.promote"
+  | "admin.config.discard"
   | "admin.audit.view";
 
 export type AuditResult = "ok" | "error";

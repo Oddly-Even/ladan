@@ -121,6 +121,17 @@ Operator operations live in a transport-agnostic **command layer** — `src/lib/
 - The MCP `inputSchema` is **derived from the same Zod schema** the command validates with (`Schema.shape`, or an exported raw `*Shape` for `.refine`-wrapped schemas in `src/lib/schemas/**`) — never hand-written.
 - **When adding a new operator capability**: add the command, then wire both the web action and a management registry entry to it. Do not put logic directly in the action.
 
+## Configuration document (the authoring layer)
+
+Operator **configuration** — provider credentials, models, collections, crawl sources, MCP servers, completion endpoints, API-key scope — is described by a single versioned document (`LadanConfigSpec`, `src/lib/config-engine/spec.ts`) persisted in the `config_version` table. The config-engine (`src/lib/config-engine/**`) reconciles it into the live tables via `apply()`, which calls the **same command layer** above (so RBAC + per-resource audit are preserved). See `docs/declarative-config.md`.
+
+- **Drafts → validate → promote.** Operators edit a draft (which may be invalid), `validateConfig` reports exactly what's wrong and where (structural field paths, unresolved references, secrets to supply at promote), and only a valid draft promotes to the single `active` version (`config_version_one_active` partial unique index). Surfaces: `/config` UI, management MCP (`create_draft`/`update_draft`/`validate_config`/`promote_config`/…), CLI (`config:draft`/`validate`/`promote`/`init`).
+- **The live tables are a derived projection of the active document.** Treat the config document as the source of truth for desired state; the tables are what serving reads. Two invariants follow:
+  - **Config is the writer.** New operator config capabilities are added as config-engine adapters + pure transforms (`src/lib/config-engine/transforms.ts`), not as new direct-mutate paths. Imperative/runtime actions (trigger a crawl, rotate a token, run a migration, pair OpenWebUI) are NOT config and stay as their own commands.
+  - **No dangling references.** References resolve at plan time against live ∪ spec; removing a resource from the spec must remove everything that depends on it (prune + FK cascade). Never leave an orphaned row or M2M link.
+- **Secrets never live in the document** — only `SecretRef` placeholders, resolved at promote/apply time.
+- **Seeding:** `bun run config:init` (idempotent) exports the live deployment into the first `active` version — the data-migration step for a deployment that predates the document.
+
 ## Documentation
 
 **Every new user-facing feature ships with documentation in the same PR.** New templates, MCP server types, crawl types, model kinds, operator workflows, env vars, or auth surfaces are not "done" until the docs reflect them. This is a review gate, not a follow-up.

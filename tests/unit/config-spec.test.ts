@@ -59,11 +59,48 @@ describe("LadanConfigSpecSchema", () => {
           parameterValues: { collections: ["docs", "wiki"] },
         },
       ],
+      completionModels: [
+        {
+          provider: { kind: "openai", label: "main" },
+          name: "chat",
+          modelName: "gpt-4o-mini",
+          default: true,
+        },
+      ],
+      completionEndpoints: [
+        {
+          slug: "support",
+          name: "Support",
+          completionModel: {
+            provider: { kind: "openai", label: "main" },
+            modelName: "gpt-4o-mini",
+          },
+          servers: ["kb"],
+          turnstileSecretRef: { from: "env", var: "TURNSTILE_SECRET" },
+        },
+      ],
       apiKeys: [{ name: "ci", scopeKind: "restricted", mcpServers: ["kb"], apiAccess: true }],
     });
     expect(parsed.providerCredentials[0]!.label).toBe("main");
     expect(parsed.mcpServers[0]!.kind).toBe("template");
     expect(parsed.crawlSources[0]!.collections).toEqual(["docs"]);
+    expect(parsed.completionEndpoints[0]!.servers).toEqual(["kb"]);
+    expect(parsed.completionEndpoints[0]!.completionModel.modelName).toBe("gpt-4o-mini");
+  });
+
+  it("requires at least one attached server on a completion endpoint", () => {
+    const bad = LadanConfigSpecSchema.safeParse({
+      version: 1,
+      completionEndpoints: [
+        {
+          slug: "x",
+          name: "X",
+          completionModel: { provider: { kind: "openai", label: "main" }, modelName: "m" },
+          servers: [],
+        },
+      ],
+    });
+    expect(bad.success).toBe(false);
   });
 
   it("requires templateId on a template server (discriminated by kind)", () => {

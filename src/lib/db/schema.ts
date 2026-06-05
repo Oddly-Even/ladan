@@ -4,6 +4,7 @@ import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import type { EvalConfig, EvalRunSummary, ExpectedSource, SearchHit } from "@/lib/eval/types";
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { LadanConfigSpec } from "@/lib/config-engine/spec";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
   bigint,
@@ -133,7 +134,12 @@ export const embeddingModel = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     providerCredentialId: uuid("provider_credential_id")
-      .references(() => providerCredential.id)
+      // config -> config: a model can't exist without its credential, so removing
+      // the credential from config cascades to the model. Interactive deletes are
+      // still guarded (deleteProviderCredentialCommand dependency-count); a prune
+      // that reaches a model with indexed data is blocked by the embedding_model
+      // RESTRICT ring below.
+      .references(() => providerCredential.id, { onDelete: "cascade" })
       .notNull(),
     modelName: text("model_name").notNull(),
     dim: integer("dim").notNull(),
@@ -251,7 +257,12 @@ export const completionModel = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     providerCredentialId: uuid("provider_credential_id")
-      .references(() => providerCredential.id)
+      // config -> config: a model can't exist without its credential, so removing
+      // the credential from config cascades to the model. Interactive deletes are
+      // still guarded (deleteProviderCredentialCommand dependency-count); a prune
+      // that reaches a model with indexed data is blocked by the embedding_model
+      // RESTRICT ring below.
+      .references(() => providerCredential.id, { onDelete: "cascade" })
       .notNull(),
     /** Wire-level model id, e.g. `gpt-4o-mini`, `claude-3-5-sonnet-latest`, `meta-llama/Llama-3.1-8B-Instruct`. */
     modelName: text("model_name").notNull(),
@@ -332,7 +343,12 @@ export const rerankModel = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     providerCredentialId: uuid("provider_credential_id")
-      .references(() => providerCredential.id)
+      // config -> config: a model can't exist without its credential, so removing
+      // the credential from config cascades to the model. Interactive deletes are
+      // still guarded (deleteProviderCredentialCommand dependency-count); a prune
+      // that reaches a model with indexed data is blocked by the embedding_model
+      // RESTRICT ring below.
+      .references(() => providerCredential.id, { onDelete: "cascade" })
       .notNull(),
     /** Wire-level model id, e.g. `bge-reranker-v2-m3`. */
     modelName: text("model_name").notNull(),
@@ -378,7 +394,12 @@ export const transcriptionModel = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     providerCredentialId: uuid("provider_credential_id")
-      .references(() => providerCredential.id)
+      // config -> config: a model can't exist without its credential, so removing
+      // the credential from config cascades to the model. Interactive deletes are
+      // still guarded (deleteProviderCredentialCommand dependency-count); a prune
+      // that reaches a model with indexed data is blocked by the embedding_model
+      // RESTRICT ring below.
+      .references(() => providerCredential.id, { onDelete: "cascade" })
       .notNull(),
     /** Wire-level model id, e.g. `KBLab/kb-whisper-large`, `whisper-1`, `gpt-4o-transcribe`. */
     modelName: text("model_name").notNull(),
@@ -424,7 +445,9 @@ export const collection = pgTable("collection", {
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
   embeddingModelId: uuid("embedding_model_id")
-    .references(() => embeddingModel.id)
+    // Pin trap: the model is referenced by chunk/source_document/ce_* (corpus).
+    // Block deleting a model a collection still pins — migrate first.
+    .references(() => embeddingModel.id, { onDelete: "restrict" })
     .notNull(),
   /**
    * Lifecycle hint, not an authorization gate. `true` means an upstream
@@ -466,7 +489,10 @@ export const collectionEmbeddingModel = pgTable(
       .references(() => collection.id, { onDelete: "cascade" })
       .notNull(),
     embeddingModelId: uuid("embedding_model_id")
-      .references(() => embeddingModel.id)
+      // Corpus-protection ring: this row's vectors are keyed by the model. Block
+      // deleting a model that still has indexed data (migrate first) — never
+      // cascade, which would silently destroy the corpus. (Was implicit NO ACTION.)
+      .references(() => embeddingModel.id, { onDelete: "restrict" })
       .notNull(),
     role: text("role", { enum: ["active", "building", "retained"] }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -490,10 +516,10 @@ export const collectionEmbeddingModel = pgTable(
 export const modelMigration = pgTable("model_migration", {
   id: uuid("id").primaryKey().defaultRandom(),
   fromModelId: uuid("from_model_id")
-    .references(() => embeddingModel.id)
+    .references(() => embeddingModel.id, { onDelete: "restrict" })
     .notNull(),
   toModelId: uuid("to_model_id")
-    .references(() => embeddingModel.id)
+    .references(() => embeddingModel.id, { onDelete: "restrict" })
     .notNull(),
   status: text("status", {
     // `discarded` = the target model's footprint was torn down after a failed
@@ -990,7 +1016,10 @@ export const sourceDocument = pgTable(
       .default("ready"),
     error: text("error"),
     embeddingModelId: uuid("embedding_model_id")
-      .references(() => embeddingModel.id)
+      // Corpus-protection ring: this row's vectors are keyed by the model. Block
+      // deleting a model that still has indexed data (migrate first) — never
+      // cascade, which would silently destroy the corpus. (Was implicit NO ACTION.)
+      .references(() => embeddingModel.id, { onDelete: "restrict" })
       .notNull(),
     fetchedAt: timestamp("fetched_at", { withTimezone: true }),
     etag: text("etag"),
@@ -1181,7 +1210,10 @@ export const uploadedFile = pgTable(
      * mysteriously unreachable — they keep their original model.
      */
     embeddingModelId: uuid("embedding_model_id")
-      .references(() => embeddingModel.id)
+      // Corpus-protection ring: this row's vectors are keyed by the model. Block
+      // deleting a model that still has indexed data (migrate first) — never
+      // cascade, which would silently destroy the corpus. (Was implicit NO ACTION.)
+      .references(() => embeddingModel.id, { onDelete: "restrict" })
       .notNull(),
     /**
      * Per-server transcription model, chosen on the audio-transcription
@@ -1331,7 +1363,10 @@ export const chunk = pgTable(
       onDelete: "cascade",
     }),
     embeddingModelId: uuid("embedding_model_id")
-      .references(() => embeddingModel.id)
+      // Corpus-protection ring: this row's vectors are keyed by the model. Block
+      // deleting a model that still has indexed data (migrate first) — never
+      // cascade, which would silently destroy the corpus. (Was implicit NO ACTION.)
+      .references(() => embeddingModel.id, { onDelete: "restrict" })
       .notNull(),
     chunkNo: integer("chunk_no").notNull(),
     text: text("text").notNull(),
@@ -1889,6 +1924,53 @@ export const completionEndpointServer = pgTable(
   (t) => [
     primaryKey({ columns: [t.endpointId, t.mcpServerId] }),
     index("completion_endpoint_server_endpoint_idx").on(t.endpointId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Declarative config document (versioned)
+// ---------------------------------------------------------------------------
+//
+// The single source of authoring truth: each row holds one `LadanConfigSpec`
+// (the config-engine document). At most one row is `active` — the currently
+// applied desired state — enforced by the partial unique index below. `draft`
+// rows are mutable scratch operators edit freely (and may be invalid); promotion
+// validates + applies the draft, then flips it to `active` and supersedes the
+// prior active. Secrets are NEVER stored here: the spec carries SecretRef
+// placeholders only, resolved at promote time.
+export const configVersion = pgTable(
+  "config_version",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /**
+     * Monotonic, stable handle for history ordering. Named `seq` (not
+     * `version`) to avoid confusion with the spec's own `version` field (the
+     * schema-version literal inside the document).
+     */
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    status: text("status", { enum: ["draft", "active", "superseded"] })
+      .notNull()
+      .default("draft"),
+    spec: jsonb("spec").$type<LadanConfigSpec>().notNull(),
+    /** Operator note describing this version. */
+    label: text("label").notNull().default(""),
+    /** sha256 of the canonical spec — drift checks and dedupe. */
+    contentHash: text("content_hash").notNull(),
+    /** Lineage hint (not FK-enforced): the version this one was forked from. */
+    parentId: uuid("parent_id"),
+    /** Audit actor ref that created the row (operator id / api-key id / null = system). */
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("config_version_seq_uq").on(t.seq),
+    // At most one active version (mirrors `embedding_model_one_default`).
+    uniqueIndex("config_version_one_active")
+      .on(t.status)
+      .where(sql`${t.status} = 'active'`),
+    index("config_version_status_idx").on(t.status),
   ],
 );
 

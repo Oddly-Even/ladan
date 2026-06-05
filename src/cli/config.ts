@@ -22,7 +22,16 @@ import {
   renderPlan,
   InvalidPlanError,
   PruneNotConfirmedError,
+  type ConfigValidation,
 } from "@/lib/config-engine";
+import {
+  createDraftCommand,
+  initActiveConfigCommand,
+  listConfigVersionsCommand,
+  promoteDraftCommand,
+  updateDraftCommand,
+  validateDraftCommand,
+} from "@/lib/commands/config-versions";
 
 // Headless runs act as a system admin; every write still flows through the
 // command layer's audit (actor recorded as operator with no ref).
@@ -34,6 +43,14 @@ const systemAuthz = makeAuthzContext({
 
 function loadSpec(file: string): unknown {
   return JSON.parse(readFileSync(file, "utf8"));
+}
+
+function printValidation(v: ConfigValidation): void {
+  for (const i of v.issues) {
+    const tag = i.severity === "error" ? "!" : "~";
+    console.log(`${tag} ${i.path ? `${i.path}: ` : ""}${i.message}`);
+  }
+  if (v.plan) console.log(renderPlan(v.plan));
 }
 
 const program = new Command();
@@ -92,6 +109,81 @@ program
   .description("Export the live deployment as a spec (JSON, secrets as placeholder refs)")
   .action(async () => {
     console.log(JSON.stringify(await exportSpec(systemAuthz), null, 2));
+  });
+
+program
+  .command("versions")
+  .description("List stored config versions (active, superseded, drafts)")
+  .action(async () => {
+    const rows = await listConfigVersionsCommand(systemAuthz);
+    for (const r of rows) {
+      console.log(`#${r.seq}\t${r.status}\t${r.id}\t${r.label || "(no label)"}`);
+    }
+  });
+
+program
+  .command("init")
+  .description("Seed the initial active version from the live deployment (idempotent)")
+  .action(async () => {
+    const row = await initActiveConfigCommand(systemAuthz);
+    console.log(`Active config version #${row.seq}: ${row.id}`);
+  });
+
+program
+  .command("draft")
+  .argument("<file>", "spec JSON file")
+  .option("--fork", "seed lineage from the current active version")
+  .option("--label <label>", "operator note")
+  .description("Create a draft version from a spec file (prints the draft id)")
+  .action(async (file: string, opts: { fork?: boolean; label?: string }) => {
+    const draft = await createDraftCommand(systemAuthz, {
+      forkFromActive: opts.fork,
+      label: opts.label,
+    });
+    const { validation } = await updateDraftCommand(systemAuthz, draft.id, loadSpec(file));
+    printValidation(validation);
+    console.log(`\nDraft #${draft.seq} created: ${draft.id}`);
+    process.exit(validation.ok ? 0 : 1);
+  });
+
+program
+  .command("validate")
+  .argument("<id>", "draft version id")
+  .description("Show validation issues + the plan for a draft against the live deployment")
+  .action(async (id: string) => {
+    const validation = await validateDraftCommand(systemAuthz, id);
+    printValidation(validation);
+    process.exit(validation.ok ? 0 : 1);
+  });
+
+program
+  .command("promote")
+  .argument("<id>", "draft version id")
+  .option("--prune", "allow destroying managed resources absent from the spec")
+  .description("Promote a draft to active (applies it, then marks it active)")
+  .action(async (id: string, opts: { prune?: boolean }) => {
+    try {
+      const { result } = await promoteDraftCommand(systemAuthz, id, { prune: opts.prune });
+      console.log(renderPlan(result.plan));
+      console.log("\nPromoted to active.");
+      for (const s of result.newSecrets) {
+        console.log(
+          `  secret ${s.resource} "${s.key}": ${s.secret}${s.note ? `  (${s.note})` : ""}`,
+        );
+      }
+    } catch (e) {
+      if (e instanceof PruneNotConfirmedError) {
+        console.error(
+          `Refusing to destroy ${e.deletes.length} resource(s). Re-run with --prune to confirm.`,
+        );
+        process.exit(2);
+      }
+      if (e instanceof InvalidPlanError) {
+        console.error(e.message);
+        process.exit(1);
+      }
+      throw e;
+    }
   });
 
 await program.parseAsync(process.argv);

@@ -116,6 +116,8 @@ docker compose --env-file .env -f deploy/compose.slim.yml up -d
 
 > Two unrelated things are both called "migrate": the one-shot **`migrate`** role applies pending _drizzle schema_ migrations and exits; the **`worker-migrate`** queue (folded into `worker-all`) runs _embedding-model_ migrations at runtime.
 
+**Config document.** Operator configuration lives in a versioned document (`config_version`); see [`docs/declarative-config.md`](declarative-config.md). On an existing deployment that predates it, run `bun run config:init` once after the schema migration to seed the first `active` version from live state (idempotent). GitOps deployments instead promote a checked-in spec: `bun run config:promote` / `config:apply`.
+
 ---
 
 ## 3. Kubernetes

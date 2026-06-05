@@ -25,6 +25,7 @@ import { RerankModelCreateShape } from "@/lib/schemas/rerank-model";
 import { TranscriptionModelCreateShape } from "@/lib/schemas/transcription-model";
 import { CrawlSourceCreateSchema } from "@/lib/schemas/crawl-source";
 import { McpServerAuthSchema, McpToolOverridesSchema } from "@/lib/schemas/mcp-server";
+import { CompletionEndpointCreateShape } from "@/lib/schemas/completion-endpoint";
 
 /** Drop one key from a zod raw shape without leaving an unused binding. */
 function omitKey<T extends Record<string, unknown>, K extends keyof T>(
@@ -175,6 +176,26 @@ export const SpecApiKeySchema = z.object({
   tokenRef: SecretRefSchema.optional(),
 });
 
+/**
+ * Completion endpoint. Natural key = slug. `completionModelId` is replaced by a
+ * `ModelRef`, the attached `serverIds` by an ordered array of MCP-server slugs,
+ * and the plaintext `turnstileSecret` by a `SecretRef` resolved at apply time.
+ */
+const completionEndpointBaseShape = omitKey(
+  omitKey(omitKey(CompletionEndpointCreateShape, "completionModelId"), "serverIds"),
+  "turnstileSecret",
+);
+
+export const SpecCompletionEndpointSchema = z.object({
+  ...completionEndpointBaseShape,
+  /** Completion model, referenced by provider + wire model name. */
+  completionModel: ModelRefSchema,
+  /** Attached MCP servers by slug; order preserved. */
+  servers: z.array(CollectionSlugSchema).min(1).max(20),
+  /** Cloudflare Turnstile secret via SecretRef; `null` clears it, omitted keeps. */
+  turnstileSecretRef: SecretRefSchema.nullish(),
+});
+
 // ---------------------------------------------------------------------------
 // Modules (Terraform-style template instantiation) + managed scope
 // ---------------------------------------------------------------------------
@@ -197,6 +218,7 @@ export const MANAGED_RESOURCE_TYPES = [
   "collections",
   "crawlSources",
   "mcpServers",
+  "completionEndpoints",
   "apiKeys",
 ] as const;
 export type ManagedResourceType = (typeof MANAGED_RESOURCE_TYPES)[number];
@@ -224,6 +246,7 @@ export const LadanConfigSpecSchema = z.object({
   collections: z.array(SpecCollectionSchema).default([]),
   crawlSources: z.array(SpecCrawlSourceSchema).default([]),
   mcpServers: z.array(SpecMcpServerSchema).default([]),
+  completionEndpoints: z.array(SpecCompletionEndpointSchema).default([]),
   apiKeys: z.array(SpecApiKeySchema).default([]),
 });
 
@@ -238,5 +261,6 @@ export type SpecTranscriptionModel = z.infer<typeof SpecTranscriptionModelSchema
 export type SpecCollection = z.infer<typeof SpecCollectionSchema>;
 export type SpecCrawlSource = z.infer<typeof SpecCrawlSourceSchema>;
 export type SpecMcpServer = z.infer<typeof SpecMcpServerSchema>;
+export type SpecCompletionEndpoint = z.infer<typeof SpecCompletionEndpointSchema>;
 export type SpecApiKey = z.infer<typeof SpecApiKeySchema>;
 export type SpecModule = z.infer<typeof SpecModuleSchema>;

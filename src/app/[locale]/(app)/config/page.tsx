@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ConfigPage() {
-  await requireCan("manage", "McpServer");
+  await requireCan("manage", "Config");
   const t = await getTranslations("Config");
   return (
     <div>

@@ -13,3 +13,11 @@ export {
 } from "./apply";
 export { renderPlan, renderPruneSummary } from "./format";
 export { exportSpec } from "./export";
+export {
+  validateConfig,
+  missingCreateSecrets,
+  type ConfigValidation,
+  type ConfigIssue,
+  type ConfigIssueSeverity,
+  type ConfigIssueKind,
+} from "./validate";
