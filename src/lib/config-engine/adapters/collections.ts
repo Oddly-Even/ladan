@@ -73,6 +73,4 @@ export const collectionsAdapter: ResourceAdapter<SpecCollection, CollectionPubli
   delete: async (authz, a) => {
     await deleteCollectionCommand(authz, a.slug);
   },
-
-  isExternallyManaged: (a) => a.externallyManaged,
 };

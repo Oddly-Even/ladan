@@ -50,10 +50,6 @@ export const CollectionPublicSchema = z
     slug: z.string(),
     name: z.string(),
     embeddingModelId: z.uuid(),
-    externallyManaged: z.boolean().openapi({
-      description:
-        "`true` when an upstream integration provisioned this collection. Lifecycle hint, not an authorization gate — the operator UI still allows edits + deletes but collapses these rows into an accordion.",
-    }),
     createdAt: z.iso.datetime(),
   })
   .openapi("CollectionPublic");

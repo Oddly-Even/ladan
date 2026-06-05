@@ -11,7 +11,7 @@ describe("LadanConfigSpecSchema", () => {
   it("fills defaults for a minimal spec", () => {
     const parsed = LadanConfigSpecSchema.parse({ version: 1 });
     expect(parsed.version).toBe(1);
-    expect(parsed.managed).toEqual({ prune: [], protectExternallyManaged: true });
+    expect(parsed.managed).toEqual({ prune: [] });
     expect(parsed.modules).toEqual([]);
     expect(parsed.collections).toEqual([]);
     expect(parsed.mcpServers).toEqual([]);

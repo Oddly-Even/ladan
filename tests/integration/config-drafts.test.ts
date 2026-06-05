@@ -5,14 +5,15 @@
  * version, and a completion endpoint round-trips through export → plan as no-op.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { configVersion } from "@/lib/db/schema";
+import { collection, configVersion } from "@/lib/db/schema";
 import { authzFromActor } from "@/lib/auth/authz-context";
 import { exportSpec, plan, InvalidPlanError } from "@/lib/config-engine";
 import type { LadanConfigSpec } from "@/lib/config-engine/spec";
 import {
+  configDriftCommand,
   createDraftCommand,
   initActiveConfigCommand,
   promoteDraftCommand,
@@ -178,6 +179,26 @@ describe("config drafts + promote", () => {
       .from(configVersion)
       .where(sql`id = ${first.id}`);
     expect(firstRow!.status).toBe("superseded");
+  });
+
+  it("drift check: clean right after promote, detects an out-of-band mutation", async () => {
+    const draft = await createDraftCommand(admin, { label: "v1" });
+    await updateDraftCommand(admin, draft.id, validSpec());
+    await promoteDraftCommand(admin, draft.id);
+
+    const clean = await configDriftCommand(admin);
+    expect(clean.hasActive).toBe(true);
+    expect(clean.drifted).toBe(false);
+
+    // Mutate a config table directly (simulating an out-of-band write).
+    await db
+      .update(collection)
+      .set({ name: "Renamed out of band" })
+      .where(eq(collection.slug, "docs"));
+
+    const drifted = await configDriftCommand(admin);
+    expect(drifted.drifted).toBe(true);
+    expect(drifted.plan?.summary.update).toBeGreaterThan(0);
   });
 
   it("seeds the initial active version from live state, idempotently", async () => {

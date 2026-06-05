@@ -102,9 +102,6 @@ export interface ResourceAdapter<TSpec, TActual> {
   create(authz: AuthzContext, s: TSpec, ctx: ResolveCtx, secrets: SecretSink): Promise<TActual>;
   update(authz: AuthzContext, s: TSpec, a: TActual, ctx: ResolveCtx): Promise<TActual>;
   delete(authz: AuthzContext, a: TActual): Promise<void>;
-
-  /** Upstream-provisioned rows; protected from prune/update by managed scope. */
-  isExternallyManaged(a: TActual): boolean;
 }
 
 /** Re-export so adapters resolve secrets through one import. */

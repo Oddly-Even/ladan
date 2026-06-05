@@ -226,8 +226,6 @@ export type ManagedResourceType = (typeof MANAGED_RESOURCE_TYPES)[number];
 export const ManagedScopeSchema = z.object({
   /** Resource types this spec fully owns — absent rows are pruned (deleted). */
   prune: z.array(z.enum(MANAGED_RESOURCE_TYPES)).default([]),
-  /** Never delete/update rows flagged externallyManaged (upstream-owned). */
-  protectExternallyManaged: z.boolean().default(true),
 });
 
 // ---------------------------------------------------------------------------
@@ -236,7 +234,7 @@ export const ManagedScopeSchema = z.object({
 
 export const LadanConfigSpecSchema = z.object({
   version: z.literal(1),
-  managed: ManagedScopeSchema.default({ prune: [], protectExternallyManaged: true }),
+  managed: ManagedScopeSchema.default({ prune: [] }),
   modules: z.array(SpecModuleSchema).default([]),
   providerCredentials: z.array(SpecProviderCredentialSchema).default([]),
   embeddingModels: z.array(SpecEmbeddingModelSchema).default([]),

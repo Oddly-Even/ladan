@@ -16,8 +16,7 @@
  *     that server is created/deleted by the collection, so it is excluded from
  *     the mcpServers create/update and prune sets.
  *   - prune (delete of rows absent from the spec) only applies to resource types
- *     listed in `managed.prune`, and never to `externallyManaged` rows when
- *     `protectExternallyManaged` is set.
+ *     listed in `managed.prune`.
  *
  * Source: src/lib/config-engine/{apply,format}.ts; registry.ts (adapter order).
  */
@@ -152,7 +151,6 @@ export async function plan(authz: AuthzContext, rawSpec: unknown): Promise<Plan>
     for (const [key, a] of actualByKey) {
       if (specByKey.has(key)) continue;
       if (!pruneThisType) continue;
-      if (spec.managed.protectExternallyManaged && adapter.isExternallyManaged(a)) continue;
       // A collection-paired knowledge server is deleted by its collection, not here.
       if (isMcp && isCollectionPairedServer(a, liveCollectionSlugs)) continue;
       actions.push({

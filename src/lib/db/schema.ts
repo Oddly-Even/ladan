@@ -449,15 +449,6 @@ export const collection = pgTable("collection", {
     // Block deleting a model a collection still pins — migrate first.
     .references(() => embeddingModel.id, { onDelete: "restrict" })
     .notNull(),
-  /**
-   * Lifecycle hint, not an authorization gate. `true` means an upstream
-   * integration provisioned this row and expects it to stay consistent
-   * with its own state; the operator UI still allows edits and deletes
-   * but collapses these rows into an accordion to keep the list scannable.
-   * `false` means the operator owns the lifecycle directly. Paired MCP
-   * servers inherit this flag from their collection.
-   */
-  externallyManaged: boolean("externally_managed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -664,14 +655,6 @@ export const mcpServer = pgTable("mcp_server", {
     pinned: string[];
     mode?: "discovery" | "code";
   }>(),
-  /**
-   * Lifecycle hint, not an authorization gate. `true` means an upstream
-   * integration provisioned this server and expects it to stay consistent
-   * with its own state — the operator UI still allows edits + deletes
-   * but collapses these rows into an accordion. Auto-spawned paired MCPs
-   * inherit this from their collection.
-   */
-  externallyManaged: boolean("externally_managed").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

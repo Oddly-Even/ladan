@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "managed": { "prune": [], "protectExternallyManaged": true },
+  "managed": { "prune": [] },
   "providerCredentials": [
     {
       "kind": "openai",

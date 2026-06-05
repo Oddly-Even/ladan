@@ -194,6 +194,4 @@ export const completionEndpointsAdapter: ResourceAdapter<
   delete: async (authz, a) => {
     await deleteCompletionEndpointCommand(authz, a.slug);
   },
-
-  isExternallyManaged: () => false,
 };

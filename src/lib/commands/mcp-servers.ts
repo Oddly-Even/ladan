@@ -71,7 +71,7 @@ export function createMcpServerCommand(authz: AuthzContext, input: McpServerCrea
  */
 export function createTemplateServerCommand(
   authz: AuthzContext,
-  input: McpServerFromTemplateCreate & { externallyManaged?: boolean },
+  input: McpServerFromTemplateCreate,
 ) {
   authz.require("manage", "McpServer");
   return withAudit(

@@ -1846,6 +1846,19 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       return listConfigVersionsCommand(authz);
     },
   ),
+  listOp(
+    {
+      name: "config_drift",
+      resource: "config",
+      title: "Check config drift",
+      description:
+        "Check whether the live deployment still matches the active config document. Returns `drifted` plus the plan of the active document against live state; `drifted: false` means the tables are an exact projection of the document. Expected drift source: a completed model migration (cutover changes a collection's model outside the document).",
+    },
+    async (authz) => {
+      const { configDriftCommand } = await import("@/lib/commands/config-versions");
+      return configDriftCommand(authz);
+    },
+  ),
   bodyOp(
     {
       name: "get_config_version",

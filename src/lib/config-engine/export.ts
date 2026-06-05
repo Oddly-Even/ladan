@@ -22,7 +22,7 @@ export async function exportSpec(authz: AuthzContext): Promise<LadanConfigSpec> 
   const ctx = await buildResolveCtx();
   const draft: Record<string, unknown> = {
     version: 1,
-    managed: { prune: [], protectExternallyManaged: true },
+    managed: { prune: [] },
     modules: [],
   };
 

@@ -26,9 +26,11 @@ export default async function SourcesPage() {
     getTranslations("Sources.overview"),
     getFormatter(),
   ]);
-  const availableCollections = collections
-    .filter((c) => !c.externallyManaged)
-    .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
+  const availableCollections = collections.map((c) => ({
+    slug: c.slug,
+    name: c.name,
+    embeddingModelName: c.modelName,
+  }));
 
   const counts = {
     web: sources.filter((source) => source.kind === "web").length,

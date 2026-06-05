@@ -18,10 +18,12 @@ import {
   apply,
   exportSpec,
   validateConfig,
+  configDrift,
   missingCreateSecrets,
   InvalidPlanError,
   type ApplyResult,
   type ConfigValidation,
+  type ConfigDriftResult,
 } from "@/lib/config-engine";
 import {
   LadanConfigSpecSchema,
@@ -188,6 +190,17 @@ export function initActiveConfigCommand(authz: AuthzContext): Promise<ConfigVers
       return markActive(draft.id);
     },
   );
+}
+
+/**
+ * Drift check: does the live deployment still match the active document? Makes
+ * the "tables are a derived projection" invariant observable — the one expected
+ * source of drift is the model-migration cutover (see docs/declarative-config.md).
+ */
+export async function configDriftCommand(authz: AuthzContext): Promise<ConfigDriftResult> {
+  authz.require("read", "Config");
+  const active = await getActive();
+  return configDrift(authz, (active?.spec as LadanConfigSpec) ?? null);
 }
 
 export function discardDraftCommand(authz: AuthzContext, id: string): Promise<{ found: boolean }> {

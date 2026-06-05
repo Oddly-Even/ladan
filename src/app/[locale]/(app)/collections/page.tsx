@@ -73,7 +73,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
     new Set(["all", "exposed", "private"]),
   );
   const statusFilter = option(firstParam(params.status), new Set(["all", "attention", "empty"]));
-  const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator", "external"]));
+  const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator"]));
   const tagOptions = resourceTagFilterOptions(
     collections.flatMap((collection) => collection.tags),
     t("filters.allTags"),
@@ -104,8 +104,6 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
     if (exposureFilter === "private" && mcpServerCount > 0) return false;
     if (statusFilter === "attention" && needAttention === 0) return false;
     if (statusFilter === "empty" && collection.sourceCount + collection.fileCount > 0) return false;
-    if (ownerFilter === "operator" && collection.externallyManaged) return false;
-    if (ownerFilter === "external" && !collection.externallyManaged) return false;
     if (tagFilter !== "all" && !collection.tags.some((tag) => tag.key === tagFilter)) return false;
     return true;
   });
@@ -204,7 +202,6 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
                 options: [
                   { value: "all", label: t("filters.allOwners") },
                   { value: "operator", label: t("filters.operatorOwned") },
-                  { value: "external", label: t("filters.externallyManaged") },
                 ],
               },
               {

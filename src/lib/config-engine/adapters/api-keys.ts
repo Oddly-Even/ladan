@@ -94,8 +94,6 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
   delete: async (authz, a) => {
     await deleteApiKeyCommand(authz, a.id);
   },
-
-  isExternallyManaged: () => false,
 };
 
 function scopeMembersDiffer(

@@ -25,6 +25,7 @@ import {
   type ConfigValidation,
 } from "@/lib/config-engine";
 import {
+  configDriftCommand,
   createDraftCommand,
   initActiveConfigCommand,
   listConfigVersionsCommand,
@@ -127,6 +128,24 @@ program
   .action(async () => {
     const row = await initActiveConfigCommand(systemAuthz);
     console.log(`Active config version #${row.seq}: ${row.id}`);
+  });
+
+program
+  .command("drift")
+  .description("Check whether the live deployment still matches the active config document")
+  .action(async () => {
+    const d = await configDriftCommand(systemAuthz);
+    if (!d.hasActive) {
+      console.log("No active config version — nothing to compare against.");
+      return;
+    }
+    if (!d.drifted) {
+      console.log("In sync: live matches the active config document.");
+      return;
+    }
+    console.log("DRIFT: live diverges from the active config document.\n");
+    if (d.plan) console.log(renderPlan(d.plan));
+    process.exit(1);
   });
 
 program

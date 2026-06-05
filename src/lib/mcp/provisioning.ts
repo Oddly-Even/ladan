@@ -102,11 +102,6 @@ export type ProvisionTemplateArgs = {
   parameterValues: Record<string, unknown>;
   toolOverrides?: McpToolOverrides;
   auth?: McpServerAuthInput;
-  /**
-   * Lifecycle hint. `true` ⇒ provisioned by an upstream integration; the
-   * operator UI collapses such rows. Defaults to `false` (operator owns).
-   */
-  externallyManaged?: boolean;
 };
 
 function buildAuthColumns(auth: McpServerAuthInput | undefined): {
@@ -167,7 +162,6 @@ export async function provisionMcpFromTemplate(
       templateId: args.templateId,
       parameterValues: parsed.data,
       toolOverrides,
-      externallyManaged: args.externallyManaged ?? false,
     })
     .returning();
   if (!row) throw new Error("insert returned no row");
@@ -189,8 +183,7 @@ export async function provisionMcpFromTemplate(
 /**
  * Paired knowledge MCP for a freshly-created collection. The MCP slug
  * equals the collection slug (intentional — upstream integrations
- * address both by the same name). Inherits the collection's
- * `externallyManaged` flag.
+ * address both by the same name).
  */
 export async function provisionKnowledgeMcpForCollection(
   args: {
@@ -200,7 +193,6 @@ export async function provisionKnowledgeMcpForCollection(
     mcpName?: string;
     toolOverrides?: McpToolOverrides;
     auth?: McpServerAuthInput;
-    externallyManaged?: boolean;
   },
   executor: Executor = db,
 ): Promise<McpServerPublic> {
@@ -212,7 +204,6 @@ export async function provisionKnowledgeMcpForCollection(
       parameterValues: { collections: [args.collectionSlug] },
       toolOverrides: args.toolOverrides,
       auth: args.auth,
-      externallyManaged: args.externallyManaged,
     },
     executor,
   );

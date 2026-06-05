@@ -38,13 +38,6 @@ export type CreateCollectionInput = {
    * configured" error instead of a silent FK failure.
    */
   embeddingModelId?: string;
-  /**
-   * `true` when an upstream integration (via the admin-bearer REST surface)
-   * provisioned this collection. Operator UI collapses these rows into an
-   * accordion. Edits + deletes remain allowed — it's a display hint, not
-   * an authorization gate.
-   */
-  externallyManaged?: boolean;
 };
 
 export type CollectionPublic = CollectionRow;
@@ -134,8 +127,7 @@ export type CollectionWithOptionalMcp = {
  * Atomic create: collection row + paired `knowledge` MCP server. Used by
  * `POST /api/collections`. If MCP provisioning fails (template missing or
  * slug collision), the collection insert rolls back — no half-state. The
- * paired MCP inherits the collection's `externallyManaged` value. It's
- * created in `api_key` auth mode with no inline secret; operators grant
+ * paired MCP is created in `api_key` auth mode with no inline secret; operators grant
  * access from `/api-keys`. `embeddingModelId` is optional — defaults to
  * the row flagged `is_default = true` when absent.
  */
@@ -156,7 +148,6 @@ export async function createCollectionWithPairedMcp(
       {
         collectionSlug: row.slug,
         collectionName: row.name,
-        externallyManaged: row.externallyManaged,
       },
       tx,
     );
@@ -188,7 +179,6 @@ export async function createCollectionWithOptionalMcp(
         slug: input.slug,
         name: input.name,
         embeddingModelId,
-        externallyManaged: input.externallyManaged,
       })
       .returning();
     if (!row) throw new Error("insert returned no row");
@@ -201,7 +191,6 @@ export async function createCollectionWithOptionalMcp(
         mcpSlug: exposure.slug,
         mcpName: exposure.name,
         auth: exposure.auth,
-        externallyManaged: row.externallyManaged,
       },
       tx,
     );
@@ -243,7 +232,6 @@ export async function listCollectionsWithStats(): Promise<CollectionWithStats[]>
       slug: collection.slug,
       name: collection.name,
       embeddingModelId: collection.embeddingModelId,
-      externallyManaged: collection.externallyManaged,
       createdAt: collection.createdAt,
       modelName: embeddingModel.name,
       modelId: embeddingModel.modelName,

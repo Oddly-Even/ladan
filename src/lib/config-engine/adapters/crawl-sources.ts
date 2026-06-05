@@ -176,6 +176,4 @@ export const crawlSourcesAdapter: ResourceAdapter<SpecCrawlSource, TActual> = {
     // orphan content in other collections should be explicit, not silent.
     await deleteSourceStandaloneCommand(authz, a.id);
   },
-
-  isExternallyManaged: () => false,
 };

@@ -86,27 +86,6 @@ async function connectedClientFor(mcpServerId: string, mcpServerSlug: string) {
 }
 
 describe("POST /api/collections paired MCP provisioning", () => {
-  it("defaults to externallyManaged=false; the flag propagates from collection to paired MCP", async () => {
-    const model = await makeEmbeddingModel();
-    const opOwned = await createCollectionWithPairedMcp({
-      slug: "operator-owned",
-      name: "Operator owned",
-      embeddingModelId: model.id,
-      // externallyManaged omitted → defaults to false
-    });
-    expect(opOwned.collection.externallyManaged).toBe(false);
-    expect(opOwned.mcpServer.externallyManaged).toBe(false);
-
-    const ext = await createCollectionWithPairedMcp({
-      slug: "externally-provisioned",
-      name: "Externally provisioned",
-      embeddingModelId: model.id,
-      externallyManaged: true,
-    });
-    expect(ext.collection.externallyManaged).toBe(true);
-    expect(ext.mcpServer.externallyManaged).toBe(true);
-  });
-
   it("creates an api_key-mode MCP whose endpoint exposes search_knowledge when granted", async () => {
     const model = await makeEmbeddingModel();
     const result = await createCollectionWithPairedMcp({

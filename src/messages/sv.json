@@ -298,10 +298,6 @@
         "description": "Skapa en för att börja exponera verktyg till AI-agenter via MCP."
       },
       "unknownModel": "(okänd)",
-      "externallyManaged": {
-        "header": "{count, plural, one {# externt hanterad MCP-server} other {# externt hanterade MCP-servrar}}",
-        "ariaLabel": "Visa {count, plural, one {# externt hanterad MCP-server} other {# externt hanterade MCP-servrar}}"
-      },
       "filters": {
         "searchLabel": "Sök",
         "searchPlaceholder": "Namn, slug, verktyg eller kunskapsyta",
@@ -320,7 +316,6 @@
         "ownerLabel": "Ägare",
         "allOwners": "Alla ägare",
         "operatorOwned": "Operatörsägd",
-        "externallyManaged": "Externt hanterad",
         "tagLabel": "Tagg",
         "allTags": "Alla taggar",
         "emptyTitle": "Inga MCP:s matchar",
@@ -1168,10 +1163,6 @@
       "description": "Samlingar grupperar indexerade källor under en gemensam embedding-modell. Skapa en för att börja indexera.",
       "setUpEmbeddingModel": "Konfigurera en embedding-modell"
     },
-    "externallyManaged": {
-      "header": "{count, plural, one {# externt hanterad samling} other {# externt hanterade samlingar}}",
-      "ariaLabel": "Visa {count, plural, one {# externt hanterad samling} other {# externt hanterade samlingar}}"
-    },
     "filters": {
       "searchLabel": "Sök",
       "searchPlaceholder": "Namn, slug eller modell",
@@ -1190,7 +1181,6 @@
       "ownerLabel": "Ägare",
       "allOwners": "Alla ägare",
       "operatorOwned": "Operatörsägd",
-      "externallyManaged": "Externt hanterad",
       "tagLabel": "Tagg",
       "allTags": "Alla taggar",
       "emptyTitle": "Inga kunskapsytor matchar",

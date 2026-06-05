@@ -105,7 +105,7 @@ export default async function DashboardPage() {
     .sort((a, b) => b.attention - a.attention)
     .slice(0, 4);
 
-  const operatorCollections = collections.filter((c) => !c.externallyManaged);
+  const operatorCollections = collections;
   const totalContentItems = collections.reduce((sum, c) => sum + c.sourceCount + c.fileCount, 0);
   const webSources = sources.filter((s) => s.kind === "web").length;
   const pushSources = sources.filter((s) => s.kind === "push").length;

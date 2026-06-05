@@ -39,7 +39,6 @@ export async function POST(request: Request) {
   try {
     const created = await createTemplateServerCommand(authz, {
       ...parsed.data,
-      externallyManaged: true,
     });
     return NextResponse.json(created, { status: 201 });
   } catch (err) {

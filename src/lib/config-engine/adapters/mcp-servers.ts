@@ -273,6 +273,4 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
   delete: async (authz, a) => {
     await deleteMcpServerCommand(authz, a.slug);
   },
-
-  isExternallyManaged: (a) => a.externallyManaged,
 };

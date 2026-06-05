@@ -21,3 +21,4 @@ export {
   type ConfigIssueSeverity,
   type ConfigIssueKind,
 } from "./validate";
+export { configDrift, type ConfigDriftResult } from "./drift";

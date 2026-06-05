@@ -85,6 +85,4 @@ export const providerCredentialsAdapter: ResourceAdapter<
   delete: async (authz, a) => {
     await deleteProviderCredentialCommand(authz, a.id);
   },
-
-  isExternallyManaged: () => false,
 };

@@ -179,7 +179,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const collectionFilter = option(firstParam(params.collection), collectionSlugs);
   const authFilter = option(firstParam(params.auth), new Set(["all", "api_key", "oauth", "none"]));
   const templateFilter = option(firstParam(params.template), templateIds);
-  const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator", "external"]));
+  const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator"]));
   const typeFilter = option(
     firstParam(params.type),
     new Set(["all", "gateway", "server", "management"]),
@@ -239,8 +239,6 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     ) {
       return false;
     }
-    if (ownerFilter === "operator" && server.externallyManaged) return false;
-    if (ownerFilter === "external" && !server.externallyManaged) return false;
     if (tagFilter !== "all" && !tags.some((tag) => tag.key === tagFilter)) return false;
     return true;
   };
@@ -387,7 +385,6 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
                 options: [
                   { value: "all", label: t("filters.allOwners") },
                   { value: "operator", label: t("filters.operatorOwned") },
-                  { value: "external", label: t("filters.externallyManaged") },
                 ],
               },
               {

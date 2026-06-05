@@ -298,10 +298,6 @@
         "description": "Create one to start exposing tools to AI agents over MCP."
       },
       "unknownModel": "(unknown)",
-      "externallyManaged": {
-        "header": "{count, plural, one {# externally-managed MCP server} other {# externally-managed MCP servers}}",
-        "ariaLabel": "Show {count, plural, one {# externally-managed MCP server} other {# externally-managed MCP servers}}"
-      },
       "filters": {
         "searchLabel": "Search",
         "searchPlaceholder": "Name, slug, tool, or collection",
@@ -320,7 +316,6 @@
         "ownerLabel": "Owner",
         "allOwners": "All owners",
         "operatorOwned": "Operator-owned",
-        "externallyManaged": "Externally managed",
         "tagLabel": "Tag",
         "allTags": "All tags",
         "emptyTitle": "No MCP endpoints match",
@@ -1193,10 +1188,6 @@
       "description": "Collections group data sources and files under a single embedding model. Create one to start ingesting.",
       "setUpEmbeddingModel": "Set up an embedding model"
     },
-    "externallyManaged": {
-      "header": "{count, plural, one {# externally-managed collection} other {# externally-managed collections}}",
-      "ariaLabel": "Show {count, plural, one {# externally-managed collection} other {# externally-managed collections}}"
-    },
     "filters": {
       "searchLabel": "Search",
       "searchPlaceholder": "Name, slug, or model",
@@ -1215,7 +1206,6 @@
       "ownerLabel": "Owner",
       "allOwners": "All owners",
       "operatorOwned": "Operator-owned",
-      "externallyManaged": "Externally managed",
       "tagLabel": "Tag",
       "allTags": "All tags",
       "emptyTitle": "No knowledge spaces match",

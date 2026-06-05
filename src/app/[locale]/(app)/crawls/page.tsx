@@ -53,9 +53,11 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     getFormatter(),
     getTranslations("Common"),
   ]);
-  const availableCollections = collections
-    .filter((c) => !c.externallyManaged)
-    .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
+  const availableCollections = collections.map((c) => ({
+    slug: c.slug,
+    name: c.name,
+    embeddingModelName: c.modelName,
+  }));
 
   const sourceIds = sources.map((s) => s.id);
   const [lastTerminal, inflight] = sourceIds.length

@@ -134,8 +134,6 @@ function makeModelAdapter<TSpec extends ModelSpec, TActual extends ModelRow>(
     delete: async (authz, a) => {
       await config.delete(authz, a.id);
     },
-
-    isExternallyManaged: () => false,
   };
 }
 

@@ -17,7 +17,6 @@ export async function POST(request: Request) {
   try {
     const created = await createCollectionWithPairedMcp({
       ...parsed.data,
-      externallyManaged: true,
     });
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
