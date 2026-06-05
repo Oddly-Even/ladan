@@ -37,6 +37,17 @@ import type { ActorKind } from "@/lib/audit/types";
 /** Header OpenWebUI sends per chat on browser-side tool calls (verified v0.9.6). */
 export const SESSION_HEADER = "x-session-id";
 
+/**
+ * Fallback per-chat header OpenWebUI sends on **server-side** tool calls (global/
+ * admin tool servers) when `ENABLE_FORWARD_USER_INFO_HEADERS=true`. Its default
+ * OpenWebUI name (`FORWARD_SESSION_INFO_HEADER_CHAT_ID`) carries the chat id.
+ * Browser-side Direct tool servers send `X-Session-Id`; the server-side path
+ * never does — so supporting this lets a file-workbench server be registered
+ * globally and bound to a model (default-on in every chat) while keeping per-chat
+ * session continuity. Verified against OpenWebUI v0.9.6 (`utils/tools.py`).
+ */
+export const CHAT_ID_HEADER = "x-openwebui-chat-id";
+
 export type RestProjectionContext = {
   server: McpServerPublic;
   resolved: ResolveMcpServerSuccess;
@@ -96,18 +107,20 @@ export function projectsSessionTools(resolved: ResolveMcpServerSuccess): boolean
 }
 
 /**
- * Derive the per-call session id from OpenWebUI's per-chat `X-Session-Id`
- * header, **namespaced with the authenticated api key** so a session id from
- * key A can never reach key B's files (the storage key is
- * `mcp/{serverId}/{sessionId}/…`). Returns null when there is no session to key
- * on (no header, or a `none`-auth server) — session tools then 400.
+ * Derive the per-call session id from OpenWebUI's per-chat session header,
+ * **namespaced with the authenticated api key** so a session id from key A can
+ * never reach key B's files (the storage key is `mcp/{serverId}/{sessionId}/…`).
+ * Browser-side Direct tool servers send `X-Session-Id`; server-side global tool
+ * servers forward the chat id as `X-OpenWebUI-Chat-Id` instead — either keys a
+ * stable per-chat session. Returns null when there is no session to key on (no
+ * header, or a `none`-auth server) — session tools then 400.
  */
 export function deriveRestSessionId(
   request: Request,
   resolved: ResolveMcpServerSuccess,
 ): string | null {
   if (!resolved.apiKeyId) return null;
-  const raw = request.headers.get(SESSION_HEADER);
+  const raw = request.headers.get(SESSION_HEADER) ?? request.headers.get(CHAT_ID_HEADER);
   if (!raw || raw.trim().length === 0) return null;
   return restSessionKey(resolved.apiKeyId, raw.trim());
 }

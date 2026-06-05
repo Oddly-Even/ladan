@@ -51,6 +51,22 @@ The bridge only fires if the model is actually configured to call tools. On the 
 
 > **OpenWebUI version note.** The bridge reads the original bytes via OpenWebUI internals (`Files.get_file_by_id` + `Storage.get_file`). On v0.9.x `Files.get_file_by_id` is **async** and the bridge `await`s it; `Storage.get_file` is sync and returns a local path. If a future OpenWebUI changes that API the bridge surfaces the failure reason in its tool output, so update `_load_bytes` accordingly. Source: [`integrations/openwebui/ladan_file_bridge.py`](../integrations/openwebui/ladan_file_bridge.py).
 
+### Default-on in every chat (admin/global tool server)
+
+There are two ways to register an OpenAPI tool server, and they enable differently:
+
+- A **per-user Direct** server (each user adds it under their own **Settings ▸ Tools**) is called **browser-side** and is **armed per chat** — you re-enable it in every new chat.
+- An **admin/global** server (an admin adds it once) is called **server-side** and is **available to all users across all chats** — no per-user, per-chat arming.
+
+For default-on, register the file-workbench server as an **admin/global** tool server:
+
+1. **Admin Panel ▸ Settings ▸ Integrations ▸ Manage Tool Servers ▸ Add Connection (+)**. Set the URL to the server's **base** path and the bearer key. Admin/global servers are called **server-side** (from the OpenWebUI backend, not the browser), so use a backend-reachable host — e.g. `http://host.docker.internal:3001/mcp/<slug>` in a containerized dev setup, or `https://<your-ladan-host>/mcp/<slug>` in production. **Do not append `/openapi.json`** — OpenWebUI adds its `path` (default `openapi.json`) to the base, so a URL ending in `/openapi.json` becomes `.../openapi.json/openapi.json` → 404 → no tools register (`ingest_urls` shows up as "tool not found"). Remove any duplicate per-user **Direct** connection (your personal Settings ▸ Tools) so the server isn't registered twice.
+2. **Set `ENABLE_FORWARD_USER_INFO_HEADERS=true`** on OpenWebUI (env var; restart required). The server-side path never sends `X-Session-Id`; with forwarding on, OpenWebUI sends the chat id as **`X-OpenWebUI-Chat-Id`** (its `FORWARD_SESSION_INFO_HEADER_CHAT_ID` default), which Ladan accepts as the per-chat session key — so file-workbench continuity (`ingest_urls` → `qa` share one store) is preserved. Without this, server-side file tools get no session and 400.
+3. **Disable OpenWebUI's builtin Knowledge Base tool** for the model (Workspace ▸ Models ▸ _your model_ ▸ Builtin Tools ▸ uncheck **Knowledge Base**). It exposes builtin tools like `view_knowledge_file` that read OpenWebUI's _own_ extracted copy of the attached file — a capable model will take that shortcut and answer without ever calling Ladan (you'll see `view_knowledge_file` instead of `ingest_urls`/`qa`, and the Ladan audit log stays empty). Disabling it forces the model down the Ladan path.
+4. Keep the **Python bridge** bound to the model (Workspace ▸ Models ▸ Tools) — even an admin tool server never receives the dropped file (`__files__`), so the bridge still does the staging step. (The bridge is a Workspace tool, which _is_ model-bindable; OpenAPI tool servers are not, which is why default-on for them goes through the admin/global registration above rather than a model binding.)
+
+> **Trade-off.** The per-user **Direct** server is the quickest to add (no admin, no env var) but is re-armed per chat. The **admin/global** server is default-on for everyone and survives across chats. Both keep sessions working — via `X-Session-Id` (Direct, browser-side) and `X-OpenWebUI-Chat-Id` (global, server-side) respectively.
+
 ## Security
 
 Adding Ladan over OpenAPI means OpenWebUI's admin gate is no longer what protects it — **Ladan's per-key authorization is the access-control boundary**. Scope each API key to exactly the server(s) it should reach (restricted keys via `api_key_mcp_server`), and rotate keys you no longer trust. See [Integrations and authentication model](./integrations.md).

@@ -160,6 +160,34 @@ describe("OpenAPI file-workbench projection (session continuity)", () => {
     expect(await visible(keyB.cleartext, "chatA")).toBe(false);
   });
 
+  it("falls back to X-OpenWebUI-Chat-Id (server-side global tool servers)", async () => {
+    // Global/admin tool servers are called server-side, where OpenWebUI never
+    // sends X-Session-Id — only X-OpenWebUI-Chat-Id (when forwarding is on). The
+    // chat id keys the same per-chat session, so a file seeded under it is visible.
+    const server = await fileWorkbenchServer("fw-chatid", { mode: "api_key" });
+    const key = await createApiKey({
+      name: "k",
+      scopeKind: "restricted",
+      mcpServerIds: [server.id],
+    });
+
+    const session = restSessionKey(key.id, "chat-xyz");
+    await performMcpUpload(
+      server.slug,
+      session,
+      new File(["server-side"], "serverside-doc.txt", { type: "text/plain" }),
+    );
+
+    const res = await callTool(
+      server.slug,
+      "list_files",
+      {},
+      { authorization: `Bearer ${key.cleartext}`, "x-openwebui-chat-id": "chat-xyz" },
+    );
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).toContain("serverside-doc.txt");
+  });
+
   it("400s a session tool called without X-Session-Id", async () => {
     const server = await fileWorkbenchServer("fw-nosession", { mode: "api_key" });
     const key = await createApiKey({
