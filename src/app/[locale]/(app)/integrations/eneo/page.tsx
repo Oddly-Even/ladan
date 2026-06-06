@@ -30,9 +30,15 @@ export default async function EneoIntegrationPage() {
 
   // Servers the operator can register into Eneo. Eneo authenticates with a
   // static bearer (the callback api_key), so oauth-mode servers are excluded;
-  // grounding is deployment metadata, not a useful tool surface in Eneo.
+  // grounding is deployment metadata; openwebui-models is Ladan's control plane
+  // for OpenWebUI's own admin API — neither is a useful tool surface in Eneo.
   const pairableServers: PairableServer[] = servers
-    .filter((s) => s.authMode !== "oauth" && s.templateId !== "grounding")
+    .filter(
+      (s) =>
+        s.authMode !== "oauth" &&
+        s.templateId !== "grounding" &&
+        s.templateId !== "openwebui-models",
+    )
     .map((s) => ({
       id: s.id,
       name: s.name,

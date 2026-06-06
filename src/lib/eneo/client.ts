@@ -35,6 +35,13 @@ export type EneoMcpServerCreate = {
   /** "none" | "bearer". Pairing always uses "bearer" (the Ladan callback key). */
   http_auth_type: "none" | "bearer";
   description?: string;
+  /**
+   * The auth credential dict Eneo uses for its create-time connection probe
+   * (despite the "schema" name, the service reads it as credentials —
+   * `auth_credentials.get("token")`). Pass `{ token }` so the probe authenticates;
+   * the persisted tenant credential is set separately via `setMcpServerSettings`.
+   */
+  http_auth_config_schema?: Record<string, unknown> | null;
 };
 
 /** Eneo's `MCPServerCreateResponse` — `{ server, connection }`. */
