@@ -18,6 +18,7 @@
 import { z } from "@/lib/openapi/zod";
 import { SecretRefSchema } from "./secret-ref";
 import { CollectionSlugSchema, CollectionMcpExposureSchema } from "@/lib/schemas/collection";
+import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 import { ProviderKindSchema } from "@/lib/schemas/provider-credential";
 import { EmbeddingModelCreateShape } from "@/lib/schemas/embedding-model";
 import { CompletionModelCreateShape } from "@/lib/schemas/completion-model";
@@ -153,6 +154,12 @@ export const SpecApiKeySchema = z.object({
   /** MCP server slugs this key is restricted to (required ≥1 when restricted). */
   mcpServers: z.array(CollectionSlugSchema).default([]),
   apiAccess: z.boolean().default(true),
+  /** Collection-slug retrieval ceiling; empty ⇒ all collections. */
+  collections: z.array(CollectionSlugSchema).default([]),
+  /** Capability-bundle ceiling; empty ⇒ all capabilities. */
+  capabilities: z.array(z.enum(CAPABILITIES)).default([]),
+  /** How MCP tools are exposed to this grant (flat | discovery | code). */
+  toolExposure: z.enum(["flat", "discovery", "code"]).default("flat"),
   /** Optional explicit token via SecretRef; omitted ⇒ generated on create, kept on update. */
   tokenRef: SecretRefSchema.optional(),
 });

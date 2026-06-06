@@ -70,6 +70,45 @@ describe("exportSpec()", () => {
     expect(replan.summary.delete).toBe(0);
   });
 
+  it("round-trips an api-key grant ceiling (collections, capabilities, toolExposure)", async () => {
+    await apply(admin, {
+      version: 1,
+      providerCredentials: [
+        { kind: "openai", label: "main", apiKeyRef: { from: "literal", value: "sk-x" } },
+      ],
+      embeddingModels: [
+        {
+          provider: { kind: "openai", label: "main" },
+          name: "small",
+          modelName: "text-embedding-3-small",
+          dim: DIM,
+          default: true,
+        },
+      ],
+      collections: [{ slug: "docs", name: "Docs" }],
+      apiKeys: [
+        {
+          name: "scoped",
+          scopeKind: "all",
+          apiAccess: true,
+          collections: ["docs"],
+          capabilities: ["knowledge", "overview"],
+          toolExposure: "discovery",
+        },
+      ],
+    });
+
+    const exported = await exportSpec(admin);
+    const key = exported.apiKeys.find((k) => k.name === "scoped");
+    expect(key?.collections).toEqual(["docs"]);
+    expect(key?.capabilities).toEqual(["knowledge", "overview"]);
+    expect(key?.toolExposure).toBe("discovery");
+
+    // And the ceiling re-plans to a clean no-op.
+    const replan = await plan(admin, exported);
+    expect(replan.summary.create + replan.summary.update + replan.summary.delete).toBe(0);
+  });
+
   it("round-trips freeform server tools through export", async () => {
     await apply(admin, {
       version: 1,

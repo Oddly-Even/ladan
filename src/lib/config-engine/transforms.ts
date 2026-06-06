@@ -122,7 +122,9 @@ function updateModelByRef<T extends { provider: ProviderRef; modelName: string }
   const key = refModelKey(ref);
   const idx = list.findIndex((m) => modelKey(m) === key);
   if (idx < 0) {
-    throw new Error(`${label} "${ref.provider.kind}/${ref.provider.label}/${ref.modelName}" is not in the config document`);
+    throw new Error(
+      `${label} "${ref.provider.kind}/${ref.provider.label}/${ref.modelName}" is not in the config document`,
+    );
   }
   return list.map((m, i) => (i === idx ? { ...m, ...patch } : m));
 }
@@ -132,7 +134,10 @@ export function updateEmbeddingModelInSpec(
   ref: ModelRef,
   patch: ModelPatch<SpecEmbeddingModel>,
 ): LadanConfigSpec {
-  return { ...spec, embeddingModels: updateModelByRef(spec.embeddingModels, ref, patch, "embedding model") };
+  return {
+    ...spec,
+    embeddingModels: updateModelByRef(spec.embeddingModels, ref, patch, "embedding model"),
+  };
 }
 
 export function updateCompletionModelInSpec(
@@ -140,7 +145,10 @@ export function updateCompletionModelInSpec(
   ref: ModelRef,
   patch: ModelPatch<SpecCompletionModel>,
 ): LadanConfigSpec {
-  return { ...spec, completionModels: updateModelByRef(spec.completionModels, ref, patch, "completion model") };
+  return {
+    ...spec,
+    completionModels: updateModelByRef(spec.completionModels, ref, patch, "completion model"),
+  };
 }
 
 export function updateRerankModelInSpec(
@@ -158,7 +166,12 @@ export function updateTranscriptionModelInSpec(
 ): LadanConfigSpec {
   return {
     ...spec,
-    transcriptionModels: updateModelByRef(spec.transcriptionModels, ref, patch, "transcription model"),
+    transcriptionModels: updateModelByRef(
+      spec.transcriptionModels,
+      ref,
+      patch,
+      "transcription model",
+    ),
   };
 }
 
@@ -326,8 +339,28 @@ export function updateCompletionEndpointInSpec(
   };
 }
 
-export function upsertApiKey(spec: LadanConfigSpec, input: SpecApiKey): LadanConfigSpec {
-  return { ...spec, apiKeys: upsert(spec.apiKeys, input, byName) };
+// API keys are keyed by name in the document, but live `api_key.name` is not
+// unique — so the authoring layer enforces uniqueness here: a create rejects a
+// name already in the document rather than silently overwriting another grant.
+export function addApiKey(spec: LadanConfigSpec, input: SpecApiKey): LadanConfigSpec {
+  if (spec.apiKeys.some((k) => k.name === input.name)) {
+    throw new Error(`an api key named "${input.name}" is already in the config document`);
+  }
+  return { ...spec, apiKeys: [...spec.apiKeys, input] };
+}
+
+export function updateApiKeyInSpec(
+  spec: LadanConfigSpec,
+  name: string,
+  patch: Partial<Omit<SpecApiKey, "tokenRef">>,
+): LadanConfigSpec {
+  const idx = spec.apiKeys.findIndex((k) => k.name === name);
+  if (idx < 0) throw new Error(`api key "${name}" is not in the config document`);
+  if (patch.name && patch.name !== name && spec.apiKeys.some((k) => k.name === patch.name)) {
+    throw new Error(`an api key named "${patch.name}" is already in the config document`);
+  }
+  const merged = { ...spec.apiKeys[idx]!, ...patch };
+  return { ...spec, apiKeys: spec.apiKeys.map((k, i) => (i === idx ? merged : k)) };
 }
 
 export function removeApiKey(spec: LadanConfigSpec, name: string): LadanConfigSpec {

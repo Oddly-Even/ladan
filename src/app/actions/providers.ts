@@ -80,7 +80,10 @@ async function modelRefFromId(rows: ModelRow[], id: string): Promise<ModelRef> {
   const row = rows.find((m) => m.id === id);
   if (!row) throw new Error(`model ${id} not found`);
   const provider = ctx.providerRefById(row.providerCredentialId);
-  if (!provider) throw new Error(`provider credential ${row.providerCredentialId} is not in the config document`);
+  if (!provider)
+    throw new Error(
+      `provider credential ${row.providerCredentialId} is not in the config document`,
+    );
   return { provider, modelName: row.modelName };
 }
 

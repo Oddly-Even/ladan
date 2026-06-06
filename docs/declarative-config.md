@@ -107,7 +107,14 @@ resolves to plaintext **only at apply time, only on create**:
 
 - provider credential API key (`apiKeyRef`), crawl basic-auth (`httpAuth.passwordRef`).
 - API-key tokens are **generated** on create; the one-time cleartext is returned
-  in the apply result's `newSecrets` (store it then — not retrievable later).
+  in the apply result's `newSecrets` (store it then — not retrievable later). The
+  web UI authors api-keys through the document too, so a newly-created grant's
+  bearer surfaces in the `/config` promote result — not at create time. An
+  api-key carries its full grant ceiling in the document: the `mcpServers` it is
+  restricted to (when `scopeKind: "restricted"`), the `collections` and
+  `capabilities` ceilings (empty ⇒ unrestricted on that axis), and `toolExposure`
+  (`flat | discovery | code`). Rotating or revoking a token is a runtime action —
+  not config — so it stays a direct command and takes effect immediately.
 
 Apply **never rotates** a secret: re-applying a spec leaves existing token hashes
 and ciphertext byte-identical. Export emits placeholder refs/previews, never

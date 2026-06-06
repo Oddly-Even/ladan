@@ -42,8 +42,12 @@ export async function listCompletionEndpointsAction() {
 }
 
 export async function createCompletionEndpointAction(input: unknown) {
-  const { completionModelId, serverIds, turnstileSecret: _secret, ...base } =
-    CompletionEndpointCreateSchema.parse(input);
+  const {
+    completionModelId,
+    serverIds,
+    turnstileSecret: _secret,
+    ...base
+  } = CompletionEndpointCreateSchema.parse(input);
   const ctx = await buildResolveCtx();
   const entry: SpecCompletionEndpoint = {
     ...base,
@@ -60,8 +64,12 @@ export async function createCompletionEndpointAction(input: unknown) {
 }
 
 export async function updateCompletionEndpointAction(slug: string, input: unknown) {
-  const { completionModelId, serverIds, turnstileSecret: _secret, ...rest } =
-    CompletionEndpointUpdateSchema.parse(input);
+  const {
+    completionModelId,
+    serverIds,
+    turnstileSecret: _secret,
+    ...rest
+  } = CompletionEndpointUpdateSchema.parse(input);
   const ctx = await buildResolveCtx();
   const patch: Partial<Omit<SpecCompletionEndpoint, "slug" | "turnstileSecretRef">> = {
     ...rest,

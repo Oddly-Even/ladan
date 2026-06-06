@@ -1965,7 +1965,7 @@
       "step2Description": "Narrow to specific collections and capability bundles, or leave both as All.",
       "step3Title": "Review",
       "step3Description": "The token is shown once after creation — you'll get it, plus the endpoint URLs, on the next screen.",
-      "reviewNextHint": "After you create the grant, the next screen shows the endpoint URL(s) and the one-time token to hand to the integration."
+      "reviewNextHint": "The grant is staged in the working draft. Promote it in Config to mint the bearer token — it's shown once in the promote result."
     },
     "newDialog": {
       "title": "New access grant",
@@ -2055,12 +2055,12 @@
       "updateFailed": "Failed to update access grant."
     },
     "toast": {
-      "created": "Access grant created",
+      "created": "Access grant staged — promote in Config to mint the token",
       "rotated": "Token rotated",
       "revoked": "Access grant revoked",
-      "deleted": "Access grant deleted",
-      "scopeSaved": "Scope saved",
-      "renamed": "Name saved"
+      "deleted": "Removal staged — review & promote in Config",
+      "scopeSaved": "Scope change staged — review & promote in Config",
+      "renamed": "Rename staged — review & promote in Config"
     }
   },
   "Providers": {

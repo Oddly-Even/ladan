@@ -96,31 +96,27 @@ export function NewApiKeyDialog({
     const cols = selectedCollections.size > 0 ? [...selectedCollections] : undefined;
     const caps = selectedCapabilities.size > 0 ? [...selectedCapabilities] : undefined;
     try {
-      const created =
-        scopeKind === "restricted"
-          ? await createApiKeyAction({
-              name: name.trim(),
-              scopeKind: "restricted",
-              mcpServerIds: [...selectedServers],
-              apiAccess,
-              collections: cols,
-              capabilities: caps,
-              toolExposure,
-            })
-          : await createApiKeyAction({
-              name: name.trim(),
-              scopeKind: "all",
-              apiAccess,
-              collections: cols,
-              capabilities: caps,
-              toolExposure,
-            });
-      if (typeof window !== "undefined") {
-        window.sessionStorage.setItem(`api-key-bearer:${created.id}`, created.cleartext);
-      }
+      await (scopeKind === "restricted"
+        ? createApiKeyAction({
+            name: name.trim(),
+            scopeKind: "restricted",
+            mcpServerIds: [...selectedServers],
+            apiAccess,
+            collections: cols,
+            capabilities: caps,
+            toolExposure,
+          })
+        : createApiKeyAction({
+            name: name.trim(),
+            scopeKind: "all",
+            apiAccess,
+            collections: cols,
+            capabilities: caps,
+            toolExposure,
+          }));
       toast.success(t("toast.created"));
       close();
-      router.push(`/api-keys/${created.id}`);
+      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("errors.createFailed"));
       setSubmitting(false);

@@ -1940,7 +1940,7 @@
       "step2Description": "Begränsa till specifika samlingar och funktionspaket, eller lämna båda som Alla.",
       "step3Title": "Granska",
       "step3Description": "Token visas en gång efter skapandet — du får den, tillsammans med endpoint-URL:erna, på nästa skärm.",
-      "reviewNextHint": "När du har skapat åtkomsten visar nästa skärm endpoint-URL:erna och engångstoken att lämna till integrationen."
+      "reviewNextHint": "Åtkomsten köas i arbetsutkastet. Befordra den i Konfiguration för att skapa bearer-token — den visas en gång i befordringsresultatet."
     },
     "newDialog": {
       "title": "Ny åtkomst",
@@ -2030,12 +2030,12 @@
       "updateFailed": "Kunde inte uppdatera åtkomsten."
     },
     "toast": {
-      "created": "Åtkomst skapad",
+      "created": "Åtkomst köad — befordra i Konfiguration för att skapa token",
       "rotated": "Token roterad",
       "revoked": "Åtkomst spärrad",
-      "deleted": "Åtkomst borttagen",
-      "scopeSaved": "Behörighet sparad",
-      "renamed": "Namn sparat"
+      "deleted": "Borttagning köad — granska & befordra i Konfiguration",
+      "scopeSaved": "Behörighetsändring köad — granska & befordra i Konfiguration",
+      "renamed": "Namnändring köad — granska & befordra i Konfiguration"
     }
   },
   "Providers": {

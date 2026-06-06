@@ -86,6 +86,37 @@ describe("LadanConfigSpecSchema", () => {
     expect(parsed.crawlSources[0]!.collections).toEqual(["docs"]);
     expect(parsed.completionEndpoints[0]!.servers).toEqual(["kb"]);
     expect(parsed.completionEndpoints[0]!.completionModel.modelName).toBe("gpt-4o-mini");
+    // Api-key grant fields default to "unrestricted on every axis".
+    expect(parsed.apiKeys[0]!.collections).toEqual([]);
+    expect(parsed.apiKeys[0]!.capabilities).toEqual([]);
+    expect(parsed.apiKeys[0]!.toolExposure).toBe("flat");
+  });
+
+  it("carries the api-key grant ceiling (collections, capabilities, toolExposure)", () => {
+    const parsed = LadanConfigSpecSchema.parse({
+      version: 1,
+      apiKeys: [
+        {
+          name: "scoped",
+          scopeKind: "all",
+          apiAccess: true,
+          collections: ["docs"],
+          capabilities: ["knowledge", "overview"],
+          toolExposure: "discovery",
+        },
+      ],
+    });
+    expect(parsed.apiKeys[0]!.collections).toEqual(["docs"]);
+    expect(parsed.apiKeys[0]!.capabilities).toEqual(["knowledge", "overview"]);
+    expect(parsed.apiKeys[0]!.toolExposure).toBe("discovery");
+  });
+
+  it("rejects an unknown api-key capability bundle", () => {
+    const bad = LadanConfigSpecSchema.safeParse({
+      version: 1,
+      apiKeys: [{ name: "x", scopeKind: "all", apiAccess: true, capabilities: ["bogus"] }],
+    });
+    expect(bad.success).toBe(false);
   });
 
   it("requires at least one attached server on a completion endpoint", () => {

@@ -5,16 +5,29 @@
 import { describe, expect, it } from "vitest";
 import { LadanConfigSpecSchema, type LadanConfigSpec } from "@/lib/config-engine/spec";
 import {
+  addApiKey,
+  removeApiKey,
   removeCollection,
   setEmbeddingModelDefault,
+  updateApiKeyInSpec,
   upsertCollection,
   upsertEmbeddingModel,
 } from "@/lib/config-engine/transforms";
+import type { SpecApiKey } from "@/lib/config-engine/spec";
 
 const base = (): LadanConfigSpec => LadanConfigSpecSchema.parse({ version: 1 });
 const ref = (modelName: string) => ({
   provider: { kind: "openai" as const, label: "main" },
   modelName,
+});
+const apiKey = (name: string): SpecApiKey => ({
+  name,
+  scopeKind: "all",
+  mcpServers: [],
+  apiAccess: true,
+  collections: [],
+  capabilities: [],
+  toolExposure: "flat",
 });
 
 describe("config transforms", () => {
@@ -51,5 +64,30 @@ describe("config transforms", () => {
     s = setEmbeddingModelDefault(s, ref("b"));
     expect(s.embeddingModels.find((m) => m.modelName === "a")!.default).toBe(false);
     expect(s.embeddingModels.find((m) => m.modelName === "b")!.default).toBe(true);
+  });
+
+  it("addApiKey appends and rejects a duplicate name", () => {
+    const s1 = addApiKey(base(), apiKey("ci"));
+    expect(s1.apiKeys).toHaveLength(1);
+    expect(() => addApiKey(s1, apiKey("ci"))).toThrow(/already in the config document/);
+  });
+
+  it("updateApiKeyInSpec patches by name and guards rename collisions", () => {
+    let s = addApiKey(base(), apiKey("ci"));
+    s = addApiKey(s, apiKey("other"));
+    s = updateApiKeyInSpec(s, "ci", { toolExposure: "discovery", collections: ["docs"] });
+    const updated = s.apiKeys.find((k) => k.name === "ci")!;
+    expect(updated.toolExposure).toBe("discovery");
+    expect(updated.collections).toEqual(["docs"]);
+    expect(() => updateApiKeyInSpec(s, "ci", { name: "other" })).toThrow(
+      /already in the config document/,
+    );
+    expect(() => updateApiKeyInSpec(s, "ghost", {})).toThrow(/is not in the config document/);
+  });
+
+  it("removeApiKey deletes by name and is a no-op for an unknown name", () => {
+    const s1 = addApiKey(base(), apiKey("ci"));
+    expect(removeApiKey(s1, "ci").apiKeys).toHaveLength(0);
+    expect(removeApiKey(s1, "missing").apiKeys).toHaveLength(1);
   });
 });
