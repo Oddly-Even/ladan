@@ -72,20 +72,8 @@ export function SourceRowActions({
   async function onConfirmDelete() {
     setDeleting(true);
     try {
-      const result = await deleteSourceStandaloneAction(sourceId);
-      switch (result.kind) {
-        case "deleted":
-          toast.success(t("deleteDialog.toastDeleted"));
-          break;
-        case "still-linked":
-          toast.error(
-            t("deleteDialog.toastStillLinked", { count: result.linkedCollectionIds.length }),
-          );
-          break;
-        case "not-found":
-          toast.error(t("deleteDialog.toastNotFound"));
-          break;
-      }
+      await deleteSourceStandaloneAction(sourceId);
+      toast.success(t("deleteDialog.toastStaged"));
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("deleteDialog.toastFailed"));

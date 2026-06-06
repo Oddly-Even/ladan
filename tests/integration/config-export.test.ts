@@ -109,6 +109,45 @@ describe("exportSpec()", () => {
     expect(replan.summary.create + replan.summary.update + replan.summary.delete).toBe(0);
   });
 
+  it("round-trips a crawl-source sub-scope (whole-site + path-prefixed link)", async () => {
+    await apply(admin, {
+      version: 1,
+      providerCredentials: [
+        { kind: "openai", label: "main", apiKeyRef: { from: "literal", value: "sk-x" } },
+      ],
+      embeddingModels: [
+        {
+          provider: { kind: "openai", label: "main" },
+          name: "small",
+          modelName: "text-embedding-3-small",
+          dim: DIM,
+          default: true,
+        },
+      ],
+      collections: [
+        { slug: "whole", name: "Whole" },
+        { slug: "sub", name: "Sub" },
+      ],
+      crawlSources: [
+        {
+          url: "https://example.com",
+          crawlType: "crawl",
+          collections: ["whole"],
+          subScopes: [{ collection: "sub", pathPrefix: "https://example.com/docs" }],
+        },
+      ],
+    });
+
+    const exported = await exportSpec(admin);
+    const src = exported.crawlSources.find((c) => c.url === "https://example.com");
+    expect(src?.collections).toEqual(["whole"]);
+    expect(src?.subScopes).toEqual([{ collection: "sub", pathPrefix: "https://example.com/docs" }]);
+
+    const replan = await plan(admin, exported);
+    expect(replan.errors).toEqual([]);
+    expect(replan.summary.create + replan.summary.update + replan.summary.delete).toBe(0);
+  });
+
   it("round-trips freeform server tools through export", async () => {
     await apply(admin, {
       version: 1,

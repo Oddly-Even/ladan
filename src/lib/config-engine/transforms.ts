@@ -267,6 +267,95 @@ export function removeCrawlSource(spec: LadanConfigSpec, url: string): LadanConf
   return { ...spec, crawlSources: removeByKey(spec.crawlSources, url, byUrl) };
 }
 
+// Membership transforms for the web add/link/unlink flows. A collection links to
+// a source at most once, so whole-site (`collections`) and sub-scope (`subScopes`)
+// memberships are mutually exclusive per collection — each helper that adds one
+// form for a slug drops the other.
+type SubScope = SpecCrawlSource["subScopes"][number];
+type CrawlSourceFields = Partial<Omit<SpecCrawlSource, "url" | "collections" | "subScopes">>;
+
+function mapCrawlSource(
+  spec: LadanConfigSpec,
+  url: string,
+  fn: (cur: SpecCrawlSource) => SpecCrawlSource,
+  { required = true }: { required?: boolean } = {},
+): LadanConfigSpec {
+  const idx = spec.crawlSources.findIndex((c) => c.url === url);
+  if (idx < 0) {
+    if (required) throw new Error(`crawl source ${url} is not in the config document`);
+    return spec;
+  }
+  return { ...spec, crawlSources: spec.crawlSources.map((c, i) => (i === idx ? fn(c) : c)) };
+}
+
+// Add a brand-new source; if the url already exists, merge the memberships in
+// rather than clobbering the existing definition (the operator is effectively
+// linking an already-known crawl).
+export function addCrawlSource(spec: LadanConfigSpec, input: SpecCrawlSource): LadanConfigSpec {
+  if (!spec.crawlSources.some((c) => c.url === input.url)) {
+    return { ...spec, crawlSources: [...spec.crawlSources, input] };
+  }
+  return mapCrawlSource(spec, input.url, (cur) => ({
+    ...cur,
+    collections: [...new Set([...cur.collections, ...input.collections])],
+    subScopes: mergeSubScopes(cur.subScopes, input.subScopes),
+  }));
+}
+
+export function linkCrawlSourceToCollections(
+  spec: LadanConfigSpec,
+  url: string,
+  slugs: string[],
+): LadanConfigSpec {
+  return mapCrawlSource(spec, url, (cur) => ({
+    ...cur,
+    collections: [...new Set([...cur.collections, ...slugs])],
+    subScopes: cur.subScopes.filter((ss) => !slugs.includes(ss.collection)),
+  }));
+}
+
+export function addCrawlSubScope(
+  spec: LadanConfigSpec,
+  url: string,
+  sub: SubScope,
+): LadanConfigSpec {
+  return mapCrawlSource(spec, url, (cur) => ({
+    ...cur,
+    collections: cur.collections.filter((slug) => slug !== sub.collection),
+    subScopes: [...cur.subScopes.filter((ss) => ss.collection !== sub.collection), sub],
+  }));
+}
+
+// Unlink a collection. Mirrors the live unlink: a source with no remaining
+// memberships is deleted (it would otherwise be an inert orphan kept only by the
+// document — but createOrphan is the explicit way to keep one).
+export function unlinkCrawlSourceFromCollection(
+  spec: LadanConfigSpec,
+  url: string,
+  slug: string,
+): LadanConfigSpec {
+  const cur = spec.crawlSources.find((c) => c.url === url);
+  if (!cur) return spec;
+  const collections = cur.collections.filter((s) => s !== slug);
+  const subScopes = cur.subScopes.filter((ss) => ss.collection !== slug);
+  if (collections.length === 0 && subScopes.length === 0) return removeCrawlSource(spec, url);
+  return mapCrawlSource(spec, url, (c) => ({ ...c, collections, subScopes }));
+}
+
+export function updateCrawlSourceFields(
+  spec: LadanConfigSpec,
+  url: string,
+  patch: CrawlSourceFields,
+): LadanConfigSpec {
+  return mapCrawlSource(spec, url, (cur) => ({ ...cur, ...patch }));
+}
+
+function mergeSubScopes(a: SubScope[], b: SubScope[]): SubScope[] {
+  const byCollection = new Map<string, SubScope>();
+  for (const ss of [...a, ...b]) byCollection.set(ss.collection, ss);
+  return [...byCollection.values()];
+}
+
 export function upsertMcpServer(spec: LadanConfigSpec, input: SpecMcpServer): LadanConfigSpec {
   return { ...spec, mcpServers: upsert(spec.mcpServers, input, bySlug) };
 }

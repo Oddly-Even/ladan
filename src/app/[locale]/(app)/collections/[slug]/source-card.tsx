@@ -89,18 +89,8 @@ export function SourceRow({
   async function onConfirmDelete() {
     setDeleting(true);
     try {
-      const result = await unlinkSourceAction(collectionSlug, source.id);
-      switch (result.kind) {
-        case "unlinked":
-          toast.success(t("toastUnlinked", { count: result.remainingLinkCount }));
-          break;
-        case "unlinked-and-deleted":
-          toast.success(t("toastUnlinkedAndDeleted"));
-          break;
-        case "not-linked":
-          toast.message(t("toastNotLinked"));
-          break;
-      }
+      await unlinkSourceAction(collectionSlug, source.id);
+      toast.success(t("toastUnlinkStaged"));
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastRemoveFailed"));

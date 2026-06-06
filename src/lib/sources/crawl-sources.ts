@@ -468,7 +468,9 @@ async function backfillPagesForLink(args: {
  * index page can render "in N collections" and "cost (30d)" without N+1.
  */
 export type CrawlSourceWithCollectionRefs = CrawlSourcePublic & {
-  collections: { id: string; slug: string; name: string }[];
+  // `pathPrefix` is the sub-scope boundary on the link: null ⇒ whole-site member,
+  // set ⇒ only the parent's pages under that origin+pathname enter the collection.
+  collections: { id: string; slug: string; name: string; pathPrefix: string | null }[];
   tags: ResourceTagRow[];
   /** Sum of usage_event.cost_total in the past 30 days, dominant currency. */
   embedCost30d: number;
@@ -488,13 +490,17 @@ export async function listAllCrawlSources(): Promise<CrawlSourceWithCollectionRe
       id: collection.id,
       slug: collection.slug,
       name: collection.name,
+      pathPrefix: collectionSource.pathPrefix,
     })
     .from(collectionSource)
     .innerJoin(collection, eq(collection.id, collectionSource.collectionId));
-  const linksBySource = new Map<string, { id: string; slug: string; name: string }[]>();
+  const linksBySource = new Map<
+    string,
+    { id: string; slug: string; name: string; pathPrefix: string | null }[]
+  >();
   for (const link of links) {
     const arr = linksBySource.get(link.sourceId) ?? [];
-    arr.push({ id: link.id, slug: link.slug, name: link.name });
+    arr.push({ id: link.id, slug: link.slug, name: link.name, pathPrefix: link.pathPrefix });
     linksBySource.set(link.sourceId, arr);
   }
 

@@ -105,8 +105,17 @@ export const SpecCrawlSourceSchema = z.object({
   ...omitKey(CrawlSourceCreateSchema.shape, "httpAuth"),
   /** Basic-auth: user in the clear, password via a SecretRef (never rotated on apply). */
   httpAuth: z.object({ user: z.string().min(1), passwordRef: SecretRefSchema }).nullish(),
-  /** Collection slugs this source is a whole-site member of. */
+  /** Collection slugs this source is a whole-site member of (NULL-prefix links). */
   collections: z.array(CollectionSlugSchema).default([]),
+  /**
+   * Path-prefixed sub-scope memberships: a collection ingests only the parent
+   * crawl's pages under `pathPrefix` (a normalized origin+pathname URL, covered
+   * by this source's URL). Disjoint from `collections` — a collection links to a
+   * source either whole-site or via one sub-scope, never both.
+   */
+  subScopes: z
+    .array(z.object({ collection: CollectionSlugSchema, pathPrefix: z.string().url() }))
+    .default([]),
   /**
    * Enqueue a crawl immediately on create (the declarative form of the wizard's
    * run-on-create). A create-time directive only — never diffed, never exported,

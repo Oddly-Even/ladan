@@ -31,15 +31,15 @@ A `LadanConfigSpec` (zod-validated, `src/lib/config-engine/spec.ts`) is one
 other by **natural key**, never by DB uuid, so a spec is portable across
 deployments:
 
-| Resource                                                                        | Natural key                                      |
-| ------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `providerCredentials`                                                           | `{kind, label}`                                  |
-| `embeddingModels` / `completionModels` / `rerankModels` / `transcriptionModels` | `{provider:{kind,label}, modelName}`             |
-| `collections`                                                                   | `slug`                                           |
-| `crawlSources`                                                                  | `url` (carries `collections: slug[]` membership) |
-| `mcpServers`                                                                    | `slug` (`kind`: freeform / template / unified)   |
-| `completionEndpoints`                                                           | `slug` (refs a completion model + server slugs)  |
-| `apiKeys`                                                                       | `name`                                           |
+| Resource                                                                        | Natural key                                                                                    |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `providerCredentials`                                                           | `{kind, label}`                                                                                |
+| `embeddingModels` / `completionModels` / `rerankModels` / `transcriptionModels` | `{provider:{kind,label}, modelName}`                                                           |
+| `collections`                                                                   | `slug`                                                                                         |
+| `crawlSources`                                                                  | `url` (membership: `collections: slug[]` whole-site + `subScopes: [{collection, pathPrefix}]`) |
+| `mcpServers`                                                                    | `slug` (`kind`: freeform / template / unified)                                                 |
+| `completionEndpoints`                                                           | `slug` (refs a completion model + server slugs)                                                |
+| `apiKeys`                                                                       | `name`                                                                                         |
 
 The spec is structural; deep rules (pricing consistency, immutability, "one
 default per model family") are enforced by the commands at apply time, not

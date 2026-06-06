@@ -61,7 +61,6 @@ import {
   lookupMunicipalityByUrlAction,
   previewSourceAction,
   sitemapCoverageAction,
-  triggerRunAction,
 } from "@/app/actions/sources";
 import type { ScopeCheckResponse } from "@/lib/schemas/scope-check";
 import type { SitemapProbeStatus } from "@/lib/crawler/sitemap";
@@ -391,11 +390,11 @@ export function NewSourceDialog({
     if (!effectiveSlug) return;
     setSubmitting(true);
     try {
-      const result = await createSubScopeAction(effectiveSlug, {
+      await createSubScopeAction(effectiveSlug, {
         parentCrawlSourceId,
         pathPrefix: fullUrl,
       });
-      toast.success(tScope("ancestor.created", { count: result.backfilledPages }));
+      toast.success(t("toastStaged"));
       close();
       router.push(`/collections/${effectiveSlug}`);
     } catch (err) {
@@ -608,34 +607,17 @@ export function NewSourceDialog({
         requestDelaySeconds:
           isEplatform || isFeed ? null : parseOptionalRate(requestDelayText, 0, 300),
       };
-      let sourceId: string | null = null;
+      // The source is staged into the working draft; `runNow` becomes the spec's
+      // runOnCreate so the crawl is enqueued once at promote (no live row to
+      // trigger yet). Navigate to the surface that reflects the staged state.
       if (effectiveSlug) {
-        const source = await createSourceAction(effectiveSlug, payload);
-        sourceId = source.id;
+        await createSourceAction(effectiveSlug, payload, { runOnCreate: runNow });
       } else {
-        const source = await createOrphanSourceAction(payload);
-        sourceId = source.id;
+        await createOrphanSourceAction(payload);
       }
-      let runQueued = false;
-      if (effectiveSlug && runNow && sourceId) {
-        try {
-          await triggerRunAction(effectiveSlug, sourceId);
-          runQueued = true;
-        } catch (runErr) {
-          toast.error(runErr instanceof Error ? runErr.message : t("toastRunFailed"));
-        }
-      }
-      const toastKey = !effectiveSlug
-        ? "toastSuccessOrphan"
-        : runQueued
-          ? "toastSuccessWithRun"
-          : "toastSuccess";
-      const detailHref = effectiveSlug
-        ? `/crawls/${sourceId}?from=${encodeURIComponent(effectiveSlug)}`
-        : `/crawls/${sourceId}`;
-      toast.success(t(toastKey));
+      toast.success(t("toastStaged"));
       close();
-      router.push(detailHref);
+      router.push(effectiveSlug ? `/collections/${effectiveSlug}` : "/crawls");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastErrorFallback"));
     } finally {

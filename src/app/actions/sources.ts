@@ -27,13 +27,7 @@ import {
 } from "@/lib/crawler/open-eplatform/municipalities";
 import {
   cancelRunCommand,
-  createOrphanSourceCommand,
   createPushSourceCommand,
-  createSourceCommand,
-  createSubScopeCommand,
-  deleteSourceStandaloneCommand,
-  linkExistingSourceCommand,
-  linkSourceToCollectionsCommand,
   listLinkableSourcesCommand,
   listRunPagesCommand,
   listRunsCommand,
@@ -44,23 +38,80 @@ import {
   resumeSourceCommand,
   syncRobotsCommand,
   triggerRunCommand,
-  unlinkSourceCommand,
-  updateSourceCommand,
 } from "@/lib/commands/sources";
+import { stageWorkingDraftCommand } from "@/lib/commands/config-versions";
+import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
+import type { SpecCrawlSource } from "@/lib/config-engine/spec";
+import type { SecretRef } from "@/lib/config-engine/secret-ref";
+import {
+  addCrawlSource,
+  addCrawlSubScope,
+  linkCrawlSourceToCollections,
+  removeCrawlSource,
+  unlinkCrawlSourceFromCollection,
+  updateCrawlSourceFields,
+} from "@/lib/config-engine/transforms";
+
+// Crawl sources author through the working draft (config is the sole writer):
+// create / link / sub-scope / unlink / edit / delete all stage a transform of the
+// document. Runtime actions (trigger/cancel/pause/resume a run, sync robots,
+// preview, municipality lookups) and reads stay direct. The new-source URL is
+// canonicalized before staging so the persisted document holds the same url the
+// engine would mint, keeping export → plan a no-op. basic-auth never enters the
+// document: the typed password is dropped for an env SecretRef placeholder
+// (resolved at promote), mirroring export.
+
+async function sourceUrlById(id: string): Promise<string> {
+  const [row] = await db
+    .select({ url: crawlSource.url })
+    .from(crawlSource)
+    .where(eq(crawlSource.id, id))
+    .limit(1);
+  if (!row) throw new Error(`crawl source ${id} not found`);
+  return row.url;
+}
+
+function httpPasswordRef(url: string): SecretRef {
+  return { from: "env", var: `${url.toUpperCase().replace(/[^A-Z0-9_]/g, "_")}_HTTP_PASSWORD` };
+}
+
+// Build the membership-free spec fields from a create payload: canonicalize the
+// url and swap the typed basic-auth password for an env SecretRef placeholder.
+async function toSpecSourceBase(
+  input: unknown,
+): Promise<Omit<SpecCrawlSource, "collections" | "subScopes" | "runOnCreate">> {
+  const { httpAuth, url: rawUrl, ...rest } = CrawlSourceCreateSchema.parse(input);
+  const url = await canonicalizeSourceUrl(rawUrl);
+  const auth =
+    httpAuth == null ? httpAuth : { user: httpAuth.user, passwordRef: httpPasswordRef(url) };
+  return { ...rest, url, ...(auth !== undefined ? { httpAuth: auth } : {}) };
+}
 
 export async function listSourcesAction(collectionSlug: string) {
   return listSourcesCommand(await authzFromSession(), collectionSlug);
 }
 
-export async function createSourceAction(collectionSlug: string, input: unknown) {
-  const source = await createSourceCommand(
-    await authzFromSession(),
-    collectionSlug,
-    CrawlSourceCreateSchema.parse(input),
+export async function createSourceAction(
+  collectionSlug: string,
+  input: unknown,
+  opts: { runOnCreate?: boolean } = {},
+) {
+  const base = await toSpecSourceBase(input);
+  const entry: SpecCrawlSource = {
+    ...base,
+    collections: [collectionSlug],
+    subScopes: [],
+    // The wizard's "crawl now" toggle: enqueue once at promote (never on
+    // re-apply — the adapter only honors runOnCreate on create).
+    runOnCreate: opts.runOnCreate ?? false,
+  };
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    addCrawlSource(spec, entry),
   );
+  revalidatePath("/", "layout");
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/crawls");
-  return source;
+  return res;
 }
 
 /**
@@ -70,14 +121,20 @@ export async function createSourceAction(collectionSlug: string, input: unknown)
  * detects an ancestor crawl already covers the typed URL.
  */
 export async function createSubScopeAction(targetCollectionSlug: string, input: unknown) {
-  const result = await createSubScopeCommand(
-    await authzFromSession(),
-    targetCollectionSlug,
-    SubScopeCreateSchema.parse(input),
+  const { parentCrawlSourceId, pathPrefix } = SubScopeCreateSchema.parse(input);
+  const url = await sourceUrlById(parentCrawlSourceId);
+  // Normalize to the parent's origin + pathname — the exact prefix the engine
+  // stores — so the staged document round-trips to a no-op plan.
+  const typed = normalizeForLookup(pathPrefix);
+  if (!typed) throw new Error(`invalid sub-scope URL: ${pathPrefix}`);
+  const normalizedPrefix = `${new URL(url).origin}${typed.pathname}`;
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    addCrawlSubScope(spec, url, { collection: targetCollectionSlug, pathPrefix: normalizedPrefix }),
   );
+  revalidatePath("/", "layout");
   revalidatePath(`/collections/${targetCollectionSlug}`);
   revalidatePath("/crawls");
-  return result;
+  return res;
 }
 
 /**
@@ -87,14 +144,15 @@ export async function createSubScopeAction(targetCollectionSlug: string, input: 
  * URL. Reuses whatever the source has already indexed.
  */
 export async function linkExistingSourceAction(collectionSlug: string, input: unknown) {
-  const result = await linkExistingSourceCommand(
-    await authzFromSession(),
-    collectionSlug,
-    LinkExistingSourceSchema.parse(input),
+  const { crawlSourceId } = LinkExistingSourceSchema.parse(input);
+  const url = await sourceUrlById(crawlSourceId);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    linkCrawlSourceToCollections(spec, url, [collectionSlug]),
   );
+  revalidatePath("/", "layout");
   revalidatePath(`/collections/${collectionSlug}`);
   revalidatePath("/crawls");
-  return result;
+  return res;
 }
 
 /**
@@ -104,15 +162,15 @@ export async function linkExistingSourceAction(collectionSlug: string, input: un
  * already-linked collections are harmless no-ops.
  */
 export async function linkSourceToCollectionsAction(sourceId: string, collectionSlugs: string[]) {
-  const result = await linkSourceToCollectionsCommand(
-    await authzFromSession(),
-    sourceId,
-    collectionSlugs,
+  const url = await sourceUrlById(sourceId);
+  await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    linkCrawlSourceToCollections(spec, url, collectionSlugs),
   );
-  for (const slug of result.slugs) revalidatePath(`/collections/${slug}`);
+  revalidatePath("/", "layout");
+  for (const slug of collectionSlugs) revalidatePath(`/collections/${slug}`);
   revalidatePath(`/crawls/${sourceId}`);
   revalidatePath("/crawls");
-  return { linked: result.linked };
+  return { linked: collectionSlugs.length };
 }
 
 /**
@@ -180,18 +238,24 @@ export async function createPushSourceAction(collectionSlug: string, input: unkn
  * "Ingen samling" / "No collection" to set up a crawl for future use.
  */
 export async function createOrphanSourceAction(input: unknown) {
-  const source = await createOrphanSourceCommand(
-    await authzFromSession(),
-    CrawlSourceCreateSchema.parse(input),
+  const base = await toSpecSourceBase(input);
+  const entry: SpecCrawlSource = { ...base, collections: [], subScopes: [] };
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    addCrawlSource(spec, entry),
   );
+  revalidatePath("/", "layout");
   revalidatePath("/crawls");
-  return source;
+  return res;
 }
 
 export async function deleteSourceStandaloneAction(sourceId: string) {
-  const result = await deleteSourceStandaloneCommand(await authzFromSession(), sourceId);
+  const url = await sourceUrlById(sourceId);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    removeCrawlSource(spec, url),
+  );
+  revalidatePath("/", "layout");
   revalidatePath("/crawls");
-  return result;
+  return res;
 }
 
 /**
@@ -200,20 +264,37 @@ export async function deleteSourceStandaloneAction(sourceId: string) {
  * embeddings + cancels the scheduler).
  */
 export async function unlinkSourceAction(collectionSlug: string, sourceId: string) {
-  const result = await unlinkSourceCommand(await authzFromSession(), collectionSlug, sourceId);
+  const url = await sourceUrlById(sourceId);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    unlinkCrawlSourceFromCollection(spec, url, collectionSlug),
+  );
+  revalidatePath("/", "layout");
   revalidatePath(`/collections/${collectionSlug}`);
-  return result;
+  revalidatePath("/crawls");
+  return res;
 }
 
 export async function updateSourceAction(collectionSlug: string, sourceId: string, input: unknown) {
-  const updated = await updateSourceCommand(
-    await authzFromSession(),
-    collectionSlug,
-    sourceId,
-    CrawlSourceUpdateSchema.parse(input),
+  const { url: _ignoredUrl, httpAuth, ...rest } = CrawlSourceUpdateSchema.parse(input);
+  const url = await sourceUrlById(sourceId);
+  // url is the immutable natural key — never patched. basic-auth follows the
+  // create rule: a typed password is dropped for an env placeholder; null clears.
+  const patch: Partial<Omit<SpecCrawlSource, "url" | "collections" | "subScopes">> = {
+    ...rest,
+    ...(httpAuth === undefined
+      ? {}
+      : {
+          httpAuth:
+            httpAuth === null ? null : { user: httpAuth.user, passwordRef: httpPasswordRef(url) },
+        }),
+  };
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    updateCrawlSourceFields(spec, url, patch),
   );
+  revalidatePath("/", "layout");
   revalidatePath(`/collections/${collectionSlug}`);
-  return updated;
+  revalidatePath("/crawls");
+  return res;
 }
 
 export async function syncRobotsAction(sourceId: string) {

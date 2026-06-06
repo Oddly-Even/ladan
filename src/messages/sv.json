@@ -1414,7 +1414,8 @@
             "title": "Denna URL är redan indexerad med inbäddningsmodellen {models}. Din samling använder {targetModel}.",
             "body": "Det indexerade innehållet återanvänds, men nya embeddings kommer att genereras för din modell."
           }
-        }
+        },
+        "toastStaged": "Källa köad — granska & befordra i Konfiguration"
       },
       "card": {
         "depthBadge": "djup {depth}",
@@ -1448,7 +1449,8 @@
           "body": "Kopplingen mellan källan och <code>{slug}</code> kommer att tas bort. Om källan inte refereras av någon annan samling tas den bort helt tillsammans med sina sidor, chunks och embeddings.",
           "removing": "Tar bort…",
           "remove": "Ta bort"
-        }
+        },
+        "toastUnlinkStaged": "Borttagning köad — granska & befordra i Konfiguration"
       }
     },
     "files": {
@@ -2411,7 +2413,8 @@
         "toastDeleted": "Källa borttagen",
         "toastStillLinked": "Källan är fortfarande kopplad till {count, plural, one {# samling} other {# samlingar}} — koppla bort först",
         "toastNotFound": "Källan hittades inte",
-        "toastFailed": "Kunde inte ta bort källa"
+        "toastFailed": "Kunde inte ta bort källa",
+        "toastStaged": "Radering köad — granska & befordra i Konfiguration"
       },
       "columns": {
         "url": "URL",

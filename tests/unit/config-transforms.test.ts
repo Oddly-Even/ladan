@@ -6,14 +6,19 @@ import { describe, expect, it } from "vitest";
 import { LadanConfigSpecSchema, type LadanConfigSpec } from "@/lib/config-engine/spec";
 import {
   addApiKey,
+  addCrawlSource,
+  addCrawlSubScope,
+  linkCrawlSourceToCollections,
   removeApiKey,
   removeCollection,
   setEmbeddingModelDefault,
+  unlinkCrawlSourceFromCollection,
   updateApiKeyInSpec,
+  updateCrawlSourceFields,
   upsertCollection,
   upsertEmbeddingModel,
 } from "@/lib/config-engine/transforms";
-import type { SpecApiKey } from "@/lib/config-engine/spec";
+import type { SpecApiKey, SpecCrawlSource } from "@/lib/config-engine/spec";
 
 const base = (): LadanConfigSpec => LadanConfigSpecSchema.parse({ version: 1 });
 const ref = (modelName: string) => ({
@@ -28,6 +33,13 @@ const apiKey = (name: string): SpecApiKey => ({
   collections: [],
   capabilities: [],
   toolExposure: "flat",
+});
+const crawlSource = (url: string, collections: string[] = []): SpecCrawlSource => ({
+  url,
+  crawlType: "crawl",
+  depth: 0,
+  collections,
+  subScopes: [],
 });
 
 describe("config transforms", () => {
@@ -89,5 +101,46 @@ describe("config transforms", () => {
     const s1 = addApiKey(base(), apiKey("ci"));
     expect(removeApiKey(s1, "ci").apiKeys).toHaveLength(0);
     expect(removeApiKey(s1, "missing").apiKeys).toHaveLength(1);
+  });
+
+  it("addCrawlSource inserts new, and merges memberships for an existing url", () => {
+    const s1 = addCrawlSource(base(), crawlSource("https://x.test", ["a"]));
+    expect(s1.crawlSources).toHaveLength(1);
+    const s2 = addCrawlSource(s1, crawlSource("https://x.test", ["b"]));
+    expect(s2.crawlSources).toHaveLength(1);
+    expect(s2.crawlSources[0]!.collections.sort()).toEqual(["a", "b"]);
+  });
+
+  it("linkCrawlSourceToCollections adds whole-site links and drops a conflicting sub-scope", () => {
+    let s = addCrawlSource(base(), crawlSource("https://x.test", ["a"]));
+    s = addCrawlSubScope(s, "https://x.test", { collection: "b", pathPrefix: "https://x.test/d" });
+    s = linkCrawlSourceToCollections(s, "https://x.test", ["b"]);
+    const src = s.crawlSources[0]!;
+    expect(src.collections.sort()).toEqual(["a", "b"]);
+    expect(src.subScopes).toEqual([]); // the whole-site link replaced the sub-scope
+  });
+
+  it("addCrawlSubScope moves a collection from whole-site to a prefixed link", () => {
+    let s = addCrawlSource(base(), crawlSource("https://x.test", ["a", "b"]));
+    s = addCrawlSubScope(s, "https://x.test", { collection: "b", pathPrefix: "https://x.test/d" });
+    const src = s.crawlSources[0]!;
+    expect(src.collections).toEqual(["a"]);
+    expect(src.subScopes).toEqual([{ collection: "b", pathPrefix: "https://x.test/d" }]);
+  });
+
+  it("unlinkCrawlSourceFromCollection removes a link, deleting the source when none remain", () => {
+    let s = addCrawlSource(base(), crawlSource("https://x.test", ["a", "b"]));
+    s = unlinkCrawlSourceFromCollection(s, "https://x.test", "a");
+    expect(s.crawlSources[0]!.collections).toEqual(["b"]);
+    s = unlinkCrawlSourceFromCollection(s, "https://x.test", "b");
+    expect(s.crawlSources).toHaveLength(0); // last membership gone ⇒ source pruned
+  });
+
+  it("updateCrawlSourceFields patches fields, leaving membership untouched", () => {
+    const s1 = addCrawlSource(base(), crawlSource("https://x.test", ["a"]));
+    const s2 = updateCrawlSourceFields(s1, "https://x.test", { depth: 3, crawlType: "sitemap" });
+    expect(s2.crawlSources[0]!.depth).toBe(3);
+    expect(s2.crawlSources[0]!.crawlType).toBe("sitemap");
+    expect(s2.crawlSources[0]!.collections).toEqual(["a"]);
   });
 });

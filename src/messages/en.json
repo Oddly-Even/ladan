@@ -1439,7 +1439,8 @@
             "title": "This URL is already indexed with embedding model {models}. Your collection uses {targetModel}.",
             "body": "Indexed content will be reused, but new embeddings will be generated for your model."
           }
-        }
+        },
+        "toastStaged": "Source staged — review & promote in Config"
       },
       "card": {
         "depthBadge": "depth {depth}",
@@ -1473,7 +1474,8 @@
           "body": "The source link to <code>{slug}</code> will be deleted. If this source is not referenced by any other Collection, it will be fully removed along with its pages, chunks, and embeddings.",
           "removing": "Removing…",
           "remove": "Remove"
-        }
+        },
+        "toastUnlinkStaged": "Removal staged — review & promote in Config"
       }
     },
     "files": {
@@ -2436,7 +2438,8 @@
         "toastDeleted": "Source deleted",
         "toastStillLinked": "Source is still linked to {count, plural, one {# collection} other {# collections}} — unlink first",
         "toastNotFound": "Source not found",
-        "toastFailed": "Failed to delete source"
+        "toastFailed": "Failed to delete source",
+        "toastStaged": "Deletion staged — review & promote in Config"
       },
       "columns": {
         "url": "URL",
