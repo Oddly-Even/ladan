@@ -19,6 +19,7 @@ import {
 } from "./adapters/models";
 import { collectionsAdapter } from "./adapters/collections";
 import { crawlSourcesAdapter } from "./adapters/crawl-sources";
+import { dataSourcesAdapter } from "./adapters/data-sources";
 import { mcpServersAdapter } from "./adapters/mcp-servers";
 import { completionEndpointsAdapter } from "./adapters/completion-endpoints";
 import { apiKeysAdapter } from "./adapters/api-keys";
@@ -34,6 +35,7 @@ export const ENGINE_ADAPTERS: AnyResourceAdapter[] = [
   transcriptionModelsAdapter,
   collectionsAdapter,
   crawlSourcesAdapter,
+  dataSourcesAdapter,
   mcpServersAdapter,
   completionEndpointsAdapter,
   apiKeysAdapter,

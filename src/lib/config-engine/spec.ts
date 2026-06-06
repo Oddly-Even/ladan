@@ -206,6 +206,18 @@ export const SpecModuleSchema = z.object({
   with: z.record(z.string(), z.unknown()).default({}),
 });
 
+/**
+ * Push data source. Natural key = `(collection, slug)`. Only **push** sources are
+ * config-authored — `web` sources are a projection of a crawl source and
+ * `manual_upload` is runtime file state. `slug` is the stable identity; `name` is
+ * the only mutable field.
+ */
+export const SpecDataSourceSchema = z.object({
+  collection: CollectionSlugSchema,
+  slug: CollectionSlugSchema,
+  name: z.string().min(1).max(200),
+});
+
 export const MANAGED_RESOURCE_TYPES = [
   "providerCredentials",
   "embeddingModels",
@@ -214,6 +226,7 @@ export const MANAGED_RESOURCE_TYPES = [
   "transcriptionModels",
   "collections",
   "crawlSources",
+  "dataSources",
   "mcpServers",
   "completionEndpoints",
   "apiKeys",
@@ -240,6 +253,7 @@ export const LadanConfigSpecSchema = z.object({
   transcriptionModels: z.array(SpecTranscriptionModelSchema).default([]),
   collections: z.array(SpecCollectionSchema).default([]),
   crawlSources: z.array(SpecCrawlSourceSchema).default([]),
+  dataSources: z.array(SpecDataSourceSchema).default([]),
   mcpServers: z.array(SpecMcpServerSchema).default([]),
   completionEndpoints: z.array(SpecCompletionEndpointSchema).default([]),
   apiKeys: z.array(SpecApiKeySchema).default([]),
@@ -255,6 +269,7 @@ export type SpecRerankModel = z.infer<typeof SpecRerankModelSchema>;
 export type SpecTranscriptionModel = z.infer<typeof SpecTranscriptionModelSchema>;
 export type SpecCollection = z.infer<typeof SpecCollectionSchema>;
 export type SpecCrawlSource = z.infer<typeof SpecCrawlSourceSchema>;
+export type SpecDataSource = z.infer<typeof SpecDataSourceSchema>;
 export type SpecMcpServer = z.infer<typeof SpecMcpServerSchema>;
 export type SpecCompletionEndpoint = z.infer<typeof SpecCompletionEndpointSchema>;
 export type SpecApiKey = z.infer<typeof SpecApiKeySchema>;

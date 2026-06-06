@@ -8,9 +8,11 @@ import {
   addApiKey,
   addCrawlSource,
   addCrawlSubScope,
+  addDataSource,
   linkCrawlSourceToCollections,
   removeApiKey,
   removeCollection,
+  removeDataSource,
   setEmbeddingModelDefault,
   unlinkCrawlSourceFromCollection,
   updateApiKeyInSpec,
@@ -142,5 +144,19 @@ describe("config transforms", () => {
     expect(s2.crawlSources[0]!.depth).toBe(3);
     expect(s2.crawlSources[0]!.crawlType).toBe("sitemap");
     expect(s2.crawlSources[0]!.collections).toEqual(["a"]);
+  });
+
+  it("addDataSource appends, rejects a duplicate (collection, slug), and removeDataSource deletes", () => {
+    const s1 = addDataSource(base(), { collection: "kb", slug: "up", name: "Uploads" });
+    expect(s1.dataSources).toHaveLength(1);
+    // Same slug in another collection is fine; same (collection, slug) is rejected.
+    const s2 = addDataSource(s1, { collection: "other", slug: "up", name: "Uploads" });
+    expect(s2.dataSources).toHaveLength(2);
+    expect(() => addDataSource(s2, { collection: "kb", slug: "up", name: "x" })).toThrow(
+      /already exists/,
+    );
+    const s3 = removeDataSource(s2, "kb", "up");
+    expect(s3.dataSources).toEqual([{ collection: "other", slug: "up", name: "Uploads" }]);
+    expect(removeDataSource(s3, "kb", "missing").dataSources).toHaveLength(1); // no-op
   });
 });

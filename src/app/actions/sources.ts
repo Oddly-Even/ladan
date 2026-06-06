@@ -27,7 +27,6 @@ import {
 } from "@/lib/crawler/open-eplatform/municipalities";
 import {
   cancelRunCommand,
-  createPushSourceCommand,
   listLinkableSourcesCommand,
   listRunPagesCommand,
   listRunsCommand,
@@ -41,11 +40,13 @@ import {
 } from "@/lib/commands/sources";
 import { stageWorkingDraftCommand } from "@/lib/commands/config-versions";
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
+import { slugFromName } from "@/lib/data-sources/data-sources";
 import type { SpecCrawlSource } from "@/lib/config-engine/spec";
 import type { SecretRef } from "@/lib/config-engine/secret-ref";
 import {
   addCrawlSource,
   addCrawlSubScope,
+  addDataSource,
   linkCrawlSourceToCollections,
   removeCrawlSource,
   unlinkCrawlSourceFromCollection,
@@ -223,13 +224,16 @@ export async function sitemapCoverageAction(
 }
 
 export async function createPushSourceAction(collectionSlug: string, input: unknown) {
-  const source = await createPushSourceCommand(
-    await authzFromSession(),
-    collectionSlug,
-    PushSourceCreateSchema.parse(input),
+  const parsed = PushSourceCreateSchema.parse(input);
+  // Resolve the slug now (the same derivation the engine uses) so the staged
+  // document carries the stable key apply will write.
+  const slug = parsed.slug ?? slugFromName(parsed.name);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    addDataSource(spec, { collection: collectionSlug, slug, name: parsed.name }),
   );
+  revalidatePath("/", "layout");
   revalidatePath(`/collections/${collectionSlug}`);
-  return source;
+  return res;
 }
 
 /**

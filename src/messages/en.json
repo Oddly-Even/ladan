@@ -1440,7 +1440,10 @@
             "body": "Indexed content will be reused, but new embeddings will be generated for your model."
           }
         },
-        "toastStaged": "Source staged — review & promote in Config"
+        "toastStaged": "Source staged — review & promote in Config",
+        "pushToastStaged": "Push source staged — review & promote in Config",
+        "pushStaged": "“{name}” is staged in the working draft.",
+        "pushStagedHelp": "Promote in Config to create it — its ingest endpoint and API key are available once promoted."
       },
       "card": {
         "depthBadge": "depth {depth}",

@@ -1415,7 +1415,10 @@
             "body": "Det indexerade innehållet återanvänds, men nya embeddings kommer att genereras för din modell."
           }
         },
-        "toastStaged": "Källa köad — granska & befordra i Konfiguration"
+        "toastStaged": "Källa köad — granska & befordra i Konfiguration",
+        "pushToastStaged": "Push-källa köad — granska & befordra i Konfiguration",
+        "pushStaged": "”{name}” är köad i arbetsutkastet.",
+        "pushStagedHelp": "Befordra i Konfiguration för att skapa den — dess ingest-endpoint och API-nyckel blir tillgängliga efter befordran."
       },
       "card": {
         "depthBadge": "djup {depth}",

@@ -29,7 +29,11 @@ import {
   unlinkSourceFromCollection,
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
-import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
+import {
+  createPushDataSourceForCollection,
+  deletePushDataSourceInCollection,
+  renamePushDataSourceInCollection,
+} from "@/lib/data-sources/data-sources";
 import { captureDocumentToCollection } from "@/lib/data-sources/documents";
 import {
   cancelRun,
@@ -151,6 +155,37 @@ export function createPushSourceCommand(
       params: { collectionSlug, ...input },
     },
     () => createPushDataSourceForCollection(collectionSlug, input),
+  );
+}
+
+export function renamePushSourceCommand(
+  authz: AuthzContext,
+  collectionSlug: string,
+  slug: string,
+  name: string,
+) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.data_source.update",
+      ...actorFields(authz),
+      targetType: "data_source",
+      params: { collectionSlug, slug, name },
+    },
+    () => renamePushDataSourceInCollection(collectionSlug, slug, name),
+  );
+}
+
+export function deletePushSourceCommand(authz: AuthzContext, collectionSlug: string, slug: string) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.data_source.delete",
+      ...actorFields(authz),
+      targetType: "data_source",
+      params: { collectionSlug, slug },
+    },
+    () => deletePushDataSourceInCollection(collectionSlug, slug),
   );
 }
 

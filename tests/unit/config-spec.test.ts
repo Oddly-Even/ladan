@@ -85,6 +85,7 @@ describe("LadanConfigSpecSchema", () => {
     expect(parsed.mcpServers[0]!.kind).toBe("template");
     expect(parsed.crawlSources[0]!.collections).toEqual(["docs"]);
     expect(parsed.crawlSources[0]!.subScopes).toEqual([]); // defaults to no sub-scopes
+    expect(parsed.dataSources).toEqual([]); // push data sources default to empty
     expect(parsed.completionEndpoints[0]!.servers).toEqual(["kb"]);
     expect(parsed.completionEndpoints[0]!.completionModel.modelName).toBe("gpt-4o-mini");
     // Api-key grant fields default to "unrestricted on every axis".

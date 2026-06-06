@@ -37,9 +37,9 @@ export function PushSourceDialog({
   const [pushName, setPushName] = useState("");
   const [pushSlug, setPushSlug] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [createdPushSource, setCreatedPushSource] = useState<{ id: string; name: string } | null>(
-    null,
-  );
+  // The push source is staged into the working draft, so there is no live id (or
+  // ingest endpoint) until promote — we surface only the staged name here.
+  const [stagedPushSource, setStagedPushSource] = useState<{ name: string } | null>(null);
 
   const effectiveSlug = collectionSlug ?? pickedCollectionSlug;
 
@@ -49,7 +49,7 @@ export function PushSourceDialog({
       if (!collectionSlug) setPickedCollectionSlug("");
       setPushName("");
       setPushSlug("");
-      setCreatedPushSource(null);
+      setStagedPushSource(null);
       setSubmitting(false);
     }, 200);
   }
@@ -62,13 +62,13 @@ export function PushSourceDialog({
     }
     setSubmitting(true);
     try {
-      const source = await createPushSourceAction(effectiveSlug, {
+      await createPushSourceAction(effectiveSlug, {
         kind: "push",
         name: pushName,
         ...(pushSlug.trim() ? { slug: pushSlug.trim() } : {}),
       });
-      setCreatedPushSource({ id: source.id, name: source.name });
-      toast.success(t("pushToastSuccess"));
+      setStagedPushSource({ name: pushName });
+      toast.success(t("pushToastStaged"));
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastErrorFallback"));
@@ -116,16 +116,12 @@ export function PushSourceDialog({
         </div>
       ) : null}
 
-      {createdPushSource ? (
+      {stagedPushSource ? (
         <Alert>
           <Info className="size-4" />
           <AlertDescription className="grid gap-2 text-xs">
-            <span>{t("pushCreated", { name: createdPushSource.name })}</span>
-            <code className="bg-muted overflow-x-auto rounded px-2 py-1 font-mono">
-              {typeof window === "undefined" ? "" : window.location.origin}
-              /api/sources/{createdPushSource.id}/documents
-            </code>
-            <span className="text-muted-foreground">{t("pushApiKeyHelp")}</span>
+            <span>{t("pushStaged", { name: stagedPushSource.name })}</span>
+            <span className="text-muted-foreground">{t("pushStagedHelp")}</span>
           </AlertDescription>
         </Alert>
       ) : null}

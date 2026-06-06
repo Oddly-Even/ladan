@@ -18,6 +18,7 @@ import type {
   SpecCompletionEndpoint,
   SpecCompletionModel,
   SpecCrawlSource,
+  SpecDataSource,
   SpecEmbeddingModel,
   SpecMcpServer,
   SpecProviderCredential,
@@ -354,6 +355,30 @@ function mergeSubScopes(a: SubScope[], b: SubScope[]): SubScope[] {
   const byCollection = new Map<string, SubScope>();
   for (const ss of [...a, ...b]) byCollection.set(ss.collection, ss);
   return [...byCollection.values()];
+}
+
+// Push data sources, keyed by (collection, slug).
+const dataSourceKey = (d: { collection: string; slug: string }): string =>
+  `${d.collection}/${d.slug}`;
+
+export function addDataSource(spec: LadanConfigSpec, input: SpecDataSource): LadanConfigSpec {
+  if (spec.dataSources.some((d) => dataSourceKey(d) === dataSourceKey(input))) {
+    throw new Error(
+      `a push source "${input.slug}" already exists in collection "${input.collection}"`,
+    );
+  }
+  return { ...spec, dataSources: [...spec.dataSources, input] };
+}
+
+export function removeDataSource(
+  spec: LadanConfigSpec,
+  collection: string,
+  slug: string,
+): LadanConfigSpec {
+  return {
+    ...spec,
+    dataSources: spec.dataSources.filter((d) => dataSourceKey(d) !== `${collection}/${slug}`),
+  };
 }
 
 export function upsertMcpServer(spec: LadanConfigSpec, input: SpecMcpServer): LadanConfigSpec {

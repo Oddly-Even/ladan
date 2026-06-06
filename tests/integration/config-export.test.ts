@@ -206,4 +206,33 @@ describe("exportSpec()", () => {
     expect(cred.apiKeyRef).toEqual({ from: "env", var: "MAIN_API_KEY" });
     expect(JSON.stringify(exported)).not.toContain("sk-secret-123");
   });
+
+  it("round-trips a push data source (create → export → no-op plan)", async () => {
+    await apply(admin, {
+      version: 1,
+      providerCredentials: [
+        { kind: "openai", label: "main", apiKeyRef: { from: "literal", value: "sk-x" } },
+      ],
+      embeddingModels: [
+        {
+          provider: { kind: "openai", label: "main" },
+          name: "small",
+          modelName: "text-embedding-3-small",
+          dim: DIM,
+          default: true,
+        },
+      ],
+      collections: [{ slug: "kb", name: "KB" }],
+      dataSources: [{ collection: "kb", slug: "uploads", name: "Captured documents" }],
+    });
+
+    const exported = await exportSpec(admin);
+    expect(exported.dataSources).toEqual([
+      { collection: "kb", slug: "uploads", name: "Captured documents" },
+    ]);
+
+    const replan = await plan(admin, exported);
+    expect(replan.errors).toEqual([]);
+    expect(replan.summary.create + replan.summary.update + replan.summary.delete).toBe(0);
+  });
 });

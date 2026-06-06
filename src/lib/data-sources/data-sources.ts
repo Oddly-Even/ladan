@@ -19,7 +19,7 @@ function publicShape(row: DataSourceRow): DataSourcePublic {
   return rest;
 }
 
-function slugFromName(name: string): string {
+export function slugFromName(name: string): string {
   const slug = name
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -57,6 +57,55 @@ export async function createPushDataSourceForCollection(
     .returning();
   if (!row) throw new Error("insert returned no row");
   return publicShape(row);
+}
+
+/**
+ * Rename a push data source in a collection (the only mutable field — `slug` is
+ * its stable identity). Used by the config engine to converge a `dataSources`
+ * spec edit; no-op-safe if the row is gone.
+ */
+export async function renamePushDataSourceInCollection(
+  collectionSlug: string,
+  slug: string,
+  name: string,
+): Promise<DataSourcePublic> {
+  const col = await loadCollectionBySlug(collectionSlug);
+  if (!col) throw new Error(`collection ${collectionSlug} not found`);
+  const [row] = await db
+    .update(dataSource)
+    .set({ name })
+    .where(
+      and(
+        eq(dataSource.collectionId, col.id),
+        eq(dataSource.slug, slug),
+        eq(dataSource.kind, "push"),
+      ),
+    )
+    .returning();
+  if (!row) throw new Error(`push source ${collectionSlug}/${slug} not found`);
+  return publicShape(row);
+}
+
+/**
+ * Delete a push data source by `(collection, slug)`. The pushed `source_document`
+ * rows (and any api-key links) cascade via FK. Only the config engine's
+ * prune/removal path calls this — the app UI has no push-source delete.
+ */
+export async function deletePushDataSourceInCollection(
+  collectionSlug: string,
+  slug: string,
+): Promise<void> {
+  const col = await loadCollectionBySlug(collectionSlug);
+  if (!col) throw new Error(`collection ${collectionSlug} not found`);
+  await db
+    .delete(dataSource)
+    .where(
+      and(
+        eq(dataSource.collectionId, col.id),
+        eq(dataSource.slug, slug),
+        eq(dataSource.kind, "push"),
+      ),
+    );
 }
 
 /**
