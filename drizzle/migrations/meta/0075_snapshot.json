@@ -1,6 +1,6 @@
 {
-  "id": "63158d55-d9e3-4e4e-966d-ffdf4805be4e",
-  "prevId": "94ce3f4b-118c-4c37-ae37-6234429a3523",
+  "id": "a9341a47-6bff-4215-9e75-4c8a6eb6e709",
+  "prevId": "13a57dd0-27b1-42b7-a2a1-23b5974a7355",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -928,6 +928,229 @@
           "columns": [
             "collection_id",
             "crawl_source_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.completion_endpoint": {
+      "name": "completion_endpoint",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "completion_model_id": {
+          "name": "completion_model_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "session_ttl_seconds": {
+          "name": "session_ttl_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 900
+        },
+        "rate_limit_per_ip": {
+          "name": "rate_limit_per_ip",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 20
+        },
+        "rate_limit_window_seconds": {
+          "name": "rate_limit_window_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 3600
+        },
+        "chat_max_per_session": {
+          "name": "chat_max_per_session",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 30
+        },
+        "turnstile_sitekey": {
+          "name": "turnstile_sitekey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "turnstile_secret_encrypted": {
+          "name": "turnstile_secret_encrypted",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "turnstile_secret_preview": {
+          "name": "turnstile_secret_preview",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "turnstile_expected_hostname": {
+          "name": "turnstile_expected_hostname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "completion_endpoint_completion_model_id_completion_model_id_fk": {
+          "name": "completion_endpoint_completion_model_id_completion_model_id_fk",
+          "tableFrom": "completion_endpoint",
+          "tableTo": "completion_model",
+          "columnsFrom": [
+            "completion_model_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "completion_endpoint_slug_unique": {
+          "name": "completion_endpoint_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.completion_endpoint_server": {
+      "name": "completion_endpoint_server",
+      "schema": "",
+      "columns": {
+        "endpoint_id": {
+          "name": "endpoint_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mcp_server_id": {
+          "name": "mcp_server_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "completion_endpoint_server_endpoint_idx": {
+          "name": "completion_endpoint_server_endpoint_idx",
+          "columns": [
+            {
+              "expression": "endpoint_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "completion_endpoint_server_endpoint_id_completion_endpoint_id_fk": {
+          "name": "completion_endpoint_server_endpoint_id_completion_endpoint_id_fk",
+          "tableFrom": "completion_endpoint_server",
+          "tableTo": "completion_endpoint",
+          "columnsFrom": [
+            "endpoint_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "completion_endpoint_server_mcp_server_id_mcp_server_id_fk": {
+          "name": "completion_endpoint_server_mcp_server_id_mcp_server_id_fk",
+          "tableFrom": "completion_endpoint_server",
+          "tableTo": "mcp_server",
+          "columnsFrom": [
+            "mcp_server_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "completion_endpoint_server_endpoint_id_mcp_server_id_pk": {
+          "name": "completion_endpoint_server_endpoint_id_mcp_server_id_pk",
+          "columns": [
+            "endpoint_id",
+            "mcp_server_id"
           ]
         }
       },
@@ -2609,18 +2832,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::jsonb"
-        },
-        "members": {
-          "name": "members",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "discovery_config": {
-          "name": "discovery_config",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "externally_managed": {
           "name": "externally_managed",

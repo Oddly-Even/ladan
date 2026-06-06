@@ -22,9 +22,19 @@ import {
   type SearchDeps,
 } from "@/lib/mcp/search-service";
 import type { ToolDefinition } from "@/lib/mcp/types";
+import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { FeedEntryMetadataSchema, isFeedMetadata } from "@/lib/crawler/feed/types";
 
 export const SEARCH_FEEDS_KIND = "search_feeds";
+
+// A pure search/listing tool: read-only, non-destructive. Without this the
+// read-only-only filter (e.g. the public completion-endpoint runner) drops it.
+const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
 
 export const SearchFeedsConfigSchema = z.object({
   collectionIds: z.array(z.uuid()).min(1),
@@ -103,10 +113,11 @@ export function buildSearchFeedsTool(args: BuildSearchFeedsArgs): ToolDefinition
     title,
     description,
     inputSchema,
+    annotations: READ_ONLY_ANNOTATIONS,
     register(server: McpServer) {
       server.registerTool(
         args.toolName,
-        { title, description, inputSchema },
+        { title, description, inputSchema, annotations: READ_ONLY_ANNOTATIONS },
         async ({ query, sort, since, until, category, top_k }) => {
           const effectiveSort = sort ?? (query ? "relevance" : "recent");
 

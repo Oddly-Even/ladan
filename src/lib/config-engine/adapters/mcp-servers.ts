@@ -1,7 +1,7 @@
 /**
  * MCP-server adapter. Natural key = slug. One spec entry is a discriminated
- * union over `kind` (freeform / template / unified), reconstructed from the row:
- * `templateId != null` ⇒ template, `members != null` ⇒ unified, else freeform.
+ * union over `kind` (freeform / template), reconstructed from the row:
+ * `templateId != null` ⇒ template, else freeform.
  *
  * Mutable surfaces by kind:
  *   - freeform/template — name + auth (mode + oauth scopes) via
@@ -10,8 +10,7 @@
  *     tool is supported on update (renames/config edits/removals out of scope).
  *   - template `templateId` (e.g. knowledge → open-eplatform) — swapped IN PLACE
  *     via `updateMcpServerTemplateCommand`, preserving the row id so api-key
- *     scopes and gateway memberships keyed by that id survive the change.
- *   - unified — members + discoveryConfig via `updateUnifiedMembersCommand`.
+ *     scopes keyed by that id survive the change.
  *   - `kind` is IMMUTABLE on apply (a different server type can't be reshaped in
  *     place, and a delete+recreate would orphan references) — it's a plan error.
  *
@@ -140,10 +139,10 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
   diff: (s, a, _ctx) => {
     const liveKind = kindOf(a);
     // kind can't be reshaped in place (different columns + create-time validation),
-    // and a delete+recreate would orphan api-key scopes + gateway members → plan error.
+    // and a delete+recreate would orphan api-key scopes → plan error.
     if (s.kind !== liveKind) {
       throw new Error(
-        `mcp server ${a.slug}: kind is immutable on apply (spec=${s.kind}, live=${liveKind}) — delete and recreate it to change kind (its api-key scopes and gateway memberships will not carry over)`,
+        `mcp server ${a.slug}: kind is immutable on apply (spec=${s.kind}, live=${liveKind}) — delete and recreate it to change kind (its api-key scopes will not carry over)`,
       );
     }
 
@@ -180,7 +179,7 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
     if (s.kind === "template") {
       if (s.templateId !== a.templateId) {
         // In-place template swap: rewrites templateId + parameterValues together,
-        // preserving the row id (and its api-key scopes + gateway memberships).
+        // preserving the row id (and its api-key scopes).
         updated =
           (await updateMcpServerTemplateCommand(
             authz,

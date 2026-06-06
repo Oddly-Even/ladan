@@ -114,6 +114,7 @@
       "users": "Användare",
       "apiKeys": "Åtkomst",
       "providers": "Leverantörer & modeller",
+      "completionEndpoints": "Chattändpunkter",
       "config": "Konfiguration (plan/apply)",
       "openwebui": "OpenWebUI",
       "apiDocs": "API-dokumentation",
@@ -166,6 +167,65 @@
       "sources": "Översikt",
       "evaluations": "Utvärdering",
       "runs": "Körningar"
+    }
+  },
+  "CompletionEndpoints": {
+    "metaTitle": "Chattändpunkter",
+    "title": "Chattändpunkter",
+    "subtitle": "Publicera en chattändpunkt — en chattmodell över en eller flera MCP-servrar (skrivskyddat) — att bädda in på en extern webbplats. Öppen åtkomst via slug med hastighetsgränser och valfri Turnstile.",
+    "emptyTitle": "Inga chattändpunkter än",
+    "emptyDescription": "Skapa en för att exponera en källhänvisad chatt mot en kunskapsbas.",
+    "newButton": "Ny ändpunkt",
+    "enabled": "Aktiv",
+    "disabled": "Inaktiv",
+    "modelLabel": "Modell",
+    "serversLabel": "MCP-servrar",
+    "edit": "Redigera",
+    "delete": "Ta bort",
+    "try": "Prova",
+    "form": {
+      "newTitle": "Ny chattändpunkt",
+      "editTitle": "Redigera chattändpunkt",
+      "name": "Namn",
+      "slug": "Slug",
+      "slugHelp": "Publik URL-identifierare. Gemener, siffror och bindestreck.",
+      "model": "Chattmodell",
+      "servers": "MCP-servrar (skrivskyddat)",
+      "serversHelp": "En eller flera. Servrar som inte har auth 'none' exponeras publikt, skrivskyddat.",
+      "nonNoneWarning": "exponeras publikt (skrivskyddat)",
+      "enabled": "Aktiv",
+      "advanced": "Åtkomst & gränser",
+      "sessionTtl": "Sessionstid (sekunder)",
+      "rateLimitPerIp": "Sessioner per IP",
+      "rateWindow": "Tidsfönster (sekunder)",
+      "chatMax": "Chattsvar per session",
+      "turnstileSitekey": "Turnstile sitekey (publik)",
+      "turnstileSecret": "Turnstile-hemlighet",
+      "turnstileSecretKeep": "Lämna tomt för att behålla nuvarande hemlighet.",
+      "turnstileHostname": "Turnstile förväntat värdnamn",
+      "add": "Skapa",
+      "save": "Spara",
+      "saving": "Sparar…",
+      "noModels": "Registrera en chattmodell först (Leverantörer & modeller).",
+      "noServers": "Skapa en MCP-server först."
+    },
+    "deleteConfirm": {
+      "title": "Ta bort ändpunkt?",
+      "description": "Dess publika chatt-slug slutar fungera direkt. Detta kan inte ångras.",
+      "confirm": "Ta bort"
+    },
+    "toast": {
+      "created": "Ändpunkt skapad",
+      "updated": "Ändpunkt uppdaterad",
+      "deleted": "Ändpunkt borttagen",
+      "failed": "Något gick fel"
+    },
+    "tryPanel": {
+      "title": "Prova ändpunkt",
+      "placeholder": "Ställ en fråga…",
+      "send": "Fråga",
+      "empty": "Ställ en fråga för att testa ändpunktens modell + servrar.",
+      "error": "Något gick fel. Försök igen."
     }
   },
   "Dashboard": {

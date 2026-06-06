@@ -1,1 +1,0 @@
-ALTER TABLE "api_key" ADD COLUMN "tool_exposure" text DEFAULT 'flat' NOT NULL;
