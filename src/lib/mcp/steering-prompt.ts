@@ -1,0 +1,108 @@
+/**
+ * Assistant steering prompt generator. Turns the set of tool KINDS a grant
+ * actually exposes into a copy-paste system prompt that steers a host LLM to USE
+ * the tools rather than answer from memory — the single most important
+ * instruction for a grounded assistant (a capable model left alone answers
+ * org-specific questions from its training data and never calls a tool).
+ *
+ * This is the programmatic, grant-specific version of `docs/consuming-servers.md`:
+ * the base block is always emitted, and each modular add-on is appended ONLY when
+ * the matching tool kind is present — mixing in instructions for absent tools
+ * just wastes context and can confuse the model. Keep the wording in sync with
+ * that doc.
+ *
+ * The output drives two surfaces from one source:
+ *   - the copy-paste panel on the grant + Eneo surfaces (operator pastes it), and
+ *   - the MCP `instructions` field at `initialize` (`src/lib/mcp/server.ts`), so
+ *     hosts that read it get the steering with no copy-paste.
+ *
+ * English content (machine/LLM instruction, out of i18n scope — like tool
+ * descriptions). The prompt itself tells the model to answer in the user's
+ * language, so a Swedish end-user still gets Swedish answers.
+ */
+
+export type SteeringExposureMode = "flat" | "discovery" | "code";
+
+export type SteeringPromptInput = {
+  /** The tool kinds the grant exposes (e.g. `search_knowledge`, `ask_user`). */
+  toolKinds: readonly string[];
+  /**
+   * How the endpoint surfaces its tools. `discovery` hides the real tools behind
+   * `search_tools` / `load_tools`, so the model needs the discovery add-on to
+   * know to unlock them. Omit (or `flat`/`code`) when tools are directly visible.
+   */
+  exposureMode?: SteeringExposureMode;
+  /**
+   * Organization name for the opening sentence. When omitted, the sentence drops
+   * the org clause rather than leaving a placeholder (so the auto-injected
+   * `instructions` reads cleanly).
+   */
+  orgName?: string;
+};
+
+const FILE_WORKBENCH_PREFIX = "file_workbench_";
+
+function baseBlock(orgName: string | undefined): string {
+  const who = orgName ? `You are an assistant for ${orgName}.` : "You are a grounded assistant.";
+  return (
+    `${who} Answer the user by USING THE AVAILABLE TOOLS to look things up — do not rely on your ` +
+    "own prior knowledge for questions about specific topics, places, people, documents, or " +
+    "services. Call the most relevant tool before answering and base your answer on what it " +
+    "returns; if the tools return nothing useful, say so plainly instead of inventing facts. Only " +
+    "skip tools for pure chit-chat (greetings, thanks). When the user's language differs from the " +
+    "source material, answer in the user's language."
+  );
+}
+
+const GROUNDING_ADDON =
+  'If a "get_chat_grounding" tool is available, call it once at the start of the conversation to ' +
+  "learn the organization's current date, language, and timezone before answering date- or " +
+  "org-sensitive questions.";
+
+const ASK_USER_ADDON =
+  'If an "ask_user" tool is available and the request is ambiguous, make ONE call to that tool — ' +
+  "supplying 2–8 options — instead of asking the question in plain prose. Ask a single question, " +
+  "do not repeat the call, and wait for the user's pick before continuing.";
+
+const FILES_ADDON =
+  "The user may attach files. When they do, ingest each file's URL with the server's ingest tool " +
+  'BEFORE answering, then answer questions with the "qa" tool (or "summarize" for a condensed ' +
+  "overview) over the returned file ids. Present the citations the tools return. Keep the ingest " +
+  "and the follow-up qa/summarize on the SAME server — a file id only works on the server it was " +
+  "ingested on.";
+
+const AUDIO_ADDON =
+  'For audio files, call "ingest_audiofiles" with the file URLs, then "transcribe" to get the ' +
+  'transcript (with [mm:ss] timestamps), then answer with "qa" or "summarize" over the transcript.';
+
+const RESOURCE_LINK_ADDON =
+  "When a tool returns a linked resource (a reusable URI), you may pass that same URI to other " +
+  "tools that accept URLs — e.g. to make an already-uploaded file available to a different tool — " +
+  "instead of asking the user to upload it again.";
+
+const DISCOVERY_ADDON =
+  'If the only tools available are "search_tools" and "load_tools", the real tools are hidden ' +
+  'behind discovery: call "search_tools" with keywords to find relevant tools, then "load_tools" ' +
+  "with their exact names to enable them, and only then call them.";
+
+/**
+ * Build the steering prompt for a grant from the tool kinds it exposes. Blocks
+ * are joined by a blank line; only the add-ons whose tools are present appear.
+ */
+export function buildAssistantSteeringPrompt(input: SteeringPromptInput): string {
+  const kinds = new Set(input.toolKinds);
+  const hasFileWorkbench = [...kinds].some((k) => k.startsWith(FILE_WORKBENCH_PREFIX));
+
+  const blocks: string[] = [baseBlock(input.orgName)];
+
+  if (kinds.has("grounding")) blocks.push(GROUNDING_ADDON);
+  if (kinds.has("ask_user")) blocks.push(ASK_USER_ADDON);
+  if (hasFileWorkbench) blocks.push(FILES_ADDON);
+  if (kinds.has("file_workbench_transcribe")) blocks.push(AUDIO_ADDON);
+  // resource_link reuse applies to any server whose tools return reusable URIs —
+  // the file-workbench / audio cluster is the clear case.
+  if (hasFileWorkbench) blocks.push(RESOURCE_LINK_ADDON);
+  if (input.exposureMode === "discovery") blocks.push(DISCOVERY_ADDON);
+
+  return blocks.join("\n\n");
+}

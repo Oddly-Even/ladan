@@ -15,6 +15,7 @@ import { loadApiKeyWithScope, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
+import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { AppLocale } from "@/i18n/routing";
 
@@ -90,4 +91,22 @@ export async function apiKeyEffectiveToolsAction(
     out.push({ slug: server.slug, name: server.name, tools: effective });
   }
   return out;
+}
+
+/**
+ * The assistant steering prompt for a grant: a copy-paste system prompt that
+ * tells a host LLM to USE this grant's tools instead of answering from memory,
+ * with the modular add-ons (files, ask_user, discovery, …) selected from the
+ * grant's effective tool kinds. Same prompt the wire emits as the MCP
+ * `instructions` field (`src/lib/mcp/server.ts`) — surfaced here for hosts (like
+ * Eneo) whose API can't be configured programmatically. Operator-gated on
+ * `manage ApiKey`; read-only, no audit.
+ */
+export async function apiKeySteeringPromptAction(apiKeyId: string): Promise<string> {
+  const [endpoints, ceiling] = await Promise.all([
+    apiKeyEffectiveToolsAction(apiKeyId),
+    resolveApiKeyCeiling(apiKeyId),
+  ]);
+  const toolKinds = endpoints.flatMap((e) => e.tools.map((t) => t.kind ?? "")).filter(Boolean);
+  return buildAssistantSteeringPrompt({ toolKinds, exposureMode: ceiling.toolExposure });
 }

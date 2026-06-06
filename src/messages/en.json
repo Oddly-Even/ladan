@@ -1733,6 +1733,12 @@
       "description": "Register the selected Ladan MCP servers in Eneo. Ladan mints a scoped callback key, registers each server, and syncs and approves its tools.",
       "pairing": "Pairing…",
       "pairButton": "Pair",
+      "manageButton": "Manage",
+      "manageTitle": "Manage registered servers",
+      "manageDescription": "Change which Ladan MCP servers are registered in Eneo, and re-push their settings (names, URLs, credential). Unchecking a server removes it from Eneo.",
+      "updating": "Updating…",
+      "updateButton": "Update",
+      "toastUpdated": "Registered servers updated",
       "serversLabel": "MCP servers to register",
       "serversHelp": "Select the knowledge servers Eneo assistants should search. Include the control-plane server to manage Ladan data (collections, sources, captured documents) from Eneo.",
       "controlPlaneBadge": "Control plane",
@@ -1990,6 +1996,14 @@
       "viewEndpoint": "Open endpoint",
       "showEndpoints": "Show endpoints ({count})",
       "hideEndpoints": "Hide endpoints"
+    },
+    "steeringPrompt": {
+      "title": "Assistant steering prompt",
+      "subtitle": "Paste into the assistant's system prompt to steer the model to use this grant's tools. Built from the grant's capabilities; the same text is sent automatically as the server's MCP instructions.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "show": "Show prompt",
+      "toastCopied": "Steering prompt copied"
     },
     "effectiveTools": {
       "title": "Effective tools",

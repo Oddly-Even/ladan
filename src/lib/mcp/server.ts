@@ -11,6 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { instrumentToolHandlers } from "./instrument";
 import { toolsForMcpServer } from "./tool-registry";
 import { toolKindAllowedByCapabilities } from "./tools/capabilities";
+import { buildAssistantSteeringPrompt } from "./steering-prompt";
 import type { SearchDeps } from "./search-service";
 import type { QaGraphDeps } from "@/lib/llm/graphs/qa";
 import type { SummarizeGraphDeps } from "@/lib/llm/graphs/summarize";
@@ -173,7 +174,18 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // affordances (and run_code could reach non-rest-safe members), so they are
   // suppressed when projecting over REST.
   const managedExposure = opts.restProjectionOnly ? undefined : exposure;
-  const instructions = managedExposure?.mode === "code" ? codeModeInstructions(tools) : undefined;
+  // Steer the host LLM to USE the grant's tools (the single most important
+  // instruction for a grounded assistant — see steering-prompt.ts). Generated
+  // from the same capability-filtered `tools` + exposure mode, so it is grant-
+  // specific and reflects discovery mode. A code-mode server keeps its names-only
+  // index and gains the steering after it. Hosts that read `instructions` (the
+  // playground, likely Eneo) get this with no copy-paste.
+  const steering = buildAssistantSteeringPrompt({
+    toolKinds: tools.map((t) => t.kind ?? "").filter(Boolean),
+    exposureMode: managedExposure?.mode,
+  });
+  const codeIndex = managedExposure?.mode === "code" ? codeModeInstructions(tools) : undefined;
+  const instructions = [codeIndex, steering].filter(Boolean).join("\n\n") || undefined;
 
   // Identify the server by slug so a client connected to several Ladan MCP
   // servers at once can tell them apart (a bare "ladan" collides). Tools are

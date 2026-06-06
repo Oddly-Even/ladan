@@ -20,7 +20,17 @@ This integration is a self-contained module (`src/lib/eneo/**`) with its own adm
 1. **Add the connection.** Ladan ▸ Integrations ▸ Eneo ▸ **New connection**. Enter a label, Eneo's base URL, and the service key. The key is AES-GCM encrypted at rest; only its last 4 characters are shown afterwards.
 2. **Pair.** On the connection, click **Pair** and select the MCP servers to register in Eneo. Include the **Management** (control-plane) server to manage Ladan data from inside Eneo (see below). Submit.
 3. **Attach in Eneo.** Pairing registers + approves the servers but does not wire them into assistants. In Eneo, open the assistant you want and attach the registered MCP server(s) and their tools.
-4. Ask the assistant a question that needs the knowledge — Eneo calls Ladan's `search_knowledge` (and any other exposed tools) and grounds its answer.
+4. **Steer the assistant** (recommended). Paste the steering prompt into the assistant — see below.
+5. Ask the assistant a question that needs the knowledge — Eneo calls Ladan's `search_knowledge` (and any other exposed tools) and grounds its answer.
+
+## Steering the assistant
+
+A capable model left to itself answers org-specific questions from its training data and never calls a tool — exactly wrong for a grounded assistant. To fix that, the assistant needs one instruction: **use the tools, don't answer from memory.** Ladan gives you this two ways:
+
+- **Automatic (MCP `instructions`).** Every Ladan server returns a per-grant **steering prompt** in the MCP `initialize` response, built from exactly the tools that pairing exposes (files, ask_user, gateway discovery, …). A host that folds `instructions` into its system prompt picks this up with no extra step. Whether Eneo surfaces `instructions` to its model is an Eneo-side behaviour — confirm it on your instance; if it doesn't, use the copy-paste below.
+- **Copy-paste.** Each **paired** connection on Ladan ▸ Integrations ▸ Eneo shows the same generated prompt with a copy button (it's also on the grant's detail page). Paste it into the Eneo assistant's system prompt. It is regenerated from what that pairing exposes, so re-copy it after you change which servers are paired.
+
+The prompt is English (an LLM instruction, like tool descriptions); it tells the model to answer in the user's language, so Swedish end-users still get Swedish answers. `Source:` [`src/lib/mcp/steering-prompt.ts`](../src/lib/mcp/steering-prompt.ts), [`docs/consuming-servers.md`](./consuming-servers.md).
 
 ## What pairing does
 

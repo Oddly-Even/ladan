@@ -13,8 +13,12 @@ import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { loadConfig } from "@/lib/config";
-import { apiKeyEffectiveToolsAction } from "@/app/actions/api-key-playground";
+import {
+  apiKeyEffectiveToolsAction,
+  apiKeySteeringPromptAction,
+} from "@/app/actions/api-key-playground";
 import { ApiKeyConnectPanel } from "./_components/api-key-connect-panel";
+import { ApiKeySteeringPromptPanel } from "./_components/api-key-steering-prompt-panel";
 import { ApiKeyEffectiveToolsPanel } from "./_components/api-key-effective-tools-panel";
 import { ApiKeyPlaygroundPanel } from "./_components/api-key-playground-panel";
 import { ApiKeyDetailEditor } from "./_components/api-key-detail-editor";
@@ -44,6 +48,7 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
   ]);
   if (!key) notFound();
   const effectiveEndpoints = await apiKeyEffectiveToolsAction(id);
+  const steeringPrompt = await apiKeySteeringPromptAction(id);
   const t = await getTranslations("ApiKeys.detail");
   const tList = await getTranslations("ApiKeys.list");
   const tScope = await getTranslations("ApiKeys.scope");
@@ -133,6 +138,8 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
         scopeKind={key.scopeKind}
         endpoints={connectEndpoints}
       />
+
+      <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
 
       {/* Tools panel goes in the playground's left column when there's a
           playground (so file uploads sit in the right sidebar beside it), else

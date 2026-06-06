@@ -12,6 +12,8 @@ The prompt is necessary but not sufficient: a few behaviors (declaring the `elic
 
 This is the same prompt the in-app **chat preview** uses to drive a real server (`src/app/api/mcp-playground/chat/route.ts`); the snippets here are the generalized, copy-paste version of it.
 
+**You usually don't have to assemble this by hand.** Ladan generates the same base prompt + the applicable add-ons automatically from a grant's effective tools (`src/lib/mcp/steering-prompt.ts`) and surfaces it two ways: it returns it as the MCP `instructions` field at `initialize` (so a host that folds `instructions` into its system prompt gets it for free), and it offers it as a ready copy-paste block on the grant detail page (`/api-keys/{id}`) and on each paired Eneo connection. Use the manual add-ons below when your host ignores `instructions` and you're composing the prompt yourself, or to understand what each generated block does.
+
 ## Base prompt (always paste)
 
 Start with this. It works for any Ladan server. Paste it into your host's system prompt and replace the bracketed bits with your context.

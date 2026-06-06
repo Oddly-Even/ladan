@@ -1708,6 +1708,12 @@
       "description": "Registrera de valda Ladan-MCP-servrarna i Eneo. Ladan skapar en avgränsad callback-nyckel, registrerar varje server och synkar och godkänner dess verktyg.",
       "pairing": "Parkopplar…",
       "pairButton": "Parkoppla",
+      "manageButton": "Hantera",
+      "manageTitle": "Hantera registrerade servrar",
+      "manageDescription": "Ändra vilka Ladan-MCP-servrar som är registrerade i Eneo och skicka om deras inställningar (namn, URL:er, nyckel). Avmarkera en server för att ta bort den från Eneo.",
+      "updating": "Uppdaterar…",
+      "updateButton": "Uppdatera",
+      "toastUpdated": "Registrerade servrar uppdaterade",
       "serversLabel": "MCP-servrar att registrera",
       "serversHelp": "Välj de kunskapsservrar som Eneos assistenter ska söka i. Inkludera kontrollplansservern för att hantera Ladan-data (samlingar, källor, sparade dokument) från Eneo.",
       "controlPlaneBadge": "Kontrollplan",
@@ -1965,6 +1971,14 @@
       "viewEndpoint": "Öppna endpoint",
       "showEndpoints": "Visa endpoints ({count})",
       "hideEndpoints": "Dölj endpoints"
+    },
+    "steeringPrompt": {
+      "title": "Styrprompt för assistenten",
+      "subtitle": "Klistra in i assistentens systemprompt för att styra modellen att använda den här åtkomstens verktyg. Byggd från åtkomstens behörigheter; samma text skickas automatiskt som serverns MCP-instructions.",
+      "copy": "Kopiera",
+      "copied": "Kopierad",
+      "show": "Visa prompt",
+      "toastCopied": "Styrprompt kopierad"
     },
     "effectiveTools": {
       "title": "Tillgängliga verktyg",

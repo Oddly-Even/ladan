@@ -4,12 +4,14 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/eneo/connection";
+import { apiKeySteeringPromptAction } from "@/app/actions/api-key-playground";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ApiKeySteeringPromptPanel } from "../../api-keys/[id]/_components/api-key-steering-prompt-panel";
 import { ConnectionDialog } from "./_components/connection-dialog";
 import { DeleteConnectionButton } from "./_components/delete-connection-button";
 import { PairConnectionButton, type PairableServer } from "./_components/pair-connection-button";
@@ -27,6 +29,18 @@ export default async function EneoIntegrationPage() {
   await requireCan("manage", "McpServer");
   const t = await getTranslations("Eneo.page");
   const [connections, servers] = await Promise.all([listConnections(), listMcpServers()]);
+
+  // Per paired connection, the assistant steering prompt for its callback key —
+  // the restricted-scope grant that defines exactly what that pairing exposes.
+  // Operator pastes it into the Eneo assistant (Eneo's API can't be configured
+  // for it). Computed up front because the card maps synchronously below.
+  const steeringByConnection = new Map<string, string>();
+  await Promise.all(
+    connections.map(async (c) => {
+      if (c.eneoConfig == null || c.callbackApiKeyId == null) return;
+      steeringByConnection.set(c.id, await apiKeySteeringPromptAction(c.callbackApiKeyId));
+    }),
+  );
 
   // Servers the operator can register into Eneo. Eneo authenticates with a
   // static bearer (the callback api_key), so oauth-mode servers are excluded;
@@ -82,6 +96,7 @@ export default async function EneoIntegrationPage() {
                       paired={c.eneoConfig != null}
                       pairedCount={exposed.length}
                       servers={pairableServers}
+                      exposedServerIds={exposed.map((e) => e.ladanServerId)}
                     />
                     <ConnectionDialog
                       connection={{
@@ -122,6 +137,9 @@ export default async function EneoIntegrationPage() {
                       ))}
                     </div>
                   )}
+                  {steeringByConnection.has(c.id) ? (
+                    <ApiKeySteeringPromptPanel prompt={steeringByConnection.get(c.id)!} />
+                  ) : null}
                 </CardContent>
               </Card>
             );
