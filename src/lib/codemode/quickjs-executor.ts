@@ -181,20 +181,35 @@ export async function runInQuickJs(opts: SandboxOptions): Promise<ExecuteResult>
   const QuickJS = await quickjsModule();
   const vm: QuickJSContext = QuickJS.newContext();
   const fnHandles: QuickJSHandle[] = [];
+  // Flipped just before teardown so any `pump` still queued from a late-settling
+  // tool call no-ops instead of touching a freed runtime (see `pump`).
+  let runtimeDisposed = false;
   try {
     vm.runtime.setMemoryLimit(memoryLimitMb * 1024 * 1024);
     vm.runtime.setMaxStackSize(maxStackSizeBytes);
     const deadline = Date.now() + timeoutMs;
     vm.runtime.setInterruptHandler(() => Date.now() > deadline);
-    const pump = () => vm.runtime.executePendingJobs();
+    const pump = () => {
+      // A tool call can settle after the overall timeout fired and the context
+      // was torn down; the `deferred.settled.then(pump)` chain would then drive
+      // a freed runtime and throw "Lifetime not alive" as an unhandled
+      // rejection. Skip once disposed, and swallow a teardown race defensively.
+      if (runtimeDisposed) return;
+      try {
+        vm.runtime.executePendingJobs();
+      } catch {
+        // runtime torn down mid-flight — nothing left to drive
+      }
+    };
 
     const callFn = vm.newFunction("__call", (qHandle, argsHandle) => {
       const qualified = vm.getString(qHandle);
       const argsJson = vm.getString(argsHandle);
       const deferred = vm.newPromise();
       // When the host work settles, drive the guest job queue forward so chained
-      // awaits continue.
-      deferred.settled.then(pump);
+      // awaits continue. `.catch` guards the post-teardown race (pump itself is
+      // already disposed-safe).
+      deferred.settled.then(pump).catch(() => {});
 
       const rejectStr = (msg: string) => {
         const h = vm.newString(msg);
@@ -346,6 +361,9 @@ export async function runInQuickJs(opts: SandboxOptions): Promise<ExecuteResult>
         // best-effort drain
       }
     }
+    // From here the context is going away — any `pump` queued by a tool that
+    // settled during the drain above must no-op rather than touch a freed runtime.
+    runtimeDisposed = true;
     for (const h of fnHandles) {
       try {
         h.dispose();

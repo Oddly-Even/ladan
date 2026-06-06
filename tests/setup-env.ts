@@ -25,7 +25,12 @@ process.env.REDIS_URL = workerRedisUrl(workerId);
 
 // 32 bytes of 0x01 — fine for tests, never use in prod.
 process.env.APP_ENCRYPTION_KEY ??= Buffer.alloc(32, 1).toString("base64");
-process.env.PUBLIC_BASE_URL ??= "http://localhost:3001";
+// Force-override (not `??=`): the devcontainer sets PUBLIC_BASE_URL to
+// `http://host.docker.internal:3001` so sibling containers (OpenWebUI, Eneo)
+// can reach Ladan, but the integration suite asserts canonical `localhost:3001`
+// URLs (staged-upload URLs, MCP endpoints). Tests run in-process and never fetch
+// this host, so pinning it keeps assertions stable regardless of compose env.
+process.env.PUBLIC_BASE_URL = "http://localhost:3001";
 
 // Scrub OAuth env so a developer's local Keycloak config in `.env.local`
 // can't leak into the test suite. Each OAuth integration test sets the

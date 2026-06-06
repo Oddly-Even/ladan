@@ -34,11 +34,14 @@ function stubOpenWebUi() {
     const json = (body: unknown, status = 200) =>
       ({ ok: status < 300, status, text: async () => JSON.stringify(body) }) as Response;
 
-    if (url.endsWith("/api/v1/models/")) return json([{ id: "m1", name: "Model One" }]);
+    // List is the admin `/export` route (a flat array); the bare `/` route was
+    // removed upstream. Get reads `model?id=`; update POSTs to `model/update`
+    // with the id in the body (no query param) — see src/lib/openwebui/client.ts.
+    if (url.endsWith("/api/v1/models/export")) return json([{ id: "m1", name: "Model One" }]);
     if (url.includes("/api/v1/models/model?id=")) {
       return json({ id: "m1", name: "Model One", params: { temperature: 0.2, system: "old" } });
     }
-    if (url.includes("/api/v1/models/model/update?id=") && method === "POST") {
+    if (url.endsWith("/api/v1/models/model/update") && method === "POST") {
       updates.push({ url, body: JSON.parse(init!.body as string) });
       return json({ id: "m1", updated: true });
     }
