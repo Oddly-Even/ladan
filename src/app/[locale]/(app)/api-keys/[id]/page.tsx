@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { requireCan } from "@/lib/auth/authz";
 import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { loadConfig } from "@/lib/config";
@@ -49,8 +49,10 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
   const tScope = await getTranslations("ApiKeys.scope");
   const fmt = await getFormatter();
 
+  // System endpoints (management, grounding) are deployment infrastructure, not
+  // a grant's data endpoints — keep them out of every reachable-endpoint list.
   const apiKeyServers = servers
-    .filter((s) => s.authMode === "api_key")
+    .filter((s) => s.authMode === "api_key" && !isSystemEndpoint(s))
     .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
   const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 
@@ -132,19 +134,23 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
         endpoints={connectEndpoints}
       />
 
+      {/* Tools panel goes in the playground's left column when there's a
+          playground (so file uploads sit in the right sidebar beside it), else
+          stands alone full-width. */}
       <div className="mt-8">
-        <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
-      </div>
-
-      {playgroundEndpoints.length > 0 ? (
-        <div className="mt-8">
+        {playgroundEndpoints.length > 0 ? (
           <ApiKeyPlaygroundPanel
             apiKeyId={key.id}
             endpoints={playgroundEndpoints}
             completionModels={completionModels}
+            toolsSlot={
+              <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
+            }
           />
-        </div>
-      ) : null}
+        ) : (
+          <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
+        )}
+      </div>
 
       <div className="mt-5">
         <ApiKeyDetailEditor

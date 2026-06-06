@@ -15,6 +15,7 @@ import {
   deleteQuestion,
   getEvalSet,
   getLatestEvalRunProgress,
+  updateEvalSet,
   upsertQuestion,
 } from "@/lib/eval/store";
 import { previewEvalSearch } from "@/lib/eval/preview";
@@ -41,6 +42,10 @@ export const CreateEvalSetShape = {
 };
 export const CreateEvalSetSchema = z.object(CreateEvalSetShape);
 export type CreateEvalSetInput = z.infer<typeof CreateEvalSetSchema>;
+
+export const UpdateEvalSetShape = { name: z.string().min(1).max(200) };
+export const UpdateEvalSetSchema = z.object(UpdateEvalSetShape);
+export type UpdateEvalSetInput = z.infer<typeof UpdateEvalSetSchema>;
 
 export const UpsertQuestionShape = {
   id: z.uuid().nullish(),
@@ -96,6 +101,28 @@ export function createEvalSetCommand(authz: AuthzContext, input: CreateEvalSetIn
         description: input.description ?? null,
         matchGrain: input.matchGrain,
       }),
+  );
+}
+
+export function updateEvalSetCommand(
+  authz: AuthzContext,
+  setId: string,
+  input: UpdateEvalSetInput,
+) {
+  authz.require("manage", "Evaluation");
+  return withAudit(
+    {
+      action: "admin.eval_set.update",
+      ...actorFields(authz),
+      targetType: "eval_set",
+      targetId: setId,
+      params: input,
+    },
+    async () => {
+      const updated = await updateEvalSet(setId, input);
+      if (!updated) throw new Error(`eval_set ${setId} not found`);
+      return updated;
+    },
   );
 }
 

@@ -12,7 +12,7 @@ import { getLocale } from "next-intl/server";
 import { requireCan } from "@/lib/auth/authz";
 import { loadConfig } from "@/lib/config";
 import { loadApiKeyWithScope, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
 import type { ToolContext } from "@/lib/mcp/templates/types";
@@ -47,7 +47,11 @@ export async function apiKeyEffectiveToolsAction(
   if (!grant) return [];
   const ceiling = await resolveApiKeyCeiling(apiKeyId);
 
-  const apiKeyServers = (await listMcpServers()).filter((s) => s.authMode === "api_key");
+  // Exclude system endpoints (management, grounding) — infrastructure, not the
+  // grant's own data endpoints. Mirrors the grant detail page's reachable list.
+  const apiKeyServers = (await listMcpServers()).filter(
+    (s) => s.authMode === "api_key" && !isSystemEndpoint(s),
+  );
   const reachable =
     grant.scopeKind === "all"
       ? apiKeyServers

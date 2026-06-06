@@ -4,26 +4,23 @@ import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { deleteCollectionAction } from "@/app/actions/collections";
-import { EditCollectionDialog } from "./edit-collection-dialog";
 
-type Props = { slug: string; name: string };
+type Props = { slug: string };
 
-export function CollectionActions({ slug, name }: Props) {
+export function CollectionActions({ slug }: Props) {
   const router = useRouter();
   const t = useTranslations("Collections.actions");
   const tCommon = useTranslations("Common");
-  const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -57,24 +54,12 @@ export function CollectionActions({ slug, name }: Props) {
           }
         />
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => setEditing(true)}>
-            <Pencil />
-            {t("edit")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
             <Trash2 />
             {t("delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <EditCollectionDialog
-        slug={slug}
-        initialName={name}
-        open={editing}
-        onOpenChange={setEditing}
-      />
 
       <ConfirmDialog
         open={confirmingDelete}

@@ -2,9 +2,8 @@ import { getTranslations } from "next-intl/server";
 import { Wrench } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
 import type { GrantEffectiveEndpoint } from "@/app/actions/api-key-playground";
+import { ApiKeyEffectiveToolsAccordion } from "./api-key-effective-tools-accordion";
 
 /**
  * Shows exactly what an Access grant exposes — its capabilities over its
@@ -37,52 +36,7 @@ export async function ApiKeyEffectiveToolsPanel({
           </div>
         </Card>
       ) : (
-        <div className="grid gap-4">
-          {endpoints.map((ep) => (
-            <Card key={ep.slug} className="grid gap-3 px-4 py-4">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-sm font-medium tracking-[-0.005em]">{ep.name}</span>
-                <Badge variant="soft" className="font-mono text-[10px]">
-                  {t("toolCount", { count: ep.tools.length })}
-                </Badge>
-              </div>
-
-              {ep.tools.length === 0 ? (
-                <p className="text-muted-foreground text-[12px] italic">{t("endpointEmpty")}</p>
-              ) : (
-                <ul className="divide-border-subtle grid divide-y">
-                  {ep.tools.map((tool) => (
-                    <li
-                      key={tool.name}
-                      className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0"
-                    >
-                      <div className="grid min-w-0 gap-0.5">
-                        <span className="flex items-center gap-2 text-[13px] font-medium">
-                          {tool.title}
-                          <code className="text-muted-foreground font-mono text-[11px]">
-                            {tool.name}
-                          </code>
-                        </span>
-                        <span className="text-muted-foreground line-clamp-2 text-[12px] leading-snug">
-                          {tool.description}
-                        </span>
-                      </div>
-                      {tool.kind ? (
-                        <TestToolButton
-                          serverSlug={ep.slug}
-                          toolName={tool.name}
-                          toolKind={tool.kind}
-                          description={tool.description}
-                          apiKeyId={apiKeyId}
-                        />
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          ))}
-        </div>
+        <ApiKeyEffectiveToolsAccordion apiKeyId={apiKeyId} endpoints={endpoints} />
       )}
     </section>
   );

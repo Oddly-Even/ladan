@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { McpServerActions } from "../mcp-server-actions";
+import { McpServerTitleEditor } from "./_components/mcp-server-title-editor";
 import { listApiKeysForMcpServer } from "@/lib/auth/api-keys";
 import { KeysWithAccessPanel } from "./_components/keys-with-access-panel";
 import { AuthModeBadge } from "../auth-mode-badge";
@@ -146,7 +147,7 @@ export default async function McpServerDetailPage({
       <PageHeader
         backHref="/mcp-servers"
         backLabel={t("backLabel")}
-        title={server.name}
+        title={<McpServerTitleEditor slug={server.slug} name={server.name} />}
         subtitle={
           <span className="grid min-w-0 gap-2">
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
@@ -170,7 +171,6 @@ export default async function McpServerDetailPage({
         action={
           <McpServerActions
             slug={server.slug}
-            name={server.name}
             toolCount={tools.length}
             authMode={server.authMode}
             requiredScopes={server.requiredScopes}

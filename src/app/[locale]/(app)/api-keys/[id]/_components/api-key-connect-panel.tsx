@@ -44,13 +44,14 @@ export function ApiKeyConnectPanel({
 }) {
   const t = useTranslations("ApiKeys.connect");
   const [bearer, setBearer] = useState<string | null>(null);
-  // A global grant reaches every api_key endpoint, which can be a long list —
-  // cap it and let the operator expand. (Once endpoints collapse onto universal
-  // endpoints this is a handful, but the cap keeps the panel scannable regardless.)
-  const [showAllEndpoints, setShowAllEndpoints] = useState(false);
+  // A global ("all") grant reaches every data endpoint, which is noise on this
+  // page — collapse the list to the summary line and let the operator expand on
+  // demand. A restricted grant's endpoints are few and explicitly chosen, so we
+  // list them inline.
+  const isAll = scopeKind === "all";
+  const [expanded, setExpanded] = useState(!isAll);
+  const showEndpointBlocks = !isAll || expanded;
   const storageKey = STORAGE_PREFIX + apiKeyId;
-  const ENDPOINT_CAP = 5;
-  const shownEndpoints = showAllEndpoints ? endpoints : endpoints.slice(0, ENDPOINT_CAP);
 
   useEffect(() => {
     let alive = true;
@@ -95,48 +96,48 @@ export function ApiKeyConnectPanel({
 
       <div className="grid gap-2">
         <span className="text-muted-foreground text-[12px] font-medium">
-          {scopeKind === "all" ? t("reachesAll") : t("reachesCount", { count: endpoints.length })}
+          {isAll ? t("reachesAll") : t("reachesCount", { count: endpoints.length })}
         </span>
 
         {endpoints.length === 0 ? (
           <p className="text-muted-foreground text-[12px] italic">{t("noEndpoints")}</p>
         ) : (
           <div className="grid gap-4">
-            {shownEndpoints.map((ep) => (
-              <div key={ep.slug} className="grid gap-2">
-                <Link
-                  href={`/mcp-servers/${ep.slug}`}
-                  className="text-foreground hover:text-brand inline-flex w-fit items-center gap-1.5 text-[12px] font-medium transition-colors"
-                >
-                  {ep.name}
-                  <ExternalLink className="size-3" aria-hidden />
-                  <span className="sr-only">{t("viewEndpoint")}</span>
-                </Link>
-                <CopyRow
-                  icon={McpIcon}
-                  label={t("mcpUrlLabel")}
-                  copyAria={t("copyAriaLabel", { label: t("mcpUrlLabel") })}
-                  value={ep.mcpUrl}
-                  onCopy={copy}
-                />
-                <CopyRow
-                  icon={Braces}
-                  label={t("openapiUrlLabel")}
-                  copyAria={t("copyAriaLabel", { label: t("openapiUrlLabel") })}
-                  value={ep.openApiUrl}
-                  onCopy={copy}
-                />
-              </div>
-            ))}
-            {endpoints.length > ENDPOINT_CAP ? (
+            {showEndpointBlocks
+              ? endpoints.map((ep) => (
+                  <div key={ep.slug} className="grid gap-2">
+                    <Link
+                      href={`/mcp-servers/${ep.slug}`}
+                      className="text-foreground hover:text-brand inline-flex w-fit items-center gap-1.5 text-[12px] font-medium transition-colors"
+                    >
+                      {ep.name}
+                      <ExternalLink className="size-3" aria-hidden />
+                      <span className="sr-only">{t("viewEndpoint")}</span>
+                    </Link>
+                    <CopyRow
+                      icon={McpIcon}
+                      label={t("mcpUrlLabel")}
+                      copyAria={t("copyAriaLabel", { label: t("mcpUrlLabel") })}
+                      value={ep.mcpUrl}
+                      onCopy={copy}
+                    />
+                    <CopyRow
+                      icon={Braces}
+                      label={t("openapiUrlLabel")}
+                      copyAria={t("copyAriaLabel", { label: t("openapiUrlLabel") })}
+                      value={ep.openApiUrl}
+                      onCopy={copy}
+                    />
+                  </div>
+                ))
+              : null}
+            {isAll ? (
               <button
                 type="button"
-                onClick={() => setShowAllEndpoints((v) => !v)}
+                onClick={() => setExpanded((v) => !v)}
                 className="text-muted-foreground hover:text-foreground w-fit text-[12px] font-medium transition-colors"
               >
-                {showAllEndpoints
-                  ? t("showLess")
-                  : t("showMore", { count: endpoints.length - ENDPOINT_CAP })}
+                {expanded ? t("hideEndpoints") : t("showEndpoints", { count: endpoints.length })}
               </button>
             ) : null}
           </div>

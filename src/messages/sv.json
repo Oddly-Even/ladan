@@ -355,9 +355,9 @@
       "toastDeleted": "MCP-server borttagen.",
       "toastDeleteFailed": "Kunde inte ta bort",
       "edit": {
-        "title": "Redigera MCP-server",
-        "description": "Slug (<code>{slug}</code>) är oföränderlig — externa MCP-klienter pekar på URL:en <code>/mcp/{slug}</code>, så en namnändring skulle bryta pågående integrationer. För att rotera bearer-token, ta bort och skapa MCP-servern på nytt (verktyg tas bort i kaskad; du behöver koppla dem på nytt).",
-        "nameLabel": "Namn"
+        "scopesMenuItem": "Redigera scopes",
+        "scopesTitle": "OAuth-scopes",
+        "scopesDescription": "OAuth-scopekrav per endpoint för <code>/mcp/{slug}</code>. Ärv standardvärdena för installationen eller ange en egen lista."
       },
       "delete": {
         "title": "Ta bort denna MCP-server?",
@@ -394,7 +394,11 @@
       "collapseTools": "Visa färre",
       "playgroundTitle": "Sandlåda",
       "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om.",
-      "unifiedBadge": "Gateway"
+      "unifiedBadge": "Gateway",
+      "editNameAria": "Byt namn på endpoint",
+      "saveNameButton": "Spara namn",
+      "nameRenamed": "Endpoint har bytt namn",
+      "renameFailed": "Kunde inte byta namn på endpoint"
     },
     "settings": {
       "title": "Inställningar",
@@ -1273,11 +1277,14 @@
       },
       "noSourcesTitle": "Inga källor än",
       "noSourcesDescription": "Lägg till en URL ovan för att börja indexera. Varje källa kan schemaläggas för återkommande indexering.",
-      "uploadedFilesHeading": "Uppladdade filer ({count})"
+      "uploadedFilesHeading": "Uppladdade filer ({count})",
+      "editNameAria": "Byt namn på samling",
+      "saveNameButton": "Spara namn",
+      "nameRenamed": "Samlingen har bytt namn",
+      "renameFailed": "Kunde inte byta namn på samlingen"
     },
     "actions": {
       "ariaLabel": "Samlingsåtgärder",
-      "edit": "Redigera",
       "delete": "Ta bort",
       "toastAlreadyGone": "Samlingen var redan borttagen.",
       "toastDeleted": "Samling borttagen.",
@@ -1288,14 +1295,6 @@
         "warning": "MCP-serververktyg vars <code>config.collectionId</code> pekar hit kommer att börja returnera tomma resultat vid nästa anrop. Uppdatera dessa verktyg (eller ta bort dem) för att hålla MCP:n användbar.",
         "deleting": "Tar bort…"
       }
-    },
-    "editDialog": {
-      "title": "Redigera samling",
-      "description": "Slug (<code>{slug}</code>) är oföränderlig — den refereras av MCP-serververktygens konfigurationer och kan ingå i externa MCP-klienters konfigurations-URL. Embedding-modellen är också fastlåst; en framtida fas kommer att lägga till en re-embedding-migration i plattformen.",
-      "nameLabel": "Namn",
-      "toastNothingChanged": "Inget ändrades",
-      "toastUpdated": "Samling uppdaterad",
-      "toastUpdateFailed": "Kunde inte uppdatera samling"
     },
     "sources": {
       "existing": {
@@ -1593,7 +1592,7 @@
     "detail": {
       "backLabel": "← Användare",
       "renameSectionTitle": "Profil",
-      "renameSubtitle": "Användarnamn, visningsnamn och e-post.",
+      "renameSubtitle": "Användarnamn och e-post.",
       "saveProfile": "Spara",
       "savingProfile": "Sparar…",
       "resetPasswordSectionTitle": "Återställ lösenord",
@@ -1618,7 +1617,11 @@
       "roleIdpManaged": "hanteras av din identitetsleverantör",
       "roleSelfLocked": "du kan inte ändra din egen roll",
       "dangerZoneTitle": "Farozon",
-      "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig."
+      "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig.",
+      "editNameAria": "Byt namn på användare",
+      "saveNameButton": "Spara namn",
+      "nameRenamed": "Namnet har sparats",
+      "renameFailed": "Kunde inte uppdatera namnet"
     },
     "errors": {
       "usernameRequired": "Användarnamn krävs.",
@@ -1846,8 +1849,8 @@
       "toastCopied": "{label} kopierad",
       "noEndpoints": "Den här åtkomsten når inga endpoints än. Lägg till en under Behörighet nedan.",
       "viewEndpoint": "Öppna endpoint",
-      "showMore": "Visa {count} till",
-      "showLess": "Visa färre"
+      "showEndpoints": "Visa endpoints ({count})",
+      "hideEndpoints": "Dölj endpoints"
     },
     "effectiveTools": {
       "title": "Tillgängliga verktyg",
@@ -2906,7 +2909,11 @@
         "judgeLabel": "LLM-domare (valfritt)",
         "judgeNone": "Ingen domare",
         "judgeHint": "Bedömer 0–1 om de hämtade styckena troget besvarar varje fråga. Lägger till ett anrop till en kompletteringsmodell (och kostnad) per fråga."
-      }
+      },
+      "editNameAria": "Byt namn på utvärdering",
+      "saveNameButton": "Spara namn",
+      "nameRenamed": "Utvärderingen har bytt namn",
+      "renameFailed": "Kunde inte byta namn på utvärderingen"
     },
     "run": {
       "metaTitle": "Körning",

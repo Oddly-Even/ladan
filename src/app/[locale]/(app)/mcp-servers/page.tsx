@@ -388,7 +388,6 @@ function ServerCard({
       <ItemActions className="self-start">
         <McpServerActions
           slug={s.slug}
-          name={s.name}
           toolCount={toolNames.length}
           authMode={s.authMode}
           requiredScopes={s.requiredScopes}

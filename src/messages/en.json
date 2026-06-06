@@ -355,9 +355,9 @@
       "toastDeleted": "MCP server deleted.",
       "toastDeleteFailed": "Failed to delete",
       "edit": {
-        "title": "Edit MCP server",
-        "description": "The slug (<code>{slug}</code>) is immutable — external MCP clients point at the URL <code>/mcp/{slug}</code>, so renaming would break running integrations. To rotate the bearer token, delete and recreate the MCP server (tools cascade-delete; you'll need to re-attach them).",
-        "nameLabel": "Name"
+        "scopesMenuItem": "Edit scopes",
+        "scopesTitle": "OAuth scopes",
+        "scopesDescription": "Per-endpoint OAuth scope requirements for <code>/mcp/{slug}</code>. Inherit the deployment defaults or set an explicit override."
       },
       "delete": {
         "title": "Delete this MCP server?",
@@ -394,7 +394,11 @@
       "collapseTools": "Show fewer",
       "playgroundTitle": "Playground",
       "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh.",
-      "unifiedBadge": "Gateway"
+      "unifiedBadge": "Gateway",
+      "editNameAria": "Rename endpoint",
+      "saveNameButton": "Save name",
+      "nameRenamed": "Endpoint renamed",
+      "renameFailed": "Failed to rename endpoint"
     },
     "settings": {
       "title": "Settings",
@@ -1298,11 +1302,14 @@
       },
       "noSourcesTitle": "No sources yet",
       "noSourcesDescription": "Add a URL above to start indexing. Each source can be scheduled for periodic updates.",
-      "uploadedFilesHeading": "Uploaded files ({count})"
+      "uploadedFilesHeading": "Uploaded files ({count})",
+      "editNameAria": "Rename collection",
+      "saveNameButton": "Save name",
+      "nameRenamed": "Collection renamed",
+      "renameFailed": "Failed to rename collection"
     },
     "actions": {
       "ariaLabel": "Collection actions",
-      "edit": "Edit",
       "delete": "Delete",
       "toastAlreadyGone": "Collection was already gone.",
       "toastDeleted": "Collection deleted.",
@@ -1313,14 +1320,6 @@
         "warning": "Any MCP-server tools whose <code>config.collectionId</code> points here will start returning empty results on their next call. Update those tools (or remove them) to keep the MCP endpoint useful.",
         "deleting": "Deleting…"
       }
-    },
-    "editDialog": {
-      "title": "Edit collection",
-      "description": "The slug (<code>{slug}</code>) is immutable — it's referenced by MCP-server tool configs and may be cited in external MCP-client config URLs. Embedding model is similarly pinned; a future Phase will add an in-platform re-embed migration.",
-      "nameLabel": "Name",
-      "toastNothingChanged": "Nothing changed",
-      "toastUpdated": "Collection updated",
-      "toastUpdateFailed": "Failed to update collection"
     },
     "sources": {
       "existing": {
@@ -1618,7 +1617,7 @@
     "detail": {
       "backLabel": "← Users",
       "renameSectionTitle": "Profile",
-      "renameSubtitle": "Username, display name, and email.",
+      "renameSubtitle": "Username and email.",
       "saveProfile": "Save",
       "savingProfile": "Saving…",
       "resetPasswordSectionTitle": "Reset password",
@@ -1643,7 +1642,11 @@
       "roleIdpManaged": "managed by your identity provider",
       "roleSelfLocked": "you can't change your own role",
       "dangerZoneTitle": "Danger zone",
-      "dangerZoneSubtitle": "Irreversible actions. Proceed with care."
+      "dangerZoneSubtitle": "Irreversible actions. Proceed with care.",
+      "editNameAria": "Rename user",
+      "saveNameButton": "Save name",
+      "nameRenamed": "Name saved",
+      "renameFailed": "Failed to update name"
     },
     "errors": {
       "usernameRequired": "Username is required.",
@@ -1871,8 +1874,8 @@
       "toastCopied": "{label} copied",
       "noEndpoints": "This grant reaches no endpoints yet. Add one in Scope below.",
       "viewEndpoint": "Open endpoint",
-      "showMore": "Show {count} more",
-      "showLess": "Show less"
+      "showEndpoints": "Show endpoints ({count})",
+      "hideEndpoints": "Hide endpoints"
     },
     "effectiveTools": {
       "title": "Effective tools",
@@ -2906,7 +2909,11 @@
         "judgeLabel": "LLM judge (optional)",
         "judgeNone": "No judge",
         "judgeHint": "Scores 0–1 whether the retrieved passages faithfully answer each question. Adds a completion-model call (and cost) per question."
-      }
+      },
+      "editNameAria": "Rename evaluation",
+      "saveNameButton": "Save name",
+      "nameRenamed": "Evaluation renamed",
+      "renameFailed": "Failed to rename evaluation"
     },
     "run": {
       "metaTitle": "Eval run",

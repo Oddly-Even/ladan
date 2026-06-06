@@ -27,6 +27,7 @@ import { Globe, Plug, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SourceRow } from "./source-card";
 import { CollectionActions } from "./collection-actions";
+import { CollectionTitleEditor } from "./_components/collection-title-editor";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { FILES_PAGE_SIZE, UploadedFilesPanel } from "./uploaded-files-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
@@ -129,7 +130,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
       <PageHeader
         backHref="/collections"
         backLabel={t("backLabel")}
-        title={c.name}
+        title={<CollectionTitleEditor slug={c.slug} name={c.name} />}
         subtitle={
           <span className="grid gap-2">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
@@ -142,7 +143,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             <ResourceTagBadges tags={tags} />
           </span>
         }
-        action={<CollectionActions slug={c.slug} name={c.name} />}
+        action={<CollectionActions slug={c.slug} />}
       />
 
       <Tabs defaultValue="overview" className="mt-8">

@@ -34,7 +34,7 @@ Use the shared shells in `form-dialog.tsx` instead of hand-rolling header/footer
   reset-on-close in the caller's `onOpenChange` (it fires with `false` on Cancel/Esc/backdrop).
 - **`ConfirmDialog`** — delete/confirm flows. Pass `onConfirm`, `confirmLabel`, `pending`, and
   `destructive` for the red action. Extra content (e.g. a list of affected items) goes in
-  `children`. Reference: `collections/[slug]/edit-collection-dialog.tsx` (form) and
+  `children`. Reference: `mcp-servers/mcp-server-actions.tsx` (form) and
   `crawls/source-row-actions.tsx` (confirm).
 
 Footer convention (enforced by the shells): ghost **Cancel** on the left, primary/destructive

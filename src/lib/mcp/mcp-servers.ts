@@ -44,6 +44,7 @@ import {
   type DeploymentOAuthConfig,
   type OAuthVerificationErrorCode,
 } from "@/lib/auth/oauth/types";
+import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/provisioning";
 import "@/mcp-templates";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
@@ -52,6 +53,15 @@ export type McpServerToolRow = typeof mcpServerTool.$inferSelect;
 export type McpServerPublic = McpServerRow & {
   mcpEndpoint: string;
 };
+
+/**
+ * True for the code-seeded system endpoints (management, grounding). They're
+ * deployment-wide infrastructure, not a grant's data endpoints, so the Access
+ * grant page filters them out of the reachable-endpoint lists.
+ */
+export function isSystemEndpoint(s: { templateId: string | null }): boolean {
+  return s.templateId != null && SYSTEM_TEMPLATE_IDS.has(s.templateId);
+}
 
 export type McpServerAuthInput =
   | { mode: "api_key" }

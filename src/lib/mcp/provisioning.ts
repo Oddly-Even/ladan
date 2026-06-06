@@ -212,6 +212,16 @@ const SYSTEM_TEMPLATE_SERVERS: ReadonlyArray<{
 ];
 
 /**
+ * The `templateId`s of the code-seeded system endpoints (the admin control plane
+ * + chat grounding). These are deployment-wide infrastructure, not data
+ * endpoints — surfaces that enumerate a grant's reachable endpoints (the Access
+ * grant page) filter them out so they don't masquerade as the grant's own.
+ */
+export const SYSTEM_TEMPLATE_IDS: ReadonlySet<string> = new Set(
+  SYSTEM_TEMPLATE_SERVERS.map((s) => s.templateId),
+);
+
+/**
  * Ensure the code-defined system template servers exist (idempotent — creates a
  * row only when its slug is absent, never overwrites). Run at boot and safe to
  * call repeatedly. Best-effort: a failure here must not block startup.

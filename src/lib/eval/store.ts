@@ -104,6 +104,18 @@ export async function deleteEvalSet(setId: string): Promise<{ found: boolean }> 
   return { found: rows.length > 0 };
 }
 
+export async function updateEvalSet(
+  setId: string,
+  input: { name: string },
+): Promise<{ id: string } | null> {
+  const [row] = await db
+    .update(evalSet)
+    .set({ name: input.name })
+    .where(eq(evalSet.id, setId))
+    .returning({ id: evalSet.id });
+  return row ?? null;
+}
+
 export async function listQuestions(setId: string) {
   return db
     .select()
