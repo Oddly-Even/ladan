@@ -76,6 +76,20 @@ export function createDraftCommand(
 }
 
 /**
+ * The single shared "working draft" the per-resource inline edit/create flows
+ * accumulate into: the most recent draft, or a new one forked from active. (The
+ * /config workbench may hold other drafts; this is the one the operator pages
+ * stage edits into, surfaced by a "review & promote" banner.)
+ */
+export async function getOrCreateWorkingDraftCommand(
+  authz: AuthzContext,
+): Promise<ConfigVersionRow> {
+  authz.require("manage", "Config");
+  const existing = (await listVersions()).find((v) => v.status === "draft");
+  return existing ?? createDraftCommand(authz, { forkFromActive: true, label: "working draft" });
+}
+
+/**
  * Persist a draft's spec (raw — a structurally-invalid draft may be saved) and
  * return the full validation so the caller sees exactly what's wrong and where:
  * structural field paths, unresolved references, and secrets to supply at

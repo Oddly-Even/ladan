@@ -17,6 +17,7 @@ import { writeBackCollectionModel } from "@/lib/migrate/config-writeback";
 import {
   configDriftCommand,
   createDraftCommand,
+  getOrCreateWorkingDraftCommand,
   initActiveConfigCommand,
   promoteDraftCommand,
   updateDraftCommand,
@@ -252,6 +253,13 @@ describe("config drafts + promote", () => {
     expect(await activeCount()).toBe(1);
     // Write-back closed the drift: the document now matches the live cutover.
     expect((await configDriftCommand(admin)).drifted).toBe(false);
+  });
+
+  it("getOrCreateWorkingDraft returns a single shared draft", async () => {
+    const a = await getOrCreateWorkingDraftCommand(admin);
+    expect(a.status).toBe("draft");
+    const b = await getOrCreateWorkingDraftCommand(admin);
+    expect(b.id).toBe(a.id); // same working draft, not a second one
   });
 
   it("seeds the initial active version from live state, idempotently", async () => {
