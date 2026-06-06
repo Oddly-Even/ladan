@@ -33,11 +33,16 @@ import {
   persistPairingState,
 } from "./connection";
 import { createEneoClient, type EneoClient, type EneoMcpServer } from "./client";
+import { LADAN_BRAND, defaultEneoServerName } from "./naming";
 import type { EneoExposedServer, EneoPairingConfig } from "./pairing-types";
 
 export type PairConnectionInput = {
-  /** Ladan MCP server ids to expose into Eneo (may include the management server). */
-  exposedServerIds: string[];
+  /**
+   * Ladan MCP servers to expose into Eneo (may include the management server),
+   * each with an optional operator-set Eneo name (blank/omit ⇒ default branded
+   * name `Ladan · {server name}`).
+   */
+  servers: { serverId: string; name?: string }[];
 };
 
 export type PairConnectionResult = {
@@ -75,15 +80,21 @@ export async function pairConnection(
   const secret = await loadConnectionSecret(connectionId);
   if (!secret) throw new Error(`eneo_connection ${connectionId} not found`);
 
-  const exposed = await loadExposedServers(input.exposedServerIds);
+  const serverIds = input.servers.map((s) => s.serverId);
+  const exposed = await loadExposedServers(serverIds);
   const client = createEneoClient(secret);
+
+  // Operator-set Eneo name per server (blank ⇒ default branded name).
+  const nameOverride = new Map(input.servers.map((s) => [s.serverId, s.name?.trim()]));
+  const eneoNameFor = (s: ExposedServer): string =>
+    nameOverride.get(s.id) || defaultEneoServerName(s.name);
 
   // Fresh callback key every pair (see file header). Revoke the prior one first.
   if (conn.callbackApiKeyId) await revokeApiKey(conn.callbackApiKeyId);
   const key = await createApiKey({
     name: `Eneo pairing — ${conn.label}`,
     scopeKind: "restricted",
-    mcpServerIds: input.exposedServerIds,
+    mcpServerIds: serverIds,
   });
 
   // Match desired servers to any already-registered in Eneo, by recorded id
@@ -106,9 +117,10 @@ export async function pairConnection(
   try {
     for (const server of exposed) {
       const httpUrl = mcpEndpointFor(server.slug);
-      const { id: eneoId, created } = await findOrCreateEneoServer(client, {
+      const eneoName = eneoNameFor(server);
+      const { id: eneoId, created } = await reconcileEneoServer(client, {
         httpUrl,
-        name: server.name,
+        name: eneoName,
         description: server.description,
         token: key.cleartext,
         prior: priorBySlug.get(server.slug),
@@ -131,7 +143,12 @@ export async function pairConnection(
       await client.approveAllTools(eneoId);
 
       registered.push({ slug: server.slug, eneoMcpServerId: eneoId, toolsSynced: tools });
-      exposedState.push({ ladanServerId: server.id, slug: server.slug, eneoMcpServerId: eneoId });
+      exposedState.push({
+        ladanServerId: server.id,
+        slug: server.slug,
+        eneoMcpServerId: eneoId,
+        name: eneoName,
+      });
     }
 
     // Drop Eneo servers from a prior pairing that are no longer exposed.
@@ -204,43 +221,60 @@ export async function unpairConnection(connectionId: string): Promise<UnpairConn
 }
 
 /**
- * Reuse the recorded Eneo server (or one matched by URL) if it still exists,
- * else register a fresh one. Returns the Eneo server id and whether it was
- * created this call (so the caller can roll it back on a later failure).
+ * Converge one exposed server's registration in Eneo to Ladan's desired state.
+ * If it already exists (recorded id, else matched by URL) **update** it — so a
+ * re-pair pushes the current name, description, URL, auth type, and (always) the
+ * freshly-minted callback token; otherwise **create** it. Returns the Eneo
+ * server id and whether it was created this call (for rollback on a later
+ * failure — an updated reuse must NOT be rolled back, it predates this pair).
  *
- * On a fresh create, Eneo probes the remote MCP server; some Eneo versions 400
- * on a failed probe (the client throws), others return 200 with
- * `connection.success === false`. Treat the latter as an error too, so a broken
- * registration never masquerades as success.
+ * The token is pushed on both paths because Ladan re-mints the callback key each
+ * pair: Eneo's create/update re-probes with the supplied credential, so omitting
+ * it would authenticate the probe with the now-revoked old key → 401. A failed
+ * probe is surfaced (4xx throws in the client; create may instead 200 with
+ * `connection.success === false`, handled below) so a broken registration never
+ * masquerades as success.
  */
-async function findOrCreateEneoServer(
+async function reconcileEneoServer(
   client: EneoClient,
   args: {
     httpUrl: string;
     name: string;
     description: string;
-    /** Bearer the create-time probe authenticates with (Eneo reads it from the body). */
+    /** Bearer the create/update probe authenticates with (Eneo reads it from the body). */
     token: string;
     prior: EneoExposedServer | undefined;
     existingById: Map<string, EneoMcpServer>;
     existingByUrl: Map<string, EneoMcpServer>;
   },
 ): Promise<{ id: string; created: boolean }> {
-  if (args.prior && args.existingById.has(args.prior.eneoMcpServerId)) {
-    return { id: args.prior.eneoMcpServerId, created: false };
-  }
-  const byUrl = args.existingByUrl.get(normalizeUrl(args.httpUrl));
-  if (byUrl) return { id: byUrl.id, created: false };
-
-  const result = await client.createMcpServer({
+  // Full desired state, pushed identically on create and update so the Eneo
+  // registration always converges. `name` is the effective name the caller
+  // resolved (operator override, else the default branded name); the description
+  // attributes the source to Ladan.
+  const desired = {
     name: args.name,
     http_url: args.httpUrl,
-    http_auth_type: "bearer",
-    description: args.description,
-    // Eneo probes the remote at create time and authenticates with this credential;
-    // without it the probe hits Ladan's api_key endpoint unauthenticated → 401 → 400.
+    http_auth_type: "bearer" as const,
+    description: args.description
+      ? `${args.description} (registered by ${LADAN_BRAND})`
+      : `Registered by ${LADAN_BRAND}.`,
     http_auth_config_schema: { token: args.token },
-  });
+  };
+
+  const existingId =
+    args.prior && args.existingById.has(args.prior.eneoMcpServerId)
+      ? args.prior.eneoMcpServerId
+      : args.existingByUrl.get(normalizeUrl(args.httpUrl))?.id;
+
+  if (existingId) {
+    // Update converges the reused server (rename, refreshed token, …). A failed
+    // re-probe 4xxs and throws — surfaced to the operator, server left in place.
+    await client.updateMcpServer(existingId, desired);
+    return { id: existingId, created: false };
+  }
+
+  const result = await client.createMcpServer(desired);
   if (!result.server?.id) throw new Error(`Eneo create returned no server id for ${args.httpUrl}`);
   if (result.connection && result.connection.success === false) {
     // Eneo created the row but the probe failed — delete it so the failed pair

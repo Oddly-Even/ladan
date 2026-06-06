@@ -25,11 +25,21 @@ export type EneoConnectionUpdate = z.infer<typeof EneoConnectionUpdateSchema>;
 
 /**
  * Input for pairing a connection: which Ladan MCP servers to register in Eneo
- * as native MCP tool servers. The callback api_key is minted restricted-scoped
- * to exactly these servers.
+ * as native MCP tool servers, each with an optional operator-set display name
+ * (omit/blank ⇒ the default `Ladan · {server name}`). The callback api_key is
+ * minted restricted-scoped to exactly these servers.
  */
 export const EneoPairShape = {
-  exposedServerIds: z.array(z.string().uuid()).min(1).max(50),
+  servers: z
+    .array(
+      z.object({
+        serverId: z.string().uuid(),
+        /** Name registered in Eneo. Omit/blank ⇒ default branded name. */
+        name: z.string().trim().min(1).max(200).optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
 };
 export const EneoPairSchema = z.object(EneoPairShape);
 export type EneoPair = z.infer<typeof EneoPairSchema>;

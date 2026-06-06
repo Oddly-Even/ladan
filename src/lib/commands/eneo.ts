@@ -81,7 +81,7 @@ export function pairEneoConnectionCommand(authz: AuthzContext, id: string, input
       targetId: id,
       params: { connectionId: id, ...input },
     },
-    () => pairConnection(id, { exposedServerIds: input.exposedServerIds }),
+    () => pairConnection(id, { servers: input.servers }),
   );
 }
 

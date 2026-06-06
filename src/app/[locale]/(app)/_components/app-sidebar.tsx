@@ -123,13 +123,13 @@ const ADMIN: NavEntry[] = [
 
 /** Vendor integrations — grouped under one collapsible parent in Administration. */
 const INTEGRATIONS: NavEntry[] = [
+  { href: "/integrations/eneo", labelKey: "nav.eneo", icon: Boxes, can: ["manage", "McpServer"] },
   {
     href: "/integrations/openwebui",
     labelKey: "nav.openwebui",
     icon: PlugZap,
     can: ["manage", "McpServer"],
   },
-  { href: "/integrations/eneo", labelKey: "nav.eneo", icon: Boxes, can: ["manage", "McpServer"] },
 ];
 
 const REFERENCE: NavEntry[] = [

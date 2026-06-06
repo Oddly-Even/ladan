@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/eneo/connection";
+import { defaultEneoServerName } from "@/lib/eneo/naming";
 import { apiKeySteeringPromptAction } from "@/app/actions/api-key-playground";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { Link } from "@/i18n/navigation";
@@ -57,8 +58,15 @@ export default async function EneoIntegrationPage() {
       id: s.id,
       name: s.name,
       slug: s.slug,
+      defaultName: defaultEneoServerName(s.name),
       isManagement: s.slug === MANAGEMENT_SLUG,
     }));
+  const defaultNameByServerId = new Map(pairableServers.map((s) => [s.id, s.defaultName]));
+
+  // The display name a registered server has in Eneo: the persisted name, else
+  // the default (pre-name rows / a server no longer in the pairable list).
+  const eneoNameOf = (e: { ladanServerId: string; slug: string; name?: string }): string =>
+    e.name ?? defaultNameByServerId.get(e.ladanServerId) ?? defaultEneoServerName(e.slug);
 
   return (
     <div>
@@ -96,7 +104,10 @@ export default async function EneoIntegrationPage() {
                       paired={c.eneoConfig != null}
                       pairedCount={exposed.length}
                       servers={pairableServers}
-                      exposedServerIds={exposed.map((e) => e.ladanServerId)}
+                      exposed={exposed.map((e) => ({
+                        serverId: e.ladanServerId,
+                        name: eneoNameOf(e),
+                      }))}
                     />
                     <ConnectionDialog
                       connection={{
@@ -128,6 +139,7 @@ export default async function EneoIntegrationPage() {
                           className="border-border hover:bg-surface-sunken flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[13px]"
                         >
                           <span className="flex items-center gap-2">
+                            <span className="font-medium">{eneoNameOf(s)}</span>
                             <Badge variant="soft" className="font-mono text-[10px]">
                               /mcp/{s.slug}
                             </Badge>

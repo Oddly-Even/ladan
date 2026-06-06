@@ -51,6 +51,21 @@ export type EneoMcpServerCreateResult = {
   connection?: { success?: boolean; tools_discovered?: number; error_message?: string | null };
 };
 
+/**
+ * Body for `updateMcpServer` — Eneo's `MCPServerUpdate` (partial). Pairing
+ * pushes the full desired state on every re-pair so the Eneo registration
+ * converges (renamed servers, moved URL, refreshed credential). The token must
+ * be re-sent because Ladan re-mints the callback key each pair — Eneo's update
+ * re-probes with the supplied credential, falling back to its stale stored one.
+ */
+export type EneoMcpServerUpdate = {
+  name?: string;
+  http_url?: string;
+  http_auth_type?: "none" | "bearer";
+  description?: string;
+  http_auth_config_schema?: Record<string, unknown> | null;
+};
+
 /** Eneo's `MCPServerToolSyncResponse` — the pending changeset after a sync. */
 export type EneoToolSyncResult = {
   has_pending_changes?: boolean;
@@ -77,6 +92,11 @@ export type EneoClient = {
   listMcpServers(): Promise<EneoMcpServer[]>;
   /** POST `/mcp-servers/` — register a remote MCP server (global, admin). */
   createMcpServer(body: EneoMcpServerCreate): Promise<EneoMcpServerCreateResult>;
+  /**
+   * POST `/mcp-servers/{id}/` — update a registered server (partial). Re-probes
+   * the remote; a failed probe is a 4xx (this throws). Returns the updated server.
+   */
+  updateMcpServer(id: string, body: EneoMcpServerUpdate): Promise<EneoMcpServer>;
   /**
    * POST `/mcp-servers/settings/{id}/` — enable the server for the tenant and
    * store its credential. The bearer token goes in `env_vars.token`.
@@ -134,6 +154,12 @@ export function createEneoClient(conn: { baseUrl: string; apiKey: string }): Ene
         method: "POST",
         body,
       })) as EneoMcpServerCreateResult;
+    },
+    async updateMcpServer(id, body) {
+      return (await call(`/mcp-servers/${encodeURIComponent(id)}/`, {
+        method: "POST",
+        body,
+      })) as EneoMcpServer;
     },
     async setMcpServerSettings(id, envVars) {
       await call(`/mcp-servers/settings/${encodeURIComponent(id)}/`, {

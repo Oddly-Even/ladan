@@ -18,6 +18,13 @@ export type EneoExposedServer = {
   slug: string;
   /** The id Eneo assigned to the registered MCP server (its `mcp_servers` row). */
   eneoMcpServerId: string;
+  /**
+   * The effective name registered in Eneo — the operator's override, else the
+   * default branded name. Pre-fills the Manage dialog and labels the registered
+   * server in the UI. Optional for back-compat with rows written before names
+   * were operator-settable (re-pair rewrites it).
+   */
+  name?: string;
 };
 
 /** Eneo-side state created at pairing time; null on the row until paired. */
