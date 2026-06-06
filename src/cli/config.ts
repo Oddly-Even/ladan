@@ -13,6 +13,7 @@
  */
 import { Command } from "commander";
 import { readFileSync } from "node:fs";
+import { closeDb } from "@/lib/db/client";
 import { makeAuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import {
@@ -206,3 +207,6 @@ program
   });
 
 await program.parseAsync(process.argv);
+// Commands that return normally (init/export/versions/drift) leave the DB pool
+// open; drain it so the process exits instead of idling out `idle_timeout`.
+await closeDb();

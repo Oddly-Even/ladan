@@ -23,3 +23,8 @@ const queryClient = postgres(config.DATABASE_URL, {
 export const db = drizzle({ client: queryClient, schema, casing: "snake_case" });
 
 export type DB = typeof db;
+
+// Drain the pool so short-lived processes (CLI) exit promptly instead of
+// blocking the event loop until `idle_timeout`. Long-lived processes (Next.js,
+// workers) never call this.
+export const closeDb = (): Promise<void> => queryClient.end({ timeout: 5 });
