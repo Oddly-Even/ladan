@@ -255,6 +255,37 @@ describe("config drafts + promote", () => {
     expect((await configDriftCommand(admin)).drifted).toBe(false);
   });
 
+  it("mcp server description round-trips through the document", async () => {
+    const draft = await createDraftCommand(admin, {});
+    await updateDraftCommand(admin, draft.id, {
+      version: 1,
+      providerCredentials: [
+        { kind: "openai", label: "main", apiKeyRef: { from: "literal", value: "sk-x" } },
+      ],
+      embeddingModels: [
+        { provider: { kind: "openai", label: "main" }, name: "s", modelName: "m", dim: DIM },
+      ],
+      collections: [{ slug: "docs", name: "Docs" }],
+      mcpServers: [
+        {
+          kind: "template",
+          slug: "kb",
+          name: "KB",
+          description: "Docs knowledge base",
+          templateId: "knowledge",
+          parameterValues: { collections: ["docs"] },
+        },
+      ],
+    } as unknown as LadanConfigSpec);
+    await promoteDraftCommand(admin, draft.id);
+
+    const exported = await exportSpec(admin);
+    const kb = exported.mcpServers.find((s) => s.slug === "kb") as { description?: string };
+    expect(kb.description).toBe("Docs knowledge base");
+    // And re-planning the exported spec is a no-op (description doesn't churn).
+    expect((await plan(admin, exported)).summary.update).toBe(0);
+  });
+
   it("getOrCreateWorkingDraft returns a single shared draft", async () => {
     const a = await getOrCreateWorkingDraftCommand(admin);
     expect(a.status).toBe("draft");

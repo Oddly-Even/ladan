@@ -123,6 +123,7 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
         kind: "template",
         slug: a.slug,
         name: a.name,
+        ...(a.description ? { description: a.description } : {}),
         templateId: a.templateId!,
         parameterValues: a.parameterValues ?? {},
         // jsonb column is typed `Record<string, unknown>`; the row was written
@@ -161,7 +162,14 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
       // A tool whose collections can't resolve to slugs can't be represented in
       // the spec (collections is min(1)) — drop it rather than emit an invalid entry.
       .filter((t) => t.collections.length > 0);
-    return { kind: "freeform", slug: a.slug, name: a.name, tools, auth };
+    return {
+      kind: "freeform",
+      slug: a.slug,
+      name: a.name,
+      ...(a.description ? { description: a.description } : {}),
+      tools,
+      auth,
+    };
   },
 
   diff: (s, a, ctx) => {
@@ -197,6 +205,9 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
     // default-fills/derives extra keys, so re-applying the same subset is a no-op.
     if (s.kind === "template" && templateParamsChanged(s, a)) out.push("parameterValues");
 
+    // Description (freeform/template): omitted ⇒ leave as-is (idempotent).
+    if ((s.description ?? a.description) !== a.description) out.push("description");
+
     // freeform/template: auth is updatable. An omitted spec `auth` means "leave
     // as-is" (keeps re-apply idempotent); an explicit one is enforced.
     if (s.auth !== undefined) {
@@ -211,7 +222,15 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
     return out;
   },
 
-  create: (authz, s, ctx) => createServer(authz, s, ctx),
+  create: async (authz, s, ctx) => {
+    const created = await createServer(authz, s, ctx);
+    // freeform/template description isn't a create-command field on every path;
+    // set it in one place post-create when present.
+    if (s.kind !== "unified" && s.description) {
+      return updateMcpServerCommand(authz, s.slug, { description: s.description });
+    }
+    return created;
+  },
 
   update: async (authz, s, a, ctx) => {
     // kind changes are rejected in diff() (plan error), so here s.kind === kindOf(a).
@@ -225,8 +244,12 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
       });
     }
 
-    // freeform/template: name + auth.
-    let updated = await updateMcpServerCommand(authz, a.slug, { name: s.name, auth: s.auth });
+    // freeform/template: name + description + auth (undefined description ⇒ leave).
+    let updated = await updateMcpServerCommand(authz, a.slug, {
+      name: s.name,
+      description: s.description,
+      auth: s.auth,
+    });
 
     if (s.kind === "template") {
       if (s.templateId !== a.templateId) {
