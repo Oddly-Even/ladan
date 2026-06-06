@@ -27,6 +27,7 @@ import {
 } from "@/lib/auth/api-keys";
 import { loadConfig } from "@/lib/config";
 import { mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 import {
   clearPairingState,
   getConnectionPublic,
@@ -72,6 +73,13 @@ export type PairConnectionResult = {
   providedPromptCommands: string[];
   /** Tool-server URLs OpenWebUI could not reach (usually a localhost PUBLIC_BASE_URL). */
   unreachableToolServers: string[];
+  /**
+   * Whether file upload is exposed to OpenWebUI. Gated on the file-bridge being
+   * present: without it OpenWebUI can't feed a chat-attached file to Ladan's
+   * file-workbench tools, so the callback key is scoped to drop the
+   * `file_workbench` capability + API access when the bridge push failed.
+   */
+  fileUploadEnabled: boolean;
   /** Id of the turnkey Knowledge Assistant preset created, if requested. */
   assistantModelId?: string;
   /** True if an assistant was requested (base model chosen) but couldn't be created. */
@@ -120,27 +128,54 @@ export async function pairConnection(
   // never loads. Surfaced to the operator so a pairing isn't a false success.
   const unreachableToolServers = await verifyExposedToolServers(client, merged, exposed);
 
-  // d. Push the bridge tool (create, or update if it already exists).
-  const existingTool = await client.getTool(LADAN_FILE_BRIDGE_TOOL_ID);
-  if (existingTool) {
-    await client.updateTool(LADAN_FILE_BRIDGE_TOOL_ID, LADAN_FILE_BRIDGE_TOOL);
-  } else {
-    await client.createTool(LADAN_FILE_BRIDGE_TOOL);
+  // d. Push the bridge tool (create, or update if it already exists). Best-effort:
+  // the bridge is what lets OpenWebUI feed a chat-attached file to Ladan's
+  // file-workbench tools, so file upload is gated on it (step f2). A failed push
+  // disables file upload rather than failing the whole pairing.
+  let bridgePresent = true;
+  try {
+    const existingTool = await client.getTool(LADAN_FILE_BRIDGE_TOOL_ID);
+    if (existingTool) {
+      await client.updateTool(LADAN_FILE_BRIDGE_TOOL_ID, LADAN_FILE_BRIDGE_TOOL);
+    } else {
+      await client.createTool(LADAN_FILE_BRIDGE_TOOL);
+    }
+  } catch {
+    bridgePresent = false;
   }
 
-  // e. Set the bridge valves — only on a fresh mint. OpenWebUI's valves update
-  // rebuilds the whole Valves model from the posted fields (unset → defaults),
-  // so a partial write on reuse would wipe `ladan_api_key` back to "". Since the
-  // cleartext is unrecoverable on reuse, we leave the already-installed valves
-  // intact; a base-url change requires a rotation (unpair → pair).
-  if (key.cleartext) {
-    await client.setToolValves(LADAN_FILE_BRIDGE_TOOL_ID, {
-      ladan_base_url: loadConfig().PUBLIC_BASE_URL,
-      ladan_api_key: key.cleartext,
-      owui_files_base_url: conn.baseUrl,
-      mode: "auto",
-    });
+  // e. Set the bridge valves — only on a fresh mint, and only if the bridge is
+  // present. OpenWebUI's valves update rebuilds the whole Valves model from the
+  // posted fields (unset → defaults), so a partial write on reuse would wipe
+  // `ladan_api_key` back to "". Since the cleartext is unrecoverable on reuse, we
+  // leave the already-installed valves intact; a base-url change requires a
+  // rotation (unpair → pair). A valve write that fails leaves the bridge unable
+  // to reach Ladan, so treat that as bridge-not-functional too.
+  if (bridgePresent && key.cleartext) {
+    try {
+      await client.setToolValves(LADAN_FILE_BRIDGE_TOOL_ID, {
+        ladan_base_url: loadConfig().PUBLIC_BASE_URL,
+        ladan_api_key: key.cleartext,
+        owui_files_base_url: conn.baseUrl,
+        mode: "auto",
+      });
+    } catch {
+      bridgePresent = false;
+    }
   }
+
+  // f2. Gate file upload on the bridge. The file-workbench tools (ingest_urls /
+  // qa / summarize / …) and the `/api/uploads` staging endpoint are useless to
+  // OpenWebUI without the bridge, so scope the callback key to drop the
+  // `file_workbench` capability + API access when the bridge isn't present —
+  // enforced on the OpenAPI projection via the key's capability ceiling +
+  // apiAccess. Reconciled every pair so re-installing the bridge re-enables it.
+  await setApiKeyScope(key.apiKeyId, {
+    scopeKind: "restricted",
+    mcpServerIds: input.exposedServerIds,
+    apiAccess: bridgePresent,
+    capabilities: bridgePresent ? null : CAPABILITIES.filter((c) => c !== "file_workbench"),
+  });
 
   // f. Best-effort: enable forwarded user-info headers. Export → merge the flag →
   // import the full config back (so nothing else is dropped). Never fatal.
@@ -202,6 +237,7 @@ export async function pairConnection(
     assistantFailed: assistant.failed,
     bannerId,
     unreachableToolServers,
+    fileUploadEnabled: bridgePresent,
     notice: PAIR_NOTICE,
   };
 }
