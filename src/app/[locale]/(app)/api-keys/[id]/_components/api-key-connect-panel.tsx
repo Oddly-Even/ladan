@@ -175,16 +175,20 @@ function CopyRow({
           title={value ?? undefined}
           className="font-mono text-[12px]"
         />
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            size="icon-xs"
-            disabled={value === null}
-            onClick={() => value !== null && onCopy(value, label)}
-            aria-label={copyAria}
-          >
-            <Copy />
-          </InputGroupButton>
-        </InputGroupAddon>
+        {/* No copy affordance when there's nothing to copy (e.g. the one-time
+            bearer after it's been revealed) — a disabled icon just reads as a
+            dead button. The hint below explains why it's gone. */}
+        {value !== null ? (
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-xs"
+              onClick={() => onCopy(value, label)}
+              aria-label={copyAria}
+            >
+              <Copy />
+            </InputGroupButton>
+          </InputGroupAddon>
+        ) : null}
       </InputGroup>
       {hint ? <p className="text-muted-foreground text-[12px]">{hint}</p> : null}
     </div>
