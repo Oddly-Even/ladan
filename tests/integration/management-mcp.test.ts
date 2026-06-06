@@ -148,8 +148,8 @@ describe("management destructive confirmation (in-memory)", () => {
     });
     try {
       const res = (await conn.client.callTool({
-        name: "delete_collection",
-        arguments: { slug: "ghost" },
+        name: "discard_draft",
+        arguments: { id: "00000000-0000-0000-0000-000000000000" },
       })) as ToolResult;
       expect(toolText(res)).toContain("confirm: true");
     } finally {
@@ -168,10 +168,10 @@ describe("management destructive confirmation (in-memory)", () => {
     });
     try {
       const res = (await accepted.client.callTool({
-        name: "delete_collection",
-        arguments: { slug: "ghost" },
+        name: "discard_draft",
+        arguments: { id: "00000000-0000-0000-0000-000000000000" },
       })) as ToolResult;
-      // The command ran against a non-existent slug → found: false.
+      // The command ran against a non-existent draft id → found: false.
       expect(res.structuredContent?.result).toMatchObject({ found: false });
     } finally {
       await accepted.close();
@@ -185,8 +185,8 @@ describe("management destructive confirmation (in-memory)", () => {
     });
     try {
       const res = (await cancelled.client.callTool({
-        name: "delete_collection",
-        arguments: { slug: "ghost" },
+        name: "discard_draft",
+        arguments: { id: "00000000-0000-0000-0000-000000000000" },
       })) as ToolResult;
       expect(toolText(res)).toMatch(/cancelled/i);
     } finally {
@@ -203,8 +203,8 @@ describe("management destructive confirmation (in-memory)", () => {
     });
     try {
       const res = (await conn.client.callTool({
-        name: "delete_collection",
-        arguments: { slug: "ghost", confirm: true },
+        name: "discard_draft",
+        arguments: { id: "00000000-0000-0000-0000-000000000000", confirm: true },
       })) as ToolResult;
       expect(res.structuredContent?.result).toMatchObject({ found: false });
     } finally {
@@ -317,6 +317,6 @@ describe("management discovery (over the wire)", () => {
     expect(names).toContain("list_collections");
     expect(names).toContain("list_mcp_servers");
     // A non-pinned tool stays hidden until load_tools activates it.
-    expect(names).not.toContain("create_collection");
+    expect(names).not.toContain("list_users");
   });
 });

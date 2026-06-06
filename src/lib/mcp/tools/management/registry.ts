@@ -14,107 +14,22 @@ import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "
 // handlers, since it transitively imports this registry via the templates barrel.
 import { LadanConfigSpecSchema } from "@/lib/config-engine/spec";
 
-import { CollectionCreateWithMcpSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
-import {
-  McpServerCreateSchema,
-  McpServerToolAddSchema,
-  McpServerToolUpdateSchema,
-  McpServerUpdateSchema,
-} from "@/lib/schemas/mcp-server";
-import {
-  ProviderCredentialCreateSchema,
-  ProviderCredentialCreateShape,
-} from "@/lib/schemas/provider-credential";
-import {
-  EmbeddingModelCreateSchema,
-  EmbeddingModelCreateShape,
-  EmbeddingModelUpdateSchema,
-  EmbeddingModelUpdateShape,
-} from "@/lib/schemas/embedding-model";
-import {
-  CompletionModelCreateSchema,
-  CompletionModelCreateShape,
-  CompletionModelUpdateSchema,
-  CompletionModelUpdateShape,
-} from "@/lib/schemas/completion-model";
-import {
-  CompletionEndpointCreateSchema,
-  CompletionEndpointCreateShape,
-  CompletionEndpointUpdateSchema,
-  CompletionEndpointUpdateShape,
-} from "@/lib/schemas/completion-endpoint";
-import {
-  RerankModelCreateSchema,
-  RerankModelCreateShape,
-  RerankModelUpdateSchema,
-  RerankModelUpdateShape,
-} from "@/lib/schemas/rerank-model";
-import {
-  TranscriptionModelCreateSchema,
-  TranscriptionModelCreateShape,
-  TranscriptionModelUpdateSchema,
-  TranscriptionModelUpdateShape,
-} from "@/lib/schemas/transcription-model";
-import {
-  CrawlSourceCreateSchema,
-  CrawlSourceUpdateSchema,
-  LinkExistingSourceSchema,
-  SubScopeCreateSchema,
-} from "@/lib/schemas/crawl-source";
-import { PushSourceCreateSchema } from "@/lib/schemas/data-source";
 import { OpenWebUiPairSchema, OpenWebUiPairShape } from "@/lib/schemas/openwebui";
 
+import { listCollectionsCommand } from "@/lib/commands/collections";
 import {
-  createCollectionCommand,
-  deleteCollectionCommand,
-  listCollectionsCommand,
-  updateCollectionCommand,
-} from "@/lib/commands/collections";
-import {
-  addToolCommand,
-  createMcpServerCommand,
-  createUnifiedServerCommand,
-  CreateUnifiedInputSchema,
-  CreateUnifiedInputShape,
-  deleteMcpServerCommand,
-  deleteToolCommand,
   listMcpServersCommand,
   listToolsCommand,
   loadMcpServerCommand,
-  updateMcpServerCommand,
-  updateToolCommand,
-  updateUnifiedMembersCommand,
-  UpdateUnifiedInputSchema,
-  UpdateUnifiedInputShape,
 } from "@/lib/commands/mcp-servers";
 import {
-  ApiKeyCreateSchema,
-  ApiKeyCreateWireShape,
-  ApiKeyScopeSchema,
-  ApiKeyScopeWireShape,
-  ApiKeyUpdateSchema,
-  ApiKeyUpdateShape,
-  createApiKeyCommand,
-  deleteApiKeyCommand,
   listApiKeysCommand,
   loadApiKeyCommand,
   revokeApiKeyCommand,
   rotateApiKeyCommand,
-  setApiKeyScopeCommand,
-  updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
 import {
   cleanupModelMigrationCommand,
-  createCompletionModelCommand,
-  createEmbeddingModelCommand,
-  createProviderCredentialCommand,
-  createRerankModelCommand,
-  createTranscriptionModelCommand,
-  deleteCompletionModelCommand,
-  deleteEmbeddingModelCommand,
-  deleteProviderCredentialCommand,
-  deleteRerankModelCommand,
-  deleteTranscriptionModelCommand,
   discardModelMigrationCommand,
   getModelMigrationProgressCommand,
   listCompletionModelsCommand,
@@ -125,32 +40,11 @@ import {
   listTranscriptionModelsCommand,
   modelAvailabilityCommand,
   rollbackModelMigrationCommand,
-  setCompletionModelDefaultCommand,
-  setCompletionModelHelperDefaultCommand,
-  setEmbeddingModelDefaultCommand,
-  setRerankModelDefaultCommand,
-  setTranscriptionModelDefaultCommand,
   startModelMigrationCommand,
-  updateCompletionModelCommand,
-  updateEmbeddingModelCommand,
-  updateRerankModelCommand,
-  updateTranscriptionModelCommand,
 } from "@/lib/commands/providers";
-import {
-  createCompletionEndpointCommand,
-  deleteCompletionEndpointCommand,
-  listCompletionEndpointsCommand,
-  updateCompletionEndpointCommand,
-} from "@/lib/commands/completion-endpoints";
+import { listCompletionEndpointsCommand } from "@/lib/commands/completion-endpoints";
 import {
   cancelRunCommand,
-  createOrphanSourceCommand,
-  createPushSourceCommand,
-  createSourceCommand,
-  createSubScopeCommand,
-  deleteSourceStandaloneCommand,
-  linkExistingSourceCommand,
-  linkSourceToCollectionsCommand,
   listLinkableSourcesCommand,
   listRunPagesCommand,
   listRunsCommand,
@@ -161,8 +55,6 @@ import {
   resumeSourceCommand,
   syncRobotsCommand,
   triggerRunCommand,
-  unlinkSourceCommand,
-  updateSourceCommand,
 } from "@/lib/commands/sources";
 import {
   searchMunicipalities,
@@ -377,48 +269,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     (authz) => listCollectionsCommand(authz),
   ),
-  bodyOp(
-    {
-      name: "create_collection",
-      resource: "collections",
-      title: "Create collection",
-      description: "Create a collection. Omit embeddingModelId to use the deployment default.",
-    },
-    CollectionCreateWithMcpSchema,
-    CollectionCreateWithMcpSchema.shape,
-    {},
-    (authz, input) => createCollectionCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_collection",
-      resource: "collections",
-      title: "Update collection",
-      description: "Rename a collection (slug is immutable).",
-    },
-    "slug",
-    slug(COLLECTION_SLUG),
-    CollectionUpdateSchema,
-    CollectionUpdateSchema.shape,
-    {},
-    (authz, s, body) => updateCollectionCommand(authz, s, body),
-  ),
-  argOp(
-    {
-      name: "delete_collection",
-      resource: "collections",
-      title: "Delete collection",
-      description: "Delete a collection and cascade its sources, documents, and embeddings.",
-    },
-    "slug",
-    slug(COLLECTION_SLUG),
-    {
-      destructive: true,
-      confirmSummary: (s) =>
-        `Delete collection "${s}" and all of its sources, documents, and embeddings.`,
-    },
-    (authz, s) => deleteCollectionCommand(authz, s),
-  ),
 
   // -------------------------------------------------------------------------
   // MCP servers
@@ -461,46 +311,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     { readOnly: true },
     (authz, s) => loadMcpServerCommand(authz, s),
   ),
-  bodyOp(
-    {
-      name: "create_mcp_server",
-      resource: "mcp_servers",
-      title: "Create MCP server",
-      description:
-        "Create a freeform MCP server. `auth` defaults to api_key when omitted. To create a template- or collection-backed server (e.g. a knowledge server over collections), use apply_config with a template/module spec instead.",
-    },
-    McpServerCreateSchema,
-    McpServerCreateSchema.shape,
-    {},
-    (authz, input) => createMcpServerCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_mcp_server",
-      resource: "mcp_servers",
-      title: "Update MCP server",
-      description:
-        "Edit an MCP server's name, description, auth mode (api_key | oauth | none), or OAuth required scopes. To connect a server to collections or change its kind (freeform↔template↔unified), use the declarative export_config → apply_config flow instead — those aren't editable here.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    McpServerUpdateSchema,
-    McpServerUpdateSchema.shape,
-    {},
-    (authz, s, body) => updateMcpServerCommand(authz, s, body),
-  ),
-  argOp(
-    {
-      name: "delete_mcp_server",
-      resource: "mcp_servers",
-      title: "Delete MCP server",
-      description: "Delete an MCP server and its tools.",
-    },
-    "slug",
-    slug("MCP server slug."),
-    { destructive: true, confirmSummary: (s) => `Delete MCP server "${s}" and its tools.` },
-    (authz, s) => deleteMcpServerCommand(authz, s),
-  ),
   argOp(
     {
       name: "list_mcp_server_tools",
@@ -512,73 +322,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid("MCP server id (UUID)."),
     { readOnly: true },
     (authz, id) => listToolsCommand(authz, id),
-  ),
-  pathBodyOp(
-    {
-      name: "add_mcp_server_tool",
-      resource: "mcp_servers",
-      title: "Add MCP server tool",
-      description: "Add a tool to a freeform MCP server.",
-    },
-    "mcpServerId",
-    uuid("MCP server id (UUID)."),
-    McpServerToolAddSchema,
-    McpServerToolAddSchema.shape,
-    {},
-    (authz, id, body) => addToolCommand(authz, id, body),
-  ),
-  pathBodyOp(
-    {
-      name: "update_mcp_server_tool",
-      resource: "mcp_servers",
-      title: "Update MCP server tool",
-      description: "Edit a tool's description or config.",
-    },
-    "toolId",
-    uuid("MCP server tool id (UUID)."),
-    McpServerToolUpdateSchema,
-    McpServerToolUpdateSchema.shape,
-    {},
-    (authz, id, body) => updateToolCommand(authz, id, body),
-  ),
-  argOp(
-    {
-      name: "delete_mcp_server_tool",
-      resource: "mcp_servers",
-      title: "Delete MCP server tool",
-      description: "Remove a tool from an MCP server.",
-    },
-    "toolId",
-    uuid("MCP server tool id (UUID)."),
-    { destructive: true, confirmSummary: () => "Delete this MCP server tool." },
-    (authz, id) => deleteToolCommand(authz, id),
-  ),
-  bodyOp(
-    {
-      name: "create_unified_mcp_server",
-      resource: "mcp_servers",
-      title: "Create unified MCP server",
-      description:
-        "Create a unified (composite) server bundling member servers' tools under one endpoint.",
-    },
-    CreateUnifiedInputSchema,
-    CreateUnifiedInputShape,
-    {},
-    (authz, input) => createUnifiedServerCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_unified_mcp_server",
-      resource: "mcp_servers",
-      title: "Update unified MCP server",
-      description: "Replace a unified server's members and/or discovery config.",
-    },
-    "slug",
-    slug("Unified MCP server slug."),
-    UpdateUnifiedInputSchema,
-    UpdateUnifiedInputShape,
-    {},
-    (authz, s, body) => updateUnifiedMembersCommand(authz, s, body),
   ),
 
   // -------------------------------------------------------------------------
@@ -651,48 +394,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     { readOnly: true },
     (authz, id) => loadApiKeyCommand(authz, id),
   ),
-  bodyOp(
-    {
-      name: "create_api_key",
-      resource: "api_keys",
-      title: "Create API key",
-      description:
-        "Mint an API key, optionally caller-scoped to specific collections and capability bundles (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices) so it sees exactly that knowledge + those tools over a shared gateway — no per-assistant server needed. Omit `collections`/`capabilities` for unrestricted. Returns the cleartext token once — store it securely.",
-    },
-    ApiKeyCreateSchema,
-    ApiKeyCreateWireShape,
-    {},
-    (authz, input) => createApiKeyCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_api_key",
-      resource: "api_keys",
-      title: "Update API key",
-      description: "Rename an API key.",
-    },
-    "id",
-    uuid("API key id (UUID)."),
-    ApiKeyUpdateSchema,
-    ApiKeyUpdateShape,
-    {},
-    (authz, id, body) => updateApiKeyCommand(authz, id, body),
-  ),
-  pathBodyOp(
-    {
-      name: "set_api_key_scope",
-      resource: "api_keys",
-      title: "Set API key scope",
-      description:
-        "Change an API key's scope: server axis (all vs restricted to specific MCP servers), REST API access, and the caller-scope axes — `collections` (collection-id ceiling) and `capabilities` (bundles). Both caller-scope axes are a full replace: pass them to set, omit `collections` for all collections and `capabilities` for all capabilities.",
-    },
-    "id",
-    uuid("API key id (UUID)."),
-    ApiKeyScopeSchema,
-    ApiKeyScopeWireShape,
-    {},
-    (authz, id, body) => setApiKeyScopeCommand(authz, id, body),
-  ),
   argOp(
     {
       name: "rotate_api_key",
@@ -723,18 +424,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     (authz, id) => revokeApiKeyCommand(authz, id),
   ),
-  argOp(
-    {
-      name: "delete_api_key",
-      resource: "api_keys",
-      title: "Delete API key",
-      description: "Permanently delete an API key.",
-    },
-    "id",
-    uuid("API key id (UUID)."),
-    { destructive: true, confirmSummary: () => "Permanently delete this API key." },
-    (authz, id) => deleteApiKeyCommand(authz, id),
-  ),
 
   // -------------------------------------------------------------------------
   // Provider credentials + models
@@ -747,30 +436,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       description: "List provider credentials (API keys shown only as a preview).",
     },
     (authz) => listProviderCredentialsCommand(authz),
-  ),
-  bodyOp(
-    {
-      name: "create_provider_credential",
-      resource: "providers",
-      title: "Create provider credential",
-      description: "Register a provider credential (openai / anthropic / openai-compatible).",
-    },
-    ProviderCredentialCreateSchema,
-    ProviderCredentialCreateShape,
-    {},
-    (authz, input) => createProviderCredentialCommand(authz, input),
-  ),
-  argOp(
-    {
-      name: "delete_provider_credential",
-      resource: "providers",
-      title: "Delete provider credential",
-      description: "Delete a provider credential (fails if any model references it).",
-    },
-    "id",
-    uuid("Provider credential id (UUID)."),
-    { destructive: true, confirmSummary: () => "Delete this provider credential." },
-    (authz, id) => deleteProviderCredentialCommand(authz, id),
   ),
   listOp(
     {
@@ -793,57 +458,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     (authz) => listEmbeddingModelsCommand(authz),
   ),
-  bodyOp(
-    {
-      name: "create_embedding_model",
-      resource: "providers",
-      title: "Create embedding model",
-      description: "Register an embedding model under a provider credential.",
-    },
-    EmbeddingModelCreateSchema,
-    EmbeddingModelCreateShape,
-    {},
-    (authz, input) => createEmbeddingModelCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_embedding_model",
-      resource: "providers",
-      title: "Update embedding model",
-      description: "Edit an embedding model's name, chunking, prefixes, or pricing.",
-    },
-    "id",
-    uuid("Embedding model id (UUID)."),
-    EmbeddingModelUpdateSchema,
-    EmbeddingModelUpdateShape,
-    {},
-    (authz, id, body) => updateEmbeddingModelCommand(authz, id, body),
-  ),
-  argOp(
-    {
-      name: "delete_embedding_model",
-      resource: "providers",
-      title: "Delete embedding model",
-      description:
-        "Delete an embedding model (fails if referenced by collections, files, or tools).",
-    },
-    "id",
-    uuid("Embedding model id (UUID)."),
-    { destructive: true, confirmSummary: () => "Delete this embedding model." },
-    (authz, id) => deleteEmbeddingModelCommand(authz, id),
-  ),
-  argOp(
-    {
-      name: "set_default_embedding_model",
-      resource: "providers",
-      title: "Set default embedding model",
-      description: "Mark an embedding model as the deployment default.",
-    },
-    "id",
-    uuid("Embedding model id (UUID)."),
-    {},
-    (authz, id) => setEmbeddingModelDefaultCommand(authz, id),
-  ),
 
   // Completion models
   listOp(
@@ -854,68 +468,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       description: "List chat/completion models.",
     },
     (authz) => listCompletionModelsCommand(authz),
-  ),
-  bodyOp(
-    {
-      name: "create_completion_model",
-      resource: "providers",
-      title: "Create completion model",
-      description: "Register a chat/completion model under a provider credential.",
-    },
-    CompletionModelCreateSchema,
-    CompletionModelCreateShape,
-    {},
-    (authz, input) => createCompletionModelCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_completion_model",
-      resource: "providers",
-      title: "Update completion model",
-      description: "Edit a completion model's name or pricing.",
-    },
-    "id",
-    uuid("Completion model id (UUID)."),
-    CompletionModelUpdateSchema,
-    CompletionModelUpdateShape,
-    {},
-    (authz, id, body) => updateCompletionModelCommand(authz, id, body),
-  ),
-  argOp(
-    {
-      name: "delete_completion_model",
-      resource: "providers",
-      title: "Delete completion model",
-      description: "Delete a completion model (fails if referenced by a tool).",
-    },
-    "id",
-    uuid("Completion model id (UUID)."),
-    { destructive: true, confirmSummary: () => "Delete this completion model." },
-    (authz, id) => deleteCompletionModelCommand(authz, id),
-  ),
-  argOp(
-    {
-      name: "set_default_completion_model",
-      resource: "providers",
-      title: "Set default completion model",
-      description: "Mark a completion model as the default.",
-    },
-    "id",
-    uuid("Completion model id (UUID)."),
-    {},
-    (authz, id) => setCompletionModelDefaultCommand(authz, id),
-  ),
-  argOp(
-    {
-      name: "set_helper_default_completion_model",
-      resource: "providers",
-      title: "Set helper-default completion model",
-      description: "Mark a completion model as the platform helper-generation default.",
-    },
-    "id",
-    uuid("Completion model id (UUID)."),
-    {},
-    (authz, id) => setCompletionModelHelperDefaultCommand(authz, id),
   ),
 
   // Completion endpoints
@@ -929,46 +481,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     (authz) => listCompletionEndpointsCommand(authz),
   ),
-  bodyOp(
-    {
-      name: "create_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Create completion endpoint",
-      description:
-        "Publish a completion endpoint: a completion model plus one or more attached MCP servers (connected read-only), reachable for public chat by slug. Access is open with rate limits + optional Turnstile.",
-    },
-    CompletionEndpointCreateSchema,
-    CompletionEndpointCreateShape,
-    {},
-    (authz, input) => createCompletionEndpointCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Update completion endpoint",
-      description:
-        "Edit a completion endpoint's model, attached servers, access policy (rate limits, session TTL), or Turnstile config.",
-    },
-    "slug",
-    slug("Completion endpoint slug."),
-    CompletionEndpointUpdateSchema,
-    CompletionEndpointUpdateShape,
-    {},
-    (authz, s, body) => updateCompletionEndpointCommand(authz, s, body),
-  ),
-  argOp(
-    {
-      name: "delete_completion_endpoint",
-      resource: "completion_endpoints",
-      title: "Delete completion endpoint",
-      description: "Delete a completion endpoint (its public chat slug stops working).",
-    },
-    "slug",
-    slug("Completion endpoint slug."),
-    { destructive: true, confirmSummary: (s) => `Delete completion endpoint "${s}".` },
-    (authz, s) => deleteCompletionEndpointCommand(authz, s),
-  ),
 
   // Rerank models
   listOp(
@@ -980,56 +492,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     (authz) => listRerankModelsCommand(authz),
   ),
-  bodyOp(
-    {
-      name: "create_rerank_model",
-      resource: "providers",
-      title: "Create rerank model",
-      description: "Register a rerank (cross-encoder) model under a provider credential.",
-    },
-    RerankModelCreateSchema,
-    RerankModelCreateShape,
-    {},
-    (authz, input) => createRerankModelCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_rerank_model",
-      resource: "providers",
-      title: "Update rerank model",
-      description: "Edit a rerank model's name or pricing.",
-    },
-    "id",
-    uuid("Rerank model id (UUID)."),
-    RerankModelUpdateSchema,
-    RerankModelUpdateShape,
-    {},
-    (authz, id, body) => updateRerankModelCommand(authz, id, body),
-  ),
-  argOp(
-    {
-      name: "delete_rerank_model",
-      resource: "providers",
-      title: "Delete rerank model",
-      description: "Delete a rerank model (fails if referenced by a tool).",
-    },
-    "id",
-    uuid("Rerank model id (UUID)."),
-    { destructive: true, confirmSummary: () => "Delete this rerank model." },
-    (authz, id) => deleteRerankModelCommand(authz, id),
-  ),
-  argOp(
-    {
-      name: "set_default_rerank_model",
-      resource: "providers",
-      title: "Set default rerank model",
-      description: "Mark a rerank model as the default (used by deep_retrieve).",
-    },
-    "id",
-    uuid("Rerank model id (UUID)."),
-    {},
-    (authz, id) => setRerankModelDefaultCommand(authz, id),
-  ),
 
   // Transcription models
   listOp(
@@ -1040,56 +502,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       description: "List speech-to-text models.",
     },
     (authz) => listTranscriptionModelsCommand(authz),
-  ),
-  bodyOp(
-    {
-      name: "create_transcription_model",
-      resource: "providers",
-      title: "Create transcription model",
-      description: "Register a transcription model under a provider credential.",
-    },
-    TranscriptionModelCreateSchema,
-    TranscriptionModelCreateShape,
-    {},
-    (authz, input) => createTranscriptionModelCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_transcription_model",
-      resource: "providers",
-      title: "Update transcription model",
-      description: "Edit a transcription model's name or pricing.",
-    },
-    "id",
-    uuid("Transcription model id (UUID)."),
-    TranscriptionModelUpdateSchema,
-    TranscriptionModelUpdateShape,
-    {},
-    (authz, id, body) => updateTranscriptionModelCommand(authz, id, body),
-  ),
-  argOp(
-    {
-      name: "delete_transcription_model",
-      resource: "providers",
-      title: "Delete transcription model",
-      description: "Delete a transcription model.",
-    },
-    "id",
-    uuid("Transcription model id (UUID)."),
-    { destructive: true, confirmSummary: () => "Delete this transcription model." },
-    (authz, id) => deleteTranscriptionModelCommand(authz, id),
-  ),
-  argOp(
-    {
-      name: "set_default_transcription_model",
-      resource: "providers",
-      title: "Set default transcription model",
-      description: "Mark a transcription model as the default.",
-    },
-    "id",
-    uuid("Transcription model id (UUID)."),
-    {},
-    (authz, id) => setTranscriptionModelDefaultCommand(authz, id),
   ),
 
   // Embedding-model migrations
@@ -1226,148 +638,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     () => Promise.resolve(listFeedTemplates().map(toFeedTemplateResult)),
     z.array(FeedTemplateResultSchema),
-  ),
-  pathBodyOp(
-    {
-      name: "create_source",
-      resource: "sources",
-      title: "Create source",
-      description:
-        "Create a crawl/sitemap/open_eplatform/feed source for a collection. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities`; for a `feed` source, get the `url` from `list_feed_templates` rather than guessing.",
-    },
-    "collectionSlug",
-    slug(COLLECTION_SLUG),
-    CrawlSourceCreateSchema,
-    CrawlSourceCreateSchema.shape,
-    {},
-    (authz, s, body) => createSourceCommand(authz, s, body),
-  ),
-  bodyOp(
-    {
-      name: "create_orphan_source",
-      resource: "sources",
-      title: "Create orphan source",
-      description:
-        "Create an unlinked crawl source for later use. For an `open_eplatform` (municipal e-services) source, get the canonical `url` from `search_municipalities`; for a `feed` source, get the `url` from `list_feed_templates` rather than guessing.",
-    },
-    CrawlSourceCreateSchema,
-    CrawlSourceCreateSchema.shape,
-    {},
-    (authz, input) => createOrphanSourceCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "create_sub_scope",
-      resource: "sources",
-      title: "Create sub-scope",
-      description:
-        "Link an existing crawl to a collection under a narrower path prefix (reuses fetched pages).",
-    },
-    "targetCollectionSlug",
-    slug("Target collection slug."),
-    SubScopeCreateSchema,
-    SubScopeCreateSchema.shape,
-    {},
-    (authz, s, body) => createSubScopeCommand(authz, s, body),
-  ),
-  pathBodyOp(
-    {
-      name: "create_push_source",
-      resource: "sources",
-      title: "Create push source",
-      description: "Create a push data source on a collection.",
-    },
-    "collectionSlug",
-    slug(COLLECTION_SLUG),
-    PushSourceCreateSchema,
-    PushSourceCreateSchema.shape,
-    {},
-    (authz, s, body) => createPushSourceCommand(authz, s, body),
-  ),
-  pathBodyOp(
-    {
-      name: "link_existing_source",
-      resource: "sources",
-      title: "Link existing source",
-      description: "Link an existing crawl source to a collection as a whole-site member.",
-    },
-    "collectionSlug",
-    slug(COLLECTION_SLUG),
-    LinkExistingSourceSchema,
-    LinkExistingSourceSchema.shape,
-    {},
-    (authz, s, body) => linkExistingSourceCommand(authz, s, body),
-  ),
-  defineOp<{ sourceId: string; collectionSlugs: string[] }>({
-    name: "link_source_to_collections",
-    resource: "sources",
-    title: "Link source to collections",
-    description: "Link one crawl source into several collections at once.",
-    readOnly: false,
-    inputSchema: {
-      sourceId: uuid(SOURCE_ID),
-      collectionSlugs: z
-        .array(z.string())
-        .min(1)
-        .describe("Collection slugs to link this source into."),
-    },
-    parse: (raw) =>
-      z
-        .object({ sourceId: z.string().uuid(), collectionSlugs: z.array(z.string()).min(1) })
-        .parse(raw),
-    run: (authz, a) => linkSourceToCollectionsCommand(authz, a.sourceId, a.collectionSlugs),
-  }),
-  defineOp<{
-    collectionSlug: string;
-    sourceId: string;
-    body: z.infer<typeof CrawlSourceUpdateSchema>;
-  }>({
-    name: "update_source",
-    resource: "sources",
-    title: "Update source",
-    description:
-      'Edit a crawl source\'s settings within a collection. When switching to `crawlType: "open_eplatform"` (municipal e-services), get the canonical `url` from `search_municipalities`; when switching to `crawlType: "feed"`, get the `url` from `list_feed_templates` rather than guessing.',
-    readOnly: false,
-    inputSchema: {
-      collectionSlug: slug(COLLECTION_SLUG),
-      sourceId: uuid(SOURCE_ID),
-      ...CrawlSourceUpdateSchema.shape,
-    },
-    parse: (raw) => {
-      const r = (raw ?? {}) as Record<string, unknown>;
-      return {
-        collectionSlug: z.string().parse(r.collectionSlug),
-        sourceId: z.string().uuid().parse(r.sourceId),
-        body: CrawlSourceUpdateSchema.parse(raw),
-      };
-    },
-    run: (authz, a) => updateSourceCommand(authz, a.collectionSlug, a.sourceId, a.body),
-  }),
-  defineOp<{ collectionSlug: string; sourceId: string }>({
-    name: "delete_source",
-    resource: "sources",
-    title: "Delete source",
-    description:
-      "Remove a crawl source from a collection — fully deletes the source (and its pages/runs/embeddings) when no other collection still references it.",
-    readOnly: false,
-    destructive: true,
-    inputSchema: { collectionSlug: slug(COLLECTION_SLUG), sourceId: uuid(SOURCE_ID) },
-    parse: (raw) =>
-      z.object({ collectionSlug: z.string(), sourceId: z.string().uuid() }).parse(raw),
-    confirmSummary: (a) => `Delete crawl source ${a.sourceId} from "${a.collectionSlug}".`,
-    run: (authz, a) => unlinkSourceCommand(authz, a.collectionSlug, a.sourceId),
-  }),
-  argOp(
-    {
-      name: "delete_source_standalone",
-      resource: "sources",
-      title: "Delete source (standalone)",
-      description: "Delete an orphaned/standalone crawl source.",
-    },
-    "sourceId",
-    uuid(SOURCE_ID),
-    { destructive: true, confirmSummary: (id) => `Delete crawl source ${id} and all its data.` },
-    (authz, id) => deleteSourceStandaloneCommand(authz, id),
   ),
   argOp(
     {

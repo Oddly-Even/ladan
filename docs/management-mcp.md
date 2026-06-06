@@ -1,6 +1,8 @@
 # Management MCP server
 
-The **management** template exposes the operator control plane over MCP: an agent can do anything the admin UI can — manage collections, sources, MCP servers, API keys, provider credentials and models, users, evaluations, and uploaded files — as focused MCP tools. It is the same surface as the web UI, driven by the same code.
+The **management** template exposes the operator control plane over MCP: an agent can inspect the deployment (collections, sources, MCP servers, API keys, provider credentials and models, completion endpoints), run runtime operations (crawl runs, key rotation, file ingest, model migrations, users, evaluations, OpenWebUI pairing), and change configuration through the versioned config-document flow — as focused MCP tools. It is the same surface as the web UI, driven by the same code.
+
+**Configuration is changed only through the config document, not per-resource CRUD.** There are no `create_collection` / `update_mcp_server` / `create_embedding_model` / `create_source` (etc.) tools. To add, edit, or remove a configured resource you edit the declarative `LadanConfigSpec` and promote it: `export_config` (or `create_draft { forkFromActive: true }`) → edit the spec → `update_draft` → `validate_config` → `promote_config`. The one-shot `plan_config` / `apply_config` pair does the same against an inline spec without a stored draft. The surviving per-resource tools are reads (`list_*` / `get_*`) and imperative/runtime operations only.
 
 Source: `src/mcp-templates/management.ts`, `src/lib/mcp/tools/management/**`, `src/lib/commands/**`.
 
@@ -19,7 +21,7 @@ Because both views call the identical command, behaviour, validation (the same `
 
 ## Tool surface and discovery
 
-One MCP tool _kind_ (`management_op`) backs every operation; the template materializes one focused tool per entry in `src/lib/mcp/tools/management/registry.ts` (`list_collections`, `create_collection`, `delete_collection`, `rotate_api_key`, `create_embedding_model`, …). Tools are computed from the registry at request time — there are no stored tool rows, so adding an operation is a single registry entry.
+One MCP tool _kind_ (`management_op`) backs every operation; the template materializes one focused tool per entry in `src/lib/mcp/tools/management/registry.ts` (`list_collections`, `rotate_api_key`, `trigger_run`, `start_model_migration`, the config-document tools, …). Tools are computed from the registry at request time — there are no stored tool rows, so adding an operation is a single registry entry. The registry holds read tools, runtime/imperative tools, and the config-document tools — no per-resource config CRUD.
 
 A few ops surface reference data rather than wrap a command, each mirroring a picker the operator UI already offers so an agent uses canonical values instead of guessing:
 
@@ -27,9 +29,14 @@ A few ops surface reference data rather than wrap a command, each mirroring a pi
 - `list_feed_templates` returns the curated RSS/Atom feed catalog (Riksdagen document feeds, SKR, …) the "Add source" feed picker offers — use a row's `feedUrl` as the source `url` + `crawlType: "feed"`.
 - `list_mcp_templates` returns the built-in MCP server templates the `/mcp-servers` UI provisions from, each with its declared parameters (key, type, required).
 
-Three ops drive the declarative config engine (Terraform-style desired state over the whole deployment): `plan_config` (preview the delta for a `LadanConfigSpec`, read-only), `apply_config` (converge to the spec; destructive — prune is gated by the elicitation confirm), and `export_config` (dump live state as a spec, secrets as placeholder refs). See [Declarative configuration](declarative-config.md).
+**Configuration changes go through the config document.** All configured state is described by one declarative `LadanConfigSpec` (Terraform-style desired state over the whole deployment), edited and promoted through versioned drafts:
 
-**Prefer the declarative flow for structural or multi-resource changes.** The per-resource `create_*`/`update_*` tools are best for a single targeted edit; for anything structural — changing a server's auth mode, connecting a server to collections, switching a server's kind, or editing several resources together — `export_config` → edit the spec → `apply_config` is far less error-prone than chaining imperative calls (and some of those changes, e.g. connecting collections or changing kind, aren't expressible imperatively at all).
+- `export_config` — dump live state as a spec (secrets as placeholder refs), read-only.
+- `plan_config` / `apply_config` — preview the delta for an inline spec (read-only), then converge to it (destructive — prune is gated by the elicitation confirm). One-shot, no stored draft.
+- `create_draft` / `update_draft` / `validate_config` / `promote_config` — the versioned-document flow: fork a draft from the active version, replace its spec, validate it against live state, then promote it to active (which applies it and supersedes the prior version).
+- `list_config_versions` / `get_config_version` / `diff_config_versions` / `discard_draft` / `config_drift` — inspect history, compare versions, drop a draft, and check whether live state still matches the active document.
+
+Creating, editing, or removing any configured resource (collection, MCP server, provider credential, model, crawl source, completion endpoint, API-key scope) is done by editing the spec and promoting it — there are no imperative `create_*`/`update_*`/`delete_*` config tools. See [Declarative configuration](declarative-config.md).
 
 The surface is large (~80 tools), so the management server runs with **progressive tool discovery** (the same `search_tools` / `load_tools` flow as gateway servers). `tools/list` starts with the two meta-tools plus two pinned orientation tools (`list_collections`, `list_mcp_servers`); the model calls `search_tools` to find what it needs, then `load_tools` to activate them. Source: `src/lib/mcp/discovery.ts` (the management template declares `discoveryConfig.enabled`).
 
@@ -45,7 +52,7 @@ Every mutation is audited twice over the wire: the route's `mcp.tool.call` envel
 
 ## Destructive actions and elicitation
 
-Destructive or irreversible operations (`delete_*`, `revoke_api_key`, `rotate_api_key`, `rollback_model_migration`, `cleanup_model_migration`, `discard_model_migration`, …) are gated by a confirmation:
+Destructive or irreversible operations (`delete_file` / `bulk_delete_files`, `delete_user`, `delete_eval_set`, `revoke_api_key`, `rotate_api_key`, `rollback_model_migration`, `cleanup_model_migration`, `discard_model_migration`, `apply_config` / `promote_config` with prune, `discard_draft`, …) are gated by a confirmation:
 
 1. If the call already carries `confirm: true`, it proceeds.
 2. Otherwise, if the client declared the MCP `elicitation` capability and the session can carry a round trip, the tool sends an `elicitation/create` with a Yes / Cancel choice (the operator playground renders it as buttons). It proceeds only on an explicit confirm.
