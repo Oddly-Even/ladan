@@ -7,7 +7,7 @@
  * and leaks nothing extra. Rows come back newest-first by `seq` (the chain
  * order), filtered + paginated at the DB so a large `audit_log` stays fast.
  */
-import { and, count, desc, eq, gte, ilike, inArray, max, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, max, ne, or } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
@@ -93,12 +93,18 @@ function buildWhere(filter: AuditListFilter) {
   return clauses.length > 0 ? and(...clauses) : undefined;
 }
 
+export type AuditOrder = "newest" | "oldest";
+
 export async function listAuditRows(
   filter: AuditListFilter,
   page: { page: number; pageSize: number },
+  order: AuditOrder = "newest",
 ): Promise<AuditListResult> {
   const where = buildWhere(filter);
   const offset = (page.page - 1) * page.pageSize;
+  // seq is monotonic + unique, so it doubles as the chronological key and a
+  // deterministic tiebreaker — no secondary order needed.
+  const orderBy = order === "oldest" ? asc(auditLog.seq) : desc(auditLog.seq);
 
   const [rows, [totalRow]] = await Promise.all([
     db
@@ -121,7 +127,7 @@ export async function listAuditRows(
       })
       .from(auditLog)
       .where(where)
-      .orderBy(desc(auditLog.seq))
+      .orderBy(orderBy)
       .limit(page.pageSize)
       .offset(offset),
     db.select({ value: count() }).from(auditLog).where(where),

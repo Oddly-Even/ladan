@@ -9,21 +9,58 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
+import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { SourcesTable, type SourceRow } from "./sources-table";
 
 export const dynamic = "force-dynamic";
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+function firstParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
+const DEFAULT_SORT = "newest";
+const SORT_VALUES = new Set(["newest", "nameAsc", "documents"]);
+const SORT_OPTIONS: SortOption<SourceRow>[] = [
+  {
+    value: "newest",
+    compare: thenBy(
+      byDate((r) => r.createdAt, "desc"),
+      byString((r) => r.id),
+    ),
+  },
+  {
+    value: "nameAsc",
+    compare: thenBy(
+      byString((r) => r.name),
+      byString((r) => r.id),
+    ),
+  },
+  {
+    value: "documents",
+    compare: thenBy(
+      byNumber((r) => r.documentCount, "desc"),
+      byString((r) => r.id),
+    ),
+  },
+];
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Sources.overview");
   return { title: t("metaTitle") };
 }
 
-export default async function SourcesPage() {
-  const [sources, collections, t, format] = await Promise.all([
+export default async function SourcesPage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const [sources, collections, t, tSort, tCommon, format] = await Promise.all([
     listAllDataSources(),
     listCollectionsWithStats(),
     getTranslations("Sources.overview"),
+    getTranslations("Sort"),
+    getTranslations("Common"),
     getFormatter(),
   ]);
   const availableCollections = collections
@@ -37,7 +74,7 @@ export default async function SourcesPage() {
   };
   const documentCount = sources.reduce((sum, source) => sum + source.documentCount, 0);
 
-  const rows: SourceRow[] = sources.map((source) => ({
+  const allRows: SourceRow[] = sources.map((source) => ({
     id: source.id,
     name: source.name,
     slug: source.slug,
@@ -49,6 +86,23 @@ export default async function SourcesPage() {
     failedDocumentCount: source.failedDocumentCount,
     createdAt: new Date(source.createdAt).toISOString(),
   }));
+
+  const query = firstParam(params.q);
+  const sortValue = SORT_VALUES.has(firstParam(params.sort))
+    ? firstParam(params.sort)
+    : DEFAULT_SORT;
+  const normalizedQuery = query.trim().toLowerCase();
+  const rows = sortRows(
+    allRows.filter((r) => {
+      if (!normalizedQuery) return true;
+      return `${r.name} ${r.slug} ${r.collectionName ?? ""}`
+        .toLowerCase()
+        .includes(normalizedQuery);
+    }),
+    SORT_OPTIONS,
+    sortValue,
+    DEFAULT_SORT,
+  );
 
   return (
     <div className="grid gap-6">
@@ -94,7 +148,38 @@ export default async function SourcesPage() {
           description={t("emptyDescription")}
         />
       ) : (
-        <SourcesTable rows={rows} />
+        <div>
+          <ListFilterControls
+            key={`${query}|${sortValue}`}
+            query={query}
+            searchLabel={t("filters.searchLabel")}
+            searchPlaceholder={t("filters.searchPlaceholder")}
+            resetLabel={t("filters.reset")}
+            emptyLabel={tCommon("noMatches")}
+            facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
+            resultSummary={t("filters.results", { count: rows.length, total: allRows.length })}
+            filters={[]}
+            sort={{
+              value: sortValue,
+              label: tSort("label"),
+              options: [
+                { value: "newest", label: tSort("options.newest") },
+                { value: "nameAsc", label: tSort("options.nameAsc") },
+                { value: "documents", label: tSort("options.documents") },
+              ],
+            }}
+          />
+
+          {rows.length > 0 ? (
+            <SourcesTable rows={rows} />
+          ) : (
+            <EmptyState
+              icon={<Database className="size-5" strokeWidth={1.5} />}
+              title={t("filters.emptyTitle")}
+              description={t("filters.emptyDescription")}
+            />
+          )}
+        </div>
       )}
     </div>
   );

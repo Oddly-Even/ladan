@@ -15,7 +15,7 @@
  * debounced to ≥60s via a `WHERE last_used_at IS NULL OR last_used_at < now() - interval '1 minute'`
  * predicate so we don't write per-request on hot keys.
  */
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   apiKey,
@@ -148,7 +148,9 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
 }
 
 export async function listApiKeys(): Promise<ApiKeyWithScope[]> {
-  const rows = await db.select().from(apiKey).orderBy(apiKey.createdAt);
+  // Newest first — the list view re-sorts in memory, but a sane default keeps
+  // the payload (and any non-list caller) ordered the way operators expect.
+  const rows = await db.select().from(apiKey).orderBy(desc(apiKey.createdAt));
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const joins = await db

@@ -43,6 +43,26 @@
     "noMatches": "No matches",
     "filterSearchPlaceholder": "Search…"
   },
+  "Sort": {
+    "label": "Sort by",
+    "options": {
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "nameAsc": "Name (A–Z)",
+      "lastUsed": "Last used",
+      "lastActive": "Last active",
+      "lastFinished": "Last run",
+      "url": "URL (A–Z)",
+      "documents": "Most documents",
+      "questions": "Most questions",
+      "runs": "Most runs",
+      "cadence": "Crawl frequency",
+      "cost": "Cost (30 days)",
+      "contentSize": "Most content",
+      "role": "Role",
+      "lastLogin": "Last login"
+    }
+  },
   "ResourceTags": {
     "mcpGenerated": "MCP generated",
     "openEplatform": "Open ePlatform",
@@ -1603,7 +1623,12 @@
       "mustChange": "Must change credentials",
       "lastLoginNever": "Never signed in",
       "lastLogin": "Last sign-in {date}",
-      "manage": "Manage"
+      "manage": "Manage",
+      "searchLabel": "Search",
+      "searchPlaceholder": "Search by name, username or email…",
+      "reset": "Clear",
+      "results": "Showing {count} of {total}",
+      "noMatches": "No users match your search."
     },
     "newDialog": {
       "title": "New local user",
@@ -1896,7 +1921,10 @@
       "lastUsed": "Last used {date}",
       "revoked": "Revoked",
       "manage": "Manage",
+      "searchLabel": "Search",
       "searchPlaceholder": "Search by name or token…",
+      "reset": "Clear",
+      "statusLabel": "Status",
       "filterAll": "All grants",
       "filterActive": "Active",
       "filterRevoked": "Revoked",
@@ -2372,6 +2400,14 @@
       "subtitle": "One place for every configured source type. Web crawls, manual uploads, and push feeds all end up as source documents for collections.",
       "emptyTitle": "No data sources yet",
       "emptyDescription": "Add a source to a knowledge space to start feeding documents into collections.",
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Search by name or knowledge space…",
+        "reset": "Clear",
+        "results": "Showing {count} of {total}",
+        "emptyTitle": "No sources match",
+        "emptyDescription": "Adjust your search to see more sources."
+      },
       "summary": {
         "total": "Total",
         "totalDetail": "{count, plural, one {# source document} other {# source documents}} indexed",
@@ -2927,6 +2963,14 @@
       "newSet": "New eval set",
       "emptyTitle": "No eval sets yet",
       "emptyDescription": "Create an eval set to author golden questions and measure retrieval quality for a collection.",
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Search by name or collection…",
+        "reset": "Clear",
+        "results": "Showing {count} of {total}",
+        "emptyTitle": "No eval sets match",
+        "emptyDescription": "Adjust your search to see more eval sets."
+      },
       "columns": {
         "name": "Name",
         "collection": "Collection",

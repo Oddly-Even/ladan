@@ -5,7 +5,7 @@
  * key — the rest of the codebase always reads the encrypted blob and only
  * decrypts at the point of use (see ai-sdk-factory).
  */
-import { count, eq } from "drizzle-orm";
+import { asc, count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   completionModel,
@@ -57,7 +57,7 @@ export async function createProviderCredential(
 }
 
 export async function listProviderCredentials(): Promise<ProviderCredentialPublic[]> {
-  const rows = await db.select().from(providerCredential);
+  const rows = await db.select().from(providerCredential).orderBy(asc(providerCredential.label));
   return rows.map(toPublic);
 }
 

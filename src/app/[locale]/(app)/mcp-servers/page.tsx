@@ -10,6 +10,7 @@ import {
 import { requireCan } from "@/lib/auth/authz";
 import { listCollections } from "@/lib/providers/collections";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
+import { byDate, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { loadConfig } from "@/lib/config";
 import { Item, ItemActions, ItemContent, ItemFooter, ItemTitle } from "@/components/ui/item";
@@ -45,6 +46,34 @@ function option(value: string, allowed: Set<string>): string {
   return allowed.has(value) ? value : "all";
 }
 
+const DEFAULT_SORT = "nameAsc";
+const SORT_VALUES = new Set(["nameAsc", "newest", "oldest"]);
+
+type ServerRow = { server: McpServerPublic };
+const SORT_OPTIONS: SortOption<ServerRow>[] = [
+  {
+    value: "nameAsc",
+    compare: thenBy(
+      byString((r) => r.server.name),
+      byString((r) => r.server.id),
+    ),
+  },
+  {
+    value: "newest",
+    compare: thenBy(
+      byDate((r) => r.server.createdAt, "desc"),
+      byString((r) => r.server.id),
+    ),
+  },
+  {
+    value: "oldest",
+    compare: thenBy(
+      byDate((r) => r.server.createdAt, "asc"),
+      byString((r) => r.server.id),
+    ),
+  },
+];
+
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("McpServers.list");
   return { title: t("metaTitle") };
@@ -62,6 +91,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     getTranslations("ResourceTags"),
     getTranslations("Common"),
   ]);
+  const tSort = await getTranslations("Sort");
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
 
   const toolNamesByServer: Record<string, string[]> = {};
@@ -92,6 +122,9 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const ownerFilter = option(firstParam(params.owner), new Set(["all", "operator", "external"]));
   const typeFilter = option(firstParam(params.type), new Set(["all", "server", "management"]));
   const requestedPage = positiveInt(firstParam(params.page));
+  const sortValue = SORT_VALUES.has(firstParam(params.sort))
+    ? firstParam(params.sort)
+    : DEFAULT_SORT;
   const normalizedQuery = query.trim().toLowerCase();
   const rows = servers.map((server) => ({
     server,
@@ -160,16 +193,30 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     server: nonTypeRows.filter((row) => !isManagementRow(row.server)).length,
     management: nonTypeRows.filter((row) => isManagementRow(row.server)).length,
   };
-  const filteredRows = nonTypeRows.filter(({ server }) => {
-    if (typeFilter === "server" && isManagementRow(server)) return false;
-    if (typeFilter === "management" && !isManagementRow(server)) return false;
-    return true;
-  });
+  const filteredRows = sortRows(
+    nonTypeRows.filter(({ server }) => {
+      if (typeFilter === "server" && isManagementRow(server)) return false;
+      if (typeFilter === "management" && !isManagementRow(server)) return false;
+      return true;
+    }),
+    SORT_OPTIONS,
+    sortValue,
+    DEFAULT_SORT,
+  );
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "collection", "auth", "template", "owner", "tag", "type"] as const) {
+  for (const key of [
+    "q",
+    "collection",
+    "auth",
+    "template",
+    "owner",
+    "tag",
+    "type",
+    "sort",
+  ] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
@@ -206,7 +253,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
             ]}
           />
           <ListFilterControls
-            key={`${query}|${collectionFilter}|${authFilter}|${templateFilter}|${ownerFilter}|${tagFilter}`}
+            key={`${query}|${collectionFilter}|${authFilter}|${templateFilter}|${ownerFilter}|${tagFilter}|${sortValue}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
@@ -271,6 +318,15 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
                 options: tagOptions,
               },
             ]}
+            sort={{
+              value: sortValue,
+              label: tSort("label"),
+              options: [
+                { value: "nameAsc", label: tSort("options.nameAsc") },
+                { value: "newest", label: tSort("options.newest") },
+                { value: "oldest", label: tSort("options.oldest") },
+              ],
+            }}
           />
 
           {pageRows.length > 0 ? (

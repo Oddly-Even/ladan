@@ -6,6 +6,7 @@ import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries } from "@/lib/health/aggregates";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
+import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Link } from "@/i18n/navigation";
@@ -34,6 +35,36 @@ function option(value: string, allowed: Set<string>): string {
   return allowed.has(value) ? value : "all";
 }
 
+const DEFAULT_SORT = "nameAsc";
+const SORT_VALUES = new Set(["nameAsc", "newest", "contentSize"]);
+
+type CollectionRow = {
+  collection: { id: string; name: string; createdAt: Date; sourceCount: number; fileCount: number };
+};
+const SORT_OPTIONS: SortOption<CollectionRow>[] = [
+  {
+    value: "nameAsc",
+    compare: thenBy(
+      byString((r) => r.collection.name),
+      byString((r) => r.collection.id),
+    ),
+  },
+  {
+    value: "newest",
+    compare: thenBy(
+      byDate((r) => r.collection.createdAt, "desc"),
+      byString((r) => r.collection.id),
+    ),
+  },
+  {
+    value: "contentSize",
+    compare: thenBy(
+      byNumber((r) => r.collection.sourceCount + r.collection.fileCount, "desc"),
+      byString((r) => r.collection.id),
+    ),
+  },
+];
+
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Collections");
   return { title: t("metaTitle") };
@@ -49,6 +80,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
     getTranslations("ResourceTags"),
     getTranslations("Common"),
   ]);
+  const tSort = await getTranslations("Sort");
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
@@ -84,6 +116,9 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
     new Set(tagOptions.map((tagOption) => tagOption.value)),
   );
   const requestedPage = positiveInt(firstParam(params.page));
+  const sortValue = SORT_VALUES.has(firstParam(params.sort))
+    ? firstParam(params.sort)
+    : DEFAULT_SORT;
 
   const rows = collections.map((collection) => ({
     collection,
@@ -109,11 +144,12 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
     if (tagFilter !== "all" && !collection.tags.some((tag) => tag.key === tagFilter)) return false;
     return true;
   });
-  const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const sortedRows = sortRows(filteredRows, SORT_OPTIONS, sortValue, DEFAULT_SORT);
+  const pageCount = Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
-  const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageRows = sortedRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "model", "exposure", "status", "owner", "tag"] as const) {
+  for (const key of ["q", "model", "exposure", "status", "owner", "tag", "sort"] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
@@ -156,7 +192,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       ) : (
         <>
           <ListFilterControls
-            key={`${query}|${modelFilter}|${exposureFilter}|${statusFilter}|${ownerFilter}|${tagFilter}`}
+            key={`${query}|${modelFilter}|${exposureFilter}|${statusFilter}|${ownerFilter}|${tagFilter}|${sortValue}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
@@ -214,6 +250,15 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
                 options: tagOptions,
               },
             ]}
+            sort={{
+              value: sortValue,
+              label: tSort("label"),
+              options: [
+                { value: "nameAsc", label: tSort("options.nameAsc") },
+                { value: "newest", label: tSort("options.newest") },
+                { value: "contentSize", label: tSort("options.contentSize") },
+              ],
+            }}
           />
 
           {pageRows.length > 0 ? (

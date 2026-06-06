@@ -13,6 +13,7 @@ import {
   distinctAuditActions,
   listAuditRows,
   type AuditListFilter,
+  type AuditOrder,
   type AuditPeriod,
 } from "@/lib/audit/queries";
 import { auditActorHref, auditTargetHref } from "@/lib/audit/resource-links";
@@ -74,9 +75,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AuditPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [t, tCommon, actions] = await Promise.all([
+  const [t, tCommon, tSort, actions] = await Promise.all([
     getTranslations("Audit"),
     getTranslations("Common"),
+    getTranslations("Sort"),
     distinctAuditActions(),
   ]);
 
@@ -89,6 +91,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
     new Set(["all", "24h", "7d", "30d"]),
   ) as AuditPeriod;
   const requestedPage = positiveInt(firstParam(params.page));
+  const order: AuditOrder = firstParam(params.sort) === "oldest" ? "oldest" : "newest";
 
   const filter: AuditListFilter = {
     q: query || undefined,
@@ -97,7 +100,11 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
     period: periodFilter,
   };
 
-  const { rows, total } = await listAuditRows(filter, { page: requestedPage, pageSize: PAGE_SIZE });
+  const { rows, total } = await listAuditRows(
+    filter,
+    { page: requestedPage, pageSize: PAGE_SIZE },
+    order,
+  );
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
 
@@ -200,7 +207,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
   });
 
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "result", "period"] as const) {
+  for (const key of ["q", "result", "period", "sort"] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
@@ -211,6 +218,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
 
       <ListFilterControls
+        key={`${query}|${actionFilters.join(",")}|${resultFilter}|${periodFilter}|${order}`}
         query={query}
         searchLabel={t("filters.searchLabel")}
         searchPlaceholder={t("filters.searchPlaceholder")}
@@ -248,6 +256,14 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
             ],
           },
         ]}
+        sort={{
+          value: order,
+          label: tSort("label"),
+          options: [
+            { value: "newest", label: tSort("options.newest") },
+            { value: "oldest", label: tSort("options.oldest") },
+          ],
+        }}
       />
 
       {tableRows.length > 0 ? (

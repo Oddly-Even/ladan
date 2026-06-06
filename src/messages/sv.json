@@ -43,6 +43,26 @@
     "noMatches": "Inga träffar",
     "filterSearchPlaceholder": "Sök…"
   },
+  "Sort": {
+    "label": "Sortera efter",
+    "options": {
+      "newest": "Senaste först",
+      "oldest": "Äldsta först",
+      "nameAsc": "Namn (A–Ö)",
+      "lastUsed": "Senast använd",
+      "lastActive": "Senast aktiv",
+      "lastFinished": "Senaste körning",
+      "url": "Webbadress (A–Ö)",
+      "documents": "Flest dokument",
+      "questions": "Flest frågor",
+      "runs": "Flest körningar",
+      "cadence": "Crawl-frekvens",
+      "cost": "Kostnad (30 dagar)",
+      "contentSize": "Mest innehåll",
+      "role": "Roll",
+      "lastLogin": "Senaste inloggning"
+    }
+  },
   "ResourceTags": {
     "mcpGenerated": "MCP-genererad",
     "openEplatform": "Open ePlatform",
@@ -1578,7 +1598,12 @@
       "mustChange": "Måste byta inloggningsuppgifter",
       "lastLoginNever": "Aldrig inloggad",
       "lastLogin": "Senast inloggad {date}",
-      "manage": "Hantera"
+      "manage": "Hantera",
+      "searchLabel": "Sök",
+      "searchPlaceholder": "Sök på namn, användarnamn eller e-post…",
+      "reset": "Rensa",
+      "results": "Visar {count} av {total}",
+      "noMatches": "Inga användare matchar din sökning."
     },
     "newDialog": {
       "title": "Ny lokal användare",
@@ -1871,7 +1896,10 @@
       "lastUsed": "Senast använd {date}",
       "revoked": "Spärrad",
       "manage": "Hantera",
+      "searchLabel": "Sök",
       "searchPlaceholder": "Sök på namn eller token…",
+      "reset": "Rensa",
+      "statusLabel": "Status",
       "filterAll": "Alla åtkomster",
       "filterActive": "Aktiva",
       "filterRevoked": "Spärrade",
@@ -2347,6 +2375,14 @@
       "subtitle": "En samlad vy för alla konfigurerade källtyper. Webbcrawls, manuella uppladdningar och push-flöden blir alla källdokument i samlingar.",
       "emptyTitle": "Inga datakällor än",
       "emptyDescription": "Lägg till en källa i en kunskapsyta för att börja mata in dokument i samlingar.",
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Sök på namn eller kunskapsyta…",
+        "reset": "Rensa",
+        "results": "Visar {count} av {total}",
+        "emptyTitle": "Inga källor matchar",
+        "emptyDescription": "Justera din sökning för att se fler källor."
+      },
       "summary": {
         "total": "Totalt",
         "totalDetail": "{count, plural, one {# källdokument} other {# källdokument}} indexerade",
@@ -2927,6 +2963,14 @@
       "newSet": "Ny uppsättning",
       "emptyTitle": "Inga uppsättningar ännu",
       "emptyDescription": "Skapa en uppsättning för att skriva facit­frågor och mäta sökkvaliteten för en kunskapsyta.",
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Sök på namn eller kunskapsyta…",
+        "reset": "Rensa",
+        "results": "Visar {count} av {total}",
+        "emptyTitle": "Inga uppsättningar matchar",
+        "emptyDescription": "Justera din sökning för att se fler uppsättningar."
+      },
       "columns": {
         "name": "Namn",
         "collection": "Kunskapsyta",

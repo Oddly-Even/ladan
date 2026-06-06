@@ -13,6 +13,7 @@ import { computeSourceHealth, isAttentionKind } from "@/lib/health/source-health
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
+import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { resourceTagFilterOptions } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-source-dialog";
@@ -38,6 +39,9 @@ function option(value: string, allowed: Set<string>): string {
   return allowed.has(value) ? value : "all";
 }
 
+const CRAWL_DEFAULT_SORT = "lastFinished";
+const CRAWL_SORT_VALUES = new Set(["lastFinished", "url", "cadence", "cost"]);
+
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Sources.index");
   return { title: t("metaTitle") };
@@ -53,6 +57,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     getFormatter(),
     getTranslations("Common"),
   ]);
+  const tSort = await getTranslations("Sort");
   const availableCollections = collections
     .filter((c) => !c.externallyManaged)
     .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
@@ -134,6 +139,40 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     new Set(tagOptions.map((tagOption) => tagOption.value)),
   );
   const requestedPage = positiveInt(firstParam(params.page));
+  const sortValue = CRAWL_SORT_VALUES.has(firstParam(params.sort))
+    ? firstParam(params.sort)
+    : CRAWL_DEFAULT_SORT;
+  // Typed against the sourceRow shape so the comparators stay close to the data.
+  const sortOptions: SortOption<(typeof sourceRows)[number]>[] = [
+    {
+      value: "lastFinished",
+      compare: thenBy(
+        byDate((r) => r.last?.finishedAt ?? null, "desc"),
+        byString((r) => r.source.id),
+      ),
+    },
+    {
+      value: "url",
+      compare: thenBy(
+        byString((r) => r.source.url),
+        byString((r) => r.source.id),
+      ),
+    },
+    {
+      value: "cadence",
+      compare: thenBy(
+        byNumber((r) => r.source.refreshIntervalMinutes, "asc"),
+        byString((r) => r.source.id),
+      ),
+    },
+    {
+      value: "cost",
+      compare: thenBy(
+        byNumber((r) => r.source.embedCost30d, "desc"),
+        byString((r) => r.source.id),
+      ),
+    },
+  ];
 
   const runningCount = sourceRows.filter(
     (row) => row.running?.status === "queued" || row.running?.status === "running",
@@ -176,9 +215,10 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     if (tagFilter !== "all" && !s.tags.some((tag) => tag.key === tagFilter)) return false;
     return true;
   });
-  const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const sortedRows = sortRows(filteredRows, sortOptions, sortValue, CRAWL_DEFAULT_SORT);
+  const pageCount = Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
-  const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageRows = sortedRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const crawlRows: CrawlRow[] = pageRows.map(({ source: s, last, running, statusRun, health }) => ({
     id: s.id,
     url: s.url,
@@ -197,7 +237,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     linkedCollections: s.collections.map((c) => ({ slug: c.slug, name: c.name })),
   }));
   const paginationParams = new URLSearchParams();
-  for (const key of ["q", "collection", "status", "cadence", "tag"] as const) {
+  for (const key of ["q", "collection", "status", "cadence", "tag", "sort"] as const) {
     const value = firstParam(params[key]);
     if (value && value !== "all") paginationParams.set(key, value);
   }
@@ -254,7 +294,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
           </section>
 
           <ListFilterControls
-            key={`${query}|${collectionFilter}|${statusFilter}|${cadenceFilter}|${tagFilter}`}
+            key={`${query}|${collectionFilter}|${statusFilter}|${cadenceFilter}|${tagFilter}|${sortValue}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}
@@ -311,6 +351,16 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
                 options: tagOptions,
               },
             ]}
+            sort={{
+              value: sortValue,
+              label: tSort("label"),
+              options: [
+                { value: "lastFinished", label: tSort("options.lastFinished") },
+                { value: "url", label: tSort("options.url") },
+                { value: "cadence", label: tSort("options.cadence") },
+                { value: "cost", label: tSort("options.cost") },
+              ],
+            }}
           />
 
           {pageRows.length > 0 ? (

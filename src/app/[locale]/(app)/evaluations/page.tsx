@@ -6,25 +6,69 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { listCollectionOptions, listEvalSets } from "@/lib/eval/store";
+import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
+import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { NewEvalSetDialog } from "./new-eval-set-dialog";
 import { EvalSetsTable, type EvalSetRowView } from "./eval-sets-table";
 
 export const dynamic = "force-dynamic";
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+function firstParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
+const DEFAULT_SORT = "newest";
+const SORT_VALUES = new Set(["newest", "nameAsc", "questions", "runs"]);
+const SORT_OPTIONS: SortOption<EvalSetRowView>[] = [
+  {
+    value: "newest",
+    compare: thenBy(
+      byDate((r) => r.createdAt, "desc"),
+      byString((r) => r.id),
+    ),
+  },
+  {
+    value: "nameAsc",
+    compare: thenBy(
+      byString((r) => r.name),
+      byString((r) => r.id),
+    ),
+  },
+  {
+    value: "questions",
+    compare: thenBy(
+      byNumber((r) => r.questionCount, "desc"),
+      byString((r) => r.id),
+    ),
+  },
+  {
+    value: "runs",
+    compare: thenBy(
+      byNumber((r) => r.runCount, "desc"),
+      byString((r) => r.id),
+    ),
+  },
+];
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Evaluations.index");
   return { title: t("metaTitle") };
 }
 
-export default async function EvaluationsPage() {
+export default async function EvaluationsPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "Evaluation");
-  const [sets, collections, t] = await Promise.all([
+  const params = await searchParams;
+  const [sets, collections, t, tSort, tCommon] = await Promise.all([
     listEvalSets(),
     listCollectionOptions(),
     getTranslations("Evaluations.index"),
+    getTranslations("Sort"),
+    getTranslations("Common"),
   ]);
 
-  const rows: EvalSetRowView[] = sets.map((s) => ({
+  const allRows: EvalSetRowView[] = sets.map((s) => ({
     id: s.id,
     name: s.name,
     collectionName: s.collectionName,
@@ -34,6 +78,21 @@ export default async function EvaluationsPage() {
     createdAt: s.createdAt.toISOString(),
   }));
 
+  const query = firstParam(params.q);
+  const sortValue = SORT_VALUES.has(firstParam(params.sort))
+    ? firstParam(params.sort)
+    : DEFAULT_SORT;
+  const normalizedQuery = query.trim().toLowerCase();
+  const rows = sortRows(
+    allRows.filter((r) => {
+      if (!normalizedQuery) return true;
+      return `${r.name} ${r.collectionName ?? ""}`.toLowerCase().includes(normalizedQuery);
+    }),
+    SORT_OPTIONS,
+    sortValue,
+    DEFAULT_SORT,
+  );
+
   return (
     <div>
       <PageHeader
@@ -42,14 +101,46 @@ export default async function EvaluationsPage() {
         action={<NewEvalSetDialog collections={collections} openButtonLabel={t("newSet")} />}
       />
 
-      {rows.length === 0 ? (
+      {sets.length === 0 ? (
         <EmptyState
           icon={<FlaskConical className="size-5" strokeWidth={1.5} />}
           title={t("emptyTitle")}
           description={t("emptyDescription")}
         />
       ) : (
-        <EvalSetsTable rows={rows} />
+        <>
+          <ListFilterControls
+            key={`${query}|${sortValue}`}
+            query={query}
+            searchLabel={t("filters.searchLabel")}
+            searchPlaceholder={t("filters.searchPlaceholder")}
+            resetLabel={t("filters.reset")}
+            emptyLabel={tCommon("noMatches")}
+            facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
+            resultSummary={t("filters.results", { count: rows.length, total: allRows.length })}
+            filters={[]}
+            sort={{
+              value: sortValue,
+              label: tSort("label"),
+              options: [
+                { value: "newest", label: tSort("options.newest") },
+                { value: "nameAsc", label: tSort("options.nameAsc") },
+                { value: "questions", label: tSort("options.questions") },
+                { value: "runs", label: tSort("options.runs") },
+              ],
+            }}
+          />
+
+          {rows.length > 0 ? (
+            <EvalSetsTable rows={rows} />
+          ) : (
+            <EmptyState
+              icon={<FlaskConical className="size-5" strokeWidth={1.5} />}
+              title={t("filters.emptyTitle")}
+              description={t("filters.emptyDescription")}
+            />
+          )}
+        </>
       )}
     </div>
   );
