@@ -154,6 +154,7 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
           apiAccess={key.apiAccess}
           collectionIds={key.collectionIds}
           capabilities={key.capabilities}
+          toolExposure={key.toolExposure}
           servers={apiKeyServers}
           collections={collectionOptions}
           revoked={key.revokedAt !== null}

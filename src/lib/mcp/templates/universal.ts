@@ -1,0 +1,138 @@
+/**
+ * Universal endpoint materializer — the third branch in `toolsForMcpServer`
+ * alongside the template-backed and unified paths.
+ *
+ * A `kind='universal'` `mcp_server` row is keyed by `embeddingModelId` (+ its
+ * `authMode`) and exposes the *full* Ladan tool surface over **all collections
+ * of that embedding model**, resolved dynamically at request time. There is no
+ * per-server collection pick or capability config: a universal endpoint is the
+ * raw ceiling, and the per-consumer narrowing (capabilities + collections) is
+ * the API key's job (applied here via `collectionCeiling`, and downstream via
+ * the capability filter in `server.ts`).
+ *
+ * Because membership is "share the embedding model" rather than a join row, a
+ * freshly-created collection is searchable instantly and a deleted one drops
+ * out with no cleanup — the whole point of the Access-first redesign.
+ *
+ * Tools are built from the same `TemplateToolDef` shapes templates emit, then
+ * run through the shared `clampToolDefCollections` + `buildToolDefinitions`
+ * pipeline, so the universal surface can't drift from the template surface on
+ * wire shape, titles, or REST projection.
+ */
+import { loadDefaultCompletionModel } from "@/lib/providers/completion-models";
+import { loadDefaultTranscriptionModel } from "@/lib/providers/transcription-models";
+import { listCollectionsByEmbeddingModel } from "@/lib/providers/collections";
+import { fileToolDefs, type FileToolConsumer } from "@/mcp-templates/shared/file-tools";
+import type { ToolDefinition } from "@/lib/mcp/types";
+import type { ToolDeps } from "@/lib/mcp/server";
+import {
+  buildServerScopeSuffix,
+  buildToolDefinitions,
+  clampToolDefCollections,
+} from "./materialize";
+import type { TemplateToolDef, ToolContext } from "./types";
+
+/** System resource-tag keys carving the feed / e-service corpora out of a model's collections. */
+const FEEDS_TAG_KEY = "feeds";
+const ESERVICES_TAG_KEY = "open_eplatform";
+
+export type UniversalServerRow = {
+  id: string;
+  embeddingModelId: string;
+};
+
+export type UniversalMaterializeOptions = {
+  /** Wire-name prefix (set only when a unified server re-exposes this endpoint). */
+  namePrefix?: string;
+  /** API key collection ceiling; intersected into every retrieval tool. Null ⇒ no clamp. */
+  collectionCeiling?: string[] | null;
+};
+
+/**
+ * Build the `TemplateToolDef[]` for a universal endpoint over its embedding
+ * model's collections. Collection-bearing tools are emitted only when their
+ * corpus is non-empty (an empty model exposes just the file workbench). Model-
+ * dependent tools (deep_retrieve / overview / qa / summarize) are emitted only
+ * when a deployment-default completion model exists; audio intake + its read
+ * tools only when a default transcription model exists.
+ */
+async function universalToolDefs(
+  embeddingModelId: string,
+): Promise<{ defs: TemplateToolDef[]; collectionNames: string[] }> {
+  const [allCollections, feedCollections, eserviceCollections, completion, transcription] =
+    await Promise.all([
+      listCollectionsByEmbeddingModel(embeddingModelId),
+      listCollectionsByEmbeddingModel(embeddingModelId, { tagKey: FEEDS_TAG_KEY }),
+      listCollectionsByEmbeddingModel(embeddingModelId, { tagKey: ESERVICES_TAG_KEY }),
+      loadDefaultCompletionModel(),
+      loadDefaultTranscriptionModel(),
+    ]);
+
+  const allIds = allCollections.map((c) => c.id);
+  const feedIds = feedCollections.map((c) => c.id);
+  const eserviceIds = eserviceCollections.map((c) => c.id);
+  const completionModelId = completion?.id;
+  const transcriptionModelId = transcription?.id;
+
+  const defs: TemplateToolDef[] = [];
+
+  if (allIds.length > 0) {
+    defs.push({ kind: "search_knowledge", collections: allIds });
+    defs.push({ kind: "browse_documents", collections: allIds });
+    defs.push({ kind: "get_document", collections: allIds });
+    defs.push({ kind: "list_recent_changes", collections: allIds });
+    if (completionModelId) {
+      defs.push({ kind: "deep_retrieve", collections: allIds, completionModelId });
+      defs.push({ kind: "overview", collections: allIds, completionModelId });
+    }
+  }
+
+  // File workbench: always intake + list + delete + tabular; qa/summarize need a
+  // completion model; transcribe/audio_metadata + audio intake need a
+  // transcription model. Uploaded files are embedded with this endpoint's model
+  // and qa blends them with the model's whole collection set.
+  const consumers: FileToolConsumer[] = ["ingest", "list", "delete"];
+  if (completionModelId) consumers.push("qa", "summarize");
+  consumers.push("tabular");
+  if (transcriptionModelId) consumers.push("transcribe", "audioMetadata");
+  defs.push(
+    ...fileToolDefs({
+      consumers,
+      embeddingModelId,
+      completionModelId,
+      ...(transcriptionModelId ? { transcriptionModelId } : {}),
+      pinnedCollectionIds: allIds,
+    }),
+  );
+
+  if (feedIds.length > 0) defs.push({ kind: "search_feeds", collections: feedIds });
+  if (eserviceIds.length > 0) defs.push({ kind: "search_eservices", collections: eserviceIds });
+
+  return { defs, collectionNames: allCollections.map((c) => c.name) };
+}
+
+/**
+ * Materialize a universal endpoint's tools. Resolves the model's collection set
+ * dynamically (per request — no cache yet; this is the documented caching
+ * follow-up for Stage 2), clamps to the API key ceiling, then runs the shared
+ * `buildToolDefinitions` translation. Universal rows carry no per-tool
+ * description overrides, so `overrideFor` is a no-op.
+ */
+export async function materializeUniversalServerTools(
+  server: UniversalServerRow,
+  ctx: ToolContext,
+  toolDeps: ToolDeps = {},
+  opts: UniversalMaterializeOptions = {},
+): Promise<ToolDefinition[]> {
+  const ceiling = opts.collectionCeiling ?? null;
+  const { defs, collectionNames } = await universalToolDefs(server.embeddingModelId);
+  const clamped = defs
+    .map((td) => clampToolDefCollections(td, ceiling))
+    .filter((td): td is TemplateToolDef => td !== null);
+  const scopeSuffix = buildServerScopeSuffix(ctx.mcpServerSlug, collectionNames);
+  return buildToolDefinitions(clamped, ctx, toolDeps, {
+    namePrefix: opts.namePrefix,
+    scopeSuffix,
+    overrideFor: () => undefined,
+  });
+}

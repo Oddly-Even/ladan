@@ -313,6 +313,7 @@
       "templateLabel": "mall: {templateId}",
       "managementBadge": "Management",
       "toolSurfaceTitle": "Verktygsyta",
+      "toolSurfaceReadonlyHint": "Hela verktygsytan som den här endpointen exponerar. En åtkomst avgränsar den per integration (funktioner + samlingar) och är där du testar den.",
       "toolSurfaceHint": "Materialiseras av mallen <code>{templateId}</code>. Redigera konfigurationen ovan för att ändra.",
       "capabilitySurfaceHint": "Alla verktyg servern kan exponera. Slå på eller av ett verktyg; verktyg som behöver en modell visar sina inställningar direkt.",
       "gatewayToolSurfaceHint": "Alla verktyg den här gatewayen exponerar, namngivna med medlemmens prefix. Fästa verktyg är alltid synliga på tråden; övriga nås via verktygsupptäckt. Testa valfritt verktyg nedan.",
@@ -334,6 +335,14 @@
       "playgroundTitle": "Sandlåda",
       "playgroundSubtitle": "Delat sessions-id och uppladdade filer som Testa-knapparna använder. Skapa ett nytt id för att börja om.",
       "unifiedBadge": "Gateway"
+    },
+    "settings": {
+      "title": "Inställningar",
+      "subtitle": "Konfiguration för den här endpointens mall. Sparade värden börjar gälla vid nästa anrop.",
+      "save": "Spara inställningar",
+      "saving": "Sparar…",
+      "saved": "Inställningarna sparades",
+      "saveFailed": "Kunde inte spara inställningarna"
     },
     "toolSurface": {
       "dataSourceTitle": "Datakälla",
@@ -1483,10 +1492,8 @@
     "mcpExposure": {
       "title": "MCP-exponering",
       "serverCount": "{count, plural, one {# server} other {# servrar}}",
-      "emptyTitle": "Inte exponerad än",
-      "emptyDescription": "Skapa en MCP-server kopplad till denna samling. Välj en mall som passar arbetslasten — Knowledge search är standardvalet.",
-      "exposeButton": "+ Exponera som MCP",
-      "exposeAnotherButton": "+ Exponera under en annan server",
+      "emptyTitle": "Ingen endpoint än",
+      "emptyDescription": "Den här samlingen nås via inbäddningsmodellens universella endpoint så snart en finns — samlingar ansluts automatiskt, det finns inget att exponera manuellt.",
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
@@ -1701,6 +1708,14 @@
       "capabilitiesSomeHint": "Åtkomsten kan bara använda de valda funktionspaketen.",
       "capabilitiesCount": "{count, plural, one {# funktion} other {# funktioner}}",
       "fileWorkbenchHint": "Inkluderar uppladdning, frågor och svar, sammanfattning, tabeller, ljud",
+      "exposureLabel": "Verktygsexponering",
+      "exposureHint": "Hur verktygen visas för den här integrationen. Discovery passar stora verktygsytor och klienter som stöder dynamiska verktygslistor.",
+      "exposureFlat": "Platt",
+      "exposureFlatHelp": "Alla verktyg listas direkt. Bredast klientkompatibilitet.",
+      "exposureDiscovery": "Discovery",
+      "exposureDiscoveryHelp": "Endast search_tools och load_tools listas; modellen laddar verktyg vid behov. Kräver en klient som stöder dynamiska verktygslistor.",
+      "exposureCode": "Code",
+      "exposureCodeHelp": "Endast search_docs och run_code listas; modellen orkestrerar verktygen genom att skriva sandlådekörd JS. Mest tokeneffektivt för många verktyg.",
       "capability": {
         "knowledge": "Kunskap (sök, bläddra, hämta, senaste ändringar)",
         "deep_retrieve": "Deep retrieve",
@@ -1770,7 +1785,9 @@
       "copyAriaLabel": "Kopiera {label}",
       "toastCopied": "{label} kopierad",
       "noEndpoints": "Den här åtkomsten når inga endpoints än. Lägg till en under Behörighet nedan.",
-      "viewEndpoint": "Öppna endpoint"
+      "viewEndpoint": "Öppna endpoint",
+      "showMore": "Visa {count} till",
+      "showLess": "Visa färre"
     },
     "effectiveTools": {
       "title": "Tillgängliga verktyg",

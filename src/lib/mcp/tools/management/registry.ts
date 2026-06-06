@@ -67,9 +67,6 @@ import {
 import {
   addToolCommand,
   createMcpServerCommand,
-  createUnifiedServerCommand,
-  CreateUnifiedInputSchema,
-  CreateUnifiedInputShape,
   deleteMcpServerCommand,
   deleteToolCommand,
   listMcpServersCommand,
@@ -77,9 +74,6 @@ import {
   loadMcpServerCommand,
   updateMcpServerCommand,
   updateToolCommand,
-  updateUnifiedMembersCommand,
-  UpdateUnifiedInputSchema,
-  UpdateUnifiedInputShape,
 } from "@/lib/commands/mcp-servers";
 import {
   ApiKeyCreateSchema,
@@ -530,33 +524,6 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid("MCP server tool id (UUID)."),
     { destructive: true, confirmSummary: () => "Delete this MCP server tool." },
     (authz, id) => deleteToolCommand(authz, id),
-  ),
-  bodyOp(
-    {
-      name: "create_unified_mcp_server",
-      resource: "mcp_servers",
-      title: "Create unified MCP server",
-      description:
-        "Create a unified (composite) server bundling member servers' tools under one endpoint.",
-    },
-    CreateUnifiedInputSchema,
-    CreateUnifiedInputShape,
-    {},
-    (authz, input) => createUnifiedServerCommand(authz, input),
-  ),
-  pathBodyOp(
-    {
-      name: "update_unified_mcp_server",
-      resource: "mcp_servers",
-      title: "Update unified MCP server",
-      description: "Replace a unified server's members and/or discovery config.",
-    },
-    "slug",
-    slug("Unified MCP server slug."),
-    UpdateUnifiedInputSchema,
-    UpdateUnifiedInputShape,
-    {},
-    (authz, s, body) => updateUnifiedMembersCommand(authz, s, body),
   ),
 
   // -------------------------------------------------------------------------

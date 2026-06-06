@@ -184,7 +184,10 @@ function checkSingleFlag(
 }
 
 function isCollectionPairedServer(a: unknown, liveCollectionSlugs: Set<string>): boolean {
-  const row = a as { slug?: string; templateId?: string | null };
+  const row = a as { slug?: string; templateId?: string | null; kind?: string };
+  // Universal endpoints are auto-provisioned infra (one per embedding model),
+  // owned by collection lifecycle — never pruned by the declarative engine.
+  if (row.kind === "universal") return true;
   return (
     row.templateId === "knowledge" && row.slug !== undefined && liveCollectionSlugs.has(row.slug)
   );

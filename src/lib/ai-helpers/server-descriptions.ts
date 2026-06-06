@@ -8,9 +8,6 @@
  * The output is never sent over the `/mcp/{slug}` wire — it only feeds the
  * server listing, filtering, and detail page.
  */
-import { inArray } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { mcpServer } from "@/lib/db/schema";
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
 import { listToolsForMcpServer, type McpServerRow } from "@/lib/mcp/mcp-servers";
@@ -38,11 +35,10 @@ export type ServerDescriptionDraft =
 type ServerDescriptionContext = {
   serverName: string;
   serverSlug: string;
-  kind: "template" | "gateway" | "freeform";
+  kind: "template" | "freeform";
   templateName?: string;
   templateDescription?: string;
   tools: Array<{ name: string; title: string; kind: string; description: string }>;
-  members: Array<{ name: string; prefix: string; templateId: string | null }>;
   collections: CollectionContext[];
 };
 
@@ -81,28 +77,8 @@ export async function buildServerDescriptionContext(
     serverName: server.name,
     serverSlug: server.slug,
     tools: [] as ServerDescriptionContext["tools"],
-    members: [] as ServerDescriptionContext["members"],
     collections: [] as CollectionContext[],
   };
-
-  // Unified gateway: summarise the member servers it re-exposes.
-  if (server.members && server.members.length > 0) {
-    const ids = server.members.map((m) => m.serverId);
-    const rows = await db
-      .select({ id: mcpServer.id, name: mcpServer.name, templateId: mcpServer.templateId })
-      .from(mcpServer)
-      .where(inArray(mcpServer.id, ids));
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    return {
-      ...base,
-      kind: "gateway",
-      members: server.members.map((m) => ({
-        name: byId.get(m.serverId)?.name ?? m.serverId,
-        prefix: m.prefix,
-        templateId: byId.get(m.serverId)?.templateId ?? null,
-      })),
-    };
-  }
 
   // Template-backed: materialize the tool surface from the operator's params.
   if (server.templateId) {
@@ -189,25 +165,14 @@ export function buildServerDescriptionPrompt(
   if (ctx.templateName) {
     lines.push(`Template: ${ctx.templateName} — ${ctx.templateDescription ?? ""}`);
   }
-  if (ctx.kind === "gateway") {
-    lines.push("", "Member servers re-exposed under this gateway:");
-    lines.push(
-      ...(ctx.members.length === 0
-        ? ["- (none)"]
-        : ctx.members.map(
-            (m) => `- ${m.name} (prefix ${m.prefix}${m.templateId ? `, ${m.templateId}` : ""})`,
-          )),
-    );
-  } else {
-    lines.push(
-      "",
-      "Tools exposed:",
-      ...toolLines,
-      "",
-      "Knowledge/source context:",
-      ...collectionLines,
-    );
-  }
+  lines.push(
+    "",
+    "Tools exposed:",
+    ...toolLines,
+    "",
+    "Knowledge/source context:",
+    ...collectionLines,
+  );
   lines.push(
     "",
     "Requirements:",

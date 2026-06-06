@@ -313,6 +313,7 @@
       "templateLabel": "template: {templateId}",
       "managementBadge": "Management",
       "toolSurfaceTitle": "Tool surface",
+      "toolSurfaceReadonlyHint": "The full tool surface this endpoint exposes. A grant narrows it per integration (capabilities + collections) and is where you test it.",
       "toolSurfaceHint": "Materialized by the <code>{templateId}</code> template. Edit Configuration above to change.",
       "capabilitySurfaceHint": "Every tool this server can expose. Toggle a tool on or off; tools that need a model reveal their settings inline.",
       "gatewayToolSurfaceHint": "Every tool this gateway exposes, namespaced by member prefix. Pinned tools stay visible on the wire; the rest are reached via tool discovery. Test any tool below.",
@@ -334,6 +335,14 @@
       "playgroundTitle": "Playground",
       "playgroundSubtitle": "Shared session id and uploaded files behind the Test buttons. Regenerate to start fresh.",
       "unifiedBadge": "Gateway"
+    },
+    "settings": {
+      "title": "Settings",
+      "subtitle": "Configuration for this endpoint's template. Saved values take effect on the next call.",
+      "save": "Save settings",
+      "saving": "Saving…",
+      "saved": "Settings saved",
+      "saveFailed": "Could not save settings"
     },
     "toolSurface": {
       "dataSourceTitle": "Data source",
@@ -1508,10 +1517,8 @@
     "mcpExposure": {
       "title": "MCP exposure",
       "serverCount": "{count, plural, one {# server} other {# servers}}",
-      "emptyTitle": "Not exposed yet",
-      "emptyDescription": "Create an MCP server pinned to this Collection. Pick a template that suits the workload — Knowledge search is the standard one.",
-      "exposeButton": "+ Expose as MCP",
-      "exposeAnotherButton": "+ Expose under another server",
+      "emptyTitle": "No endpoint yet",
+      "emptyDescription": "This Collection is reachable through its embedding model's universal endpoint once one exists — collections join automatically, there is nothing to expose manually.",
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
@@ -1726,6 +1733,14 @@
       "capabilitiesSomeHint": "This grant can only use the selected capability bundles.",
       "capabilitiesCount": "{count, plural, one {# capability} other {# capabilities}}",
       "fileWorkbenchHint": "Includes upload, Q&A, summarize, tables, audio",
+      "exposureLabel": "Tool exposure",
+      "exposureHint": "How tools appear to this integration. Discovery suits large surfaces and clients that support dynamic tool lists.",
+      "exposureFlat": "Flat",
+      "exposureFlatHelp": "All tools are listed up front. Broadest client compatibility.",
+      "exposureDiscovery": "Discovery",
+      "exposureDiscoveryHelp": "Only search_tools and load_tools are listed; the model loads tools on demand. Needs a client that supports dynamic tool lists.",
+      "exposureCode": "Code",
+      "exposureCodeHelp": "Only search_docs and run_code are listed; the model orchestrates the tools by writing sandboxed JS. Most token-efficient for a large tool set.",
       "capability": {
         "knowledge": "Knowledge (search, browse, get, recent changes)",
         "deep_retrieve": "Deep retrieve",
@@ -1795,7 +1810,9 @@
       "copyAriaLabel": "Copy {label}",
       "toastCopied": "{label} copied",
       "noEndpoints": "This grant reaches no endpoints yet. Add one in Scope below.",
-      "viewEndpoint": "Open endpoint"
+      "viewEndpoint": "Open endpoint",
+      "showMore": "Show {count} more",
+      "showLess": "Show less"
     },
     "effectiveTools": {
       "title": "Effective tools",

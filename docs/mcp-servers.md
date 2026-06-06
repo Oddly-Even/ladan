@@ -1,6 +1,6 @@
 # MCP servers
 
-Ladan publishes knowledge to AI clients as **MCP servers** — each one a standards-compliant Streamable HTTP endpoint at `/mcp/{slug}`. This page covers how servers and keys split responsibility (the mental model), the two kinds of server (template-backed and gateway), the built-in templates, progressive tool discovery, and the optional `ask_user` tool.
+Ladan publishes knowledge to AI clients as **MCP servers** — each one a standards-compliant Streamable HTTP endpoint at `/mcp/{slug}`. This page covers how servers and keys split responsibility (the mental model), the kinds of server (universal, template-backed, gateway), the built-in templates, progressive tool discovery, and the optional `ask_user` tool.
 
 For the retrieval strategies the knowledge tools implement, see [RAG retrieval modes](./rag-retrieval-modes.md). For how callers authenticate, see [Integrations and authentication model](./integrations.md) and [OAuth setup](./oauth.md).
 
@@ -35,14 +35,23 @@ For the operator "how" — the pickers, the capability bundles, and the enforcem
 
 Source: `src/lib/auth/api-keys.ts` (`resolveApiKeyCeiling`), `src/lib/mcp/server.ts` (capability filter + collection clamp), `src/lib/mcp/tools/capabilities.ts` (bundles), `src/lib/commands/api-keys.ts` (mint-time attenuation).
 
-## Two kinds of server
+## Kinds of server
 
-| Kind                | What it is                                                                                                   | `members` column |
-| ------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------- |
-| **Template-backed** | A server materialized from one template (knowledge, file-workbench, …) that owns its own tools.              | `NULL`           |
-| **Gateway**         | A composite endpoint that re-exposes the tools of one or more existing servers under a single `/mcp/{slug}`. | non-empty array  |
+| Kind                | What it is                                                                                                                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Universal**       | An auto-provisioned endpoint keyed by an embedding model — exposes the full tool surface over _all_ collections of that model, resolved dynamically (`kind='universal'`, `embedding_model_id` set, no template). |
+| **Template-backed** | A server materialized from one template (knowledge, file-workbench, …) that owns its own tools (`members` NULL).                                                                                                 |
+| **Gateway**         | A composite endpoint that re-exposes the tools of one or more existing servers under a single `/mcp/{slug}` (non-empty `members`).                                                                               |
 
 The server list under `/mcp-servers` has type tabs — **All · Servers · Gateways** — that filter on this distinction (`type` query param). A gateway carries a **Gateway** badge.
+
+### Universal endpoints
+
+Creating a Collection ensures the universal endpoint for its embedding model exists (`ensureUniversalEndpointForEmbeddingModel` — an idempotent upsert, one row per `(embedding_model_id, auth_mode)`, deterministic `universal-<seq>` slug). Collections "join" the endpoint implicitly by sharing the model: there is no per-collection server, no join row, and no parameter list — `search_knowledge` (and `browse`/`get`/`recent_changes`, plus `deep_retrieve`/`overview` and the file workbench when deployment-default completion/transcription models exist) always run over **all** collections of the model at request time. A freshly-created collection is searchable instantly; a deleted one drops out with no cleanup, and the endpoint persists for the model's remaining collections.
+
+The consequence operators must know: a universal endpoint has **no per-collection privacy** — every collection of a model is reachable through it. Per-consumer narrowing is the api_key's job (the [collection + capability ceiling](#caller-scoped-api-keys-collections--capabilities)), not a property of the endpoint.
+
+Source: `src/lib/mcp/templates/universal.ts` (materializer), `src/lib/mcp/provisioning.ts` (`ensureUniversalEndpointForEmbeddingModel`), `src/lib/providers/collections.ts` (ensure-on-create), `src/lib/providers/collections.ts` `listCollectionsByEmbeddingModel` (dynamic membership).
 
 ## Templates
 
@@ -156,7 +165,9 @@ A gateway can carry a large catalog. Rather than flood `tools/list`, enable **pr
 
 The loaded set is persisted in Redis keyed by `Mcp-Session-Id` (60-minute TTL, matching the MCP session idle window), so the stateless OAuth reconstitute path re-enables the same tools on a rebuilt server instance without the model re-calling `load_tools`. Leaving discovery off exposes every member tool flat.
 
-Source: `src/lib/mcp/discovery.ts`, `src/lib/mcp/tool-registry.ts`, schema columns `mcp_server.members` / `mcp_server.discovery_config`.
+Discovery is also reachable **per-grant**, not just per-gateway: an api*key with `tool_exposure='discovery'` puts \_any* otherwise-flat endpoint it reaches behind the same handshake (see [Tool exposure](#caller-scoped-api-keys-collections--capabilities) above). The server-forced surface (gateway `discoveryConfig`, the `management` template) takes precedence when present.
+
+Source: `src/lib/mcp/discovery.ts`, `src/lib/mcp/tool-registry.ts`, `src/lib/auth/api-keys.ts` (`resolveApiKeyCeiling.toolExposure`), schema columns `mcp_server.members` / `mcp_server.discovery_config` / `api_key.tool_exposure`.
 
 ## Code mode
 
@@ -212,13 +223,21 @@ An `api_key` is more than an on/off grant for an `api_key`-mode server. Beyond t
 
 Both axes are enforced once, at the per-request server build (`createMcpServerInstance`), so the MCP wire **and** the OpenAPI projection inherit them: disallowed tools are never registered, so `tools/list`, `tools/call`, and the REST surface all reject them automatically. Today's unscoped keys are unaffected (both axes absent ⇒ unrestricted).
 
+**Tool exposure (per-grant).** A third, non-narrowing axis: `tool_exposure` decides how the grant's resolved tools are _presented_, a per-client compatibility property (a grant maps 1:1 to an integration):
+
+- `flat` (default) — every resolved tool is listed up front. Broadest client compatibility.
+- `discovery` — the endpoint exposes only `search_tools` + `load_tools` and the model loads tools on demand (the [progressive discovery](#progressive-tool-discovery) handshake). Useful when a grant resolves to a large surface and the client supports `notifications/tools/list_changed`.
+- `code` — the endpoint exposes `search_docs` + `run_code` instead, so the model orchestrates the resolved tools by writing sandboxed JS (the [code-mode](./codemode.md) engine). The most token-efficient surface for a large tool set, for clients that can drive it.
+
+A server/template that intrinsically forces a managed surface (the `management` template) still wins — the grant toggle only _changes_ the exposure of an otherwise-flat endpoint, it cannot turn a forced surface off. Set it from the `/api-keys` UI (Tool exposure radio, alongside Collections + Capabilities) or via the management `create_api_key` / `set_api_key_scope` ops (`toolExposure` field).
+
 **Where the universe lives.** The server (gateway) holds the capability _universe_ + infra (model bindings, file TTLs, the `types` ceiling, auth mode, addressable URL) and its collection list is the _ceiling_; the key is the _selection_ within it. You mint a **key** per consumer, never a server. Servers still multiply only on bounded infra axes (a different embedding model, a different auth mode).
 
 **Creator-ceiling attenuation.** When the credential _minting_ a key is itself a scoped api-key (the management-MCP path), the new/edited child scope must be ⊆ the minting key's own collection + capability ceiling — a scoped key can never mint a broader one. Operators (UI) and unscoped/admin keys are unrestricted. This lets a consumer (e.g. Eneo) hold a per-group credential that bounds what an assistant-creator may even grant, with Ladan — not just the consumer's UI — enforcing it.
 
 Mint and edit these from the `/api-keys` UI (Collections + Capabilities pickers, with a per-key scope summary chip), or programmatically via the management MCP `create_api_key` / `set_api_key_scope` ops (`collections` + `capabilities` fields).
 
-Source: `src/lib/mcp/tools/capabilities.ts`, `src/lib/auth/api-keys.ts` (`resolveApiKeyCeiling`), `src/lib/mcp/server.ts` (capability filter), `src/lib/mcp/templates/materialize.ts` + `src/lib/mcp/tool-registry.ts` (collection clamp), `src/lib/commands/api-keys.ts` (attenuation).
+Source: `src/lib/mcp/tools/capabilities.ts`, `src/lib/auth/api-keys.ts` (`resolveApiKeyCeiling`), `src/lib/mcp/server.ts` (capability filter), `src/lib/mcp/templates/materialize.ts` + `src/lib/mcp/tool-registry.ts` (collection clamp), `src/lib/mcp/discovery.ts` (per-grant tool exposure), `src/lib/commands/api-keys.ts` (attenuation).
 
 ## OpenAPI tool-server projection
 

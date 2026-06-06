@@ -44,7 +44,13 @@ export function ApiKeyConnectPanel({
 }) {
   const t = useTranslations("ApiKeys.connect");
   const [bearer, setBearer] = useState<string | null>(null);
+  // A global grant reaches every api_key endpoint, which can be a long list —
+  // cap it and let the operator expand. (Once endpoints collapse onto universal
+  // endpoints this is a handful, but the cap keeps the panel scannable regardless.)
+  const [showAllEndpoints, setShowAllEndpoints] = useState(false);
   const storageKey = STORAGE_PREFIX + apiKeyId;
+  const ENDPOINT_CAP = 5;
+  const shownEndpoints = showAllEndpoints ? endpoints : endpoints.slice(0, ENDPOINT_CAP);
 
   useEffect(() => {
     let alive = true;
@@ -96,7 +102,7 @@ export function ApiKeyConnectPanel({
           <p className="text-muted-foreground text-[12px] italic">{t("noEndpoints")}</p>
         ) : (
           <div className="grid gap-4">
-            {endpoints.map((ep) => (
+            {shownEndpoints.map((ep) => (
               <div key={ep.slug} className="grid gap-2">
                 <Link
                   href={`/mcp-servers/${ep.slug}`}
@@ -122,6 +128,17 @@ export function ApiKeyConnectPanel({
                 />
               </div>
             ))}
+            {endpoints.length > ENDPOINT_CAP ? (
+              <button
+                type="button"
+                onClick={() => setShowAllEndpoints((v) => !v)}
+                className="text-muted-foreground hover:text-foreground w-fit text-[12px] font-medium transition-colors"
+              >
+                {showAllEndpoints
+                  ? t("showLess")
+                  : t("showMore", { count: endpoints.length - ENDPOINT_CAP })}
+              </button>
+            ) : null}
           </div>
         )}
       </div>

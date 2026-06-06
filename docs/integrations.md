@@ -36,8 +36,8 @@ Ladan is single-tenant per deployment. A multi-tenant upstream host can still sh
 
 **Endpoints an upstream host typically calls:**
 
-- `POST /api/collections` - creates a Collection AND auto-spawns a paired `knowledge` MCP server (1:1 by slug) in one transaction. Response is `{ collection, mcpServer: { id, slug, name, mcpTokenPreview, mcpBearerToken, mcpEndpoint, templateId, createdAt } }`. The bearer plaintext is returned exactly once - the host persists it.
-- `DELETE /api/collections/{slug}` - cascades the paired MCP server.
+- `POST /api/collections` - creates a Collection AND ensures the **universal MCP endpoint** for its embedding model (one per model × auth-mode; idempotent — a new collection on an already-served model reuses the existing endpoint) in one transaction. Response is `{ collection, mcpServer: { id, slug, name, kind: "universal", embeddingModelId, mcpEndpoint, createdAt } }`. There is no per-collection bearer — grant access by minting an api*key scoped to the endpoint (`POST` the management `create_api_key`, or the `/api-keys` UI). NOTE: a universal endpoint searches \_every* collection of its model, so collections sharing a model are mutually reachable through it.
+- `DELETE /api/collections/{slug}` - deletes the Collection only. The shared universal endpoint persists for the model's remaining collections (membership is resolved dynamically, so there is nothing to cascade).
 - `GET /api/mcp-servers` - list every server in the deployment (metadata only, no bearer plaintext). Used for diagnostics + reconnect.
 - `POST /api/mcp-servers` - generic template-backed provisioning. Call with `templateId: "file-workbench"` and full `parameterValues` (embedding model id, completion model id, etc.) to mint a per-tenant file-workbench server.
 - `POST /api/mcp-servers/{id}/rotate-bearer` - recovery path when the host loses a stored bearer. Returns a fresh plaintext; the old bearer is rejected on the next `/mcp/{slug}` call.

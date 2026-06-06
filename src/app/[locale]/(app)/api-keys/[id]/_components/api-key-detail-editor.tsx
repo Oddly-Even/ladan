@@ -24,7 +24,11 @@ import {
   setApiKeyScopeAction,
 } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
-import { ScopeFields, type CollectionOption } from "../../_components/scope-fields";
+import {
+  ScopeFields,
+  type CollectionOption,
+  type ToolExposure,
+} from "../../_components/scope-fields";
 import { SelectableList, type SelectableItem } from "../../_components/selectable-list";
 
 type ServerOption = { id: string; slug: string; name: string };
@@ -36,6 +40,7 @@ export function ApiKeyDetailEditor({
   apiAccess: initialApiAccess,
   collectionIds: initialCollectionIds,
   capabilities: initialCapabilities,
+  toolExposure: initialToolExposure,
   servers,
   collections,
   revoked,
@@ -46,6 +51,7 @@ export function ApiKeyDetailEditor({
   apiAccess: boolean;
   collectionIds: string[];
   capabilities: Capability[] | null;
+  toolExposure: ToolExposure;
   servers: ServerOption[];
   collections: CollectionOption[];
   revoked: boolean;
@@ -66,6 +72,7 @@ export function ApiKeyDetailEditor({
     new Set(initialCapabilities ?? []),
   );
   const [apiAccess, setApiAccess] = useState(initialApiAccess);
+  const [toolExposure, setToolExposure] = useState<ToolExposure>(initialToolExposure);
   const [savingScope, setSavingScope] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [revoking, setRevoking] = useState(false);
@@ -122,8 +129,9 @@ export function ApiKeyDetailEditor({
               apiAccess,
               collections,
               capabilities,
+              toolExposure,
             }
-          : { scopeKind: "all", apiAccess, collections, capabilities },
+          : { scopeKind: "all", apiAccess, collections, capabilities, toolExposure },
       );
       toast.success(tToast("scopeSaved"));
       router.refresh();
@@ -224,6 +232,8 @@ export function ApiKeyDetailEditor({
             onToggleCollection={toggleCollection}
             selectedCapabilities={selectedCapabilities}
             onToggleCapability={toggleCapability}
+            toolExposure={toolExposure}
+            onToolExposureChange={setToolExposure}
           />
         </CardContent>
         <CardFooter className="justify-end">

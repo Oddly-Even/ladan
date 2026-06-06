@@ -23,14 +23,12 @@ import {
   addToolCommand,
   createMcpServerCommand,
   createTemplateServerCommand,
-  createUnifiedServerCommand,
   deleteMcpServerCommand,
   listMcpServersCommand,
   listToolsCommand,
   updateMcpServerCommand,
   updateMcpServerParametersCommand,
   updateMcpServerTemplateCommand,
-  updateUnifiedMembersCommand,
 } from "@/lib/commands/mcp-servers";
 import { listToolsForMcpServer, type McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { ResolveCtx, ResourceAdapter } from "../resource-adapter";
@@ -43,7 +41,6 @@ type SpecTemplate = Extract<SpecMcpServer, { kind: "template" }>;
 
 function kindOf(a: McpServerPublic): Kind {
   if (a.templateId != null) return "template";
-  if (a.members != null) return "unified";
   return "freeform";
 }
 
@@ -73,18 +70,6 @@ function createServer(
       templateId: s.templateId,
       parameterValues: s.parameterValues,
       toolOverrides: s.toolOverrides,
-      auth: s.auth,
-    });
-  }
-  if (s.kind === "unified") {
-    return createUnifiedServerCommand(authz, {
-      slug: s.slug,
-      name: s.name,
-      members: s.members.map((m) => ({
-        serverId: ctx.mcpServerIdBySlug(m.server),
-        prefix: m.prefix,
-      })),
-      discoveryConfig: s.discoveryConfig ?? null,
       auth: s.auth,
     });
   }
@@ -131,18 +116,6 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
         auth,
       };
     }
-    if (kind === "unified") {
-      return {
-        kind: "unified",
-        slug: a.slug,
-        name: a.name,
-        members: (a.members ?? [])
-          .map((m) => ({ server: ctx.mcpServerSlugById(m.serverId), prefix: m.prefix }))
-          .filter((m): m is { server: string; prefix: string } => Boolean(m.server)),
-        discoveryConfig: a.discoveryConfig,
-        auth,
-      };
-    }
     // Freeform: enumerate the server's tools so export round-trips them. Uses
     // the service lister directly (export is already authz-gated at the op).
     const liveTools = await listToolsForMcpServer(a.id);
@@ -164,7 +137,7 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
     return { kind: "freeform", slug: a.slug, name: a.name, tools, auth };
   },
 
-  diff: (s, a, ctx) => {
+  diff: (s, a, _ctx) => {
     const liveKind = kindOf(a);
     // kind can't be reshaped in place (different columns + create-time validation),
     // and a delete+recreate would orphan api-key scopes + gateway members → plan error.
@@ -178,20 +151,6 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
     // templateId is swapped IN PLACE (preserving the row id), so references survive.
     if (s.kind === "template" && s.templateId !== a.templateId) out.push("templateId");
     if (s.name !== a.name) out.push("name");
-
-    if (s.kind === "unified") {
-      const want = s.members.map((m) => ({
-        serverId: ctx.mcpServerIdBySlug(m.server),
-        prefix: m.prefix,
-      }));
-      const have = a.members ?? [];
-      if (!stableEqual(want, have)) out.push("members");
-      if (!stableEqual(s.discoveryConfig ?? null, a.discoveryConfig ?? null))
-        out.push("discoveryConfig");
-      // Unified auth is not updatable in place (the unified update command only
-      // touches members/discovery), so it's not diffed here.
-      return out;
-    }
 
     // Compare only operator-declared parameterValues keys: provisioning
     // default-fills/derives extra keys, so re-applying the same subset is a no-op.
@@ -215,16 +174,6 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
 
   update: async (authz, s, a, ctx) => {
     // kind changes are rejected in diff() (plan error), so here s.kind === kindOf(a).
-    if (s.kind === "unified") {
-      return updateUnifiedMembersCommand(authz, a.slug, {
-        members: s.members.map((m) => ({
-          serverId: ctx.mcpServerIdBySlug(m.server),
-          prefix: m.prefix,
-        })),
-        discoveryConfig: s.discoveryConfig ?? null,
-      });
-    }
-
     // freeform/template: name + auth.
     let updated = await updateMcpServerCommand(authz, a.slug, { name: s.name, auth: s.auth });
 

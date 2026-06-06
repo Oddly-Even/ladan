@@ -148,13 +148,21 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     }
     return true;
   });
-  // Unified servers pick a managed exposure: `discovery` hides member tools
-  // behind search_tools / load_tools; `code` replaces them with search_docs /
-  // run_code. Everything else registers flat. The operator playground opts out
-  // of the discovery handshake (`flattenDiscovery`) so member tools are directly
-  // testable — but code mode is the operator's chosen surface, so it still
-  // applies in the playground (the chat exercises search_docs / run_code).
-  const exposure = await loadDiscoverySettings(opts.mcpServerId);
+  // A managed exposure hides the flat tool list behind a handshake: `discovery`
+  // (search_tools / load_tools) or `code` (search_docs / run_code). It's chosen
+  // by the endpoint (management template, code-mode gateway) OR opted into by
+  // the calling grant (`toolExposure='discovery'`, resolved just below).
+  // Everything else registers flat. The operator playground opts out of the
+  // discovery handshake (`flattenDiscovery`) so tools are directly testable —
+  // but code mode is the operator's chosen surface, so it still applies there.
+  // The grant's tool-exposure preference (api_key callers only) can put an
+  // otherwise-flat endpoint behind the discovery handshake; a server-forced
+  // surface (management template, code-mode gateway) still wins. Null for
+  // oauth/none/playground ⇒ server config decides.
+  const exposure = await loadDiscoverySettings(
+    opts.mcpServerId,
+    opts.access?.keyCeiling?.toolExposure ?? null,
+  );
 
   // Code-mode servers advertise a names-only index of the whole `codemode.*`
   // surface in `instructions`, so the model sees what exists at `initialize`

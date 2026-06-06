@@ -35,7 +35,6 @@ import {
   type McpToolOverrides,
 } from "@/lib/mcp/tool-overrides";
 import { addResourceTags } from "@/lib/resource-tags";
-import type { Executor } from "@/lib/mcp/provisioning";
 import { logger } from "@/lib/logger";
 import { verifyJwt } from "@/lib/auth/oauth/verify";
 import { resolveEffectiveScopes } from "@/lib/auth/oauth/resolve-scopes";
@@ -162,150 +161,6 @@ export async function createMcpServerFromTemplate(
     );
   }
   return publicShape(row);
-}
-
-// ---------------------------------------------------------------------------
-// Unified ("composite") servers — bundle existing servers' tools under one slug
-// ---------------------------------------------------------------------------
-
-export type UnifiedMember = { serverId: string; prefix: string };
-export type UnifiedDiscoveryConfig = {
-  enabled: boolean;
-  pinned: string[];
-  mode?: "discovery" | "code";
-};
-
-export type CreateUnifiedMcpServerInput = {
-  slug: string;
-  name: string;
-  members: UnifiedMember[];
-  discoveryConfig?: UnifiedDiscoveryConfig | null;
-  auth?: McpServerAuthInput;
-};
-
-const MEMBER_PREFIX_RE = /^[a-z0-9_]{1,32}$/;
-// MCP wire tool-name charset/length (see modelcontextprotocol spec).
-const MCP_TOOL_NAME_RE = /^[A-Za-z0-9_-]{1,128}$/;
-
-/**
- * Validate a unified server's member list and return the set of final
- * (prefixed) wire tool names it would expose. Enforces: ≥1 member; valid +
- * unique prefixes; every member exists and is itself non-unified (no nesting);
- * and that no two members produce the same final tool name or one that breaks
- * the MCP name charset/length. Throws with an operator-readable message.
- */
-async function validateUnifiedMembers(members: UnifiedMember[]): Promise<Set<string>> {
-  if (members.length === 0) throw new Error("a unified MCP server needs at least one member");
-  const prefixes = new Set<string>();
-  for (const m of members) {
-    if (!MEMBER_PREFIX_RE.test(m.prefix)) {
-      throw new Error(`invalid member prefix "${m.prefix}" (allowed: a-z, 0-9, _, max 32 chars)`);
-    }
-    if (prefixes.has(m.prefix)) throw new Error(`duplicate member prefix "${m.prefix}"`);
-    prefixes.add(m.prefix);
-  }
-  const ids = members.map((m) => m.serverId);
-  const rows = await db
-    .select({
-      id: mcpServer.id,
-      slug: mcpServer.slug,
-      templateId: mcpServer.templateId,
-      parameterValues: mcpServer.parameterValues,
-      members: mcpServer.members,
-    })
-    .from(mcpServer)
-    .where(inArray(mcpServer.id, ids));
-  const byId = new Map(rows.map((r) => [r.id, r]));
-
-  const finalNames = new Set<string>();
-  for (const m of members) {
-    const row = byId.get(m.serverId);
-    if (!row) throw new Error(`member mcp_server ${m.serverId} not found`);
-    if (row.members) {
-      throw new Error(
-        `member mcp_server ${row.slug} is itself a unified server (nesting is unsupported)`,
-      );
-    }
-    const names = await listToolNamesForMcpServer({
-      id: row.id,
-      templateId: row.templateId,
-      parameterValues: row.parameterValues,
-    });
-    for (const base of names) {
-      const final = `${m.prefix}__${base}`;
-      if (!MCP_TOOL_NAME_RE.test(final)) {
-        throw new Error(`composed tool name "${final}" is not a valid MCP tool name`);
-      }
-      if (finalNames.has(final)) {
-        throw new Error(`duplicate composed tool name "${final}" across members`);
-      }
-      finalNames.add(final);
-    }
-  }
-  return finalNames;
-}
-
-function validateDiscoveryConfig(
-  finalNames: Set<string>,
-  discoveryConfig: UnifiedDiscoveryConfig | null | undefined,
-): void {
-  if (!discoveryConfig) return;
-  for (const name of discoveryConfig.pinned) {
-    if (!finalNames.has(name)) {
-      throw new Error(`pinned tool "${name}" is not exposed by any member`);
-    }
-  }
-}
-
-export async function createUnifiedMcpServer(
-  input: CreateUnifiedMcpServerInput,
-): Promise<McpServerPublic> {
-  const finalNames = await validateUnifiedMembers(input.members);
-  validateDiscoveryConfig(finalNames, input.discoveryConfig);
-  const columns = buildAuthColumns(input.auth);
-  const [row] = await db
-    .insert(mcpServer)
-    .values({
-      slug: input.slug,
-      name: input.name,
-      ...columns,
-      members: input.members,
-      discoveryConfig: input.discoveryConfig ?? null,
-    })
-    .returning();
-  if (!row) throw new Error("insert returned no row");
-  return publicShape(row);
-}
-
-/**
- * Replace a unified server's members (and optionally its discovery config).
- * Refuses to run against a non-unified row so this can't silently convert a
- * template-backed server into a composite one.
- */
-export async function updateUnifiedMembers(
-  slug: string,
-  members: UnifiedMember[],
-  discoveryConfig?: UnifiedDiscoveryConfig | null,
-): Promise<McpServerPublic | null> {
-  const [existing] = await db
-    .select({ id: mcpServer.id, members: mcpServer.members })
-    .from(mcpServer)
-    .where(eq(mcpServer.slug, slug))
-    .limit(1);
-  if (!existing) return null;
-  if (!existing.members) {
-    throw new Error(`mcp_server ${slug} is not a unified server`);
-  }
-  const finalNames = await validateUnifiedMembers(members);
-  validateDiscoveryConfig(finalNames, discoveryConfig);
-  const patch: Partial<typeof mcpServer.$inferInsert> = { members };
-  if (discoveryConfig !== undefined) patch.discoveryConfig = discoveryConfig;
-  const [updated] = await db
-    .update(mcpServer)
-    .set(patch)
-    .where(eq(mcpServer.slug, slug))
-    .returning();
-  return updated ? publicShape(updated) : null;
 }
 
 /**
@@ -471,75 +326,13 @@ export async function updateMcpServer(
   return updated ? publicShape(updated) : null;
 }
 
-/**
- * Prune references to now-deleted servers from every gateway's `members` JSONB
- * (and any discovery pins under a removed member's prefix). The `members` column
- * has no FK (see schema), so without this a deleted member lingers as a broken
- * "member no longer exists" card and blocks editing the gateway (its
- * validateUnifiedMembers throws on the missing id). Runs inside the caller's
- * transaction so deletion + prune are atomic — call it after deleting servers.
- */
-export async function pruneGatewayMemberRefs(tx: Executor, deletedIds: Set<string>): Promise<void> {
-  if (deletedIds.size === 0) return;
-  const gateways = await tx
-    .select({
-      id: mcpServer.id,
-      members: mcpServer.members,
-      discoveryConfig: mcpServer.discoveryConfig,
-    })
-    .from(mcpServer)
-    .where(isNotNull(mcpServer.members));
-  for (const gw of gateways) {
-    const members = gw.members ?? [];
-    const removed = members.filter((m) => deletedIds.has(m.serverId));
-    if (removed.length === 0) continue;
-    const nextMembers = members.filter((m) => !deletedIds.has(m.serverId));
-    // Pinned names are `${prefix}__${tool}` — drop any under a removed prefix.
-    let nextDiscovery = gw.discoveryConfig;
-    const pinned = nextDiscovery?.pinned;
-    if (pinned && pinned.length > 0) {
-      const removedPrefixes = removed.map((m) => `${m.prefix}__`);
-      const prunedPinned = pinned.filter(
-        (name) => !removedPrefixes.some((p) => name.startsWith(p)),
-      );
-      if (prunedPinned.length !== pinned.length) {
-        nextDiscovery = { ...nextDiscovery!, pinned: prunedPinned };
-      }
-    }
-    await tx
-      .update(mcpServer)
-      .set({ members: nextMembers, discoveryConfig: nextDiscovery })
-      .where(eq(mcpServer.id, gw.id));
-  }
-}
-
-/**
- * Gateways (unified servers) that list `serverId` as a member. Used to warn at
- * delete time that removing this server will shrink those gateways' surfaces
- * (the prune is silent otherwise — see {@link pruneGatewayMemberRefs}).
- */
-export async function listGatewaysReferencingMember(
-  serverId: string,
-): Promise<Array<{ slug: string; name: string }>> {
-  const gateways = await db
-    .select({ slug: mcpServer.slug, name: mcpServer.name, members: mcpServer.members })
-    .from(mcpServer)
-    .where(isNotNull(mcpServer.members));
-  return gateways
-    .filter((g) => (g.members ?? []).some((m) => m.serverId === serverId))
-    .map((g) => ({ slug: g.slug, name: g.name }));
-}
-
 export async function deleteMcpServerBySlug(slug: string): Promise<string | null> {
   return db.transaction(async (tx) => {
     const deleted = await tx
       .delete(mcpServer)
       .where(eq(mcpServer.slug, slug))
       .returning({ id: mcpServer.id });
-    const id = deleted[0]?.id ?? null;
-    if (!id) return null;
-    await pruneGatewayMemberRefs(tx, new Set([id]));
-    return id;
+    return deleted[0]?.id ?? null;
   });
 }
 
@@ -795,30 +588,6 @@ export type McpCallerAccess = {
 };
 
 /**
- * Whether a unified-server caller may see a given member server's tools. The
- * rule is "no escalation": a member's tools are included only if the caller's
- * own credential would independently pass that member's auth check.
- *   - member `none`    → always accessible.
- *   - member `api_key` → caller presented an api key scoped to the member.
- *   - member `oauth`   → caller's JWT identity carries the member's effective
- *                        required scopes (NULL inherits OAUTH_DEFAULT_SCOPES).
- */
-export async function callerCanAccessMember(
-  access: McpCallerAccess,
-  member: { id: string; authMode: "api_key" | "oauth" | "none"; requiredScopes: string[] | null },
-): Promise<boolean> {
-  if (member.authMode === "none") return true;
-  if (member.authMode === "api_key") {
-    return access.apiKeyId !== null && (await apiKeyHasAccessToMcp(access.apiKeyId, member.id));
-  }
-  // oauth
-  if (!access.identity) return false;
-  const required = resolveEffectiveScopes(member.requiredScopes, loadConfig().OAUTH_DEFAULT_SCOPES);
-  const have = new Set(access.identity.scopes);
-  return required.every((s) => have.has(s));
-}
-
-/**
  * List every oauth-mode server's slug + effective scopes. Used by the PRM
  * endpoints; isolated here so the resolution rule stays in one place.
  */
@@ -973,35 +742,7 @@ export async function listToolNamesForMcpServer(server: {
   id: string;
   templateId: string | null;
   parameterValues: Record<string, unknown> | null;
-  members?: Array<{ serverId: string; prefix: string }> | null;
 }): Promise<string[]> {
-  // Unified server: concatenate each member's (prefixed) tool names.
-  if (server.members) {
-    const ids = server.members.map((m) => m.serverId);
-    if (ids.length === 0) return [];
-    const rows = await db
-      .select({
-        id: mcpServer.id,
-        templateId: mcpServer.templateId,
-        parameterValues: mcpServer.parameterValues,
-        members: mcpServer.members,
-      })
-      .from(mcpServer)
-      .where(inArray(mcpServer.id, ids));
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    const out: string[] = [];
-    for (const m of server.members) {
-      const row = byId.get(m.serverId);
-      if (!row || row.members) continue; // skip dangling / nested members
-      const names = await listToolNamesForMcpServer({
-        id: row.id,
-        templateId: row.templateId,
-        parameterValues: row.parameterValues,
-      });
-      for (const base of names) out.push(`${m.prefix}__${base}`);
-    }
-    return out;
-  }
   if (server.templateId) {
     const { getMcpTemplate } = await import("./templates/registry");
     await import("@/mcp-templates"); // side-effect: register built-ins
@@ -1052,13 +793,13 @@ export async function listMcpServersForCollection(
       slug: mcpServer.slug,
       name: mcpServer.name,
       description: mcpServer.description,
+      kind: mcpServer.kind,
+      embeddingModelId: mcpServer.embeddingModelId,
       authMode: mcpServer.authMode,
       requiredScopes: mcpServer.requiredScopes,
       templateId: mcpServer.templateId,
       parameterValues: mcpServer.parameterValues,
       toolOverrides: mcpServer.toolOverrides,
-      members: mcpServer.members,
-      discoveryConfig: mcpServer.discoveryConfig,
       externallyManaged: mcpServer.externallyManaged,
       createdAt: mcpServer.createdAt,
       toolId: mcpServerTool.id,
@@ -1082,13 +823,13 @@ export async function listMcpServersForCollection(
         slug: r.slug,
         name: r.name,
         description: r.description,
+        kind: r.kind,
+        embeddingModelId: r.embeddingModelId,
         authMode: r.authMode,
         requiredScopes: r.requiredScopes,
         templateId: r.templateId,
         parameterValues: r.parameterValues,
         toolOverrides: r.toolOverrides,
-        members: r.members,
-        discoveryConfig: r.discoveryConfig,
         externallyManaged: r.externallyManaged,
         createdAt: r.createdAt,
         mcpEndpoint: mcpEndpointFor(r.slug),
@@ -1159,6 +900,31 @@ export async function listMcpServersForCollection(
         mcpEndpoint: mcpEndpointFor(r.slug),
         tools,
       });
+    }
+  }
+
+  // 3. Universal endpoints expose every collection of an embedding model, with
+  //    no per-collection parameter row — match by the collection's embedding
+  //    model. Tools are materialized dynamically at request time, so the listing
+  //    shows the endpoint identity without an eager per-tool expansion (the
+  //    detail page renders the full surface via the Access "Effective tools"
+  //    path instead).
+  const [coll] = await db
+    .select({ embeddingModelId: collection.embeddingModelId })
+    .from(collection)
+    .where(eq(collection.id, collectionId))
+    .limit(1);
+  if (coll) {
+    const universalRows = await db
+      .select()
+      .from(mcpServer)
+      .where(
+        and(eq(mcpServer.kind, "universal"), eq(mcpServer.embeddingModelId, coll.embeddingModelId)),
+      )
+      .orderBy(mcpServer.createdAt);
+    for (const r of universalRows) {
+      if (byServer.has(r.id)) continue;
+      byServer.set(r.id, { ...r, mcpEndpoint: mcpEndpointFor(r.slug), tools: [] });
     }
   }
 

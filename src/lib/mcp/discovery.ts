@@ -66,34 +66,47 @@ type ToolHandle = ReturnType<RegisterTool>;
 export type DiscoverySettings = { mode: "discovery" | "code"; pinned: string[] };
 
 /**
- * Load the managed-exposure settings for a server. A surface is selected when
- * the row carries `discoveryConfig.enabled` (unified gateways set this) OR the
- * server's template declares `discoveryConfig.enabled` (the management template,
- * whose ~80 tools would otherwise flood `tools/list`). The row's
- * `discoveryConfig.mode` chooses discovery vs code (default discovery);
- * templates only ever use discovery. Returns null otherwise (flat).
+ * Load the managed-exposure settings for a server, given the calling grant's
+ * tool-exposure preference. Two layers, server-forced first:
+ *
+ *   1. **Server/template-forced** — the row carries `discoveryConfig.enabled`
+ *      (code-mode gateways) OR the server's template declares
+ *      `discoveryConfig.enabled` (the management template, whose ~80 tools would
+ *      otherwise flood `tools/list`). This is intrinsic to the endpoint and wins
+ *      regardless of the grant: the row's `discoveryConfig.mode` chooses
+ *      discovery vs code (default discovery); templates only ever use discovery.
+ *
+ *   2. **Grant opt-in** — when the endpoint is otherwise flat and the calling
+ *      grant set `toolExposure='discovery'`, put it behind the
+ *      `search_tools`/`load_tools` handshake (no pins). This is the per-client
+ *      compatibility toggle; a grant cannot turn OFF a server-forced surface.
+ *
+ * Returns null (flat) when neither layer applies. `grantExposure` is null for
+ * oauth/none callers and the operator playground (no resolved api_key) — those
+ * fall back to layer 1 only, preserving the prior behavior.
  */
-export async function loadDiscoverySettings(serverId: string): Promise<DiscoverySettings | null> {
+export async function loadDiscoverySettings(
+  serverId: string,
+  grantExposure: "flat" | "discovery" | "code" | null = null,
+): Promise<DiscoverySettings | null> {
   const [row] = await db
-    .select({
-      templateId: mcpServer.templateId,
-      discoveryConfig: mcpServer.discoveryConfig,
-    })
+    .select({ templateId: mcpServer.templateId })
     .from(mcpServer)
     .where(eq(mcpServer.id, serverId))
     .limit(1);
   if (!row) return null;
-  if (row.discoveryConfig?.enabled) {
-    return {
-      mode: row.discoveryConfig.mode ?? "discovery",
-      pinned: row.discoveryConfig.pinned ?? [],
-    };
-  }
+  // A template can intrinsically force a managed surface (the management
+  // template's ~80 tools sit behind discovery).
   if (row.templateId) {
     const template = getMcpTemplate(row.templateId);
     if (template?.discoveryConfig?.enabled)
       return { mode: "discovery", pinned: template.discoveryConfig.pinned ?? [] };
   }
+  // Otherwise-flat endpoint: the grant can opt into a managed surface —
+  // `discovery` (search_tools/load_tools) or `code` (search_docs/run_code, the
+  // code-mode engine). `pinned` is unused for a grant-driven surface.
+  if (grantExposure === "discovery") return { mode: "discovery", pinned: [] };
+  if (grantExposure === "code") return { mode: "code", pinned: [] };
   return null;
 }
 

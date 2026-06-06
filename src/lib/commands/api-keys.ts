@@ -44,6 +44,12 @@ const CapabilitiesField = z
   .describe(
     "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices). Omit for all capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio).",
   );
+const ToolExposureField = z
+  .enum(["flat", "discovery", "code"])
+  .optional()
+  .describe(
+    "How MCP tools are exposed to this integration: 'flat' (default) lists every tool up front — the broadest client compatibility; 'discovery' exposes only search_tools/load_tools so the model loads tools on demand (good for large surfaces; needs a client that supports tools/list_changed); 'code' exposes search_docs/run_code so the model orchestrates the tools by writing sandboxed JS (most token-efficient for large tool sets). Omit for 'flat'.",
+  );
 
 export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
   z.object({
@@ -52,6 +58,7 @@ export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
     apiAccess: z.boolean(),
     collections: CollectionsField,
     capabilities: CapabilitiesField,
+    toolExposure: ToolExposureField,
   }),
   z.object({
     name: NameSchema,
@@ -60,6 +67,7 @@ export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
     apiAccess: z.boolean(),
     collections: CollectionsField,
     capabilities: CapabilitiesField,
+    toolExposure: ToolExposureField,
   }),
 ]);
 export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
@@ -75,6 +83,7 @@ export const ApiKeyCreateWireShape = {
   apiAccess: z.boolean().describe("Whether the key may call the REST API in addition to MCP."),
   collections: CollectionsField,
   capabilities: CapabilitiesField,
+  toolExposure: ToolExposureField,
 };
 
 export const ApiKeyUpdateSchema = z.object({ name: NameSchema.optional() });
@@ -87,6 +96,7 @@ export const ApiKeyScopeSchema = z.discriminatedUnion("scopeKind", [
     apiAccess: z.boolean(),
     collections: CollectionsField,
     capabilities: CapabilitiesField,
+    toolExposure: ToolExposureField,
   }),
   z.object({
     scopeKind: z.literal("restricted"),
@@ -94,6 +104,7 @@ export const ApiKeyScopeSchema = z.discriminatedUnion("scopeKind", [
     apiAccess: z.boolean(),
     collections: CollectionsField,
     capabilities: CapabilitiesField,
+    toolExposure: ToolExposureField,
   }),
 ]);
 export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
@@ -107,6 +118,7 @@ export const ApiKeyScopeWireShape = {
   apiAccess: z.boolean(),
   collections: CollectionsField,
   capabilities: CapabilitiesField,
+  toolExposure: ToolExposureField,
 };
 
 /**
@@ -175,6 +187,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         ...(input.scopeKind === "restricted" ? { mcpServerIds: input.mcpServerIds } : {}),
         ...(input.collections ? { collections: input.collections } : {}),
         ...(input.capabilities ? { capabilities: input.capabilities } : {}),
+        ...(input.toolExposure ? { toolExposure: input.toolExposure } : {}),
       },
     },
     async () => {
@@ -192,6 +205,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
               apiAccess: input.apiAccess,
               collectionIds: input.collections,
               capabilities: input.capabilities,
+              toolExposure: input.toolExposure,
             }
           : {
               name: input.name,
@@ -199,6 +213,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
               apiAccess: input.apiAccess,
               collectionIds: input.collections,
               capabilities: input.capabilities,
+              toolExposure: input.toolExposure,
             },
       );
     },
@@ -248,6 +263,8 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
         // unrestricted collections; `null` capabilities ⇒ all capabilities).
         collectionIds: input.collections ?? [],
         capabilities: input.capabilities ?? null,
+        // Full replace too: omitting resets to the default flat exposure.
+        toolExposure: input.toolExposure ?? "flat",
       });
       if (!updated) throw new Error(`api_key ${id} not found`);
       return updated;

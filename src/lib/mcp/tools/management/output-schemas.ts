@@ -73,14 +73,6 @@ const McpServer = createSelectSchema(mcpServer, {
   requiredScopes: z.array(z.string()).nullable(),
   parameterValues: jsonRecord.nullable(),
   toolOverrides: jsonRecord,
-  members: z.array(z.object({ serverId: z.string(), prefix: z.string() })).nullable(),
-  discoveryConfig: z
-    .object({
-      enabled: z.boolean(),
-      pinned: z.array(z.string()),
-      mode: z.enum(["discovery", "code"]).optional(),
-    })
-    .nullable(),
 }).extend({ mcpEndpoint: z.string() }) satisfies z.ZodType<McpServerPublic>;
 const McpServerTool = createSelectSchema(mcpServerTool, { config: jsonRecord });
 const CollectionWithMcp = z.object({

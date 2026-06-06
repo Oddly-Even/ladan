@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Check, Copy, Plug, ArrowUpRight } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -9,88 +9,20 @@ import { Link } from "@/i18n/navigation";
 
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
-import {
-  TemplatePickerDialog,
-  type CollectionOption,
-  type CompletionModelOption,
-  type EmbeddingModelOption,
-} from "@/app/[locale]/(app)/mcp-servers/_components/template-picker-dialog";
-import type { TemplateForUi } from "@/app/actions/mcp-templates";
 import type { McpServerExposingCollection } from "@/lib/mcp/mcp-servers";
 
-function seedCollectionParameter(
-  templates: TemplateForUi[],
-  collectionSlug: string,
-): Record<string, unknown> {
-  for (const t of templates) {
-    for (const [key, decl] of Object.entries(t.parameters)) {
-      if (decl.type === "collection_list") {
-        return { [key]: [collectionSlug] };
-      }
-      if (decl.type === "collection_single") {
-        return { [key]: collectionSlug };
-      }
-    }
-  }
-  return {};
-}
-
 /**
- * Side panel shown on the Collection detail page. Lists every MCP server
- * exposing this Collection and offers a template-aware "+ Expose as MCP"
- * action when none exist yet.
- *
- * The expose flow opens the shared `TemplatePickerDialog` with two
- * adaptations: (a) templates are filtered to ones that accept a collection
- * parameter, and (b) the current Collection slug is pre-filled into the
- * first matching `collection_list` / `collection_single` parameter.
- *
- * Read-only otherwise: managing tools happens on `/mcp-servers/{slug}` —
- * the "Manage →" link navigates to the dedicated server page.
+ * Side panel on the Collection detail page — a **read-only** view of the MCP
+ * endpoint(s) this Collection is reachable through. Exposure is no longer a
+ * manual per-collection step: a Collection automatically joins its embedding
+ * model's **universal endpoint** at creation (see
+ * `ensureUniversalEndpointForEmbeddingModel`), so there is nothing to "expose".
+ * The "Manage →" link navigates to the endpoint's detail page.
  */
-export function McpExposurePanel({
-  collectionSlug,
-  servers,
-  templates,
-  collections,
-  completionModels,
-  embeddingModels,
-  defaultEmbeddingModelId,
-  defaultCompletionModelId,
-}: {
-  collectionSlug: string;
-  servers: McpServerExposingCollection[];
-  templates: TemplateForUi[];
-  collections: CollectionOption[];
-  completionModels: CompletionModelOption[];
-  embeddingModels: EmbeddingModelOption[];
-  defaultEmbeddingModelId?: string;
-  defaultCompletionModelId?: string;
-}) {
+export function McpExposurePanel({ servers }: { servers: McpServerExposingCollection[] }) {
   const t = useTranslations("Collections.mcpExposure");
-  const [exposeOpen, setExposeOpen] = useState(false);
-
-  // Filter to templates that have at least one collection_* parameter.
-  const eligibleTemplates = useMemo(
-    () =>
-      templates.filter((t) =>
-        Object.values(t.parameters).some(
-          (p) => p.type === "collection_list" || p.type === "collection_single",
-        ),
-      ),
-    [templates],
-  );
-
-  // Pre-fill: find the first collection_list / collection_single parameter
-  // across the eligible templates and seed it with the current Collection's
-  // slug. Other parameters stay blank for the operator to fill.
-  const initialParameterValues = useMemo<Record<string, unknown>>(
-    () => seedCollectionParameter(eligibleTemplates, collectionSlug),
-    [eligibleTemplates, collectionSlug],
-  );
 
   return (
     <aside className="grid gap-3 lg:sticky lg:top-7 lg:self-start">
@@ -112,15 +44,6 @@ export function McpExposurePanel({
             icon={<Plug className="size-4" strokeWidth={1.5} />}
             title={t("emptyTitle")}
             description={t("emptyDescription")}
-            primaryAction={
-              <Button
-                onClick={() => setExposeOpen(true)}
-                disabled={eligibleTemplates.length === 0}
-                size="sm"
-              >
-                {t("exposeButton")}
-              </Button>
-            }
           />
         </Card>
       ) : (
@@ -128,28 +51,8 @@ export function McpExposurePanel({
           {servers.map((s) => (
             <ServerCard key={s.id} server={s} />
           ))}
-          <Button
-            onClick={() => setExposeOpen(true)}
-            disabled={eligibleTemplates.length === 0}
-            size="sm"
-            variant="outline"
-          >
-            {t("exposeAnotherButton")}
-          </Button>
         </div>
       )}
-
-      <TemplatePickerDialog
-        open={exposeOpen}
-        onOpenChange={setExposeOpen}
-        templates={eligibleTemplates}
-        collections={collections}
-        completionModels={completionModels}
-        embeddingModels={embeddingModels}
-        defaultEmbeddingModelId={defaultEmbeddingModelId}
-        defaultCompletionModelId={defaultCompletionModelId}
-        initialParameterValues={initialParameterValues}
-      />
     </aside>
   );
 }
