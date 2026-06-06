@@ -38,12 +38,8 @@ export const OpenWebUiPairShape = {
    * (system prompt + starter chips + file bridge). Omit to skip.
    */
   assistantBaseModelId: z.string().min(1).max(200).optional(),
-  /** Show an admin banner announcing the connected knowledge base (default false). */
+  /** Show the announcement banner (text/type come from the deployment content config). */
   provisionBanner: z.boolean().optional(),
-  /** Override the banner text (Markdown). Defaults to a generated announcement. */
-  bannerText: z.string().max(4000).optional(),
-  /** Override the content language for provisioned prompts/assistant/banner (sv|en). */
-  language: z.enum(["sv", "en"]).optional(),
 };
 export const OpenWebUiPairSchema = z.object(OpenWebUiPairShape);
 export type OpenWebUiPair = z.infer<typeof OpenWebUiPairSchema>;
@@ -59,8 +55,28 @@ export const OpenWebUiProvisioningShape = {
   assistantEnabled: z.boolean(),
   assistantBaseModelId: z.string().min(1).max(200).optional(),
   provisionBanner: z.boolean(),
-  bannerText: z.string().max(4000).optional(),
-  language: z.enum(["sv", "en"]).optional(),
 };
 export const OpenWebUiProvisioningSchema = z.object(OpenWebUiProvisioningShape);
 export type OpenWebUiProvisioning = z.infer<typeof OpenWebUiProvisioningSchema>;
+
+/**
+ * Deployment-wide editable content Ladan provisions into OpenWebUI. Every field
+ * is nullable: `null` resets that field to its coded default (resolved per the
+ * org's language/name). Full-replace semantics — the editor submits the whole set.
+ * `*Shape` is reused by the management op + web action.
+ */
+export const OpenWebUiPromptRecipeShape = {
+  command: z.string().min(1).max(120),
+  title: z.string().min(1).max(200),
+  content: z.string().min(1).max(8000),
+};
+export const OpenWebUiContentShape = {
+  assistantName: z.string().min(1).max(200).nullable(),
+  assistantSystemPrompt: z.string().min(1).max(20000).nullable(),
+  bannerContent: z.string().min(1).max(4000).nullable(),
+  bannerType: z.enum(["info", "warning", "error", "success"]).nullable(),
+  promptRecipes: z.array(z.object(OpenWebUiPromptRecipeShape)).max(50).nullable(),
+  suggestionPrompts: z.array(z.string().min(1).max(2000)).max(20).nullable(),
+};
+export const OpenWebUiContentSchema = z.object(OpenWebUiContentShape);
+export type OpenWebUiContentInput = z.infer<typeof OpenWebUiContentSchema>;

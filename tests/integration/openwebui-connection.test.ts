@@ -7,14 +7,16 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { auditLog, openwebuiConnection } from "@/lib/db/schema";
+import { auditLog, openwebuiConnection, openwebuiContent } from "@/lib/db/schema";
 import { AuthzError, makeAuthzContext } from "@/lib/auth/authz-context";
 import { abilityForRole } from "@/lib/auth/rbac";
 import {
   createOpenWebUiConnectionCommand,
   deleteOpenWebUiConnectionCommand,
   listOpenWebUiConnectionsCommand,
+  loadOpenWebUiContentCommand,
   updateOpenWebUiConnectionCommand,
+  updateOpenWebUiContentCommand,
 } from "@/lib/commands/openwebui";
 import { loadConnectionSecret } from "@/lib/openwebui/connection";
 
@@ -33,10 +35,12 @@ async function auditRows(action: string, targetId: string) {
 
 beforeEach(async () => {
   await db.delete(openwebuiConnection);
+  await db.delete(openwebuiContent);
 });
 
 afterAll(async () => {
   await db.delete(openwebuiConnection);
+  await db.delete(openwebuiContent);
 });
 
 describe("OpenWebUI connection commands", () => {
@@ -123,5 +127,43 @@ describe("OpenWebUI connection commands", () => {
         adminToken: "x",
       }),
     ).toThrow(AuthzError);
+  });
+});
+
+describe("OpenWebUI content command", () => {
+  const EMPTY = {
+    assistantName: null,
+    assistantSystemPrompt: null,
+    bannerContent: null,
+    bannerType: null,
+    promptRecipes: null,
+    suggestionPrompts: null,
+  } as const;
+
+  it("denies non-admin operators", () => {
+    const editor = makeAuthzContext({
+      actorKind: "operator",
+      actorRef: "00000000-0000-0000-0000-000000000002",
+      ability: abilityForRole("editor"),
+    });
+    expect(() => updateOpenWebUiContentCommand(editor, EMPTY)).toThrow(AuthzError);
+  });
+
+  it("persists overrides, audits the update, and reads back as effective content", async () => {
+    await updateOpenWebUiContentCommand(ADMIN, {
+      ...EMPTY,
+      assistantName: "Custom Bot",
+      bannerType: "warning",
+    });
+
+    const rows = await auditRows("admin.openwebui_content.update", "singleton");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.result).toBe("ok");
+
+    const { effective, overrides } = await loadOpenWebUiContentCommand(ADMIN);
+    expect(overrides.assistantName).toBe("Custom Bot");
+    expect(effective.assistantName).toBe("Custom Bot");
+    expect(overrides.assistantSystemPrompt ?? null).toBeNull(); // reset ⇒ default applies
+    expect(effective.assistantSystemPrompt.length).toBeGreaterThan(0);
   });
 });

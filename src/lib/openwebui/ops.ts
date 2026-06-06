@@ -12,17 +12,8 @@
  */
 import { z } from "zod";
 import type { DeepPartial, OpenWebUiClient, OpenWebUiModel } from "./client";
-import {
-  DEFAULT_ASSISTANT_MODEL_ID,
-  defaultAssistantName,
-  defaultAssistantSystemPrompt,
-  defaultBannerContent,
-  defaultPromptRecipes,
-  defaultSuggestionPrompts,
-  LADAN_BANNER_ID,
-  resolveOrgContext,
-  type OrgLanguage,
-} from "./defaults";
+import { DEFAULT_ASSISTANT_MODEL_ID, LADAN_BANNER_ID } from "./defaults";
+import { resolveOpenWebUiContent } from "./content";
 import { findPromptIdByCommand, removePromptsByCommand, upsertPrompts } from "./prompts";
 import { provisionAssistant } from "./assistant";
 import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
@@ -208,13 +199,6 @@ function normalizeCommand(raw: string): string {
   return `/${raw.trim().replace(/^\/+/, "")}`;
 }
 
-const LanguageShape = {
-  language: z
-    .enum(["sv", "en"])
-    .optional()
-    .describe("Override the content language (sv|en). Defaults to the org's configured language."),
-};
-
 const CommandShape = {
   command: z
     .string()
@@ -241,13 +225,6 @@ const UpdatePromptShape = {
 };
 const UpdatePromptSchema = z.object(UpdatePromptShape);
 type UpdatePromptArgs = z.infer<typeof UpdatePromptSchema>;
-
-const ProvisionPromptsSchema = z.object(LanguageShape);
-type ProvisionPromptsArgs = z.infer<typeof ProvisionPromptsSchema>;
-
-async function resolveLanguage(override: OrgLanguage | undefined): Promise<OrgLanguage> {
-  return override ?? (await resolveOrgContext()).language;
-}
 
 const PROMPT_OPS: OpenWebUiOp[] = [
   defineOp<Record<string, never>>({
@@ -320,23 +297,23 @@ const PROMPT_OPS: OpenWebUiOp[] = [
       return { deleted: command };
     },
   }),
-  defineOp<ProvisionPromptsArgs>({
+  defineOp<Record<string, never>>({
     name: "provision_knowledge_prompts",
     title: "Install Ladan knowledge prompts",
     description:
-      "Install Ladan's curated knowledge slash-commands (overview, deep research, fact-check, e-services, news) into the connected OpenWebUI instance so users can drive the knowledge tools without knowing their names. Idempotent: re-running updates the existing prompts.",
+      "Install Ladan's curated knowledge slash-commands (overview, deep research, fact-check, e-services, news) into the connected OpenWebUI instance so users can drive the knowledge tools without knowing their names. Uses the deployment's content config. Idempotent: re-running updates the existing prompts.",
     readOnly: false,
     requiresConfirm: true,
-    inputSchema: LanguageShape,
-    parse: (raw) => ProvisionPromptsSchema.parse(raw),
+    inputSchema: {},
+    parse: () => ({}),
     confirmSummary: () => "Install Ladan's curated knowledge slash-commands into OpenWebUI.",
-    run: async (client, args) => {
-      const language = await resolveLanguage(args.language);
-      const commands = await upsertPrompts(client, defaultPromptRecipes(language));
+    run: async (client) => {
+      const { promptRecipes } = await resolveOpenWebUiContent();
+      const commands = await upsertPrompts(client, promptRecipes);
       return { installed: commands };
     },
   }),
-  defineOp<ProvisionPromptsArgs>({
+  defineOp<Record<string, never>>({
     name: "remove_knowledge_prompts",
     title: "Remove Ladan knowledge prompts",
     description:
@@ -344,12 +321,12 @@ const PROMPT_OPS: OpenWebUiOp[] = [
     readOnly: false,
     requiresConfirm: true,
     destructiveHint: true,
-    inputSchema: LanguageShape,
-    parse: (raw) => ProvisionPromptsSchema.parse(raw),
+    inputSchema: {},
+    parse: () => ({}),
     confirmSummary: () => "Remove Ladan's curated knowledge slash-commands from OpenWebUI.",
-    run: async (client, args) => {
-      const language = await resolveLanguage(args.language);
-      const commands = defaultPromptRecipes(language).map((r) => r.command);
+    run: async (client) => {
+      const { promptRecipes } = await resolveOpenWebUiContent();
+      const commands = promptRecipes.map((r) => r.command);
       await removePromptsByCommand(client, commands);
       return { removed: commands };
     },
@@ -378,8 +355,7 @@ const ProvisionAssistantShape = {
     .min(1)
     .optional()
     .describe(`Id for the assistant preset (defaults to "${DEFAULT_ASSISTANT_MODEL_ID}").`),
-  name: z.string().min(1).optional().describe("Display name (defaults to a generated name)."),
-  ...LanguageShape,
+  name: z.string().min(1).optional().describe("Display name (defaults to the content config)."),
 };
 const ProvisionAssistantSchema = z.object(ProvisionAssistantShape);
 type ProvisionAssistantArgs = z.infer<typeof ProvisionAssistantSchema>;
@@ -412,14 +388,13 @@ const ASSISTANT_OPS: OpenWebUiOp[] = [
     confirmSummary: (a) =>
       `Create/update the Knowledge Assistant "${a.model_id ?? DEFAULT_ASSISTANT_MODEL_ID}" on base model "${a.base_model_id}".`,
     run: async (client, args) => {
-      const org = await resolveOrgContext();
-      const language = args.language ?? org.language;
+      const content = await resolveOpenWebUiContent();
       const modelId = await provisionAssistant(client, {
         modelId: args.model_id ?? DEFAULT_ASSISTANT_MODEL_ID,
         baseModelId: args.base_model_id,
-        name: args.name ?? defaultAssistantName(language, org.organizationName),
-        systemPrompt: defaultAssistantSystemPrompt(language, org.organizationName),
-        suggestionPrompts: defaultSuggestionPrompts(language),
+        name: args.name ?? content.assistantName,
+        systemPrompt: content.assistantSystemPrompt,
+        suggestionPrompts: content.suggestionPrompts,
       });
       return { model_id: modelId };
     },
@@ -433,16 +408,15 @@ const SetBannerShape = {
     .string()
     .min(1)
     .optional()
-    .describe("Banner text (Markdown). Defaults to a generated announcement in the org language."),
+    .describe("Banner text (Markdown). Defaults to the deployment content config."),
   type: z
     .enum(["info", "warning", "error", "success"])
     .optional()
-    .describe("Banner style (default info)."),
+    .describe("Banner style (defaults to the content config)."),
   dismissible: z
     .boolean()
     .optional()
     .describe("Whether users can dismiss the banner (default true)."),
-  ...LanguageShape,
 };
 const SetBannerSchema = z.object(SetBannerShape);
 type SetBannerArgs = z.infer<typeof SetBannerSchema>;
@@ -469,13 +443,11 @@ const BANNER_OPS: OpenWebUiOp[] = [
     parse: (raw) => SetBannerSchema.parse(raw),
     confirmSummary: () => "Set Ladan's knowledge-base banner in OpenWebUI.",
     run: async (client, args) => {
-      const org = await resolveOrgContext();
-      const language = args.language ?? org.language;
-      const content = args.content ?? defaultBannerContent(language, org.organizationName);
+      const effective = await resolveOpenWebUiContent();
       const banners = await setKnowledgeBanner(client, {
         id: LADAN_BANNER_ID,
-        content,
-        type: args.type,
+        content: args.content ?? effective.bannerContent,
+        type: args.type ?? effective.bannerType,
         dismissible: args.dismissible,
       });
       return { banners };

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { apiKey, openwebuiConnection } from "@/lib/db/schema";
+import { apiKey, openwebuiConnection, openwebuiContent } from "@/lib/db/schema";
 import {
   createConnection,
   findConnectionSecretForUrl,
@@ -190,6 +190,7 @@ let connectionId: string;
 
 beforeEach(async () => {
   await db.delete(openwebuiConnection);
+  await db.delete(openwebuiContent);
   await db.delete(apiKey);
   await db.execute(sql`TRUNCATE mcp_server RESTART IDENTITY CASCADE`);
   const conn = await createConnection({
@@ -203,6 +204,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.unstubAllGlobals();
   await db.delete(openwebuiConnection);
+  await db.delete(openwebuiContent);
   await db.delete(apiKey);
 });
 
@@ -406,6 +408,37 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
     // Recorded so the UI can show a persistent "incomplete" warning badge.
     const conn = await getConnectionPublic(connectionId);
     expect(conn?.owuiConfig?.unreachableToolServers).toEqual([mcpEndpointFor("kb")]);
+  });
+
+  it("pairing applies the deployment content overrides (recipes, system prompt, banner)", async () => {
+    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    await db.insert(openwebuiContent).values({
+      id: "singleton",
+      assistantSystemPrompt: "Custom grounded prompt.",
+      bannerContent: "Custom banner.",
+      bannerType: "warning",
+      promptRecipes: [{ command: "/anpassad", title: "Anpassad", content: "gör x" }],
+    });
+    const stub = stubOpenWebUi();
+
+    const result = await pairConnection(connectionId, {
+      exposedServerIds: [a.id],
+      assistantBaseModelId: "gpt-oss",
+      provisionBanner: true,
+    });
+
+    // Only the single overridden recipe is installed.
+    expect(result.providedPromptCommands).toEqual(["/anpassad"]);
+    expect(stub.prompts().map((p) => p.command)).toEqual(["/anpassad"]);
+    // Assistant carries the override system prompt.
+    const assistant = stub.models().find((m) => m.id === "ladan-knowledge-assistant") as
+      | { params?: { system?: string } }
+      | undefined;
+    expect(assistant?.params?.system).toBe("Custom grounded prompt.");
+    // Banner carries the override content + type.
+    const banner = stub.banners()[0] as { content?: string; type?: string } | undefined;
+    expect(banner?.content).toBe("Custom banner.");
+    expect(banner?.type).toBe("warning");
   });
 
   it("rejects exposing an oauth-mode server", async () => {

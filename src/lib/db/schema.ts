@@ -3,6 +3,7 @@ import type { RobotsSnapshot } from "@/lib/crawler/robots";
 import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import type { EvalConfig, EvalRunSummary, ExpectedSource, SearchHit } from "@/lib/eval/types";
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
+import type { PromptRecipe } from "@/lib/openwebui/defaults";
 import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import { USER_ROLES } from "@/lib/auth/rbac";
@@ -126,6 +127,30 @@ export const openwebuiConnection = pgTable(
     uniqueIndex("openwebui_connection_label_uq").on(t.label),
     uniqueIndex("openwebui_connection_host_uq").on(t.host),
   ],
+);
+
+/**
+ * Deployment-wide overrides for the curated content Ladan provisions into a
+ * paired OpenWebUI instance (slash-command recipes, the Knowledge Assistant's
+ * name + system prompt, starter chips, the banner). A single row (`id` pinned to
+ * 'singleton' by a CHECK): the org has one identity, shared across connections.
+ * Every column is nullable — a null means "fall back to the coded default in
+ * `src/lib/openwebui/defaults.ts`" (resolved per the org's language/name). Edited
+ * on /integrations/openwebui/content; read via `resolveOpenWebUiContent`.
+ */
+export const openwebuiContent = pgTable(
+  "openwebui_content",
+  {
+    id: text("id").primaryKey().default("singleton"),
+    assistantName: text("assistant_name"),
+    assistantSystemPrompt: text("assistant_system_prompt"),
+    bannerContent: text("banner_content"),
+    bannerType: text("banner_type", { enum: ["info", "warning", "error", "success"] }),
+    promptRecipes: jsonb("prompt_recipes").$type<PromptRecipe[]>(),
+    suggestionPrompts: text("suggestion_prompts").array(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("openwebui_content_singleton", sql`${t.id} = 'singleton'`)],
 );
 
 // ---------------------------------------------------------------------------

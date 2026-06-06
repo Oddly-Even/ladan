@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -33,8 +32,6 @@ export type PairedExtras = {
   prompts: boolean;
   assistant: boolean;
   banner: boolean;
-  /** The banner text currently stored, so Manage prefills it instead of clobbering. */
-  bannerText: string;
 };
 
 type BaseModel = { id: string; name: string };
@@ -56,8 +53,6 @@ function ExtrasFields({
   loadingModels,
   banner,
   onBannerChange,
-  bannerText,
-  onBannerTextChange,
 }: {
   t: (key: string) => string;
   prompts: boolean;
@@ -70,8 +65,6 @@ function ExtrasFields({
   loadingModels: boolean;
   banner: boolean;
   onBannerChange: (on: boolean) => void;
-  bannerText: string;
-  onBannerTextChange: (text: string) => void;
 }) {
   return (
     <div className="grid gap-2">
@@ -124,17 +117,6 @@ function ExtrasFields({
           <span className="text-muted-foreground block text-xs">{t("bannerHelp")}</span>
         </span>
       </label>
-      {banner && (
-        <div className="grid gap-1.5 pl-7">
-          <Label>{t("bannerTextLabel")}</Label>
-          <Textarea
-            value={bannerText}
-            onChange={(e) => onBannerTextChange(e.target.value)}
-            placeholder={t("bannerTextPlaceholder")}
-            rows={2}
-          />
-        </div>
-      )}
     </div>
   );
 }
@@ -152,7 +134,6 @@ export function PairConnectionButton({
   pairedCount,
   servers,
   pairedExtras,
-  defaultBannerText,
   unreachableCount = 0,
 }: {
   connectionId: string;
@@ -160,8 +141,6 @@ export function PairConnectionButton({
   pairedCount: number;
   servers: PairableServer[];
   pairedExtras?: PairedExtras;
-  /** Org-derived banner text, prefilled into the editable textarea when enabling. */
-  defaultBannerText: string;
   /** Tool servers OpenWebUI couldn't reach at last pair → drives the warning badge. */
   unreachableCount?: number;
 }) {
@@ -176,7 +155,6 @@ export function PairConnectionButton({
   const [baseModels, setBaseModels] = useState<BaseModel[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
   const [provisionBanner, setProvisionBanner] = useState(false);
-  const [bannerText, setBannerText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmingUnpair, setConfirmingUnpair] = useState(false);
   const [unpairing, startTransition] = useTransition();
@@ -204,20 +182,12 @@ export function PairConnectionButton({
     if (on) void ensureBaseModels();
   }
 
-  // Prefill the (editable) banner text with the org-derived default when the
-  // operator turns the banner on and hasn't typed anything yet.
-  function onToggleBanner(on: boolean) {
-    setProvisionBanner(on);
-    if (on && !bannerText.trim()) setBannerText(defaultBannerText);
-  }
-
   function openPair() {
     setSelected([]);
     setProvisionPrompts(true);
     setProvisionAssistant(false);
     setBaseModelId("");
     setProvisionBanner(false);
-    setBannerText("");
     setOpen(true);
   }
 
@@ -226,8 +196,6 @@ export function PairConnectionButton({
     setProvisionAssistant(pairedExtras?.assistant ?? false);
     setBaseModelId("");
     setProvisionBanner(pairedExtras?.banner ?? false);
-    // Prefill the stored banner text (so it's visible + editable, not clobbered).
-    setBannerText(pairedExtras?.bannerText || (pairedExtras?.banner ? defaultBannerText : ""));
     setManageOpen(true);
     if (pairedExtras?.assistant) void ensureBaseModels();
   }
@@ -241,7 +209,6 @@ export function PairConnectionButton({
         provisionPrompts,
         ...(provisionAssistant && baseModelId ? { assistantBaseModelId: baseModelId } : {}),
         provisionBanner,
-        ...(provisionBanner && bannerText.trim() ? { bannerText: bannerText.trim() } : {}),
       });
       // Localized in the UI: the action's `notice` is English for MCP callers.
       const warnings: string[] = [];
@@ -270,7 +237,6 @@ export function PairConnectionButton({
         assistantEnabled: provisionAssistant,
         ...(provisionAssistant && baseModelId ? { assistantBaseModelId: baseModelId } : {}),
         provisionBanner,
-        ...(provisionBanner && bannerText.trim() ? { bannerText: bannerText.trim() } : {}),
       });
       if (res.assistantFailed) {
         toast.warning(t("toastExtrasSaved"), {
@@ -319,9 +285,7 @@ export function PairConnectionButton({
       baseModels={baseModels}
       loadingModels={loadingModels}
       banner={provisionBanner}
-      onBannerChange={onToggleBanner}
-      bannerText={bannerText}
-      onBannerTextChange={setBannerText}
+      onBannerChange={setProvisionBanner}
     />
   );
 
