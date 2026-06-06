@@ -61,7 +61,7 @@ import {
   LinkExistingSourceSchema,
   SubScopeCreateSchema,
 } from "@/lib/schemas/crawl-source";
-import { PushSourceCreateSchema } from "@/lib/schemas/data-source";
+import { CaptureDocumentSchema, PushSourceCreateSchema } from "@/lib/schemas/data-source";
 import {
   OpenWebUiPairSchema,
   OpenWebUiPairShape,
@@ -143,6 +143,7 @@ import {
 } from "@/lib/commands/completion-endpoints";
 import {
   cancelRunCommand,
+  captureDocumentCommand,
   createOrphanSourceCommand,
   createPushSourceCommand,
   createSourceCommand,
@@ -1264,6 +1265,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     PushSourceCreateSchema.shape,
     {},
     (authz, s, body) => createPushSourceCommand(authz, s, body),
+  ),
+  pathBodyOp(
+    {
+      name: "capture_document",
+      resource: "sources",
+      title: "Capture document",
+      description:
+        "Save a document's text into a collection's knowledge base in one call. Pass the collection slug, a title, and the full text. When the user attaches a document and asks to add it to the knowledge base, call this with the document's text. Idempotent: re-capturing identical text does not duplicate. Ensures a dedicated 'Captured documents' push source on the collection.",
+    },
+    "collectionSlug",
+    slug(COLLECTION_SLUG),
+    CaptureDocumentSchema,
+    CaptureDocumentSchema.shape,
+    {},
+    (authz, s, body) => captureDocumentCommand(authz, s, body),
   ),
   pathBodyOp(
     {

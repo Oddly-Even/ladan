@@ -94,6 +94,11 @@ export type AuditAction =
   | "admin.openwebui_connection.pair"
   | "admin.openwebui_connection.unpair"
   | "admin.openwebui_connection.update_provisioning"
+  | "admin.eneo_connection.create"
+  | "admin.eneo_connection.update"
+  | "admin.eneo_connection.delete"
+  | "admin.eneo_connection.pair"
+  | "admin.eneo_connection.unpair"
   | "admin.audit.view";
 
 export type AuditResult = "ok" | "error";

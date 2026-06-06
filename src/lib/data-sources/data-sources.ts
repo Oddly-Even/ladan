@@ -59,6 +59,39 @@ export async function createPushDataSourceForCollection(
   return publicShape(row);
 }
 
+/**
+ * Find-or-create a push data source on a collection, keyed by `(collection,
+ * slug)`. Idempotent: returns the existing source when one with that slug
+ * already exists, else creates it. Used by the capture-document path so repeated
+ * captures funnel into one stable source instead of spawning a source per call.
+ */
+export async function ensurePushDataSourceForCollection(
+  collectionSlug: string,
+  input: { name: string; slug: string },
+): Promise<DataSourcePublic> {
+  const col = await loadCollectionBySlug(collectionSlug);
+  if (!col) throw new Error(`collection ${collectionSlug} not found`);
+  const [existing] = await db
+    .select()
+    .from(dataSource)
+    .where(
+      and(
+        eq(dataSource.collectionId, col.id),
+        eq(dataSource.kind, "push"),
+        eq(dataSource.slug, input.slug),
+      ),
+    )
+    .limit(1);
+  if (existing) return publicShape(existing);
+
+  const [row] = await db
+    .insert(dataSource)
+    .values({ collectionId: col.id, kind: "push", name: input.name, slug: input.slug })
+    .returning();
+  if (!row) throw new Error("insert returned no row");
+  return publicShape(row);
+}
+
 export async function listDataSourcesForCollection(
   collectionSlug: string,
 ): Promise<DataSourcePublic[]> {
