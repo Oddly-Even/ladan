@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { authzFromSession } from "@/lib/auth/authz";
-import { ProviderCredentialCreateSchema } from "@/lib/schemas/provider-credential";
+import { ProviderCredentialCreateShape } from "@/lib/schemas/provider-credential";
 import {
   EmbeddingModelCreateSchema,
   EmbeddingModelUpdateSchema,
@@ -18,8 +19,6 @@ import {
 } from "@/lib/schemas/transcription-model";
 import {
   cleanupModelMigrationCommand,
-  createProviderCredentialCommand,
-  deleteProviderCredentialCommand,
   discardModelMigrationCommand,
   getModelMigrationProgressCommand,
   listCompletionModelsCommand,
@@ -34,10 +33,11 @@ import {
 } from "@/lib/commands/providers";
 import { stageWorkingDraftCommand } from "@/lib/commands/config-versions";
 import { buildResolveCtx } from "@/lib/config-engine/ctx";
-import type { ModelRef } from "@/lib/config-engine/spec";
+import type { ModelRef, SpecProviderCredential } from "@/lib/config-engine/spec";
 import {
   removeCompletionModel,
   removeEmbeddingModel,
+  removeProviderCredential,
   removeRerankModel,
   removeTranscriptionModel,
   setCompletionModelDefault,
@@ -51,9 +51,17 @@ import {
   updateTranscriptionModelInSpec,
   upsertCompletionModel,
   upsertEmbeddingModel,
+  upsertProviderCredential,
   upsertRerankModel,
   upsertTranscriptionModel,
 } from "@/lib/config-engine/transforms";
+
+/** Provider create stages kind/label/baseUrl; the API key is supplied at promote. */
+const ProviderCredentialStageSchema = z.object({
+  kind: ProviderCredentialCreateShape.kind,
+  label: ProviderCredentialCreateShape.label,
+  baseUrl: ProviderCredentialCreateShape.baseUrl,
+});
 
 // Model create/edit/delete/set-default stage into the working draft (config is
 // the sole writer); nothing takes effect until the draft is promoted. A model's
@@ -125,21 +133,34 @@ export async function getModelAvailabilityAction(): Promise<{
   return modelAvailabilityCommand(await authzFromSession());
 }
 
-// --- provider credentials (still direct: API key supplied at create) -------
+// --- provider credentials (staged; API key supplied at promote) ------------
 
 export async function createProviderCredentialAction(input: unknown) {
-  const row = await createProviderCredentialCommand(
-    await authzFromSession(),
-    ProviderCredentialCreateSchema.parse(input),
+  const parsed = ProviderCredentialStageSchema.parse(input);
+  // apiKeyRef is omitted on purpose: secrets never live in the document. The
+  // draft validates with a "secret to supply at promote" warning, and the
+  // operator enters the key when promoting in /config (the resolvedSpec path).
+  const entry: SpecProviderCredential = {
+    kind: parsed.kind,
+    label: parsed.label,
+    ...(parsed.baseUrl ? { baseUrl: parsed.baseUrl } : {}),
+  };
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    upsertProviderCredential(spec, entry),
   );
-  revalidatePath("/providers");
-  return row;
+  revalidateProviders();
+  return res;
 }
 
 export async function deleteProviderCredentialAction(id: string) {
-  const result = await deleteProviderCredentialCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  return result;
+  const ctx = await buildResolveCtx();
+  const ref = ctx.providerRefById(id);
+  if (!ref) throw new Error(`provider credential ${id} is not in the config document`);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    removeProviderCredential(spec, ref),
+  );
+  revalidateProviders();
+  return res;
 }
 
 // --- embedding models (staged) --------------------------------------------

@@ -17,7 +17,6 @@ export function NewCredentialDialog() {
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
-  const [apiKey, setApiKey] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   function close() {
@@ -25,7 +24,6 @@ export function NewCredentialDialog() {
     setTimeout(() => {
       setLabel("");
       setBaseUrl("");
-      setApiKey("");
     }, 200);
   }
 
@@ -33,11 +31,13 @@ export function NewCredentialDialog() {
     e.preventDefault();
     setSubmitting(true);
     try {
+      // The API key isn't collected here: secrets never live in the config
+      // document. The provider is staged into the working draft and the key is
+      // supplied when the operator reviews & promotes in Config.
       await createProviderCredentialAction({
         kind: "openai-compatible",
         label,
         baseUrl,
-        apiKey,
       });
       toast.success(t("toastAdded"));
       router.refresh();
@@ -60,7 +60,7 @@ export function NewCredentialDialog() {
         onSubmit={onSubmit}
         submitLabel={submitting ? t("adding") : t("addButton")}
         submitting={submitting}
-        submitDisabled={!label || !apiKey || !baseUrl}
+        submitDisabled={!label || !baseUrl}
       >
         <div className="grid gap-2">
           <Label htmlFor="label">{t("labelLabel")}</Label>
@@ -84,17 +84,7 @@ export function NewCredentialDialog() {
           />
           <p className="text-muted-foreground text-xs">{t("baseUrlHelp")}</p>
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="apiKey">{t("apiKeyLabel")}</Label>
-          <Input
-            id="apiKey"
-            type="password"
-            required
-            autoComplete="off"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-          />
-        </div>
+        <p className="text-muted-foreground text-xs">{t("keyAtPromoteHelp")}</p>
       </FormDialog>
     </>
   );
