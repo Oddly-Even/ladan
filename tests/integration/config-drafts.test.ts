@@ -13,13 +13,17 @@ import { authzFromActor } from "@/lib/auth/authz-context";
 import { exportSpec, plan, InvalidPlanError } from "@/lib/config-engine";
 import { getActive } from "@/lib/config-engine/versions/store";
 import type { LadanConfigSpec } from "@/lib/config-engine/spec";
+import { updateMcpServerInSpec } from "@/lib/config-engine/transforms";
 import { writeBackCollectionModel } from "@/lib/migrate/config-writeback";
+import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import {
   configDriftCommand,
   createDraftCommand,
   getOrCreateWorkingDraftCommand,
+  getWorkingDraftCommand,
   initActiveConfigCommand,
   promoteDraftCommand,
+  stageWorkingDraftCommand,
   updateDraftCommand,
   validateDraftCommand,
 } from "@/lib/commands/config-versions";
@@ -284,6 +288,29 @@ describe("config drafts + promote", () => {
     expect(kb.description).toBe("Docs knowledge base");
     // And re-planning the exported spec is a no-op (description doesn't churn).
     expect((await plan(admin, exported)).summary.update).toBe(0);
+  });
+
+  it("staging an mcp-server edit updates the working draft, not live (until promote)", async () => {
+    const seed = await createDraftCommand(admin, {});
+    await updateDraftCommand(admin, seed.id, validSpec());
+    await promoteDraftCommand(admin, seed.id);
+
+    const { validation } = await stageWorkingDraftCommand(admin, (spec) =>
+      updateMcpServerInSpec(spec, "kb", { name: "KB renamed" }),
+    );
+    expect(validation.ok).toBe(true);
+
+    // Live is unchanged (not promoted); the working draft holds the rename.
+    const live = await listMcpServers();
+    expect(live.find((s) => s.slug === "kb")!.name).toBe("KB");
+    const draft = await getWorkingDraftCommand(admin);
+    const draftSpec = draft!.spec as LadanConfigSpec;
+    expect(draftSpec.mcpServers.find((s) => s.slug === "kb")!.name).toBe("KB renamed");
+
+    // Promoting applies it.
+    await promoteDraftCommand(admin, draft!.id);
+    const after = await listMcpServers();
+    expect(after.find((s) => s.slug === "kb")!.name).toBe("KB renamed");
   });
 
   it("getOrCreateWorkingDraft returns a single shared draft", async () => {

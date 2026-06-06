@@ -340,10 +340,10 @@
     },
     "actions": {
       "ariaLabel": "MCP server actions",
-      "toastUpdated": "MCP server updated",
+      "toastUpdated": "Edit staged — review & promote in Config",
       "toastUpdateFailed": "Failed to update",
       "toastAlreadyGone": "MCP server was already gone.",
-      "toastDeleted": "MCP server deleted.",
+      "toastDeleted": "Removal staged — review & promote in Config",
       "toastDeleteFailed": "Failed to delete",
       "edit": {
         "title": "Edit MCP server",

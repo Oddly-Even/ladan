@@ -340,10 +340,10 @@
     },
     "actions": {
       "ariaLabel": "MCP-serveråtgärder",
-      "toastUpdated": "MCP-server uppdaterad",
+      "toastUpdated": "Ändring köad — granska & befordra i Konfiguration",
       "toastUpdateFailed": "Kunde inte uppdatera",
       "toastAlreadyGone": "MCP-servern var redan borttagen.",
-      "toastDeleted": "MCP-server borttagen.",
+      "toastDeleted": "Borttagning köad — granska & befordra i Konfiguration",
       "toastDeleteFailed": "Kunde inte ta bort",
       "edit": {
         "title": "Redigera MCP-server",

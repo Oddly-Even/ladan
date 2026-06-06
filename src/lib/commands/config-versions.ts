@@ -89,6 +89,22 @@ export async function getOrCreateWorkingDraftCommand(
   return existing ?? createDraftCommand(authz, { forkFromActive: true, label: "working draft" });
 }
 
+/**
+ * Stage a config change into the working draft: get-or-create the draft, apply a
+ * pure transform to its spec, persist, and return the validation. This is the
+ * seam the operator inline create/edit/delete flows route through instead of
+ * mutating live — nothing takes effect until the draft is promoted.
+ */
+export async function stageWorkingDraftCommand(
+  authz: AuthzContext,
+  transform: (spec: LadanConfigSpec) => LadanConfigSpec,
+): Promise<DraftUpdateResult> {
+  authz.require("manage", "Config");
+  const draft = await getOrCreateWorkingDraftCommand(authz);
+  const next = transform(draft.spec as LadanConfigSpec);
+  return updateDraftCommand(authz, draft.id, next);
+}
+
 /** Read-only peek at the working draft (latest draft), for the "review & promote" banner. */
 export async function getWorkingDraftCommand(
   authz: AuthzContext,

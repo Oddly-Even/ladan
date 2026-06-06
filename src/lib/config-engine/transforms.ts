@@ -191,6 +191,42 @@ export function removeMcpServer(spec: LadanConfigSpec, slug: string): LadanConfi
   return { ...spec, mcpServers: removeByKey(spec.mcpServers, slug, bySlug) };
 }
 
+/**
+ * Merge a partial edit into an existing mcp-server entry (name/description/auth),
+ * keyed by slug. Throws if the server isn't in the document — inline edits stage
+ * against the seeded active config, so an absent server is an error, not an add.
+ * `description` only applies to freeform/template (unified has no spec description).
+ */
+export function updateMcpServerInSpec(
+  spec: LadanConfigSpec,
+  slug: string,
+  patch: {
+    name?: string;
+    description?: string;
+    auth?: SpecMcpServer["auth"];
+    /** Flat requiredScopes edit (mirrors McpServerUpdate); merged into oauth auth. */
+    requiredScopes?: string[] | null;
+  },
+): LadanConfigSpec {
+  const idx = spec.mcpServers.findIndex((s) => s.slug === slug);
+  if (idx < 0) throw new Error(`mcp server "${slug}" is not in the config document`);
+  const cur = spec.mcpServers[idx]!;
+  let auth = patch.auth !== undefined ? patch.auth : cur.auth;
+  // requiredScopes is only meaningful for oauth; merge it preserving the mode.
+  if (patch.requiredScopes !== undefined && auth?.mode === "oauth") {
+    auth = { mode: "oauth", requiredScopes: patch.requiredScopes ?? undefined };
+  }
+  const merged = {
+    ...cur,
+    ...(patch.name !== undefined ? { name: patch.name } : {}),
+    ...(patch.description !== undefined && cur.kind !== "unified"
+      ? { description: patch.description }
+      : {}),
+    ...(auth !== undefined ? { auth } : {}),
+  } as SpecMcpServer;
+  return { ...spec, mcpServers: spec.mcpServers.map((s, i) => (i === idx ? merged : s)) };
+}
+
 export function upsertCompletionEndpoint(
   spec: LadanConfigSpec,
   input: SpecCompletionEndpoint,

@@ -11,14 +11,14 @@ import {
 import {
   addToolCommand,
   createMcpServerCommand,
-  deleteMcpServerCommand,
   deleteToolCommand,
   listMcpServersCommand,
   listToolsCommand,
   loadMcpServerCommand,
-  updateMcpServerCommand,
   updateToolCommand,
 } from "@/lib/commands/mcp-servers";
+import { stageWorkingDraftCommand } from "@/lib/commands/config-versions";
+import { removeMcpServer, updateMcpServerInSpec } from "@/lib/config-engine/transforms";
 
 export async function listMcpServersAction() {
   return listMcpServersCommand(await authzFromSession());
@@ -37,19 +37,22 @@ export async function createMcpServerAction(input: unknown) {
   return created;
 }
 
+// Edits stage into the working draft (config is the sole writer); nothing takes
+// effect until the draft is promoted. revalidate the layout so the banner shows.
 export async function updateMcpServerAction(slug: string, input: unknown) {
-  const updated = await updateMcpServerCommand(
-    await authzFromSession(),
-    slug,
-    McpServerUpdateSchema.parse(input),
+  const patch = McpServerUpdateSchema.parse(input);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    updateMcpServerInSpec(spec, slug, patch),
   );
-  revalidatePath("/mcp-servers");
-  return updated;
+  revalidatePath("/", "layout");
+  return res;
 }
 
 export async function deleteMcpServerAction(slug: string) {
-  const res = await deleteMcpServerCommand(await authzFromSession(), slug);
-  revalidatePath("/mcp-servers");
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    removeMcpServer(spec, slug),
+  );
+  revalidatePath("/", "layout");
   return res;
 }
 

@@ -101,12 +101,10 @@ export function McpServerActions({
   async function onDelete() {
     setSubmitting(true);
     try {
-      const result = await deleteMcpServerAction(slug);
-      if (!result.found) {
-        toast.message(t("toastAlreadyGone"));
-      } else {
-        toast.success(t("toastDeleted"));
-      }
+      // Stages the removal into the working draft; the live server stays until
+      // the draft is promoted (the banner surfaces the pending change).
+      await deleteMcpServerAction(slug);
+      toast.success(t("toastDeleted"));
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastDeleteFailed"));
