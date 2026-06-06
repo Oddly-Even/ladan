@@ -16,6 +16,8 @@ import { LadanConfigSpecSchema } from "@/lib/config-engine/spec";
 
 import { CaptureDocumentSchema } from "@/lib/schemas/data-source";
 import {
+  OpenWebUiContentSchema,
+  OpenWebUiContentShape,
   OpenWebUiPairSchema,
   OpenWebUiPairShape,
   OpenWebUiProvisioningSchema,
@@ -79,8 +81,10 @@ import {
 } from "@/lib/commands/uploaded-files";
 import {
   listOpenWebUiConnectionsCommand,
+  loadOpenWebUiContentCommand,
   pairOpenWebUiConnectionCommand,
   unpairOpenWebUiConnectionCommand,
+  updateOpenWebUiContentCommand,
   updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
 import {
@@ -369,7 +373,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update OpenWebUI provisioning",
       description:
-        "Toggle the optional extras on an already-paired OpenWebUI connection without touching the callback key, tool servers, or bridge: the curated knowledge slash-commands (provisionPrompts), the turnkey Knowledge Assistant model (assistantEnabled + assistantBaseModelId), and the announcement banner (provisionBanner + optional bannerText). Each flag is the desired on/off state; the connection must already be paired.",
+        "Toggle the optional extras on an already-paired OpenWebUI connection without touching the callback key, tool servers, or bridge: the curated knowledge slash-commands (provisionPrompts), the turnkey Knowledge Assistant model (assistantEnabled + assistantBaseModelId), and the announcement banner (provisionBanner). Text/content comes from the deployment content config (see update_openwebui_content). Each flag is the desired on/off state; the connection must already be paired.",
     },
     "connectionId",
     uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
@@ -377,6 +381,29 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     OpenWebUiProvisioningShape,
     {},
     (authz, id, body) => updateOpenWebUiProvisioningCommand(authz, id, body),
+  ),
+  listOp(
+    {
+      name: "get_openwebui_content",
+      resource: "mcp_servers",
+      title: "Get OpenWebUI curated content",
+      description:
+        "Read the deployment-wide curated content Ladan provisions into OpenWebUI (slash-command recipes, the Knowledge Assistant name + system prompt, starter chips, banner). Returns the effective values plus which fields are operator-overridden.",
+    },
+    (authz) => loadOpenWebUiContentCommand(authz),
+  ),
+  bodyOp(
+    {
+      name: "update_openwebui_content",
+      resource: "mcp_servers",
+      title: "Update OpenWebUI curated content",
+      description:
+        "Set the deployment-wide curated content Ladan provisions into OpenWebUI: slash-command recipes, the Knowledge Assistant name + system prompt, starter chips, and banner text + type. Full replace; pass null for a field to reset it to Ladan's coded default. Applies on the next pair / provisioning.",
+    },
+    OpenWebUiContentSchema,
+    OpenWebUiContentShape,
+    {},
+    (authz, input) => updateOpenWebUiContentCommand(authz, input),
   ),
   argOp(
     {

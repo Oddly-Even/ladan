@@ -5,6 +5,7 @@ import { authzFromSession } from "@/lib/auth/authz";
 import {
   OpenWebUiConnectionCreateSchema,
   OpenWebUiConnectionUpdateSchema,
+  OpenWebUiContentSchema,
   OpenWebUiPairSchema,
   OpenWebUiProvisioningSchema,
 } from "@/lib/schemas/openwebui";
@@ -13,13 +14,16 @@ import {
   deleteOpenWebUiConnectionCommand,
   listOpenWebUiBaseModelsCommand,
   listOpenWebUiConnectionsCommand,
+  loadOpenWebUiContentCommand,
   pairOpenWebUiConnectionCommand,
   unpairOpenWebUiConnectionCommand,
   updateOpenWebUiConnectionCommand,
+  updateOpenWebUiContentCommand,
   updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
 
 const REVALIDATE_PATH = "/integrations/openwebui";
+const CONTENT_PATH = "/integrations/openwebui/content";
 
 export async function listOpenWebUiConnectionsAction() {
   return listOpenWebUiConnectionsCommand(await authzFromSession());
@@ -77,5 +81,19 @@ export async function updateOpenWebUiProvisioningAction(id: string, input: unkno
 export async function unpairOpenWebUiConnectionAction(id: string) {
   const res = await unpairOpenWebUiConnectionCommand(await authzFromSession(), id);
   revalidatePath(REVALIDATE_PATH);
+  return res;
+}
+
+export async function loadOpenWebUiContentAction() {
+  return loadOpenWebUiContentCommand(await authzFromSession());
+}
+
+export async function updateOpenWebUiContentAction(input: unknown) {
+  const res = await updateOpenWebUiContentCommand(
+    await authzFromSession(),
+    OpenWebUiContentSchema.parse(input),
+  );
+  revalidatePath(REVALIDATE_PATH);
+  revalidatePath(CONTENT_PATH);
   return res;
 }

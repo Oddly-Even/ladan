@@ -13,6 +13,7 @@ import type { AuthzContext } from "@/lib/auth/authz-context";
 import type {
   OpenWebUiConnectionCreate,
   OpenWebUiConnectionUpdate,
+  OpenWebUiContentInput,
   OpenWebUiPair,
   OpenWebUiProvisioning,
 } from "@/lib/schemas/openwebui";
@@ -25,6 +26,11 @@ import {
 } from "@/lib/openwebui/connection";
 import { pairConnection, unpairConnection, updateProvisioning } from "@/lib/openwebui/pairing";
 import { createOpenWebUiClient } from "@/lib/openwebui/client";
+import {
+  loadOpenWebUiContentOverrides,
+  resolveOpenWebUiContent,
+  upsertOpenWebUiContentOverrides,
+} from "@/lib/openwebui/content";
 import { actorFields } from "./audit";
 
 export function listOpenWebUiConnectionsCommand(authz: AuthzContext) {
@@ -117,8 +123,6 @@ export function pairOpenWebUiConnectionCommand(
         provisionPrompts: input.provisionPrompts,
         assistantBaseModelId: input.assistantBaseModelId,
         provisionBanner: input.provisionBanner,
-        bannerText: input.bannerText,
-        language: input.language,
       }),
   );
 }
@@ -143,9 +147,36 @@ export function updateOpenWebUiProvisioningCommand(
         assistantEnabled: input.assistantEnabled,
         assistantBaseModelId: input.assistantBaseModelId,
         provisionBanner: input.provisionBanner,
-        bannerText: input.bannerText,
-        language: input.language,
       }),
+  );
+}
+
+/**
+ * Read the deployment-wide curated content: the effective values (overrides ??
+ * coded defaults) plus the raw overrides (so the editor can show which fields are
+ * customized vs default). Plain read, no audit.
+ */
+export async function loadOpenWebUiContentCommand(authz: AuthzContext) {
+  authz.require("manage", "McpServer");
+  const [effective, overrides] = await Promise.all([
+    resolveOpenWebUiContent(),
+    loadOpenWebUiContentOverrides(),
+  ]);
+  return { effective, overrides };
+}
+
+/** Upsert the deployment-wide curated content overrides (null fields reset to default). */
+export function updateOpenWebUiContentCommand(authz: AuthzContext, input: OpenWebUiContentInput) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.openwebui_content.update",
+      ...actorFields(authz),
+      targetType: "openwebui_content",
+      targetId: "singleton",
+      params: input,
+    },
+    () => upsertOpenWebUiContentOverrides(input),
   );
 }
 

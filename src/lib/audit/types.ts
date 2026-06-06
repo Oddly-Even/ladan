@@ -98,6 +98,7 @@ export type AuditAction =
   | "admin.config.promote"
   | "admin.config.discard"
   | "admin.openwebui_connection.update_provisioning"
+  | "admin.openwebui_content.update"
   | "admin.eneo_connection.create"
   | "admin.eneo_connection.update"
   | "admin.eneo_connection.delete"

@@ -36,17 +36,8 @@ import {
 } from "./connection";
 import { createOpenWebUiClient, type OpenWebUiClient, type OpenWebUiToolServer } from "./client";
 import { LADAN_FILE_BRIDGE_TOOL, LADAN_FILE_BRIDGE_TOOL_ID } from "./bridge-source.generated";
-import {
-  DEFAULT_ASSISTANT_MODEL_ID,
-  defaultAssistantName,
-  defaultAssistantSystemPrompt,
-  defaultBannerContent,
-  defaultPromptRecipes,
-  defaultSuggestionPrompts,
-  LADAN_BANNER_ID,
-  resolveOrgContext,
-  type OrgLanguage,
-} from "./defaults";
+import { DEFAULT_ASSISTANT_MODEL_ID, LADAN_BANNER_ID, type PromptRecipe } from "./defaults";
+import { resolveOpenWebUiContent, type EffectiveOpenWebUiContent } from "./content";
 import { removePromptsByCommand, upsertPrompts } from "./prompts";
 import { provisionAssistant } from "./assistant";
 import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
@@ -64,12 +55,8 @@ export type PairConnectionInput = {
   provisionPrompts?: boolean;
   /** Create a turnkey Knowledge Assistant preset bound to this base model. Omit to skip. */
   assistantBaseModelId?: string;
-  /** Show an admin banner announcing the connected knowledge base (default false). */
+  /** Show the announcement banner (text/type come from the deployment content config). */
   provisionBanner?: boolean;
-  /** Override the banner text (Markdown); defaults to a generated announcement. */
-  bannerText?: string;
-  /** Override the content language for provisioned prompts/assistant/banner. */
-  language?: OrgLanguage;
 };
 
 export type PairConnectionResult = {
@@ -159,15 +146,16 @@ export async function pairConnection(
   // import the full config back (so nothing else is dropped). Never fatal.
   const forwardHeadersSet = await trySetForwardHeaders(client, conn.owuiConfig?.forwardHeadersSet);
 
+  // The effective curated content (operator overrides ?? coded defaults).
+  const content = await resolveOpenWebUiContent();
+
   // g. Best-effort: install Ladan's curated knowledge slash-commands (default on),
-  // reconciling against any previously-installed set so a language change doesn't
-  // orphan the old commands.
-  const org = await resolveOrgContext();
-  const language: OrgLanguage = input.language ?? org.language;
+  // reconciling against any previously-installed set so a content change doesn't
+  // orphan old commands.
   const providedPromptCommands = await tryProvisionPrompts(
     client,
     input.provisionPrompts !== false,
-    language,
+    content.promptRecipes,
     conn.owuiConfig?.providedPromptCommands,
   );
 
@@ -176,20 +164,17 @@ export async function pairConnection(
   const assistant = await tryProvisionAssistant(
     client,
     input.assistantBaseModelId,
-    language,
-    org.organizationName,
+    content,
     conn.owuiConfig?.assistantModelId,
   );
   const assistantModelId = assistant.id;
 
-  // i. Best-effort: set/clear the announcement banner.
-  const banner = await tryProvisionBanner(
+  // i. Best-effort: set/clear the announcement banner (text/type from content).
+  const bannerId = await tryProvisionBanner(
     client,
     input.provisionBanner === true,
-    input.bannerText,
-    language,
-    org.organizationName,
-    { id: conn.owuiConfig?.bannerId, text: conn.owuiConfig?.bannerText },
+    content,
+    conn.owuiConfig?.bannerId,
   );
 
   // j. Persist the pairing state.
@@ -200,8 +185,7 @@ export async function pairConnection(
     forwardHeadersSet,
     providedPromptCommands,
     assistantModelId,
-    bannerId: banner.id,
-    bannerText: banner.text,
+    bannerId,
     unreachableToolServers,
   };
   await persistPairingState(connectionId, { callbackApiKeyId: key.apiKeyId, owuiConfig });
@@ -216,7 +200,7 @@ export async function pairConnection(
     providedPromptCommands,
     assistantModelId,
     assistantFailed: assistant.failed,
-    bannerId: banner.id,
+    bannerId,
     unreachableToolServers,
     notice: PAIR_NOTICE,
   };
@@ -245,35 +229,30 @@ async function verifyExposedToolServers(
   }
 }
 
-type BannerState = { id?: string; text?: string };
-
 /**
- * Set or clear Ladan's announcement banner. When enabled, writes the banner —
- * preferring an explicit override, else the previously-stored text, else a
- * generated announcement in the org language — and returns its id + the text
- * written (so the manage UI can prefill it and a re-save without an override
- * doesn't clobber a custom message). When disabled, removes any prior banner.
- * Best-effort: returns the prior state on failure.
+ * Set or clear Ladan's announcement banner (text + type from the effective
+ * content config). Returns the banner id when set, undefined when cleared.
+ * Best-effort: returns the prior id on failure.
  */
 async function tryProvisionBanner(
   client: OpenWebUiClient,
   enabled: boolean,
-  bannerText: string | undefined,
-  language: OrgLanguage,
-  organizationName: string,
-  prior: BannerState,
-): Promise<BannerState> {
+  content: EffectiveOpenWebUiContent,
+  priorId: string | undefined,
+): Promise<string | undefined> {
   try {
     if (!enabled) {
-      if (prior.id) await clearKnowledgeBanner(client, prior.id);
-      return {};
+      if (priorId) await clearKnowledgeBanner(client, priorId);
+      return undefined;
     }
-    const content =
-      bannerText?.trim() || prior.text || defaultBannerContent(language, organizationName);
-    await setKnowledgeBanner(client, { id: LADAN_BANNER_ID, content });
-    return { id: LADAN_BANNER_ID, text: content };
+    await setKnowledgeBanner(client, {
+      id: LADAN_BANNER_ID,
+      content: content.bannerContent,
+      type: content.bannerType,
+    });
+    return LADAN_BANNER_ID;
   } catch {
-    return prior;
+    return priorId;
   }
 }
 
@@ -288,8 +267,7 @@ type AssistantState = { id?: string; failed: boolean };
 async function tryProvisionAssistant(
   client: OpenWebUiClient,
   baseModelId: string | undefined,
-  language: OrgLanguage,
-  organizationName: string,
+  content: EffectiveOpenWebUiContent,
   prior: string | undefined,
 ): Promise<AssistantState> {
   if (!baseModelId) return { id: prior, failed: false };
@@ -297,9 +275,9 @@ async function tryProvisionAssistant(
     const id = await provisionAssistant(client, {
       modelId: prior ?? DEFAULT_ASSISTANT_MODEL_ID,
       baseModelId,
-      name: defaultAssistantName(language, organizationName),
-      systemPrompt: defaultAssistantSystemPrompt(language, organizationName),
-      suggestionPrompts: defaultSuggestionPrompts(language),
+      name: content.assistantName,
+      systemPrompt: content.assistantSystemPrompt,
+      suggestionPrompts: content.suggestionPrompts,
     });
     return { id, failed: false };
   } catch {
@@ -309,18 +287,18 @@ async function tryProvisionAssistant(
 
 /**
  * Install (upsert) the curated knowledge slash-commands, removing any
- * previously-installed commands that are no longer desired (e.g. after a
- * language switch). Best-effort: a failure returns the prior set so the recorded
- * teardown list stays accurate. Returns the commands now installed.
+ * previously-installed commands that are no longer desired (e.g. after a content
+ * edit). Best-effort: a failure returns the prior set so the recorded teardown
+ * list stays accurate. Returns the commands now installed.
  */
 async function tryProvisionPrompts(
   client: OpenWebUiClient,
   enabled: boolean,
-  language: OrgLanguage,
+  recipes: PromptRecipe[],
   prior: string[] | undefined,
 ): Promise<string[]> {
   try {
-    const desired = enabled ? defaultPromptRecipes(language) : [];
+    const desired = enabled ? recipes : [];
     const desiredCommands = new Set(desired.map((r) => r.command));
     const orphaned = (prior ?? []).filter((c) => !desiredCommands.has(c));
     if (orphaned.length > 0) await removePromptsByCommand(client, orphaned);
@@ -355,12 +333,8 @@ export type UpdateProvisioningInput = {
   assistantEnabled: boolean;
   /** Base model to (re)create the assistant on. Required to enable from scratch; ignored when disabling. */
   assistantBaseModelId?: string;
-  /** Desired state of the announcement banner. */
+  /** Desired state of the announcement banner (text/type from the content config). */
   provisionBanner: boolean;
-  /** Override the banner text (Markdown). */
-  bannerText?: string;
-  /** Override the content language. */
-  language?: OrgLanguage;
 };
 
 export type UpdateProvisioningResult = {
@@ -395,13 +369,12 @@ export async function updateProvisioning(
   if (!secret) throw new Error(`openwebui_connection ${connectionId} not found`);
 
   const client = createOpenWebUiClient(secret);
-  const org = await resolveOrgContext();
-  const language: OrgLanguage = input.language ?? org.language;
+  const content = await resolveOpenWebUiContent();
 
   const providedPromptCommands = await tryProvisionPrompts(
     client,
     input.provisionPrompts,
-    language,
+    content.promptRecipes,
     conn.owuiConfig.providedPromptCommands,
   );
 
@@ -421,29 +394,25 @@ export async function updateProvisioning(
     const assistant = await tryProvisionAssistant(
       client,
       input.assistantBaseModelId,
-      language,
-      org.organizationName,
+      content,
       conn.owuiConfig.assistantModelId,
     );
     assistantModelId = assistant.id;
     assistantFailed = assistant.failed;
   }
 
-  const banner = await tryProvisionBanner(
+  const bannerId = await tryProvisionBanner(
     client,
     input.provisionBanner,
-    input.bannerText,
-    language,
-    org.organizationName,
-    { id: conn.owuiConfig.bannerId, text: conn.owuiConfig.bannerText },
+    content,
+    conn.owuiConfig.bannerId,
   );
 
   const owuiConfig: OwuiPairingConfig = {
     ...conn.owuiConfig,
     providedPromptCommands,
     assistantModelId,
-    bannerId: banner.id,
-    bannerText: banner.text,
+    bannerId,
   };
   await persistPairingState(connectionId, {
     callbackApiKeyId: conn.callbackApiKeyId,
@@ -455,7 +424,7 @@ export async function updateProvisioning(
     providedPromptCommands,
     assistantModelId,
     assistantFailed,
-    bannerId: banner.id,
+    bannerId,
   };
 }
 

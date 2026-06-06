@@ -1,6 +1,25 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OpenWebUiClient } from "@/lib/openwebui/client";
+import { resolveOpenWebUiContent } from "@/lib/openwebui/content";
 import { OPENWEBUI_OPS_BY_NAME } from "@/lib/openwebui/ops";
+
+// The content resolver hits the DB (grounding + openwebui_content); stub it so
+// the prompt-provisioning ops are exercised against a known recipe set.
+vi.mock("@/lib/openwebui/content", () => ({ resolveOpenWebUiContent: vi.fn() }));
+
+const CONTENT = {
+  promptRecipes: [
+    { command: "/overview", title: "Overview", content: "body" },
+    { command: "/research", title: "Research", content: "body" },
+  ],
+  assistantName: "Assistant",
+  assistantSystemPrompt: "Be grounded.",
+  suggestionPrompts: ["Ask X"],
+  bannerContent: "Connected.",
+  bannerType: "info" as const,
+  language: "en" as const,
+  organizationName: "Org",
+};
 
 function stubClient(): OpenWebUiClient {
   return {
@@ -158,33 +177,37 @@ describe("OpenWebUI prompt ops", () => {
     await expect(o.run(client, o.parse({ command: "/missing", content: "x" }))).rejects.toThrow();
   });
 
-  it("provision_knowledge_prompts upserts the curated set: update existing, create missing", async () => {
+  it("provision_knowledge_prompts upserts the content recipes: update existing, create missing", async () => {
+    vi.mocked(resolveOpenWebUiContent).mockResolvedValueOnce(CONTENT);
     const client = stubClient();
-    // One curated command already exists (by command), the rest are new.
+    // One recipe command already exists (by command), the rest are new.
     (client.listPrompts as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
       { id: "uuid-overview", command: "/overview", content: "stale" },
     ]);
     const o = op("provision_knowledge_prompts");
-    const result = (await o.run(client, o.parse({ language: "en" }))) as { installed: string[] };
+    const result = (await o.run(client, o.parse({}))) as { installed: string[] };
 
-    expect(result.installed).toContain("/overview");
+    expect(result.installed).toEqual(["/overview", "/research"]);
     // The pre-existing one is updated in place by its resolved id…
     expect(client.updatePrompt).toHaveBeenCalledWith(
       "uuid-overview",
       expect.objectContaining({ command: "/overview" }),
     );
-    // …and at least one other curated command is created.
-    expect(client.createPrompt).toHaveBeenCalled();
+    // …and the missing one is created.
+    expect(client.createPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ command: "/research" }),
+    );
   });
 
-  it("remove_knowledge_prompts deletes only curated commands found in the list", async () => {
+  it("remove_knowledge_prompts deletes only the content recipe commands found in the list", async () => {
+    vi.mocked(resolveOpenWebUiContent).mockResolvedValueOnce(CONTENT);
     const client = stubClient();
     (client.listPrompts as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
       { id: "uuid-overview", command: "/overview", content: "x" },
       { id: "uuid-foreign", command: "/not-ladan", content: "y" },
     ]);
     const o = op("remove_knowledge_prompts");
-    await o.run(client, o.parse({ language: "en" }));
+    await o.run(client, o.parse({}));
     expect(client.deletePrompt).toHaveBeenCalledWith("uuid-overview");
     expect(client.deletePrompt).not.toHaveBeenCalledWith("uuid-foreign");
   });

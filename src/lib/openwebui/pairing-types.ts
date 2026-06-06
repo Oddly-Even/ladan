@@ -25,6 +25,4 @@ export type OwuiPairingConfig = {
   assistantModelId?: string;
   /** Id of the announcement banner Ladan set in OpenWebUI's config, if any. */
   bannerId?: string;
-  /** The banner text last written (so the manage UI can prefill + round-trip it). */
-  bannerText?: string;
 };

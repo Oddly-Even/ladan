@@ -99,43 +99,75 @@ export async function pairConnection(
 
   const registered: PairConnectionResult["registered"] = [];
   const exposedState: EneoExposedServer[] = [];
+  // Eneo servers created *this* run, for rollback if a later step fails — so a
+  // failed pair leaves neither orphan Eneo servers nor a dangling callback key.
+  const createdThisRun: string[] = [];
 
-  for (const server of exposed) {
-    const httpUrl = mcpEndpointFor(server.slug);
-    const eneoId = await findOrCreateEneoServer(client, {
-      httpUrl,
-      name: server.name,
-      description: server.description,
-      prior: priorBySlug.get(server.slug),
-      existingById,
-      existingByUrl,
-    });
+  try {
+    for (const server of exposed) {
+      const httpUrl = mcpEndpointFor(server.slug);
+      const { id: eneoId, created } = await findOrCreateEneoServer(client, {
+        httpUrl,
+        name: server.name,
+        description: server.description,
+        token: key.cleartext,
+        prior: priorBySlug.get(server.slug),
+        existingById,
+        existingByUrl,
+      });
+      if (created) createdThisRun.push(eneoId);
 
-    // Push the (fresh) callback key as the bearer credential, then sync + approve.
-    await client.setMcpServerSettings(eneoId, { token: key.cleartext });
-    const sync = await client.syncTools(eneoId);
-    await client.approveAllTools(eneoId);
+      // Push the (fresh) callback key as the bearer credential, then sync + approve.
+      await client.setMcpServerSettings(eneoId, { token: key.cleartext });
+      const sync = await client.syncTools(eneoId);
+      // A reachable, authed server that exposes no tools means the registration
+      // is inert — surface it rather than reporting a hollow success.
+      const tools = toolCount(sync);
+      if (tools === 0) {
+        throw new Error(
+          `Eneo registered "${server.name}" but discovered no tools — check that ${httpUrl} is reachable from Eneo and the callback key is in scope.`,
+        );
+      }
+      await client.approveAllTools(eneoId);
 
-    registered.push({ slug: server.slug, eneoMcpServerId: eneoId, toolsSynced: toolCount(sync) });
-    exposedState.push({ ladanServerId: server.id, slug: server.slug, eneoMcpServerId: eneoId });
-  }
+      registered.push({ slug: server.slug, eneoMcpServerId: eneoId, toolsSynced: tools });
+      exposedState.push({ ladanServerId: server.id, slug: server.slug, eneoMcpServerId: eneoId });
+    }
 
-  // Drop Eneo servers from a prior pairing that are no longer exposed.
-  const keep = new Set(exposedState.map((e) => e.eneoMcpServerId));
-  for (const prior of conn.eneoConfig?.exposed ?? []) {
-    if (!keep.has(prior.eneoMcpServerId)) {
-      try {
-        await client.deleteMcpServer(prior.eneoMcpServerId);
-      } catch {
-        // best-effort — a leftover Eneo server must not fail the pair
+    // Drop Eneo servers from a prior pairing that are no longer exposed.
+    const keep = new Set(exposedState.map((e) => e.eneoMcpServerId));
+    for (const prior of conn.eneoConfig?.exposed ?? []) {
+      if (!keep.has(prior.eneoMcpServerId)) {
+        try {
+          await client.deleteMcpServer(prior.eneoMcpServerId);
+        } catch {
+          // best-effort — a leftover Eneo server must not fail the pair
+        }
       }
     }
+
+    const eneoConfig: EneoPairingConfig = { exposed: exposedState };
+    await persistPairingState(connectionId, { callbackApiKeyId: key.id, eneoConfig });
+
+    return { connectionId, callbackApiKeyId: key.id, registered, notice: PAIR_NOTICE };
+  } catch (err) {
+    // Roll back so a failed pair is clean: delete the Eneo servers we created
+    // this run and revoke the freshly-minted callback key. Best-effort — the
+    // original error is what the operator needs to see, so it's rethrown.
+    for (const id of createdThisRun) {
+      try {
+        await client.deleteMcpServer(id);
+      } catch {
+        // best-effort rollback
+      }
+    }
+    try {
+      await revokeApiKey(key.id);
+    } catch {
+      // best-effort rollback
+    }
+    throw err;
   }
-
-  const eneoConfig: EneoPairingConfig = { exposed: exposedState };
-  await persistPairingState(connectionId, { callbackApiKeyId: key.id, eneoConfig });
-
-  return { connectionId, callbackApiKeyId: key.id, registered, notice: PAIR_NOTICE };
 }
 
 export type UnpairConnectionResult = { connectionId: string; revokedApiKeyId: string | null };
@@ -173,7 +205,13 @@ export async function unpairConnection(connectionId: string): Promise<UnpairConn
 
 /**
  * Reuse the recorded Eneo server (or one matched by URL) if it still exists,
- * else register a fresh one. Returns the Eneo server id.
+ * else register a fresh one. Returns the Eneo server id and whether it was
+ * created this call (so the caller can roll it back on a later failure).
+ *
+ * On a fresh create, Eneo probes the remote MCP server; some Eneo versions 400
+ * on a failed probe (the client throws), others return 200 with
+ * `connection.success === false`. Treat the latter as an error too, so a broken
+ * registration never masquerades as success.
  */
 async function findOrCreateEneoServer(
   client: EneoClient,
@@ -181,25 +219,44 @@ async function findOrCreateEneoServer(
     httpUrl: string;
     name: string;
     description: string;
+    /** Bearer the create-time probe authenticates with (Eneo reads it from the body). */
+    token: string;
     prior: EneoExposedServer | undefined;
     existingById: Map<string, EneoMcpServer>;
     existingByUrl: Map<string, EneoMcpServer>;
   },
-): Promise<string> {
+): Promise<{ id: string; created: boolean }> {
   if (args.prior && args.existingById.has(args.prior.eneoMcpServerId)) {
-    return args.prior.eneoMcpServerId;
+    return { id: args.prior.eneoMcpServerId, created: false };
   }
   const byUrl = args.existingByUrl.get(normalizeUrl(args.httpUrl));
-  if (byUrl) return byUrl.id;
+  if (byUrl) return { id: byUrl.id, created: false };
 
   const result = await client.createMcpServer({
     name: args.name,
     http_url: args.httpUrl,
     http_auth_type: "bearer",
     description: args.description,
+    // Eneo probes the remote at create time and authenticates with this credential;
+    // without it the probe hits Ladan's api_key endpoint unauthenticated → 401 → 400.
+    http_auth_config_schema: { token: args.token },
   });
   if (!result.server?.id) throw new Error(`Eneo create returned no server id for ${args.httpUrl}`);
-  return result.server.id;
+  if (result.connection && result.connection.success === false) {
+    // Eneo created the row but the probe failed — delete it so the failed pair
+    // leaves nothing behind, then surface the reason.
+    try {
+      await client.deleteMcpServer(result.server.id);
+    } catch {
+      // best-effort cleanup
+    }
+    throw new Error(
+      `Eneo could not connect to "${args.name}": ${
+        result.connection.error_message ?? "connection test failed"
+      }`,
+    );
+  }
+  return { id: result.server.id, created: true };
 }
 
 /** Load + validate the exposed MCP servers (all must exist, none oauth-mode). */

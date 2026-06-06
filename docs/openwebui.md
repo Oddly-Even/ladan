@@ -217,6 +217,12 @@ To make Ladan's retrieval powers discoverable to chat users who don't know the t
 
 A chatting operator can manage these mid-conversation with `provision_knowledge_prompts` / `remove_knowledge_prompts`, or hand-author individual prompts with `create_prompt` / `update_prompt` / `delete_prompt`. `Source:` [`src/lib/openwebui/defaults.ts`](../src/lib/openwebui/defaults.ts), [`src/lib/openwebui/prompts.ts`](../src/lib/openwebui/prompts.ts).
 
+### Editable curated content
+
+All of the above content — the slash-command recipes, the assistant name + system prompt, the starter chips, and the banner text + style — has a built-in default but is **operator-editable**, deployment-wide, under **Edit content** on the integration page (`/integrations/openwebui/content`). The model is **override-with-default**: a single `openwebui_content` row holds per-field overrides; any field left unset resolves to the coded default (generated in the org's language/name). The editor's per-section **Customize / Use default** toggle stores `null` to reset a field. `resolveOpenWebUiContent()` is the single source pairing, the MCP ops, and the UI read — so an edit applies the next time you pair or save provisioning. A chatting operator can do the same via the `get_openwebui_content` / `update_openwebui_content` management tools (audited as `admin.openwebui_content.update`). `Source:` [`src/lib/openwebui/content.ts`](../src/lib/openwebui/content.ts), [`src/lib/db/schema.ts`](../src/lib/db/schema.ts) (`openwebui_content`).
+
+> **Config-as-code.** `openwebui_content` is a deployment **singleton**, so — like the `grounding` org config and the OpenWebUI/Eneo connections — it is deliberately **not** part of `export_config` / `apply_config` (that engine models arrays of natural-key resources, not singletons). Move it between environments by editing it per deployment.
+
 ### Turnkey Knowledge Assistant
 
 Wiring a model to use Ladan well is normally several manual steps (system prompt, starter prompts, binding the bridge + tool servers). Pairing can do it in one go: pick a **base model** in the Pair dialog and Ladan creates (or updates) a `ladan-knowledge-assistant` preset that bundles:

@@ -4,11 +4,11 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/openwebui/connection";
-import { defaultBannerContent, resolveOrgContext } from "@/lib/openwebui/defaults";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConnectionDialog } from "./_components/connection-dialog";
@@ -28,12 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OpenWebUiIntegrationPage() {
   await requireCan("manage", "McpServer");
   const t = await getTranslations("OpenWebUI.page");
-  const [connections, servers, org] = await Promise.all([
-    listConnections(),
-    listMcpServers(),
-    resolveOrgContext(),
-  ]);
-  const defaultBannerText = defaultBannerContent(org.language, org.organizationName);
+  const [connections, servers] = await Promise.all([listConnections(), listMcpServers()]);
 
   // Map each connection to the MCP servers that reference it (template + param).
   const serversByConnection = new Map<string, { slug: string; name: string }[]>();
@@ -56,7 +51,21 @@ export default async function OpenWebUiIntegrationPage() {
 
   return (
     <div>
-      <PageHeader title={t("title")} subtitle={t("subtitle")} action={<ConnectionDialog />} />
+      <PageHeader
+        title={t("title")}
+        subtitle={t("subtitle")}
+        action={
+          <div className="flex items-center gap-2">
+            <Link
+              href="/integrations/openwebui/content"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              {t("editContent")}
+            </Link>
+            <ConnectionDialog />
+          </div>
+        }
+      />
 
       {connections.length === 0 ? (
         <EmptyState
@@ -90,13 +99,11 @@ export default async function OpenWebUiIntegrationPage() {
                       paired={c.owuiConfig != null}
                       pairedCount={c.owuiConfig?.toolServerUrls.length ?? 0}
                       servers={pairableServers}
-                      defaultBannerText={defaultBannerText}
                       unreachableCount={c.owuiConfig?.unreachableToolServers?.length ?? 0}
                       pairedExtras={{
                         prompts: (c.owuiConfig?.providedPromptCommands?.length ?? 0) > 0,
                         assistant: c.owuiConfig?.assistantModelId != null,
                         banner: c.owuiConfig?.bannerId != null,
-                        bannerText: c.owuiConfig?.bannerText ?? "",
                       }}
                     />
                     <ConnectionDialog
