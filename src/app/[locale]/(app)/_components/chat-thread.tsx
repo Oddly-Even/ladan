@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ChatMessage } from "./chat-message";
 import type { ElicitationUIData } from "@/lib/mcp/chat/elicitation-ui";
-import type { ElicitationAnswer } from "../mcp-servers/[slug]/_components/playground-elicitation-form";
+import type { ElicitationAnswer } from "./playground-elicitation-form";
 
 export function ChatThread({
   messages,

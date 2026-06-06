@@ -22,7 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 import { createApiKeyAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
-import { ScopeFields, type CollectionOption } from "./_components/scope-fields";
+import { ScopeFields, type CollectionOption, type ToolExposure } from "./_components/scope-fields";
 import { SelectableList, type SelectableItem } from "./_components/selectable-list";
 
 type ServerOption = { id: string; slug: string; name: string };
@@ -32,22 +32,26 @@ const TOTAL_STEPS = 3;
 export function NewApiKeyDialog({
   servers,
   collections,
+  initialOpen = false,
 }: {
   servers: ServerOption[];
   collections: CollectionOption[];
+  /** Auto-open on mount — used by the Dashboard "Connect an integration" CTA (`?new=1`). */
+  initialOpen?: boolean;
 }) {
   const t = useTranslations("ApiKeys");
   const tw = useTranslations("ApiKeys.wizard");
   const tCommon = useTranslations("Common");
   const router = useRouter();
 
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [step, setStep] = useState<WizardStep>(1);
   const [name, setName] = useState("");
   const [scopeKind, setScopeKind] = useState<"all" | "restricted">("all");
   const [selectedServers, setSelectedServers] = useState<Set<string>>(new Set());
   const [selectedCollections, setSelectedCollections] = useState<Set<string>>(new Set());
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(new Set());
+  const [toolExposure, setToolExposure] = useState<ToolExposure>("flat");
   const [apiAccess, setApiAccess] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -58,6 +62,7 @@ export function NewApiKeyDialog({
     setSelectedServers(new Set());
     setSelectedCollections(new Set());
     setSelectedCapabilities(new Set());
+    setToolExposure("flat");
     setApiAccess(true);
     setSubmitting(false);
   }
@@ -100,6 +105,7 @@ export function NewApiKeyDialog({
               apiAccess,
               collections: cols,
               capabilities: caps,
+              toolExposure,
             })
           : await createApiKeyAction({
               name: name.trim(),
@@ -107,6 +113,7 @@ export function NewApiKeyDialog({
               apiAccess,
               collections: cols,
               capabilities: caps,
+              toolExposure,
             });
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem(`api-key-bearer:${created.id}`, created.cleartext);
@@ -266,6 +273,8 @@ export function NewApiKeyDialog({
                       onToggleCollection={toggleCollection}
                       selectedCapabilities={selectedCapabilities}
                       onToggleCapability={toggleCapability}
+                      toolExposure={toolExposure}
+                      onToolExposureChange={setToolExposure}
                     />
                   </div>
                 ) : null}
@@ -307,7 +316,18 @@ export function NewApiKeyDialog({
                             : t("scope.collectionsCount", { count: selectedCollections.size })
                         }
                       />
+                      <ReviewRow
+                        label={t("scope.exposureLabel")}
+                        value={
+                          toolExposure === "discovery"
+                            ? t("scope.exposureDiscovery")
+                            : t("scope.exposureFlat")
+                        }
+                      />
                     </div>
+                    <p className="text-muted-foreground text-[12px] leading-snug">
+                      {tw("reviewNextHint")}
+                    </p>
                   </div>
                 ) : null}
               </div>

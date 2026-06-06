@@ -10,6 +10,7 @@ import { requireSession } from "@/lib/auth/session";
 import { requireCan } from "@/lib/auth/authz";
 import { initialsOf } from "@/lib/utils";
 import { UserDetailEditor } from "./_components/user-detail-editor";
+import { UserNameEditor } from "./_components/user-name-editor";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
       <PageHeader
         backHref="/users"
         backLabel={tDetail("backLabel")}
-        title={user.displayName}
+        title={<UserNameEditor userId={user.id} displayName={user.displayName} />}
         media={
           <Avatar size="lg" className="rounded-md">
             <AvatarFallback className="bg-brand-muted text-foreground rounded-md text-sm font-medium tracking-tight">
@@ -85,7 +86,6 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
         <UserDetailEditor
           userId={user.id}
           username={user.username}
-          displayName={user.displayName}
           email={user.email}
           role={user.role}
           source={user.source}

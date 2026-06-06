@@ -111,6 +111,9 @@ import {
   startEvalRunCommand,
   StartRunSchema,
   StartRunShape,
+  updateEvalSetCommand,
+  UpdateEvalSetSchema,
+  UpdateEvalSetShape,
   upsertQuestionCommand,
   UpsertQuestionSchema,
   UpsertQuestionShape,
@@ -955,6 +958,20 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     CreateEvalSetShape,
     {},
     (authz, input) => createEvalSetCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "update_eval_set",
+      resource: "evaluations",
+      title: "Update eval set",
+      description: "Rename an evaluation set.",
+    },
+    "setId",
+    uuid("Eval set id (UUID)."),
+    UpdateEvalSetSchema,
+    UpdateEvalSetShape,
+    {},
+    (authz, id, body) => updateEvalSetCommand(authz, id, body),
   ),
   argOp(
     {

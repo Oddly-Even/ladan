@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { KeyRound } from "lucide-react";
+import { KeyRound, ShieldOff } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -14,9 +14,36 @@ import {
 } from "@/components/ui/table";
 import type { ApiKeyPublic } from "@/lib/auth/api-keys";
 
-export async function KeysWithAccessPanel({ keys }: { keys: ApiKeyPublic[] }) {
+type AuthMode = "api_key" | "oauth" | "none";
+
+export async function KeysWithAccessPanel({
+  keys,
+  authMode,
+}: {
+  keys: ApiKeyPublic[];
+  authMode: AuthMode;
+}) {
   const t = await getTranslations("McpServers.keysWithAccess");
   const tList = await getTranslations("ApiKeys.list");
+
+  // `none`/`oauth` endpoints are not governed by Access grants (a grant is an
+  // api_key-mode concept). Make the absence explicit rather than hiding the panel.
+  if (authMode !== "api_key") {
+    return (
+      <section className="grid gap-3">
+        <h2 className="text-base font-medium tracking-[-0.01em]">{t("title")}</h2>
+        <Card className="border-border-subtle border-dashed px-5 py-6">
+          <div className="grid place-items-center gap-1 text-center">
+            <ShieldOff className="text-muted-foreground size-4" strokeWidth={1.5} />
+            <span className="text-foreground text-sm font-medium">{t("notGovernedTitle")}</span>
+            <span className="text-muted-foreground text-[12px]">
+              {authMode === "oauth" ? t("notGovernedOauth") : t("notGovernedPublic")}
+            </span>
+          </div>
+        </Card>
+      </section>
+    );
+  }
 
   return (
     <section className="grid gap-3">

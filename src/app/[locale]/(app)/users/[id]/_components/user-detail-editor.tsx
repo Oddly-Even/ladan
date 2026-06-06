@@ -50,7 +50,6 @@ function translateError(message: string, t: ReturnType<typeof useTranslations>):
 export function UserDetailEditor({
   userId,
   username,
-  displayName,
   email,
   role,
   source,
@@ -59,7 +58,6 @@ export function UserDetailEditor({
 }: {
   userId: string;
   username: string;
-  displayName: string;
   email: string | null;
   role: UserRole;
   source: "local" | "idp";
@@ -72,7 +70,6 @@ export function UserDetailEditor({
   const router = useRouter();
 
   const [editUsername, setEditUsername] = useState(username);
-  const [editDisplay, setEditDisplay] = useState(displayName);
   const [editEmail, setEditEmail] = useState(email ?? "");
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -100,10 +97,7 @@ export function UserDetailEditor({
     }
   }
 
-  const profileChanged =
-    editUsername.trim() !== username ||
-    editDisplay.trim() !== displayName ||
-    (editEmail.trim() || null) !== email;
+  const profileChanged = editUsername.trim() !== username || (editEmail.trim() || null) !== email;
 
   async function onSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -112,7 +106,6 @@ export function UserDetailEditor({
     try {
       await updateUserProfileAction(userId, {
         username: editUsername.trim(),
-        displayName: editDisplay.trim(),
         email: editEmail.trim() ? editEmail.trim() : null,
       });
       toast.success(t("toast.saved"));
@@ -190,14 +183,6 @@ export function UserDetailEditor({
                 id="u-username"
                 value={editUsername}
                 onChange={(e) => setEditUsername(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="u-display">{t("newDialog.displayNameLabel")}</Label>
-              <Input
-                id="u-display"
-                value={editDisplay}
-                onChange={(e) => setEditDisplay(e.target.value)}
               />
             </div>
             <div className="grid gap-1.5">

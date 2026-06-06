@@ -1,23 +1,25 @@
 /**
- * `POST /api/collections` auto-spawns a paired `knowledge` MCP server in
- * the same transaction. Verifies:
+ * Creating a Collection ensures the **universal MCP endpoint** for its embedding
+ * model (one per model × auth-mode), which the collection joins implicitly by
+ * sharing the model. Verifies:
  *
- *   1. Service-layer happy path — `createCollectionWithPairedMcp` returns
- *      a working bearer + endpoint URL.
- *   2. The bearer verifies via `resolveMcpServerByBearer` and unlocks the
- *      `/mcp/{slug}` surface — `tools/list` exposes `search_knowledge`.
- *   3. Transactional rollback — if MCP provisioning fails (slug clash on a
- *      pre-existing MCP server), the collection insert rolls back.
- *   4. Cascade delete — `deleteCollectionBySlug` removes BOTH the
- *      collection AND the paired MCP server.
+ *   1. `createCollectionWithPairedMcp` returns the universal endpoint
+ *      (`kind='universal'`, api_key mode, deterministic `universal-<seq>` slug).
+ *   2. The endpoint's `/mcp` surface exposes `search_knowledge` over the model's
+ *      collections, and a restricted api_key granting it works on the wire.
+ *   3. Collections sharing a model reuse the *same* endpoint (idempotent upsert).
+ *   4. `createCollectionWithOptionalMcp({enabled:false})` ensures no endpoint;
+ *      `{enabled:true, auth:'none'}` carries the auth mode onto the endpoint.
+ *   5. Deleting a collection leaves the shared endpoint intact (no per-collection
+ *      server to cascade — membership is dynamic).
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { sql, eq } from "drizzle-orm";
+import { sql, and, eq } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { collection, mcpServer } from "@/lib/db/schema";
+import { mcpServer } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import {
@@ -25,11 +27,10 @@ import {
   createCollectionWithPairedMcp,
   deleteCollectionBySlug,
 } from "@/lib/providers/collections";
-import { createMcpServer } from "@/lib/mcp/mcp-servers";
 import { apiKeyHasAccessToMcp, createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { closeQueueConnections } from "@/lib/queue/queues";
-// Side-effect: register the bundled `knowledge` template.
+// Side-effect: register the bundled templates.
 import "@/mcp-templates";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
@@ -49,7 +50,7 @@ beforeEach(async () => {
 async function makeEmbeddingModel() {
   const cred = await createProviderCredential({
     kind: "openai",
-    label: "Paired MCP test",
+    label: "Universal MCP test",
     apiKey: "sk-test-XXXX",
   });
   return createEmbeddingModel({
@@ -63,12 +64,7 @@ async function makeEmbeddingModel() {
 async function connectedClientFor(mcpServerId: string, mcpServerSlug: string) {
   const server = await createMcpServerInstance({
     mcpServerId,
-    ctx: {
-      mcpServerId,
-      mcpServerSlug,
-      publicBaseUrl: "http://localhost:3001",
-      caller: null,
-    },
+    ctx: { mcpServerId, mcpServerSlug, publicBaseUrl: "http://localhost:3001", caller: null },
     searchDeps: {
       embedQuery: async (_collectionId: string, q: string) => {
         const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
@@ -85,8 +81,8 @@ async function connectedClientFor(mcpServerId: string, mcpServerSlug: string) {
   return client;
 }
 
-describe("POST /api/collections paired MCP provisioning", () => {
-  it("creates an api_key-mode MCP whose endpoint exposes search_knowledge when granted", async () => {
+describe("collection create → universal MCP endpoint", () => {
+  it("ensures a universal endpoint for the model", async () => {
     const model = await makeEmbeddingModel();
     const result = await createCollectionWithPairedMcp({
       slug: "handbook",
@@ -94,121 +90,94 @@ describe("POST /api/collections paired MCP provisioning", () => {
       embeddingModelId: model.id,
     });
 
-    expect(result.collection.slug).toBe("handbook");
-    expect(result.mcpServer.slug).toBe("handbook");
-    expect(result.mcpServer.templateId).toBe("knowledge");
+    expect(result.mcpServer.kind).toBe("universal");
+    expect(result.mcpServer.embeddingModelId).toBe(model.id);
+    expect(result.mcpServer.templateId).toBeNull();
     expect(result.mcpServer.authMode).toBe("api_key");
-    expect(result.mcpServer.mcpEndpoint).toMatch(/\/mcp\/handbook$/);
+    expect(result.mcpServer.slug).toMatch(/^universal-\d+$/);
+    expect(result.mcpServer.mcpEndpoint).toContain(`/mcp/${result.mcpServer.slug}`);
+  });
 
-    // Grant access by minting a restricted api_key for this server.
+  it("the endpoint exposes search_knowledge and accepts a restricted api_key granting it", async () => {
+    const model = await makeEmbeddingModel();
+    const result = await createCollectionWithPairedMcp({
+      slug: "handbook",
+      name: "Handbook",
+      embeddingModelId: model.id,
+    });
+
     const key = await createApiKey({
       name: "handbook access",
       scopeKind: "restricted",
       mcpServerIds: [result.mcpServer.id],
     });
-    expect(key.cleartext).toMatch(/^[A-Za-z0-9_-]+$/);
-
     const resolved = await resolveApiKey(key.cleartext);
     expect(resolved?.apiKeyId).toBe(key.id);
     expect(await apiKeyHasAccessToMcp(key.id, result.mcpServer.id)).toBe(true);
-
-    // Wrong bearer is rejected.
     expect(await resolveApiKey("definitely-wrong-bearer-string-padding")).toBeNull();
 
-    // tools/list exposes search_knowledge.
     const client = await connectedClientFor(result.mcpServer.id, result.mcpServer.slug);
-    const tools = await client.listTools();
-    expect(tools.tools.map((t) => t.name)).toContain("search_knowledge");
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toContain("search_knowledge");
   });
 
-  it("operator create can leave a collection private", async () => {
+  it("collections sharing a model reuse the same universal endpoint (idempotent)", async () => {
     const model = await makeEmbeddingModel();
-    const result = await createCollectionWithOptionalMcp({
+    const a = await createCollectionWithPairedMcp({
+      slug: "a",
+      name: "A",
+      embeddingModelId: model.id,
+    });
+    const b = await createCollectionWithPairedMcp({
+      slug: "b",
+      name: "B",
+      embeddingModelId: model.id,
+    });
+    expect(b.mcpServer.id).toBe(a.mcpServer.id);
+    const rows = await db
+      .select()
+      .from(mcpServer)
+      .where(and(eq(mcpServer.kind, "universal"), eq(mcpServer.embeddingModelId, model.id)));
+    expect(rows.length).toBe(1);
+  });
+
+  it("optional create can skip the endpoint, or carry a non-api_key auth mode onto it", async () => {
+    const model = await makeEmbeddingModel();
+
+    const priv = await createCollectionWithOptionalMcp({
       slug: "private-space",
       name: "Private space",
       embeddingModelId: model.id,
       mcpExposure: { enabled: false },
     });
+    expect(priv.mcpServer).toBeNull();
+    const none = await db.select().from(mcpServer).where(eq(mcpServer.embeddingModelId, model.id));
+    expect(none.length).toBe(0);
 
-    expect(result.collection.slug).toBe("private-space");
-    expect(result.mcpServer).toBeNull();
-
-    const mcpRows = await db.select().from(mcpServer).where(eq(mcpServer.slug, "private-space"));
-    expect(mcpRows.length).toBe(0);
-  });
-
-  it("operator create can provision a custom paired knowledge MCP", async () => {
-    const model = await makeEmbeddingModel();
-    const result = await createCollectionWithOptionalMcp({
+    const exposed = await createCollectionWithOptionalMcp({
       slug: "permits",
       name: "Permits",
       embeddingModelId: model.id,
-      mcpExposure: {
-        enabled: true,
-        slug: "permits-knowledge",
-        name: "Permits MCP endpoint",
-        auth: { mode: "none" },
-      },
+      mcpExposure: { enabled: true, auth: { mode: "none" } },
     });
-
-    expect(result.collection.slug).toBe("permits");
-    expect(result.mcpServer?.slug).toBe("permits-knowledge");
-    expect(result.mcpServer?.name).toBe("Permits MCP endpoint");
-    expect(result.mcpServer?.templateId).toBe("knowledge");
-    expect(result.mcpServer?.authMode).toBe("none");
-    expect(result.mcpServer?.parameterValues).toEqual({ collections: ["permits"] });
+    expect(exposed.mcpServer?.kind).toBe("universal");
+    expect(exposed.mcpServer?.authMode).toBe("none");
   });
 
-  it("rolls back the collection insert when MCP provisioning fails (slug already used by a legacy MCP)", async () => {
+  it("deleting a collection leaves the shared endpoint intact", async () => {
     const model = await makeEmbeddingModel();
-
-    // Pre-seed an MCP server with the slug we'll try to use.
-    await createMcpServer({ slug: "clash", name: "Existing MCP" });
-
-    await expect(
-      createCollectionWithPairedMcp({
-        slug: "clash",
-        name: "Will fail",
-        embeddingModelId: model.id,
-      }),
-    ).rejects.toThrow();
-
-    // Collection insert must have rolled back — no orphan row.
-    const rows = await db.select().from(collection).where(eq(collection.slug, "clash"));
-    expect(rows.length).toBe(0);
-  });
-
-  it("DELETE /api/collections cascade — paired MCP server is removed", async () => {
-    const model = await makeEmbeddingModel();
-    const result = await createCollectionWithPairedMcp({
-      slug: "to-delete",
-      name: "Doomed",
+    const a = await createCollectionWithPairedMcp({
+      slug: "keep",
+      name: "Keep",
       embeddingModelId: model.id,
     });
+    await createCollectionWithPairedMcp({ slug: "drop", name: "Drop", embeddingModelId: model.id });
 
-    const deletedId = await deleteCollectionBySlug("to-delete");
-    expect(deletedId).toBe(result.collection.id);
+    const deletedId = await deleteCollectionBySlug("drop");
+    expect(deletedId).not.toBeNull();
 
-    // Paired MCP gone.
-    const mcpRows = await db.select().from(mcpServer).where(eq(mcpServer.slug, "to-delete"));
-    expect(mcpRows.length).toBe(0);
-
-    // Any api_key with this mcp_server in scope had its join row cascaded
-    // out by ON DELETE CASCADE on api_key_mcp_server, so an attempt to
-    // re-resolve against the deleted server would have nothing to match.
-  });
-
-  it("cascade is idempotent when the paired MCP is already gone (legacy collection path)", async () => {
-    const model = await makeEmbeddingModel();
-    const result = await createCollectionWithPairedMcp({
-      slug: "legacy",
-      name: "Legacy",
-      embeddingModelId: model.id,
-    });
-    // Remove the paired MCP behind the service layer's back.
-    await db.delete(mcpServer).where(eq(mcpServer.slug, "legacy"));
-
-    const deletedId = await deleteCollectionBySlug("legacy");
-    expect(deletedId).toBe(result.collection.id);
+    // The universal endpoint is shared — it survives the collection delete.
+    const rows = await db.select().from(mcpServer).where(eq(mcpServer.id, a.mcpServer.id));
+    expect(rows.length).toBe(1);
   });
 });

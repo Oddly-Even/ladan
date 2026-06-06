@@ -18,6 +18,7 @@ import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/sdk/types.js";
 import { loadConfig } from "@/lib/config";
 import type { UserRole } from "@/lib/auth/rbac";
+import { resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { loadMcpServerBySlug, type McpCallerAccess } from "@/lib/mcp/mcp-servers";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import type { ToolContext } from "@/lib/mcp/templates/types";
@@ -82,6 +83,14 @@ export type ConnectPlaygroundMcpInput = {
    * member op. Defaults to false — the normal playground exposes everything.
    */
   readOnlyToolsOnly?: boolean;
+  /**
+   * Test under an Access grant's effective scope instead of the operator's full
+   * view. When set, the grant's collection + capability ceiling
+   * (`resolveApiKeyCeiling`) is threaded as `access.keyCeiling` — so the in-process
+   * client exposes exactly what that bearer would see on the wire — and member
+   * access is enforced (not bypassed). Omit it for the plain operator playground.
+   */
+  apiKeyId?: string;
 };
 
 /**
@@ -191,16 +200,30 @@ export async function connectPlaygroundMcpClient(
     locale: input.locale ?? loadConfig().MCP_DEFAULT_LOCALE,
   };
 
+  // Grant-scoped run: thread the Access grant's collection + capability ceiling so
+  // the in-process client exposes exactly what that bearer sees on the wire, and
+  // enforce member access. Plain operator run: no ceiling, bypass member access so
+  // a gateway is fully testable.
+  const grantScoped = input.apiKeyId !== undefined;
+  const access: McpCallerAccess | undefined = grantScoped
+    ? {
+        apiKeyId: input.apiKeyId!,
+        identity: null,
+        keyCeiling: await resolveApiKeyCeiling(input.apiKeyId!),
+      }
+    : undefined;
+
   return connectInProcessMcpClient({
     mcpServerId: server.id,
     ctx,
+    access,
     // Operator playground: expose a gateway's full tool catalog flat (per-tool
     // dialog / catalog enumeration) — unless the caller wants the real discovery
     // surface (the chat, to exercise + show search_tools / load_tools).
     flatten: input.flatten ?? true,
-    // Always across api_key/oauth members, which the operator (no bearer here,
-    // but manage permission on the gateway) should still be able to test.
-    bypassMemberAccess: true,
+    // Operator run (no key) bypasses member access so any gateway is testable; a
+    // grant-scoped run enforces the grant's real reach.
+    bypassMemberAccess: !grantScoped,
     // Planning pass: read-only tools only (a code-mode run_code then reaches no
     // mutating member op).
     readOnlyToolsOnly: input.readOnlyToolsOnly,

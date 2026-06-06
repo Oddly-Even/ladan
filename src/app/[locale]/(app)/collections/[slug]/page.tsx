@@ -3,29 +3,19 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import {
-  collection,
-  collectionSource,
-  crawlRun,
-  crawlSource,
-  embeddingModel,
-} from "@/lib/db/schema";
+import { collection, crawlRun, embeddingModel } from "@/lib/db/schema";
 import {
   listCrawlSourcesForCollection,
   sourceIdsWithEmbeddings,
 } from "@/lib/sources/crawl-sources";
 import { computeSourceHealth } from "@/lib/health/source-health";
 import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
-import { listCollections } from "@/lib/providers/collections";
-import { listEmbeddingModels } from "@/lib/providers/embedding-models";
-import { listCompletionModels } from "@/lib/providers/completion-models";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import {
   countUploadedFilesForCollection,
   listUploadedFilesForCollection,
 } from "@/lib/files/uploaded-files";
 import { listDataSourcesForCollection } from "@/lib/data-sources/data-sources";
-import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { collectionUsageSummary } from "@/lib/usage/summary";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +27,7 @@ import { Globe, Plug, RefreshCw } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SourceRow } from "./source-card";
 import { CollectionActions } from "./collection-actions";
+import { CollectionTitleEditor } from "./_components/collection-title-editor";
 import { McpExposurePanel } from "./_components/mcp-exposure-panel";
 import { FILES_PAGE_SIZE, UploadedFilesPanel } from "./uploaded-files-panel";
 import { UsageSummarySection } from "@/app/[locale]/(app)/_components/usage-summary-section";
@@ -63,28 +54,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   if (!row) notFound();
   const { collection: c, model } = row;
 
-  const [
-    sources,
-    dataSources,
-    files,
-    filesTotal,
-    mcpServers,
-    templates,
-    allCollectionRows,
-    models,
-    completionModels,
-    usage,
-    tags,
-  ] = await Promise.all([
+  const [sources, dataSources, files, filesTotal, mcpServers, usage, tags] = await Promise.all([
     listCrawlSourcesForCollection(slug),
     listDataSourcesForCollection(slug),
     listUploadedFilesForCollection(slug, { limit: FILES_PAGE_SIZE }),
     countUploadedFilesForCollection(slug),
     listMcpServersForCollection(c.id, c.slug),
-    listTemplatesAction(),
-    listCollections(),
-    listEmbeddingModels(),
-    listCompletionModels(),
     collectionUsageSummary(c.id),
     listResourceTagsById("collection", c.id),
   ]);
@@ -150,54 +125,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   const inflightRunBySource = new Map<string, (typeof inflightRuns)[number]>();
   for (const run of inflightRuns) inflightRunBySource.set(run.crawlSourceId, run);
 
-  const modelById = new Map(models.map((m) => [m.id, m]));
-  const sourceTypeRows = await db
-    .select({ collectionId: collectionSource.collectionId, crawlType: crawlSource.crawlType })
-    .from(collectionSource)
-    .innerJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId));
-  const sourceTypesByCollection = new Map<string, string[]>();
-  for (const row of sourceTypeRows) {
-    const list = sourceTypesByCollection.get(row.collectionId) ?? [];
-    if (!list.includes(row.crawlType)) list.push(row.crawlType);
-    sourceTypesByCollection.set(row.collectionId, list);
-  }
-  const allCollections = allCollectionRows.map((col) => {
-    const m = modelById.get(col.embeddingModelId);
-    return {
-      id: col.id,
-      slug: col.slug,
-      name: col.name,
-      embeddingModelId: col.embeddingModelId,
-      modelName: m?.name ?? "(unknown)",
-      dim: m?.dim ?? 0,
-      sourceCrawlTypes: sourceTypesByCollection.get(col.id) ?? [],
-    };
-  });
-
-  // Model options for the template picker's judge/embedding selects. Mirrors
-  // mcp-servers/page.tsx so the expose-as-MCP flow offers the same choices.
-  const completionModelOptions = completionModels.map((m) => ({
-    id: m.id,
-    name: m.name,
-    modelName: m.modelName,
-    providerCredentialId: m.providerCredentialId,
-  }));
-  const embeddingModelOptions = models.map((m) => ({
-    id: m.id,
-    name: m.name,
-    modelName: m.modelName,
-    dim: m.dim,
-    providerCredentialId: m.providerCredentialId,
-  }));
-  const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
-  const defaultCompletionModelId = completionModels.find((m) => m.isDefault)?.id;
-
   return (
     <div>
       <PageHeader
         backHref="/collections"
         backLabel={t("backLabel")}
-        title={c.name}
+        title={<CollectionTitleEditor slug={c.slug} name={c.name} />}
         subtitle={
           <span className="grid gap-2">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px]">
@@ -210,7 +143,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             <ResourceTagBadges tags={tags} />
           </span>
         }
-        action={<CollectionActions slug={c.slug} name={c.name} />}
+        action={<CollectionActions slug={c.slug} />}
       />
 
       <Tabs defaultValue="overview" className="mt-8">
@@ -412,16 +345,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         </TabsContent>
 
         <TabsContent value="mcp">
-          <McpExposurePanel
-            collectionSlug={c.slug}
-            servers={mcpServers}
-            templates={templates}
-            collections={allCollections}
-            completionModels={completionModelOptions}
-            embeddingModels={embeddingModelOptions}
-            defaultEmbeddingModelId={defaultEmbeddingModelId}
-            defaultCompletionModelId={defaultCompletionModelId}
-          />
+          <McpExposurePanel servers={mcpServers} />
         </TabsContent>
       </Tabs>
     </div>

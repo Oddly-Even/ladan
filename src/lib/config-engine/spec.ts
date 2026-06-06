@@ -114,12 +114,6 @@ export const SpecCrawlSourceSchema = z.object({
   runOnCreate: z.boolean().optional(),
 });
 
-const SpecDiscoveryConfigSchema = z.object({
-  enabled: z.boolean(),
-  pinned: z.array(z.string()).default([]),
-  mode: z.enum(["discovery", "code"]).optional(),
-});
-
 const SpecMcpToolSchema = z.object({
   toolKind: z.enum(["search_knowledge"]),
   toolName: z
@@ -149,21 +143,6 @@ export const SpecMcpServerSchema = z.discriminatedUnion("kind", [
     templateId: z.string().min(1).max(120),
     parameterValues: z.record(z.string(), z.unknown()).default({}),
     toolOverrides: McpToolOverridesSchema.optional(),
-    auth: McpServerAuthSchema.optional(),
-  }),
-  z.object({
-    kind: z.literal("unified"),
-    slug: CollectionSlugSchema,
-    name: z.string().min(1).max(200),
-    members: z
-      .array(
-        z.object({
-          server: CollectionSlugSchema,
-          prefix: z.string().regex(/^[a-z0-9_]{1,32}$/),
-        }),
-      )
-      .min(1),
-    discoveryConfig: SpecDiscoveryConfigSchema.nullish(),
     auth: McpServerAuthSchema.optional(),
   }),
 ]);

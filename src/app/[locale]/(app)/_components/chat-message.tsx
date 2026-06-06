@@ -20,10 +20,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { cn } from "@/lib/utils";
 import type { ElicitationUIData } from "@/lib/mcp/chat/elicitation-ui";
 import type { PlanUIData } from "@/lib/mcp/chat/plan-ui";
-import {
-  PlaygroundElicitationForm,
-  type ElicitationAnswer,
-} from "../mcp-servers/[slug]/_components/playground-elicitation-form";
+import { PlaygroundElicitationForm, type ElicitationAnswer } from "./playground-elicitation-form";
 
 export type ChatToolPart = Extract<UIMessage["parts"][number], { type: "dynamic-tool" }>;
 
@@ -116,7 +113,9 @@ export function ChatMessage({
               }
               i++;
             } else if (part.type === "data-plan") {
-              blocks.push(<PlanBlock key={`plan-${i}`} data={(part as { data: PlanUIData }).data} />);
+              blocks.push(
+                <PlanBlock key={`plan-${i}`} data={(part as { data: PlanUIData }).data} />,
+              );
               i++;
             } else {
               i++;

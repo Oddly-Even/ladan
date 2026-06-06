@@ -50,6 +50,14 @@ export type ApiKeyWithScope = ApiKeyPublic & {
 export type ApiKeyCeiling = {
   collectionIds: string[] | null;
   capabilities: Capability[] | null;
+  /**
+   * Tool-exposure mode for this grant. `flat` (default) lists every resolved
+   * tool; `discovery` puts the endpoint behind the `search_tools`/`load_tools`
+   * handshake; `code` exposes `search_docs`/`run_code` (the code-mode engine).
+   * Threaded into the per-request server build alongside the collection +
+   * capability axes. See `src/lib/mcp/discovery.ts`.
+   */
+  toolExposure: "flat" | "discovery" | "code";
 };
 
 export type ApiKeyWithCleartext = ApiKeyPublic & {
@@ -80,6 +88,8 @@ export type CreateApiKeyInput = {
   collectionIds?: string[];
   /** Capability ceiling. Omit ⇒ all capabilities; otherwise the granted bundles. */
   capabilities?: Capability[];
+  /** Tool-exposure mode. Defaults to `flat` when omitted. */
+  toolExposure?: "flat" | "discovery" | "code";
   /** Defaults to `true` when omitted. */
   apiAccess?: boolean;
 };
@@ -110,6 +120,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         tokenLookupPrefix: prefixOf(bearer.cleartext),
         scopeKind: input.scopeKind,
         apiAccess: input.apiAccess ?? true,
+        toolExposure: input.toolExposure ?? "flat",
         capabilityScope: capabilities,
       })
       .returning();
@@ -221,7 +232,7 @@ export async function assertCollectionsExist(ids: string[]): Promise<void> {
 
 export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeiling> {
   const [row] = await db
-    .select({ capabilityScope: apiKey.capabilityScope })
+    .select({ capabilityScope: apiKey.capabilityScope, toolExposure: apiKey.toolExposure })
     .from(apiKey)
     .where(eq(apiKey.id, apiKeyId))
     .limit(1);
@@ -232,6 +243,7 @@ export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeil
   return {
     collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
     capabilities: row?.capabilityScope ?? null,
+    toolExposure: row?.toolExposure ?? "flat",
   };
 }
 
@@ -272,6 +284,8 @@ export async function setApiKeyScope(
      * capabilities). **Omit** (`undefined`) to leave the column untouched.
      */
     capabilities?: Capability[] | null;
+    /** Tool-exposure mode. **Omit** (`undefined`) to leave the column untouched. */
+    toolExposure?: "flat" | "discovery" | "code";
   },
 ): Promise<ApiKeyWithScope | null> {
   if (scope.scopeKind === "restricted" && scope.mcpServerIds.length === 0 && !scope.apiAccess) {
@@ -288,6 +302,8 @@ export async function setApiKeyScope(
         apiAccess: scope.apiAccess,
         // Only rewrite the capability column when the caller passed it.
         ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
+        // Only rewrite tool-exposure when the caller passed it.
+        ...(scope.toolExposure !== undefined ? { toolExposure: scope.toolExposure } : {}),
       })
       .where(eq(apiKey.id, id))
       .returning();
@@ -485,6 +501,7 @@ export async function listApiKeysForMcpServer(mcpServerId: string): Promise<ApiK
       tokenLookupPrefix: apiKey.tokenLookupPrefix,
       scopeKind: apiKey.scopeKind,
       apiAccess: apiKey.apiAccess,
+      toolExposure: apiKey.toolExposure,
       capabilityScope: apiKey.capabilityScope,
       createdAt: apiKey.createdAt,
       lastUsedAt: apiKey.lastUsedAt,

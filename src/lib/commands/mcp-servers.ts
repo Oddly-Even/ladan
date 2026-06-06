@@ -5,11 +5,9 @@
  * Commands take already-validated input; the view adapters parse with the
  * shared schemas (the unified schemas live here, next to their commands).
  */
-import { z } from "@/lib/openapi/zod";
+
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import { CollectionSlugSchema } from "@/lib/schemas/collection";
-import { McpServerAuthSchema } from "@/lib/schemas/mcp-server";
 import type {
   McpServerCreate,
   McpServerFromTemplateCreate,
@@ -21,7 +19,6 @@ import type {
 import {
   addToolToMcpServer,
   createMcpServer,
-  createUnifiedMcpServer,
   deleteMcpServerBySlug,
   deleteMcpServerTool,
   listMcpServers,
@@ -31,7 +28,6 @@ import {
   updateMcpServerParameters,
   updateMcpServerTemplate,
   updateMcpServerTool,
-  updateUnifiedMembers,
 } from "@/lib/mcp/mcp-servers";
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { buildParameterSchema, getMcpTemplate } from "@/lib/mcp/templates";
@@ -244,88 +240,6 @@ export function deleteToolCommand(authz: AuthzContext, toolId: string) {
     async () => {
       const found = await deleteMcpServerTool(toolId);
       return { found };
-    },
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Unified ("composite") gateways
-// ---------------------------------------------------------------------------
-
-const MemberSchema = z.object({
-  serverId: z.uuid(),
-  prefix: z.string().regex(/^[a-z0-9_]{1,32}$/, "prefix must be a-z, 0-9 or _ (max 32 chars)"),
-});
-
-const DiscoveryConfigSchema = z.object({
-  enabled: z.boolean(),
-  pinned: z.array(z.string()).default([]),
-  mode: z.enum(["discovery", "code"]).optional(),
-});
-
-export const CreateUnifiedInputShape = {
-  slug: CollectionSlugSchema,
-  name: z.string().min(1).max(200),
-  members: z.array(MemberSchema).min(1),
-  discoveryConfig: DiscoveryConfigSchema.nullable().optional(),
-  auth: McpServerAuthSchema.optional(),
-};
-export const CreateUnifiedInputSchema = z.object(CreateUnifiedInputShape);
-export type CreateUnifiedInput = z.infer<typeof CreateUnifiedInputSchema>;
-
-export const UpdateUnifiedInputShape = {
-  members: z.array(MemberSchema).min(1),
-  discoveryConfig: DiscoveryConfigSchema.nullable().optional(),
-};
-export const UpdateUnifiedInputSchema = z.object(UpdateUnifiedInputShape);
-export type UpdateUnifiedInput = z.infer<typeof UpdateUnifiedInputSchema>;
-
-export function createUnifiedServerCommand(authz: AuthzContext, input: CreateUnifiedInput) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.mcp_server.create",
-      ...actorFields(authz),
-      targetType: "mcp_server",
-      resolveTargetId: (c) => c.id,
-      params: { subtype: "unified", ...input },
-    },
-    () =>
-      createUnifiedMcpServer({
-        slug: input.slug,
-        name: input.name,
-        members: input.members,
-        discoveryConfig: input.discoveryConfig ?? null,
-        auth: input.auth,
-      }),
-  );
-}
-
-export async function updateUnifiedMembersCommand(
-  authz: AuthzContext,
-  slug: string,
-  input: UpdateUnifiedInput,
-) {
-  authz.require("manage", "McpServer");
-  const server = await loadMcpServerBySlug(slug);
-  if (!server) throw new Error(`mcp_server ${slug} not found`);
-  return withAudit(
-    {
-      action: "admin.mcp_server.update",
-      ...actorFields(authz),
-      targetType: "mcp_server",
-      targetId: server.id,
-      params: { slug, subtype: "unified", ...input },
-    },
-    async () => {
-      // `undefined` ⇒ leave discovery config untouched; `null` ⇒ clear it.
-      const updated = await updateUnifiedMembers(
-        slug,
-        input.members,
-        input.discoveryConfig === undefined ? undefined : input.discoveryConfig,
-      );
-      if (!updated) throw new Error(`mcp_server ${slug} not found`);
-      return updated;
     },
   );
 }

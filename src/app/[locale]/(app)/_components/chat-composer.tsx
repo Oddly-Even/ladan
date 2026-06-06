@@ -28,6 +28,7 @@ export function ChatComposer({
   disabled = false,
   placeholder,
   enableAttach = true,
+  apiKeyId,
   onSend,
   onStaged,
 }: {
@@ -37,6 +38,8 @@ export function ChatComposer({
   disabled?: boolean;
   placeholder?: string;
   enableAttach?: boolean;
+  /** When set, files stage under this Access grant's scope (grant playground). */
+  apiKeyId?: string;
   onSend: (text: string, attachments: ComposerAttachment[]) => void;
   /** Notified as each file finishes staging (e.g. to refresh a files panel). */
   onStaged?: (files: StagedUploadPublic[]) => void;
@@ -60,7 +63,7 @@ export function ChatComposer({
       for (const file of files) {
         const fd = new FormData();
         fd.set("file", file);
-        const staged = await uploadToStagingAction(fd);
+        const staged = await uploadToStagingAction(fd, apiKeyId);
         setAttachments((prev) => [...prev, staged]);
         onStaged?.([staged]);
       }

@@ -10,8 +10,9 @@
  * template and is the natural choke point for future cross-cutting
  * concerns (audit, rate-limit, tenant tagging).
  */
+import { and, eq } from "drizzle-orm";
 import { type DB, db } from "@/lib/db/client";
-import { mcpServer } from "@/lib/db/schema";
+import { embeddingModel, mcpServer } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import {
   assertUniqueTemplateToolNames,
@@ -181,30 +182,128 @@ export async function provisionMcpFromTemplate(
 }
 
 /**
- * Paired knowledge MCP for a freshly-created collection. The MCP slug
- * equals the collection slug (intentional — upstream integrations
- * address both by the same name).
+ * Code-defined template servers seeded once per deployment. These are static,
+ * deployment-wide endpoints (the admin control plane + chat grounding) with no
+ * per-collection wiring — they're not auto-provisioned from a collection, so we
+ * ensure them in code instead of relying on a now-removed creation wizard. Seed
+ * values are minimal/blank where editable (grounding's org name) — operators
+ * tune them afterwards; the ensure only *creates* when absent and never
+ * overwrites, so those edits persist across restarts.
  */
-export async function provisionKnowledgeMcpForCollection(
-  args: {
-    collectionSlug: string;
-    collectionName: string;
-    mcpSlug?: string;
-    mcpName?: string;
-    toolOverrides?: McpToolOverrides;
-    auth?: McpServerAuthInput;
+const SYSTEM_TEMPLATE_SERVERS: ReadonlyArray<{
+  slug: string;
+  name: string;
+  templateId: string;
+  parameterValues: Record<string, unknown>;
+}> = [
+  { slug: "management", name: "Management", templateId: "management", parameterValues: {} },
+  {
+    slug: "grounding",
+    name: "Chat grounding",
+    templateId: "grounding",
+    parameterValues: { organization_name: "", language: "sv-SE", timezone: "Europe/Stockholm" },
   },
+];
+
+/**
+ * The `templateId`s of the code-seeded system endpoints (the admin control plane
+ * + chat grounding). These are deployment-wide infrastructure, not data
+ * endpoints — surfaces that enumerate a grant's reachable endpoints (the Access
+ * grant page) filter them out so they don't masquerade as the grant's own.
+ */
+export const SYSTEM_TEMPLATE_IDS: ReadonlySet<string> = new Set(
+  SYSTEM_TEMPLATE_SERVERS.map((s) => s.templateId),
+);
+
+/**
+ * Ensure the code-defined system template servers exist (idempotent — creates a
+ * row only when its slug is absent, never overwrites). Run at boot and safe to
+ * call repeatedly. Best-effort: a failure here must not block startup.
+ */
+export async function ensureSystemTemplateServers(executor: Executor = db): Promise<void> {
+  for (const spec of SYSTEM_TEMPLATE_SERVERS) {
+    const [existing] = await executor
+      .select({ id: mcpServer.id })
+      .from(mcpServer)
+      .where(eq(mcpServer.slug, spec.slug))
+      .limit(1);
+    if (existing) continue;
+    await provisionMcpFromTemplate(
+      {
+        slug: spec.slug,
+        name: spec.name,
+        templateId: spec.templateId,
+        parameterValues: spec.parameterValues,
+      },
+      executor,
+    );
+  }
+}
+
+/**
+ * Idempotent upsert of the **universal endpoint** for an embedding model — one
+ * per `(embeddingModelId, authMode)`. A universal endpoint exposes the full tool
+ * surface over *all* collections of its model, resolved dynamically at request
+ * time (see `src/lib/mcp/templates/universal.ts`), so a collection "joins" it
+ * simply by sharing the model — there is no per-collection row to create or
+ * delete. Called when a collection is created so the endpoint always exists for
+ * any model that has collections; safe to call repeatedly (returns the existing
+ * row). The slug is deterministic from the model's `seq` so it's stable across
+ * restarts and an operator can address it.
+ */
+export async function ensureUniversalEndpointForEmbeddingModel(
+  embeddingModelId: string,
+  authMode: "api_key" | "oauth" | "none" = "api_key",
   executor: Executor = db,
 ): Promise<McpServerPublic> {
-  return provisionMcpFromTemplate(
-    {
-      slug: args.mcpSlug ?? args.collectionSlug,
-      name: args.mcpName ?? `${args.collectionName} (knowledge)`,
-      templateId: "knowledge",
-      parameterValues: { collections: [args.collectionSlug] },
-      toolOverrides: args.toolOverrides,
-      auth: args.auth,
-    },
-    executor,
-  );
+  const find = async (): Promise<McpServerPublic | null> => {
+    const [row] = await executor
+      .select()
+      .from(mcpServer)
+      .where(
+        and(
+          eq(mcpServer.kind, "universal"),
+          eq(mcpServer.embeddingModelId, embeddingModelId),
+          eq(mcpServer.authMode, authMode),
+        ),
+      )
+      .limit(1);
+    return row ? { ...row, mcpEndpoint: mcpEndpointFor(row.slug) } : null;
+  };
+
+  const existing = await find();
+  if (existing) return existing;
+
+  const [model] = await executor
+    .select({ name: embeddingModel.name, seq: embeddingModel.seq })
+    .from(embeddingModel)
+    .where(eq(embeddingModel.id, embeddingModelId))
+    .limit(1);
+  if (!model) throw new Error(`embedding_model ${embeddingModelId} not found`);
+
+  // Slug is keyed on the model's stable seq; the auth mode is part of the
+  // identity so the (rare) oauth/none universal endpoints don't collide with
+  // the api_key one.
+  const slug =
+    authMode === "api_key" ? `universal-${model.seq}` : `universal-${model.seq}-${authMode}`;
+
+  const inserted = await executor
+    .insert(mcpServer)
+    .values({
+      slug,
+      name: `Universal — ${model.name}`,
+      kind: "universal",
+      embeddingModelId,
+      authMode,
+      requiredScopes: null,
+    })
+    // The partial unique index on (embedding_model_id, auth_mode) where
+    // kind='universal' makes a concurrent create a no-op; re-select below.
+    .onConflictDoNothing()
+    .returning();
+  if (inserted[0]) return { ...inserted[0], mcpEndpoint: mcpEndpointFor(inserted[0].slug) };
+
+  const raced = await find();
+  if (!raced) throw new Error("universal endpoint upsert returned no row");
+  return raced;
 }

@@ -1,5 +1,5 @@
 {
-  "id": "a3c81e4a-6beb-4460-a87a-7295690dd6db",
+  "id": "a9341a47-6bff-4215-9e75-4c8a6eb6e709",
   "prevId": "13a57dd0-27b1-42b7-a2a1-23b5974a7355",
   "version": "7",
   "dialect": "postgresql",
@@ -51,6 +51,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "tool_exposure": {
+          "name": "tool_exposure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'flat'"
         },
         "capability_scope": {
           "name": "capability_scope",
@@ -1310,137 +1317,6 @@
           "value": "(\"completion_model\".\"pricing_currency\" IS NULL\n            AND \"completion_model\".\"input_price_per_million\" IS NULL\n            AND \"completion_model\".\"output_price_per_million\" IS NULL\n            AND \"completion_model\".\"cached_input_price_per_million\" IS NULL)\n         OR (\"completion_model\".\"pricing_currency\" IS NOT NULL\n            AND \"completion_model\".\"input_price_per_million\" IS NOT NULL\n            AND \"completion_model\".\"output_price_per_million\" IS NOT NULL)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.config_version": {
-      "name": "config_version",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "seq": {
-          "name": "seq",
-          "type": "bigserial",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'draft'"
-        },
-        "spec": {
-          "name": "spec",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "content_hash": {
-          "name": "content_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "activated_at": {
-          "name": "activated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "config_version_seq_uq": {
-          "name": "config_version_seq_uq",
-          "columns": [
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "config_version_one_active": {
-          "name": "config_version_one_active",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"config_version\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "config_version_status_idx": {
-          "name": "config_version_status_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.crawl_run": {
@@ -2905,6 +2781,19 @@
           "primaryKey": false,
           "notNull": true
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'template'"
+        },
+        "embedding_model_id": {
+          "name": "embedding_model_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "description": {
           "name": "description",
           "type": "text",
@@ -2944,18 +2833,6 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
-        "members": {
-          "name": "members",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "discovery_config": {
-          "name": "discovery_config",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "externally_managed": {
           "name": "externally_managed",
           "type": "boolean",
@@ -2971,8 +2848,45 @@
           "default": "now()"
         }
       },
-      "indexes": {},
-      "foreignKeys": {},
+      "indexes": {
+        "mcp_server_universal_uq": {
+          "name": "mcp_server_universal_uq",
+          "columns": [
+            {
+              "expression": "embedding_model_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "auth_mode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"mcp_server\".\"kind\" = 'universal'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mcp_server_embedding_model_id_embedding_model_id_fk": {
+          "name": "mcp_server_embedding_model_id_embedding_model_id_fk",
+          "tableFrom": "mcp_server",
+          "tableTo": "embedding_model",
+          "columnsFrom": [
+            "embedding_model_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mcp_server_slug_unique": {

@@ -1,6 +1,6 @@
 {
-  "id": "52fa288c-9210-494b-8a08-30af7e35239e",
-  "prevId": "a3c81e4a-6beb-4460-a87a-7295690dd6db",
+  "id": "59e78339-23a0-4b1a-85fe-84fc5e8a20e3",
+  "prevId": "a9341a47-6bff-4215-9e75-4c8a6eb6e709",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -51,6 +51,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "tool_exposure": {
+          "name": "tool_exposure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'flat'"
         },
         "capability_scope": {
           "name": "capability_scope",
@@ -720,13 +727,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
-        },
-        "externally_managed": {
-          "name": "externally_managed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -2905,6 +2905,19 @@
           "primaryKey": false,
           "notNull": true
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'template'"
+        },
+        "embedding_model_id": {
+          "name": "embedding_model_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "description": {
           "name": "description",
           "type": "text",
@@ -2944,25 +2957,6 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
-        "members": {
-          "name": "members",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "discovery_config": {
-          "name": "discovery_config",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "externally_managed": {
-          "name": "externally_managed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2971,8 +2965,45 @@
           "default": "now()"
         }
       },
-      "indexes": {},
-      "foreignKeys": {},
+      "indexes": {
+        "mcp_server_universal_uq": {
+          "name": "mcp_server_universal_uq",
+          "columns": [
+            {
+              "expression": "embedding_model_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "auth_mode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"mcp_server\".\"kind\" = 'universal'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mcp_server_embedding_model_id_embedding_model_id_fk": {
+          "name": "mcp_server_embedding_model_id_embedding_model_id_fk",
+          "tableFrom": "mcp_server",
+          "tableTo": "embedding_model",
+          "columnsFrom": [
+            "embedding_model_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "mcp_server_slug_unique": {

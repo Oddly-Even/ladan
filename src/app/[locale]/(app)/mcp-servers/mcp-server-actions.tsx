@@ -17,13 +17,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { deleteMcpServerAction, updateMcpServerAction } from "@/app/actions/mcp-servers";
-import { AuthModeBadge } from "./auth-mode-badge";
 
 type Props = {
   slug: string;
-  name: string;
   toolCount: number;
-  /** Read-only — surfaced so the edit dialog can show mode + (for oauth) gate the scopes editor. */
+  /** Read-only — gates the (oauth-only) scopes editor; the name is edited inline in the header. */
   authMode: "api_key" | "oauth" | "none";
   /**
    * Current per-server scopes. `null` means "inherits OAUTH_DEFAULT_SCOPES"; `[]` means
@@ -36,7 +34,6 @@ type Props = {
 
 export function McpServerActions({
   slug,
-  name,
   toolCount,
   authMode,
   requiredScopes,
@@ -47,7 +44,6 @@ export function McpServerActions({
   const tAuth = useTranslations("McpServers.authMode");
   const tCommon = useTranslations("Common");
   const [editing, setEditing] = useState(false);
-  const [newName, setNewName] = useState(name);
   // Tri-state mirror of `requiredScopes`. `inheritScopes=true` round-trips to NULL on save
   // (deployment defaults); false sends the explicit `scopesOverride` array (possibly empty).
   const initialInherit = requiredScopes === null;
@@ -57,7 +53,6 @@ export function McpServerActions({
   const [submitting, setSubmitting] = useState(false);
 
   function resetForm() {
-    setNewName(name);
     setInheritScopes(initialInherit);
     setScopesOverride(requiredScopes ?? []);
   }
@@ -74,20 +69,15 @@ export function McpServerActions({
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
-    const nameChanged = newName !== name;
-    const scopesChanged = authMode === "oauth" && !scopesUnchanged();
-    if (!nameChanged && !scopesChanged) {
+    if (scopesUnchanged()) {
       setEditing(false);
       return;
     }
     setSubmitting(true);
     try {
-      const patch: { name?: string; requiredScopes?: string[] | null } = {};
-      if (nameChanged) patch.name = newName;
-      if (scopesChanged) {
-        patch.requiredScopes = inheritScopes ? null : scopesOverride;
-      }
-      await updateMcpServerAction(slug, patch);
+      await updateMcpServerAction(slug, {
+        requiredScopes: inheritScopes ? null : scopesOverride,
+      });
       toast.success(t("toastUpdated"));
       router.refresh();
       setEditing(false);
@@ -125,11 +115,15 @@ export function McpServerActions({
           }
         />
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => setEditing(true)}>
-            <Pencil />
-            {tCommon("edit")}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
+          {authMode === "oauth" ? (
+            <>
+              <DropdownMenuItem onClick={() => setEditing(true)}>
+                <Pencil />
+                {t("edit.scopesMenuItem")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)}>
             <Trash2 />
             {tCommon("delete")}
@@ -143,76 +137,51 @@ export function McpServerActions({
           setEditing(o);
           if (!o) resetForm();
         }}
-        title={t("edit.title")}
-        description={t.rich("edit.description", { slug, code: (c) => <code>{c}</code> })}
+        title={t("edit.scopesTitle")}
+        description={t.rich("edit.scopesDescription", { slug, code: (c) => <code>{c}</code> })}
         onSubmit={onSave}
         submitLabel={submitting ? tCommon("saving") : tCommon("save")}
         submitting={submitting}
-        submitDisabled={!newName}
+        submitDisabled={scopesUnchanged()}
       >
-        <div className="grid gap-2">
-          <Label htmlFor="name">{t("edit.nameLabel")}</Label>
-          <Input id="name" required value={newName} onChange={(e) => setNewName(e.target.value)} />
-        </div>
-
-        <div className="grid gap-2">
-          <div className="flex items-center justify-between">
-            <Label>{tAuth("label")}</Label>
-            <AuthModeBadge
-              mode={authMode}
-              label={
-                authMode === "oauth"
-                  ? tAuth("oauth")
-                  : authMode === "none"
-                    ? tAuth("none")
-                    : tAuth("apiKey")
-              }
-              className="text-[10px]"
+        <div className="border-border bg-surface-2/40 grid gap-3 rounded-md border p-3">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={inheritScopes}
+              onChange={(e) => setInheritScopes(e.target.checked)}
             />
-          </div>
-          <p className="text-muted-foreground text-[11px]">{tAuth("immutableHelp")}</p>
-        </div>
+            <div className="grid gap-0.5">
+              <span className="font-medium">{tAuth("inheritDefaults")}</span>
+              <span className="text-muted-foreground text-[11px]">
+                {tAuth("inheritDefaultsHelp")}
+              </span>
+            </div>
+          </label>
 
-        {authMode === "oauth" ? (
-          <div className="border-border bg-surface-2/40 grid gap-3 rounded-md border p-3">
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={inheritScopes}
-                onChange={(e) => setInheritScopes(e.target.checked)}
+          {!inheritScopes ? (
+            <div className="grid gap-1.5">
+              <Label htmlFor="edit-scopes-override">{tAuth("overrideLabel")}</Label>
+              <Input
+                id="edit-scopes-override"
+                placeholder="mcp:knowledge.search mcp:admin"
+                value={scopesOverride.join(" ")}
+                onChange={(e) =>
+                  setScopesOverride(
+                    e.target.value
+                      .split(/\s+/)
+                      .map((s) => s.trim())
+                      .filter((s) => s.length > 0),
+                  )
+                }
               />
-              <div className="grid gap-0.5">
-                <span className="font-medium">{tAuth("inheritDefaults")}</span>
-                <span className="text-muted-foreground text-[11px]">
-                  {tAuth("inheritDefaultsHelp")}
-                </span>
-              </div>
-            </label>
-
-            {!inheritScopes ? (
-              <div className="grid gap-1.5">
-                <Label htmlFor="edit-scopes-override">{tAuth("overrideLabel")}</Label>
-                <Input
-                  id="edit-scopes-override"
-                  placeholder="mcp:knowledge.search mcp:admin"
-                  value={scopesOverride.join(" ")}
-                  onChange={(e) =>
-                    setScopesOverride(
-                      e.target.value
-                        .split(/\s+/)
-                        .map((s) => s.trim())
-                        .filter((s) => s.length > 0),
-                    )
-                  }
-                />
-                <p className="text-muted-foreground text-[11px]">
-                  {scopesOverride.length === 0 ? tAuth("overrideEmptyHelp") : tAuth("overrideHelp")}
-                </p>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+              <p className="text-muted-foreground text-[11px]">
+                {scopesOverride.length === 0 ? tAuth("overrideEmptyHelp") : tAuth("overrideHelp")}
+              </p>
+            </div>
+          ) : null}
+        </div>
       </FormDialog>
 
       <ConfirmDialog

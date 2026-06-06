@@ -9,9 +9,14 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { requireCan } from "@/lib/auth/authz";
 import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
-import { ApiKeyRevealBanner } from "./_components/api-key-reveal-banner";
+import { listCompletionModels } from "@/lib/providers/completion-models";
+import { loadConfig } from "@/lib/config";
+import { apiKeyEffectiveToolsAction } from "@/app/actions/api-key-playground";
+import { ApiKeyConnectPanel } from "./_components/api-key-connect-panel";
+import { ApiKeyEffectiveToolsPanel } from "./_components/api-key-effective-tools-panel";
+import { ApiKeyPlaygroundPanel } from "./_components/api-key-playground-panel";
 import { ApiKeyDetailEditor } from "./_components/api-key-detail-editor";
 import { ApiKeyNameEditor } from "./_components/api-key-name-editor";
 
@@ -31,21 +36,42 @@ export async function generateMetadata({
 export default async function ApiKeyDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await requireCan("manage", "ApiKey");
   const { id } = await params;
-  const [key, servers, collections] = await Promise.all([
+  const [key, servers, collections, completionModelRows] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
     listCollections(),
+    listCompletionModels(),
   ]);
   if (!key) notFound();
+  const effectiveEndpoints = await apiKeyEffectiveToolsAction(id);
   const t = await getTranslations("ApiKeys.detail");
   const tList = await getTranslations("ApiKeys.list");
   const tScope = await getTranslations("ApiKeys.scope");
   const fmt = await getFormatter();
 
+  // System endpoints (management, grounding) are deployment infrastructure, not
+  // a grant's data endpoints — keep them out of every reachable-endpoint list.
   const apiKeyServers = servers
-    .filter((s) => s.authMode === "api_key")
+    .filter((s) => s.authMode === "api_key" && !isSystemEndpoint(s))
     .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
   const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
+
+  // Endpoints this grant can reach: every api_key-mode endpoint for a global grant,
+  // else just the ones it's restricted to. All are api_key-mode, so each also
+  // projects an OpenAPI tool-server URL. Base URL matches the server detail page.
+  const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
+  const reachableServers =
+    key.scopeKind === "all"
+      ? apiKeyServers
+      : apiKeyServers.filter((s) => key.mcpServerIds.includes(s.id));
+  const completionModels = completionModelRows.map((m) => ({ id: m.id, name: m.name }));
+  const playgroundEndpoints = reachableServers.map((s) => ({ slug: s.slug, name: s.name }));
+  const connectEndpoints = reachableServers.map((s) => ({
+    slug: s.slug,
+    name: s.name,
+    mcpUrl: `${baseUrl}/mcp/${s.slug}`,
+    openApiUrl: `${baseUrl}/mcp/${s.slug}/openapi.json`,
+  }));
 
   return (
     <div>
@@ -102,7 +128,29 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
         }
       />
 
-      <ApiKeyRevealBanner apiKeyId={key.id} />
+      <ApiKeyConnectPanel
+        apiKeyId={key.id}
+        scopeKind={key.scopeKind}
+        endpoints={connectEndpoints}
+      />
+
+      {/* Tools panel goes in the playground's left column when there's a
+          playground (so file uploads sit in the right sidebar beside it), else
+          stands alone full-width. */}
+      <div className="mt-8">
+        {playgroundEndpoints.length > 0 ? (
+          <ApiKeyPlaygroundPanel
+            apiKeyId={key.id}
+            endpoints={playgroundEndpoints}
+            completionModels={completionModels}
+            toolsSlot={
+              <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
+            }
+          />
+        ) : (
+          <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
+        )}
+      </div>
 
       <div className="mt-5">
         <ApiKeyDetailEditor
@@ -112,6 +160,7 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
           apiAccess={key.apiAccess}
           collectionIds={key.collectionIds}
           capabilities={key.capabilities}
+          toolExposure={key.toolExposure}
           servers={apiKeyServers}
           collections={collectionOptions}
           revoked={key.revokedAt !== null}

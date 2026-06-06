@@ -7,6 +7,7 @@ import { requireCan } from "@/lib/auth/authz";
 import { evalRunCosts, getEvalSet, listQuestions, listRuns } from "@/lib/eval/store";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { EvalSetTabs, type EvalTab } from "./_components/eval-set-tabs";
+import { EvalSetTitleEditor } from "./_components/eval-set-title-editor";
 import { QuestionsPanel, type QuestionView } from "./_components/questions-panel";
 import { RunsPanel, type RunView } from "./_components/runs-panel";
 
@@ -67,7 +68,7 @@ export default async function EvalSetPage({
       <PageHeader
         backHref="/evaluations"
         backLabel={t("backLabel")}
-        title={set.name}
+        title={<EvalSetTitleEditor setId={set.id} name={set.name} />}
         subtitle={set.description ?? undefined}
       />
 

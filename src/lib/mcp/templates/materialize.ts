@@ -259,7 +259,7 @@ function formatCollectionNameList(names: string[]): string {
  * An explicit operator description override replaces the whole description, so
  * the suffix is dropped in that case (see `materializeServerTools`).
  */
-function buildServerScopeSuffix(serverSlug: string, collectionNames: string[]): string {
+export function buildServerScopeSuffix(serverSlug: string, collectionNames: string[]): string {
   const corpus =
     collectionNames.length > 0
       ? `, which answers questions over the ${formatCollectionNameList(collectionNames)} ${
@@ -951,7 +951,7 @@ const COLLECTION_BEARING_KINDS: ReadonlySet<TemplateToolDef["kind"]> = new Set([
  * over session-uploaded files), so its `pinnedCollectionIds` is clamped but the
  * tool is never dropped. A `null` ceiling passes the def through untouched.
  */
-function clampToolDefCollections(
+export function clampToolDefCollections(
   td: TemplateToolDef,
   ceiling: string[] | null,
 ): TemplateToolDef | null {
@@ -997,13 +997,40 @@ export async function materializeServerTools(
     ctx.mcpServerSlug,
     serverCollectionNames(template, resolved, collectionNames),
   );
+  return buildToolDefinitions(toolDefs, ctx, toolDeps, {
+    namePrefix: opts.namePrefix,
+    scopeSuffix,
+    overrideFor: (baseName) => descriptionOverrideFor(server.toolOverrides, baseName),
+  });
+}
+
+/**
+ * Translate a list of (already-resolved, already-clamped) `TemplateToolDef`s
+ * into live `ToolDefinition`s. The single place where the wire-name prefix,
+ * description-override policy, localized default title, file-tool scope suffix,
+ * REST projection, and kind stamp are applied — shared by `materializeServerTools`
+ * (template-backed rows) and the universal materializer so the two can't drift.
+ *
+ * `overrideFor(baseName)` supplies an operator description override for a tool
+ * (by its unprefixed wire name); it's only consulted when the def's policy
+ * enables overrides. The universal materializer passes a no-op (universal rows
+ * carry no per-tool overrides).
+ */
+export function buildToolDefinitions(
+  toolDefs: TemplateToolDef[],
+  ctx: ToolContext,
+  toolDeps: ToolDeps,
+  opts: {
+    namePrefix?: string;
+    scopeSuffix: string;
+    overrideFor: (baseName: string) => string | undefined;
+  },
+): ToolDefinition[] {
   return toolDefs.map((td) => {
     const baseName = toolNameForTemplateTool(td);
     const wireName = opts.namePrefix ? `${opts.namePrefix}__${baseName}` : baseName;
     const policy = resolveToolDescriptionOverridePolicy(td);
-    const override = policy.enabled
-      ? descriptionOverrideFor(server.toolOverrides, baseName)
-      : undefined;
+    const override = policy.enabled ? opts.overrideFor(baseName) : undefined;
     const description = override ?? td.description;
     // Localize the default title from the deployment locale; an explicit
     // template-/operator-set title (`td.title`) still wins.
@@ -1011,7 +1038,8 @@ export async function materializeServerTools(
       td.title ?? defaultToolTitle(td.kind, ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE);
     // An operator override is the whole description — never append the auto
     // scope suffix to it. Otherwise scope the ingest/qa/summarize defaults.
-    const toolScopeSuffix = !override && SCOPED_FILE_TOOL_KINDS.has(td.kind) ? scopeSuffix : "";
+    const toolScopeSuffix =
+      !override && SCOPED_FILE_TOOL_KINDS.has(td.kind) ? opts.scopeSuffix : "";
     const def = toToolDefinition(
       { ...td, name: wireName, description, title } as TemplateToolDef,
       ctx,

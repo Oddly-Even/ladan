@@ -262,16 +262,19 @@ export function CompletionEndpointsClient({
         onOpenChange={setDialogOpen}
         title={editing ? t("form.editTitle") : t("form.newTitle")}
         onSubmit={onSubmit}
-        submitLabel={
-          submitting ? t("form.saving") : editing ? t("form.save") : t("form.add")
-        }
+        submitLabel={submitting ? t("form.saving") : editing ? t("form.save") : t("form.add")}
         submitting={submitting}
         submitDisabled={!canSubmit}
         contentClassName="sm:max-w-lg"
       >
         <div className="grid gap-2">
           <Label htmlFor="ce-name">{t("form.name")}</Label>
-          <Input id="ce-name" value={form.name} onChange={(e) => set("name", e.target.value)} required />
+          <Input
+            id="ce-name"
+            value={form.name}
+            onChange={(e) => set("name", e.target.value)}
+            required
+          />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="ce-slug">{t("form.slug")}</Label>
@@ -343,15 +346,39 @@ export function CompletionEndpointsClient({
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer text-[13px] font-medium">{t("form.advanced")}</summary>
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <NumField id="ce-ttl" label={t("form.sessionTtl")} value={form.sessionTtlSeconds} onChange={(v) => set("sessionTtlSeconds", v)} />
-            <NumField id="ce-ip" label={t("form.rateLimitPerIp")} value={form.rateLimitPerIp} onChange={(v) => set("rateLimitPerIp", v)} />
-            <NumField id="ce-win" label={t("form.rateWindow")} value={form.rateLimitWindowSeconds} onChange={(v) => set("rateLimitWindowSeconds", v)} />
-            <NumField id="ce-max" label={t("form.chatMax")} value={form.chatMaxPerSession} onChange={(v) => set("chatMaxPerSession", v)} />
+            <NumField
+              id="ce-ttl"
+              label={t("form.sessionTtl")}
+              value={form.sessionTtlSeconds}
+              onChange={(v) => set("sessionTtlSeconds", v)}
+            />
+            <NumField
+              id="ce-ip"
+              label={t("form.rateLimitPerIp")}
+              value={form.rateLimitPerIp}
+              onChange={(v) => set("rateLimitPerIp", v)}
+            />
+            <NumField
+              id="ce-win"
+              label={t("form.rateWindow")}
+              value={form.rateLimitWindowSeconds}
+              onChange={(v) => set("rateLimitWindowSeconds", v)}
+            />
+            <NumField
+              id="ce-max"
+              label={t("form.chatMax")}
+              value={form.chatMaxPerSession}
+              onChange={(v) => set("chatMaxPerSession", v)}
+            />
           </div>
           <div className="mt-3 grid gap-3">
             <div className="grid gap-2">
               <Label htmlFor="ce-ts-site">{t("form.turnstileSitekey")}</Label>
-              <Input id="ce-ts-site" value={form.turnstileSitekey} onChange={(e) => set("turnstileSitekey", e.target.value)} />
+              <Input
+                id="ce-ts-site"
+                value={form.turnstileSitekey}
+                onChange={(e) => set("turnstileSitekey", e.target.value)}
+              />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="ce-ts-secret">{t("form.turnstileSecret")}</Label>
@@ -359,15 +386,23 @@ export function CompletionEndpointsClient({
                 id="ce-ts-secret"
                 type="password"
                 autoComplete="off"
-                placeholder={editing?.turnstileSecretPreview ? `••••${editing.turnstileSecretPreview}` : ""}
+                placeholder={
+                  editing?.turnstileSecretPreview ? `••••${editing.turnstileSecretPreview}` : ""
+                }
                 value={form.turnstileSecret}
                 onChange={(e) => set("turnstileSecret", e.target.value)}
               />
-              {editing ? <p className="text-muted-foreground text-xs">{t("form.turnstileSecretKeep")}</p> : null}
+              {editing ? (
+                <p className="text-muted-foreground text-xs">{t("form.turnstileSecretKeep")}</p>
+              ) : null}
             </div>
             <div className="grid gap-2">
               <Label htmlFor="ce-ts-host">{t("form.turnstileHostname")}</Label>
-              <Input id="ce-ts-host" value={form.turnstileExpectedHostname} onChange={(e) => set("turnstileExpectedHostname", e.target.value)} />
+              <Input
+                id="ce-ts-host"
+                value={form.turnstileExpectedHostname}
+                onChange={(e) => set("turnstileExpectedHostname", e.target.value)}
+              />
             </div>
           </div>
         </details>
@@ -420,7 +455,13 @@ function NumField({
       <Label htmlFor={id} className="text-[12px]">
         {label}
       </Label>
-      <Input id={id} type="number" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value)} />
+      <Input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </div>
   );
 }
@@ -429,8 +470,7 @@ function EndpointTryPanel({ endpointId }: { endpointId: string }) {
   const t = useTranslations("CompletionEndpoints.tryPanel");
   const [sessionId] = useState(() => crypto.randomUUID());
   const [transport] = useState(
-    () =>
-      new DefaultChatTransport({ api: `/api/completion-endpoints/${endpointId}/preview-chat` }),
+    () => new DefaultChatTransport({ api: `/api/completion-endpoints/${endpointId}/preview-chat` }),
   );
   const { messages, sendMessage, status, error } = useChat({ transport });
   const busy = status === "submitted" || status === "streaming";

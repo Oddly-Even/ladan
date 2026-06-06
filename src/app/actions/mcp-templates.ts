@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getLocale, getTranslations } from "next-intl/server";
-import { authzFromSession, requireCan } from "@/lib/auth/authz";
+import { getLocale } from "next-intl/server";
+import { requireCan } from "@/lib/auth/authz";
 import { z } from "@/lib/openapi/zod";
 import { CollectionSlugSchema } from "@/lib/schemas/collection";
 import { McpToolOverridesSchema } from "@/lib/schemas/mcp-server";
@@ -26,7 +26,6 @@ import {
   updateMcpServerParameters,
 } from "@/lib/mcp/mcp-servers";
 import { McpServerAuthSchema } from "@/lib/schemas/mcp-server";
-import { createTemplateBackedMcpSetup, TemplateSetupError } from "@/lib/mcp/template-setup";
 import { withAudit } from "@/lib/audit/audited";
 // Side-effect: register templates so listMcpTemplates returns them.
 import "@/mcp-templates";
@@ -142,20 +141,6 @@ function toUi(t: McpTemplate, locale: AppLocale): TemplateForUi {
  * operator enabled it. Returns `[]` if the template is unknown or the params
  * don't satisfy `materialize` (the wizard falls back to the preview list).
  */
-export async function previewTemplateToolsAction(
-  templateId: string,
-  parameterValues: Record<string, unknown>,
-): Promise<TemplateToolForUi[]> {
-  await requireCan("manage", "McpServer");
-  const template = getMcpTemplate(templateId);
-  if (!template) return [];
-  try {
-    return template.materialize(parameterValues).map(toolForUi);
-  } catch {
-    return [];
-  }
-}
-
 function previewTemplateTools(template: McpTemplate) {
   try {
     return template.materialize(previewParameterValues(template));
@@ -281,76 +266,4 @@ export async function updateServerParametersAction(slug: string, input: unknown)
       return updated;
     },
   );
-}
-
-const TemplateSetupCreateInputSchema = z.object({
-  templateId: z.string().min(1).max(120),
-  parameterValues: z.record(z.string(), z.unknown()),
-  source: z.object({ url: z.url() }).optional(),
-  collection: z
-    .discriminatedUnion("mode", [
-      z.object({
-        mode: z.literal("create"),
-        slug: CollectionSlugSchema,
-        name: z.string().min(1).max(200),
-        embeddingModelId: z.uuid(),
-      }),
-      z.object({
-        mode: z.literal("reuse"),
-        slug: CollectionSlugSchema,
-      }),
-    ])
-    .optional(),
-  runOnCreate: z.boolean().optional(),
-  mcp: z.object({
-    slug: CollectionSlugSchema,
-    name: z.string().min(1).max(200),
-    toolOverrides: McpToolOverridesSchema.optional(),
-    auth: McpServerAuthSchema.optional(),
-  }),
-});
-
-function revalidateTemplateSetupPaths(collectionSlug: string | null, serverSlug: string): void {
-  revalidatePath("/");
-  revalidatePath("/collections");
-  if (collectionSlug) revalidatePath(`/collections/${collectionSlug}`);
-  revalidatePath("/crawls");
-  revalidatePath("/mcp-servers");
-  revalidatePath(`/mcp-servers/${serverSlug}`);
-}
-
-export async function createTemplateBackedMcpSetupAction(input: unknown) {
-  await requireCan("manage", "McpServer");
-  const parsed = TemplateSetupCreateInputSchema.parse(input);
-  const t = await getTranslations("Errors");
-
-  try {
-    // The engine writes through the command layer, so each created resource is
-    // audited individually — no extra wrapper audit here.
-    const result = await createTemplateBackedMcpSetup(await authzFromSession(), parsed);
-    revalidateTemplateSetupPaths(result.collection?.slug ?? null, result.mcpServer.slug);
-    return result;
-  } catch (err) {
-    if (err instanceof TemplateSetupError) {
-      switch (err.code) {
-        case "template_not_found":
-          throw new Error(t("templateNotFound"));
-        case "template_has_no_setup":
-          throw new Error(t("templateSetupUnsupported"));
-        case "collection_required":
-          throw new Error(t("templateSetupCollectionRequired"));
-        case "source_required":
-          throw new Error(t("templateSetupSourceRequired"));
-        case "collection_not_found":
-          throw new Error(t("templateSetupCollectionNotFound"));
-        case "collection_mixed_sources":
-          throw new Error(t("templateSetupCollectionMixedSources"));
-        case "source_type_conflict":
-          throw new Error(t("templateSetupSourceTypeConflict"));
-        case "embedding_model_not_found":
-          throw new Error(t("embeddingModelNotFound"));
-      }
-    }
-    throw err;
-  }
 }

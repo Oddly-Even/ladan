@@ -195,7 +195,6 @@ export function removeMcpServer(spec: LadanConfigSpec, slug: string): LadanConfi
  * Merge a partial edit into an existing mcp-server entry (name/description/auth),
  * keyed by slug. Throws if the server isn't in the document — inline edits stage
  * against the seeded active config, so an absent server is an error, not an add.
- * `description` only applies to freeform/template (unified has no spec description).
  */
 export function updateMcpServerInSpec(
   spec: LadanConfigSpec,
@@ -219,9 +218,7 @@ export function updateMcpServerInSpec(
   const merged = {
     ...cur,
     ...(patch.name !== undefined ? { name: patch.name } : {}),
-    ...(patch.description !== undefined && cur.kind !== "unified"
-      ? { description: patch.description }
-      : {}),
+    ...(patch.description !== undefined ? { description: patch.description } : {}),
     ...(auth !== undefined ? { auth } : {}),
   } as SpecMcpServer;
   return { ...spec, mcpServers: spec.mcpServers.map((s, i) => (i === idx ? merged : s)) };

@@ -18,6 +18,7 @@ import {
   RefreshCw,
   TrendingDown,
   TrendingUp,
+  UserPlus,
 } from "lucide-react";
 
 import { Link } from "@/i18n/navigation";
@@ -359,6 +360,13 @@ export default async function DashboardPage() {
           <ShortcutLink href="/collections" icon={Library} label={t("shortcuts.collections")} />
           <ShortcutLink href="/sources" icon={RefreshCw} label={t("shortcuts.crawls")} />
           <ShortcutLink href="/mcp-servers" icon={Plug} label={t("shortcuts.mcp")} />
+          {auth.ability.can("manage", "ApiKey") ? (
+            <ShortcutLink
+              href="/api-keys?new=1"
+              icon={UserPlus}
+              label={t("shortcuts.connectIntegration")}
+            />
+          ) : null}
         </div>
       </Card>
     </div>

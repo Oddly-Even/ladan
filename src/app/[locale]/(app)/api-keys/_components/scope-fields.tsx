@@ -3,18 +3,22 @@
 import { useTranslations } from "next-intl";
 
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
 import { SelectableList, type SelectableItem } from "./selectable-list";
 
 export type CollectionOption = { id: string; slug: string; name: string };
 
+export type ToolExposure = "flat" | "discovery" | "code";
+
 /**
- * The two caller-scope axes (collections + capabilities) on an api_key, shared
- * by the create wizard and the detail editor so both render identically. Empty
- * selection on either axis means "All" (unrestricted) — the key only ever
- * narrows. Built on the searchable {@link SelectableList} so the collections
- * picker scales to hundreds of rows. The server-side command + per-request
- * enforcement are the real gate; this is the governance/manual surface.
+ * The caller-scope axes on an api_key (collections + capabilities) plus the
+ * per-grant tool-exposure mode, shared by the create wizard and the detail
+ * editor so both render identically. Empty selection on either narrowing axis
+ * means "All" (unrestricted) — those axes only ever narrow. Built on the
+ * searchable {@link SelectableList} so the collections picker scales to hundreds
+ * of rows. The server-side command + per-request enforcement are the real gate;
+ * this is the governance/manual surface.
  */
 export function ScopeFields({
   collections,
@@ -22,12 +26,16 @@ export function ScopeFields({
   onToggleCollection,
   selectedCapabilities,
   onToggleCapability,
+  toolExposure,
+  onToolExposureChange,
 }: {
   collections: CollectionOption[];
   selectedCollections: Set<string>;
   onToggleCollection: (id: string) => void;
   selectedCapabilities: Set<Capability>;
   onToggleCapability: (cap: Capability) => void;
+  toolExposure: ToolExposure;
+  onToolExposureChange: (value: ToolExposure) => void;
 }) {
   const t = useTranslations("ApiKeys.scope");
 
@@ -75,6 +83,31 @@ export function ScopeFields({
           // The bundle set is small + fixed — no search box.
           searchThreshold={Number.POSITIVE_INFINITY}
         />
+      </div>
+
+      <div className="grid gap-2">
+        <Label>{t("exposureLabel")}</Label>
+        <p className="text-muted-foreground text-[11px]">{t("exposureHint")}</p>
+        <RadioGroup
+          value={toolExposure}
+          onValueChange={(v) => onToolExposureChange(v as ToolExposure)}
+        >
+          <RadioGroupCard
+            value="flat"
+            title={t("exposureFlat")}
+            description={t("exposureFlatHelp")}
+          />
+          <RadioGroupCard
+            value="discovery"
+            title={t("exposureDiscovery")}
+            description={t("exposureDiscoveryHelp")}
+          />
+          <RadioGroupCard
+            value="code"
+            title={t("exposureCode")}
+            description={t("exposureCodeHelp")}
+          />
+        </RadioGroup>
       </div>
     </>
   );

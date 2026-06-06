@@ -19,7 +19,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { uploadToStagingAction } from "@/app/actions/tool-playground";
 import { usePlaygroundSession } from "@/app/[locale]/(app)/_components/playground-session-context";
 
-export function PlaygroundStagingPanel() {
+export function PlaygroundStagingPanel({ apiKeyId }: { apiKeyId?: string } = {}) {
   const t = useTranslations("McpServers.playground.staging");
   const format = useFormatter();
 
@@ -38,7 +38,7 @@ export function PlaygroundStagingPanel() {
     try {
       const fd = new FormData();
       fd.set("file", file);
-      const result = await uploadToStagingAction(fd);
+      const result = await uploadToStagingAction(fd, apiKeyId);
       session?.addStagedFiles([result]);
       toast.success(t("uploaded", { name: file.name }));
       if (fileInputRef.current) fileInputRef.current.value = "";

@@ -15,6 +15,8 @@ import {
   PreviewSearchSchema,
   startEvalRunCommand,
   StartRunSchema,
+  updateEvalSetCommand,
+  UpdateEvalSetSchema,
   upsertQuestionCommand,
   UpsertQuestionSchema,
 } from "@/lib/commands/evaluations";
@@ -27,6 +29,17 @@ export async function createEvalSetAction(input: unknown) {
   );
   revalidatePath("/evaluations");
   return created;
+}
+
+export async function updateEvalSetAction(setId: string, input: unknown) {
+  const updated = await updateEvalSetCommand(
+    await authzFromSession(),
+    setId,
+    UpdateEvalSetSchema.parse(input),
+  );
+  revalidatePath("/evaluations");
+  revalidatePath(`/evaluations/${setId}`);
+  return updated;
 }
 
 export async function deleteEvalSetAction(setId: string) {

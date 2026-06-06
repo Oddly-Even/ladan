@@ -21,7 +21,9 @@ import { TOOL_KIND_METADATA } from "./tool-metadata";
 export const GROUNDING_KIND = "grounding" as const;
 
 export const GroundingConfigSchema = z.object({
-  organizationName: z.string().min(1),
+  // Empty is allowed — a freshly-seeded `grounding` endpoint has no org name yet
+  // (the operator fills it in later); the response omits the org line until set.
+  organizationName: z.string().default(""),
   language: z.string().min(2),
   timezone: z.string().min(1),
   extraContext: z.string().optional(),
@@ -86,7 +88,9 @@ export function formatGroundingResponse(
     lines.push("## Aktuell kontext");
     lines.push(`- **Idag**: ${longDate} (${isoDate})`);
     lines.push(`- **Veckodag**: ${weekday}`);
-    lines.push(`- **Organisation**: ${config.organizationName}`);
+    if (config.organizationName.trim().length > 0) {
+      lines.push(`- **Organisation**: ${config.organizationName}`);
+    }
     lines.push(`- **Språk**: ${config.language}`);
     lines.push(`- **Tidszon**: ${config.timezone}`);
     if (config.extraContext && config.extraContext.trim().length > 0) {
@@ -99,7 +103,9 @@ export function formatGroundingResponse(
     lines.push("## Current context");
     lines.push(`- **Today**: ${longDate} (${isoDate})`);
     lines.push(`- **Weekday**: ${weekday}`);
-    lines.push(`- **Organization**: ${config.organizationName}`);
+    if (config.organizationName.trim().length > 0) {
+      lines.push(`- **Organization**: ${config.organizationName}`);
+    }
     lines.push(`- **Language**: ${config.language}`);
     lines.push(`- **Timezone**: ${config.timezone}`);
     if (config.extraContext && config.extraContext.trim().length > 0) {

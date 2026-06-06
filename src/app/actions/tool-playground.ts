@@ -34,8 +34,14 @@ export async function runToolOnServerAction(input: {
   args: Record<string, unknown>;
   /** Optional override; defaults to a random per-call UUID on the server. */
   sessionId?: string;
+  /**
+   * When set, run under this Access grant's effective scope (collection +
+   * capability ceiling applied). Used by the grant's effective-tools tester on
+   * the Access detail page; the gate becomes `manage ApiKey`.
+   */
+  apiKeyId?: string;
 }): Promise<PlaygroundResult> {
-  await requireCan("manage", "McpServer");
+  await requireCan("manage", input.apiKeyId ? "ApiKey" : "McpServer");
   return runToolViaMcp(input);
 }
 
@@ -47,8 +53,11 @@ export async function runToolOnServerAction(input: {
  *
  * Form fields: `file` (the bytes).
  */
-export async function uploadToStagingAction(formData: FormData): Promise<StagedUploadPublic> {
-  await requireCan("manage", "McpServer");
+export async function uploadToStagingAction(
+  formData: FormData,
+  apiKeyId?: string,
+): Promise<StagedUploadPublic> {
+  await requireCan("manage", apiKeyId ? "ApiKey" : "McpServer");
   const file = formData.get("file");
   if (!(file instanceof File)) throw new Error("file required");
   if (file.size === 0) throw new Error("file is empty");
@@ -71,8 +80,9 @@ export async function uploadToStagingAction(formData: FormData): Promise<StagedU
 export async function listFilesInPlaygroundAction(
   serverSlug: string,
   sessionId: string,
+  apiKeyId?: string,
 ): Promise<McpFilePublic[]> {
-  await requireCan("manage", "McpServer");
+  await requireCan("manage", apiKeyId ? "ApiKey" : "McpServer");
   const server = await loadMcpServerBySlug(serverSlug);
   if (!server) throw new Error(`MCP server "${serverSlug}" not found`);
   return listMcpFilesForSession(server.id, sessionId);
@@ -82,8 +92,9 @@ export async function deleteFileInPlaygroundAction(
   serverSlug: string,
   sessionId: string,
   fileId: string,
+  apiKeyId?: string,
 ): Promise<{ deleted: boolean }> {
-  await requireCan("manage", "McpServer");
+  await requireCan("manage", apiKeyId ? "ApiKey" : "McpServer");
   const server = await loadMcpServerBySlug(serverSlug);
   if (!server) throw new Error(`MCP server "${serverSlug}" not found`);
   return deleteMcpFileScopedToSession(fileId, server.id, sessionId);

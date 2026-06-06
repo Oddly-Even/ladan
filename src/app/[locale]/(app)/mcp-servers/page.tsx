@@ -8,13 +8,7 @@ import {
   type McpServerPublic,
 } from "@/lib/mcp/mcp-servers";
 import { requireCan } from "@/lib/auth/authz";
-import { db } from "@/lib/db/client";
-import { collectionSource, crawlSource } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
 import { listCollections } from "@/lib/providers/collections";
-import { listEmbeddingModels } from "@/lib/providers/embedding-models";
-import { listCompletionModels } from "@/lib/providers/completion-models";
-import { listTranscriptionModels } from "@/lib/providers/transcription-models";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { loadConfig } from "@/lib/config";
@@ -27,10 +21,8 @@ import { ListFilterControls } from "../_components/list-filter-controls";
 import { ListPagination } from "../_components/list-pagination";
 import { ListTabs } from "../_components/list-tabs";
 import { ResourceTagBadges, resourceTagFilterOptions } from "../_components/resource-tag-badges";
-import { NewMcpServerDialog } from "./new-mcp-server-dialog";
 import { McpServerActions } from "./mcp-server-actions";
 import { AuthModeBadge } from "./auth-mode-badge";
-import { UnifiedBadge } from "./unified-badge";
 import { ManagementBadge } from "./management-badge";
 
 export const dynamic = "force-dynamic";
@@ -61,24 +53,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function McpServersPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "McpServer");
   const params = await searchParams;
-  const [
-    servers,
-    templates,
-    collectionRows,
-    models,
-    completionModels,
-    transcriptionModels,
-    t,
-    tCard,
-    tTags,
-    tCommon,
-  ] = await Promise.all([
+  const [servers, templates, collectionRows, t, tCard, tTags, tCommon] = await Promise.all([
     listMcpServers(),
     listTemplatesAction(),
     listCollections(),
-    listEmbeddingModels(),
-    listCompletionModels(),
-    listTranscriptionModels(),
     getTranslations("McpServers.list"),
     getTranslations("McpServers.card"),
     getTranslations("ResourceTags"),
@@ -86,80 +64,12 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   ]);
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
 
-  // Resolve Collections with their embedding-model metadata so the template
-  // picker's multi-select can enforce the same-model invariant client-side.
-  const modelById = new Map(models.map((m) => [m.id, m]));
-  const sourceTypeRows = await db
-    .select({ collectionId: collectionSource.collectionId, crawlType: crawlSource.crawlType })
-    .from(collectionSource)
-    .innerJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId));
-  const sourceTypesByCollection = new Map<string, string[]>();
-  for (const row of sourceTypeRows) {
-    const list = sourceTypesByCollection.get(row.collectionId) ?? [];
-    if (!list.includes(row.crawlType)) list.push(row.crawlType);
-    sourceTypesByCollection.set(row.collectionId, list);
-  }
-  const collections = collectionRows.map((c) => {
-    const m = modelById.get(c.embeddingModelId);
-    return {
-      id: c.id,
-      slug: c.slug,
-      name: c.name,
-      embeddingModelId: c.embeddingModelId,
-      modelName: m?.name ?? t("unknownModel"),
-      dim: m?.dim ?? 0,
-      sourceCrawlTypes: sourceTypesByCollection.get(c.id) ?? [],
-    };
-  });
-
-  const completionModelOptions = completionModels.map((m) => ({
-    id: m.id,
-    name: m.name,
-    modelName: m.modelName,
-    providerCredentialId: m.providerCredentialId,
-  }));
-
-  const embeddingModelOptions = models.map((m) => ({
-    id: m.id,
-    name: m.name,
-    modelName: m.modelName,
-    dim: m.dim,
-    providerCredentialId: m.providerCredentialId,
-  }));
-
-  const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
-  const defaultCompletionModelId = completionModels.find((m) => m.isDefault)?.id;
-  const defaultTranscriptionModelId = transcriptionModels.find((m) => m.isDefault)?.id;
-
   const toolNamesByServer: Record<string, string[]> = {};
   await Promise.all(
     servers.map(async (s) => {
       toolNamesByServer[s.id] = await listToolNamesForMcpServer(s);
     }),
   );
-
-  // Reverse index: which gateways list each server as a member. Built in memory
-  // from the already-loaded `servers` (no extra query) so the delete dialog can
-  // warn that removing a member shrinks those gateways' surfaces.
-  const gatewaysByMember = new Map<string, string[]>();
-  for (const s of servers) {
-    for (const m of s.members ?? []) {
-      const names = gatewaysByMember.get(m.serverId) ?? [];
-      names.push(s.name);
-      gatewaysByMember.set(m.serverId, names);
-    }
-  }
-
-  // Candidates for a unified server: any server that isn't itself unified.
-  const memberCandidates = servers
-    .filter((s) => s.members == null)
-    .map((s) => ({
-      id: s.id,
-      slug: s.slug,
-      name: s.name,
-      authMode: s.authMode,
-      toolNames: toolNamesByServer[s.id] ?? [],
-    }));
 
   const collectionRefsByServer = new Map<string, Array<{ slug: string; name: string }>>();
   await Promise.all(
@@ -179,10 +89,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const collectionFilter = option(firstParam(params.collection), collectionSlugs);
   const authFilter = option(firstParam(params.auth), new Set(["all", "api_key", "oauth", "none"]));
   const templateFilter = option(firstParam(params.template), templateIds);
-  const typeFilter = option(
-    firstParam(params.type),
-    new Set(["all", "gateway", "server", "management"]),
-  );
+  const typeFilter = option(firstParam(params.type), new Set(["all", "server", "management"]));
   const requestedPage = positiveInt(firstParam(params.page));
   const normalizedQuery = query.trim().toLowerCase();
   const rows = servers.map((server) => ({
@@ -242,21 +149,16 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     return true;
   };
   const nonTypeRows = rows.filter(matchesFilters);
-  // A row is a Gateway iff it re-exposes member servers (`members` non-null); the
-  // management server gets its own tab and is kept out of the generic "server"
-  // bucket so it reads as the distinct power-tool it is.
+  // The management server gets its own tab and is kept out of the generic
+  // "server" bucket so it reads as the distinct power-tool it is.
   const isManagementRow = (server: McpServerPublic) => server.templateId === "management";
   const tabCounts = {
     all: nonTypeRows.length,
-    gateway: nonTypeRows.filter((row) => row.server.members != null).length,
-    server: nonTypeRows.filter((row) => row.server.members == null && !isManagementRow(row.server))
-      .length,
+    server: nonTypeRows.filter((row) => !isManagementRow(row.server)).length,
     management: nonTypeRows.filter((row) => isManagementRow(row.server)).length,
   };
   const filteredRows = nonTypeRows.filter(({ server }) => {
-    if (typeFilter === "gateway" && server.members == null) return false;
-    if (typeFilter === "server" && (server.members != null || isManagementRow(server)))
-      return false;
+    if (typeFilter === "server" && isManagementRow(server)) return false;
     if (typeFilter === "management" && !isManagementRow(server)) return false;
     return true;
   });
@@ -271,40 +173,13 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
 
   return (
     <div>
-      <PageHeader
-        title={t("header.title")}
-        subtitle={t("header.subtitle")}
-        action={
-          <NewMcpServerDialog
-            templates={templates}
-            collections={collections}
-            completionModels={completionModelOptions}
-            embeddingModels={embeddingModelOptions}
-            defaultEmbeddingModelId={defaultEmbeddingModelId}
-            defaultCompletionModelId={defaultCompletionModelId}
-            defaultTranscriptionModelId={defaultTranscriptionModelId}
-            memberCandidates={memberCandidates}
-          />
-        }
-      />
+      <PageHeader title={t("header.title")} subtitle={t("header.subtitle")} />
 
       {servers.length === 0 ? (
         <EmptyState
           icon={<Server className="size-5" strokeWidth={1.5} />}
           title={t("empty.title")}
           description={t("empty.description")}
-          primaryAction={
-            <NewMcpServerDialog
-              templates={templates}
-              collections={collections}
-              completionModels={completionModelOptions}
-              embeddingModels={embeddingModelOptions}
-              defaultEmbeddingModelId={defaultEmbeddingModelId}
-              defaultCompletionModelId={defaultCompletionModelId}
-              defaultTranscriptionModelId={defaultTranscriptionModelId}
-              memberCandidates={memberCandidates}
-            />
-          }
         />
       ) : (
         <>
@@ -316,7 +191,6 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
             tabs={[
               { value: "all", label: t("tabs.all"), count: tabCounts.all },
               { value: "server", label: t("tabs.servers"), count: tabCounts.server },
-              { value: "gateway", label: t("tabs.gateways"), count: tabCounts.gateway },
               ...(tabCounts.management > 0
                 ? [
                     {
@@ -395,7 +269,6 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
                   toolNames={toolNames}
                   collections={collections}
                   tags={tags}
-                  usedByGateways={gatewaysByMember.get(server.id) ?? []}
                   baseUrl={baseUrl}
                   t={tCard}
                 />
@@ -431,7 +304,6 @@ function ServerCard({
   toolNames,
   collections,
   tags,
-  usedByGateways,
   baseUrl,
   t,
 }: {
@@ -439,7 +311,6 @@ function ServerCard({
   toolNames: string[];
   collections: Array<{ slug: string; name: string }>;
   tags: ResourceTagRow[];
-  usedByGateways: string[];
   baseUrl: string;
   t: Awaited<ReturnType<typeof getTranslations<"McpServers.card">>>;
 }) {
@@ -459,7 +330,6 @@ function ServerCard({
                 {s.templateId}
               </Badge>
             ) : null}
-            {s.members ? <UnifiedBadge label={t("unified")} /> : null}
             <ResourceTagBadges
               tags={
                 s.templateId === "management"
@@ -505,11 +375,9 @@ function ServerCard({
       <ItemActions className="self-start">
         <McpServerActions
           slug={s.slug}
-          name={s.name}
           toolCount={toolNames.length}
           authMode={s.authMode}
           requiredScopes={s.requiredScopes}
-          usedByGateways={usedByGateways}
         />
       </ItemActions>
       <ItemFooter className="text-muted-foreground text-[12px]">

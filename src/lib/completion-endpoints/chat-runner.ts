@@ -102,7 +102,10 @@ export async function runEndpointChat(input: RunEndpointChatInput): Promise<Resp
       });
       connected.push({ conn, serverSlug });
     } catch (err) {
-      log.warn({ err, serverSlug }, "endpoint chat: skipping attached server that failed to connect");
+      log.warn(
+        { err, serverSlug },
+        "endpoint chat: skipping attached server that failed to connect",
+      );
     }
   }
   if (connected.length === 0) {
@@ -132,7 +135,9 @@ export async function runEndpointChat(input: RunEndpointChatInput): Promise<Resp
     const ins = conn.client.getInstructions();
     if (ins) instructions.push(ins);
   }
-  const system = instructions.length ? `${SYSTEM_PROMPT}\n\n${instructions.join("\n\n")}` : SYSTEM_PROMPT;
+  const system = instructions.length
+    ? `${SYSTEM_PROMPT}\n\n${instructions.join("\n\n")}`
+    : SYSTEM_PROMPT;
 
   appendAttachmentNote(input.modelMessages, input.attachments);
 

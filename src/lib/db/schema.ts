@@ -571,92 +571,94 @@ export const modelMigrationCollection = pgTable(
  *    `mcp_server_tool` rows that the operator manages directly from the UI.
  *    Kept for backwards-compat with servers created before templates landed.
  */
-export const mcpServer = pgTable("mcp_server", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  /**
-   * Operator-facing free-text summary of what this server is for. Used only by
-   * the admin UI (listing, filtering, detail page) — never sent over the MCP
-   * wire. The `/mcp/{slug}` surface stays governed by per-tool descriptions.
-   * Empty string = no description written yet.
-   */
-  description: text("description").notNull().default(""),
-  /**
-   * Authentication mode for the `/mcp/{slug}` endpoint:
-   *   - `api_key` — caller presents an `api_key` row's cleartext token as a
-   *     bearer. The key's scope (global or restricted to specific MCP servers)
-   *     determines whether this server accepts it. Machine-to-machine; no
-   *     caller identity beyond the key id.
-   *   - `oauth` — OAuth 2.1 JWT validated against the deployment's
-   *     OAUTH_ISSUER. Caller identity (email/name/sub) is extracted from the
-   *     token and flows into ToolContext.caller. `requiredScopes` gates
-   *     access; NULL inherits OAUTH_DEFAULT_SCOPES.
-   *   - `none` — no authentication. Every inbound request is accepted; the
-   *     endpoint is publicly callable. Intended for local development and
-   *     for servers that intentionally expose a fully-open tool surface.
-   *     Caller identity is null; `requiredScopes` is ignored.
-   */
-  authMode: text("auth_mode", { enum: ["api_key", "oauth", "none"] })
-    .notNull()
-    .default("api_key"),
-  /**
-   * OAuth scope strings the token's `scope` claim must contain to access
-   * this server. Tri-state:
-   *   NULL   → inherit OAUTH_DEFAULT_SCOPES
-   *   []     → explicit "no scope check" (any authenticated caller)
-   *   [...]  → replace the default (NOT additive)
-   * Only meaningful when authMode='oauth'.
-   */
-  requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
-  /** Template id (e.g. "knowledge") — null for legacy/freeform servers. */
-  templateId: text("template_id"),
-  /**
-   * Operator-supplied values for the template's declared parameters. Shape
-   * is template-dependent; validated against the template's parameter schema
-   * at write time. Secrets are encrypted via `encryptString` before storage.
-   */
-  parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
-  /**
-   * Per-materialized-tool metadata overrides for template-backed servers.
-   * Keyed by the tool wire name returned from template.materialize().
-   * Legacy/freeform servers keep their row-level mcp_server_tool.description.
-   */
-  toolOverrides: jsonb("tool_overrides").$type<Record<string, unknown>>().notNull().default({}),
-  /**
-   * Unified ("composite") server membership. Non-null marks this row as a
-   * unified server: it owns no template/tools itself, but re-exposes the
-   * tools of the referenced member servers under one `/mcp/{slug}` endpoint.
-   * Each member's tools are materialized in-process through that member's own
-   * config and namespaced with `prefix` (final wire name `${prefix}__${tool}`)
-   * so bundles from different members can't collide. `serverId` references
-   * another `mcp_server.id`; there is no FK (jsonb) so the materializer skips
-   * (and warns about) members that were deleted. A unified server's own
-   * `templateId` stays null; nesting (a member that is itself unified) is
-   * rejected at write time.
-   */
-  members: jsonb("members").$type<Array<{ serverId: string; prefix: string }>>(),
-  /**
-   * Progressive tool discovery for unified servers (server-side mirror of the
-   * Tool Search Tool). When `enabled`, the endpoint initially exposes only the
-   * `search_tools` + `load_tools` meta-tools plus any `pinned` tools; the rest
-   * stay hidden from `tools/list` until `load_tools` activates them for the
-   * session (revealed via `notifications/tools/list_changed`). `pinned` holds
-   * final prefixed tool names that are always visible. Null / `{enabled:false}`
-   * ⇒ expose every member tool flat. Only meaningful when `members` is set.
-   *
-   * `mode` refines the exposure when `enabled`: `"discovery"` (default, the
-   * `search_tools`/`load_tools` flow above) or `"code"` (expose `search_docs` +
-   * `run_code` instead, so the model writes JS that orchestrates the member
-   * tools — see `src/lib/mcp/code-mode.ts`). `pinned` is unused in `code` mode.
-   */
-  discoveryConfig: jsonb("discovery_config").$type<{
-    enabled: boolean;
-    pinned: string[];
-    mode?: "discovery" | "code";
-  }>(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const mcpServer = pgTable(
+  "mcp_server",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    /**
+     * Server shape:
+     *   - `template` — driven by `templateId` + `parameterValues` (or a freeform
+     *     row with `mcp_server_tool` rows). The operator picks collections +
+     *     capabilities up front. The historical default.
+     *   - `universal` — an auto-provisioned endpoint keyed by `embeddingModelId`
+     *     (+ `authMode`). It exposes the full tool surface over *all* collections
+     *     of that embedding model, resolved dynamically at request time; the
+     *     per-consumer narrowing (capabilities + collections) is the API key's job.
+     *     `templateId` / `parameterValues` are null on these rows.
+     */
+    kind: text("kind", { enum: ["template", "universal"] })
+      .notNull()
+      .default("template"),
+    /**
+     * Set only for `kind='universal'` rows: the embedding model whose collections
+     * this endpoint searches. Collections "join" implicitly by sharing this model
+     * (no join row) — a new collection is searchable instantly and deleting one
+     * removes it with no cleanup. Null for `template`/freeform/unified rows.
+     * `onDelete: 'cascade'` so removing the model removes its universal endpoint.
+     */
+    embeddingModelId: uuid("embedding_model_id").references(() => embeddingModel.id, {
+      onDelete: "cascade",
+    }),
+    /**
+     * Operator-facing free-text summary of what this server is for. Used only by
+     * the admin UI (listing, filtering, detail page) — never sent over the MCP
+     * wire. The `/mcp/{slug}` surface stays governed by per-tool descriptions.
+     * Empty string = no description written yet.
+     */
+    description: text("description").notNull().default(""),
+    /**
+     * Authentication mode for the `/mcp/{slug}` endpoint:
+     *   - `api_key` — caller presents an `api_key` row's cleartext token as a
+     *     bearer. The key's scope (global or restricted to specific MCP servers)
+     *     determines whether this server accepts it. Machine-to-machine; no
+     *     caller identity beyond the key id.
+     *   - `oauth` — OAuth 2.1 JWT validated against the deployment's
+     *     OAUTH_ISSUER. Caller identity (email/name/sub) is extracted from the
+     *     token and flows into ToolContext.caller. `requiredScopes` gates
+     *     access; NULL inherits OAUTH_DEFAULT_SCOPES.
+     *   - `none` — no authentication. Every inbound request is accepted; the
+     *     endpoint is publicly callable. Intended for local development and
+     *     for servers that intentionally expose a fully-open tool surface.
+     *     Caller identity is null; `requiredScopes` is ignored.
+     */
+    authMode: text("auth_mode", { enum: ["api_key", "oauth", "none"] })
+      .notNull()
+      .default("api_key"),
+    /**
+     * OAuth scope strings the token's `scope` claim must contain to access
+     * this server. Tri-state:
+     *   NULL   → inherit OAUTH_DEFAULT_SCOPES
+     *   []     → explicit "no scope check" (any authenticated caller)
+     *   [...]  → replace the default (NOT additive)
+     * Only meaningful when authMode='oauth'.
+     */
+    requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
+    /** Template id (e.g. "knowledge") — null for legacy/freeform servers. */
+    templateId: text("template_id"),
+    /**
+     * Operator-supplied values for the template's declared parameters. Shape
+     * is template-dependent; validated against the template's parameter schema
+     * at write time. Secrets are encrypted via `encryptString` before storage.
+     */
+    parameterValues: jsonb("parameter_values").$type<Record<string, unknown>>(),
+    /**
+     * Per-materialized-tool metadata overrides for template-backed servers.
+     * Keyed by the tool wire name returned from template.materialize().
+     * Legacy/freeform servers keep their row-level mcp_server_tool.description.
+     */
+    toolOverrides: jsonb("tool_overrides").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // At most one universal endpoint per (embedding model, auth mode). Partial so
+    // it only constrains universal rows — template/freeform rows are unaffected.
+    uniqueIndex("mcp_server_universal_uq")
+      .on(t.embeddingModelId, t.authMode)
+      .where(sql`${t.kind} = 'universal'`),
+  ],
+);
 
 /**
  * API key: a first-class bearer credential operators mint and manage from the
@@ -686,6 +688,26 @@ export const apiKey = pgTable(
     tokenLookupPrefix: text("token_lookup_prefix").notNull(),
     scopeKind: text("scope_kind", { enum: ["all", "restricted"] }).notNull(),
     apiAccess: boolean("api_access").notNull().default(true),
+    /**
+     * Tool-exposure mode for this grant's MCP endpoints — a per-client
+     * compatibility property (a grant maps 1:1 to an integration):
+     *   - `flat` — every tool the grant resolves to is listed up front. The
+     *     default; the broadest client compatibility.
+     *   - `discovery` — the endpoint exposes only `search_tools` + `load_tools`
+     *     and the model loads tools on demand (the MCP-native Tool Search
+     *     handshake). Useful when the grant resolves to a large surface (e.g. a
+     *     universal endpoint) and the client supports `tools/list_changed`.
+     *   - `code` — the endpoint exposes `search_docs` + `run_code` instead, so
+     *     the model writes JS that orchestrates the resolved tools in a sandbox
+     *     (the code-mode engine, `src/lib/codemode/**`). The most token-efficient
+     *     surface for a large tool set, for clients that can drive it.
+     * A server/template that intrinsically forces a managed surface (the
+     * management template) still wins — this only changes the exposure of an
+     * otherwise-flat endpoint. See `src/lib/mcp/discovery.ts`.
+     */
+    toolExposure: text("tool_exposure", { enum: ["flat", "discovery", "code"] })
+      .notNull()
+      .default("flat"),
     /**
      * Capability ceiling — the bundles (`knowledge`, `file_workbench`, …) this
      * key may exercise over a gateway. `null` ⇒ all capabilities (unscoped /

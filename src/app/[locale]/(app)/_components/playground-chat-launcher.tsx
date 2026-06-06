@@ -1,18 +1,24 @@
 "use client";
 
 /**
- * Floating chat launcher for the MCP server detail page — a bottom-right
- * chat-bubble button that opens a compact corner panel hosting the
- * `PlaygroundChatPanel`. Mimics a deployed website chatbot: the closest feel to
- * "the end result" of consuming this server.
+ * Floating chat launcher for the playground — a bottom-right chat-bubble button
+ * that opens a compact corner panel hosting the `PlaygroundChatPanel`. Mimics a
+ * deployed website chatbot: the closest feel to "the end result" of consuming an
+ * endpoint. Shared by the Access-grant playground (its primary home — pass
+ * `apiKeyId` to run under the grant's effective scope) and the Endpoint detail.
  *
  * Rendered as a child of `PlaygroundSessionProvider` so the panel reads the
- * shared session id (CSS `fixed` positioning doesn't affect React context). The
- * panel is mounted on first open and then only hidden — never unmounted — so the
+ * shared session id, and portaled into `document.body` so its `fixed`
+ * positioning anchors to the viewport rather than an animated/transformed page
+ * wrapper (a transformed ancestor would otherwise become its containing block
+ * and pin it inside the centered content column). The portal preserves React
+ * context, so both the session and i18n still reach the panel. The panel is
+ * mounted on first open and then only hidden — never unmounted — so the
  * conversation and pending attachments survive minimize/restore (`useChat` state
  * lives inside the panel).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { MessageCircle, X } from "lucide-react";
 
@@ -22,20 +28,36 @@ import { PlaygroundChatPanel, type PlaygroundChatModelOption } from "./playgroun
 export function PlaygroundChatLauncher({
   serverSlug,
   completionModels,
+  apiKeyId,
 }: {
   serverSlug: string;
   completionModels: PlaygroundChatModelOption[];
+  /** When set, the chat runs under this Access grant's effective scope (forwarded to the panel). */
+  apiKeyId?: string;
 }) {
   const t = useTranslations("McpServers.chat");
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
+  // Render into <body> so the `fixed` panel + bubble anchor to the viewport, not
+  // to the animated `max-w-5xl` page wrapper — a transformed ancestor would
+  // otherwise become their containing block and pin them to the centered column
+  // instead of the bottom-right corner. Portal preserves React context (session,
+  // i18n), so the shared PlaygroundSessionProvider still reaches the panel.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    // Portal target (`document.body`) only exists client-side; flip once on mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+  }, []);
 
   function toggle() {
     setHasOpened(true);
     setOpen((v) => !v);
   }
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <>
       {hasOpened ? (
         <div
@@ -58,7 +80,11 @@ export function PlaygroundChatLauncher({
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3">
-            <PlaygroundChatPanel serverSlug={serverSlug} completionModels={completionModels} />
+            <PlaygroundChatPanel
+              serverSlug={serverSlug}
+              apiKeyId={apiKeyId}
+              completionModels={completionModels}
+            />
           </div>
         </div>
       ) : null}
@@ -84,6 +110,7 @@ export function PlaygroundChatLauncher({
           {t("launcherLabel")}
         </button>
       )}
-    </>
+    </>,
+    document.body,
   );
 }

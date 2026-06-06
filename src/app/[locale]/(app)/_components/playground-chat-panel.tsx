@@ -43,9 +43,12 @@ export type PlaygroundChatModelOption = { id: string; name: string };
 export function PlaygroundChatPanel({
   serverSlug,
   completionModels,
+  apiKeyId,
 }: {
   serverSlug: string;
   completionModels: PlaygroundChatModelOption[];
+  /** When set, the chat runs under this Access grant's effective scope (collection + capability ceiling). */
+  apiKeyId?: string;
 }) {
   const t = useTranslations("McpServers.chat");
   const tReset = useTranslations("McpServers.playground.resetConfirm");
@@ -242,10 +245,20 @@ export function PlaygroundChatPanel({
         key={sessionId}
         busy={busy}
         disabled={!modelId || !sessionId}
+        apiKeyId={apiKeyId}
         onSend={(text, attachments) => {
           void sendMessage(
             { text },
-            { body: { serverSlug, sessionId, completionModelId: modelId, attachments, locale } },
+            {
+              body: {
+                serverSlug,
+                apiKeyId,
+                sessionId,
+                completionModelId: modelId,
+                attachments,
+                locale,
+              },
+            },
           );
         }}
         onStaged={(files) => session?.addStagedFiles(files)}
