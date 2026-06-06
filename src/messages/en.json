@@ -1644,6 +1644,10 @@
       "title": "Configuration",
       "subtitle": "The whole deployment as one versioned document. Edit a draft, see how it's invalid, and promote a valid draft to become the active configuration."
     },
+    "banner": {
+      "unpromoted": "You have an unpromoted config draft (#{seq}).",
+      "review": "Review & promote"
+    },
     "versions": {
       "title": "Versions",
       "empty": "No versions yet. Create a draft to begin.",

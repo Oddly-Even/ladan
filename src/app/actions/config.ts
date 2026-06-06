@@ -24,6 +24,7 @@ import {
   diffConfigVersionsCommand,
   discardDraftCommand,
   getConfigVersionCommand,
+  getWorkingDraftCommand,
   listConfigVersionsCommand,
   promoteDraftCommand,
   updateDraftCommand,
@@ -73,6 +74,16 @@ export async function exportConfigAction(): Promise<
 }
 
 // --- versioned document: drafts + promote ---------------------------------
+
+/** For the global banner: the working draft's id + seq, or null when none. */
+export async function getWorkingDraftAction(): Promise<{ id: string; seq: number } | null> {
+  try {
+    const draft = await getWorkingDraftCommand(await authzFromSession());
+    return draft ? { id: draft.id, seq: draft.seq } : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function listConfigVersionsAction(): Promise<
   { ok: true; versions: ConfigVersionRow[] } | { ok: false; error: string }

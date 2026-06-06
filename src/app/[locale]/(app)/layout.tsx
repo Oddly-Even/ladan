@@ -7,6 +7,7 @@ import { loadUserById } from "@/lib/auth/users";
 import { AppSidebar } from "./_components/app-sidebar";
 import { OperatorAbilityProvider } from "./_components/ability-provider";
 import { CommandPalette } from "./_components/command-palette";
+import { ConfigDraftBanner } from "./_components/config-draft-banner";
 import { Topbar } from "./_components/topbar";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -35,6 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           />
           <SidebarInset>
             <Topbar />
+            {user.role === "admin" ? <ConfigDraftBanner /> : null}
             <main className="animate-in fade-in slide-in-from-bottom-1 mx-auto w-full max-w-5xl px-8 py-7 duration-300 ease-[var(--ease-out-quart)]">
               {children}
             </main>

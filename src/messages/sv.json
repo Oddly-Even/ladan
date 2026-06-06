@@ -1619,6 +1619,10 @@
       "title": "Konfiguration",
       "subtitle": "Hela driften som ett versionshanterat dokument. Redigera ett utkast, se hur det är ogiltigt och befordra ett giltigt utkast till att bli den aktiva konfigurationen."
     },
+    "banner": {
+      "unpromoted": "Du har ett obefordrat konfigurationsutkast (#{seq}).",
+      "review": "Granska & befordra"
+    },
     "versions": {
       "title": "Versioner",
       "empty": "Inga versioner ännu. Skapa ett utkast för att börja.",

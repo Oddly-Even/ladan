@@ -89,6 +89,14 @@ export async function getOrCreateWorkingDraftCommand(
   return existing ?? createDraftCommand(authz, { forkFromActive: true, label: "working draft" });
 }
 
+/** Read-only peek at the working draft (latest draft), for the "review & promote" banner. */
+export async function getWorkingDraftCommand(
+  authz: AuthzContext,
+): Promise<ConfigVersionRow | null> {
+  authz.require("read", "Config");
+  return (await listVersions()).find((v) => v.status === "draft") ?? null;
+}
+
 /**
  * Persist a draft's spec (raw — a structurally-invalid draft may be saved) and
  * return the full validation so the caller sees exactly what's wrong and where:
