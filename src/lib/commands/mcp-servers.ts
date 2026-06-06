@@ -12,7 +12,6 @@ import type {
   McpServerCreate,
   McpServerFromTemplateCreate,
   McpServerToolAdd,
-  McpServerToolUpdate,
   McpServerUpdate,
   McpToolOverrides,
 } from "@/lib/schemas/mcp-server";
@@ -20,14 +19,12 @@ import {
   addToolToMcpServer,
   createMcpServer,
   deleteMcpServerBySlug,
-  deleteMcpServerTool,
   listMcpServers,
   listToolsForMcpServer,
   loadMcpServerBySlug,
   updateMcpServer,
   updateMcpServerParameters,
   updateMcpServerTemplate,
-  updateMcpServerTool,
 } from "@/lib/mcp/mcp-servers";
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { buildParameterSchema, getMcpTemplate } from "@/lib/mcp/templates";
@@ -206,40 +203,5 @@ export function addToolCommand(authz: AuthzContext, mcpServerId: string, input: 
       params: { subtype: "tool.add", ...input },
     },
     () => addToolToMcpServer({ mcpServerId, ...input }),
-  );
-}
-
-export function updateToolCommand(authz: AuthzContext, toolId: string, input: McpServerToolUpdate) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.mcp_server.update",
-      ...actorFields(authz),
-      targetType: "mcp_server_tool",
-      targetId: toolId,
-      params: { subtype: "tool.update", ...input },
-    },
-    async () => {
-      const updated = await updateMcpServerTool(toolId, input);
-      if (!updated) throw new Error(`mcp_server_tool ${toolId} not found`);
-      return updated;
-    },
-  );
-}
-
-export function deleteToolCommand(authz: AuthzContext, toolId: string) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.mcp_server.update",
-      ...actorFields(authz),
-      targetType: "mcp_server_tool",
-      targetId: toolId,
-      params: { subtype: "tool.delete", toolId },
-    },
-    async () => {
-      const found = await deleteMcpServerTool(toolId);
-      return { found };
-    },
   );
 }
