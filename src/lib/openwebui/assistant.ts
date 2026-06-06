@@ -16,6 +16,7 @@
 import { loadConfig } from "@/lib/config";
 import type { OpenWebUiClient, OpenWebUiModel } from "./client";
 import { LADAN_FILE_BRIDGE_TOOL_ID } from "./bridge-source.generated";
+import { LADAN_MODEL_TAG } from "./defaults";
 
 export type ProvisionAssistantInput = {
   modelId: string;
@@ -57,6 +58,9 @@ export async function provisionAssistant(
   const meta = {
     suggestion_prompts: input.suggestionPrompts.map((content) => ({ content })),
     toolIds,
+    // Tag so the preset is filterable/identifiable in OpenWebUI's model selector
+    // (OpenWebUI has no model folders — tags are the grouping primitive).
+    tags: [{ name: LADAN_MODEL_TAG }],
   };
 
   if (existing) {

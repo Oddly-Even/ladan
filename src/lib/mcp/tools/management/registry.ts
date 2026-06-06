@@ -14,6 +14,7 @@ import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "
 // handlers, since it transitively imports this registry via the templates barrel.
 import { LadanConfigSpecSchema } from "@/lib/config-engine/spec";
 
+import { CaptureDocumentSchema } from "@/lib/schemas/data-source";
 import {
   OpenWebUiPairSchema,
   OpenWebUiPairShape,
@@ -50,6 +51,7 @@ import {
 import { listCompletionEndpointsCommand } from "@/lib/commands/completion-endpoints";
 import {
   cancelRunCommand,
+  captureDocumentCommand,
   listLinkableSourcesCommand,
   listRunPagesCommand,
   listRunsCommand,
@@ -662,6 +664,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     },
     () => Promise.resolve(listFeedTemplates().map(toFeedTemplateResult)),
     z.array(FeedTemplateResultSchema),
+  ),
+  pathBodyOp(
+    {
+      name: "capture_document",
+      resource: "sources",
+      title: "Capture document",
+      description:
+        "Save a document's text into a collection's knowledge base in one call. Pass the collection slug, a title, and the full text. When the user attaches a document and asks to add it to the knowledge base, call this with the document's text. Idempotent: re-capturing identical text does not duplicate. Ensures a dedicated 'Captured documents' push source on the collection.",
+    },
+    "collectionSlug",
+    slug(COLLECTION_SLUG),
+    CaptureDocumentSchema,
+    CaptureDocumentSchema.shape,
+    {},
+    (authz, s, body) => captureDocumentCommand(authz, s, body),
   ),
   argOp(
     {

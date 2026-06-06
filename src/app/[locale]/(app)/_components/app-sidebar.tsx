@@ -4,7 +4,9 @@ import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import {
+  Blocks,
   BookText,
+  Boxes,
   ChevronRight,
   ChevronsUpDown,
   Cpu,
@@ -115,14 +117,19 @@ const ADMIN: NavEntry[] = [
     can: ["manage", "CompletionEndpoint"],
   },
   { href: "/config", labelKey: "nav.config", icon: FileCog, can: ["manage", "McpServer"] },
+  { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
+  { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
+];
+
+/** Vendor integrations — grouped under one collapsible parent in Administration. */
+const INTEGRATIONS: NavEntry[] = [
   {
     href: "/integrations/openwebui",
     labelKey: "nav.openwebui",
     icon: PlugZap,
     can: ["manage", "McpServer"],
   },
-  { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
-  { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
+  { href: "/integrations/eneo", labelKey: "nav.eneo", icon: Boxes, can: ["manage", "McpServer"] },
 ];
 
 const REFERENCE: NavEntry[] = [
@@ -152,11 +159,16 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
   const operations = OPERATIONS.filter(visible);
   const webOps = WEB_OPERATIONS.filter(visible);
   const admin = ADMIN.filter(visible);
+  const integrations = INTEGRATIONS.filter(visible);
   const reference = REFERENCE.filter(visible);
 
   const webActive = webOps.some((entry) => isHrefActive(pathname, entry.href));
   const [webMenuOpen, setWebMenuOpen] = useState(false);
   const webMenuVisible = webActive || webMenuOpen;
+
+  const integrationsActive = integrations.some((entry) => isHrefActive(pathname, entry.href));
+  const [integrationsMenuOpen, setIntegrationsMenuOpen] = useState(false);
+  const integrationsMenuVisible = integrationsActive || integrationsMenuOpen;
 
   function renderItem(entry: NavEntry) {
     const active = isHrefActive(pathname, entry.href, entry.exact);
@@ -198,33 +210,41 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
     );
   }
 
-  function renderWebSubmenu() {
-    const label = t("nav.web");
+  /**
+   * A collapsible nav parent with indented children that auto-expands when one
+   * of its routes is active. Shared by the Web (Operations) and Integrations
+   * (Administration) submenus so the two can't drift.
+   */
+  function renderSubmenu(opts: {
+    labelKey: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    entries: NavEntry[];
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  }) {
+    const label = t(opts.labelKey);
+    const Icon = opts.icon;
 
     return (
-      <Collapsible
-        open={webMenuVisible}
-        onOpenChange={setWebMenuOpen}
-        className="group/collapsible"
-      >
+      <Collapsible open={opts.open} onOpenChange={opts.onOpenChange} className="group/collapsible">
         <SidebarMenuItem>
           <CollapsibleTrigger
             render={
               <SidebarMenuButton
                 tooltip={label}
-                className="[&[data-panel-open]_[data-web-chevron]]:rotate-90"
+                className="[&[data-panel-open]_[data-submenu-chevron]]:rotate-90"
               />
             }
           >
-            <Globe strokeWidth={1.75} />
+            <Icon strokeWidth={1.75} />
             <span>{label}</span>
             <ChevronRight
-              data-web-chevron
+              data-submenu-chevron
               className="ml-auto size-4 transition-transform group-data-[collapsible=icon]:hidden"
             />
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <SidebarMenuSub>{webOps.map(renderSubItem)}</SidebarMenuSub>
+            <SidebarMenuSub>{opts.entries.map(renderSubItem)}</SidebarMenuSub>
           </CollapsibleContent>
         </SidebarMenuItem>
       </Collapsible>
@@ -261,16 +281,35 @@ export function AppSidebar({ user }: { user: AppSidebarUser }) {
             <SidebarGroupContent>
               <SidebarMenu>
                 {operations.map(renderItem)}
-                {webOps.length > 0 ? renderWebSubmenu() : null}
+                {webOps.length > 0
+                  ? renderSubmenu({
+                      labelKey: "nav.web",
+                      icon: Globe,
+                      entries: webOps,
+                      open: webMenuVisible,
+                      onOpenChange: setWebMenuOpen,
+                    })
+                  : null}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         ) : null}
-        {admin.length > 0 ? (
+        {admin.length > 0 || integrations.length > 0 ? (
           <SidebarGroup>
             <SidebarGroupLabel>{t("groups.administration")}</SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>{admin.map(renderItem)}</SidebarMenu>
+              <SidebarMenu>
+                {admin.map(renderItem)}
+                {integrations.length > 0
+                  ? renderSubmenu({
+                      labelKey: "nav.integrations",
+                      icon: Blocks,
+                      entries: integrations,
+                      open: integrationsMenuVisible,
+                      onOpenChange: setIntegrationsMenuOpen,
+                    })
+                  : null}
+              </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         ) : null}

@@ -116,7 +116,9 @@
       "providers": "Leverantörer & modeller",
       "completionEndpoints": "Chattändpunkter",
       "config": "Konfiguration (plan/apply)",
+      "integrations": "Integrationer",
       "openwebui": "OpenWebUI",
+      "eneo": "Eneo",
       "apiDocs": "API-dokumentation",
       "audit": "Loggar",
       "usage": "Lagring & drift"
@@ -1673,6 +1675,62 @@
     },
     "invalidJson": "Specen är inte giltig JSON.",
     "needsPrune": "Detta skulle ta bort resurser. Aktivera Rensa för att bekräfta."
+  },
+  "Eneo": {
+    "page": {
+      "metaTitle": "Eneo",
+      "title": "Eneo",
+      "subtitle": "Anslut en Eneo-instans och registrera Ladans MCP-servrar som inbyggda verktyg i den.",
+      "emptyTitle": "Inga Eneo-anslutningar",
+      "emptyDescription": "Lägg till en Eneo-instans för att registrera Ladans kunskaps- och kontrollplansservrar som verktyg som dess assistenter kan anropa.",
+      "keyPreview": "nyckel …{preview}",
+      "serversSectionTitle": "Registrerade MCP-servrar",
+      "noServers": "Inte parkopplad ännu. Parkoppla anslutningen för att registrera MCP-servrar i Eneo."
+    },
+    "connection": {
+      "newButton": "Ny anslutning",
+      "editButton": "Redigera",
+      "newTitle": "Lägg till Eneo-anslutning",
+      "editTitle": "Redigera Eneo-anslutning",
+      "newDescription": "Spara en Eneo-instans bas-URL och en service-API-nyckel. Nyckeln krypteras i vila.",
+      "editDescription": "Uppdatera etikett eller bas-URL. Lämna service-nyckeln tom för att behålla den sparade.",
+      "saving": "Sparar…",
+      "saveButton": "Spara",
+      "labelLabel": "Etikett",
+      "labelPlaceholder": "Produktion Eneo",
+      "baseUrlLabel": "Bas-URL",
+      "baseUrlPlaceholder": "https://eneo.example.com",
+      "baseUrlHelp": "Eneo-instansens bas-URL. Ladan anropar dess /api/v1-admin-API.",
+      "keyLabel": "Service-API-nyckel",
+      "keyKeepPlaceholder": "Behåll sparad nyckel (…{preview})",
+      "keyHelp": "En Eneo-admin-servicenyckel (X-API-Key), skapad i Eneo. Eneo tillåter inte att API-nycklar skapas via API:t, så klistra in den här.",
+      "toastAdded": "Anslutning tillagd",
+      "toastUpdated": "Anslutning uppdaterad",
+      "toastFailed": "Kunde inte spara anslutningen",
+      "deleteTooltip": "Ta bort anslutning",
+      "deletePaired": "Avparkoppla innan du tar bort — registrerade Eneo-servrar och callback-nyckeln skulle bli övergivna.",
+      "deleteConfirm": "Ta bort Eneo-anslutningen ”{label}”?",
+      "toastDeleted": "Anslutning borttagen",
+      "toastDeleteFailed": "Kunde inte ta bort anslutningen"
+    },
+    "pair": {
+      "button": "Parkoppla",
+      "title": "Parkoppla med Eneo",
+      "description": "Registrera de valda Ladan-MCP-servrarna i Eneo. Ladan skapar en avgränsad callback-nyckel, registrerar varje server och synkar och godkänner dess verktyg.",
+      "pairing": "Parkopplar…",
+      "pairButton": "Parkoppla",
+      "serversLabel": "MCP-servrar att registrera",
+      "serversHelp": "Välj de kunskapsservrar som Eneos assistenter ska söka i. Inkludera kontrollplansservern för att hantera Ladan-data (samlingar, källor, sparade dokument) från Eneo.",
+      "controlPlaneBadge": "Kontrollplan",
+      "pairedBadge": "Parkopplad · {count} servrar",
+      "unpairButton": "Avparkoppla",
+      "unpairTitle": "Avparkoppla från Eneo",
+      "unpairConfirm": "Ta bort de registrerade MCP-servrarna från Eneo och återkalla callback-nyckeln?",
+      "toastPaired": "Parkopplad med Eneo",
+      "notice": "Koppla de registrerade servrarna till dina Eneo-assistenter i Eneo.",
+      "toastUnpaired": "Avparkopplad",
+      "toastFailed": "Parkoppling misslyckades"
+    }
   },
   "OpenWebUI": {
     "page": {

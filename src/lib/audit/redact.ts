@@ -31,6 +31,8 @@ const SENSITIVE_KEYS = new Set(
     "token",
     "admintoken",
     "admin_token",
+    "servicekey",
+    "service_key",
     "password",
     "apiKey",
     "api_key",

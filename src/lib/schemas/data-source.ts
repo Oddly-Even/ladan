@@ -58,6 +58,21 @@ export const SourceDocumentUpsertSchema = z
   )
   .openapi("SourceDocumentUpsert");
 
+/**
+ * One-call "save this document's text into the knowledge base" — the realistic
+ * file-drop→ingest path for hosts (like Eneo) that inline a file's extracted
+ * text into the model context but never expose a file id the model could pass to
+ * a tool. The model hands the text it can already see; Ladan ensures a dedicated
+ * push source on the collection and upserts the document (content-addressed, so
+ * re-capturing the same text is idempotent).
+ */
+export const CaptureDocumentShape = {
+  title: z.string().min(1).max(500),
+  text: z.string().min(1).max(200_000),
+};
+export const CaptureDocumentSchema = z.object(CaptureDocumentShape).openapi("CaptureDocument");
+export type CaptureDocument = z.infer<typeof CaptureDocumentSchema>;
+
 export const DataSourcePublicSchema = z
   .object({
     id: z.uuid(),

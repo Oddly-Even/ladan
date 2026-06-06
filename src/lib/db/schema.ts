@@ -3,6 +3,7 @@ import type { RobotsSnapshot } from "@/lib/crawler/robots";
 import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import type { EvalConfig, EvalRunSummary, ExpectedSource, SearchHit } from "@/lib/eval/types";
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
+import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { LadanConfigSpec } from "@/lib/config-engine/spec";
 import { USER_ROLES } from "@/lib/auth/rbac";
@@ -125,6 +126,48 @@ export const openwebuiConnection = pgTable(
   (t) => [
     uniqueIndex("openwebui_connection_label_uq").on(t.label),
     uniqueIndex("openwebui_connection_host_uq").on(t.host),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Eneo integration
+// ---------------------------------------------------------------------------
+
+/**
+ * A stored connection to an external Eneo instance, used by the Eneo
+ * integration to register Ladan's MCP servers in Eneo on the operator's behalf
+ * (`/api/v1/mcp-servers/...` via the `X-API-Key` header). Mirrors
+ * `openwebui_connection`: the service key is AES-GCM encrypted at rest
+ * (`src/lib/crypto/encryption.ts`) and only its last 4 chars
+ * (`service_key_preview`) are shown in the UI; it is decrypted only at command
+ * time. The service key is a tenant-scoped admin key the operator mints in
+ * Eneo's own UI (Eneo blocks API-key creation over its API).
+ */
+export const eneoConnection = pgTable(
+  "eneo_connection",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    label: text("label").notNull(),
+    baseUrl: text("base_url").notNull(),
+    /** Host (incl. port) parsed from `base_url`; uniquely indexed (one Eneo = one connection). */
+    host: text("host").notNull(),
+    serviceKeyEncrypted: bytea("service_key_encrypted").notNull(),
+    serviceKeyPreview: text("service_key_preview").notNull(),
+    /**
+     * The restricted-scope Ladan `api_key` Eneo presents as its bearer once
+     * paired. `set null` on delete so revoking the key doesn't orphan the row;
+     * a re-pair re-mints (Eneo never hands the stored credential back).
+     */
+    callbackApiKeyId: uuid("callback_api_key_id").references(() => apiKey.id, {
+      onDelete: "set null",
+    }),
+    /** Eneo-side state created at pairing time; null until paired. */
+    eneoConfig: jsonb("eneo_config").$type<EneoPairingConfig>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("eneo_connection_label_uq").on(t.label),
+    uniqueIndex("eneo_connection_host_uq").on(t.host),
   ],
 );
 

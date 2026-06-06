@@ -10,6 +10,7 @@ import {
   providerCredential,
   sourceDocument,
 } from "@/lib/db/schema";
+import { ensurePushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { computeEffectiveDate } from "@/lib/mcp/page-dates";
@@ -108,6 +109,35 @@ function publicShape(row: typeof sourceDocument.$inferSelect): SourceDocumentPub
     updatedAt: row.updatedAt,
     indexedAt: row.indexedAt,
   };
+}
+
+/** Stable push source captures funnel into, per collection. */
+const CAPTURE_SOURCE_SLUG = "captured-documents";
+const CAPTURE_SOURCE_NAME = "Captured documents";
+
+/**
+ * Save a document's text into a collection in one call: ensure the collection's
+ * dedicated "captured documents" push source, then upsert the document. The
+ * external id is content-addressed (sha256 of title ‖ text) so re-capturing the
+ * same document is idempotent rather than producing duplicates. This is the
+ * file-drop→ingest path for hosts that only surface a file's extracted text to
+ * the model (e.g. Eneo) — the model passes the text it can see.
+ */
+export async function captureDocumentToCollection(
+  collectionSlug: string,
+  input: { title: string; text: string },
+  deps: UpsertSourceDocumentDeps = {},
+): Promise<SourceDocumentPublic> {
+  const source = await ensurePushDataSourceForCollection(collectionSlug, {
+    name: CAPTURE_SOURCE_NAME,
+    slug: CAPTURE_SOURCE_SLUG,
+  });
+  const externalId = createHash("sha256")
+    .update(input.title)
+    .update("\0")
+    .update(input.text)
+    .digest("hex");
+  return upsertPushDocument(source.id, { externalId, title: input.title, text: input.text }, deps);
 }
 
 export async function upsertPushDocument(

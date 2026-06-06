@@ -1,0 +1,35 @@
+import { z } from "@/lib/openapi/zod";
+
+/**
+ * Operator-supplied fields for an `eneo_connection` row. The service key is
+ * write-only: required on create, optional on update (an empty value keeps the
+ * stored key, since the form never re-shows it). `*Shape` exports let the web
+ * action and any derived form reuse the same field definitions.
+ */
+export const EneoConnectionCreateShape = {
+  label: z.string().min(1).max(200),
+  baseUrl: z.string().url().max(2000),
+  serviceKey: z.string().min(1).max(4000),
+};
+export const EneoConnectionCreateSchema = z.object(EneoConnectionCreateShape);
+export type EneoConnectionCreate = z.infer<typeof EneoConnectionCreateSchema>;
+
+export const EneoConnectionUpdateShape = {
+  label: z.string().min(1).max(200),
+  baseUrl: z.string().url().max(2000),
+  /** Empty/omitted ⇒ keep the existing stored service key. */
+  serviceKey: z.string().max(4000).optional(),
+};
+export const EneoConnectionUpdateSchema = z.object(EneoConnectionUpdateShape);
+export type EneoConnectionUpdate = z.infer<typeof EneoConnectionUpdateSchema>;
+
+/**
+ * Input for pairing a connection: which Ladan MCP servers to register in Eneo
+ * as native MCP tool servers. The callback api_key is minted restricted-scoped
+ * to exactly these servers.
+ */
+export const EneoPairShape = {
+  exposedServerIds: z.array(z.string().uuid()).min(1).max(50),
+};
+export const EneoPairSchema = z.object(EneoPairShape);
+export type EneoPair = z.infer<typeof EneoPairSchema>;

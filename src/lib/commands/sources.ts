@@ -13,7 +13,7 @@ import type {
   LinkExistingSource,
   SubScopeCreate,
 } from "@/lib/schemas/crawl-source";
-import type { PushSourceCreate } from "@/lib/schemas/data-source";
+import type { CaptureDocument, PushSourceCreate } from "@/lib/schemas/data-source";
 import {
   createCrawlSourceForCollection,
   createOrphanCrawlSource,
@@ -30,6 +30,7 @@ import {
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
 import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
+import { captureDocumentToCollection } from "@/lib/data-sources/documents";
 import {
   cancelRun,
   enqueueRun,
@@ -150,6 +151,25 @@ export function createPushSourceCommand(
       params: { collectionSlug, ...input },
     },
     () => createPushDataSourceForCollection(collectionSlug, input),
+  );
+}
+
+export function captureDocumentCommand(
+  authz: AuthzContext,
+  collectionSlug: string,
+  input: CaptureDocument,
+) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "data_source.document.upsert",
+      ...actorFields(authz),
+      targetType: "source_document",
+      resolveTargetId: (doc) => doc.id,
+      // Title only — the document body is user content, not an audit param.
+      params: { collectionSlug, title: input.title },
+    },
+    () => captureDocumentToCollection(collectionSlug, input),
   );
 }
 

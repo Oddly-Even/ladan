@@ -23,6 +23,9 @@ export type PromptRecipe = { command: string; title: string; content: string };
 /** Default id of the turnkey "Knowledge Assistant" model preset Ladan provisions. */
 export const DEFAULT_ASSISTANT_MODEL_ID = "ladan-knowledge-assistant";
 
+/** Tag set on the assistant preset so it's filterable in OpenWebUI's model selector. */
+export const LADAN_MODEL_TAG = "Ladan";
+
 /** Stable id of the announcement banner Ladan sets in OpenWebUI (reconciled by id). */
 export const LADAN_BANNER_ID = "ladan-knowledge-base";
 
@@ -198,20 +201,27 @@ export function defaultAssistantSystemPrompt(
   ].join("\n");
 }
 
-/** Starter chips shown on the assistant's empty chat screen (org language). */
+/**
+ * Starter chips for the assistant's empty chat screen (org language). OpenWebUI
+ * sends the chip text VERBATIM as the first message, so these are self-contained
+ * openers that stand on their own — unlike the slash-command recipes, which are
+ * templated with `{{variables}}` the user fills in. Avoid capability-description
+ * chips ("do a deep analysis of a question"): sent as-is they lack a topic and
+ * the model just asks for one.
+ */
 export function defaultSuggestionPrompts(language: OrgLanguage): string[] {
   if (language === "en") {
     return [
-      "Give me an overview of a topic in the knowledge base",
-      "Research a question in depth, with sources",
-      "Fact-check a claim against the knowledge base",
-      "Find an e-service for a need",
+      "What can you help me with?",
+      "Give me an overview of what's in the knowledge base.",
+      "What's new recently?",
+      "What e-services are available and what are they for?",
     ];
   }
   return [
-    "Ge mig en lägesbild om ett ämne i kunskapsbasen",
-    "Gör en djupanalys av en fråga, med källor",
-    "Källkolla ett påstående mot kunskapsbasen",
-    "Hitta en e-tjänst för ett behov",
+    "Vad kan du hjälpa mig med?",
+    "Ge mig en översikt av vad som finns i kunskapsbasen.",
+    "Vad är nytt den senaste tiden?",
+    "Vilka e-tjänster finns och vad används de till?",
   ];
 }

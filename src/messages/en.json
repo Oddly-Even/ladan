@@ -116,7 +116,9 @@
       "providers": "Providers & models",
       "completionEndpoints": "Completion endpoints",
       "config": "Config (plan/apply)",
+      "integrations": "Integrations",
       "openwebui": "OpenWebUI",
+      "eneo": "Eneo",
       "apiDocs": "API docs",
       "audit": "Logs",
       "usage": "Storage & hosting"
@@ -1698,6 +1700,62 @@
     },
     "invalidJson": "The spec is not valid JSON.",
     "needsPrune": "This would destroy resources. Enable Prune to confirm."
+  },
+  "Eneo": {
+    "page": {
+      "metaTitle": "Eneo",
+      "title": "Eneo",
+      "subtitle": "Connect an Eneo instance and register Ladan's MCP servers as native tools inside it.",
+      "emptyTitle": "No Eneo connections",
+      "emptyDescription": "Add an Eneo instance to register Ladan's knowledge and control-plane MCP servers as tools its assistants can call.",
+      "keyPreview": "key …{preview}",
+      "serversSectionTitle": "Registered MCP servers",
+      "noServers": "Not paired yet. Pair this connection to register MCP servers in Eneo."
+    },
+    "connection": {
+      "newButton": "New connection",
+      "editButton": "Edit",
+      "newTitle": "Add Eneo connection",
+      "editTitle": "Edit Eneo connection",
+      "newDescription": "Store an Eneo instance's base URL and a service API key. The key is encrypted at rest.",
+      "editDescription": "Update the label or base URL. Leave the service key blank to keep the stored one.",
+      "saving": "Saving…",
+      "saveButton": "Save",
+      "labelLabel": "Label",
+      "labelPlaceholder": "Production Eneo",
+      "baseUrlLabel": "Base URL",
+      "baseUrlPlaceholder": "https://eneo.example.com",
+      "baseUrlHelp": "The Eneo instance's base URL. Ladan calls its /api/v1 admin API.",
+      "keyLabel": "Service API key",
+      "keyKeepPlaceholder": "Keep stored key (…{preview})",
+      "keyHelp": "An Eneo admin service key (X-API-Key), created in Eneo. Eneo blocks API-key creation over its API, so paste it here.",
+      "toastAdded": "Connection added",
+      "toastUpdated": "Connection updated",
+      "toastFailed": "Could not save the connection",
+      "deleteTooltip": "Delete connection",
+      "deletePaired": "Unpair before deleting — registered Eneo servers and the callback key would be orphaned.",
+      "deleteConfirm": "Delete the Eneo connection “{label}”?",
+      "toastDeleted": "Connection deleted",
+      "toastDeleteFailed": "Could not delete the connection"
+    },
+    "pair": {
+      "button": "Pair",
+      "title": "Pair with Eneo",
+      "description": "Register the selected Ladan MCP servers in Eneo. Ladan mints a scoped callback key, registers each server, and syncs and approves its tools.",
+      "pairing": "Pairing…",
+      "pairButton": "Pair",
+      "serversLabel": "MCP servers to register",
+      "serversHelp": "Select the knowledge servers Eneo assistants should search. Include the control-plane server to manage Ladan data (collections, sources, captured documents) from Eneo.",
+      "controlPlaneBadge": "Control plane",
+      "pairedBadge": "Paired · {count} servers",
+      "unpairButton": "Unpair",
+      "unpairTitle": "Unpair from Eneo",
+      "unpairConfirm": "Remove the registered MCP servers from Eneo and revoke the callback key?",
+      "toastPaired": "Paired with Eneo",
+      "notice": "Attach the registered servers to your Eneo assistants in Eneo.",
+      "toastUnpaired": "Unpaired",
+      "toastFailed": "Pairing failed"
+    }
   },
   "OpenWebUI": {
     "page": {

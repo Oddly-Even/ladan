@@ -98,6 +98,11 @@ export type AuditAction =
   | "admin.config.promote"
   | "admin.config.discard"
   | "admin.openwebui_connection.update_provisioning"
+  | "admin.eneo_connection.create"
+  | "admin.eneo_connection.update"
+  | "admin.eneo_connection.delete"
+  | "admin.eneo_connection.pair"
+  | "admin.eneo_connection.unpair"
   | "admin.audit.view";
 
 export type AuditResult = "ok" | "error";
