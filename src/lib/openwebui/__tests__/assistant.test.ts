@@ -66,6 +66,7 @@ describe("provisionAssistant", () => {
     expect(body.base_model_id).toBe("gpt-oss");
     expect(body.params).toEqual({ system: "Be grounded." });
     expect(body.meta.suggestion_prompts).toEqual([{ content: "Ask X" }]);
+    expect(body.meta.tags).toEqual([{ name: "Ladan" }]);
     // Bridge by stable id; the two Ladan tool servers at indices 0 and 2; foreign skipped.
     expect(body.meta.toolIds).toEqual([LADAN_FILE_BRIDGE_TOOL_ID, "server:0", "server:2"]);
   });
