@@ -306,6 +306,26 @@ export function removeCompletionEndpoint(spec: LadanConfigSpec, slug: string): L
   return { ...spec, completionEndpoints: removeByKey(spec.completionEndpoints, slug, bySlug) };
 }
 
+/**
+ * Merge a partial edit into an existing completion-endpoint entry, keyed by slug.
+ * The caller pre-maps ids → refs (completionModel) and ids → slugs (servers); the
+ * Turnstile secret is never part of the patch (supplied at promote). Throws if the
+ * endpoint isn't in the document.
+ */
+export function updateCompletionEndpointInSpec(
+  spec: LadanConfigSpec,
+  slug: string,
+  patch: Partial<Omit<SpecCompletionEndpoint, "slug" | "turnstileSecretRef">>,
+): LadanConfigSpec {
+  const idx = spec.completionEndpoints.findIndex((e) => e.slug === slug);
+  if (idx < 0) throw new Error(`completion endpoint "${slug}" is not in the config document`);
+  const merged = { ...spec.completionEndpoints[idx]!, ...patch };
+  return {
+    ...spec,
+    completionEndpoints: spec.completionEndpoints.map((e, i) => (i === idx ? merged : e)),
+  };
+}
+
 export function upsertApiKey(spec: LadanConfigSpec, input: SpecApiKey): LadanConfigSpec {
   return { ...spec, apiKeys: upsert(spec.apiKeys, input, byName) };
 }

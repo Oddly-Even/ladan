@@ -202,8 +202,7 @@
       "rateWindow": "Tidsfönster (sekunder)",
       "chatMax": "Chattsvar per session",
       "turnstileSitekey": "Turnstile sitekey (publik)",
-      "turnstileSecret": "Turnstile-hemlighet",
-      "turnstileSecretKeep": "Lämna tomt för att behålla nuvarande hemlighet.",
+      "turnstileSecretAtPromote": "Turnstile-hemligheten anges inte här — ange den när du granskar & befordrar det här utkastet i Konfiguration.",
       "turnstileHostname": "Turnstile förväntat värdnamn",
       "add": "Skapa",
       "save": "Spara",
@@ -217,9 +216,9 @@
       "confirm": "Ta bort"
     },
     "toast": {
-      "created": "Ändpunkt skapad",
-      "updated": "Ändpunkt uppdaterad",
-      "deleted": "Ändpunkt borttagen",
+      "created": "Ändpunkt köad — granska & befordra i Konfiguration",
+      "updated": "Ändring köad — granska & befordra i Konfiguration",
+      "deleted": "Borttagning köad — granska & befordra i Konfiguration",
       "failed": "Något gick fel"
     },
     "tryPanel": {

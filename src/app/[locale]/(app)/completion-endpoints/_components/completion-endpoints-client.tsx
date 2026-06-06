@@ -54,7 +54,6 @@ type FormState = {
   rateLimitWindowSeconds: string;
   chatMaxPerSession: string;
   turnstileSitekey: string;
-  turnstileSecret: string;
   turnstileExpectedHostname: string;
 };
 
@@ -105,7 +104,6 @@ export function CompletionEndpointsClient({
       rateLimitWindowSeconds: String(ep.rateLimitWindowSeconds),
       chatMaxPerSession: String(ep.chatMaxPerSession),
       turnstileSitekey: ep.turnstileSitekey ?? "",
-      turnstileSecret: "",
       turnstileExpectedHostname: ep.turnstileExpectedHostname ?? "",
     });
     setDialogOpen(true);
@@ -136,8 +134,6 @@ export function CompletionEndpointsClient({
           completionModelId: form.completionModelId,
           serverIds: form.serverIds,
           ...access,
-          // Only send the secret when the operator typed a new one.
-          ...(form.turnstileSecret.trim() ? { turnstileSecret: form.turnstileSecret.trim() } : {}),
         });
         toast.success(t("toast.updated"));
       } else {
@@ -147,7 +143,6 @@ export function CompletionEndpointsClient({
           completionModelId: form.completionModelId,
           serverIds: form.serverIds,
           ...access,
-          ...(form.turnstileSecret.trim() ? { turnstileSecret: form.turnstileSecret.trim() } : {}),
         });
         toast.success(t("toast.created"));
       }
@@ -380,22 +375,7 @@ export function CompletionEndpointsClient({
                 onChange={(e) => set("turnstileSitekey", e.target.value)}
               />
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="ce-ts-secret">{t("form.turnstileSecret")}</Label>
-              <Input
-                id="ce-ts-secret"
-                type="password"
-                autoComplete="off"
-                placeholder={
-                  editing?.turnstileSecretPreview ? `••••${editing.turnstileSecretPreview}` : ""
-                }
-                value={form.turnstileSecret}
-                onChange={(e) => set("turnstileSecret", e.target.value)}
-              />
-              {editing ? (
-                <p className="text-muted-foreground text-xs">{t("form.turnstileSecretKeep")}</p>
-              ) : null}
-            </div>
+            <p className="text-muted-foreground text-xs">{t("form.turnstileSecretAtPromote")}</p>
             <div className="grid gap-2">
               <Label htmlFor="ce-ts-host">{t("form.turnstileHostname")}</Label>
               <Input
@@ -434,7 +414,6 @@ function emptyForm(modelId: string): FormState {
     rateLimitWindowSeconds: "",
     chatMaxPerSession: "",
     turnstileSitekey: "",
-    turnstileSecret: "",
     turnstileExpectedHostname: "",
   };
 }

@@ -202,8 +202,7 @@
       "rateWindow": "Rate window (seconds)",
       "chatMax": "Chat turns per session",
       "turnstileSitekey": "Turnstile sitekey (public)",
-      "turnstileSecret": "Turnstile secret",
-      "turnstileSecretKeep": "Leave blank to keep the current secret.",
+      "turnstileSecretAtPromote": "The Turnstile secret isn't set here — supply it when you review & promote this draft in Config.",
       "turnstileHostname": "Turnstile expected hostname",
       "add": "Create",
       "save": "Save",
@@ -217,9 +216,9 @@
       "confirm": "Delete"
     },
     "toast": {
-      "created": "Endpoint created",
-      "updated": "Endpoint updated",
-      "deleted": "Endpoint deleted",
+      "created": "Endpoint staged — review & promote in Config",
+      "updated": "Edit staged — review & promote in Config",
+      "deleted": "Removal staged — review & promote in Config",
       "failed": "Something went wrong"
     },
     "tryPanel": {
