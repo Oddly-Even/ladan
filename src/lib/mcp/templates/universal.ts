@@ -29,6 +29,8 @@ import {
   buildServerScopeSuffix,
   buildToolDefinitions,
   clampToolDefCollections,
+  toMaterializedConfig,
+  type MaterializedToolConfig,
 } from "./materialize";
 import type { TemplateToolDef, ToolContext } from "./types";
 
@@ -135,4 +137,18 @@ export async function materializeUniversalServerTools(
     scopeSuffix,
     overrideFor: () => undefined,
   });
+}
+
+/**
+ * Sibling of `materializeServerToolConfigs` (the template path) for universal
+ * endpoints: returns the (kind, name, config) tuples for the *same* tool defs
+ * the universal MCP surface advertises. The upload pipeline reads its file-intake
+ * config off this so a universal endpoint's "accepts uploads" answer can't drift
+ * from the `ingest` tool it actually exposes (`resolveIntakeConfig`).
+ */
+export async function materializeUniversalServerToolConfigs(
+  embeddingModelId: string,
+): Promise<MaterializedToolConfig[]> {
+  const { defs } = await universalToolDefs(embeddingModelId);
+  return defs.map(toMaterializedConfig);
 }

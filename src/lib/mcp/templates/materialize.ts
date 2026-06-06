@@ -450,7 +450,7 @@ export type MaterializedToolConfig =
  * `materializeServerToolConfigs` (playground dispatch) call this so the
  * two paths can't drift on what a kind's config shape is.
  */
-function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig {
+export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedToolConfig {
   switch (toolDef.kind) {
     case "search_knowledge": {
       return {
