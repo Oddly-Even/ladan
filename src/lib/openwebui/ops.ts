@@ -1,6 +1,7 @@
 /**
  * Op registry for the `openwebui-models` MCP integration. One entry per
- * OpenWebUI model-admin operation; a single tool kind (`openwebui_model_op`,
+ * OpenWebUI admin operation (models, prompts, assistant, banner); a single tool
+ * kind (`openwebui_op`,
  * see `src/lib/mcp/tools/openwebui/`) materializes one tool per entry and the
  * builder looks the entry up by name. Mirrors the management op-registry shape,
  * but ops take an `OpenWebUiClient` (an external system) instead of an
@@ -11,6 +12,20 @@
  */
 import { z } from "zod";
 import type { DeepPartial, OpenWebUiClient, OpenWebUiModel } from "./client";
+import {
+  DEFAULT_ASSISTANT_MODEL_ID,
+  defaultAssistantName,
+  defaultAssistantSystemPrompt,
+  defaultBannerContent,
+  defaultPromptRecipes,
+  defaultSuggestionPrompts,
+  LADAN_BANNER_ID,
+  resolveOrgContext,
+  type OrgLanguage,
+} from "./defaults";
+import { findPromptIdByCommand, removePromptsByCommand, upsertPrompts } from "./prompts";
+import { provisionAssistant } from "./assistant";
+import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
 
 export type ZodShape = Record<string, z.ZodTypeAny>;
 
@@ -99,7 +114,7 @@ const CreateModelShape = {
 const CreateModelSchema = z.object(CreateModelShape);
 type CreateModelArgs = z.infer<typeof CreateModelSchema>;
 
-export const OPENWEBUI_MODEL_OPS: OpenWebUiOp[] = [
+const MODEL_OPS: OpenWebUiOp[] = [
   defineOp<Record<string, never>>({
     name: "list_models",
     title: "List OpenWebUI models",
@@ -186,6 +201,311 @@ export const OPENWEBUI_MODEL_OPS: OpenWebUiOp[] = [
   }),
 ];
 
-export const OPENWEBUI_MODEL_OPS_BY_NAME: Map<string, OpenWebUiOp> = new Map(
-  OPENWEBUI_MODEL_OPS.map((op) => [op.name, op]),
+// --- Prompts: slash-command recipes (OpenWebUI Prompts) ---
+
+/** Normalize to a single leading slash so commands reconcile by a stable key. */
+function normalizeCommand(raw: string): string {
+  return `/${raw.trim().replace(/^\/+/, "")}`;
+}
+
+const LanguageShape = {
+  language: z
+    .enum(["sv", "en"])
+    .optional()
+    .describe("Override the content language (sv|en). Defaults to the org's configured language."),
+};
+
+const CommandShape = {
+  command: z
+    .string()
+    .min(1)
+    .describe("The slash-command, e.g. '/overview' (a leading slash is added if omitted)."),
+};
+const CommandSchema = z.object(CommandShape);
+
+const CreatePromptShape = {
+  ...CommandShape,
+  title: z.string().min(1).describe("Display title shown in the OpenWebUI prompt picker."),
+  content: z
+    .string()
+    .min(1)
+    .describe("The prompt body inserted into the chat (supports {{vars}})."),
+};
+const CreatePromptSchema = z.object(CreatePromptShape);
+type CreatePromptArgs = z.infer<typeof CreatePromptSchema>;
+
+const UpdatePromptShape = {
+  ...CommandShape,
+  title: z.string().min(1).optional().describe("New display title (unchanged if omitted)."),
+  content: z.string().min(1).optional().describe("New prompt body (unchanged if omitted)."),
+};
+const UpdatePromptSchema = z.object(UpdatePromptShape);
+type UpdatePromptArgs = z.infer<typeof UpdatePromptSchema>;
+
+const ProvisionPromptsSchema = z.object(LanguageShape);
+type ProvisionPromptsArgs = z.infer<typeof ProvisionPromptsSchema>;
+
+async function resolveLanguage(override: OrgLanguage | undefined): Promise<OrgLanguage> {
+  return override ?? (await resolveOrgContext()).language;
+}
+
+const PROMPT_OPS: OpenWebUiOp[] = [
+  defineOp<Record<string, never>>({
+    name: "list_prompts",
+    title: "List OpenWebUI prompts",
+    description:
+      "List the slash-command prompts configured in the connected OpenWebUI instance. Returns each prompt's command, title, and content.",
+    readOnly: true,
+    inputSchema: {},
+    parse: () => ({}),
+    run: (client) => client.listPrompts(),
+  }),
+  defineOp<CreatePromptArgs>({
+    name: "create_prompt",
+    title: "Create an OpenWebUI prompt",
+    description:
+      "Create a slash-command prompt in the connected OpenWebUI instance, visible to all users. Use this to add a reusable chat recipe.",
+    readOnly: false,
+    requiresConfirm: true,
+    inputSchema: CreatePromptShape,
+    parse: (raw) => CreatePromptSchema.parse(raw),
+    confirmSummary: (a) => `Create OpenWebUI prompt "${normalizeCommand(a.command)}".`,
+    run: (client, args) =>
+      client.createPrompt({
+        command: normalizeCommand(args.command),
+        title: args.title,
+        content: args.content,
+      }),
+  }),
+  defineOp<UpdatePromptArgs>({
+    name: "update_prompt",
+    title: "Update an OpenWebUI prompt",
+    description:
+      "Update the title and/or content of an existing slash-command prompt (found by its command). Fields you omit are left unchanged.",
+    readOnly: false,
+    requiresConfirm: true,
+    inputSchema: UpdatePromptShape,
+    parse: (raw) => UpdatePromptSchema.parse(raw),
+    confirmSummary: (a) => `Update OpenWebUI prompt "${normalizeCommand(a.command)}".`,
+    run: async (client, args) => {
+      const command = normalizeCommand(args.command);
+      const id = await findPromptIdByCommand(client, command);
+      if (!id) throw new Error(`No OpenWebUI prompt with command "${command}".`);
+      const current = await client.getPrompt(id);
+      const title =
+        args.title ??
+        (typeof current?.name === "string"
+          ? current.name
+          : typeof current?.title === "string"
+            ? current.title
+            : command);
+      const content = args.content ?? (typeof current?.content === "string" ? current.content : "");
+      return client.updatePrompt(id, { command, title, content });
+    },
+  }),
+  defineOp<{ command: string }>({
+    name: "delete_prompt",
+    title: "Delete an OpenWebUI prompt",
+    description:
+      "Delete a slash-command prompt from the connected OpenWebUI instance (found by its command). This is permanent.",
+    readOnly: false,
+    requiresConfirm: true,
+    destructiveHint: true,
+    inputSchema: CommandShape,
+    parse: (raw) => CommandSchema.parse(raw),
+    confirmSummary: (a) => `Permanently delete OpenWebUI prompt "${normalizeCommand(a.command)}".`,
+    run: async (client, args) => {
+      const command = normalizeCommand(args.command);
+      await removePromptsByCommand(client, [command]);
+      return { deleted: command };
+    },
+  }),
+  defineOp<ProvisionPromptsArgs>({
+    name: "provision_knowledge_prompts",
+    title: "Install Ladan knowledge prompts",
+    description:
+      "Install Ladan's curated knowledge slash-commands (overview, deep research, fact-check, e-services, news) into the connected OpenWebUI instance so users can drive the knowledge tools without knowing their names. Idempotent: re-running updates the existing prompts.",
+    readOnly: false,
+    requiresConfirm: true,
+    inputSchema: LanguageShape,
+    parse: (raw) => ProvisionPromptsSchema.parse(raw),
+    confirmSummary: () => "Install Ladan's curated knowledge slash-commands into OpenWebUI.",
+    run: async (client, args) => {
+      const language = await resolveLanguage(args.language);
+      const commands = await upsertPrompts(client, defaultPromptRecipes(language));
+      return { installed: commands };
+    },
+  }),
+  defineOp<ProvisionPromptsArgs>({
+    name: "remove_knowledge_prompts",
+    title: "Remove Ladan knowledge prompts",
+    description:
+      "Remove Ladan's curated knowledge slash-commands from the connected OpenWebUI instance.",
+    readOnly: false,
+    requiresConfirm: true,
+    destructiveHint: true,
+    inputSchema: LanguageShape,
+    parse: (raw) => ProvisionPromptsSchema.parse(raw),
+    confirmSummary: () => "Remove Ladan's curated knowledge slash-commands from OpenWebUI.",
+    run: async (client, args) => {
+      const language = await resolveLanguage(args.language);
+      const commands = defaultPromptRecipes(language).map((r) => r.command);
+      await removePromptsByCommand(client, commands);
+      return { removed: commands };
+    },
+  }),
+];
+
+// --- Assistant: turnkey "Knowledge Assistant" preset + starter chips ---
+
+const SetSuggestionPromptsShape = {
+  ...ModelIdShape,
+  prompts: z
+    .array(z.string().min(1))
+    .max(20)
+    .describe("Starter prompt chips shown on the model's empty chat screen."),
+};
+const SetSuggestionPromptsSchema = z.object(SetSuggestionPromptsShape);
+type SetSuggestionPromptsArgs = z.infer<typeof SetSuggestionPromptsSchema>;
+
+const ProvisionAssistantShape = {
+  base_model_id: z
+    .string()
+    .min(1)
+    .describe("Underlying base model to bind the assistant to (from list_base_models)."),
+  model_id: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(`Id for the assistant preset (defaults to "${DEFAULT_ASSISTANT_MODEL_ID}").`),
+  name: z.string().min(1).optional().describe("Display name (defaults to a generated name)."),
+  ...LanguageShape,
+};
+const ProvisionAssistantSchema = z.object(ProvisionAssistantShape);
+type ProvisionAssistantArgs = z.infer<typeof ProvisionAssistantSchema>;
+
+const ASSISTANT_OPS: OpenWebUiOp[] = [
+  defineOp<SetSuggestionPromptsArgs>({
+    name: "set_suggestion_prompts",
+    title: "Set OpenWebUI starter prompts",
+    description:
+      "Set the starter prompt chips shown on a model's empty chat screen. Replaces the existing chips.",
+    readOnly: false,
+    requiresConfirm: true,
+    inputSchema: SetSuggestionPromptsShape,
+    parse: (raw) => SetSuggestionPromptsSchema.parse(raw),
+    confirmSummary: (a) => `Set ${a.prompts.length} starter prompt(s) on model "${a.model_id}".`,
+    run: (client, args) =>
+      client.updateModel(args.model_id, {
+        meta: { suggestion_prompts: args.prompts.map((content) => ({ content })) },
+      }),
+  }),
+  defineOp<ProvisionAssistantArgs>({
+    name: "provision_knowledge_assistant",
+    title: "Create the Ladan Knowledge Assistant",
+    description:
+      "Create (or update) a turnkey 'Knowledge Assistant' model preset bound to a base model: a tool-savvy system prompt, starter chips, and the Ladan file bridge + tool servers bound to it. Idempotent on the model id.",
+    readOnly: false,
+    requiresConfirm: true,
+    inputSchema: ProvisionAssistantShape,
+    parse: (raw) => ProvisionAssistantSchema.parse(raw),
+    confirmSummary: (a) =>
+      `Create/update the Knowledge Assistant "${a.model_id ?? DEFAULT_ASSISTANT_MODEL_ID}" on base model "${a.base_model_id}".`,
+    run: async (client, args) => {
+      const org = await resolveOrgContext();
+      const language = args.language ?? org.language;
+      const modelId = await provisionAssistant(client, {
+        modelId: args.model_id ?? DEFAULT_ASSISTANT_MODEL_ID,
+        baseModelId: args.base_model_id,
+        name: args.name ?? defaultAssistantName(language, org.organizationName),
+        systemPrompt: defaultAssistantSystemPrompt(language, org.organizationName),
+        suggestionPrompts: defaultSuggestionPrompts(language),
+      });
+      return { model_id: modelId };
+    },
+  }),
+];
+
+// --- Banner: admin announcement banner ---
+
+const SetBannerShape = {
+  content: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Banner text (Markdown). Defaults to a generated announcement in the org language."),
+  type: z
+    .enum(["info", "warning", "error", "success"])
+    .optional()
+    .describe("Banner style (default info)."),
+  dismissible: z
+    .boolean()
+    .optional()
+    .describe("Whether users can dismiss the banner (default true)."),
+  ...LanguageShape,
+};
+const SetBannerSchema = z.object(SetBannerShape);
+type SetBannerArgs = z.infer<typeof SetBannerSchema>;
+
+const BANNER_OPS: OpenWebUiOp[] = [
+  defineOp<Record<string, never>>({
+    name: "get_banner",
+    title: "List OpenWebUI banners",
+    description:
+      "List the admin announcement banners configured in the connected OpenWebUI instance.",
+    readOnly: true,
+    inputSchema: {},
+    parse: () => ({}),
+    run: (client) => client.getBanners(),
+  }),
+  defineOp<SetBannerArgs>({
+    name: "set_knowledge_banner",
+    title: "Set the knowledge-base banner",
+    description:
+      "Set (or replace) Ladan's announcement banner in the connected OpenWebUI instance. Leaves any other banners untouched.",
+    readOnly: false,
+    requiresConfirm: true,
+    inputSchema: SetBannerShape,
+    parse: (raw) => SetBannerSchema.parse(raw),
+    confirmSummary: () => "Set Ladan's knowledge-base banner in OpenWebUI.",
+    run: async (client, args) => {
+      const org = await resolveOrgContext();
+      const language = args.language ?? org.language;
+      const content = args.content ?? defaultBannerContent(language, org.organizationName);
+      const banners = await setKnowledgeBanner(client, {
+        id: LADAN_BANNER_ID,
+        content,
+        type: args.type,
+        dismissible: args.dismissible,
+      });
+      return { banners };
+    },
+  }),
+  defineOp<Record<string, never>>({
+    name: "clear_knowledge_banner",
+    title: "Clear the knowledge-base banner",
+    description:
+      "Remove Ladan's announcement banner from the connected OpenWebUI instance. Leaves any other banners in place.",
+    readOnly: false,
+    requiresConfirm: true,
+    destructiveHint: true,
+    inputSchema: {},
+    parse: () => ({}),
+    confirmSummary: () => "Remove Ladan's knowledge-base banner from OpenWebUI.",
+    run: async (client) => {
+      const banners = await clearKnowledgeBanner(client, LADAN_BANNER_ID);
+      return { banners };
+    },
+  }),
+];
+
+export const OPENWEBUI_OPS: OpenWebUiOp[] = [
+  ...MODEL_OPS,
+  ...PROMPT_OPS,
+  ...ASSISTANT_OPS,
+  ...BANNER_OPS,
+];
+
+export const OPENWEBUI_OPS_BY_NAME: Map<string, OpenWebUiOp> = new Map(
+  OPENWEBUI_OPS.map((op) => [op.name, op]),
 );

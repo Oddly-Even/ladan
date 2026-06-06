@@ -31,6 +31,36 @@ export type OpenWebUiConnectionUpdate = z.infer<typeof OpenWebUiConnectionUpdate
  */
 export const OpenWebUiPairShape = {
   exposedServerIds: z.array(z.string().uuid()).min(1).max(50),
+  /** Install Ladan's curated knowledge slash-commands (default true). */
+  provisionPrompts: z.boolean().optional(),
+  /**
+   * Create a turnkey "Knowledge Assistant" model preset bound to this base model
+   * (system prompt + starter chips + file bridge). Omit to skip.
+   */
+  assistantBaseModelId: z.string().min(1).max(200).optional(),
+  /** Show an admin banner announcing the connected knowledge base (default false). */
+  provisionBanner: z.boolean().optional(),
+  /** Override the banner text (Markdown). Defaults to a generated announcement. */
+  bannerText: z.string().max(4000).optional(),
+  /** Override the content language for provisioned prompts/assistant/banner (sv|en). */
+  language: z.enum(["sv", "en"]).optional(),
 };
 export const OpenWebUiPairSchema = z.object(OpenWebUiPairShape);
 export type OpenWebUiPair = z.infer<typeof OpenWebUiPairSchema>;
+
+/**
+ * Toggle the optional extras on an already-paired connection without touching the
+ * callback key, tool servers, or bridge. `assistantEnabled` is the desired state;
+ * `assistantBaseModelId` is required to (re)create it and ignored when keeping an
+ * existing one or disabling. `*Shape` is reused by the management op + web action.
+ */
+export const OpenWebUiProvisioningShape = {
+  provisionPrompts: z.boolean(),
+  assistantEnabled: z.boolean(),
+  assistantBaseModelId: z.string().min(1).max(200).optional(),
+  provisionBanner: z.boolean(),
+  bannerText: z.string().max(4000).optional(),
+  language: z.enum(["sv", "en"]).optional(),
+};
+export const OpenWebUiProvisioningSchema = z.object(OpenWebUiProvisioningShape);
+export type OpenWebUiProvisioning = z.infer<typeof OpenWebUiProvisioningSchema>;

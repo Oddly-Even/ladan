@@ -32,6 +32,7 @@ services:
       URL_INGEST_ALLOW_PRIVATE_IPS: true
       DATABASE_URL: postgres://ladan:ladan@postgres:5432/ladan
       REDIS_URL: redis://redis:6379
+      PUBLIC_BASE_URL: http://host.docker.internal:3001
       # S3-compatible object storage (MinIO in dev). Production deployments
       # point at AWS/R2/B2 — same env names, different endpoint.
       S3_ENDPOINT: http://minio:9000

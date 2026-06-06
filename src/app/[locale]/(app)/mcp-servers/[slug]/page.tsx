@@ -133,7 +133,7 @@ export default async function McpServerDetailPage({
   // and universal endpoints get no card.
   const settingsFields: EndpointSettingsField[] = template
     ? Object.entries(template.parameters)
-        .filter(([, decl]) => decl.type === "string")
+        .filter(([, decl]) => decl.type === "string" && !decl.hidden)
         .map(([key, decl]) => ({
           key,
           label: decl.label,

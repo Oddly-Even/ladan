@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listConnections } from "@/lib/openwebui/connection";
+import { defaultBannerContent, resolveOrgContext } from "@/lib/openwebui/defaults";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -27,7 +28,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OpenWebUiIntegrationPage() {
   await requireCan("manage", "McpServer");
   const t = await getTranslations("OpenWebUI.page");
-  const [connections, servers] = await Promise.all([listConnections(), listMcpServers()]);
+  const [connections, servers, org] = await Promise.all([
+    listConnections(),
+    listMcpServers(),
+    resolveOrgContext(),
+  ]);
+  const defaultBannerText = defaultBannerContent(org.language, org.organizationName);
 
   // Map each connection to the MCP servers that reference it (template + param).
   const serversByConnection = new Map<string, { slug: string; name: string }[]>();
@@ -41,9 +47,11 @@ export default async function OpenWebUiIntegrationPage() {
   }
 
   // Servers the operator can expose to OpenWebUI as tool servers. oauth-mode
-  // slugs can't use the static-bearer tool-server surface, so they're excluded.
+  // slugs can't use the static-bearer tool-server surface; the openwebui-models
+  // admin servers are this connection's *control plane for OpenWebUI itself*, so
+  // exposing them back into OpenWebUI is recursive — both are excluded.
   const pairableServers = servers
-    .filter((s) => s.authMode !== "oauth")
+    .filter((s) => s.authMode !== "oauth" && s.templateId !== TEMPLATE_ID)
     .map((s) => ({ id: s.id, name: s.name, slug: s.slug }));
 
   return (
@@ -82,6 +90,14 @@ export default async function OpenWebUiIntegrationPage() {
                       paired={c.owuiConfig != null}
                       pairedCount={c.owuiConfig?.toolServerUrls.length ?? 0}
                       servers={pairableServers}
+                      defaultBannerText={defaultBannerText}
+                      unreachableCount={c.owuiConfig?.unreachableToolServers?.length ?? 0}
+                      pairedExtras={{
+                        prompts: (c.owuiConfig?.providedPromptCommands?.length ?? 0) > 0,
+                        assistant: c.owuiConfig?.assistantModelId != null,
+                        banner: c.owuiConfig?.bannerId != null,
+                        bannerText: c.owuiConfig?.bannerText ?? "",
+                      }}
                     />
                     <ConnectionDialog
                       connection={{

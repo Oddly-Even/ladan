@@ -54,7 +54,7 @@ export function isSessionScopedToolKind(kind: string): boolean {
  * Kinds NOT mapped to a bundle are **always-on / not capability-gated**:
  *   - `grounding` — free context, granted unconditionally.
  *   - `ask_user` / `apps_demo_greeting` — content-free UI affordances.
- *   - `management_op` / `openwebui_model_op` — privileged control-plane surfaces,
+ *   - `management_op` / `openwebui_op` — privileged control-plane surfaces,
  *     not part of a knowledge gateway's capability set (a scoped key never
  *     reaches a management server in practice; if it did, the bundle filter must
  *     not silently strip these — that's the management server's own authz job).

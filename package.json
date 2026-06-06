@@ -43,7 +43,8 @@
     "update:municipalities": "bun scripts/update-swedish-municipalities.ts",
     "detect:municipal-services": "bun scripts/detect-municipal-services.ts",
     "mcp:sync": "bun scripts/sync-mcp-json.ts",
-    "mcp:inspect": "bun scripts/mcp-inspect.ts"
+    "mcp:inspect": "bun scripts/mcp-inspect.ts",
+    "owui:clean": "bun scripts/clean-owui.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.77",

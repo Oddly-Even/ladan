@@ -1,5 +1,5 @@
 /**
- * Translate an OpenWebUI model-admin op into a live `ToolDefinition`. The
+ * Translate an OpenWebUI admin op into a live `ToolDefinition`. The
  * handler: validates the wire args via the op's `parse`, gates mutating ops
  * behind an elicitation confirm (or an explicit `confirm: true` arg — the
  * fallback used over the stateless OpenAPI projection OpenWebUI consumes),
@@ -47,7 +47,7 @@ function formatResult(result: unknown): CallToolResult {
   };
 }
 
-export type BuildOpenWebUiModelToolArgs = {
+export type BuildOpenWebUiOpToolArgs = {
   toolName: string;
   op: OpenWebUiOp;
   connectionId: string;
@@ -56,7 +56,7 @@ export type BuildOpenWebUiModelToolArgs = {
   description?: string;
 };
 
-export function buildOpenWebUiModelTool(args: BuildOpenWebUiModelToolArgs): ToolDefinition {
+export function buildOpenWebUiOpTool(args: BuildOpenWebUiOpToolArgs): ToolDefinition {
   const { op, connectionId, ctx } = args;
   const title = args.title ?? op.title;
   const description = args.description ?? op.description;

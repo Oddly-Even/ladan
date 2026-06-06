@@ -45,6 +45,13 @@ export type StringParam = {
   required?: boolean;
   pattern?: string;
   defaultValue?: string;
+  /**
+   * Operator-UI only: hide this field from the endpoint settings form. Use for a
+   * value that is set automatically and shouldn't be hand-edited (e.g.
+   * `openwebui-models`' `connection_id`, auto-wired when the server is created
+   * from the OpenWebUI integration page). The value is still stored + used.
+   */
+  hidden?: boolean;
 };
 
 export type NumberParam = {
@@ -589,15 +596,14 @@ export type ManagementToolDef = {
 };
 
 /**
- * openwebui_model_op: one OpenWebUI model-admin operation (list/get/update/
- * create/delete/toggle a workspace model preset). The `op` field is the
- * registry key in `src/lib/openwebui/ops.ts`; the `openwebui-models` template
- * emits one of these per registry entry, carrying the `openwebui_connection`
- * id whose base URL + admin token the op calls at runtime. See
- * `tools/openwebui/build.ts`.
+ * openwebui_op: one OpenWebUI admin operation (models, prompts, assistant, or
+ * banner). The `op` field is the registry key in `src/lib/openwebui/ops.ts`; the
+ * `openwebui-models` template emits one of these per registry entry, carrying the
+ * `openwebui_connection` id whose base URL + admin token the op calls at runtime.
+ * See `tools/openwebui/build.ts`.
  */
-export type OpenWebUiModelOpToolDef = {
-  kind: "openwebui_model_op";
+export type OpenWebUiOpToolDef = {
+  kind: "openwebui_op";
   /** Registry key (op name); also the default wire tool name. */
   op: string;
   name?: string;
@@ -630,7 +636,7 @@ export type TemplateToolDef =
   | GetDocumentToolDef
   | AppsDemoGreetingToolDef
   | ManagementToolDef
-  | OpenWebUiModelOpToolDef;
+  | OpenWebUiOpToolDef;
 
 // ---------------------------------------------------------------------------
 // Template definition

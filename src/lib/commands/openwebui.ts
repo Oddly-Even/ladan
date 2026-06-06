@@ -14,19 +14,38 @@ import type {
   OpenWebUiConnectionCreate,
   OpenWebUiConnectionUpdate,
   OpenWebUiPair,
+  OpenWebUiProvisioning,
 } from "@/lib/schemas/openwebui";
 import {
   createConnection,
   deleteConnection,
   listConnections,
+  loadConnectionSecret,
   updateConnection,
 } from "@/lib/openwebui/connection";
-import { pairConnection, unpairConnection } from "@/lib/openwebui/pairing";
+import { pairConnection, unpairConnection, updateProvisioning } from "@/lib/openwebui/pairing";
+import { createOpenWebUiClient } from "@/lib/openwebui/client";
 import { actorFields } from "./audit";
 
 export function listOpenWebUiConnectionsCommand(authz: AuthzContext) {
   authz.require("manage", "McpServer");
   return listConnections();
+}
+
+/**
+ * Read the base models available in the connected OpenWebUI instance — backs the
+ * assistant base-model picker in the Pair dialog. A plain read (no audit), gated
+ * on the same admin surface as the other connection commands.
+ */
+export async function listOpenWebUiBaseModelsCommand(
+  authz: AuthzContext,
+  id: string,
+): Promise<{ id: string; name: string }[]> {
+  authz.require("manage", "McpServer");
+  const secret = await loadConnectionSecret(id);
+  if (!secret) throw new Error(`openwebui_connection ${id} not found`);
+  const models = await createOpenWebUiClient(secret).listBaseModels();
+  return models.map((m) => ({ id: m.id, name: typeof m.name === "string" ? m.name : m.id }));
 }
 
 export function createOpenWebUiConnectionCommand(
@@ -90,9 +109,43 @@ export function pairOpenWebUiConnectionCommand(
       ...actorFields(authz),
       targetType: "openwebui_connection",
       targetId: id,
-      params: { connectionId: id, exposedServerIds: input.exposedServerIds },
+      params: { connectionId: id, ...input },
     },
-    () => pairConnection(id, { exposedServerIds: input.exposedServerIds }),
+    () =>
+      pairConnection(id, {
+        exposedServerIds: input.exposedServerIds,
+        provisionPrompts: input.provisionPrompts,
+        assistantBaseModelId: input.assistantBaseModelId,
+        provisionBanner: input.provisionBanner,
+        bannerText: input.bannerText,
+        language: input.language,
+      }),
+  );
+}
+
+export function updateOpenWebUiProvisioningCommand(
+  authz: AuthzContext,
+  id: string,
+  input: OpenWebUiProvisioning,
+) {
+  authz.require("manage", "McpServer");
+  return withAudit(
+    {
+      action: "admin.openwebui_connection.update_provisioning",
+      ...actorFields(authz),
+      targetType: "openwebui_connection",
+      targetId: id,
+      params: { connectionId: id, ...input },
+    },
+    () =>
+      updateProvisioning(id, {
+        provisionPrompts: input.provisionPrompts,
+        assistantEnabled: input.assistantEnabled,
+        assistantBaseModelId: input.assistantBaseModelId,
+        provisionBanner: input.provisionBanner,
+        bannerText: input.bannerText,
+        language: input.language,
+      }),
   );
 }
 

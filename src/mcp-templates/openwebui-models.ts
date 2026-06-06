@@ -18,15 +18,15 @@
  * server). See `src/lib/mcp/tools/openwebui/build.ts`.
  */
 import { defineMcpTemplate } from "@/lib/mcp/templates";
-import { OPENWEBUI_MODEL_OP_KIND } from "@/lib/mcp/tools/openwebui/types";
-import { OPENWEBUI_MODEL_OPS } from "@/lib/openwebui/ops";
+import { OPENWEBUI_OP_KIND } from "@/lib/mcp/tools/openwebui/types";
+import { OPENWEBUI_OPS } from "@/lib/openwebui/ops";
 
 export default defineMcpTemplate({
   id: "openwebui-models",
-  name: "OpenWebUI model admin",
+  name: "OpenWebUI admin",
   description:
-    "Configure an external OpenWebUI instance's workspace model presets (system prompt, parameters, base model) from chat. Calls OpenWebUI's admin model API; provisioned from the OpenWebUI integration settings.",
-  tags: [{ key: "template:openwebui-models", label: "OpenWebUI model admin", kind: "system" }],
+    "Configure an external OpenWebUI instance from chat: workspace model presets (system prompt, parameters, base model), slash-command prompts, a turnkey knowledge assistant, and announcement banners. Calls OpenWebUI's admin API; provisioned from the OpenWebUI integration settings.",
+  tags: [{ key: "template:openwebui-models", label: "OpenWebUI admin", kind: "system" }],
   hidden: true,
   parameters: {
     connection_id: {
@@ -35,14 +35,17 @@ export default defineMcpTemplate({
       description:
         "Id of the stored OpenWebUI connection (base URL + admin token) these tools call. Managed in the OpenWebUI integration settings.",
       required: true,
+      // Auto-wired when the server is created from the OpenWebUI integration page;
+      // a raw connection UUID is not something an operator should hand-edit.
+      hidden: true,
     },
   },
   setup: { kind: "parameter_form" },
   discoveryConfig: { enabled: true, pinned: ["list_models"] },
   materialize(params) {
     const connectionId = String(params.connection_id ?? "");
-    return OPENWEBUI_MODEL_OPS.map((op) => ({
-      kind: OPENWEBUI_MODEL_OP_KIND,
+    return OPENWEBUI_OPS.map((op) => ({
+      kind: OPENWEBUI_OP_KIND,
       op: op.name,
       name: op.name,
       title: op.title,
