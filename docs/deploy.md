@@ -2,17 +2,18 @@
 
 Ladan ships as a single Docker image (`ghcr.io/oddly-even/ladan`) that runs in several roles depending on its `CMD`:
 
-| Role               | Command            | What it does                                            |
-| ------------------ | ------------------ | ------------------------------------------------------- |
-| `app`              | `app` (default)    | Next.js server — UI, REST API, MCP transports           |
-| `worker-crawl`     | `worker-crawl`     | BullMQ worker for the `crawl` queue                     |
-| `worker-files`     | `worker-files`     | BullMQ worker for the `file-ingest` queue               |
-| `worker-reconcile` | `worker-reconcile` | BullMQ worker for the `reconcile` queue                 |
-| `worker-migrate`   | `worker-migrate`   | BullMQ worker for embedding-model migrations            |
-| `worker-eval`      | `worker-eval`      | BullMQ worker for the `eval` queue (evaluation runs)    |
-| `worker-all`       | `worker-all`       | All five queue workers in one process (small-footprint) |
-| `migrate`          | `migrate`          | Apply pending drizzle migrations and exit               |
-| CLI                | `cli <args>`       | Operator CLI inside the running image                   |
+| Role               | Command            | What it does                                                                                                                                                                                                                    |
+| ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`              | `app` (default)    | Next.js server — UI, REST API, MCP transports                                                                                                                                                                                   |
+| `worker-crawl`     | `worker-crawl`     | BullMQ worker for the `crawl` queue                                                                                                                                                                                             |
+| `worker-files`     | `worker-files`     | BullMQ worker for the `file-ingest` queue                                                                                                                                                                                       |
+| `worker-reconcile` | `worker-reconcile` | BullMQ worker for the `reconcile` queue                                                                                                                                                                                         |
+| `worker-migrate`   | `worker-migrate`   | BullMQ worker for embedding-model migrations                                                                                                                                                                                    |
+| `worker-eval`      | `worker-eval`      | BullMQ worker for the `eval` queue (evaluation runs)                                                                                                                                                                            |
+| `worker-exec`      | `worker-exec`      | BullMQ worker for the `exec` queue — runs untrusted tabular `query_table` SQL off the web tier (process isolation). Only needed when `EXEC_INLINE=false`; see [Sandboxing](./sandboxing.md#process-isolation--the-exec-worker). |
+| `worker-all`       | `worker-all`       | All six queue workers in one process (small-footprint)                                                                                                                                                                          |
+| `migrate`          | `migrate`          | Apply pending drizzle migrations and exit                                                                                                                                                                                       |
+| CLI                | `cli <args>`       | Operator CLI inside the running image                                                                                                                                                                                           |
 
 Same image for all roles — orchestrators (compose, k8s, Fly, Railway) just pick the command.
 

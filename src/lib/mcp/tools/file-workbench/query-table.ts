@@ -4,33 +4,27 @@
  * exposed inside DuckDB as a temporary view named `t` — the LLM writes
  * `SELECT … FROM t WHERE …` without needing to know the on-disk path.
  *
- * Safety:
- *   - The host LLM is operator-trusted, so we don't sandbox arbitrary SQL.
- *     Runaway row counts are bounded by the wrapper `LIMIT (rowLimit + 1)`
- *     (501st row sets `truncated: true` so the LLM knows to refine).
- *     Runaway *compute* (a CPU-bound query against a huge file) is not
- *     bounded in Phase 1 — DuckDB doesn't expose `statement_timeout`;
- *     Phase 3 (limits hardening) wires `connection.interrupt()` via a race
- *     with `setTimeout`.
- *   - DuckDB errors are returned to the LLM verbatim so it can fix syntax
- *     and try again.
- *
- * Phase 1: every call re-fetches bytes from S3 to `os.tmpdir()`. Phase 3 will
- * add an LRU temp-file cache keyed on `content_hash`.
+ * Safety / execution: the SQL is fenced by the DuckDB lockdown barrage (SELECT
+ * only, `enable_external_access=false`, memory/threads/timeout caps, all behind
+ * `lock_configuration`) — see src/lib/files/tabular/duckdb.ts. Limits are
+ * operator-tunable (`FILE_WORKBENCH_QUERY_*`). Execution runs inline or, when
+ * `EXEC_INLINE` is off, on the `exec` worker so a native DuckDB crash/OOM can't
+ * take the web tier down (process isolation). The CSV bytes are pulled through a
+ * read-through temp cache. DuckDB errors return to the LLM verbatim so it can fix
+ * syntax and retry. See docs/sandboxing.md.
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
-import { QueryRejectedError, materializeCsvFromS3, runQuery } from "@/lib/files/tabular/duckdb";
+import { executeTabularQuery } from "@/lib/files/tabular/execute-query";
+import { tabularQueryLimits } from "@/lib/sandbox/limits";
 import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
 import { loadAuthorizedTabularFile } from "./tabular-authorize";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const FILE_WORKBENCH_QUERY_TABLE_KIND = "file_workbench_query_table" as const;
-
-const DEFAULT_ROW_LIMIT = 500;
 
 const DEFAULT_DESCRIPTION =
   "Run a SQL query against a tabular file (csv/xlsx) uploaded in this session. The file is exposed as the table alias `t` — write SQL like `SELECT column FROM t WHERE …` or `SELECT department, SUM(salary) FROM t GROUP BY 1`. DuckDB SQL dialect. Call inspect_table first to discover column names + types. Results are capped at 500 rows; refine with LIMIT / WHERE / aggregates if `truncated: true`.";
@@ -100,22 +94,20 @@ export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
               };
             }
 
-            const csvPath = await materializeCsvFromS3(sheet.sheetStorageKey);
-
             let result;
             try {
-              result = await runQuery({
-                csvPath,
+              // Runs inline or dispatches to the exec worker (process isolation)
+              // per EXEC_INLINE; auth already happened above. Either way DuckDB
+              // does the work in a throwaway, locked-down instance.
+              result = await executeTabularQuery({
+                storageKey: sheet.sheetStorageKey,
                 sql: input.sql,
-                rowLimit: DEFAULT_ROW_LIMIT,
               });
             } catch (err) {
-              const message =
-                err instanceof QueryRejectedError
-                  ? err.message
-                  : err instanceof Error
-                    ? err.message
-                    : String(err);
+              // Bad SQL / timeout / OOM — surface the message to the LLM verbatim
+              // so it can fix and retry. (Across the worker boundary the concrete
+              // error class is lost, but the message is preserved.)
+              const message = err instanceof Error ? err.message : String(err);
               return {
                 content: [
                   { type: "text", text: JSON.stringify({ error: message, sql: input.sql }) },
@@ -133,7 +125,7 @@ export function buildQueryTableTool(args: BuildQueryTableArgs): ToolDefinition {
                     rows: result.rows,
                     returned_rows: result.returnedRows,
                     truncated: result.truncated,
-                    row_limit: DEFAULT_ROW_LIMIT,
+                    row_limit: tabularQueryLimits().rowLimit,
                   }),
                 },
               ],

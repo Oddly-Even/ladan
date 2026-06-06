@@ -43,19 +43,12 @@ import {
   type SandboxLimits,
   type ToolFn,
 } from "@/lib/codemode/quickjs-executor";
+import { codeModeLimits } from "@/lib/sandbox/limits";
 import { loadConfig } from "@/lib/config";
 
 /** Resolve the sandbox limits from deployment config (the `CODEMODE_*` knobs). */
 export function codeModeLimitsFromConfig(): Partial<SandboxLimits> {
-  const c = loadConfig();
-  return {
-    timeoutMs: c.CODEMODE_TIMEOUT_MS,
-    maxToolMs: c.CODEMODE_MAX_TOOL_MS,
-    memoryLimitMb: c.CODEMODE_MEMORY_LIMIT_MB,
-    maxToolCalls: c.CODEMODE_MAX_TOOL_CALLS,
-    maxOutputBytes: c.CODEMODE_MAX_OUTPUT_BYTES,
-    maxLogBytes: c.CODEMODE_MAX_LOG_BYTES,
-  };
+  return codeModeLimits();
 }
 
 /** Above this many characters, `search_docs` with no query nudges instead of dumping the whole API. */

@@ -93,7 +93,21 @@ namespaces are reachable. Limits are enforced per call and tunable via env
 (see `docs/configuration.md`): wall-clock timeout, per-tool timeout, memory,
 tool-call count, and output/log byte caps.
 
-Source: `src/lib/codemode/quickjs-executor.ts`.
+Source: `src/lib/codemode/quickjs-executor.ts`. For the full picture of how
+QuickJS and DuckDB execution are fenced (and what was deliberately left out), see
+[Sandboxing](./sandboxing.md).
+
+## Composing with file-workbench (DuckDB)
+
+A file-workbench server exposed in code mode makes `query_table` / `inspect_table`
+members, so the model writes one `run_code` program that runs heavy SQL via
+`codemode.query_table(...)` (DuckDB does the vectorised work in a locked-down
+instance) and then reshapes/filters the small result set in QuickJS — the dataset
+never enters the WASM heap, only the result does. The member call carries the
+same `extra` (incl. `sessionId`), so session-scoped file authorization holds
+inside `run_code`. Under `EXEC_INLINE=false` the DuckDB execution is dispatched
+to the `exec` worker; the QuickJS glue stays inline. See
+[Sandboxing](./sandboxing.md).
 
 ## Authorization and limitations
 

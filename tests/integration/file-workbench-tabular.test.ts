@@ -768,6 +768,34 @@ describe("file-workbench tabular (Phase 1: CSV)", () => {
     expect((caught as Error).message).toMatch(/memory|out of memory|256MB|OOM/i);
   });
 
+  it("sandbox: memoryMb knob drives memory_limit (a small bomb trips a low limit)", async () => {
+    // Proves the FILE_WORKBENCH_QUERY_* limits actually feed the SET barrage:
+    // ~10M bigints (~80MB materialized) sit well under the 256MB default but
+    // must blow a 32MB cap. If the knob weren't wired, this would pass.
+    const { server } = await setupServer("workbench-sandbox-memknob");
+    const sessionId = "session-sandbox-memknob";
+    const upload = await uploadCsv(server.slug, sessionId);
+    const [row] = await db
+      .select({ storageKey: uploadedFile.storageKey })
+      .from(uploadedFile)
+      .where(eq(uploadedFile.id, uuidOf(upload.file_id)));
+    const csvPath = await materializeCsvFromS3(row!.storageKey);
+
+    let caught: unknown;
+    try {
+      await runQuery({
+        csvPath,
+        sql: "SELECT array_agg(range) AS arr FROM range(0, 10000000)",
+        memoryMb: 32,
+        timeoutMs: 30_000,
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeDefined();
+    expect((caught as Error).message).toMatch(/memory|out of memory|OOM/i);
+  });
+
   it("sandbox: lock_configuration prevents post-lock SET (engine-level verification)", async () => {
     // Direct engine-level test: confirm that after our SET barrage runs,
     // any subsequent SET in the same connection is rejected. This is the

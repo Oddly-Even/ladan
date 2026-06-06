@@ -28,6 +28,8 @@
     "worker:migrate:start": "bun src/workers/migrate.ts",
     "worker:eval:dev": "bun --watch src/workers/eval.ts",
     "worker:eval:start": "bun src/workers/eval.ts",
+    "worker:exec:dev": "bun --watch src/workers/exec.ts",
+    "worker:exec:start": "bun src/workers/exec.ts",
     "workers:dev": "bun scripts/workers-dev.ts",
     "workers:stop": "bun scripts/workers-stop.ts",
     "db:generate": "drizzle-kit generate",

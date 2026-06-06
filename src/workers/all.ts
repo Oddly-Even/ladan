@@ -3,14 +3,14 @@
  * Combined entrypoint for ALL background queues in one process — the
  * `worker-all` role.
  *
- * Runs the crawl, file-ingest, reconcile, embedding-migration, and eval workers
- * together so a deployment can drop five worker containers to one. This is the
- * small-footprint topology (`deploy/compose.slim.yml`) for hosts with a tight
- * container/subnet budget; the per-queue containers in `deploy/compose.yml`
+ * Runs the crawl, file-ingest, reconcile, embedding-migration, eval, and exec
+ * workers together so a deployment can drop six worker containers to one. This
+ * is the small-footprint topology (`deploy/compose.slim.yml`) for hosts with a
+ * tight container/subnet budget; the per-queue containers in `deploy/compose.yml`
  * remain an alternative for the full per-queue split.
  *
  * `WORKER_QUEUES` selects which queues this process consumes (default: all
- * five). Run two `worker-all` containers with different `WORKER_QUEUES` to get
+ * six). Run two `worker-all` containers with different `WORKER_QUEUES` to get
  * independent horizontal scaling per queue group while staying in the slim
  * footprint. Schedulers register inside their queue's worker, so keep `crawl`
  * running somewhere (refresh sweep) and `file-ingest` somewhere (cleanup).
@@ -32,6 +32,7 @@ import { startFileIngestWorker } from "@/workers/start/file-ingest";
 import { startReconcileWorker } from "@/workers/start/reconcile";
 import { startMigrateWorker } from "@/workers/start/migrate";
 import { startEvalWorker } from "@/workers/start/eval";
+import { startExecWorker } from "@/workers/start/exec";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 
@@ -44,6 +45,7 @@ const FACTORIES = {
   reconcile: startReconcileWorker,
   migrate: startMigrateWorker,
   eval: startEvalWorker,
+  exec: startExecWorker,
 } satisfies Record<string, () => Worker | Promise<Worker>>;
 
 const selected = loadConfig().WORKER_QUEUES;

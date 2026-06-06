@@ -1,7 +1,7 @@
 /**
- * Dev orchestrator: run all five BullMQ workers (crawl, file-ingest,
- * reconcile, migrate, eval) under one process with `bun --watch`, so a single
- * command boots the whole background pipeline — no juggling five terminals.
+ * Dev orchestrator: run all six BullMQ workers (crawl, file-ingest,
+ * reconcile, migrate, eval, exec) under one process with `bun --watch`, so a
+ * single command boots the whole background pipeline — no juggling six terminals.
  *
  * Each worker is an independent queue consumer, so they run as separate child
  * processes (a crash in one doesn't take the others down). Output is prefixed
@@ -29,6 +29,7 @@ const WORKERS = [
   { name: "reconcile", entry: "src/workers/reconcile.ts" },
   { name: "migrate", entry: "src/workers/migrate.ts" },
   { name: "eval", entry: "src/workers/eval.ts" },
+  { name: "exec", entry: "src/workers/exec.ts" },
 ] as const;
 
 const GRACE_MS = 10_000;
@@ -40,7 +41,7 @@ const children = new Map<ChildProcess, string>();
  * command line, excluding our own PID. pgrep absence (non-Linux) → skip silently.
  */
 function assertNoExistingWorkers(): void {
-  const pattern = "src/workers/(crawl|file-ingest|reconcile|migrate|eval)\\.ts";
+  const pattern = "src/workers/(crawl|file-ingest|reconcile|migrate|eval|exec)\\.ts";
   let out = "";
   try {
     out = execFileSync("pgrep", ["-af", pattern], { encoding: "utf8" });

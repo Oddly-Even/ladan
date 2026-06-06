@@ -140,6 +140,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Evaluation harness](docs/evaluation.md)
 - [Web crawling and sources](docs/crawling.md)
 - [File uploads and file-workbench](docs/file-workbench.md)
+- [Sandboxing server-side code & SQL execution](docs/sandboxing.md)
 - [Audio transcription](docs/audio-transcription.md)
 - [OAuth setup](docs/oauth.md)
 - [Observability and audit log](docs/observability.md)

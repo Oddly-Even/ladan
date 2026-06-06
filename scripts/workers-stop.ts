@@ -7,7 +7,7 @@
  */
 import { execFileSync } from "node:child_process";
 
-const PATTERN = "src/workers/(crawl|file-ingest|reconcile)\\.ts";
+const PATTERN = "src/workers/(crawl|file-ingest|reconcile|migrate|eval|exec)\\.ts";
 const GRACE_MS = 10_000;
 const POLL_MS = 250;
 

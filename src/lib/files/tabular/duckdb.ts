@@ -26,20 +26,25 @@
  *        - `autoinstall_known_extensions = false`
  *        - `autoload_known_extensions = false`  — closes the side-channel
  *          where some functions silently auto-load extensions.
- *        - `memory_limit = '256MB'`            — caps RAM per query.
- *        - `max_temp_directory_size = '256MB'` — caps spill-to-disk.
- *        - `threads = 1`                       — single-thread so the user
- *          query can't saturate CPU.
+ *        - `memory_limit`                      — caps RAM per query.
+ *        - `max_temp_directory_size`           — caps spill-to-disk.
+ *        - `threads`                           — single-thread (default) so the
+ *          user query can't saturate CPU.
  *        - `lock_configuration = true`         — freezes everything above;
  *          a hypothetical bypass that smuggled a SET into user SQL can't
  *          loosen any of the above. Sticky per-instance.
  *   4. The wrapped user query (`SELECT * FROM (<user>) AS _user_q LIMIT
  *      rowLimit+1`) runs under `runWithTimeout`, which races
  *      `runAndReadAll` against a `setTimeout` and calls `conn.interrupt()`
- *      on expiry — caps runaway compute (default 10s).
+ *      on expiry — caps runaway compute.
+ *
+ * The memory/temp/threads/timeout/rowLimit values are operator-tunable via the
+ * `FILE_WORKBENCH_QUERY_*` config (resolved through `tabularQueryLimits()`);
+ * `enable_external_access`, the extension switches, and `lock_configuration` are
+ * absolute invariants and intentionally NOT configurable. See docs/sandboxing.md.
  */
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -49,8 +54,16 @@ import {
   type DuckDBExtractedStatements,
 } from "@duckdb/node-api";
 import { s3GetBuffer } from "@/lib/files/storage";
+import { tabularQueryLimits } from "@/lib/sandbox/limits";
+import { loadConfig } from "@/lib/config";
 
 const TMP_DIR = join(tmpdir(), "ladan-duckdb");
+
+/** Don't evict an entry younger than this — it may back an in-flight query. */
+const CACHE_MIN_EVICT_AGE_MS = 60_000;
+/** Throttle: sweep the cache at most this often (per process). */
+const CACHE_SWEEP_INTERVAL_MS = 60_000;
+let lastSweepAt = 0;
 
 /**
  * Process-global instance for the ingest lane. Never executes LLM-supplied
@@ -81,16 +94,75 @@ export function tempCsvPath(storageKey: string): string {
 }
 
 /**
- * Pull bytes from S3 and write them to the deterministic temp path. Used by
- * the query path on every invocation. Idempotent — overwrites any existing
- * file at the path.
+ * Materialize a sheet's bytes to the deterministic temp path, as a read-through
+ * cache: a sheet's S3 object is written once at ingest and never mutated, so a
+ * non-empty file already at the path is always the right bytes — skip the S3
+ * round-trip. A user who drops a CSV into chat typically queries it more than
+ * once; this removes the repeated fetch. On a miss we fetch + write, then kick a
+ * throttled, size-capped eviction sweep so the cache can't grow unbounded.
  */
 export async function materializeCsvFromS3(storageKey: string): Promise<string> {
   await mkdir(TMP_DIR, { recursive: true });
-  const bytes = await s3GetBuffer(storageKey);
   const path = tempCsvPath(storageKey);
+
+  try {
+    const st = await stat(path);
+    if (st.size > 0) {
+      // Cache hit — bump mtime so the LRU sweep sees it as recently used.
+      const now = new Date();
+      await utimes(path, now, now).catch(() => {});
+      return path;
+    }
+  } catch {
+    // ENOENT / unreadable — fall through to fetch.
+  }
+
+  const bytes = await s3GetBuffer(storageKey);
   await writeFile(path, bytes);
+  void maybeSweepCache();
   return path;
+}
+
+/**
+ * Throttled, best-effort LRU eviction of the temp cache. Co-located with the
+ * writes (the cache is process-local — under exec-worker isolation it lives in
+ * the worker, not the web tier), runs at most once per interval, and never
+ * deletes a recently-touched entry (it may back an in-flight query). Fire-and-
+ * forget; failures are swallowed — this is a disk-space guard, not correctness.
+ */
+async function maybeSweepCache(): Promise<void> {
+  const now = Date.now();
+  if (now - lastSweepAt < CACHE_SWEEP_INTERVAL_MS) return;
+  lastSweepAt = now;
+  const maxBytes = loadConfig().FILE_WORKBENCH_CACHE_MAX_MB * 1024 * 1024;
+  if (maxBytes === 0) return; // 0 = uncapped
+  try {
+    const names = await readdir(TMP_DIR);
+    const entries: Array<{ path: string; size: number; mtimeMs: number }> = [];
+    let total = 0;
+    for (const name of names) {
+      const p = join(TMP_DIR, name);
+      try {
+        const st = await stat(p);
+        if (st.isFile()) {
+          entries.push({ path: p, size: st.size, mtimeMs: st.mtimeMs });
+          total += st.size;
+        }
+      } catch {
+        // raced with another sweep / query — skip
+      }
+    }
+    if (total <= maxBytes) return;
+    entries.sort((a, b) => a.mtimeMs - b.mtimeMs); // oldest first
+    for (const e of entries) {
+      if (total <= maxBytes) break;
+      if (now - e.mtimeMs < CACHE_MIN_EVICT_AGE_MS) continue; // maybe in-flight
+      await rm(e.path, { force: true }).catch(() => {});
+      total -= e.size;
+    }
+  } catch {
+    // TMP_DIR vanished or unreadable — nothing to sweep.
+  }
 }
 
 /** Escape a path for safe inclusion in a DuckDB single-quoted string literal. */
@@ -140,12 +212,20 @@ export async function describeCsv(csvPath: string): Promise<DescribeCsvResult> {
 export type RunQueryInput = {
   csvPath: string;
   sql: string;
-  /** Maximum rows returned to the caller (default 500). The wrapper requests
-   *  `rowLimit + 1` so we can detect truncation. */
+  /** Maximum rows returned to the caller. The wrapper requests `rowLimit + 1`
+   *  so we can detect truncation. Defaults to `tabularQueryLimits().rowLimit`. */
   rowLimit?: number;
-  /** Hard timeout on the user query in milliseconds (default 10_000).
-   *  On expiry we call `conn.interrupt()` and throw `QueryRejectedError`. */
+  /** Hard timeout on the user query in milliseconds. On expiry we call
+   *  `conn.interrupt()` and throw `QueryRejectedError`. Defaults to
+   *  `tabularQueryLimits().timeoutMs`. */
   timeoutMs?: number;
+  /** Per-query DuckDB `memory_limit` (MB). Defaults to the configured value. */
+  memoryMb?: number;
+  /** Per-query `max_temp_directory_size` (MB) — spill-to-disk cap. Defaults to
+   *  the configured value. */
+  tempMb?: number;
+  /** Per-query DuckDB `threads`. Defaults to the configured value. */
+  threads?: number;
 };
 
 export type RunQueryResult = {
@@ -189,8 +269,12 @@ const ALLOWED_USER_STATEMENT_TYPES = new Set<number>([StatementType.SELECT]);
  * contained — the next call gets a fresh instance.
  */
 export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
-  const rowLimit = input.rowLimit ?? 500;
-  const timeoutMs = input.timeoutMs ?? 10_000;
+  const limits = tabularQueryLimits();
+  const rowLimit = input.rowLimit ?? limits.rowLimit;
+  const timeoutMs = input.timeoutMs ?? limits.timeoutMs;
+  const memoryMb = input.memoryMb ?? limits.memoryMb;
+  const tempMb = input.tempMb ?? limits.tempMb;
+  const threads = input.threads ?? limits.threads;
   // LLMs habitually terminate SQL with `;`. The single-trailing form is
   // syntactically equivalent to the bare statement, but our row-limiter
   // wrapper (`SELECT * FROM (<user>) AS _user_q LIMIT N`) makes the `;`
@@ -220,9 +304,9 @@ export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
       await conn.run(`SET allow_community_extensions = false`);
       await conn.run(`SET autoinstall_known_extensions = false`);
       await conn.run(`SET autoload_known_extensions = false`);
-      await conn.run(`SET memory_limit = '256MB'`);
-      await conn.run(`SET max_temp_directory_size = '256MB'`);
-      await conn.run(`SET threads = 1`);
+      await conn.run(`SET memory_limit = '${memoryMb}MB'`);
+      await conn.run(`SET max_temp_directory_size = '${tempMb}MB'`);
+      await conn.run(`SET threads = ${threads}`);
       await conn.run(`SET lock_configuration = true`);
 
       // 4. Run the wrapped user query under a timeout race.
@@ -239,6 +323,34 @@ export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
   } finally {
     instance.closeSync();
   }
+}
+
+/**
+ * Fetch a sheet's CSV from S3 (through the read-through temp cache) and run the
+ * SQL against it. This is the self-contained unit the exec worker runs and the
+ * inline path calls — it takes only a storage key + SQL + explicit limits, so it
+ * serializes cleanly across the queue boundary. Auth/DB lookup happen earlier,
+ * in the caller; this is pure I/O + sandboxed execution.
+ */
+export async function materializeAndRunQuery(input: {
+  storageKey: string;
+  sql: string;
+  rowLimit?: number;
+  timeoutMs?: number;
+  memoryMb?: number;
+  tempMb?: number;
+  threads?: number;
+}): Promise<RunQueryResult> {
+  const csvPath = await materializeCsvFromS3(input.storageKey);
+  return runQuery({
+    csvPath,
+    sql: input.sql,
+    rowLimit: input.rowLimit,
+    timeoutMs: input.timeoutMs,
+    memoryMb: input.memoryMb,
+    tempMb: input.tempMb,
+    threads: input.threads,
+  });
 }
 
 /**

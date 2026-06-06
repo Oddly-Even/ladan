@@ -138,6 +138,12 @@ const ConfigSchema = z.object({
   // judge per question × variant). Default 1 so concurrent runs don't saturate
   // the provider; the per-run jobId already prevents a run executing twice.
   EVAL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+  // Exec worker runs untrusted tabular SQL in a throwaway DuckDB instance off
+  // the web request process (see EXEC_INLINE). This is the back-pressure knob:
+  // it caps how many memory-capped DuckDB instances run at once regardless of
+  // inbound tool-call volume. Keep low — each instance can use up to
+  // FILE_WORKBENCH_QUERY_MEMORY_MB.
+  EXEC_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
 
   // Cadence of the `storage-sweep` repeatable job (on the crawl worker) that
   // measures the instance's platform-storage footprint — Postgres size plus an
@@ -160,7 +166,7 @@ const ConfigSchema = z.object({
   // (mcp/staged cleanup). An unknown name fails fast at boot.
   WORKER_QUEUES: z
     .string()
-    .default("crawl,file-ingest,reconcile,migrate,eval")
+    .default("crawl,file-ingest,reconcile,migrate,eval,exec")
     .transform((s) => [
       ...new Set(
         s
@@ -169,7 +175,9 @@ const ConfigSchema = z.object({
           .filter((t) => t.length > 0),
       ),
     ])
-    .pipe(z.array(z.enum(["crawl", "file-ingest", "reconcile", "migrate", "eval"])).nonempty()),
+    .pipe(
+      z.array(z.enum(["crawl", "file-ingest", "reconcile", "migrate", "eval", "exec"])).nonempty(),
+    ),
   // Per-call ceiling on the eval LLM judge. Generous by default — a self-hosted
   // model doing structured (JSON-schema) output can be slow on the first call
   // (e.g. vLLM compiling the grammar). On timeout the judge fails open: that
@@ -187,6 +195,41 @@ const ConfigSchema = z.object({
   CODEMODE_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(1000).default(50),
   CODEMODE_MAX_OUTPUT_BYTES: z.coerce.number().int().min(1024).default(100_000),
   CODEMODE_MAX_LOG_BYTES: z.coerce.number().int().min(256).default(20_000),
+
+  // ---- File-workbench tabular query sandbox ----
+  // Limits for the per-call throwaway DuckDB instance that runs model-written
+  // SQL (the `query_table` tool, also reachable as `codemode.queryTable` inside
+  // run_code). These feed the lockdown SET barrage + the result/timeout caps in
+  // src/lib/files/tabular/duckdb.ts. Defaults match the historical hardcoded
+  // values, so changing nothing changes nothing. The shared resolver lives in
+  // src/lib/sandbox/limits.ts.
+  FILE_WORKBENCH_QUERY_MEMORY_MB: z.coerce.number().int().min(16).max(4096).default(256),
+  FILE_WORKBENCH_QUERY_TEMP_MB: z.coerce.number().int().min(16).max(8192).default(256),
+  FILE_WORKBENCH_QUERY_THREADS: z.coerce.number().int().min(1).max(16).default(1),
+  FILE_WORKBENCH_QUERY_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
+  FILE_WORKBENCH_QUERY_ROW_LIMIT: z.coerce.number().int().min(1).max(100_000).default(500),
+  // Soft cap on the on-disk read-through cache of materialized tabular files
+  // (deterministic temp path per content-addressed storage key, so repeat
+  // queries skip the S3 fetch). When the cache exceeds this, the oldest entries
+  // are evicted. Process-local — each web/worker process keeps its own.
+  FILE_WORKBENCH_CACHE_MAX_MB: z.coerce.number().int().min(0).default(1024),
+
+  // Run tabular `query_table` SQL inline in the calling process, or dispatch it
+  // to the `exec` worker for process isolation (a native DuckDB crash/OOM then
+  // can't take the web tier down). Default inline (true): isolation is opt-in so
+  // no topology breaks by default — a deployment that hasn't started the exec
+  // worker would otherwise hang query_table. To enable isolation: set
+  // EXEC_INLINE=false AND run the `worker-exec` role (or `worker-all`, whose
+  // default WORKER_QUEUES already includes `exec`). Explicit enum, not
+  // `coerce.boolean`, so "false" parses as false.
+  EXEC_INLINE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((s) => s === "true"),
+  // Enqueue-side ceiling for waiting on an exec job to finish. The dispatcher
+  // raises this to always exceed the in-sandbox query timeout, so DuckDB's own
+  // interrupt fires first (clean QueryRejectedError) rather than a queue timeout.
+  EXEC_JOB_TIMEOUT_MS: z.coerce.number().int().min(1000).max(180_000).default(30_000),
 
   // ---- Crawl rate limiting ----
   // Max HTTP requests per minute the crawler makes against a single source.
