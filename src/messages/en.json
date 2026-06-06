@@ -1242,7 +1242,7 @@
       "modelPlaceholder": "Choose a model",
       "create": "Create",
       "creating": "Creating…",
-      "toastSuccess": "Knowledge space created.",
+      "toastStaged": "Knowledge space staged — review & promote in Config.",
       "toastErrorFallback": "Failed to create collection"
     },
     "card": {
@@ -1297,8 +1297,7 @@
     "actions": {
       "ariaLabel": "Collection actions",
       "delete": "Delete",
-      "toastAlreadyGone": "Collection was already gone.",
-      "toastDeleted": "Collection deleted.",
+      "toastDeleteStaged": "Removal staged — review & promote in Config.",
       "toastDeleteFailed": "Failed to delete collection",
       "deleteDialog": {
         "title": "Delete this collection?",

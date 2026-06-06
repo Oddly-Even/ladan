@@ -1217,7 +1217,7 @@
       "modelPlaceholder": "Välj en modell",
       "create": "Skapa",
       "creating": "Skapar…",
-      "toastSuccess": "Kunskapsyta skapad.",
+      "toastStaged": "Kunskapsyta köad — granska & befordra i Konfiguration.",
       "toastErrorFallback": "Kunde inte skapa samling"
     },
     "card": {
@@ -1272,8 +1272,7 @@
     "actions": {
       "ariaLabel": "Samlingsåtgärder",
       "delete": "Ta bort",
-      "toastAlreadyGone": "Samlingen var redan borttagen.",
-      "toastDeleted": "Samling borttagen.",
+      "toastDeleteStaged": "Borttagning köad — granska & befordra i Konfiguration.",
       "toastDeleteFailed": "Kunde inte ta bort samling",
       "deleteDialog": {
         "title": "Ta bort denna samling?",

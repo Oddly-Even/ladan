@@ -79,13 +79,15 @@ export function NewCollectionDialog({
     try {
       // No `mcpExposure`: creating a collection never provisions an MCP.
       // Operators expose afterward from the collection's own MCP tab.
-      const result = await createCollectionAction({
+      // Staged into the working draft — the collection isn't live until the
+      // draft is promoted, so we don't navigate to its (not-yet-existing) page;
+      // the layout banner surfaces the pending change.
+      await createCollectionAction({
         slug,
         name,
         embeddingModelId: modelId,
       });
-      toast.success(t("toastSuccess"));
-      router.push(`/collections/${result.collection.slug}`);
+      toast.success(t("toastStaged"));
       router.refresh();
       close();
     } catch (err) {

@@ -27,12 +27,9 @@ export function CollectionActions({ slug }: Props) {
   async function onConfirmDelete() {
     setDeleting(true);
     try {
-      const result = await deleteCollectionAction(slug);
-      if (!result.found) {
-        toast.message(t("toastAlreadyGone"));
-      } else {
-        toast.success(t("toastDeleted"));
-      }
+      // Staged removal: the collection stays live until the draft is promoted.
+      await deleteCollectionAction(slug);
+      toast.success(t("toastDeleteStaged"));
       router.replace("/collections");
       router.refresh();
     } catch (err) {

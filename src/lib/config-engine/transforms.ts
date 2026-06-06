@@ -175,6 +175,23 @@ export function removeCollection(spec: LadanConfigSpec, slug: string): LadanConf
   return { ...spec, collections: removeByKey(spec.collections, slug, bySlug) };
 }
 
+/**
+ * Merge a partial edit into an existing collection entry (name only — the
+ * embedding model is immutable), keyed by slug. Throws if the collection isn't
+ * in the document, since inline edits stage against the seeded active config.
+ */
+export function updateCollectionInSpec(
+  spec: LadanConfigSpec,
+  slug: string,
+  patch: { name?: string },
+): LadanConfigSpec {
+  const idx = spec.collections.findIndex((c) => c.slug === slug);
+  if (idx < 0) throw new Error(`collection "${slug}" is not in the config document`);
+  const cur = spec.collections[idx]!;
+  const merged = { ...cur, ...(patch.name !== undefined ? { name: patch.name } : {}) };
+  return { ...spec, collections: spec.collections.map((c, i) => (i === idx ? merged : c)) };
+}
+
 export function upsertCrawlSource(spec: LadanConfigSpec, input: SpecCrawlSource): LadanConfigSpec {
   return { ...spec, crawlSources: upsert(spec.crawlSources, input, byUrl) };
 }
