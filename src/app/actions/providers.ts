@@ -18,17 +18,9 @@ import {
 } from "@/lib/schemas/transcription-model";
 import {
   cleanupModelMigrationCommand,
-  discardModelMigrationCommand,
-  createCompletionModelCommand,
-  createEmbeddingModelCommand,
   createProviderCredentialCommand,
-  createRerankModelCommand,
-  createTranscriptionModelCommand,
-  deleteCompletionModelCommand,
-  deleteEmbeddingModelCommand,
   deleteProviderCredentialCommand,
-  deleteRerankModelCommand,
-  deleteTranscriptionModelCommand,
+  discardModelMigrationCommand,
   getModelMigrationProgressCommand,
   listCompletionModelsCommand,
   listEmbeddingModelsCommand,
@@ -38,17 +30,68 @@ import {
   listTranscriptionModelsCommand,
   modelAvailabilityCommand,
   rollbackModelMigrationCommand,
-  setCompletionModelDefaultCommand,
-  setCompletionModelHelperDefaultCommand,
-  setEmbeddingModelDefaultCommand,
-  setRerankModelDefaultCommand,
-  setTranscriptionModelDefaultCommand,
   startModelMigrationCommand,
-  updateCompletionModelCommand,
-  updateEmbeddingModelCommand,
-  updateRerankModelCommand,
-  updateTranscriptionModelCommand,
 } from "@/lib/commands/providers";
+import { stageWorkingDraftCommand } from "@/lib/commands/config-versions";
+import { buildResolveCtx } from "@/lib/config-engine/ctx";
+import type { ModelRef } from "@/lib/config-engine/spec";
+import {
+  removeCompletionModel,
+  removeEmbeddingModel,
+  removeRerankModel,
+  removeTranscriptionModel,
+  setCompletionModelDefault,
+  setCompletionModelHelperDefault,
+  setEmbeddingModelDefault,
+  setRerankModelDefault,
+  setTranscriptionModelDefault,
+  updateCompletionModelInSpec,
+  updateEmbeddingModelInSpec,
+  updateRerankModelInSpec,
+  updateTranscriptionModelInSpec,
+  upsertCompletionModel,
+  upsertEmbeddingModel,
+  upsertRerankModel,
+  upsertTranscriptionModel,
+} from "@/lib/config-engine/transforms";
+
+// Model create/edit/delete/set-default stage into the working draft (config is
+// the sole writer); nothing takes effect until the draft is promoted. A model's
+// natural key in the document is its provider ref + wire model name, so we map
+// the picked providerCredentialId → ProviderRef (and an existing model's id →
+// ModelRef) before staging. Model-migration ops stay direct — they re-embed
+// live data and are runtime, not configuration. Provider-credential create/delete
+// also stay direct for now (their API key is supplied at promote — rerouted
+// separately).
+
+type ModelRow = { id: string; providerCredentialId: string; modelName: string };
+
+/** Map an existing model row id → its portable ModelRef (provider ref + wire name). */
+async function modelRefFromId(rows: ModelRow[], id: string): Promise<ModelRef> {
+  const ctx = await buildResolveCtx();
+  const row = rows.find((m) => m.id === id);
+  if (!row) throw new Error(`model ${id} not found`);
+  const provider = ctx.providerRefById(row.providerCredentialId);
+  if (!provider) throw new Error(`provider credential ${row.providerCredentialId} is not in the config document`);
+  return { provider, modelName: row.modelName };
+}
+
+/** Resolve a picked providerCredentialId → ProviderRef for a create. */
+async function providerRefFromId(providerCredentialId: string): Promise<ModelRef["provider"]> {
+  const ctx = await buildResolveCtx();
+  const provider = ctx.providerRefById(providerCredentialId);
+  if (!provider) {
+    throw new Error(`provider credential ${providerCredentialId} is not in the config document`);
+  }
+  return provider;
+}
+
+function revalidateProviders() {
+  revalidatePath("/", "layout");
+  revalidatePath("/providers");
+}
+
+// --- reads ----------------------------------------------------------------
 
 export async function listProviderCredentialsAction() {
   return listProviderCredentialsCommand(await authzFromSession());
@@ -57,6 +100,32 @@ export async function listProviderCredentialsAction() {
 export async function listEmbeddingModelsAction() {
   return listEmbeddingModelsCommand(await authzFromSession());
 }
+
+export async function listCompletionModelsAction() {
+  return listCompletionModelsCommand(await authzFromSession());
+}
+
+export async function listRerankModelsAction() {
+  return listRerankModelsCommand(await authzFromSession());
+}
+
+export async function listTranscriptionModelsAction() {
+  return listTranscriptionModelsCommand(await authzFromSession());
+}
+
+/**
+ * Lightweight presence check used by the template UI to gate the
+ * `deep_retrieve` toggle: it needs a judge (completion) model and a rerank
+ * model registered before it can be enabled.
+ */
+export async function getModelAvailabilityAction(): Promise<{
+  hasCompletionModel: boolean;
+  hasRerankModel: boolean;
+}> {
+  return modelAvailabilityCommand(await authzFromSession());
+}
+
+// --- provider credentials (still direct: API key supplied at create) -------
 
 export async function createProviderCredentialAction(input: unknown) {
   const row = await createProviderCredentialCommand(
@@ -73,73 +142,175 @@ export async function deleteProviderCredentialAction(id: string) {
   return result;
 }
 
+// --- embedding models (staged) --------------------------------------------
+
 export async function createEmbeddingModelAction(input: unknown) {
-  const row = await createEmbeddingModelCommand(
-    await authzFromSession(),
-    EmbeddingModelCreateSchema.parse(input),
+  const { providerCredentialId, ...rest } = EmbeddingModelCreateSchema.parse(input);
+  const provider = await providerRefFromId(providerCredentialId);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    upsertEmbeddingModel(spec, { provider, ...rest }),
   );
-  revalidatePath("/providers");
-  revalidatePath("/");
-  return row;
+  revalidateProviders();
+  return res;
 }
 
 export async function updateEmbeddingModelAction(id: string, input: unknown) {
-  const updated = await updateEmbeddingModelCommand(
-    await authzFromSession(),
-    id,
-    EmbeddingModelUpdateSchema.parse(input),
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listEmbeddingModelsCommand(authz), id);
+  const patch = EmbeddingModelUpdateSchema.parse(input);
+  const res = await stageWorkingDraftCommand(authz, (spec) =>
+    updateEmbeddingModelInSpec(spec, ref, patch),
   );
-  revalidatePath("/providers");
-  revalidatePath("/");
-  return updated;
-}
-
-export async function listCompletionModelsAction() {
-  return listCompletionModelsCommand(await authzFromSession());
-}
-
-export async function createCompletionModelAction(input: unknown) {
-  const row = await createCompletionModelCommand(
-    await authzFromSession(),
-    CompletionModelCreateSchema.parse(input),
-  );
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return row;
-}
-
-export async function updateCompletionModelAction(id: string, input: unknown) {
-  const updated = await updateCompletionModelCommand(
-    await authzFromSession(),
-    id,
-    CompletionModelUpdateSchema.parse(input),
-  );
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return updated;
-}
-
-export async function deleteCompletionModelAction(id: string) {
-  const result = await deleteCompletionModelCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return result;
+  revalidateProviders();
+  return res;
 }
 
 export async function deleteEmbeddingModelAction(id: string) {
-  const result = await deleteEmbeddingModelCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  revalidatePath("/");
-  revalidatePath("/mcp-servers");
-  return result;
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listEmbeddingModelsCommand(authz), id);
+  const res = await stageWorkingDraftCommand(authz, (spec) => removeEmbeddingModel(spec, ref));
+  revalidateProviders();
+  return res;
 }
 
 export async function setEmbeddingModelDefaultAction(id: string) {
-  const updated = await setEmbeddingModelDefaultCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  revalidatePath("/");
-  return updated;
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listEmbeddingModelsCommand(authz), id);
+  const res = await stageWorkingDraftCommand(authz, (spec) => setEmbeddingModelDefault(spec, ref));
+  revalidateProviders();
+  return res;
 }
+
+// --- completion models (staged) -------------------------------------------
+
+export async function createCompletionModelAction(input: unknown) {
+  const { providerCredentialId, ...rest } = CompletionModelCreateSchema.parse(input);
+  const provider = await providerRefFromId(providerCredentialId);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    upsertCompletionModel(spec, { provider, ...rest }),
+  );
+  revalidateProviders();
+  return res;
+}
+
+export async function updateCompletionModelAction(id: string, input: unknown) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listCompletionModelsCommand(authz), id);
+  const patch = CompletionModelUpdateSchema.parse(input);
+  const res = await stageWorkingDraftCommand(authz, (spec) =>
+    updateCompletionModelInSpec(spec, ref, patch),
+  );
+  revalidateProviders();
+  return res;
+}
+
+export async function deleteCompletionModelAction(id: string) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listCompletionModelsCommand(authz), id);
+  const res = await stageWorkingDraftCommand(authz, (spec) => removeCompletionModel(spec, ref));
+  revalidateProviders();
+  return res;
+}
+
+export async function setCompletionModelDefaultAction(id: string) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listCompletionModelsCommand(authz), id);
+  const res = await stageWorkingDraftCommand(authz, (spec) => setCompletionModelDefault(spec, ref));
+  revalidateProviders();
+  return res;
+}
+
+export async function setCompletionModelHelperDefaultAction(id: string) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listCompletionModelsCommand(authz), id);
+  const res = await stageWorkingDraftCommand(authz, (spec) =>
+    setCompletionModelHelperDefault(spec, ref),
+  );
+  revalidateProviders();
+  return res;
+}
+
+// --- rerank models (staged) -----------------------------------------------
+
+export async function createRerankModelAction(input: unknown) {
+  const { providerCredentialId, ...rest } = RerankModelCreateSchema.parse(input);
+  const provider = await providerRefFromId(providerCredentialId);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    upsertRerankModel(spec, { provider, ...rest }),
+  );
+  revalidateProviders();
+  return res;
+}
+
+export async function updateRerankModelAction(id: string, input: unknown) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listRerankModelsCommand(authz), id);
+  const patch = RerankModelUpdateSchema.parse(input);
+  const res = await stageWorkingDraftCommand(authz, (spec) =>
+    updateRerankModelInSpec(spec, ref, patch),
+  );
+  revalidateProviders();
+  return res;
+}
+
+export async function deleteRerankModelAction(id: string) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listRerankModelsCommand(authz), id);
+  const res = await stageWorkingDraftCommand(authz, (spec) => removeRerankModel(spec, ref));
+  revalidateProviders();
+  return res;
+}
+
+export async function setRerankModelDefaultAction(id: string) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listRerankModelsCommand(authz), id);
+  const res = await stageWorkingDraftCommand(authz, (spec) => setRerankModelDefault(spec, ref));
+  revalidateProviders();
+  return res;
+}
+
+// --- transcription models (staged) ----------------------------------------
+
+export async function createTranscriptionModelAction(input: unknown) {
+  const { providerCredentialId, ...rest } = TranscriptionModelCreateSchema.parse(input);
+  const provider = await providerRefFromId(providerCredentialId);
+  const res = await stageWorkingDraftCommand(await authzFromSession(), (spec) =>
+    upsertTranscriptionModel(spec, { provider, ...rest }),
+  );
+  revalidateProviders();
+  return res;
+}
+
+export async function updateTranscriptionModelAction(id: string, input: unknown) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listTranscriptionModelsCommand(authz), id);
+  const patch = TranscriptionModelUpdateSchema.parse(input);
+  const res = await stageWorkingDraftCommand(authz, (spec) =>
+    updateTranscriptionModelInSpec(spec, ref, patch),
+  );
+  revalidateProviders();
+  return res;
+}
+
+export async function deleteTranscriptionModelAction(id: string) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listTranscriptionModelsCommand(authz), id);
+  const res = await stageWorkingDraftCommand(authz, (spec) => removeTranscriptionModel(spec, ref));
+  revalidateProviders();
+  return res;
+}
+
+export async function setTranscriptionModelDefaultAction(id: string) {
+  const authz = await authzFromSession();
+  const ref = await modelRefFromId(await listTranscriptionModelsCommand(authz), id);
+  const res = await stageWorkingDraftCommand(authz, (spec) =>
+    setTranscriptionModelDefault(spec, ref),
+  );
+  revalidateProviders();
+  return res;
+}
+
+// --- model migrations (runtime, not config — stay direct) ------------------
 
 export async function listModelMigrationsAction() {
   return listModelMigrationsCommand(await authzFromSession());
@@ -173,109 +344,4 @@ export async function discardModelMigrationAction(migrationId: string) {
   revalidatePath("/providers");
   revalidatePath("/usage");
   return result;
-}
-
-export async function setCompletionModelDefaultAction(id: string) {
-  const updated = await setCompletionModelDefaultCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return updated;
-}
-
-export async function setCompletionModelHelperDefaultAction(id: string) {
-  const updated = await setCompletionModelHelperDefaultCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return updated;
-}
-
-export async function listRerankModelsAction() {
-  return listRerankModelsCommand(await authzFromSession());
-}
-
-/**
- * Lightweight presence check used by the template UI to gate the
- * `deep_retrieve` toggle: it needs a judge (completion) model and a rerank
- * model registered before it can be enabled. Returned as booleans so callers
- * don't pull whole model lists just to count them.
- */
-export async function getModelAvailabilityAction(): Promise<{
-  hasCompletionModel: boolean;
-  hasRerankModel: boolean;
-}> {
-  return modelAvailabilityCommand(await authzFromSession());
-}
-
-export async function createRerankModelAction(input: unknown) {
-  const row = await createRerankModelCommand(
-    await authzFromSession(),
-    RerankModelCreateSchema.parse(input),
-  );
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return row;
-}
-
-export async function updateRerankModelAction(id: string, input: unknown) {
-  const updated = await updateRerankModelCommand(
-    await authzFromSession(),
-    id,
-    RerankModelUpdateSchema.parse(input),
-  );
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return updated;
-}
-
-export async function deleteRerankModelAction(id: string) {
-  const result = await deleteRerankModelCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return result;
-}
-
-export async function setRerankModelDefaultAction(id: string) {
-  const updated = await setRerankModelDefaultCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return updated;
-}
-
-export async function listTranscriptionModelsAction() {
-  return listTranscriptionModelsCommand(await authzFromSession());
-}
-
-export async function createTranscriptionModelAction(input: unknown) {
-  const row = await createTranscriptionModelCommand(
-    await authzFromSession(),
-    TranscriptionModelCreateSchema.parse(input),
-  );
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return row;
-}
-
-export async function updateTranscriptionModelAction(id: string, input: unknown) {
-  const updated = await updateTranscriptionModelCommand(
-    await authzFromSession(),
-    id,
-    TranscriptionModelUpdateSchema.parse(input),
-  );
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return updated;
-}
-
-export async function deleteTranscriptionModelAction(id: string) {
-  const result = await deleteTranscriptionModelCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return result;
-}
-
-export async function setTranscriptionModelDefaultAction(id: string) {
-  const updated = await setTranscriptionModelDefaultCommand(await authzFromSession(), id);
-  revalidatePath("/providers");
-  revalidatePath("/mcp-servers");
-  return updated;
 }

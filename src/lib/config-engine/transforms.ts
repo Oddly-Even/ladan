@@ -108,6 +108,60 @@ export function removeTranscriptionModel(spec: LadanConfigSpec, ref: ModelRef): 
   };
 }
 
+// Merge a partial edit into an existing model entry by ref (provider + modelName
+// are the immutable key, so they're never in the patch). Throws if absent, since
+// inline edits stage against the seeded active config.
+type ModelPatch<T> = Partial<Omit<T, "provider" | "modelName" | "default">>;
+
+function updateModelByRef<T extends { provider: ProviderRef; modelName: string }>(
+  list: T[],
+  ref: ModelRef,
+  patch: ModelPatch<T>,
+  label: string,
+): T[] {
+  const key = refModelKey(ref);
+  const idx = list.findIndex((m) => modelKey(m) === key);
+  if (idx < 0) {
+    throw new Error(`${label} "${ref.provider.kind}/${ref.provider.label}/${ref.modelName}" is not in the config document`);
+  }
+  return list.map((m, i) => (i === idx ? { ...m, ...patch } : m));
+}
+
+export function updateEmbeddingModelInSpec(
+  spec: LadanConfigSpec,
+  ref: ModelRef,
+  patch: ModelPatch<SpecEmbeddingModel>,
+): LadanConfigSpec {
+  return { ...spec, embeddingModels: updateModelByRef(spec.embeddingModels, ref, patch, "embedding model") };
+}
+
+export function updateCompletionModelInSpec(
+  spec: LadanConfigSpec,
+  ref: ModelRef,
+  patch: ModelPatch<SpecCompletionModel>,
+): LadanConfigSpec {
+  return { ...spec, completionModels: updateModelByRef(spec.completionModels, ref, patch, "completion model") };
+}
+
+export function updateRerankModelInSpec(
+  spec: LadanConfigSpec,
+  ref: ModelRef,
+  patch: ModelPatch<SpecRerankModel>,
+): LadanConfigSpec {
+  return { ...spec, rerankModels: updateModelByRef(spec.rerankModels, ref, patch, "rerank model") };
+}
+
+export function updateTranscriptionModelInSpec(
+  spec: LadanConfigSpec,
+  ref: ModelRef,
+  patch: ModelPatch<SpecTranscriptionModel>,
+): LadanConfigSpec {
+  return {
+    ...spec,
+    transcriptionModels: updateModelByRef(spec.transcriptionModels, ref, patch, "transcription model"),
+  };
+}
+
 /** Set the single `default` model in a family by ref, clearing the others. */
 export function setEmbeddingModelDefault(spec: LadanConfigSpec, ref: ModelRef): LadanConfigSpec {
   const key = refModelKey(ref);
