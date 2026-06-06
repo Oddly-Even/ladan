@@ -26,20 +26,20 @@ const conn = { baseUrl: "https://chat.example.org/", token: "secret-token" };
 afterEach(() => vi.unstubAllGlobals());
 
 describe("OpenWebUI client", () => {
-  it("lists models with a bearer header and trims the base URL", async () => {
+  it("lists models from /export with a bearer header and trims the base URL", async () => {
     const calls = mockFetch(() => ({ body: [{ id: "m1" }, { id: "m2" }] }));
     const client = createOpenWebUiClient(conn);
     const models = await client.listModels();
 
     expect(models.map((m) => m.id)).toEqual(["m1", "m2"]);
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe("https://chat.example.org/api/v1/models/");
+    expect(calls[0]!.url).toBe("https://chat.example.org/api/v1/models/export");
     const headers = calls[0]!.init!.headers as Record<string, string>;
     expect(headers.authorization).toBe("Bearer secret-token");
   });
 
-  it("unwraps a { data: [...] } list shape", async () => {
-    mockFetch(() => ({ body: { data: [{ id: "x" }] } }));
+  it("unwraps a { items: [...] } list shape", async () => {
+    mockFetch(() => ({ body: { items: [{ id: "x" }], total: 1 } }));
     const client = createOpenWebUiClient(conn);
     expect((await client.listModels()).map((m) => m.id)).toEqual(["x"]);
   });
@@ -56,10 +56,20 @@ describe("OpenWebUI client", () => {
     expect(calls[0]!.url).toBe("https://chat.example.org/api/v1/models/model?id=m1");
     expect(calls[0]!.init?.method ?? "GET").toBe("GET");
 
-    expect(calls[1]!.url).toBe("https://chat.example.org/api/v1/models/model/update?id=m1");
+    // Update POSTs to the un-suffixed route; the id rides in the body.
+    expect(calls[1]!.url).toBe("https://chat.example.org/api/v1/models/model/update");
     const sent = JSON.parse(calls[1]!.init!.body as string);
-    // system overridden, temperature preserved, top-level name preserved.
+    // system overridden, temperature preserved, top-level name preserved, id present.
     expect(sent).toEqual({ id: "m1", name: "Old", params: { temperature: 0.2, system: "new" } });
+  });
+
+  it("deleteModel posts the id in the body, not a query param", async () => {
+    const calls = mockFetch(() => ({ body: true }));
+    const client = createOpenWebUiClient(conn);
+    await client.deleteModel("ladan-knowledge-assistant");
+    expect(calls[0]!.url).toBe("https://chat.example.org/api/v1/models/model/delete");
+    expect(calls[0]!.init?.method).toBe("POST");
+    expect(JSON.parse(calls[0]!.init!.body as string)).toEqual({ id: "ladan-knowledge-assistant" });
   });
 
   it("encodes the model id in query params", async () => {
@@ -73,5 +83,61 @@ describe("OpenWebUI client", () => {
     mockFetch(() => ({ status: 403, body: "forbidden" }));
     const client = createOpenWebUiClient(conn);
     await expect(client.listModels()).rejects.toBeInstanceOf(OpenWebUiApiError);
+  });
+
+  it("createPrompt posts a public PromptForm with both name and title set", async () => {
+    const calls = mockFetch(() => ({ body: { id: "uuid-1", command: "/overview" } }));
+    const client = createOpenWebUiClient(conn);
+    await client.createPrompt({ command: "/overview", title: "Overview", content: "Body" });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://chat.example.org/api/v1/prompts/create");
+    const sent = JSON.parse(calls[0]!.init!.body as string);
+    expect(sent).toEqual({
+      command: "/overview",
+      name: "Overview",
+      title: "Overview",
+      content: "Body",
+      access_control: null,
+    });
+  });
+
+  it("listPrompts unwraps a { data: [...] } shape", async () => {
+    mockFetch(() => ({ body: { data: [{ id: "p1", command: "/a", content: "x" }] } }));
+    const client = createOpenWebUiClient(conn);
+    expect((await client.listPrompts()).map((p) => p.command)).toEqual(["/a"]);
+  });
+
+  it("updatePrompt posts to the id-keyed update route", async () => {
+    const calls = mockFetch(() => ({ body: { id: "uuid-1" } }));
+    const client = createOpenWebUiClient(conn);
+    await client.updatePrompt("uuid-1", { command: "/overview", title: "T", content: "C" });
+    expect(calls[0]!.url).toBe("https://chat.example.org/api/v1/prompts/id/uuid-1/update");
+    expect(calls[0]!.init?.method).toBe("POST");
+  });
+
+  it("deletePrompt issues a DELETE and swallows a 404", async () => {
+    const calls = mockFetch(() => ({ status: 404, body: "not found" }));
+    const client = createOpenWebUiClient(conn);
+    await expect(client.deletePrompt("gone")).resolves.toBeUndefined();
+    expect(calls[0]!.url).toBe("https://chat.example.org/api/v1/prompts/id/gone/delete");
+    expect(calls[0]!.init?.method).toBe("DELETE");
+  });
+
+  it("getBanners reads the dedicated banners config route", async () => {
+    const calls = mockFetch(() => ({ body: [{ id: "b1", content: "hi" }] }));
+    const client = createOpenWebUiClient(conn);
+    expect((await client.getBanners()).map((b) => b.id)).toEqual(["b1"]);
+    expect(calls[0]!.url).toBe("https://chat.example.org/api/v1/configs/banners");
+  });
+
+  it("setBanners posts the list under a { banners } body", async () => {
+    const calls = mockFetch(() => ({ body: [{ id: "b1", content: "hi" }] }));
+    const client = createOpenWebUiClient(conn);
+    await client.setBanners([{ id: "b1", content: "hi" }]);
+    expect(calls[0]!.url).toBe("https://chat.example.org/api/v1/configs/banners");
+    expect(JSON.parse(calls[0]!.init!.body as string)).toEqual({
+      banners: [{ id: "b1", content: "hi" }],
+    });
   });
 });

@@ -165,7 +165,12 @@ Same flow as any Ladan server (see [Setup](#setup)), with one reversal: now **Op
 3. **Use Native function calling.** On the model preset: Advanced Params ▸ **Function Calling = Native**. OpenWebUI's default prompt-based mode calls these tools unreliably.
 4. **In chat**, enable the tool and ask e.g. "list my OpenWebUI models" → `list_models`.
 
-**Tools** (one per OpenWebUI op): `list_models`, `list_base_models`, `get_model` (read); `update_model`, `create_model`, `toggle_model`, `delete_model` (mutating). The typical flow is **list → get → update**: the model lists presets to find the `model_id`, then updates it. `update_model` changes only the fields you pass — Ladan GETs the current preset, merges your fields, and POSTs the whole object back (OpenWebUI's update is a full replace).
+**Tools** (one per OpenWebUI op):
+
+- **Models** — `list_models`, `list_base_models`, `get_model` (read); `update_model`, `create_model`, `toggle_model`, `delete_model` (mutating). The typical flow is **list → get → update**: the model lists presets to find the `model_id`, then updates it. `update_model` changes only the fields you pass — Ladan GETs the current preset, merges your fields, and POSTs the whole object back (OpenWebUI's update is a full replace).
+- **Prompts** (slash-command recipes) — `list_prompts` (read); `create_prompt`, `update_prompt`, `delete_prompt` (mutating, found by `command`); `provision_knowledge_prompts` / `remove_knowledge_prompts` (install/remove Ladan's curated set — see [Curated knowledge prompts](#curated-knowledge-prompts)). Prompts are created public (`access_control: null`). The write/delete routes are keyed by OpenWebUI's server-assigned UUID; Ladan resolves `command` → id from the live list, so re-running an upsert is idempotent.
+- **Assistant** — `provision_knowledge_assistant` (create/update the turnkey [Knowledge Assistant](#turnkey-knowledge-assistant) preset); `set_suggestion_prompts` (set the starter chips on any model).
+- **Banners** — `get_banner` (read); `set_knowledge_banner` / `clear_knowledge_banner` (set/remove Ladan's [announcement banner](#announcement-banner), leaving foreign banners untouched).
 
 **Confirmation.** Mutating tools require confirmation before they run: an interactive prompt where the client supports MCP elicitation, otherwise an explicit `confirm: true` argument. Over OpenWebUI's stateless OpenAPI tool server the model can't be prompted interactively, so the tool's first response tells it to re-call with `confirm: true` — expect a two-step call for any change.
 
@@ -186,15 +191,53 @@ Everything in [Default-on in every chat](#default-on-in-every-chat-adminglobal-t
 3. **Pushes the file bridge** (`ladan_file_bridge`) via `tools/create` (or updates it if already present) — no manual import.
 4. **Sets the bridge valves** — `ladan_base_url = PUBLIC_BASE_URL`, `ladan_api_key =` the callback key, `owui_files_base_url =` the connection's base URL, `mode = auto`.
 5. **Best-effort sets `ENABLE_FORWARD_USER_INFO_HEADERS=true`** via `configs/import`.
+6. **Installs Ladan's curated knowledge prompts** (on by default; uncheck _Install knowledge slash-commands_ to skip) — see [Curated knowledge prompts](#curated-knowledge-prompts).
+7. **Optionally creates a turnkey Knowledge Assistant** model preset, if you pick a base model — see [Turnkey Knowledge Assistant](#turnkey-knowledge-assistant).
+8. **Optionally sets an announcement banner**, if you tick _Show a knowledge-base banner_ — see [Announcement banner](#announcement-banner).
 
-**Idempotency / unpair.** Re-pairing reuses the stored callback key (its cleartext can't be recovered, so the already-installed secret is left as-is — a genuine rotation is **Unpair → Pair**) and reconciles structure without duplicating tool servers. **Unpair** revokes the callback key, removes the registered tool servers, and deletes the bridge.
+**Idempotency / unpair.** Re-pairing reuses the stored callback key (its cleartext can't be recovered, so the already-installed secret is left as-is — a genuine rotation is **Unpair → Pair**) and reconciles structure without duplicating tool servers. The curated prompts are upserted by `command` (a language switch removes the old-language set). **Unpair** revokes the callback key, removes the registered tool servers, deletes the bridge, and removes everything Ladan installed (prompts, the assistant preset, the banner — each tracked in `owui_config` so only Ladan's own objects are touched).
+
+**Managing the extras after pairing.** On a paired connection, **Manage** toggles the three extras (prompts, assistant, banner) on or off without re-pairing — it leaves the callback key, tool servers, and bridge untouched. A chatting operator can do the same with the `update_openwebui_provisioning` management tool. `Source:` [`updateProvisioning` in `src/lib/openwebui/pairing.ts`](../src/lib/openwebui/pairing.ts).
+
+**Reachability check.** After registering the tool servers, pairing asks OpenWebUI to verify it can actually fetch each one (OpenWebUI's tool-server verify endpoint). Any it can't reach — the usual cause is a `localhost` `PUBLIC_BASE_URL` that the OpenWebUI **backend** can't resolve (inside its container `localhost` is OpenWebUI itself) — are returned as `unreachableToolServers`, surfaced as a warning toast on pair and a persistent ⚠ badge on the connection, instead of a false "paired" success. Fix by pointing `PUBLIC_BASE_URL` at an address reachable from OpenWebUI (e.g. `http://host.docker.internal:3001` in local Docker dev) and re-pairing.
+
+**Resetting for tests (dev only).** `bun run owui:clean` previews, `bun run owui:clean --yes` wipes Ladan/test artifacts from every stored connection (unpairs + clears tool servers, tools, banners, prompts, and the assistant preset) so pairing can be exercised from a clean slate. `Source:` [`scripts/clean-owui.ts`](../scripts/clean-owui.ts).
+
+### Curated knowledge prompts
+
+To make Ladan's retrieval powers discoverable to chat users who don't know the tool names, pairing installs a set of **public slash-command prompts** whose body steers the model to the right tool. The set is generated in the **organization's language** (from the seeded `grounding` server's `language` param, falling back to `MCP_DEFAULT_LOCALE`):
+
+| Command (sv / en)           | Drives             | What it does                                                                 |
+| --------------------------- | ------------------ | ---------------------------------------------------------------------------- |
+| `/lägesbild` · `/overview`  | `overview`         | Synthesize a cited situation picture across the latest relevant documents.   |
+| `/djupanalys` · `/research` | `deep_retrieve`    | Multi-hop deep analysis of a question with sources and stated uncertainties. |
+| `/källkoll` · `/factcheck`  | `search_knowledge` | Verify a claim against the knowledge base, quoting exact passages.           |
+| `/etjänster` · `/eservices` | `search_eservices` | Find municipal e-services for a need, with links and audience.               |
+| `/omvärld` · `/news`        | `search_feeds`     | Summarize the latest from monitored feeds, grouped by source.                |
+
+A chatting operator can manage these mid-conversation with `provision_knowledge_prompts` / `remove_knowledge_prompts`, or hand-author individual prompts with `create_prompt` / `update_prompt` / `delete_prompt`. `Source:` [`src/lib/openwebui/defaults.ts`](../src/lib/openwebui/defaults.ts), [`src/lib/openwebui/prompts.ts`](../src/lib/openwebui/prompts.ts).
+
+### Turnkey Knowledge Assistant
+
+Wiring a model to use Ladan well is normally several manual steps (system prompt, starter prompts, binding the bridge + tool servers). Pairing can do it in one go: pick a **base model** in the Pair dialog and Ladan creates (or updates) a `ladan-knowledge-assistant` preset that bundles:
+
+- a **system prompt** that teaches the model when to reach for `search_knowledge` vs `deep_retrieve` vs `overview`, the e-services/feeds tools, the file-bridge flow, and to always cite (org language),
+- **starter chips** (`meta.suggestion_prompts`) on the empty chat screen,
+- **tool bindings** (`meta.toolIds`): the `ladan_file_bridge` tool (by its stable id) plus each Ladan tool server (`server:<n>` by its positional index in `TOOL_SERVER_CONNECTIONS`).
+
+It is re-created in place on re-pair and **deleted on Unpair** (only the Ladan-owned preset id is touched). A chatting operator can do the same with `provision_knowledge_assistant` (and tweak chips on any model with `set_suggestion_prompts`).
+
+> **Caveat — tool-server bindings are positional.** `server:<n>` refers to a tool server by its _index_ in OpenWebUI's list; if that list is reordered the binding can drift. Ladan recomputes the indices from the live list on every provision, but the reliable binding is the bridge (bound by stable id). You may still need to confirm **Function Calling = Native** and **File Context = off** on the preset per the [verified model settings](#verified-working-setup-v096-gpt-oss-120b). `Source:` [`src/lib/openwebui/assistant.ts`](../src/lib/openwebui/assistant.ts).
+
+### Announcement banner
+
+Ticking _Show a knowledge-base banner_ sets a single admin banner (id `ladan-knowledge-base`) via OpenWebUI's dedicated `configs/banners` route — announcing, in the org language, that the knowledge base is connected. Leave the text blank for a generated message or supply your own Markdown. The banner is reconciled by id (re-pair replaces it in place; **Unpair removes it**) and **foreign banners are never touched**. A chatting operator can manage it with `set_knowledge_banner` / `clear_knowledge_banner` (`get_banner` reads the current list). `Source:` [`src/lib/openwebui/banner.ts`](../src/lib/openwebui/banner.ts).
 
 **Prerequisite:** for a global/server-side tool server, `PUBLIC_BASE_URL` must be reachable from OpenWebUI's backend (pairing reports a notice; it doesn't verify reachability for you). For pull-mode file ingest, the same `URL_INGEST_ALLOW_PRIVATE_IPS` / `URL_INGEST_ALLOWLIST` rules as [Pull mode](#pull-mode-ladan-fetches-the-original-from-openwebui) apply.
 
 **What pairing does _not_ automate** (the OpenWebUI side it can't safely own):
 
-- **Model-preset settings.** Native function calling, File Context off, Builtin ▸ Knowledge Base off, the system prompt, and **binding the tool server + bridge to a model** are still yours to set per the [verified model settings](#verified-working-setup-v096-gpt-oss-120b) — pairing deliberately leaves the model/prompt choice alone.
-- **No model preset is created** — that's the operator's base-model/prompt decision.
+- **Model-preset fine-tuning.** Unless you opt into the [turnkey Knowledge Assistant](#turnkey-knowledge-assistant), pairing leaves your model presets alone — Native function calling, File Context off, Builtin ▸ Knowledge Base off, the system prompt, and binding the tools to a model are yours to set per the [verified model settings](#verified-working-setup-v096-gpt-oss-120b). Even with the turnkey assistant, confirm Native function calling + File Context off on the preset.
 - **`ENABLE_FORWARD_USER_INFO_HEADERS` may need an OpenWebUI restart** to take effect; pairing sets it best-effort and surfaces a notice rather than asserting success.
 
 Source: [`src/lib/openwebui/pairing.ts`](../src/lib/openwebui/pairing.ts), [`src/lib/commands/openwebui.ts`](../src/lib/commands/openwebui.ts), [`integrations/openwebui/gen-tool-json.mjs`](../integrations/openwebui/gen-tool-json.mjs).

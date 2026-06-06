@@ -18,7 +18,7 @@ import {
   findConnectionSecretForUrl,
   getConnectionPublic,
 } from "@/lib/openwebui/connection";
-import { pairConnection, unpairConnection } from "@/lib/openwebui/pairing";
+import { pairConnection, unpairConnection, updateProvisioning } from "@/lib/openwebui/pairing";
 import { loadConfig } from "@/lib/config";
 import { createMcpServer, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
 import { loadApiKeyWithScope, resolveApiKey } from "@/lib/auth/api-keys";
@@ -32,14 +32,18 @@ type ToolServerEntry = {
 };
 
 type ToolForm = { id: string; name: string; content: string; meta: unknown };
+type PromptForm = { id?: string; command: string; content: string; [k: string]: unknown };
+type BannerForm = { id: string; content: string; [k: string]: unknown };
+type ModelForm = { id: string; [k: string]: unknown };
 
 /**
  * Stateful in-memory OpenWebUI covering the full pairing surface: tool-server
- * config, the bridge tool (create/get/update/delete), valve writes, and the
- * config export/import. State persists across calls so re-pair / unpair are
- * observable; mutations are recorded for assertions.
+ * config, the bridge tool (create/get/update/delete), valve writes, the config
+ * export/import, plus the prompts, models, and banners admin routes pairing can
+ * provision. State persists across calls so re-pair / unpair are observable;
+ * mutations are recorded for assertions.
  */
-function stubOpenWebUi(seed: ToolServerEntry[] = []) {
+function stubOpenWebUi(seed: ToolServerEntry[] = [], unreachable: string[] = []) {
   let connections: ToolServerEntry[] = [...seed];
   const tools = new Map<string, ToolForm>();
   const valveWrites: { id: string; valves: Record<string, unknown> }[] = [];
@@ -48,12 +52,25 @@ function stubOpenWebUi(seed: ToolServerEntry[] = []) {
   const toolDeletes: string[] = [];
   let lastImportedConfig: Record<string, unknown> | null = null;
 
-  const fn = vi.fn(async (url: string, init?: RequestInit) => {
+  const prompts = new Map<string, PromptForm>();
+  let promptSeq = 0;
+  const models = new Map<string, ModelForm>();
+  let banners: BannerForm[] = [];
+
+  const fn = vi.fn(async (rawUrl: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(init.body as string) : undefined;
     const json = (b: unknown, status = 200) =>
       ({ ok: status < 300, status, text: async () => JSON.stringify(b) }) as Response;
+    const path = new URL(rawUrl).pathname;
+    const url = rawUrl;
 
+    if (path === "/api/v1/configs/tool_servers/verify" && method === "POST") {
+      const u = (body as { url?: string }).url ?? "";
+      return unreachable.includes(u)
+        ? json({ detail: "unreachable" }, 400)
+        : json({ status: true });
+    }
     if (url.endsWith("/api/v1/configs/tool_servers")) {
       if (method === "POST") {
         connections = (body as { TOOL_SERVER_CONNECTIONS: ToolServerEntry[] })
@@ -66,6 +83,59 @@ function stubOpenWebUi(seed: ToolServerEntry[] = []) {
     if (url.endsWith("/api/v1/configs/import")) {
       lastImportedConfig = (body as { config: Record<string, unknown> }).config;
       return json({ ok: true });
+    }
+    if (path === "/api/v1/configs/banners") {
+      if (method === "POST") {
+        banners = (body as { banners: BannerForm[] }).banners;
+        return json(banners);
+      }
+      return json(banners);
+    }
+
+    // Prompts.
+    if (path === "/api/v1/prompts/" && method === "GET") return json([...prompts.values()]);
+    if (path === "/api/v1/prompts/create" && method === "POST") {
+      const id = `p${++promptSeq}`;
+      const p: PromptForm = { id, ...(body as PromptForm) };
+      prompts.set(id, p);
+      return json(p);
+    }
+    const promptIdMatch = path.match(/^\/api\/v1\/prompts\/id\/([^/]+)\/(update|delete)$/);
+    if (promptIdMatch) {
+      const id = decodeURIComponent(promptIdMatch[1]!);
+      if (promptIdMatch[2] === "update" && method === "POST") {
+        prompts.set(id, { id, ...(body as PromptForm) });
+        return json(prompts.get(id));
+      }
+      if (promptIdMatch[2] === "delete" && method === "DELETE") {
+        prompts.delete(id);
+        return json(true);
+      }
+    }
+
+    // Models (assistant preset). List is /export (flat array) on recent builds.
+    if (path === "/api/v1/models/export" && method === "GET") return json([...models.values()]);
+    if (path === "/api/v1/models/create" && method === "POST") {
+      const m = body as ModelForm;
+      models.set(m.id, m);
+      return json(m);
+    }
+    if (path === "/api/v1/models/model" && method === "GET") {
+      const id = new URL(rawUrl).searchParams.get("id")!;
+      const m = models.get(id);
+      return m ? json(m) : json({}, 404);
+    }
+    if (path === "/api/v1/models/model/update" && method === "POST") {
+      // id rides in the body (ModelForm.id), not a query param.
+      const m = body as ModelForm;
+      models.set(m.id, m);
+      return json(m);
+    }
+    if (path === "/api/v1/models/model/delete" && method === "POST") {
+      // id rides in the body (ModelIdForm), not a query param.
+      const id = (body as { id: string }).id;
+      models.delete(id);
+      return json(true);
     }
 
     // Bridge tool endpoints. Match the specific suffixes before the bare get-by-id.
@@ -110,6 +180,9 @@ function stubOpenWebUi(seed: ToolServerEntry[] = []) {
     toolUpdates,
     toolDeletes,
     importedConfig: () => lastImportedConfig,
+    prompts: () => [...prompts.values()],
+    models: () => [...models.values()],
+    banners: () => banners,
   };
 }
 
@@ -240,6 +313,99 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
     const conn = await getConnectionPublic(connectionId);
     expect(conn?.callbackApiKeyId).toBeNull();
     expect(conn?.owuiConfig).toBeNull();
+  });
+
+  it("provisions curated prompts, the knowledge assistant, and the banner; unpair removes them", async () => {
+    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const stub = stubOpenWebUi();
+
+    const result = await pairConnection(connectionId, {
+      exposedServerIds: [a.id],
+      assistantBaseModelId: "gpt-oss",
+      provisionBanner: true,
+    });
+
+    // Prompts: the full curated set is installed (default-on) and recorded.
+    expect(result.providedPromptCommands).toHaveLength(5);
+    expect(stub.prompts()).toHaveLength(5);
+
+    // Assistant: one preset, bound to the base model, with the bridge (stable id)
+    // and the kb tool server (server:0) wired in, plus a system prompt + chips.
+    expect(result.assistantModelId).toBe("ladan-knowledge-assistant");
+    const assistant = stub.models().find((m) => m.id === "ladan-knowledge-assistant") as
+      | { base_model_id?: string; params?: { system?: string }; meta?: { toolIds?: string[] } }
+      | undefined;
+    expect(assistant?.base_model_id).toBe("gpt-oss");
+    expect(assistant?.params?.system).toBeTruthy();
+    expect(assistant?.meta?.toolIds).toEqual(["ladan_file_bridge", "server:0"]);
+
+    // Banner: Ladan's single banner is set.
+    expect(result.bannerId).toBe("ladan-knowledge-base");
+    expect(stub.banners().map((b) => b.id)).toEqual(["ladan-knowledge-base"]);
+
+    // Reachability verified: nothing unreachable when OpenWebUI confirms the spec.
+    expect(result.unreachableToolServers).toEqual([]);
+
+    // Teardown removes everything Ladan provisioned.
+    await unpairConnection(connectionId);
+    expect(stub.prompts()).toHaveLength(0);
+    expect(stub.models()).toHaveLength(0);
+    expect(stub.banners()).toHaveLength(0);
+  });
+
+  it("updateProvisioning toggles extras on a paired connection without touching the pairing", async () => {
+    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const stub = stubOpenWebUi();
+
+    // Pair with prompts only (default), no assistant, no banner.
+    const paired = await pairConnection(connectionId, { exposedServerIds: [a.id] });
+    expect(stub.prompts().length).toBe(5);
+    expect(stub.models()).toHaveLength(0);
+    expect(stub.banners()).toHaveLength(0);
+
+    // Turn prompts off, assistant + banner on.
+    await updateProvisioning(connectionId, {
+      provisionPrompts: false,
+      assistantEnabled: true,
+      assistantBaseModelId: "gpt-oss",
+      provisionBanner: true,
+    });
+    expect(stub.prompts()).toHaveLength(0);
+    expect(stub.models().map((m) => m.id)).toEqual(["ladan-knowledge-assistant"]);
+    expect(stub.banners().map((b) => b.id)).toEqual(["ladan-knowledge-base"]);
+
+    // The pairing itself is untouched: tool server + callback key intact.
+    const mid = await getConnectionPublic(connectionId);
+    expect(mid?.callbackApiKeyId).toBe(paired.callbackApiKeyId);
+    expect(mid?.owuiConfig?.toolServerUrls).toEqual([mcpEndpointFor("kb")]);
+    expect(stub.current().some((e) => e.url === mcpEndpointFor("kb"))).toBe(true);
+
+    // Turn everything off again → assistant deleted, banner cleared.
+    await updateProvisioning(connectionId, {
+      provisionPrompts: false,
+      assistantEnabled: false,
+      provisionBanner: false,
+    });
+    expect(stub.models()).toHaveLength(0);
+    expect(stub.banners()).toHaveLength(0);
+
+    const after = await getConnectionPublic(connectionId);
+    expect(after?.owuiConfig?.assistantModelId ?? null).toBeNull();
+    expect(after?.owuiConfig?.bannerId ?? null).toBeNull();
+    expect(after?.callbackApiKeyId).toBe(paired.callbackApiKeyId);
+  });
+
+  it("reports tool servers OpenWebUI cannot reach (incomplete pairing)", async () => {
+    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    // OpenWebUI's verify says it can't reach the registered kb tool server.
+    stubOpenWebUi([], [mcpEndpointFor("kb")]);
+
+    const result = await pairConnection(connectionId, { exposedServerIds: [a.id] });
+
+    expect(result.unreachableToolServers).toEqual([mcpEndpointFor("kb")]);
+    // Recorded so the UI can show a persistent "incomplete" warning badge.
+    const conn = await getConnectionPublic(connectionId);
+    expect(conn?.owuiConfig?.unreachableToolServers).toEqual([mcpEndpointFor("kb")]);
   });
 
   it("rejects exposing an oauth-mode server", async () => {

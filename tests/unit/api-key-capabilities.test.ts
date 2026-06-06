@@ -51,7 +51,7 @@ describe("capabilityForToolKind", () => {
       "ask_user",
       "apps_demo_greeting",
       "management_op",
-      "openwebui_model_op",
+      "openwebui_op",
       "unknown_future_kind",
     ]) {
       expect(capabilityForToolKind(kind)).toBeNull();

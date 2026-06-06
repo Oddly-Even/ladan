@@ -42,7 +42,7 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
     case "apps_demo_greeting":
       return "show_greeting";
     case "management_op":
-    case "openwebui_model_op":
+    case "openwebui_op":
       // These defs always set `name` (the early return above handles them);
       // fall back to the kind so the switch stays total.
       return toolDef.kind;

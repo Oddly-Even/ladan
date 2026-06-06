@@ -14,7 +14,12 @@ import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "
 // handlers, since it transitively imports this registry via the templates barrel.
 import { LadanConfigSpecSchema } from "@/lib/config-engine/spec";
 
-import { OpenWebUiPairSchema, OpenWebUiPairShape } from "@/lib/schemas/openwebui";
+import {
+  OpenWebUiPairSchema,
+  OpenWebUiPairShape,
+  OpenWebUiProvisioningSchema,
+  OpenWebUiProvisioningShape,
+} from "@/lib/schemas/openwebui";
 
 import { listCollectionsCommand } from "@/lib/commands/collections";
 import {
@@ -74,6 +79,7 @@ import {
   listOpenWebUiConnectionsCommand,
   pairOpenWebUiConnectionCommand,
   unpairOpenWebUiConnectionCommand,
+  updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
 import {
   createLocalUserCommand,
@@ -346,7 +352,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Pair OpenWebUI connection",
       description:
-        "Auto-configure the reverse direction in OpenWebUI: mint a restricted callback API key scoped to the chosen MCP servers, register each as an OpenAPI tool server, push the file-bridge tool, and set its valves. Idempotent — re-pairing reuses the key and adds no duplicate tool servers. Get exposedServerIds from list_mcp_servers (api_key-mode servers only; oauth servers are rejected).",
+        "Auto-configure the reverse direction in OpenWebUI: mint a restricted callback API key scoped to the chosen MCP servers, register each as an OpenAPI tool server, push the file-bridge tool, and set its valves. Also (by default) installs Ladan's curated knowledge slash-commands, and optionally a turnkey Knowledge Assistant model (pass assistantBaseModelId) and an announcement banner (provisionBanner). Idempotent — re-pairing reuses the key and adds no duplicate tool servers. Get exposedServerIds from list_mcp_servers (api_key-mode servers only; oauth servers are rejected).",
     },
     "connectionId",
     uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
@@ -354,6 +360,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     OpenWebUiPairShape,
     {},
     (authz, id, body) => pairOpenWebUiConnectionCommand(authz, id, body),
+  ),
+  pathBodyOp(
+    {
+      name: "update_openwebui_provisioning",
+      resource: "mcp_servers",
+      title: "Update OpenWebUI provisioning",
+      description:
+        "Toggle the optional extras on an already-paired OpenWebUI connection without touching the callback key, tool servers, or bridge: the curated knowledge slash-commands (provisionPrompts), the turnkey Knowledge Assistant model (assistantEnabled + assistantBaseModelId), and the announcement banner (provisionBanner + optional bannerText). Each flag is the desired on/off state; the connection must already be paired.",
+    },
+    "connectionId",
+    uuid("OpenWebUI connection id (UUID, from list_openwebui_connections)."),
+    OpenWebUiProvisioningSchema,
+    OpenWebUiProvisioningShape,
+    {},
+    (authz, id, body) => updateOpenWebUiProvisioningCommand(authz, id, body),
   ),
   argOp(
     {

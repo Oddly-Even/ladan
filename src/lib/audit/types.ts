@@ -97,6 +97,7 @@ export type AuditAction =
   | "admin.config.draft_update"
   | "admin.config.promote"
   | "admin.config.discard"
+  | "admin.openwebui_connection.update_provisioning"
   | "admin.audit.view";
 
 export type AuditResult = "ok" | "error";
