@@ -5,24 +5,39 @@
  */
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { loadApiKeyById } from "@/lib/auth/api-keys";
 import {
+  collection,
   embeddingModel,
   evalQuestion,
   evalResult,
   evalRun,
   evalSet,
+  evalSetCollection,
   usageEvent,
 } from "@/lib/db/schema";
 import type { EvalArm, EvalRunProgress, ExpectedSource, MatchGrain } from "./types";
 
-export type EmbeddingModelOption = { id: string; name: string };
+/** A collection an eval set can target, with the model it pins (for the same-model constraint). */
+export type EvalCollectionOption = {
+  id: string;
+  name: string;
+  embeddingModelId: string;
+  modelName: string;
+};
 
-/** Embedding-model universes an eval set can target. */
-export async function listEmbeddingModelOptions(): Promise<EmbeddingModelOption[]> {
+/** Collections an eval set can be authored against, each carrying its embedding model. */
+export async function listEvalCollectionOptions(): Promise<EvalCollectionOption[]> {
   return db
-    .select({ id: embeddingModel.id, name: embeddingModel.name })
-    .from(embeddingModel)
-    .orderBy(embeddingModel.name);
+    .select({
+      id: collection.id,
+      name: collection.name,
+      embeddingModelId: collection.embeddingModelId,
+      modelName: embeddingModel.name,
+    })
+    .from(collection)
+    .innerJoin(embeddingModel, eq(collection.embeddingModelId, embeddingModel.id))
+    .orderBy(collection.name);
 }
 
 export type EvalSetRow = {
@@ -30,14 +45,13 @@ export type EvalSetRow = {
   name: string;
   description: string | null;
   matchGrain: MatchGrain;
-  embeddingModelId: string;
-  embeddingModelName: string | null;
+  collections: { id: string; name: string }[];
   questionCount: number;
   runCount: number;
   createdAt: Date;
 };
 
-/** All eval sets with their embedding-model name + question/run counts for the list. */
+/** All eval sets with their collections + question/run counts for the list. */
 export async function listEvalSets(): Promise<EvalSetRow[]> {
   const sets = await db
     .select({
@@ -45,16 +59,29 @@ export async function listEvalSets(): Promise<EvalSetRow[]> {
       name: evalSet.name,
       description: evalSet.description,
       matchGrain: evalSet.matchGrain,
-      embeddingModelId: evalSet.embeddingModelId,
-      embeddingModelName: embeddingModel.name,
       createdAt: evalSet.createdAt,
     })
     .from(evalSet)
-    .leftJoin(embeddingModel, eq(evalSet.embeddingModelId, embeddingModel.id))
     .orderBy(desc(evalSet.createdAt));
 
   if (sets.length === 0) return [];
   const ids = sets.map((s) => s.id);
+  const collectionRows = await db
+    .select({
+      evalSetId: evalSetCollection.evalSetId,
+      id: collection.id,
+      name: collection.name,
+    })
+    .from(evalSetCollection)
+    .innerJoin(collection, eq(evalSetCollection.collectionId, collection.id))
+    .where(inArray(evalSetCollection.evalSetId, ids))
+    .orderBy(collection.name);
+  const collsBySet = new Map<string, { id: string; name: string }[]>();
+  for (const r of collectionRows) {
+    const arr = collsBySet.get(r.evalSetId) ?? [];
+    arr.push({ id: r.id, name: r.name });
+    collsBySet.set(r.evalSetId, arr);
+  }
   const [questionCounts, runCounts] = await Promise.all([
     db
       .select({ evalSetId: evalQuestion.evalSetId, count: sql<number>`count(*)::int` })
@@ -71,6 +98,7 @@ export async function listEvalSets(): Promise<EvalSetRow[]> {
   const rBySet = new Map(runCounts.map((r) => [r.evalSetId, r.count]));
   return sets.map((s) => ({
     ...s,
+    collections: collsBySet.get(s.id) ?? [],
     questionCount: qBySet.get(s.id) ?? 0,
     runCount: rBySet.get(s.id) ?? 0,
   }));
@@ -81,22 +109,85 @@ export async function getEvalSet(setId: string) {
   return set ?? null;
 }
 
+/** The collection ids a set is authored against (its search/scoring scope). */
+export async function getEvalSetCollectionIds(setId: string): Promise<string[]> {
+  const rows = await db
+    .select({ collectionId: evalSetCollection.collectionId })
+    .from(evalSetCollection)
+    .where(eq(evalSetCollection.evalSetId, setId));
+  return rows.map((r) => r.collectionId);
+}
+
+/** What a set is configured to test — collections, model, grain, origin grant. */
+export type EvalSetConfig = {
+  collections: { id: string; name: string }[];
+  modelName: string | null;
+  matchGrain: MatchGrain;
+  originGrant: { id: string; name: string } | null;
+};
+
+/** The set's configuration summary, for the "what am I testing?" panel on the detail page. */
+export async function getEvalSetConfig(setId: string): Promise<EvalSetConfig | null> {
+  const set = await getEvalSet(setId);
+  if (!set) return null;
+  const cols = await db
+    .select({ id: collection.id, name: collection.name, modelName: embeddingModel.name })
+    .from(evalSetCollection)
+    .innerJoin(collection, eq(evalSetCollection.collectionId, collection.id))
+    .innerJoin(embeddingModel, eq(collection.embeddingModelId, embeddingModel.id))
+    .where(eq(evalSetCollection.evalSetId, setId))
+    .orderBy(collection.name);
+  let originGrant: { id: string; name: string } | null = null;
+  if (set.originGrantId) {
+    const key = await loadApiKeyById(set.originGrantId);
+    if (key) originGrant = { id: key.id, name: key.name };
+  }
+  return {
+    collections: cols.map((c) => ({ id: c.id, name: c.name })),
+    modelName: cols[0]?.modelName ?? null,
+    matchGrain: set.matchGrain,
+    originGrant,
+  };
+}
+
 export async function createEvalSet(input: {
-  embeddingModelId: string;
+  collectionIds: string[];
   name: string;
   description?: string | null;
   matchGrain: MatchGrain;
+  originGrantId?: string | null;
 }): Promise<{ id: string }> {
-  const [row] = await db
-    .insert(evalSet)
-    .values({
-      embeddingModelId: input.embeddingModelId,
-      name: input.name,
-      description: input.description ?? null,
-      matchGrain: input.matchGrain,
-    })
-    .returning({ id: evalSet.id });
-  return row!;
+  if (input.collectionIds.length === 0) {
+    throw new Error("an eval set must target at least one collection");
+  }
+  // All collections must share one embedding model — a single search can't cross
+  // vector spaces. Validate up front for a clean error instead of a runtime mismatch.
+  const models = await db
+    .select({ embeddingModelId: collection.embeddingModelId })
+    .from(collection)
+    .where(inArray(collection.id, input.collectionIds));
+  if (models.length !== input.collectionIds.length) {
+    throw new Error("one or more collections do not exist");
+  }
+  if (new Set(models.map((m) => m.embeddingModelId)).size > 1) {
+    throw new Error("all collections in an eval set must share one embedding model");
+  }
+
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(evalSet)
+      .values({
+        name: input.name,
+        description: input.description ?? null,
+        matchGrain: input.matchGrain,
+        originGrantId: input.originGrantId ?? null,
+      })
+      .returning({ id: evalSet.id });
+    await tx
+      .insert(evalSetCollection)
+      .values(input.collectionIds.map((collectionId) => ({ evalSetId: row!.id, collectionId })));
+    return row!;
+  });
 }
 
 export async function deleteEvalSet(setId: string): Promise<{ found: boolean }> {

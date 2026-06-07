@@ -30,7 +30,7 @@ import {
   type CollectionOption,
   type ToolExposure,
 } from "../../_components/scope-fields";
-import { SelectableList, type SelectableItem } from "../../_components/selectable-list";
+import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
 
 type ServerOption = { id: string; slug: string; name: string };
 

@@ -47,6 +47,27 @@ f.dateTime(row.createdAt, { dateStyle: "medium" });
 
 Never `toLocaleDateString` directly — locale propagation breaks.
 
+## Select labels — Base UI footgun (recurring bug)
+
+`src/components/ui/select.tsx` wraps **Base UI** (`@base-ui/react/select`), not Radix. Base UI's `Select.Value` renders the **raw selected value** by default — it does NOT capture the chosen `SelectItem`'s text the way Radix does. So a bare `<SelectValue />` shows `document` / `precise` / a UUID in the trigger instead of the translated label.
+
+**Rule: whenever the displayed label differs from the option value (always true for translated labels and for id-valued selects), pass a `(value) => label` render function to `SelectValue`.** Never ship a bare `<SelectValue />` on such a select.
+
+```tsx
+// ✅ enum with translated labels — map value → t(...)
+<SelectValue>{(value: unknown) => t(`grain.${value as MatchGrain}`)}</SelectValue>
+
+// ✅ id-valued select — look the label up in the options list; keep the placeholder
+<SelectValue placeholder={t("modelPlaceholder")}>
+  {(value: unknown) => models.find((m) => m.id === value)?.name ?? t("modelPlaceholder")}
+</SelectValue>
+
+// ❌ shows the raw value ("document", a UUID, …) in the trigger
+<SelectValue />
+```
+
+A bare `<SelectValue />` is only acceptable when the option value IS the display text (rare). Default to the render-prop.
+
 Page metadata: export an **async `generateMetadata`** (NOT a static `metadata` object) and call `getTranslations` inside. The locale prop is on the page params.
 
 ## Navigation imports — strict

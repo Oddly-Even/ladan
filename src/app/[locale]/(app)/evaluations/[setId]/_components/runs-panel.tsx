@@ -110,25 +110,40 @@ function headlineMetric(
   return `${t("pAt1")} ${fmt(rollup.meanPrecisionAtK[0])}`;
 }
 
+/** Initial arm A — defaulted to the set's origin grant (auto-picking its single endpoint). */
+function initialArmA(grants: EvalArmOptions["grants"], defaultGrantId: string | null): ArmState {
+  const base = emptyArm("broad");
+  if (!defaultGrantId) return base;
+  const grant = grants.find((g) => g.id === defaultGrantId);
+  if (!grant || grant.endpoints.length === 0) return base;
+  return {
+    ...base,
+    sourceKey: `grant:${grant.id}`,
+    endpointId: grant.endpoints.length === 1 ? grant.endpoints[0]!.id : "",
+  };
+}
+
 export function RunsPanel({
   setId,
   canRun,
   runs,
   judgeModels,
   armOptions,
+  defaultGrantId,
 }: {
   setId: string;
   canRun: boolean;
   runs: RunView[];
   judgeModels: { id: string; name: string }[];
   armOptions: EvalArmOptions;
+  defaultGrantId: string | null;
 }) {
   const router = useRouter();
   const t = useTranslations("Evaluations.detail.runs");
   const tTool = useTranslations("Evaluations.tools");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
-  const [armA, setArmA] = useState<ArmState>(emptyArm("broad"));
+  const [armA, setArmA] = useState<ArmState>(() => initialArmA(armOptions.grants, defaultGrantId));
   const [enableB, setEnableB] = useState(false);
   const [armB, setArmB] = useState<ArmState>(emptyArm("precise"));
   // "" = no judge.
@@ -158,7 +173,7 @@ export function RunsPanel({
   const hasSources = sources.length > 0;
 
   function resetForm() {
-    setArmA(emptyArm("broad"));
+    setArmA(initialArmA(armOptions.grants, defaultGrantId));
     setEnableB(false);
     setArmB(emptyArm("precise"));
     setJudgeModelId("");
@@ -439,7 +454,10 @@ function ArmBuilder({
             onValueChange={(v) => v && onChange({ ...state, mode: v as "precise" | "broad" })}
           >
             <SelectTrigger id={`${idPrefix}-mode`} className="w-full">
-              <SelectValue />
+              {/* Base UI Select.Value renders the raw value — map it to the label. */}
+              <SelectValue>
+                {(value: unknown) => t(`mode.${value as "precise" | "broad"}`)}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="broad">{t("mode.broad")}</SelectItem>

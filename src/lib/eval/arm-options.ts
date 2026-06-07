@@ -31,9 +31,14 @@ export type EvalEndpointOption = {
 export type EvalGrantOption = {
   id: string;
   name: string;
+  /** The grant's collection ceiling (empty ⇒ unrestricted/all). */
+  collectionIds: string[];
   /** Endpoints this grant can reach, each with the tools it's allowed to drive. */
   endpoints: EvalEndpointOption[];
 };
+
+/** A grant offered in the set-creation "test a grant" picker (eval-capable only). */
+export type EvalSetGrantOption = { id: string; name: string; collectionIds: string[] };
 
 export type EvalArmOptions = {
   grants: EvalGrantOption[];
@@ -71,7 +76,8 @@ export async function listEvalArmOptions(): Promise<EvalArmOptions> {
     .filter((e) => e.tools.length > 0);
 
   const grantOptions: EvalGrantOption[] = grants
-    .filter((g) => !g.revokedAt)
+    // Skip revoked keys and provisioning keys (no /mcp access — they can't answer).
+    .filter((g) => !g.revokedAt && !g.provisioning)
     .map((g) => {
       const reachable =
         g.scopeKind === "all" ? endpoints : endpoints.filter((e) => g.mcpServerIds.includes(e.id));
@@ -81,9 +87,20 @@ export async function listEvalArmOptions(): Promise<EvalArmOptions> {
           tools: e.tools.filter((t) => toolKindAllowedByCapabilities(t, g.capabilities)),
         }))
         .filter((e) => e.tools.length > 0);
-      return { id: g.id, name: g.name, endpoints: gated };
+      return { id: g.id, name: g.name, collectionIds: g.collectionIds, endpoints: gated };
     })
     .filter((g) => g.endpoints.length > 0);
 
   return { grants: grantOptions, endpoints };
+}
+
+/**
+ * Grants for the set-creation "test a grant" picker — exactly the grants that can
+ * actually be run as an eval arm (≥1 reachable endpoint exposing an eval tool, per
+ * the grant's capabilities). This keeps the picker consistent with the run dialog
+ * and drops noise (provisioning keys, keys with no retrieval access).
+ */
+export async function listEvalSetGrantOptions(): Promise<EvalSetGrantOption[]> {
+  const { grants } = await listEvalArmOptions();
+  return grants.map((g) => ({ id: g.id, name: g.name, collectionIds: g.collectionIds }));
 }

@@ -5,7 +5,10 @@ import { getTranslations } from "next-intl/server";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
-import { listEmbeddingModelOptions, listEvalSets } from "@/lib/eval/store";
+import { listEvalCollectionOptions, listEvalSets } from "@/lib/eval/store";
+import { listEvalSetGrantOptions } from "@/lib/eval/arm-options";
+import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listCollections } from "@/lib/providers/collections";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { NewEvalSetDialog } from "./new-eval-set-dialog";
@@ -60,18 +63,28 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EvaluationsPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "Evaluation");
   const params = await searchParams;
-  const [sets, embeddingModels, t, tSort, tCommon] = await Promise.all([
-    listEvalSets(),
-    listEmbeddingModelOptions(),
-    getTranslations("Evaluations.index"),
-    getTranslations("Sort"),
-    getTranslations("Common"),
-  ]);
+  const [sets, collections, grants, servers, allCollections, t, tSort, tCommon] = await Promise.all(
+    [
+      listEvalSets(),
+      listEvalCollectionOptions(),
+      listEvalSetGrantOptions(),
+      listMcpServers(),
+      listCollections(),
+      getTranslations("Evaluations.index"),
+      getTranslations("Sort"),
+      getTranslations("Common"),
+    ],
+  );
+  // For the embedded "New grant" dialog (mirrors the /api-keys page).
+  const apiKeyServers = servers
+    .filter((s) => s.authMode === "api_key")
+    .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
+  const apiKeyCollections = allCollections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 
   const allRows: EvalSetRowView[] = sets.map((s) => ({
     id: s.id,
     name: s.name,
-    embeddingModelName: s.embeddingModelName,
+    collectionNames: s.collections.map((c) => c.name),
     matchGrain: s.matchGrain,
     questionCount: s.questionCount,
     runCount: s.runCount,
@@ -86,7 +99,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
   const rows = sortRows(
     allRows.filter((r) => {
       if (!normalizedQuery) return true;
-      return `${r.name} ${r.embeddingModelName ?? ""}`.toLowerCase().includes(normalizedQuery);
+      return `${r.name} ${r.collectionNames.join(" ")}`.toLowerCase().includes(normalizedQuery);
     }),
     SORT_OPTIONS,
     sortValue,
@@ -99,7 +112,13 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
         title={t("title")}
         subtitle={t("subtitle")}
         action={
-          <NewEvalSetDialog embeddingModels={embeddingModels} openButtonLabel={t("newSet")} />
+          <NewEvalSetDialog
+            collections={collections}
+            grants={grants}
+            apiKeyServers={apiKeyServers}
+            apiKeyCollections={apiKeyCollections}
+            openButtonLabel={t("newSet")}
+          />
         }
       />
 

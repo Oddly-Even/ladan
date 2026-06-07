@@ -1730,7 +1730,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "create_eval_set",
       resource: "evaluations",
       title: "Create eval set",
-      description: "Create an evaluation set over an embedding-model universe.",
+      description:
+        "Create an evaluation set over a chosen set of collections (which must share one embedding model).",
     },
     CreateEvalSetSchema,
     CreateEvalSetShape,

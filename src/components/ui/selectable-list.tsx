@@ -11,6 +11,8 @@ export type SelectableItem = {
   label: string;
   /** Secondary line — a slug (mono) or a short hint, per `monoSublabel`. */
   sublabel?: string;
+  /** When true the row is shown but cannot be toggled (e.g. a cross-constraint option). */
+  disabled?: boolean;
 };
 
 /**
@@ -92,12 +94,14 @@ export function SelectableList({
             <label
               key={item.id}
               className={cn(
-                "hover:bg-surface-2 flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                "hover:bg-surface-2 flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                item.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
               )}
             >
               <Checkbox
                 checked={selected.has(item.id)}
-                onCheckedChange={() => onToggle(item.id)}
+                onCheckedChange={() => !item.disabled && onToggle(item.id)}
+                disabled={item.disabled}
                 className="mt-0.5"
               />
               <div className="grid min-w-0 gap-0.5">

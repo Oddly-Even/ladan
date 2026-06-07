@@ -170,6 +170,7 @@ The operator UI ships in **Swedish (default) and English** via [`next-intl`](htt
 
 3. For metadata, export `generateMetadata` (never the static `metadata` object) and call `getTranslations` inside it.
 4. For dates / relative time / numbers, use next-intl's `useFormatter()` — never `toLocaleDateString` directly. Locale propagation is automatic.
+5. For `<Select>` (our `src/components/ui/select.tsx` wraps **Base UI**, not Radix), `SelectValue` renders the **raw value** by default — a bare `<SelectValue />` shows `document` / a UUID in the trigger instead of the label. Whenever the label differs from the value (always for translated labels and id-valued selects) pass a `(value) => label` render function: `<SelectValue>{(v) => t(\`grain.${v}\`)}</SelectValue>`. See the i18n-strings skill.
 
 ### Routing and navigation
 

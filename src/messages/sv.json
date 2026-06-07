@@ -3027,13 +3027,13 @@
     "index": {
       "metaTitle": "Utvärdering",
       "title": "Utvärdering",
-      "subtitle": "Facit­frågor som mäter vad en grant eller endpoint faktiskt returnerar — rankningsmått för sökverktyg, svarskvalitet för syntesverktyg.",
+      "subtitle": "Facit­frågor som mäter vad en åtkomst eller endpoint faktiskt returnerar — rankningsmått för sökverktyg, svarskvalitet för syntesverktyg.",
       "newSet": "Ny uppsättning",
       "emptyTitle": "Inga uppsättningar ännu",
-      "emptyDescription": "Skapa en uppsättning för att skriva facit­frågor och mäta kvaliteten för ett embedding-modelluniversum.",
+      "emptyDescription": "Skapa en uppsättning för att skriva facit­frågor och mäta kvaliteten för de kunskapsytor du väljer.",
       "filters": {
         "searchLabel": "Sök",
-        "searchPlaceholder": "Sök på namn eller modell…",
+        "searchPlaceholder": "Sök på namn eller kunskapsyta…",
         "reset": "Rensa",
         "results": "Visar {count} av {total}",
         "emptyTitle": "Inga uppsättningar matchar",
@@ -3041,7 +3041,7 @@
       },
       "columns": {
         "name": "Namn",
-        "model": "Embedding-modell",
+        "collections": "Kunskapsytor",
         "grain": "Matchningsnivå",
         "questions": "Frågor",
         "runs": "Körningar"
@@ -3059,15 +3059,23 @@
     },
     "newSetDialog": {
       "title": "Ny uppsättning",
-      "description": "Namnge uppsättningen, välj embedding-modellen vars kunskapsytor den mäter över och hur förväntade källor matchas.",
+      "description": "Namnge uppsättningen, välj kunskapsytorna den mäter över och hur förväntade källor matchas.",
       "create": "Skapa",
       "toastSuccess": "Uppsättningen skapades",
       "toastError": "Det gick inte att skapa uppsättningen",
       "nameLabel": "Namn",
       "namePlaceholder": "t.ex. Sökning i medborgar­FAQ",
-      "modelLabel": "Embedding-modell",
-      "modelPlaceholder": "Välj en embedding-modell",
-      "modelHint": "Uppsättningen mäter över alla kunskapsytor på den här modellen — samma universum som en grant eller endpoint på den når.",
+      "grantLabel": "Testa en åtkomst",
+      "grantManual": "Välj kunskapsytor manuellt",
+      "grantHint": "Välj den åtkomst (integration) du vill testa — den fyller i kunskapsytorna den når nedan, och körningar utgår från den. Eller välj kunskapsytor manuellt.",
+      "newGrant": "Ny åtkomst",
+      "collectionsLabel": "Kunskapsytor",
+      "collectionsFromGrantLabel": "Kunskapsytor (från åtkomst — redigerbara)",
+      "collectionsSearchPlaceholder": "Filtrera kunskapsytor…",
+      "collectionsSelected": "{count} valda",
+      "noCollections": "Inga kunskapsytor ännu — skapa en först.",
+      "collectionsHint": "Frågorna mäts över exakt dessa kunskapsytor. De måste dela samma embedding-modell, så när du väljer en gråmarkeras kunskapsytor på andra modeller.",
+      "collectionsFromGrantHint": "Ögonblicksbild från åtkomsten. Begränsa den om du vill testa en mindre omfattning — körningen utgår fortfarande från åtkomsten.",
       "grainLabel": "Matchningsnivå",
       "grain": {
         "document": "Dokument",
@@ -3085,6 +3093,18 @@
       "tabs": {
         "questions": "Frågor ({count})",
         "runs": "Körningar ({count})"
+      },
+      "config": {
+        "collections": "Kunskapsytor",
+        "model": "Embedding-modell",
+        "grant": "Åtkomst",
+        "grain": "Matchningsnivå",
+        "noGrant": "Ingen (manuella kunskapsytor)",
+        "noCollections": "Inga kunskapsytor — uppsättningen kan inte mätas.",
+        "grainValue": {
+          "document": "Dokument",
+          "chunk": "Stycke"
+        }
       },
       "questions": {
         "intro": "Facitfrågor för den här uppsättningen. Varje fråga kombinerar en sökfråga med de källor du förväntar dig att sökningen hittar — körningar mäter hur väl träffarna stämmer med förväntningarna.",
@@ -3124,7 +3144,7 @@
         }
       },
       "runs": {
-        "intro": "Varje körning mäter uppsättningen genom en verklig grant eller endpoint och kör verktyget du väljer. Lägg till en andra arm för att jämföra två sida vid sida (A/B) — t.ex. sök mot deep retrieve, eller samma grant på två endpoints.",
+        "intro": "Varje körning mäter uppsättningen genom en verklig åtkomst eller endpoint och kör verktyget du väljer. Lägg till en andra arm för att jämföra två sida vid sida (A/B) — t.ex. sök mot deep retrieve, eller samma åtkomst på två endpoints.",
         "newRun": "Ny körning",
         "live": {
           "resultsLabel": "resultat utvärderade",
@@ -3133,9 +3153,9 @@
         },
         "judgeFailedBadge": "{count, plural, =1 {Domare misslyckades} other {Domare misslyckades ×#}}",
         "emptyTitle": "Inga körningar ännu",
-        "emptyDescription": "Starta en körning för att mäta uppsättningen genom en grant eller endpoint.",
+        "emptyDescription": "Starta en körning för att mäta uppsättningen genom en åtkomst eller endpoint.",
         "emptyNoQuestions": "Lägg till minst en fråga innan du kör.",
-        "emptyNoSources": "Ingen grant eller endpoint exponerar ett sökverktyg ännu — skapa en under Åtkomst först.",
+        "emptyNoSources": "Ingen åtkomst eller endpoint exponerar ett sökverktyg ännu — skapa en under Åtkomst först.",
         "status": {
           "queued": "I kö",
           "running": "Körs",
@@ -3149,15 +3169,15 @@
           "citationPrecision": "Källa P"
         },
         "dialogTitle": "Ny körning",
-        "dialogDescription": "Välj grant eller endpoint och verktyget att köra. Uppsättningens frågor körs genom exakt det som den integrationen skulle få.",
+        "dialogDescription": "Välj åtkomst eller endpoint och verktyget att köra. Uppsättningens frågor körs genom exakt det som den integrationen skulle få.",
         "start": "Starta körning",
         "starting": "Startar…",
         "toastStarted": "Körningen köades",
         "toastError": "Det gick inte att starta körningen",
-        "sourceLabel": "Grant eller endpoint",
-        "sourcePlaceholder": "Välj en grant eller endpoint",
+        "sourceLabel": "Åtkomst eller endpoint",
+        "sourcePlaceholder": "Välj en åtkomst eller endpoint",
         "sourceKind": {
-          "grant": "Grant",
+          "grant": "Åtkomst",
           "endpoint": "Endpoint"
         },
         "endpointLabel": "Endpoint",

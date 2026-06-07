@@ -1860,9 +1860,11 @@ export const user = pgTable(
 // ---------------------------------------------------------------------------
 // Eval / feedback harness
 //
-// `eval_set` → `eval_question` author golden Q&A over an embedding-model
-// *universe* (so expected ids resolve across every collection a grant/endpoint
-// on that model can reach). An `eval_run` executes a set against one (arm_a) or
+// `eval_set` → `eval_question` author golden Q&A over a chosen set of
+// *collections* (the `eval_set_collection` join) — the operator's knowledge
+// under test. The collections must share one embedding model (a single search
+// can't cross vector spaces); the model is derived, never picked. An
+// `eval_run` executes a set against one (arm_a) or
 // two (arm_a + arm_b) arms; an arm names a real grant (api_key) or raw endpoint
 // (mcp_server) + the tool to drive, and is resolved at run time to the exact
 // config a live consumer would get. Each `eval_result` is one question × variant:
@@ -1872,33 +1874,50 @@ export const user = pgTable(
 // writes a `queued` row, the `eval` worker flips it through running → completed.
 // ---------------------------------------------------------------------------
 
-export const evalSet = pgTable(
-  "eval_set",
+export const evalSet = pgTable("eval_set", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  description: text("description"),
+  /**
+   * Soft pointer to the grant this set was authored from. The set's collections
+   * are a snapshot (derived once, then editable) — this is purely a UX hint so
+   * the run dialog defaults its arm to that grant. `set null` on grant delete so
+   * the set survives. Null for sets created from a manual collection pick.
+   */
+  originGrantId: uuid("origin_grant_id").references(() => apiKey.id, { onDelete: "set null" }),
+  /**
+   * Grain at which a question's `expectedSourceIds` are matched against hits:
+   * `document` (sourceDocumentId ?? sourceId — survives re-indexing) or
+   * `chunk` (chunkId — exact passage, brittle to re-embedding). Set per set
+   * because it changes how authors curate expected ids AND how scoring resolves.
+   */
+  matchGrain: text("match_grain", { enum: ["document", "chunk"] })
+    .notNull()
+    .default("document"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * The collections a set scores over — the operator's knowledge under test. All
+ * rows for one set must share an embedding model (enforced in `createEvalSet`,
+ * not the DB). A set authored against `{A, B}` is reusable by any grant/endpoint
+ * whose resolved collections cover them.
+ */
+export const evalSetCollection = pgTable(
+  "eval_set_collection",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    /**
-     * The embedding-model universe this set scores over. Anchored to the model
-     * (not a single collection) so a set is reusable across any grant/endpoint
-     * on that model — matching universal-endpoint membership ("share the model").
-     */
-    embeddingModelId: uuid("embedding_model_id")
-      .references(() => embeddingModel.id, { onDelete: "cascade" })
+    evalSetId: uuid("eval_set_id")
+      .references(() => evalSet.id, { onDelete: "cascade" })
       .notNull(),
-    name: text("name").notNull(),
-    description: text("description"),
-    /**
-     * Grain at which a question's `expectedSourceIds` are matched against hits:
-     * `document` (sourceDocumentId ?? sourceId — survives re-indexing) or
-     * `chunk` (chunkId — exact passage, brittle to re-embedding). Set per set
-     * because it changes how authors curate expected ids AND how scoring resolves.
-     */
-    matchGrain: text("match_grain", { enum: ["document", "chunk"] })
-      .notNull()
-      .default("document"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    collectionId: uuid("collection_id")
+      .references(() => collection.id, { onDelete: "cascade" })
+      .notNull(),
   },
-  (t) => [index("eval_set_embedding_model_idx").on(t.embeddingModelId)],
+  (t) => [
+    primaryKey({ columns: [t.evalSetId, t.collectionId] }),
+    index("eval_set_collection_set_idx").on(t.evalSetId),
+  ],
 );
 
 export const evalQuestion = pgTable(

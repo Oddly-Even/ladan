@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { createApiKeyAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import { ScopeFields, type CollectionOption, type ToolExposure } from "./_components/scope-fields";
-import { SelectableList, type SelectableItem } from "./_components/selectable-list";
+import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
 
 type ServerOption = { id: string; slug: string; name: string };
 type WizardStep = 1 | 2 | 3;
@@ -33,11 +33,24 @@ export function NewApiKeyDialog({
   servers,
   collections,
   initialOpen = false,
+  onCreated,
+  triggerLabel,
+  triggerSize,
+  triggerVariant,
 }: {
   servers: ServerOption[];
   collections: CollectionOption[];
   /** Auto-open on mount — used by the Dashboard "Connect an integration" CTA (`?new=1`). */
   initialOpen?: boolean;
+  /**
+   * When set, the dialog is embedded (e.g. the eval "New grant" flow): on create
+   * it calls this with the new grant id instead of navigating to the key page,
+   * so the host flow keeps control. The bearer is still in sessionStorage.
+   */
+  onCreated?: (id: string) => void;
+  triggerLabel?: string;
+  triggerSize?: "sm" | "default";
+  triggerVariant?: React.ComponentProps<typeof Button>["variant"];
 }) {
   const t = useTranslations("ApiKeys");
   const tw = useTranslations("ApiKeys.wizard");
@@ -120,7 +133,10 @@ export function NewApiKeyDialog({
       }
       toast.success(t("toast.created"));
       close();
-      router.push(`/api-keys/${created.id}`);
+      // Embedded: hand the new grant back to the host flow instead of navigating
+      // away to the key page (the bearer remains in sessionStorage for later).
+      if (onCreated) onCreated(created.id);
+      else router.push(`/api-keys/${created.id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("errors.createFailed"));
       setSubmitting(false);
@@ -144,7 +160,14 @@ export function NewApiKeyDialog({
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>{t("page.newButton")}</Button>
+      <Button
+        type="button"
+        onClick={() => setOpen(true)}
+        size={triggerSize}
+        variant={triggerVariant}
+      >
+        {triggerLabel ?? t("page.newButton")}
+      </Button>
       <Dialog open={open} onOpenChange={(o) => (o ? setOpen(o) : close())}>
         <DialogContent className="flex h-[min(90vh,760px)] max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-3xl">
           <div className="grid min-h-0 flex-1 md:grid-cols-[240px_minmax(0,1fr)]">

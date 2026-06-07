@@ -7,7 +7,6 @@
 import { z } from "zod";
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import { listCollectionsByEmbeddingModel } from "@/lib/providers/collections";
 import { enqueueEvalRun } from "@/lib/queue/eval-queue";
 import {
   createEvalRun,
@@ -15,11 +14,16 @@ import {
   deleteEvalSet,
   deleteQuestion,
   getEvalSet,
+  getEvalSetCollectionIds,
   getLatestEvalRunProgress,
   updateEvalSet,
   upsertQuestion,
 } from "@/lib/eval/store";
-import { listEvalArmOptions, type EvalArmOptions } from "@/lib/eval/arm-options";
+// Type-only: a runtime import of arm-options pulls the MCP/materialize layer —
+// and the management registry — back into this schema module, which the registry
+// imports for `CreateEvalSetSchema`, forming an init cycle (TDZ on the const).
+// The actual module is loaded lazily inside the commands below.
+import type { EvalArmOptions, EvalSetGrantOption } from "@/lib/eval/arm-options";
 import { previewEvalSearch } from "@/lib/eval/preview";
 import { cancelEvalRun } from "@/lib/eval/cancel-run";
 import type { PreviewHit } from "@/lib/eval/types";
@@ -50,10 +54,12 @@ export const EvalArmSchema = z.object({
 });
 
 export const CreateEvalSetShape = {
-  embeddingModelId: z.uuid(),
+  collectionIds: z.array(z.uuid()).min(1),
   name: z.string().min(1).max(200),
   description: z.string().max(2000).nullish(),
   matchGrain: z.enum(["document", "chunk"]),
+  /** Soft pointer to the grant this set was authored from (run-dialog default). */
+  originGrantId: z.uuid().nullish(),
 };
 export const CreateEvalSetSchema = z.object(CreateEvalSetShape);
 export type CreateEvalSetInput = z.infer<typeof CreateEvalSetSchema>;
@@ -119,10 +125,11 @@ export function createEvalSetCommand(authz: AuthzContext, input: CreateEvalSetIn
     },
     () =>
       createEvalSet({
-        embeddingModelId: input.embeddingModelId,
+        collectionIds: input.collectionIds,
         name: input.name,
         description: input.description ?? null,
         matchGrain: input.matchGrain,
+        originGrantId: input.originGrantId ?? null,
       }),
   );
 }
@@ -198,12 +205,10 @@ export async function previewEvalSearchCommand(
   authz.require("manage", "Evaluation");
   const set = await getEvalSet(input.setId);
   if (!set) throw new Error(`eval_set ${input.setId} not found`);
-  // Search the whole embedding-model universe — the same scope a grant/endpoint
-  // on this model can reach, so expected sources can come from any collection.
-  const collections = await listCollectionsByEmbeddingModel(set.embeddingModelId);
+  // Search the set's own collections — its authoring + scoring scope.
+  const collectionIds = await getEvalSetCollectionIds(input.setId);
   return previewEvalSearch({
-    collectionIds: collections.map((c) => c.id),
-    embeddingModelId: set.embeddingModelId,
+    collectionIds,
     grain: set.matchGrain,
     query: input.query,
     topK: input.topK,
@@ -215,9 +220,22 @@ export function latestEvalRunCommand(authz: AuthzContext, setId: string) {
   return getLatestEvalRunProgress(z.uuid().parse(setId));
 }
 
-/** Grants + endpoints + the eval tools each exposes, for the arm builder. */
-export function listEvalArmOptionsCommand(authz: AuthzContext): Promise<EvalArmOptions> {
+/** Grants (eval-capable, with their collection ceiling) for the "test a grant" path. */
+export async function listEvalGrantOptionsCommand(
+  authz: AuthzContext,
+): Promise<EvalSetGrantOption[]> {
   authz.require("manage", "Evaluation");
+  // Lazy import to keep the MCP/materialize layer out of this module's static graph.
+  const { listEvalSetGrantOptions } = await import("@/lib/eval/arm-options");
+  return listEvalSetGrantOptions();
+}
+
+/** Grants + endpoints + the eval tools each exposes, for the arm builder. */
+export async function listEvalArmOptionsCommand(authz: AuthzContext): Promise<EvalArmOptions> {
+  authz.require("manage", "Evaluation");
+  // Lazy import to keep the MCP/materialize layer out of this module's static
+  // import graph (see the type-only import note at the top).
+  const { listEvalArmOptions } = await import("@/lib/eval/arm-options");
   return listEvalArmOptions();
 }
 

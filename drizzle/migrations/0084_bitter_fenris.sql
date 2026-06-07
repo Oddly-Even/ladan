@@ -1,0 +1,2 @@
+ALTER TABLE "eval_set" ADD COLUMN "origin_grant_id" uuid;--> statement-breakpoint
+ALTER TABLE "eval_set" ADD CONSTRAINT "eval_set_origin_grant_id_api_key_id_fk" FOREIGN KEY ("origin_grant_id") REFERENCES "public"."api_key"("id") ON DELETE set null ON UPDATE no action;

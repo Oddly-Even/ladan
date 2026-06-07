@@ -12,6 +12,7 @@ import {
   DeleteQuestionSchema,
   latestEvalRunCommand,
   listEvalArmOptionsCommand,
+  listEvalGrantOptionsCommand,
   previewEvalSearchCommand,
   PreviewSearchSchema,
   startEvalRunCommand,
@@ -80,6 +81,11 @@ export async function latestEvalRunAction(setId: string) {
 /** Grants + endpoints + the eval tools each exposes — populates the arm builder. */
 export async function listEvalArmOptionsAction() {
   return listEvalArmOptionsCommand(await authzFromSession());
+}
+
+/** Grants for the set-creation "test a grant" path — re-fetched after an inline create. */
+export async function listEvalGrantOptionsAction() {
+  return listEvalGrantOptionsCommand(await authzFromSession());
 }
 
 export async function startEvalRunAction(input: unknown) {

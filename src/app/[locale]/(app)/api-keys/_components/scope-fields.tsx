@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
-import { SelectableList, type SelectableItem } from "./selectable-list";
+import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
 
 export type CollectionOption = { id: string; slug: string; name: string };
 

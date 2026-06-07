@@ -16,9 +16,8 @@ import type { MatchGrain, PreviewHit } from "./types";
 const SNIPPET_MAX_CHARS = 320;
 
 export type PreviewEvalSearchInput = {
-  /** Every collection on the set's embedding model — the searchable universe. */
+  /** The set's collections — its search/scoring scope (they share one model). */
   collectionIds: string[];
-  embeddingModelId: string;
   grain: MatchGrain;
   query: string;
   topK?: number;
@@ -67,7 +66,6 @@ export async function previewEvalSearch(
       query,
       topK: input.topK ?? 10,
       expand: input.grain === "document",
-      embeddingModelId: input.embeddingModelId,
       attribution: { collectionId: input.collectionIds[0] ?? null, toolName: "eval-author" },
     },
     deps,

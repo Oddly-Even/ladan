@@ -3030,10 +3030,10 @@
       "subtitle": "Golden Q&A sets that score what a grant or endpoint actually returns — ranked-hit metrics for search tools, answer quality for synthesis tools.",
       "newSet": "New eval set",
       "emptyTitle": "No eval sets yet",
-      "emptyDescription": "Create an eval set to author golden questions and measure quality for an embedding-model universe.",
+      "emptyDescription": "Create an eval set to author golden questions and measure quality for the collections you choose.",
       "filters": {
         "searchLabel": "Search",
-        "searchPlaceholder": "Search by name or model…",
+        "searchPlaceholder": "Search by name or collection…",
         "reset": "Clear",
         "results": "Showing {count} of {total}",
         "emptyTitle": "No eval sets match",
@@ -3041,7 +3041,7 @@
       },
       "columns": {
         "name": "Name",
-        "model": "Embedding model",
+        "collections": "Collections",
         "grain": "Match grain",
         "questions": "Questions",
         "runs": "Runs"
@@ -3059,15 +3059,23 @@
     },
     "newSetDialog": {
       "title": "New eval set",
-      "description": "Name the set, pick the embedding model whose collections it scores over, and choose how expected sources are matched.",
+      "description": "Name the set, pick the collections it scores over, and choose how expected sources are matched.",
       "create": "Create",
       "toastSuccess": "Eval set created",
       "toastError": "Could not create the eval set",
       "nameLabel": "Name",
       "namePlaceholder": "e.g. Citizen FAQ retrieval",
-      "modelLabel": "Embedding model",
-      "modelPlaceholder": "Select an embedding model",
-      "modelHint": "The set scores over every collection on this model — the same universe a grant or endpoint on it can reach.",
+      "grantLabel": "Test a grant",
+      "grantManual": "Choose collections manually",
+      "grantHint": "Pick the grant (integration) you want to test — it fills the collections it can reach below, and runs default to it. Or choose collections manually.",
+      "newGrant": "New grant",
+      "collectionsLabel": "Collections",
+      "collectionsFromGrantLabel": "Collections (from grant — editable)",
+      "collectionsSearchPlaceholder": "Filter collections…",
+      "collectionsSelected": "{count} selected",
+      "noCollections": "No collections yet — create one first.",
+      "collectionsHint": "The questions score over exactly these collections. They must share one embedding model, so picking one greys out collections on other models.",
+      "collectionsFromGrantHint": "Snapshotted from the grant. Narrow it if you want to test a smaller scope — the run still defaults to the grant.",
       "grainLabel": "Match grain",
       "grain": {
         "document": "Document",
@@ -3085,6 +3093,18 @@
       "tabs": {
         "questions": "Questions ({count})",
         "runs": "Runs ({count})"
+      },
+      "config": {
+        "collections": "Collections",
+        "model": "Embedding model",
+        "grant": "Grant",
+        "grain": "Match grain",
+        "noGrant": "None (manual collections)",
+        "noCollections": "No collections — this set can't be scored.",
+        "grainValue": {
+          "document": "Document",
+          "chunk": "Chunk"
+        }
       },
       "questions": {
         "intro": "Golden questions for this set. Each question pairs a query with the sources you expect retrieval to surface — runs score how well the retrieved hits match those expectations.",

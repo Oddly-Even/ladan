@@ -1,7 +1,7 @@
 /**
  * Eval runner end-to-end. Builds a real indexed collection (crawl → ingest →
  * reconcile) and its auto-provisioned universal endpoint, authors an eval set +
- * questions over the embedding-model universe, then drives `runEval` directly
+ * questions over the set's collections, then drives `runEval` directly
  * with a deterministic query embedder + chat model (no real provider, no Redis).
  *
  * Covers both metric families: retrieval arms (search_knowledge) score
@@ -26,6 +26,7 @@ import { processCrawlRun } from "@/lib/indexer/process-run";
 import {
   createEvalRun,
   createEvalSet,
+  getEvalSet,
   getLatestEvalRunProgress,
   upsertQuestion,
 } from "@/lib/eval/store";
@@ -130,14 +131,14 @@ function asAnswer(r: RetrievalRollup | AnswerRollup): AnswerRollup {
 
 describe("runEval — retrieval arm (search_knowledge)", () => {
   it("scores each question, persists results, and writes the run summary", async () => {
-    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-basic",
       "<p>Stadshuset har öppet måndag till fredag 08-17. Stängt på helger.</p>",
     );
     const doc = await theDocument(collectionId);
 
     const set = await createEvalSet({
-      embeddingModelId,
+      collectionIds: [collectionId],
       name: "Opening hours",
       matchGrain: "document",
     });
@@ -191,13 +192,13 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
   });
 
   it("runs both arms when arm B is set and rolls up each at its own top_k", async () => {
-    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-ab",
       "<p>Återvinningscentralen tar emot grovavfall och farligt avfall.</p>",
     );
     const doc = await theDocument(collectionId);
     const set = await createEvalSet({
-      embeddingModelId,
+      collectionIds: [collectionId],
       name: "Recycling",
       matchGrain: "document",
     });
@@ -240,7 +241,7 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
   });
 
   it("layers the faithfulness judge: persists score/reasoning and records usage", async () => {
-    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-judge",
       "<p>Du ansöker om bygglov via kommunens e-tjänst.</p>",
     );
@@ -255,7 +256,11 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
     });
-    const set = await createEvalSet({ embeddingModelId, name: "Bygglov", matchGrain: "document" });
+    const set = await createEvalSet({
+      collectionIds: [collectionId],
+      name: "Bygglov",
+      matchGrain: "document",
+    });
     await upsertQuestion({
       evalSetId: set.id,
       query: "ansöka bygglov",
@@ -301,7 +306,7 @@ describe("runEval — retrieval arm (search_knowledge)", () => {
 
 describe("runEval — answer arm (overview)", () => {
   it("scores citation grounding + the answer judge, writes answer metrics", async () => {
-    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-overview",
       "<p>Du ansöker om bygglov via kommunens e-tjänst. Avgiften beror på åtgärden.</p>",
     );
@@ -324,7 +329,6 @@ describe("runEval — answer arm (overview)", () => {
     const preview = await previewEvalSearch(
       {
         collectionIds: [collectionId],
-        embeddingModelId,
         grain: "document",
         query: "ansöka bygglov",
       },
@@ -333,7 +337,7 @@ describe("runEval — answer arm (overview)", () => {
     const docUrl = preview[0]!.url;
 
     const set = await createEvalSet({
-      embeddingModelId,
+      collectionIds: [collectionId],
       name: "Bygglov synth",
       matchGrain: "document",
     });
@@ -381,7 +385,7 @@ describe("runEval — answer arm (overview)", () => {
 
 describe("runEval — grant arm", () => {
   it("resolves the grant's collection ceiling + capability and runs", async () => {
-    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-grant",
       "<p>Återvinning i kommunen sker på återvinningscentralen.</p>",
     );
@@ -395,7 +399,11 @@ describe("runEval — grant arm", () => {
       capabilities: ["knowledge"],
     });
 
-    const set = await createEvalSet({ embeddingModelId, name: "Grant", matchGrain: "document" });
+    const set = await createEvalSet({
+      collectionIds: [collectionId],
+      name: "Grant",
+      matchGrain: "document",
+    });
     await upsertQuestion({
       evalSetId: set.id,
       query: "återvinningscentral",
@@ -420,7 +428,7 @@ describe("runEval — grant arm", () => {
   });
 
   it("fails the run when the grant doesn't expose the requested tool", async () => {
-    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-grant-gate",
       "<p>Bibliotekets öppettider.</p>",
     );
@@ -433,7 +441,11 @@ describe("runEval — grant arm", () => {
       collectionIds: [collectionId],
       capabilities: ["knowledge"],
     });
-    const set = await createEvalSet({ embeddingModelId, name: "Gate", matchGrain: "document" });
+    const set = await createEvalSet({
+      collectionIds: [collectionId],
+      name: "Gate",
+      matchGrain: "document",
+    });
     await upsertQuestion({ evalSetId: set.id, query: "öppettider", expectedSourceIds: [doc.id] });
 
     const run = await createEvalRun({
@@ -454,11 +466,10 @@ describe("runEval — grant arm", () => {
 
 describe("runEval — cancellation", () => {
   it("stops cooperatively when cancellation is requested mid-run", async () => {
-    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-cancel",
       "<p>Sopsortering i kommunen.</p>",
     );
-    void collectionId;
     const cred = await createProviderCredential({
       kind: "openai",
       label: "cancel-judge-cred",
@@ -469,7 +480,11 @@ describe("runEval — cancellation", () => {
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
     });
-    const set = await createEvalSet({ embeddingModelId, name: "Cancel", matchGrain: "document" });
+    const set = await createEvalSet({
+      collectionIds: [collectionId],
+      name: "Cancel",
+      matchGrain: "document",
+    });
     await upsertQuestion({ evalSetId: set.id, query: "sopsortering ett", expectedSourceIds: [] });
     await upsertQuestion({ evalSetId: set.id, query: "sopsortering två", expectedSourceIds: [] });
 
@@ -504,11 +519,15 @@ describe("runEval — cancellation", () => {
 
 describe("cancelEvalRun", () => {
   it("cancels a queued run and reports not-cancellable for a finished one", async () => {
-    const { embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-cancelfn",
       "<p>Bibliotekets öppettider.</p>",
     );
-    const set = await createEvalSet({ embeddingModelId, name: "CancelFn", matchGrain: "document" });
+    const set = await createEvalSet({
+      collectionIds: [collectionId],
+      name: "CancelFn",
+      matchGrain: "document",
+    });
     await upsertQuestion({ evalSetId: set.id, query: "öppettider", expectedSourceIds: [] });
 
     const run = await createEvalRun({
@@ -524,12 +543,12 @@ describe("cancelEvalRun", () => {
   });
 
   it("flags a running run for cooperative cancellation", async () => {
-    const { embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-cancelrun",
       "<p>Återvinning.</p>",
     );
     const set = await createEvalSet({
-      embeddingModelId,
+      collectionIds: [collectionId],
       name: "CancelRunning",
       matchGrain: "document",
     });
@@ -548,11 +567,15 @@ describe("cancelEvalRun", () => {
 
 describe("recoverOrphanedEvalRuns", () => {
   it("fails a running run with no live job (worker crashed) and unblocks the set", async () => {
-    const { embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-orphan",
       "<p>Parkering i centrum.</p>",
     );
-    const set = await createEvalSet({ embeddingModelId, name: "Orphan", matchGrain: "document" });
+    const set = await createEvalSet({
+      collectionIds: [collectionId],
+      name: "Orphan",
+      matchGrain: "document",
+    });
     const run = await createEvalRun({
       evalSetId: set.id,
       armA: endpointArm(endpointId, { tool: "search_knowledge", params: { topK: 5 } }),
@@ -569,11 +592,15 @@ describe("recoverOrphanedEvalRuns", () => {
 
 describe("getLatestEvalRunProgress", () => {
   it("reports the queued run's total as questions × arms, and null when no runs", async () => {
-    const { embeddingModelId, endpointId } = await setupCollection(
+    const { collectionId, endpointId } = await setupCollection(
       "eval-progress",
       "<p>Innehåll om återvinning.</p>",
     );
-    const set = await createEvalSet({ embeddingModelId, name: "Progress", matchGrain: "document" });
+    const set = await createEvalSet({
+      collectionIds: [collectionId],
+      name: "Progress",
+      matchGrain: "document",
+    });
     await upsertQuestion({ evalSetId: set.id, query: "q1", expectedSourceIds: [] });
     await upsertQuestion({ evalSetId: set.id, query: "q2", expectedSourceIds: [] });
 
@@ -592,9 +619,63 @@ describe("getLatestEvalRunProgress", () => {
   });
 });
 
+describe("createEvalSet — same-model constraint", () => {
+  it("rejects collections that don't share an embedding model", async () => {
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "samemodel-cred",
+      apiKey: "sk-test-samemodel-XXXX",
+    });
+    const modelA = await createEmbeddingModel({
+      name: "model-a",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-small",
+      dim: DIM,
+    });
+    const modelB = await createEmbeddingModel({
+      name: "model-b",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-large",
+      dim: 3072,
+    });
+    const colA = await createCollection({ slug: "sm-a", name: "A", embeddingModelId: modelA.id });
+    const colA2 = await createCollection({
+      slug: "sm-a2",
+      name: "A2",
+      embeddingModelId: modelA.id,
+    });
+    const colB = await createCollection({ slug: "sm-b", name: "B", embeddingModelId: modelB.id });
+
+    await expect(
+      createEvalSet({ collectionIds: [colA.id, colB.id], name: "mixed", matchGrain: "document" }),
+    ).rejects.toThrow(/share one embedding model/i);
+
+    // Two collections on the same model is allowed.
+    const ok = await createEvalSet({
+      collectionIds: [colA.id, colA2.id],
+      name: "same",
+      matchGrain: "document",
+    });
+    expect(ok.id).toBeTruthy();
+  });
+
+  it("stores originGrantId so the run dialog can default its arm to that grant", async () => {
+    const { collectionId } = await setupCollection("eval-origin", "<p>Återvinning.</p>");
+    const grant = await createApiKey({ name: "origin-grant", scopeKind: "all" });
+    const set = await createEvalSet({
+      collectionIds: [collectionId],
+      name: "origin",
+      matchGrain: "document",
+      originGrantId: grant.id,
+    });
+    const row = await getEvalSet(set.id);
+    expect(row!.originGrantId).toBe(grant.id);
+  });
+});
+
 describe("previewEvalSearch", () => {
-  it("returns grain-resolved match ids across the model universe", async () => {
-    const { collectionId, embeddingModelId } = await setupCollection(
+  it("returns grain-resolved match ids across the set's collections", async () => {
+    const { collectionId } = await setupCollection(
       "eval-preview",
       "<p>Bygglov söker du via kommunens e-tjänst. Avgiften beror på åtgärden.</p>",
     );
@@ -603,7 +684,6 @@ describe("previewEvalSearch", () => {
     const hits = await previewEvalSearch(
       {
         collectionIds: [collectionId],
-        embeddingModelId,
         grain: "document",
         query: "bygglov avgift",
       },
@@ -618,12 +698,9 @@ describe("previewEvalSearch", () => {
   });
 
   it("returns [] for a blank query without hitting the embedder", async () => {
-    const { collectionId, embeddingModelId } = await setupCollection(
-      "eval-preview-blank",
-      "<p>Innehåll.</p>",
-    );
+    const { collectionId } = await setupCollection("eval-preview-blank", "<p>Innehåll.</p>");
     const hits = await previewEvalSearch(
-      { collectionIds: [collectionId], embeddingModelId, grain: "document", query: "   " },
+      { collectionIds: [collectionId], grain: "document", query: "   " },
       {
         embedQuery: () => {
           throw new Error("embedder should not be called for a blank query");

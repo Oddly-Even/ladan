@@ -2,9 +2,18 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { Link } from "@/i18n/navigation";
 import { requireCan } from "@/lib/auth/authz";
-import { evalRunCosts, getEvalSet, listQuestions, listRuns } from "@/lib/eval/store";
+import {
+  evalRunCosts,
+  getEvalSet,
+  getEvalSetConfig,
+  listQuestions,
+  listRuns,
+} from "@/lib/eval/store";
 import { listEvalArmOptions } from "@/lib/eval/arm-options";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { EvalSetTabs, type EvalTab } from "./_components/eval-set-tabs";
@@ -38,11 +47,12 @@ export default async function EvalSetPage({
   const set = await getEvalSet(setId);
   if (!set) notFound();
 
-  const [questions, runs, completionModels, armOptions, t] = await Promise.all([
+  const [questions, runs, completionModels, armOptions, config, t] = await Promise.all([
     listQuestions(setId),
     listRuns(setId),
     listCompletionModels(),
     listEvalArmOptions(),
+    getEvalSetConfig(setId),
     getTranslations("Evaluations.detail"),
   ]);
   const judgeModels = completionModels.map((m) => ({ id: m.id, name: m.name }));
@@ -76,6 +86,44 @@ export default async function EvalSetPage({
         subtitle={set.description ?? undefined}
       />
 
+      {config ? (
+        <Card className="mb-5 grid gap-3 px-4 py-3.5 sm:grid-cols-2">
+          <ConfigItem label={t("config.collections")}>
+            {config.collections.length === 0 ? (
+              <span className="text-warning text-[12px]">{t("config.noCollections")}</span>
+            ) : (
+              <div className="flex flex-wrap gap-1">
+                {config.collections.map((c) => (
+                  <Badge key={c.id} variant="soft" className="text-[10px]">
+                    {c.name}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </ConfigItem>
+          <ConfigItem label={t("config.model")}>
+            <span className="text-foreground text-[12px]">{config.modelName ?? "—"}</span>
+          </ConfigItem>
+          <ConfigItem label={t("config.grant")}>
+            {config.originGrant ? (
+              <Link
+                href={`/api-keys/${config.originGrant.id}`}
+                className="text-foreground hover:text-brand text-[12px] underline-offset-4 hover:underline"
+              >
+                {config.originGrant.name}
+              </Link>
+            ) : (
+              <span className="text-muted-foreground text-[12px]">{t("config.noGrant")}</span>
+            )}
+          </ConfigItem>
+          <ConfigItem label={t("config.grain")}>
+            <Badge variant="outline" className="font-mono text-[10px]">
+              {t(`config.grainValue.${set.matchGrain}`)}
+            </Badge>
+          </ConfigItem>
+        </Card>
+      ) : null}
+
       <EvalSetTabs
         initialTab={initialTab}
         questionsLabel={t("tabs.questions", { count: questionViews.length })}
@@ -90,9 +138,19 @@ export default async function EvalSetPage({
             runs={runViews}
             judgeModels={judgeModels}
             armOptions={armOptions}
+            defaultGrantId={set.originGrantId}
           />
         }
       />
+    </div>
+  );
+}
+
+function ConfigItem({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-1">
+      <span className="text-muted-foreground text-[10px] tracking-wide uppercase">{label}</span>
+      {children}
     </div>
   );
 }
