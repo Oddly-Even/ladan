@@ -2035,7 +2035,7 @@
       }
     },
     "wizard": {
-      "sidebarDescription": "Give an integration scoped access to your endpoints, and decide exactly what it can reach.",
+      "sidebarDescription": "Create access for one MCP client — Claude Code, a chat platform, or a custom agent — and choose which collections it can search.",
       "stepIndicator": "Step {current} / {total}",
       "summaryLabel": "Summary",
       "summaryUnnamed": "Unnamed grant",
@@ -2049,27 +2049,29 @@
       "serverSearchPlaceholder": "Search endpoints…",
       "noServerMatch": "No endpoints match your search.",
       "serversSelected": "{count} selected",
+      "advanced": "Advanced",
+      "advancedHint": "By default this access reaches all api_key-mode endpoints, and the endpoint to connect to is derived from the collections you pick in the next step. Restrict it to specific endpoints only if you need a hard lockdown.",
       "steps": {
         "basics": "Basics",
-        "basicsDescription": "Name, endpoint scope, API access.",
+        "basicsDescription": "Name and API access.",
         "scope": "Scope",
         "scopeDescription": "Collections and capabilities.",
         "review": "Review",
         "reviewDescription": "Confirm and create."
       },
       "step1Title": "Name and access",
-      "step1Description": "Give the grant a name and choose which endpoints it may reach.",
-      "step2Title": "What this grant can reach",
-      "step2Description": "Narrow to specific collections and capability bundles, or leave both as All.",
+      "step1Description": "Name the access. It reaches all endpoints by default — restrict that under Advanced only if you need to.",
+      "step2Title": "What this client can reach",
+      "step2Description": "Choose which collections this client can search and what it's allowed to do, or leave both as All. The same access works from any MCP client.",
       "step3Title": "Review",
-      "step3Description": "The token is shown once after creation — you'll get it, plus the endpoint URLs, on the next screen.",
-      "reviewNextHint": "After you create the grant, the next screen shows the endpoint URL(s) and the one-time token to hand to the integration."
+      "step3Description": "The token is shown once after creation — you'll get it, plus a ready-to-paste client config, on the next screen.",
+      "reviewNextHint": "After you create the access, the next screen shows a paste-ready MCP client config and the one-time token to hand to the client."
     },
     "newDialog": {
       "title": "New access grant",
       "description": "Pick a name and choose which endpoints this grant may reach.",
       "nameLabel": "Name",
-      "namePlaceholder": "Chat backend production",
+      "namePlaceholder": "Developer docs (Claude Code)",
       "scopeLabel": "Scope",
       "scopeAll": "All endpoints",
       "scopeAllHelp": "Accepted by every api_key-mode endpoint in this deployment.",
@@ -2096,7 +2098,11 @@
       "noEndpoints": "This grant reaches no endpoints yet. Add one in Scope below.",
       "viewEndpoint": "Open endpoint",
       "showEndpoints": "Show endpoints ({count})",
-      "hideEndpoints": "Hide endpoints"
+      "hideEndpoints": "Hide endpoints",
+      "multiModelNote": "These knowledge bases use different embedding models, so they're served by separate endpoints — add each one to your client.",
+      "configLabel": "MCP client config",
+      "configHintReveal": "Paste into any MCP client (Claude Code, opencode, a custom agent). The token is filled in — copy it before you leave.",
+      "configHintGone": "Paste into any MCP client (Claude Code, opencode, a custom agent), then replace the token placeholder. Rotate the grant to mint a fresh token."
     },
     "steeringPrompt": {
       "title": "Assistant steering prompt",

@@ -14,9 +14,9 @@ import {
   listApiKeyTagOptions,
 } from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
+import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { listCollections } from "@/lib/providers/collections";
 import { listCompletionModels } from "@/lib/providers/completion-models";
-import { loadConfig } from "@/lib/config";
 import {
   apiKeyEffectiveToolsAction,
   apiKeySteeringPromptAction,
@@ -69,22 +69,15 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
     .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
   const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 
-  // Endpoints this grant can reach: every api_key-mode endpoint for a global grant,
-  // else just the ones it's restricted to. All are api_key-mode, so each also
-  // projects an OpenAPI tool-server URL. Base URL matches the server detail page.
-  const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
-  const reachableServers =
-    key.scopeKind === "all"
-      ? apiKeyServers
-      : apiKeyServers.filter((s) => key.mcpServerIds.includes(s.id));
+  // Endpoints this grant can reach. When it's anchored to specific knowledge
+  // bases, resolve those collections to the universal endpoint(s) actually
+  // serving them (a grant whose collections span >1 embedding model resolves to
+  // >1 endpoint); otherwise fall back to the server axis. `spansMultipleModels`
+  // drives the explainer in the Connect panel.
+  const connections = await resolveGrantConnections(key, servers);
+  const connectEndpoints = connections.endpoints;
   const completionModels = completionModelRows.map((m) => ({ id: m.id, name: m.name }));
-  const playgroundEndpoints = reachableServers.map((s) => ({ slug: s.slug, name: s.name }));
-  const connectEndpoints = reachableServers.map((s) => ({
-    slug: s.slug,
-    name: s.name,
-    mcpUrl: `${baseUrl}/mcp/${s.slug}`,
-    openApiUrl: `${baseUrl}/mcp/${s.slug}/openapi.json`,
-  }));
+  const playgroundEndpoints = connectEndpoints.map((s) => ({ slug: s.slug, name: s.name }));
 
   return (
     <div>
@@ -141,11 +134,13 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start">
         <ApiKeyConnectPanel
           apiKeyId={key.id}
+          name={key.name}
           scopeKind={key.scopeKind}
           endpoints={connectEndpoints}
+          spansMultipleModels={connections.spansMultipleModels}
         />
         <ApiKeyGroupingCard
           apiKeyId={key.id}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { Check, KeyRound } from "lucide-react";
+import { Check, ChevronRight, KeyRound } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { createApiKeyAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
@@ -61,6 +62,7 @@ export function NewApiKeyDialog({
   const [step, setStep] = useState<WizardStep>(1);
   const [name, setName] = useState("");
   const [scopeKind, setScopeKind] = useState<"all" | "restricted">("all");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selectedServers, setSelectedServers] = useState<Set<string>>(new Set());
   const [selectedCollections, setSelectedCollections] = useState<Set<string>>(new Set());
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(new Set());
@@ -72,6 +74,7 @@ export function NewApiKeyDialog({
     setStep(1);
     setName("");
     setScopeKind("all");
+    setAdvancedOpen(false);
     setSelectedServers(new Set());
     setSelectedCollections(new Set());
     setSelectedCapabilities(new Set());
@@ -237,36 +240,6 @@ export function NewApiKeyDialog({
                       />
                     </div>
 
-                    <div className="grid gap-2">
-                      <Label>{t("newDialog.scopeLabel")}</Label>
-                      <RadioGroup
-                        value={scopeKind}
-                        onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
-                      >
-                        <RadioGroupCard
-                          value="all"
-                          title={t("newDialog.scopeAll")}
-                          description={t("newDialog.scopeAllHelp")}
-                        />
-                        <RadioGroupCard
-                          value="restricted"
-                          title={t("newDialog.scopeRestricted")}
-                          description={t("newDialog.scopeRestrictedHelp")}
-                        />
-                      </RadioGroup>
-                      {scopeKind === "restricted" ? (
-                        <SelectableList
-                          items={serverItems}
-                          selected={selectedServers}
-                          onToggle={toggleServer}
-                          searchPlaceholder={tw("serverSearchPlaceholder")}
-                          emptyText={t("newDialog.noServersAvailable")}
-                          noMatchText={tw("noServerMatch")}
-                          countLabel={(n) => tw("serversSelected", { count: n })}
-                        />
-                      ) : null}
-                    </div>
-
                     <label className="flex items-start gap-2 text-sm">
                       <Checkbox
                         checked={apiAccess}
@@ -280,6 +253,69 @@ export function NewApiKeyDialog({
                         </span>
                       </div>
                     </label>
+
+                    {/* The endpoint (server) axis is a power-user lockdown: by
+                        default a grant reaches all endpoints and the concrete URL
+                        is derived from the collections picked in step 2. Tuck it
+                        behind Advanced so the common path is name → knowledge →
+                        abilities, not "pick a server URL". */}
+                    <Collapsible
+                      open={advancedOpen}
+                      onOpenChange={setAdvancedOpen}
+                      className="border-border-subtle rounded-lg border"
+                    >
+                      <CollapsibleTrigger
+                        render={
+                          <button
+                            type="button"
+                            className="group hover:bg-muted/40 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left"
+                          >
+                            <ChevronRight
+                              className="text-muted-foreground size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-90"
+                              aria-hidden
+                            />
+                            <span className="flex-1 text-sm font-medium">{tw("advanced")}</span>
+                            <Badge variant="soft" className="font-mono text-[10px]">
+                              {scopeKind === "all"
+                                ? t("list.scopeAll")
+                                : t("list.scopeRestrictedCount", { count: selectedServers.size })}
+                            </Badge>
+                          </button>
+                        }
+                      />
+                      <CollapsibleContent>
+                        <div className="border-border-subtle grid gap-2 border-t p-3">
+                          <Label>{t("newDialog.scopeLabel")}</Label>
+                          <p className="text-muted-foreground text-[11px]">{tw("advancedHint")}</p>
+                          <RadioGroup
+                            value={scopeKind}
+                            onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
+                          >
+                            <RadioGroupCard
+                              value="all"
+                              title={t("newDialog.scopeAll")}
+                              description={t("newDialog.scopeAllHelp")}
+                            />
+                            <RadioGroupCard
+                              value="restricted"
+                              title={t("newDialog.scopeRestricted")}
+                              description={t("newDialog.scopeRestrictedHelp")}
+                            />
+                          </RadioGroup>
+                          {scopeKind === "restricted" ? (
+                            <SelectableList
+                              items={serverItems}
+                              selected={selectedServers}
+                              onToggle={toggleServer}
+                              searchPlaceholder={tw("serverSearchPlaceholder")}
+                              emptyText={t("newDialog.noServersAvailable")}
+                              noMatchText={tw("noServerMatch")}
+                              countLabel={(n) => tw("serversSelected", { count: n })}
+                            />
+                          ) : null}
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
                   </div>
                 ) : null}
 
@@ -344,7 +380,9 @@ export function NewApiKeyDialog({
                         value={
                           toolExposure === "discovery"
                             ? t("scope.exposureDiscovery")
-                            : t("scope.exposureFlat")
+                            : toolExposure === "code"
+                              ? t("scope.exposureCode")
+                              : t("scope.exposureFlat")
                         }
                       />
                     </div>

@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { ChevronRight } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ConfirmDialog } from "@/components/ui/form-dialog";
 import {
   Card,
@@ -62,9 +65,14 @@ export function ApiKeyDetailEditor({
   const tErr = useTranslations("ApiKeys.errors");
   const tnd = useTranslations("ApiKeys.newDialog");
   const tw = useTranslations("ApiKeys.wizard");
+  const tList = useTranslations("ApiKeys.list");
   const router = useRouter();
 
   const [scopeKind, setScopeKind] = useState<"all" | "restricted">(initialScopeKind);
+  // Endpoint scope is a power-user lockdown — tuck it behind Advanced like the
+  // create wizard. Open by default when the grant is already restricted so its
+  // existing endpoint config is never hidden.
+  const [advancedOpen, setAdvancedOpen] = useState(initialScopeKind === "restricted");
   const [selected, setSelected] = useState<Set<string>>(new Set(initialMcpServerIds));
   const [selectedCollections, setSelectedCollections] = useState<Set<string>>(
     new Set(initialCollectionIds),
@@ -195,29 +203,17 @@ export function ApiKeyDetailEditor({
           <CardTitle>{t("scopeSectionTitle")}</CardTitle>
           <CardDescription>{t("scopeSectionSubtitle")}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-2">
-          <RadioGroup
-            value={scopeKind}
-            onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
-          >
-            <RadioGroupCard value="all" title={tnd("scopeAll")} description={tnd("scopeAllHelp")} />
-            <RadioGroupCard
-              value="restricted"
-              title={tnd("scopeRestricted")}
-              description={tnd("scopeRestrictedHelp")}
-            />
-          </RadioGroup>
-          {scopeKind === "restricted" ? (
-            <SelectableList
-              items={serverItems}
-              selected={selected}
-              onToggle={toggleServer}
-              searchPlaceholder={tw("serverSearchPlaceholder")}
-              emptyText={tnd("noServersAvailable")}
-              noMatchText={tw("noServerMatch")}
-              countLabel={(n) => tw("serversSelected", { count: n })}
-            />
-          ) : null}
+        <CardContent className="grid gap-4">
+          <ScopeFields
+            collections={collections}
+            selectedCollections={selectedCollections}
+            onToggleCollection={toggleCollection}
+            selectedCapabilities={selectedCapabilities}
+            onToggleCapability={toggleCapability}
+            toolExposure={toolExposure}
+            onToolExposureChange={setToolExposure}
+          />
+
           <label className="flex items-start gap-2 text-sm">
             <Checkbox
               checked={apiAccess}
@@ -230,15 +226,64 @@ export function ApiKeyDetailEditor({
             </div>
           </label>
 
-          <ScopeFields
-            collections={collections}
-            selectedCollections={selectedCollections}
-            onToggleCollection={toggleCollection}
-            selectedCapabilities={selectedCapabilities}
-            onToggleCapability={toggleCapability}
-            toolExposure={toolExposure}
-            onToolExposureChange={setToolExposure}
-          />
+          {/* Endpoint (server) lockdown behind Advanced — matches the create
+              wizard so the mental model is the same in both surfaces. */}
+          <Collapsible
+            open={advancedOpen}
+            onOpenChange={setAdvancedOpen}
+            className="border-border-subtle rounded-lg border"
+          >
+            <CollapsibleTrigger
+              render={
+                <button
+                  type="button"
+                  className="group hover:bg-muted/40 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left"
+                >
+                  <ChevronRight
+                    className="text-muted-foreground size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-90"
+                    aria-hidden
+                  />
+                  <span className="flex-1 text-sm font-medium">{tw("advanced")}</span>
+                  <Badge variant="soft" className="font-mono text-[10px]">
+                    {scopeKind === "all"
+                      ? tList("scopeAll")
+                      : tList("scopeRestrictedCount", { count: selected.size })}
+                  </Badge>
+                </button>
+              }
+            />
+            <CollapsibleContent>
+              <div className="border-border-subtle grid gap-2 border-t p-3">
+                <p className="text-muted-foreground text-[11px]">{tw("advancedHint")}</p>
+                <RadioGroup
+                  value={scopeKind}
+                  onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
+                >
+                  <RadioGroupCard
+                    value="all"
+                    title={tnd("scopeAll")}
+                    description={tnd("scopeAllHelp")}
+                  />
+                  <RadioGroupCard
+                    value="restricted"
+                    title={tnd("scopeRestricted")}
+                    description={tnd("scopeRestrictedHelp")}
+                  />
+                </RadioGroup>
+                {scopeKind === "restricted" ? (
+                  <SelectableList
+                    items={serverItems}
+                    selected={selected}
+                    onToggle={toggleServer}
+                    searchPlaceholder={tw("serverSearchPlaceholder")}
+                    emptyText={tnd("noServersAvailable")}
+                    noMatchText={tw("noServerMatch")}
+                    countLabel={(n) => tw("serversSelected", { count: n })}
+                  />
+                ) : null}
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
         </CardContent>
         <CardFooter className="justify-end">
           <Button onClick={onSaveScope} disabled={savingScope}>

@@ -2010,7 +2010,7 @@
       }
     },
     "wizard": {
-      "sidebarDescription": "Ge en integration avgränsad åtkomst till dina endpoints och bestäm exakt vad den når.",
+      "sidebarDescription": "Skapa åtkomst för en MCP-klient — Claude Code, en chattplattform eller en egen agent — och välj vilka samlingar den får söka i.",
       "stepIndicator": "Steg {current} / {total}",
       "summaryLabel": "Sammanfattning",
       "summaryUnnamed": "Namnlös åtkomst",
@@ -2024,27 +2024,29 @@
       "serverSearchPlaceholder": "Sök endpoints…",
       "noServerMatch": "Inga endpoints matchar din sökning.",
       "serversSelected": "{count} valda",
+      "advanced": "Avancerat",
+      "advancedHint": "Som standard når den här åtkomsten alla endpoints i api_key-läge, och endpointen att ansluta till härleds från de samlingar du väljer i nästa steg. Begränsa till specifika endpoints bara om du behöver en hård låsning.",
       "steps": {
         "basics": "Grundläggande",
-        "basicsDescription": "Namn, endpoint-behörighet, API-åtkomst.",
+        "basicsDescription": "Namn och API-åtkomst.",
         "scope": "Räckvidd",
         "scopeDescription": "Samlingar och funktioner.",
         "review": "Granska",
         "reviewDescription": "Bekräfta och skapa."
       },
       "step1Title": "Namn och åtkomst",
-      "step1Description": "Ge åtkomsten ett namn och välj vilka endpoints den får nå.",
-      "step2Title": "Vad den här åtkomsten når",
-      "step2Description": "Begränsa till specifika samlingar och funktionspaket, eller lämna båda som Alla.",
+      "step1Description": "Ge åtkomsten ett namn. Den når alla endpoints som standard — begränsa det under Avancerat bara om du behöver.",
+      "step2Title": "Vad klienten når",
+      "step2Description": "Välj vilka samlingar klienten får söka i och vad den får göra, eller lämna båda som Alla. Samma åtkomst fungerar från valfri MCP-klient.",
       "step3Title": "Granska",
-      "step3Description": "Token visas en gång efter skapandet — du får den, tillsammans med endpoint-URL:erna, på nästa skärm.",
-      "reviewNextHint": "När du har skapat åtkomsten visar nästa skärm endpoint-URL:erna och engångstoken att lämna till integrationen."
+      "step3Description": "Token visas en gång efter skapandet — du får den, tillsammans med en färdig klientkonfiguration att klistra in, på nästa skärm.",
+      "reviewNextHint": "När du har skapat åtkomsten visar nästa skärm en färdig MCP-klientkonfiguration att klistra in och engångstoken att lämna till klienten."
     },
     "newDialog": {
       "title": "Ny åtkomst",
       "description": "Välj ett namn och vilka endpoints den här åtkomsten får nå.",
       "nameLabel": "Namn",
-      "namePlaceholder": "Chattbackend produktion",
+      "namePlaceholder": "Utvecklardokumentation (Claude Code)",
       "scopeLabel": "Behörighet",
       "scopeAll": "Alla endpoints",
       "scopeAllHelp": "Accepteras av samtliga endpoints i api_key-läge i den här installationen.",
@@ -2071,7 +2073,11 @@
       "noEndpoints": "Den här åtkomsten når inga endpoints än. Lägg till en under Behörighet nedan.",
       "viewEndpoint": "Öppna endpoint",
       "showEndpoints": "Visa endpoints ({count})",
-      "hideEndpoints": "Dölj endpoints"
+      "hideEndpoints": "Dölj endpoints",
+      "multiModelNote": "De här kunskapsbaserna använder olika inbäddningsmodeller och nås därför via separata endpoints — lägg till var och en i din klient.",
+      "configLabel": "MCP-klientkonfiguration",
+      "configHintReveal": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent). Token är ifylld — kopiera den innan du lämnar sidan.",
+      "configHintGone": "Klistra in i valfri MCP-klient (Claude Code, opencode, en egen agent) och ersätt sedan platshållaren för token. Rotera åtkomsten för att skapa en ny token."
     },
     "steeringPrompt": {
       "title": "Styrprompt för assistenten",

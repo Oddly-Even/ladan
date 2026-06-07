@@ -10,7 +10,7 @@ import {
   listApiKeyTagOptions,
   type ApiKeyListFilter,
 } from "@/lib/auth/api-keys";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -84,8 +84,10 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
   ]);
 
   const openWizard = firstParam(params.new) === "1";
+  // System endpoints (management, grounding) are deployment infrastructure, not a
+  // grant's data endpoints — keep them out of the create wizard's scope picker.
   const apiKeyServers = servers
-    .filter((s) => s.authMode === "api_key")
+    .filter((s) => s.authMode === "api_key" && !isSystemEndpoint(s))
     .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
   const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 

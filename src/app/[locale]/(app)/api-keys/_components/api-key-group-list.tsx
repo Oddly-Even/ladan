@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -52,8 +52,15 @@ function useGroupRows(group: ApiKeyGroupHeader, by: "group" | "origin", filter: 
   const [rows, setRows] = useState<ApiKeyListRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  // Guard against concurrent loads. The auto-load effect below fires twice under
+  // React StrictMode (dev), and both runs see the initial `loading=false`, so a
+  // state flag can't dedupe them — a ref set synchronously can. Append also
+  // dedupes by id as a belt-and-suspenders against any racing page.
+  const inFlight = useRef(false);
 
   async function loadMore() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setLoading(true);
     try {
       const res = await listApiKeysInGroupAction({
@@ -62,10 +69,14 @@ function useGroupRows(group: ApiKeyGroupHeader, by: "group" | "origin", filter: 
         filter,
         page: { offset: rows?.length ?? 0, limit: IN_GROUP_PAGE_SIZE },
       });
-      setRows((prev) => [...(prev ?? []), ...res.rows]);
+      setRows((prev) => {
+        const seen = new Set((prev ?? []).map((r) => r.id));
+        return [...(prev ?? []), ...res.rows.filter((r) => !seen.has(r.id))];
+      });
       setTotal(res.total);
     } finally {
       setLoading(false);
+      inFlight.current = false;
     }
   }
 

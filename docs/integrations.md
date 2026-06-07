@@ -20,6 +20,20 @@ Integrations mint grants in bulk (Eneo provisions one per knowledge collection, 
 
 The minting path sets origin (and group where a parent exists); operators edit group + tags on the grant detail page (`/api-keys/{id}`), and integrations can set them at create time or, for the provisioning bearer, via `PATCH /api/collections/{slug}/mcp` (see [Eneo](./eneo.md)). The list view filters/paginates server-side. `Source:` [`src/lib/auth/api-keys.ts`](../src/lib/auth/api-keys.ts), [`src/app/[locale]/(app)/api-keys/page.tsx`](<../src/app/[locale]/(app)/api-keys/page.tsx>).
 
+### One grant, many knowledge bases, any plane
+
+A grant is the whole "share a knowledge MCP" object. It already spans multiple collections (the collection ceiling is a set), and the transport it points at is the shared per-model **universal endpoint**, so the same grant is consumed by many planes at once: Claude Code, opencode, a custom agent, or a paired chat platform. There is no separate "MCP" entity to create. Pick the knowledge bases in the grant wizard, choose what the client can do, and hand out the result.
+
+The grant detail page resolves this for the operator. Given the grant's collections, it walks each collection to its embedding model and shows the universal endpoint serving it. Collections that share an embedding model resolve to one endpoint. Collections on different embedding models resolve to one endpoint each, because the universal endpoint is keyed per model. The Connect panel surfaces:
+
+- the one-time bearer (shown once after create or rotate),
+- the MCP endpoint URL(s) and OpenAPI tool-server URL(s),
+- a paste-ready, client-agnostic config snippet in the standard `mcpServers` shape (`{ "<name>": { "type": "http", "url": "...", "headers": { "Authorization": "Bearer ..." } } }`) that any MCP client reads.
+
+To put the same knowledge base into a paired chat platform instead, expose its universal endpoint through the Eneo or OpenWebUI pairing (see [Eneo](./eneo.md)). The endpoint is shared, so a grant for Claude Code and a pairing for the chat platform reach the same collections.
+
+`Source:` [`src/lib/mcp/grant-connections.ts`](../src/lib/mcp/grant-connections.ts), [`src/app/[locale]/(app)/api-keys/[id]/_components/api-key-connect-panel.tsx`](<../src/app/[locale]/(app)/api-keys/[id]/_components/api-key-connect-panel.tsx>).
+
 ## Operator roles (RBAC)
 
 Operator accounts carry one of three roles, enforced with [CASL](https://casl.js.org). The role lives on `user.role` and defaults to `admin`, so existing accounts keep full access across an upgrade.
