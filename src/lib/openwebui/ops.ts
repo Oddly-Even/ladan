@@ -18,7 +18,6 @@ import { recipesForOpenWebUi } from "./recipe-projection";
 import { resolveOrgContext } from "./defaults";
 import { loadRecipeOverrides } from "@/lib/recipes/store";
 import { resolveStoredRecipes } from "@/lib/recipes/resolve";
-import { allApiKeyServerToolKinds } from "@/lib/mcp/effective-tools";
 import { findPromptIdByCommand, removePromptsByCommand, upsertPrompts } from "./prompts";
 import { provisionAssistant } from "./assistant";
 import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
@@ -316,6 +315,9 @@ const PROMPT_OPS: OpenWebUiOp[] = [
       // Connection-wide manual install: gate by the tool kinds the deployment's
       // api_key servers expose (the pairing flow gates more precisely, by the
       // pairing's own callback key). Same neutral recipe catalog as the MCP side.
+      // effective-tools is imported lazily to avoid a module cycle
+      // (ops → effective-tools → tool-registry → materialize → ops).
+      const { allApiKeyServerToolKinds } = await import("@/lib/mcp/effective-tools");
       const [{ language }, overrides, toolKinds] = await Promise.all([
         resolveOrgContext(),
         loadRecipeOverrides(),
