@@ -38,6 +38,10 @@ describe("capabilityForToolKind", () => {
     }
   });
 
+  it("maps durable file ingest to its own `ingest` bundle (≠ file_workbench)", () => {
+    expect(capabilityForToolKind("ingest_collection_file")).toBe("ingest");
+  });
+
   it("maps the standalone bundles", () => {
     expect(capabilityForToolKind("deep_retrieve")).toBe("deep_retrieve");
     expect(capabilityForToolKind("overview")).toBe("overview");
@@ -88,6 +92,7 @@ describe("toolKindAllowedByCapabilities", () => {
         "eservices",
         "feeds",
         "file_workbench",
+        "ingest",
         "knowledge",
         "overview",
       ].sort(),

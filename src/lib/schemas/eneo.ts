@@ -43,3 +43,13 @@ export const EneoPairShape = {
 };
 export const EneoPairSchema = z.object(EneoPairShape);
 export type EneoPair = z.infer<typeof EneoPairSchema>;
+
+/**
+ * Input for minting the deployment-wide provisioning key an external knowledge
+ * provider (Eneo) presents to `POST /api/collections`. Optional label only — the
+ * command defaults it.
+ */
+export const EneoProvisioningKeyMintSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+});
+export type EneoProvisioningKeyMint = z.infer<typeof EneoProvisioningKeyMintSchema>;

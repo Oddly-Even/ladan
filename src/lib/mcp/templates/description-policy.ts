@@ -39,6 +39,8 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return "query_table";
     case "deep_research":
       return "research";
+    case "ingest_collection_file":
+      return "ingest_documents";
     case "grounding":
       return "get_chat_grounding";
     case "apps_demo_greeting":

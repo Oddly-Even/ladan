@@ -1029,6 +1029,10 @@
             "enable_expand_context": {
               "label": "Exponera expand_context",
               "description": "Lägg till ett expand_context-verktyg som returnerar textstyckena intill en sökträff (via chunk-id eller citat-URI), i dokumentordning — så att modellen kan verifiera ett citat och läsa det omgivande sammanhanget utan att söka igen. Kompletterar search_knowledges precisa läge. Ingen modell krävs."
+            },
+            "enable_file_ingest": {
+              "label": "Exponera ingest_documents",
+              "description": "Lägg till ett ingest_documents-verktyg som varaktigt lägger till filer i serverns samling från (signerade) HTTPS-URL:er — hämtas på serversidan, lagras och indexeras så att de blir sökbara via search_knowledge. Till skillnad från de tillfälliga filuppladdningarna ovan (ingest_urls, sessionsbunden qa) läggs dessa filer till i kunskapsbasen permanent. Ingen modell krävs."
             }
           }
         },
@@ -1775,6 +1779,27 @@
       "notice": "Koppla de registrerade servrarna till dina Eneo-assistenter i Eneo.",
       "toastUnpaired": "Avparkopplad",
       "toastFailed": "Parkoppling misslyckades"
+    },
+    "provider": {
+      "title": "Använd Ladan som extern kunskapsleverantör",
+      "subtitle": "Låt Eneo skapa samlingar i Ladan vid behov och söka i dem som inbyggda kunskapskällor.",
+      "generate": "Skapa nyckel",
+      "generated": "Provisioneringsnyckel skapad",
+      "generateFailed": "Kunde inte skapa nyckeln",
+      "copied": "{label} kopierad",
+      "copyAria": "Kopiera {label}",
+      "urlLabel": "leverantörs-URL",
+      "keyLabel": "provisioneringsnyckel",
+      "keyRevealHint": "Kopiera den nu — den visas bara en gång. Klistra in den i Eneos EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY.",
+      "keyGoneHint": "Skapa en nyckel för att visa den en gång, klistra sedan in båda värdena i Eneos miljö.",
+      "instructions": "Ange båda värdena i Eneos miljö och skapa sedan en kunskapskälla som backas av Ladan. Eneo skapar automatiskt en samling och en MCP-slutpunkt per samling.",
+      "activeKeysTitle": "Aktiva provisioneringsnycklar",
+      "noKeys": "Inga provisioneringsnycklar än.",
+      "keyPreview": "nyckel …{preview}",
+      "revoke": "Återkalla nyckel",
+      "revokeConfirm": "Återkalla provisioneringsnyckeln ”{name}”? Eneo kan då inte längre skapa samlingar med den.",
+      "revoked": "Nyckel återkallad",
+      "revokeFailed": "Kunde inte återkalla nyckeln"
     }
   },
   "Prompts": {
@@ -1976,6 +2001,7 @@
         "overview": "Översikt",
         "deep_research": "Djupresearch",
         "file_workbench": "Filverkstad",
+        "ingest": "Lägg till dokument (varaktig filinläsning)",
         "feeds": "Flöden",
         "eservices": "E-tjänster"
       }

@@ -25,6 +25,12 @@ Every Collection accepts file uploads alongside crawled pages. The two content s
 
 **Three workers, three queues**: crawl jobs, file-ingest jobs, and derived-index reconciliation run on separate BullMQ queues (`crawl`, `file-ingest`, and `reconcile`) with separate worker processes (`worker:crawl:*`, `worker:files:*`, and `worker:reconcile:*` scripts). A long-running site crawl won't delay file-ingestion, and index-table reconciliation can catch up independently after content changes.
 
+### Durable ingest from a URL — the `ingest_documents` MCP tool
+
+The `POST /api/collections/{slug}/files` multipart route above is the operator/REST path. The **MCP** equivalent is the `ingest_documents` tool (`src/lib/mcp/tools/ingest-documents.ts`): a client passes one or more (signed) HTTPS URLs, Ladan fetches the bytes server-side (SSRF-guarded via `fetchFileFromUrl`), and runs the **same** `performUpload` → file-ingest pipeline — so the file becomes a durable, searchable collection document. This is the tool an external knowledge host (e.g. [Eneo](./eneo.md)) calls to add a chat-attached file to a collection from its signed download URL; bytes never travel over MCP, only URLs.
+
+It is gated by the **`ingest`** capability bundle (distinct from `file_workbench`), and exposed on the universal endpoint and via the `knowledge` template's **Expose ingest_documents** toggle. Do not confuse it with the file-workbench's `ingest_urls` below: that lands files in an **ephemeral, session-scoped** workbench for in-chat `qa`/`summarize`; `ingest_documents` adds them to the knowledge base **permanently**.
+
 ## file-workbench template
 
 Ad-hoc file Q&A and summarization for chat-style hosts. Each `file-workbench` MCP server is configured with an embedding model, an LLM credential + model, and (optionally) pinned Collections that blend into `qa` retrieval alongside the user's uploaded files.

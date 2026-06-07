@@ -48,8 +48,10 @@ export function isSessionScopedToolKind(kind: string): boolean {
  * gateway's tools. A bundle is all-or-nothing: granting `file_workbench` grants
  * the whole intake→qa→summarize→… cluster (you can't get `qa` without `ingest`),
  * and granting `knowledge` grants search + the browse/get/recent-changes read
- * tools together. This is what lets Eneo express "this assistant gets exactly
- * these tools" as a small fixed set of toggles rather than per-tool wiring.
+ * tools together. `ingest` is the durable "add files to the collection" surface
+ * (the `ingest_documents` tool) — distinct from `file_workbench`, whose intake is
+ * ephemeral/session-scoped. This is what lets Eneo express "this assistant gets
+ * exactly these tools" as a small fixed set of toggles rather than per-tool wiring.
  *
  * Kinds NOT mapped to a bundle are **always-on / not capability-gated**:
  *   - `grounding` — free context, granted unconditionally.
@@ -67,6 +69,7 @@ export const CAPABILITIES = [
   "overview",
   "deep_research",
   "file_workbench",
+  "ingest",
   "feeds",
   "eservices",
 ] as const;
@@ -85,6 +88,8 @@ const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
   get_document: "knowledge",
   expand_context: "knowledge",
   list_recent_changes: "knowledge",
+  // Durable, collection-scoped file ingest (≠ the ephemeral file_workbench).
+  ingest_collection_file: "ingest",
   deep_retrieve: "deep_retrieve",
   overview: "overview",
   deep_research: "deep_research",

@@ -166,6 +166,13 @@ export default defineMcpTemplate({
         "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required.",
       defaultValue: false,
     },
+    enable_file_ingest: {
+      type: "boolean",
+      label: "Expose ingest_documents",
+      description:
+        "Add an ingest_documents tool that DURABLY adds files to this server's collection from (signed) HTTPS URLs — fetched server-side, stored, and indexed so they become searchable via search_knowledge. Unlike the ephemeral file uploads above (ingest_urls, session-scoped qa), these files are added to the knowledge base permanently. No model required.",
+      defaultValue: false,
+    },
   },
   setup: {
     kind: "parameter_form",
@@ -286,6 +293,13 @@ export default defineMcpTemplate({
     if (params.enable_expand_context === true) {
       tools.push({
         kind: "expand_context",
+        collections,
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
+    if (params.enable_file_ingest === true) {
+      tools.push({
+        kind: "ingest_collection_file",
         collections,
         descriptionOverride: { enabled: true, helperGeneration: true },
       });

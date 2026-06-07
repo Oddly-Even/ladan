@@ -555,6 +555,22 @@ export type GetDocumentToolDef = {
 };
 
 /**
+ * ingest_collection_file (`ingest_documents`): durably add files (by signed URL)
+ * to a Collection so they become searchable knowledge. The clamped `collections`
+ * set is the ingest ceiling — on a per-collection grant it narrows to one. See
+ * `tools/ingest-documents.ts`.
+ */
+export type IngestDocumentsToolDef = {
+  kind: "ingest_collection_file";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
  * expand_context: resolve a search hit (by chunk id or citation URI) to its
  * neighboring chunks in the same document, in document order — verification +
  * surrounding context without re-searching. Exact lookup, no model. See
@@ -669,6 +685,7 @@ export type TemplateToolDef =
   | ListRecentChangesToolDef
   | BrowseDocumentsToolDef
   | GetDocumentToolDef
+  | IngestDocumentsToolDef
   | ExpandContextToolDef
   | AppsDemoGreetingToolDef
   | ManagementToolDef

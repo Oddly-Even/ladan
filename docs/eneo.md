@@ -6,6 +6,66 @@ Ladan drives the whole setup from one **Pair** action on a stored Eneo connectio
 
 This integration is a self-contained module (`src/lib/eneo/**`) with its own admin surface at **Ladan ▸ Integrations ▸ Eneo**. Eneo is one consumer of Ladan's standard MCP surface — there is no Eneo-specific code in Ladan's core MCP/auth paths.
 
+> **Two directions.** This document covers two independent integrations on the same admin page:
+>
+> 1. **[Use Ladan as an external knowledge provider](#use-ladan-as-an-external-knowledge-provider)** — _Eneo_ is the MCP client. An Eneo operator points Eneo at Ladan once (a URL + a key); Eneo then provisions a collection per knowledge source on demand. Eneo-driven; needs no stored Eneo connection.
+> 2. **[Add Ladan's MCP servers to Eneo (pairing)](#prerequisites)** — _Ladan_ drives the setup, registering pre-existing Ladan MCP servers inside Eneo from a stored connection. The rest of this document.
+
+## Use Ladan as an external knowledge provider
+
+Eneo's **external knowledge server** feature lets an Eneo operator back a knowledge source with Ladan. Here **Eneo is the MCP client and Ladan is the server**: Eneo calls Ladan to create a collection when an operator adds a source, and registers the per-collection MCP endpoint Ladan returns. No stored Eneo connection is involved — the configuration lives entirely on Eneo's side.
+
+### Setup
+
+1. **Generate a provisioning key.** Ladan ▸ Integrations ▸ Eneo ▸ _Use Ladan as an external knowledge provider_ ▸ **Generate key**. The key is shown **once** — copy it immediately. It is a Ladan `api_key` with the `provisioning` authority and nothing else (it cannot call `/mcp/{slug}`); rotate or revoke it from the same card.
+2. **Configure Eneo.** Set both env vars in Eneo's environment (both are required or the feature is inert):
+
+   ```sh
+   EXTERNAL_KNOWLEDGE_PROVIDER_URL=<Ladan PUBLIC_BASE_URL>      # shown on the card
+   EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY=<the generated key>
+   ```
+
+3. **Add a knowledge source in Eneo** backed by Ladan. Eneo creates a collection in Ladan and registers the returned MCP endpoint as a source — no manual step in Ladan.
+
+### Provisioning contract
+
+Both routes authenticate with `Authorization: Bearer <provisioning-key>`.
+
+- **`POST /api/collections`** `{"name": "<name>"}` → **201** with the collection id, slug, and a live MCP block:
+
+  ```json
+  {
+    "id": "…",
+    "slug": "…",
+    "name": "…",
+    "mcp": { "endpoint": "<PUBLIC_BASE_URL>/mcp/<slug>", "token": "<per-collection bearer>" }
+  }
+  ```
+
+  The slug is derived from `name` when not supplied. The endpoint is the shared **universal endpoint** for the deployment's default embedding model and is live the instant it is returned (an `initialize` + `tools/list` handshake succeeds and exposes `search_knowledge`).
+
+- **`GET /api/collections/{slug}/mcp`** → the same MCP block. A recovery fallback for when the create response wasn't captured; it **rotates** the per-collection token (cleartext is never stored), so any previously issued token for that collection stops working.
+
+**Per-collection isolation.** The endpoint is shared across the model's collections, but the `token` is a dedicated `api_key` scoped to exactly the provisioned collection (its `api_key_collection` ceiling). Retrieval is clamped to that collection at request build time, so one source's token can never read another's. `Source:` [`src/lib/providers/external-knowledge.ts`](../src/lib/providers/external-knowledge.ts), [`src/lib/auth/provisioning.ts`](../src/lib/auth/provisioning.ts).
+
+### File ingest
+
+To add operator-attached **files** to a collection, Ladan exposes a normal MCP tool — **no Eneo-side byte push, no custom ingest endpoint.** The provisioned per-collection endpoint includes `ingest_documents(urls)`; the per-collection token grants the `knowledge` + `ingest` capabilities. The flow:
+
+1. A user attaches files in Eneo chat; Eneo uploads them to its object storage and already surfaces a **signed download URL** per file to the model.
+2. The model calls Ladan's `ingest_documents` with those URLs.
+3. Ladan **fetches the bytes itself** (SSRF-guarded), stores each as a collection-scoped file, and indexes it — so it becomes searchable via `search_knowledge`. Bytes never travel over MCP; only URLs do.
+
+This is the conformant split: ingest is the knowledge provider's MCP tool, not an Eneo capability. `Source:` [`src/lib/mcp/tools/ingest-documents.ts`](../src/lib/mcp/tools/ingest-documents.ts).
+
+> **Object storage is required for file ingest.** Signed download URLs only exist for files whose originals live in Eneo's object storage; without it Eneo keeps only extracted _text_, for which the text-only [`capture_document`](#capturing-a-document-from-chat) (Management server) remains the fallback. `ingest_documents` ≠ the ephemeral file-workbench `ingest_urls` (session-scoped qa/summarize) — it adds documents to the knowledge base permanently.
+
+---
+
+## Add Ladan's MCP servers to Eneo (pairing)
+
+The rest of this document covers the reverse direction: Ladan registering its own MCP servers inside Eneo from a stored connection.
+
 ## Prerequisites
 
 1. **A Ladan MCP server to expose.** Create one from a template under `/mcp-servers` (e.g. the `knowledge` template bound to a Collection). `oauth`-mode servers can't be exposed — Eneo authenticates with a static bearer.

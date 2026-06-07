@@ -23,6 +23,7 @@ import type { OverviewGraphDeps } from "@/lib/llm/graphs/overview";
 import type { DeepResearchGraphDeps } from "@/lib/llm/graphs/deep-research";
 import type { RerankDeps } from "./rerank-service";
 import type { IngestUrlDeps } from "./tools/file-workbench/ingest-url";
+import type { IngestDocumentsDeps } from "./tools/ingest-documents";
 import type { ToolContext } from "./templates/types";
 import type { McpCallerAccess } from "./mcp-servers";
 import { loadDiscoverySettings, registerUnifiedServerWithDiscovery } from "./discovery";
@@ -47,6 +48,7 @@ export type ToolDeps = {
   deepResearchGraphDeps?: DeepResearchGraphDeps;
   rerankDeps?: RerankDeps;
   ingestUrlDeps?: IngestUrlDeps;
+  ingestDocumentsDeps?: IngestDocumentsDeps;
 };
 
 export type CreateMcpServerOptions = {
@@ -125,6 +127,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     deepResearchGraphDeps: opts.toolDeps?.deepResearchGraphDeps,
     rerankDeps: opts.toolDeps?.rerankDeps,
     ingestUrlDeps: opts.toolDeps?.ingestUrlDeps,
+    ingestDocumentsDeps: opts.toolDeps?.ingestDocumentsDeps,
   };
   // The resolved api_key's ceiling (api_key callers only). `collectionIds`
   // clamps retrieval at build time inside toolsForMcpServer; `capabilities`

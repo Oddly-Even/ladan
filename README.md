@@ -135,7 +135,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Declarative configuration (plan/apply)](docs/declarative-config.md)
 - [Consuming Ladan MCP servers (client system prompt)](docs/consuming-servers.md)
 - [OpenWebUI integration (OpenAPI tool server + model-admin from chat)](docs/openwebui.md)
-- [Eneo integration (native MCP pairing + control-plane + document capture)](docs/eneo.md)
+- [Eneo integration (external knowledge provider + native MCP pairing + control-plane)](docs/eneo.md)
 - [RAG retrieval modes](docs/rag-retrieval-modes.md)
 - [Omvärldsbevakning (monitoring for new and changed content)](docs/omvarldsbevakning.md)
 - [Evaluation harness](docs/evaluation.md)

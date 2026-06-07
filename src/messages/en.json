@@ -1029,6 +1029,10 @@
             "enable_expand_context": {
               "label": "Expose expand_context",
               "description": "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required."
+            },
+            "enable_file_ingest": {
+              "label": "Expose ingest_documents",
+              "description": "Add an ingest_documents tool that durably adds files to this server's collection from (signed) HTTPS URLs — fetched server-side, stored, and indexed so they become searchable via search_knowledge. Unlike the ephemeral file uploads above (ingest_urls, session-scoped qa), these files are added to the knowledge base permanently. No model required."
             }
           }
         },
@@ -1800,6 +1804,27 @@
       "notice": "Attach the registered servers to your Eneo assistants in Eneo.",
       "toastUnpaired": "Unpaired",
       "toastFailed": "Pairing failed"
+    },
+    "provider": {
+      "title": "Use Ladan as an external knowledge provider",
+      "subtitle": "Let Eneo provision collections in Ladan on demand and search them as native knowledge sources.",
+      "generate": "Generate key",
+      "generated": "Provisioning key generated",
+      "generateFailed": "Could not generate the key",
+      "copied": "{label} copied",
+      "copyAria": "Copy {label}",
+      "urlLabel": "provider URL",
+      "keyLabel": "provisioning key",
+      "keyRevealHint": "Copy this now — it is shown only once. Paste it into Eneo's EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY.",
+      "keyGoneHint": "Generate a key to reveal it once, then paste both values into Eneo's environment.",
+      "instructions": "Set both values in Eneo's environment, then create a knowledge source backed by Ladan. Eneo creates a collection and a per-collection MCP endpoint automatically.",
+      "activeKeysTitle": "Active provisioning keys",
+      "noKeys": "No provisioning keys yet.",
+      "keyPreview": "key …{preview}",
+      "revoke": "Revoke key",
+      "revokeConfirm": "Revoke the provisioning key “{name}”? Eneo can no longer provision collections with it.",
+      "revoked": "Key revoked",
+      "revokeFailed": "Could not revoke the key"
     }
   },
   "Prompts": {
@@ -2001,6 +2026,7 @@
         "overview": "Overview",
         "deep_research": "Deep research",
         "file_workbench": "File workbench",
+        "ingest": "Add documents (durable file ingest)",
         "feeds": "Feeds",
         "eservices": "E-services"
       }

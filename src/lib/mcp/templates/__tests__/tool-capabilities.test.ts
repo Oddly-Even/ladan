@@ -49,6 +49,7 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
       "enable_browse_documents",
       "enable_get_document",
       "enable_expand_context",
+      "enable_file_ingest",
     ]);
   });
 

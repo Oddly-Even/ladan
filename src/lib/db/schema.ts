@@ -8,6 +8,7 @@ import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { StoredRecipe } from "@/lib/recipes/types";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
+  type AnyPgColumn,
   bigint,
   bigserial,
   boolean,
@@ -521,6 +522,19 @@ export const collection = pgTable("collection", {
    * servers inherit this flag from their collection.
    */
   externallyManaged: boolean("externally_managed").notNull().default(false),
+  /**
+   * The per-collection retrieval `api_key` minted when an external knowledge
+   * provider (e.g. Eneo) provisioned this collection over `POST /api/collections`.
+   * That key is scoped to exactly this collection (its `api_key_collection`
+   * ceiling) so the bearer handed back to the provider only ever searches this
+   * collection through the shared universal endpoint. Recorded so the
+   * `GET /api/collections/{slug}/mcp` fallback can rotate + re-issue the token.
+   * `null` for operator-created collections. `set null` on key delete — the
+   * collection outlives a revoked token.
+   */
+  mcpApiKeyId: uuid("mcp_api_key_id").references((): AnyPgColumn => apiKey.id, {
+    onDelete: "set null",
+  }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -794,6 +808,15 @@ export const apiKey = pgTable(
      * a small fixed enum with no FK. See `src/lib/mcp/tools/capabilities.ts`.
      */
     capabilityScope: jsonb("capability_scope").$type<Capability[] | null>(),
+    /**
+     * Provisioning authority — a deployment-wide key an external knowledge
+     * provider (e.g. Eneo) presents to the collection-provisioning REST routes
+     * (`POST /api/collections`, `GET /api/collections/{slug}/mcp`). It is its own
+     * axis: a provisioning key carries NO MCP-server access (no
+     * `api_key_mcp_server` rows) and grants nothing on `/mcp/{slug}`. `false` for
+     * every ordinary grant. See `src/lib/auth/provisioning.ts`.
+     */
+    provisioning: boolean("provisioning").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),

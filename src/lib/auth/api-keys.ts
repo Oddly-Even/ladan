@@ -92,6 +92,13 @@ export type CreateApiKeyInput = {
   toolExposure?: "flat" | "discovery" | "code";
   /** Defaults to `true` when omitted. */
   apiAccess?: boolean;
+  /**
+   * Provisioning authority — grants the collection-provisioning REST routes
+   * (`POST /api/collections`, `GET /api/collections/{slug}/mcp`) and nothing
+   * else. Defaults to `false`. A provisioning-only key is minted as
+   * `scopeKind:'restricted'` with no `mcpServerIds` and `apiAccess:false`.
+   */
+  provisioning?: boolean;
 };
 
 /**
@@ -102,7 +109,16 @@ export type CreateApiKeyInput = {
  */
 export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWithCleartext> {
   const ids = input.scopeKind === "restricted" ? (input.mcpServerIds ?? []) : [];
-  if (input.scopeKind === "restricted" && ids.length === 0) {
+  const provisioning = input.provisioning ?? false;
+  // A restricted key must carry at least one authority axis. Besides MCP-server
+  // access it can grant REST API access (`apiAccess`) or provisioning — so a
+  // provisioning-only key (no servers) is valid and reaches no `/mcp/{slug}`.
+  if (
+    input.scopeKind === "restricted" &&
+    ids.length === 0 &&
+    input.apiAccess !== true &&
+    !provisioning
+  ) {
     throw new Error("restricted api keys require at least one mcpServerId");
   }
   const collectionIds = input.collectionIds ?? [];
@@ -122,6 +138,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         apiAccess: input.apiAccess ?? true,
         toolExposure: input.toolExposure ?? "flat",
         capabilityScope: capabilities,
+        provisioning,
       })
       .returning();
     if (!inserted) throw new Error("api_key insert returned no row");
@@ -397,7 +414,7 @@ export async function deleteApiKey(id: string): Promise<boolean> {
  * Failures are swallowed — `last_used_at` is a usability hint, never a
  * correctness invariant.
  */
-export type ResolvedApiKey = { apiKeyId: string; apiAccess: boolean };
+export type ResolvedApiKey = { apiKeyId: string; apiAccess: boolean; provisioning: boolean };
 
 export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey | null> {
   if (candidate.length < TOKEN_LOOKUP_PREFIX_LEN) return null;
@@ -410,6 +427,7 @@ export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey |
       tokenLookupPrefix: apiKey.tokenLookupPrefix,
       revokedAt: apiKey.revokedAt,
       apiAccess: apiKey.apiAccess,
+      provisioning: apiKey.provisioning,
     })
     .from(apiKey)
     .where(or(eq(apiKey.tokenLookupPrefix, prefix), eq(apiKey.tokenLookupPrefix, "")));
@@ -418,7 +436,7 @@ export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey |
     if (row.revokedAt) continue;
     if (await verifyBearer(row.tokenHash, candidate)) {
       void touchLastUsed(row.id);
-      return { apiKeyId: row.id, apiAccess: row.apiAccess };
+      return { apiKeyId: row.id, apiAccess: row.apiAccess, provisioning: row.provisioning };
     }
   }
   return null;
@@ -505,6 +523,7 @@ export async function listApiKeysForMcpServer(mcpServerId: string): Promise<ApiK
       apiAccess: apiKey.apiAccess,
       toolExposure: apiKey.toolExposure,
       capabilityScope: apiKey.capabilityScope,
+      provisioning: apiKey.provisioning,
       createdAt: apiKey.createdAt,
       lastUsedAt: apiKey.lastUsedAt,
       revokedAt: apiKey.revokedAt,

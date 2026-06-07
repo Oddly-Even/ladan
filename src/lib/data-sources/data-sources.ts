@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
+import { slugify } from "@/lib/text/slug";
 
 export type DataSourceRow = typeof dataSource.$inferSelect;
 
@@ -19,16 +20,7 @@ function publicShape(row: DataSourceRow): DataSourcePublic {
   return rest;
 }
 
-function slugFromName(name: string): string {
-  const slug = name
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
-  return slug || "push-source";
-}
+const slugFromName = (name: string): string => slugify(name, "push-source");
 
 async function loadCollectionBySlug(slug: string): Promise<{ id: string } | null> {
   const [row] = await db

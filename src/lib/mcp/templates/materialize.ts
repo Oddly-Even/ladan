@@ -120,6 +120,12 @@ import {
   type GetDocumentConfig,
 } from "@/lib/mcp/tools/get-document";
 import {
+  INGEST_COLLECTION_FILE_KIND,
+  IngestDocumentsConfigSchema,
+  buildIngestDocumentsTool,
+  type IngestDocumentsConfig,
+} from "@/lib/mcp/tools/ingest-documents";
+import {
   EXPAND_CONTEXT_KIND,
   ExpandContextConfigSchema,
   buildExpandContextTool,
@@ -433,6 +439,13 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof INGEST_COLLECTION_FILE_KIND;
+      name: string;
+      title: string | undefined;
+      config: IngestDocumentsConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof EXPAND_CONTEXT_KIND;
       name: string;
       title: string | undefined;
@@ -679,6 +692,15 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         name: toolDef.name ?? GET_DOCUMENT_KIND,
         title: toolDef.title,
         config: GetDocumentConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
+    case "ingest_collection_file": {
+      return {
+        kind: INGEST_COLLECTION_FILE_KIND,
+        name: toolDef.name ?? "ingest_documents",
+        title: toolDef.title,
+        config: IngestDocumentsConfigSchema.parse({ collectionIds: toolDef.collections }),
         description: toolDef.description,
       };
     }
@@ -930,6 +952,14 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
       });
+    case INGEST_COLLECTION_FILE_KIND:
+      return buildIngestDocumentsTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+        deps: toolDeps.ingestDocumentsDeps,
+      });
     case EXPAND_CONTEXT_KIND:
       return buildExpandContextTool({
         toolName: mat.name,
@@ -1011,6 +1041,7 @@ const COLLECTION_BEARING_KINDS: ReadonlySet<TemplateToolDef["kind"]> = new Set([
   "list_recent_changes",
   "browse_documents",
   "get_document",
+  "ingest_collection_file",
   "expand_context",
 ]);
 

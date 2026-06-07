@@ -44,6 +44,20 @@ export const CollectionCreateWithMcpSchema = CollectionCreateSchema.extend({
   mcpExposure: CollectionMcpExposureSchema.optional(),
 }).openapi("CollectionCreateWithMcp");
 
+/**
+ * Body an external knowledge provider (e.g. Eneo) sends to the
+ * provisioning-bearer path of `POST /api/collections`. Only `name` is required —
+ * the slug is derived server-side when absent (the usual case; the provider
+ * sends just a name).
+ */
+export const ExternalKnowledgeCollectionCreateSchema = z
+  .object({
+    name: z.string().min(1).max(200),
+    slug: CollectionSlugSchema.optional(),
+    embeddingModelId: z.uuid().optional(),
+  })
+  .openapi("ExternalKnowledgeCollectionCreate");
+
 export const CollectionPublicSchema = z
   .object({
     id: z.uuid(),
