@@ -6,23 +6,23 @@
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
-  collection,
+  embeddingModel,
   evalQuestion,
   evalResult,
   evalRun,
   evalSet,
   usageEvent,
 } from "@/lib/db/schema";
-import type { EvalConfig, EvalRunProgress, ExpectedSource, MatchGrain } from "./types";
+import type { EvalArm, EvalRunProgress, ExpectedSource, MatchGrain } from "./types";
 
-export type CollectionOption = { id: string; slug: string; name: string };
+export type EmbeddingModelOption = { id: string; name: string };
 
-/** Collections an eval set can target. */
-export async function listCollectionOptions(): Promise<CollectionOption[]> {
+/** Embedding-model universes an eval set can target. */
+export async function listEmbeddingModelOptions(): Promise<EmbeddingModelOption[]> {
   return db
-    .select({ id: collection.id, slug: collection.slug, name: collection.name })
-    .from(collection)
-    .orderBy(collection.name);
+    .select({ id: embeddingModel.id, name: embeddingModel.name })
+    .from(embeddingModel)
+    .orderBy(embeddingModel.name);
 }
 
 export type EvalSetRow = {
@@ -30,14 +30,14 @@ export type EvalSetRow = {
   name: string;
   description: string | null;
   matchGrain: MatchGrain;
-  collectionId: string;
-  collectionName: string | null;
+  embeddingModelId: string;
+  embeddingModelName: string | null;
   questionCount: number;
   runCount: number;
   createdAt: Date;
 };
 
-/** All eval sets with their collection name + question/run counts for the list. */
+/** All eval sets with their embedding-model name + question/run counts for the list. */
 export async function listEvalSets(): Promise<EvalSetRow[]> {
   const sets = await db
     .select({
@@ -45,12 +45,12 @@ export async function listEvalSets(): Promise<EvalSetRow[]> {
       name: evalSet.name,
       description: evalSet.description,
       matchGrain: evalSet.matchGrain,
-      collectionId: evalSet.collectionId,
-      collectionName: collection.name,
+      embeddingModelId: evalSet.embeddingModelId,
+      embeddingModelName: embeddingModel.name,
       createdAt: evalSet.createdAt,
     })
     .from(evalSet)
-    .leftJoin(collection, eq(evalSet.collectionId, collection.id))
+    .leftJoin(embeddingModel, eq(evalSet.embeddingModelId, embeddingModel.id))
     .orderBy(desc(evalSet.createdAt));
 
   if (sets.length === 0) return [];
@@ -82,7 +82,7 @@ export async function getEvalSet(setId: string) {
 }
 
 export async function createEvalSet(input: {
-  collectionId: string;
+  embeddingModelId: string;
   name: string;
   description?: string | null;
   matchGrain: MatchGrain;
@@ -90,7 +90,7 @@ export async function createEvalSet(input: {
   const [row] = await db
     .insert(evalSet)
     .values({
-      collectionId: input.collectionId,
+      embeddingModelId: input.embeddingModelId,
       name: input.name,
       description: input.description ?? null,
       matchGrain: input.matchGrain,
@@ -130,6 +130,7 @@ export async function upsertQuestion(input: {
   query: string;
   expectedSourceIds: string[];
   expectedSources?: ExpectedSource[];
+  referenceAnswer?: string | null;
 }): Promise<{ id: string }> {
   if (input.id) {
     const [row] = await db
@@ -138,6 +139,7 @@ export async function upsertQuestion(input: {
         query: input.query,
         expectedSourceIds: input.expectedSourceIds,
         expectedSources: input.expectedSources ?? [],
+        referenceAnswer: input.referenceAnswer ?? null,
         updatedAt: new Date(),
       })
       .where(and(eq(evalQuestion.id, input.id), eq(evalQuestion.evalSetId, input.evalSetId)))
@@ -152,6 +154,7 @@ export async function upsertQuestion(input: {
       query: input.query,
       expectedSourceIds: input.expectedSourceIds,
       expectedSources: input.expectedSources ?? [],
+      referenceAnswer: input.referenceAnswer ?? null,
     })
     .returning({ id: evalQuestion.id });
   return row!;
@@ -169,14 +172,14 @@ export async function deleteQuestion(input: {
 }
 
 /**
- * Create a `queued` eval run for a set. The set's `collection_id` is denormalized
- * onto the run. Throws on the partial-unique index if a run is already active for
- * the set (surfaced to the operator as a toast).
+ * Create a `queued` eval run for a set against one or two arms. Throws on the
+ * partial-unique index if a run is already active for the set (surfaced to the
+ * operator as a toast).
  */
 export async function createEvalRun(input: {
   evalSetId: string;
-  configA: EvalConfig;
-  configB?: EvalConfig | null;
+  armA: EvalArm;
+  armB?: EvalArm | null;
   judgeCompletionModelId?: string | null;
 }): Promise<{ id: string }> {
   const set = await getEvalSet(input.evalSetId);
@@ -185,9 +188,8 @@ export async function createEvalRun(input: {
     .insert(evalRun)
     .values({
       evalSetId: input.evalSetId,
-      collectionId: set.collectionId,
-      configA: input.configA,
-      configB: input.configB ?? null,
+      armA: input.armA,
+      armB: input.armB ?? null,
       judgeCompletionModelId: input.judgeCompletionModelId ?? null,
       status: "queued",
     })
@@ -268,7 +270,7 @@ export async function getRunCost(runId: string): Promise<RunCost | null> {
  */
 export async function getLatestEvalRunProgress(setId: string): Promise<EvalRunProgress | null> {
   const [run] = await db
-    .select({ id: evalRun.id, status: evalRun.status, configB: evalRun.configB })
+    .select({ id: evalRun.id, status: evalRun.status, armB: evalRun.armB })
     .from(evalRun)
     .where(eq(evalRun.evalSetId, setId))
     .orderBy(desc(evalRun.createdAt))
@@ -285,7 +287,7 @@ export async function getLatestEvalRunProgress(setId: string): Promise<EvalRunPr
       .from(evalResult)
       .where(eq(evalResult.evalRunId, run.id)),
   ]);
-  const arms = run.configB ? 2 : 1;
+  const arms = run.armB ? 2 : 1;
   return {
     runId: run.id,
     status: run.status,

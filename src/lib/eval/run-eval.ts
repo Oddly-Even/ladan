@@ -1,140 +1,248 @@
 /**
- * Eval run orchestrator. Executes an `eval_run` row: for every question, for
- * every present variant (always `a`; `b` when `config_b` is set), it runs
- * retrieval through the SAME `searchKnowledge` (+ optional rerank) the live MCP
- * tool uses — but calls it DIRECTLY so it keeps the full `SearchHit[]` with
- * scores that the tool's wire formatter discards. Each (question, variant) is
- * scored with the deterministic positional metrics in `metrics.ts` and written
- * as one `eval_result` row; the run's aggregate lands on `eval_run.summary`.
+ * Eval run orchestrator. Executes an `eval_run` row: it resolves each arm
+ * (always `a`; `b` when present) to the exact tool config a live consumer would
+ * get (`resolveArm`), then for every question drives that arm's tool through the
+ * SAME executor the live MCP tool uses — `searchKnowledge` / `runDeepRetrieve`
+ * (ranked hits) or `runOverview` / `runDeepResearch` (prose + citations).
+ *
+ * The metric family follows the tool: retrieval tools score positionally
+ * (P@k / MRR / nDCG + optional faithfulness judge); synthesis tools score
+ * citation grounding (precision/recall by URL) + an optional answer-quality
+ * judge. Each (question, variant) is written as one `eval_result` row; the run's
+ * aggregate lands on `eval_run.summary`.
  *
  * Callable from the BullMQ `eval` worker and from integration tests (inject
- * `deps.searchDeps.embedQuery` for a deterministic embedder — no Redis, no real
- * provider). Per-question failures are fail-open: a zeroed result is recorded
- * and the run continues, rather than failing the whole run on one bad query.
+ * `deps.searchDeps.embedQuery` for a deterministic embedder, `deps.chatDeps` /
+ * `deps.judge` / `deps.answerJudge` for deterministic LLM steps). Per-question
+ * failures are fail-open: a zeroed result is recorded and the run continues.
  */
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { evalQuestion, evalResult, evalRun, evalSet } from "@/lib/db/schema";
 import { clearEvalCancelKey, isEvalCancelRequested } from "@/lib/queue/cancel";
-import {
-  searchKnowledge,
-  type SearchDeps,
-  type SearchHit,
-  type SearchKnowledgeOptions,
-} from "@/lib/mcp/search-service";
+import { searchKnowledge, type SearchDeps, type SearchHit } from "@/lib/mcp/search-service";
 import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
+import { runDeepRetrieve } from "@/lib/llm/graphs/deep-retrieve";
+import { runOverview } from "@/lib/llm/graphs/overview";
+import { runDeepResearch } from "@/lib/llm/graphs/deep-research";
 import { tracer } from "@/lib/otel";
 import { logger } from "@/lib/logger";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
-import { scoreArm } from "./metrics";
+import { citationMetrics, scoreArm } from "./metrics";
 import { createEvalJudge, type EvalJudge } from "./judge";
-import type { ArmRollup, EvalConfig, EvalRunSummary, MatchGrain, ScoredArm } from "./types";
+import { createAnswerJudge, type AnswerJudge } from "./answer-judge";
+import { resolveArm } from "./resolve-arm";
+import type {
+  ArmRollup,
+  EvalArm,
+  EvalCitation,
+  EvalRunSummary,
+  MatchGrain,
+  ResolvedArm,
+  ScoredArm,
+} from "./types";
+
+type BuildChatModel = (
+  providerCredentialId: string,
+  modelName: string,
+) => Promise<LanguageModelV3> | LanguageModelV3;
 
 export type RunEvalDeps = {
   /** Inject a deterministic embedder in tests (bypasses provider resolution). */
   searchDeps?: SearchDeps;
   /** Inject a deterministic reranker in tests. */
   rerankDeps?: RerankDeps;
-  /** Inject a deterministic judge in tests (bypasses the completion model). */
+  /** Inject a deterministic faithfulness judge (retrieval arms). */
   judge?: EvalJudge;
-  /** Seam for the production judge to use a fake chat model in tests. */
-  buildChatModel?: (
-    providerCredentialId: string,
-    modelName: string,
-  ) => Promise<LanguageModelV3> | LanguageModelV3;
+  /** Inject a deterministic answer-quality judge (synthesis arms). */
+  answerJudge?: AnswerJudge;
+  /** Seam for the production judges + synthesis graphs to use a fake chat model. */
+  buildChatModel?: BuildChatModel;
 };
 
 type Variant = "a" | "b";
 
 const ZERO_TRACE = "0".repeat(32);
 
-/** Map an arm's config + a question onto concrete `searchKnowledge` options. */
-function configToOptions(
-  config: EvalConfig,
-  query: string,
-  collectionId: string,
-  runId: string,
-): SearchKnowledgeOptions {
-  return {
-    collectionIds: [collectionId],
-    query,
-    topK: config.topK,
-    expand: config.mode === "broad",
-    types: config.types ?? undefined,
-    embeddingModelId: config.embeddingModelId ?? undefined,
-    attribution: { collectionId, toolName: "eval", evalRunId: runId },
-  };
+/** Project a synthesis tool's thin citations to the eval citation shape. */
+function toEvalCitations(
+  cites: { n: number; title: string | null; source_url: string; score: number }[],
+): EvalCitation[] {
+  return cites.map((c) => ({ n: c.n, title: c.title, url: c.source_url, score: c.score }));
 }
 
-/**
- * Run one arm's retrieval, capturing a trace id and split timings so the worker
- * log can show where the time goes (embed+kNN vs rerank).
- */
-async function runArm(
-  config: EvalConfig,
+type ArmOutcome =
+  | { metricKind: "retrieval"; hits: SearchHit[] }
+  | { metricKind: "answer"; answer: string; citations: EvalCitation[] };
+
+/** Run one resolved arm's tool for a query, returning hits or prose+citations. */
+async function runTool(
+  resolved: ResolvedArm,
   query: string,
-  collectionId: string,
   runId: string,
   deps: RunEvalDeps,
-): Promise<{ hits: SearchHit[]; traceId: string | null; latencyMs: number; rerankMs: number }> {
+): Promise<{ outcome: ArmOutcome; traceId: string | null; latencyMs: number }> {
   const startedAt = Date.now();
-  return tracer.startActiveSpan("eval.retrieve", async (span) => {
+  return tracer.startActiveSpan("eval.arm", async (span) => {
     try {
       const tid = span.spanContext().traceId;
       const traceId = tid && tid !== ZERO_TRACE ? tid : null;
-      let hits = await searchKnowledge(
-        configToOptions(config, query, collectionId, runId),
-        deps.searchDeps,
-      );
-      let rerankMs = 0;
-      if (config.rerankModelId) {
-        const rerankStart = Date.now();
-        hits = await rerankHits(
-          {
-            rerankModelId: config.rerankModelId,
-            query,
-            hits,
-            topN: config.topK,
-            attribution: { collectionId, toolName: "eval", evalRunId: runId },
-          },
-          deps.rerankDeps,
-        );
-        rerankMs = Date.now() - rerankStart;
+      const attribution = {
+        collectionId: resolved.collectionIds[0] ?? null,
+        toolName: resolved.tool,
+        evalRunId: runId,
+      };
+      const types = resolved.types ?? undefined;
+      const rerank = resolved.rerankModelId
+        ? (hits: SearchHit[], topN: number) =>
+            rerankHits(
+              { rerankModelId: resolved.rerankModelId!, query, hits, topN, attribution },
+              deps.rerankDeps,
+            )
+        : undefined;
+
+      let outcome: ArmOutcome;
+      switch (resolved.tool) {
+        case "search_knowledge": {
+          let hits = await searchKnowledge(
+            {
+              collectionIds: resolved.collectionIds,
+              query,
+              topK: resolved.topK,
+              expand: resolved.mode === "broad",
+              types,
+              embeddingModelId: resolved.embeddingModelId,
+              attribution,
+            },
+            deps.searchDeps,
+          );
+          if (rerank) hits = await rerank(hits, resolved.topK);
+          outcome = { metricKind: "retrieval", hits };
+          break;
+        }
+        case "deep_retrieve": {
+          let hits = await runDeepRetrieve(
+            {
+              query,
+              collectionIds: resolved.collectionIds,
+              embeddingModelId: resolved.embeddingModelId,
+              completionModelId: resolved.completionModelId!,
+              topK: resolved.topK,
+              maxHops: resolved.maxHops,
+              types,
+              attribution,
+            },
+            { searchDeps: deps.searchDeps, buildChatModel: deps.buildChatModel },
+          );
+          if (rerank) hits = await rerank(hits, resolved.topK);
+          outcome = { metricKind: "retrieval", hits };
+          break;
+        }
+        case "overview": {
+          const res = await runOverview(
+            {
+              query,
+              collectionIds: resolved.collectionIds,
+              embeddingModelId: resolved.embeddingModelId,
+              completionModelId: resolved.completionModelId!,
+              topK: resolved.topK,
+              types,
+              attribution,
+            },
+            { searchDeps: deps.searchDeps, buildChatModel: deps.buildChatModel, rerank },
+          );
+          outcome = {
+            metricKind: "answer",
+            answer: res.answer,
+            citations: toEvalCitations(res.citations),
+          };
+          break;
+        }
+        case "deep_research": {
+          const res = await runDeepResearch(
+            {
+              query,
+              collectionIds: resolved.collectionIds,
+              embeddingModelId: resolved.embeddingModelId,
+              completionModelId: resolved.completionModelId!,
+              maxSubQuestions: Math.min(resolved.topK, 6),
+              perQuestionTopK: 5,
+              maxHopsPerQuestion: resolved.maxHops,
+              types,
+              attribution,
+            },
+            { searchDeps: deps.searchDeps, buildChatModel: deps.buildChatModel },
+          );
+          outcome = {
+            metricKind: "answer",
+            answer: res.answer,
+            citations: toEvalCitations(res.citations),
+          };
+          break;
+        }
       }
-      return { hits, traceId, latencyMs: Date.now() - startedAt, rerankMs };
+      return { outcome, traceId, latencyMs: Date.now() - startedAt };
     } finally {
       span.end();
     }
   });
 }
 
-/** Per-variant accumulator for the run rollup. */
+/** Per-variant accumulator — carries whichever metric family the arm uses. */
 type ArmAccumulator = {
-  metrics: ScoredArm[];
-  latencies: number[];
-  judgeScores: number[];
+  metricKind: "retrieval" | "answer";
   topK: number;
+  latencies: number[];
+  // retrieval
+  retMetrics: ScoredArm[];
+  judgeScores: number[];
+  // answer
+  citationPrecisions: number[];
+  citationRecalls: number[];
+  answerScores: number[];
 };
 
+function newAccumulator(resolved: ResolvedArm): ArmAccumulator {
+  return {
+    metricKind: resolved.metricKind,
+    topK: resolved.topK,
+    latencies: [],
+    retMetrics: [],
+    judgeScores: [],
+    citationPrecisions: [],
+    citationRecalls: [],
+    answerScores: [],
+  };
+}
+
+const mean = (xs: number[]): number => (xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : 0);
+
 function rollup(acc: ArmAccumulator): ArmRollup {
-  const n = acc.metrics.length || 1;
+  const meanLatencyMs = mean(acc.latencies);
+  if (acc.metricKind === "answer") {
+    return {
+      metricKind: "answer",
+      meanCitationPrecision: mean(acc.citationPrecisions),
+      meanCitationRecall: mean(acc.citationRecalls),
+      ...(acc.answerScores.length > 0 ? { meanAnswerScore: mean(acc.answerScores) } : {}),
+      meanLatencyMs,
+    };
+  }
+  const n = acc.retMetrics.length || 1;
   const meanPrecisionAtK: number[] = [];
   for (let i = 0; i < acc.topK; i++) {
     let sum = 0;
-    for (const m of acc.metrics) sum += m.precisionAtK[i] ?? 0;
+    for (const m of acc.retMetrics) sum += m.precisionAtK[i] ?? 0;
     meanPrecisionAtK.push(sum / n);
   }
-  const mean = (pick: (m: ScoredArm) => number) => acc.metrics.reduce((s, m) => s + pick(m), 0) / n;
   return {
+    metricKind: "retrieval",
     meanPrecisionAtK,
-    meanMrr: mean((m) => m.mrr),
-    meanNdcg: mean((m) => m.ndcg),
-    // Averaged over the questions the judge actually scored (a judge failure
-    // skips that question rather than counting as zero). Omitted when no judge.
-    ...(acc.judgeScores.length > 0
-      ? { meanJudgeScore: acc.judgeScores.reduce((s, v) => s + v, 0) / acc.judgeScores.length }
-      : {}),
-    meanLatencyMs: acc.latencies.reduce((s, l) => s + l, 0) / n,
+    meanMrr: acc.retMetrics.reduce((s, m) => s + m.mrr, 0) / n,
+    meanNdcg: acc.retMetrics.reduce((s, m) => s + m.ndcg, 0) / n,
+    // Averaged over questions the judge actually scored (a failure skips, not zeroes).
+    ...(acc.judgeScores.length > 0 ? { meanJudgeScore: mean(acc.judgeScores) } : {}),
+    meanLatencyMs,
   };
 }
 
@@ -152,151 +260,205 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
     .where(eq(evalQuestion.evalSetId, run.evalSetId))
     .orderBy(evalQuestion.createdAt, evalQuestion.id);
 
-  const arms: { variant: Variant; config: EvalConfig }[] = [{ variant: "a", config: run.configA }];
-  if (run.configB) arms.push({ variant: "b", config: run.configB });
+  const armDefs: { variant: Variant; arm: EvalArm }[] = [{ variant: "a", arm: run.armA }];
+  if (run.armB) armDefs.push({ variant: "b", arm: run.armB });
 
-  const accumulators = new Map<Variant, ArmAccumulator>(
-    arms.map((a) => [
-      a.variant,
-      { metrics: [], latencies: [], judgeScores: [], topK: a.config.topK },
-    ]),
-  );
+  const log = logger.child({ component: "eval", runId });
+  const runStartedAt = Date.now();
+  let cancelled = false;
+  let judgeFailures = 0;
 
   await db
     .update(evalRun)
     .set({ status: "running", startedAt: new Date() })
     .where(eq(evalRun.id, runId));
 
-  const log = logger.child({ component: "eval", runId });
-  const runStartedAt = Date.now();
-  let cancelled = false;
-  let judgeFailures = 0;
   try {
-    // Opt-in LLM judge, resolved once. Inside the try so a model/credential
-    // failure marks the run `failed` instead of leaving it stuck `running`.
-    const judge: EvalJudge | null = run.judgeCompletionModelId
-      ? (deps.judge ??
-        (await createEvalJudge(
-          run.judgeCompletionModelId,
-          { collectionId: run.collectionId, toolName: "eval", evalRunId: runId },
-          deps.buildChatModel,
-        )))
-      : null;
+    // Resolve every arm up front so a bad arm (tool not exposed, ceiling empty,
+    // missing endpoint) fails the run cleanly instead of mid-question.
+    const arms = await Promise.all(
+      armDefs.map(async (a) => ({ ...a, resolved: await resolveArm(a.arm) })),
+    );
+    const accumulators = new Map<Variant, ArmAccumulator>(
+      arms.map((a) => [a.variant, newAccumulator(a.resolved)]),
+    );
+
+    // Opt-in judges, resolved once per family actually used.
+    const hasRetrieval = arms.some((a) => a.resolved.metricKind === "retrieval");
+    const hasAnswer = arms.some((a) => a.resolved.metricKind === "answer");
+    const attribution = { toolName: "eval", evalRunId: runId };
+    const faithfulnessJudge: EvalJudge | null =
+      run.judgeCompletionModelId && hasRetrieval
+        ? (deps.judge ??
+          (await createEvalJudge(run.judgeCompletionModelId, attribution, deps.buildChatModel)))
+        : null;
+    const answerJudge: AnswerJudge | null =
+      run.judgeCompletionModelId && hasAnswer
+        ? (deps.answerJudge ??
+          (await createAnswerJudge(run.judgeCompletionModelId, attribution, deps.buildChatModel)))
+        : null;
     log.info(
-      { questions: questions.length, arms: arms.length, judge: judge != null },
+      {
+        questions: questions.length,
+        arms: arms.length,
+        faithfulnessJudge: !!faithfulnessJudge,
+        answerJudge: !!answerJudge,
+      },
       "eval run started",
     );
 
     for (const question of questions) {
-      // Cooperative cancellation: a cancel request stops the run at the next
-      // question boundary (the judge's own timeout bounds the current one).
+      // Cooperative cancellation at the question boundary.
       if (await isEvalCancelRequested(runId)) {
         cancelled = true;
         break;
       }
-      for (const { variant, config } of arms) {
+      for (const { variant, resolved } of arms) {
         const acc = accumulators.get(variant)!;
         try {
-          const { hits, traceId, latencyMs, rerankMs } = await runArm(
-            config,
+          const { outcome, traceId, latencyMs } = await runTool(
+            resolved,
             question.query,
-            run.collectionId,
             runId,
             deps,
           );
-          const scored = scoreArm(hits, question.expectedSourceIds, config.topK, grain);
-          acc.metrics.push(scored);
           acc.latencies.push(latencyMs);
 
-          // Judge in its own try/catch so a grading failure never discards the
-          // deterministic retrieval metrics we already computed.
-          let judgeScore: number | null = null;
-          let judgeReasoning: string | null = null;
-          let judgeMs = 0;
-          if (judge) {
-            const judgeStart = Date.now();
-            try {
-              const verdict = await judge.scoreFaithfulness(
-                question.query,
-                hits,
-                question.expectedSources,
-              );
-              judgeMs = Date.now() - judgeStart;
-              judgeScore = verdict.score;
-              judgeReasoning = verdict.reasoning;
-              acc.judgeScores.push(verdict.score);
-            } catch (judgeErr) {
-              judgeMs = Date.now() - judgeStart;
-              judgeFailures += 1;
-              const m = judgeErr instanceof Error ? judgeErr.message : String(judgeErr);
-              log.warn({ questionId: question.id, variant, judgeMs, err: m }, "eval judge failed");
-              // Surface the failure in the results table (score stays null, so it
-              // doesn't skew the mean). A null score + a reasoning is the UI's
-              // signal to render this as an error, not a grade.
-              judgeReasoning = /timed out|timeout|aborted/i.test(m)
-                ? "Judge timed out"
-                : `Judge unavailable: ${m.slice(0, 160)}`;
+          if (outcome.metricKind === "retrieval") {
+            const scored = scoreArm(outcome.hits, question.expectedSourceIds, resolved.topK, grain);
+            acc.retMetrics.push(scored);
+            let judgeScore: number | null = null;
+            let judgeReasoning: string | null = null;
+            if (faithfulnessJudge) {
+              try {
+                const v = await faithfulnessJudge.scoreFaithfulness(
+                  question.query,
+                  outcome.hits,
+                  question.expectedSources,
+                );
+                judgeScore = v.score;
+                judgeReasoning = v.reasoning;
+                acc.judgeScores.push(v.score);
+              } catch (e) {
+                judgeFailures += 1;
+                judgeReasoning = judgeFailureReason(e);
+                log.warn({ questionId: question.id, variant, err: String(e) }, "eval judge failed");
+              }
             }
-          }
-
-          // Per-(question, variant) timings — the worker log to spot the
-          // bottleneck: retrieval (embed+kNN) vs rerank vs judge.
-          log.info(
-            {
-              questionId: question.id,
+            await db.insert(evalResult).values({
+              evalRunId: runId,
+              evalQuestionId: question.id,
               variant,
-              hits: hits.length,
-              retrieveMs: latencyMs - rerankMs,
-              rerankMs,
-              judgeMs,
+              metricKind: "retrieval",
+              resolvedCollectionIds: resolved.collectionIds,
+              hits: outcome.hits,
+              hitIds: scored.hitIds,
+              hitScores: scored.hitScores,
+              precisionAtK: scored.precisionAtK,
+              mrr: scored.mrr,
+              ndcg: scored.ndcg,
               judgeScore,
-            },
-            "eval result",
-          );
-
-          await db.insert(evalResult).values({
-            evalRunId: runId,
-            evalQuestionId: question.id,
-            variant,
-            hits,
-            hitIds: scored.hitIds,
-            hitScores: scored.hitScores,
-            precisionAtK: scored.precisionAtK,
-            mrr: scored.mrr,
-            ndcg: scored.ndcg,
-            judgeScore,
-            judgeReasoning,
-            traceId,
-            latencyMs,
-          });
+              judgeReasoning,
+              traceId,
+              latencyMs,
+            });
+          } else {
+            const { precision, recall } = citationMetrics(
+              outcome.citations,
+              question.expectedSources,
+            );
+            acc.citationPrecisions.push(precision);
+            acc.citationRecalls.push(recall);
+            let answerScore: number | null = null;
+            let answerReasoning: string | null = null;
+            if (answerJudge) {
+              try {
+                const v = await answerJudge.scoreAnswer(
+                  question.query,
+                  outcome.answer,
+                  outcome.citations,
+                  question.referenceAnswer,
+                );
+                answerScore = v.score;
+                answerReasoning = v.reasoning;
+                acc.answerScores.push(v.score);
+              } catch (e) {
+                judgeFailures += 1;
+                answerReasoning = judgeFailureReason(e);
+                log.warn(
+                  { questionId: question.id, variant, err: String(e) },
+                  "eval answer judge failed",
+                );
+              }
+            }
+            await db.insert(evalResult).values({
+              evalRunId: runId,
+              evalQuestionId: question.id,
+              variant,
+              metricKind: "answer",
+              resolvedCollectionIds: resolved.collectionIds,
+              answerText: outcome.answer,
+              citations: outcome.citations,
+              citationPrecision: precision,
+              citationRecall: recall,
+              answerScore,
+              answerReasoning,
+              traceId,
+              latencyMs,
+            });
+          }
         } catch (err) {
-          // Fail-open: record a zeroed result so the question still shows in the
-          // table and the run completes, rather than aborting on one bad query.
+          // Fail-open: zeroed result so the question still shows and the run finishes.
           const message = err instanceof Error ? err.message : String(err);
           log.warn({ questionId: question.id, variant, err: message }, "eval question failed");
-          const zeros = new Array<number>(config.topK).fill(0);
-          acc.metrics.push({ hitIds: [], hitScores: [], precisionAtK: zeros, mrr: 0, ndcg: 0 });
-          acc.latencies.push(0);
-          await db.insert(evalResult).values({
-            evalRunId: runId,
-            evalQuestionId: question.id,
-            variant,
-            hits: [],
-            hitIds: [],
-            hitScores: [],
-            precisionAtK: zeros,
-            mrr: 0,
-            ndcg: 0,
-            traceId: null,
-            latencyMs: 0,
-          });
+          if (resolved.metricKind === "retrieval") {
+            const zeros = new Array<number>(resolved.topK).fill(0);
+            acc.retMetrics.push({
+              hitIds: [],
+              hitScores: [],
+              precisionAtK: zeros,
+              mrr: 0,
+              ndcg: 0,
+            });
+            acc.latencies.push(0);
+            await db.insert(evalResult).values({
+              evalRunId: runId,
+              evalQuestionId: question.id,
+              variant,
+              metricKind: "retrieval",
+              resolvedCollectionIds: resolved.collectionIds,
+              hits: [],
+              hitIds: [],
+              hitScores: [],
+              precisionAtK: zeros,
+              mrr: 0,
+              ndcg: 0,
+              traceId: null,
+              latencyMs: 0,
+            });
+          } else {
+            acc.citationPrecisions.push(0);
+            acc.citationRecalls.push(0);
+            acc.latencies.push(0);
+            await db.insert(evalResult).values({
+              evalRunId: runId,
+              evalQuestionId: question.id,
+              variant,
+              metricKind: "answer",
+              resolvedCollectionIds: resolved.collectionIds,
+              answerText: "",
+              citations: [],
+              citationPrecision: 0,
+              citationRecall: 0,
+              traceId: null,
+              latencyMs: 0,
+            });
+          }
         }
       }
     }
 
     if (cancelled) {
-      // `cancelEvalRun` already flipped the row, but set it here too (guarded)
-      // so a cancel that only set the flag still ends the run cleanly.
       await db
         .update(evalRun)
         .set({ status: "cancelled", finishedAt: new Date() })
@@ -325,8 +487,13 @@ export async function runEval(runId: string, deps: RunEvalDeps = {}): Promise<vo
       .where(eq(evalRun.id, runId));
     throw err;
   } finally {
-    // Best-effort: drop the cancel flag so a later run for the same set isn't
-    // pre-cancelled by a stale key (the key also TTLs out on its own).
     await clearEvalCancelKey(runId).catch(() => {});
   }
+}
+
+function judgeFailureReason(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  return /timed out|timeout|aborted/i.test(m)
+    ? "Judge timed out"
+    : `Judge unavailable: ${m.slice(0, 160)}`;
 }

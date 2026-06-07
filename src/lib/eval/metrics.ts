@@ -7,7 +7,14 @@
  * the expected set or not). `hitMatchId` collapses a hit to the id we score on,
  * honoring the eval set's `matchGrain`.
  */
-import type { MatchGrain, ScoredArm, SearchHit } from "./types";
+import type {
+  CitationScore,
+  EvalCitation,
+  ExpectedSource,
+  MatchGrain,
+  ScoredArm,
+  SearchHit,
+} from "./types";
 
 /**
  * The id a hit is matched on. `chunk` grain scores exact passages (`chunkId`);
@@ -83,5 +90,46 @@ export function scoreArm(
     precisionAtK: precisionAtK(hitIds, expected, k),
     mrr: reciprocalRank(hitIds, expected),
     ndcg: ndcgAtK(hitIds, expected, k),
+  };
+}
+
+/**
+ * Normalize a URL for citation grounding: lowercase host, drop the scheme and a
+ * single trailing slash, ignore the fragment. Keeps query strings (a different
+ * `?id=` is a different page). Falls back to the trimmed input when unparseable.
+ */
+export function normalizeUrl(url: string): string {
+  try {
+    const u = new URL(url, "http://placeholder.local");
+    const path = u.pathname.replace(/\/+$/, "");
+    return `${u.hostname.toLowerCase()}${path}${u.search}`;
+  } catch {
+    return url.trim().replace(/\/+$/, "");
+  }
+}
+
+/**
+ * Citation grounding for a synthesis answer: how well the cited sources overlap
+ * the question's expected sources, matched by normalized URL (prose citations
+ * are URL-keyed). Precision = cited∩expected / distinct cited; recall =
+ * cited∩expected / distinct expected. Mirrors `ndcgAtK`: empty expected → recall
+ * 0 (nothing to ground toward); no citations → precision 0.
+ */
+export function citationMetrics(
+  citations: EvalCitation[],
+  expected: ExpectedSource[],
+): CitationScore {
+  const expectedUrls = new Set(
+    expected
+      .map((e) => e.url)
+      .filter((u): u is string => !!u)
+      .map(normalizeUrl),
+  );
+  const citedUrls = new Set(citations.map((c) => normalizeUrl(c.url)));
+  let overlap = 0;
+  for (const u of citedUrls) if (expectedUrls.has(u)) overlap++;
+  return {
+    precision: citedUrls.size === 0 ? 0 : overlap / citedUrls.size,
+    recall: expectedUrls.size === 0 ? 0 : overlap / expectedUrls.size,
   };
 }

@@ -23,6 +23,7 @@ export type QuestionView = {
   query: string;
   expectedSourceIds: string[];
   expectedSources: ExpectedSource[];
+  referenceAnswer: string | null;
 };
 
 /** Split a textarea blob on commas/newlines into a clean id list. */
@@ -52,6 +53,7 @@ export function QuestionsPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [expected, setExpected] = useState<ExpectedSource[]>([]);
+  const [referenceAnswer, setReferenceAnswer] = useState("");
   const [advancedRaw, setAdvancedRaw] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -60,6 +62,7 @@ export function QuestionsPanel({
     setEditingId(null);
     setQuery("");
     setExpected([]);
+    setReferenceAnswer("");
     setAdvancedRaw("");
     setOpen(true);
   }
@@ -73,6 +76,7 @@ export function QuestionsPanel({
         ? q.expectedSources
         : q.expectedSourceIds.map((id) => ({ id, label: id })),
     );
+    setReferenceAnswer(q.referenceAnswer ?? "");
     setAdvancedRaw("");
     setOpen(true);
   }
@@ -104,6 +108,7 @@ export function QuestionsPanel({
         query: query.trim(),
         expectedSourceIds: expected.map((s) => s.id),
         expectedSources: expected,
+        referenceAnswer: referenceAnswer.trim() || null,
       });
       toast.success(editingId ? t("toastUpdated") : t("toastAdded"));
       router.refresh();
@@ -203,6 +208,18 @@ export function QuestionsPanel({
           value={expected}
           onChange={setExpected}
         />
+
+        <div className="grid gap-2">
+          <Label htmlFor="q-reference">{t("referenceLabel")}</Label>
+          <Textarea
+            id="q-reference"
+            rows={2}
+            placeholder={t("referencePlaceholder")}
+            value={referenceAnswer}
+            onChange={(e) => setReferenceAnswer(e.target.value)}
+          />
+          <p className="text-muted-foreground text-[11px]">{t("referenceHint")}</p>
+        </div>
 
         <Collapsible>
           <CollapsibleTrigger className="text-muted-foreground hover:text-foreground group flex items-center gap-1 text-[11px] tracking-wide uppercase">

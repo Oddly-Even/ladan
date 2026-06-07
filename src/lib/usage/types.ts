@@ -26,6 +26,7 @@ export type CallPhase =
   | "deep-research-plan"
   | "deep-research-synthesize"
   | "eval-score-faithfulness"
+  | "eval-score-answer"
   | "mcp-chat-plan"
   | "mcp-chat-synth"
   | "rerank";

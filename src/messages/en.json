@@ -3027,13 +3027,13 @@
     "index": {
       "metaTitle": "Evaluation",
       "title": "Evaluation",
-      "subtitle": "Golden Q&A sets that score retrieval quality against expected sources. Run a set to measure precision, MRR and nDCG.",
+      "subtitle": "Golden Q&A sets that score what a grant or endpoint actually returns — ranked-hit metrics for search tools, answer quality for synthesis tools.",
       "newSet": "New eval set",
       "emptyTitle": "No eval sets yet",
-      "emptyDescription": "Create an eval set to author golden questions and measure retrieval quality for a collection.",
+      "emptyDescription": "Create an eval set to author golden questions and measure quality for an embedding-model universe.",
       "filters": {
         "searchLabel": "Search",
-        "searchPlaceholder": "Search by name or collection…",
+        "searchPlaceholder": "Search by name or model…",
         "reset": "Clear",
         "results": "Showing {count} of {total}",
         "emptyTitle": "No eval sets match",
@@ -3041,7 +3041,7 @@
       },
       "columns": {
         "name": "Name",
-        "collection": "Collection",
+        "model": "Embedding model",
         "grain": "Match grain",
         "questions": "Questions",
         "runs": "Runs"
@@ -3051,16 +3051,23 @@
         "chunk": "Chunk"
       }
     },
+    "tools": {
+      "search_knowledge": "Search knowledge",
+      "deep_retrieve": "Deep retrieve",
+      "overview": "Overview",
+      "deep_research": "Deep research"
+    },
     "newSetDialog": {
       "title": "New eval set",
-      "description": "Name the set, pick the collection it scores, and choose how expected sources are matched.",
+      "description": "Name the set, pick the embedding model whose collections it scores over, and choose how expected sources are matched.",
       "create": "Create",
       "toastSuccess": "Eval set created",
       "toastError": "Could not create the eval set",
       "nameLabel": "Name",
       "namePlaceholder": "e.g. Citizen FAQ retrieval",
-      "collectionLabel": "Collection",
-      "collectionPlaceholder": "Select a collection",
+      "modelLabel": "Embedding model",
+      "modelPlaceholder": "Select an embedding model",
+      "modelHint": "The set scores over every collection on this model — the same universe a grant or endpoint on it can reach.",
       "grainLabel": "Match grain",
       "grain": {
         "document": "Document",
@@ -3089,6 +3096,9 @@
         "dialogDescription": "Write the query a user would ask, then run a search and pick the sources you expect it to retrieve.",
         "queryLabel": "Query",
         "queryPlaceholder": "e.g. How do I apply for a parking permit?",
+        "referenceLabel": "Reference answer (optional)",
+        "referencePlaceholder": "A gold answer the synthesis tools should agree with",
+        "referenceHint": "Used only by the answer-quality judge for synthesis arms (overview / deep research). Leave blank to judge on the answer and its citations alone.",
         "advanced": "Advanced — paste ids",
         "addIds": "Add ids",
         "expectedPlaceholder": "One id per line, or comma-separated",
@@ -3104,7 +3114,7 @@
         "toastError": "Something went wrong",
         "picker": {
           "label": "Expected sources",
-          "lookupPlaceholder": "Search the collection…",
+          "lookupPlaceholder": "Search the knowledge…",
           "search": "Search",
           "searchError": "Search failed",
           "noResults": "No matches. Try a different lookup, or paste ids under Advanced.",
@@ -3114,7 +3124,7 @@
         }
       },
       "runs": {
-        "intro": "Each run scores this set against a retrieval config and reports P@k, MRR and nDCG. Add a second config to compare two settings side by side (A/B).",
+        "intro": "Each run scores this set through a real grant or endpoint, driving the tool you pick. Add a second arm to compare two side by side (A/B) — e.g. search vs deep retrieve, or the same grant on two endpoints.",
         "newRun": "New run",
         "live": {
           "resultsLabel": "results evaluated",
@@ -3123,8 +3133,9 @@
         },
         "judgeFailedBadge": "{count, plural, =1 {Judge failed} other {Judge failed ×#}}",
         "emptyTitle": "No runs yet",
-        "emptyDescription": "Start a run to score this set against a retrieval config.",
+        "emptyDescription": "Start a run to score this set through a grant or endpoint.",
         "emptyNoQuestions": "Add at least one question before running.",
+        "emptyNoSources": "No grant or endpoint exposes a retrieval tool yet — create one under Access first.",
         "status": {
           "queued": "Queued",
           "running": "Running",
@@ -3133,24 +3144,38 @@
           "cancelled": "Cancelled"
         },
         "pAt1": "P@1",
+        "metric": {
+          "answer": "Answer",
+          "citationPrecision": "Cite P"
+        },
         "dialogTitle": "New run",
-        "dialogDescription": "Pick the retrieval config to score this set against.",
+        "dialogDescription": "Pick the grant or endpoint and the tool to drive. The set's questions run through exactly what that integration would get.",
         "start": "Start run",
         "starting": "Starting…",
         "toastStarted": "Run queued",
         "toastError": "Could not start the run",
+        "sourceLabel": "Grant or endpoint",
+        "sourcePlaceholder": "Select a grant or endpoint",
+        "sourceKind": {
+          "grant": "Grant",
+          "endpoint": "Endpoint"
+        },
+        "endpointLabel": "Endpoint",
+        "endpointPlaceholder": "Select an endpoint",
+        "toolLabel": "Tool",
+        "toolPlaceholder": "Select a tool",
         "modeLabel": "Mode",
         "mode": {
           "broad": "Broad — full-page context, more results",
           "precise": "Precise — tight chunk-level snippets"
         },
         "topKLabel": "Results (top K)",
-        "configA": "Config A",
-        "configB": "Config B",
-        "enableBLabel": "Compare a second config (A/B)",
+        "armA": "Arm A",
+        "armB": "Arm B",
+        "enableBLabel": "Compare a second arm (A/B)",
         "judgeLabel": "LLM judge (optional)",
         "judgeNone": "No judge",
-        "judgeHint": "Scores 0–1 whether the retrieved passages faithfully answer each question. Adds a completion-model call (and cost) per question."
+        "judgeHint": "Adds a completion-model call (and cost) per question — faithfulness for search tools, answer quality for synthesis tools."
       },
       "editNameAria": "Rename evaluation",
       "saveNameButton": "Save name",
@@ -3175,6 +3200,8 @@
       "judgeLink": "Judge call",
       "judgeFailedLink": "Judge failed",
       "verdictTitle": "Judge verdict",
+      "answerLink": "Answer & verdict",
+      "answerTitle": "Generated answer",
       "armLabel": "Variant {variant}",
       "comparison": {
         "title": "A/B comparison",
@@ -3187,11 +3214,17 @@
         "mrr": "MRR",
         "ndcg": "nDCG",
         "judge": "Judge",
+        "citePrec": "Cite P",
+        "citeRec": "Cite R",
+        "answer": "Answer",
         "explain": {
           "pAt1": "Precision@1 — the share of questions whose top-ranked result was an expected source. 1.00 means the #1 hit was always relevant.",
           "mrr": "Mean Reciprocal Rank — the average of 1/rank of the first expected source. 1.00 = it was always ranked #1; 0.50 = on average #2.",
           "ndcg": "Normalized Discounted Cumulative Gain — overall ranking quality from 0 to 1 that rewards placing expected sources higher. 1.00 = the ideal ordering.",
-          "judge": "LLM judge faithfulness from 0 to 1 — how well the retrieved passages actually answer each question, graded by the judge model. Independent of the expected-source metrics."
+          "judge": "LLM judge faithfulness from 0 to 1 — how well the retrieved passages actually answer each question, graded by the judge model. Independent of the expected-source metrics.",
+          "citePrec": "Citation precision — of the sources the answer cited, the share that were expected sources (matched by URL). 1.00 = every citation was relevant.",
+          "citeRec": "Citation recall — of the expected sources, the share the answer actually cited. 1.00 = the answer grounded in all of them.",
+          "answer": "Answer-quality judge from 0 to 1 — how correct, complete and grounded the generated answer is, graded by the judge model (weighted toward the reference answer when one is set)."
         }
       },
       "columns": {
@@ -3203,6 +3236,9 @@
         "mrr": "MRR",
         "ndcg": "nDCG",
         "judge": "Judge",
+        "citePrec": "Cite P",
+        "citeRec": "Cite R",
+        "answer": "Answer",
         "latency": "Latency"
       },
       "emptyResults": "No results yet — the run may still be queued or running."

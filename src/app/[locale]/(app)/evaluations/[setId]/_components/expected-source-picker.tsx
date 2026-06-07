@@ -16,12 +16,13 @@ import { previewEvalSearchAction } from "@/app/actions/evaluations";
 
 /**
  * Interactive picker for a question's expected sources. The operator runs a
- * search against the set's collection (lookup box defaults to the question but
- * is freely editable, so a source the test query itself misses can still be
- * surfaced and checked) and ticks the relevant hits. Selected sources show as
- * removable chips, so cross-query picks and edits stay visible. Selection is
- * stored as `ExpectedSource[]` ({id: matchId, label: title, note: url}); the
- * caller derives `expectedSourceIds` from the ids.
+ * search across the set's embedding-model universe (lookup box defaults to the
+ * question but is freely editable, so a source the test query itself misses can
+ * still be surfaced and checked) and ticks the relevant hits. Selected sources
+ * show as removable chips, so cross-query picks and edits stay visible. Selection
+ * is stored as `ExpectedSource[]` ({id: matchId, label: title, url}); the caller
+ * derives `expectedSourceIds` from the ids, and synthesis citation grounding
+ * matches on `url`.
  */
 export function ExpectedSourcePicker({
   setId,
@@ -64,7 +65,7 @@ export function ExpectedSourcePicker({
     if (selectedIds.has(hit.matchId)) {
       onChange(value.filter((v) => v.id !== hit.matchId));
     } else {
-      onChange([...value, { id: hit.matchId, label: hit.label, note: hit.url }]);
+      onChange([...value, { id: hit.matchId, label: hit.label, url: hit.url }]);
     }
   }
 
@@ -80,7 +81,7 @@ export function ExpectedSourcePicker({
         <div className="flex flex-wrap gap-1.5">
           {value.map((s) => (
             <Badge key={s.id} variant="soft" className="max-w-full gap-1 pr-1">
-              <span className="min-w-0 truncate" title={s.note ?? s.label}>
+              <span className="min-w-0 truncate" title={s.url ?? s.label}>
                 {s.label || s.id}
               </span>
               <button

@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { getRun, getRunCost, getRunResults } from "@/lib/eval/store";
+import type { ArmRollup } from "@/lib/eval/types";
 import { formatCost } from "@/lib/format";
 import { MetricLabel, ResultsTable, type MetricKey, type ResultRowView } from "./results-table";
 
@@ -16,8 +17,29 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("metaTitle") };
 }
 
-function pick(arr: number[] | undefined, i: number): number | null {
+function pick(arr: number[] | null | undefined, i: number): number | null {
   return arr && arr.length > i ? arr[i]! : null;
+}
+
+/** The metric rows for a rollup, by its family — drives summary + comparison. */
+function familyMetrics(rollup: ArmRollup): { metric: MetricKey; value: number | undefined }[] {
+  if (rollup.metricKind === "answer") {
+    return [
+      { metric: "citePrec", value: rollup.meanCitationPrecision },
+      { metric: "citeRec", value: rollup.meanCitationRecall },
+      ...(rollup.meanAnswerScore != null
+        ? [{ metric: "answer" as const, value: rollup.meanAnswerScore }]
+        : []),
+    ];
+  }
+  return [
+    { metric: "pAt1", value: rollup.meanPrecisionAtK[0] },
+    { metric: "mrr", value: rollup.meanMrr },
+    { metric: "ndcg", value: rollup.meanNdcg },
+    ...(rollup.meanJudgeScore != null
+      ? [{ metric: "judge" as const, value: rollup.meanJudgeScore }]
+      : []),
+  ];
 }
 
 export default async function EvalRunPage({
@@ -42,6 +64,7 @@ export default async function EvalRunPage({
     id: result.id,
     query,
     variant: result.variant,
+    metricKind: result.metricKind,
     pAt1: pick(result.precisionAtK, 0),
     pAt3: pick(result.precisionAtK, 2),
     pAt5: pick(result.precisionAtK, 4),
@@ -49,10 +72,18 @@ export default async function EvalRunPage({
     ndcg: result.ndcg,
     judgeScore: result.judgeScore,
     judgeReasoning: result.judgeReasoning,
+    citationPrecision: result.citationPrecision,
+    citationRecall: result.citationRecall,
+    answerScore: result.answerScore,
+    answerReasoning: result.answerReasoning,
+    answerText: result.answerText,
     latencyMs: result.latencyMs,
   }));
 
+  const showRetrieval = rows.some((r) => r.metricKind === "retrieval");
+  const showAnswer = rows.some((r) => r.metricKind === "answer");
   const summary = run.summary;
+  const sameFamily = summary?.b != null && summary.a.metricKind === summary.b.metricKind;
 
   return (
     <div>
@@ -83,7 +114,7 @@ export default async function EvalRunPage({
         }
       />
 
-      {summary?.b ? (
+      {summary?.b != null && sameFamily ? (
         <ComparisonCard
           labels={{
             title: t("comparison.title"),
@@ -91,43 +122,51 @@ export default async function EvalRunPage({
             armB: t("comparison.armB"),
             delta: t("comparison.delta"),
           }}
-          rows={[
-            {
-              metric: "pAt1" as const,
-              a: summary.a.meanPrecisionAtK[0],
-              b: summary.b.meanPrecisionAtK[0],
-            },
-            { metric: "mrr" as const, a: summary.a.meanMrr, b: summary.b.meanMrr },
-            { metric: "ndcg" as const, a: summary.a.meanNdcg, b: summary.b.meanNdcg },
-            ...(summary.a.meanJudgeScore != null || summary.b.meanJudgeScore != null
-              ? [
-                  {
-                    metric: "judge" as const,
-                    a: summary.a.meanJudgeScore,
-                    b: summary.b.meanJudgeScore,
-                  },
-                ]
-              : []),
-          ]}
+          rows={familyMetrics(summary.a).map((m, i) => ({
+            metric: m.metric,
+            a: m.value,
+            b: familyMetrics(summary.b!)[i]?.value,
+          }))}
         />
+      ) : summary?.b != null ? (
+        <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          <SummaryCard label={t("comparison.armA")} rollup={summary.a} />
+          <SummaryCard label={t("comparison.armB")} rollup={summary.b} />
+        </div>
       ) : summary?.a ? (
-        <Card className="mb-4 grid gap-2 px-4 py-3">
-          <div className="text-muted-foreground text-[11px] tracking-wide uppercase">
-            {t("summaryLabel")}
-          </div>
-          <div className="grid grid-cols-2 gap-3 font-mono text-[12px] sm:grid-cols-4">
-            <Metric metric="pAt1" value={summary.a.meanPrecisionAtK[0]} />
-            <Metric metric="mrr" value={summary.a.meanMrr} />
-            <Metric metric="ndcg" value={summary.a.meanNdcg} />
-            {summary.a.meanJudgeScore != null ? (
-              <Metric metric="judge" value={summary.a.meanJudgeScore} />
-            ) : null}
-          </div>
-        </Card>
+        <SummaryCard label={t("summaryLabel")} rollup={summary.a} className="mb-4" />
       ) : null}
 
-      <ResultsTable rows={rows} showVariant={summary?.b != null} showJudge={hasJudge} />
+      <ResultsTable
+        rows={rows}
+        showVariant={summary?.b != null}
+        showRetrieval={showRetrieval}
+        showAnswer={showAnswer}
+        showJudge={hasJudge}
+      />
     </div>
+  );
+}
+
+function SummaryCard({
+  label,
+  rollup,
+  className,
+}: {
+  label: string;
+  rollup: ArmRollup;
+  className?: string;
+}) {
+  const metrics = familyMetrics(rollup);
+  return (
+    <Card className={`grid gap-2 px-4 py-3 ${className ?? ""}`}>
+      <div className="text-muted-foreground text-[11px] tracking-wide uppercase">{label}</div>
+      <div className="grid grid-cols-2 gap-3 font-mono text-[12px] sm:grid-cols-4">
+        {metrics.map((m) => (
+          <Metric key={m.metric} metric={m.metric} value={m.value} />
+        ))}
+      </div>
+    </Card>
   );
 }
 

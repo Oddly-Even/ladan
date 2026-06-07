@@ -17,15 +17,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { CollectionOption } from "@/lib/eval/store";
+import type { EmbeddingModelOption } from "@/lib/eval/store";
 import type { MatchGrain } from "@/lib/eval/types";
 import { createEvalSetAction } from "@/app/actions/evaluations";
 
 export function NewEvalSetDialog({
-  collections,
+  embeddingModels,
   openButtonLabel,
 }: {
-  collections: CollectionOption[];
+  embeddingModels: EmbeddingModelOption[];
   openButtonLabel: string;
 }) {
   const router = useRouter();
@@ -34,7 +34,7 @@ export function NewEvalSetDialog({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [collectionId, setCollectionId] = useState("");
+  const [embeddingModelId, setEmbeddingModelId] = useState("");
   const [matchGrain, setMatchGrain] = useState<MatchGrain>("document");
   const [submitting, setSubmitting] = useState(false);
 
@@ -43,7 +43,7 @@ export function NewEvalSetDialog({
     setTimeout(() => {
       setName("");
       setDescription("");
-      setCollectionId("");
+      setEmbeddingModelId("");
       setMatchGrain("document");
     }, 200);
   }
@@ -53,7 +53,7 @@ export function NewEvalSetDialog({
     setSubmitting(true);
     try {
       const created = await createEvalSetAction({
-        collectionId,
+        embeddingModelId,
         name,
         description: description.trim() || null,
         matchGrain,
@@ -71,7 +71,7 @@ export function NewEvalSetDialog({
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} disabled={collections.length === 0}>
+      <Button onClick={() => setOpen(true)} disabled={embeddingModels.length === 0}>
         {openButtonLabel}
       </Button>
       <FormDialog
@@ -82,7 +82,7 @@ export function NewEvalSetDialog({
         onSubmit={onSubmit}
         submitLabel={submitting ? tCommon("saving") : t("create")}
         submitting={submitting}
-        submitDisabled={!name || !collectionId}
+        submitDisabled={!name || !embeddingModelId}
       >
         <div className="grid gap-2">
           <Label htmlFor="set-name">{t("nameLabel")}</Label>
@@ -95,23 +95,28 @@ export function NewEvalSetDialog({
           />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="set-collection">{t("collectionLabel")}</Label>
-          <Select value={collectionId} onValueChange={(v) => v && setCollectionId(v)} required>
-            <SelectTrigger id="set-collection" className="w-full">
-              <SelectValue placeholder={t("collectionPlaceholder")}>
+          <Label htmlFor="set-model">{t("modelLabel")}</Label>
+          <Select
+            value={embeddingModelId}
+            onValueChange={(v) => v && setEmbeddingModelId(v)}
+            required
+          >
+            <SelectTrigger id="set-model" className="w-full">
+              <SelectValue placeholder={t("modelPlaceholder")}>
                 {(value: unknown) =>
-                  collections.find((c) => c.id === value)?.name ?? t("collectionPlaceholder")
+                  embeddingModels.find((m) => m.id === value)?.name ?? t("modelPlaceholder")
                 }
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {collections.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
+              {embeddingModels.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {m.name}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          <p className="text-muted-foreground text-[11px]">{t("modelHint")}</p>
         </div>
         <div className="grid gap-2">
           <Label htmlFor="set-grain">{t("grainLabel")}</Label>

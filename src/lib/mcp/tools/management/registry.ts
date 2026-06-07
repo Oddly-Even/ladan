@@ -221,6 +221,7 @@ import {
   DeleteQuestionSchema,
   DeleteQuestionShape,
   latestEvalRunCommand,
+  listEvalArmOptionsCommand,
   previewEvalSearchCommand,
   PreviewSearchSchema,
   PreviewSearchShape,
@@ -1729,7 +1730,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "create_eval_set",
       resource: "evaluations",
       title: "Create eval set",
-      description: "Create an evaluation set for a collection.",
+      description: "Create an evaluation set over an embedding-model universe.",
     },
     CreateEvalSetSchema,
     CreateEvalSetShape,
@@ -1794,7 +1795,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "preview_eval_search",
       resource: "evaluations",
       title: "Preview eval search",
-      description: "Run a search against an eval set's collection to inspect candidate hits.",
+      description:
+        "Run a search across an eval set's embedding-model universe to inspect candidate hits.",
     },
     PreviewSearchSchema,
     PreviewSearchShape,
@@ -1813,13 +1815,24 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     { readOnly: true },
     (authz, id) => latestEvalRunCommand(authz, id),
   ),
+  listOp(
+    {
+      name: "list_eval_arm_options",
+      resource: "evaluations",
+      title: "List eval arm options",
+      description:
+        "List grants and endpoints with the eval tools each exposes — the choices for an eval arm.",
+    },
+    (authz) => listEvalArmOptionsCommand(authz),
+  ),
   bodyOp(
     {
       name: "start_eval_run",
       resource: "evaluations",
       title: "Start eval run",
       description:
-        "Start an evaluation run (optionally A/B with a second config and a judge model).",
+        "Start an evaluation run for a set against one or two arms (each a grant or endpoint + " +
+        "a tool to drive), optionally with a judge model.",
     },
     StartRunSchema,
     StartRunShape,

@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
 import { evalRunCosts, getEvalSet, listQuestions, listRuns } from "@/lib/eval/store";
+import { listEvalArmOptions } from "@/lib/eval/arm-options";
 import { listCompletionModels } from "@/lib/providers/completion-models";
 import { EvalSetTabs, type EvalTab } from "./_components/eval-set-tabs";
 import { EvalSetTitleEditor } from "./_components/eval-set-title-editor";
@@ -37,10 +38,11 @@ export default async function EvalSetPage({
   const set = await getEvalSet(setId);
   if (!set) notFound();
 
-  const [questions, runs, completionModels, t] = await Promise.all([
+  const [questions, runs, completionModels, armOptions, t] = await Promise.all([
     listQuestions(setId),
     listRuns(setId),
     listCompletionModels(),
+    listEvalArmOptions(),
     getTranslations("Evaluations.detail"),
   ]);
   const judgeModels = completionModels.map((m) => ({ id: m.id, name: m.name }));
@@ -50,13 +52,15 @@ export default async function EvalSetPage({
     query: q.query,
     expectedSourceIds: q.expectedSourceIds,
     expectedSources: q.expectedSources,
+    referenceAnswer: q.referenceAnswer,
   }));
 
   const costs = await evalRunCosts(runs.map((r) => r.id));
   const runViews: RunView[] = runs.map((r) => ({
     id: r.id,
     status: r.status,
-    hasB: r.configB != null,
+    toolA: r.armA.tool,
+    toolB: r.armB?.tool ?? null,
     hasJudge: r.judgeCompletionModelId != null,
     summary: r.summary,
     cost: costs.get(r.id) ?? null,
@@ -85,6 +89,7 @@ export default async function EvalSetPage({
             canRun={questionViews.length > 0}
             runs={runViews}
             judgeModels={judgeModels}
+            armOptions={armOptions}
           />
         }
       />

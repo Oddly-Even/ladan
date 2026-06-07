@@ -568,6 +568,20 @@
       "when": 1780828061451,
       "tag": "0080_black_mastermind",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1780842464198,
+      "tag": "0081_gorgeous_mole_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1780842490544,
+      "tag": "0082_supreme_lorna_dane",
+      "breakpoints": true
     }
   ]
 }

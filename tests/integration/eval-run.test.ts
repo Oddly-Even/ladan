@@ -1,9 +1,13 @@
 /**
- * Eval runner end-to-end (single-arm). Builds a real indexed collection (crawl
- * → ingest → reconcile), authors an eval set + questions, then drives
- * `runEval` directly with a deterministic query embedder (no real provider, no
- * Redis). Asserts the run completes, per-question metrics land on `eval_result`,
- * and the aggregate rollup lands on `eval_run.summary`.
+ * Eval runner end-to-end. Builds a real indexed collection (crawl → ingest →
+ * reconcile) and its auto-provisioned universal endpoint, authors an eval set +
+ * questions over the embedding-model universe, then drives `runEval` directly
+ * with a deterministic query embedder + chat model (no real provider, no Redis).
+ *
+ * Covers both metric families: retrieval arms (search_knowledge) score
+ * positionally; synthesis arms (overview) score citation grounding + an answer
+ * judge. Also covers grant-anchored arms (collection ceiling + capability gate),
+ * A/B, cancellation, orphan recovery, progress, and the authoring preview.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
@@ -14,6 +18,8 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCompletionModel } from "@/lib/providers/completion-models";
 import { createCollection } from "@/lib/providers/collections";
+import { ensureUniversalEndpointForEmbeddingModel } from "@/lib/mcp/provisioning";
+import { createApiKey } from "@/lib/auth/api-keys";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
@@ -28,6 +34,7 @@ import { previewEvalSearch } from "@/lib/eval/preview";
 import { cancelEvalRun } from "@/lib/eval/cancel-run";
 import { recoverOrphanedEvalRuns } from "@/lib/eval/orphans";
 import type { EvalJudge } from "@/lib/eval/judge";
+import type { AnswerRollup, EvalArm, RetrievalRollup } from "@/lib/eval/types";
 import { isEvalCancelRequested, requestEvalCancel } from "@/lib/queue/cancel";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import { closeEvalQueueConnections } from "@/lib/queue/eval-queue";
@@ -48,7 +55,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, eval_set, eval_question, eval_run, eval_result, usage_event RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, collection, embedding_model, completion_model, embedding_cache, provider_credential, crawl_source, crawl_run, data_source, source_document, chunk, eval_set, eval_question, eval_run, eval_result, usage_event RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -59,8 +66,14 @@ const deterministicQueryEmbed = async (_collectionId: string, q: string) => {
   return first;
 };
 
-/** Crawl + ingest a single fixture page into a fresh collection. */
-async function setupCollection(slug: string, bodyHtml: string) {
+type SetupResult = {
+  collectionId: string;
+  embeddingModelId: string;
+  endpointId: string;
+};
+
+/** Crawl + ingest a fixture page into a fresh collection + its universal endpoint. */
+async function setupCollection(slug: string, bodyHtml: string): Promise<SetupResult> {
   fixtureServer = await startFixtureServer([
     { path: "/page", title: `Page for ${slug}`, bodyHtml },
   ]);
@@ -76,6 +89,7 @@ async function setupCollection(slug: string, bodyHtml: string) {
     dim: DIM,
   });
   const c = await createCollection({ slug, name: `Test ${slug}`, embeddingModelId: model.id });
+  const endpoint = await ensureUniversalEndpointForEmbeddingModel(model.id, "api_key");
   const { source } = await createCrawlSourceForCollection(c.slug, {
     url: `${fixtureServer.url}/page`,
     crawlType: "crawl",
@@ -86,35 +100,52 @@ async function setupCollection(slug: string, bodyHtml: string) {
     embeddingModelFactory: async () => deterministicEmbedder(DIM, "provider"),
   });
   await reconcileCollection(c.id);
-  return c;
+  return { collectionId: c.id, embeddingModelId: model.id, endpointId: endpoint.id };
 }
 
-describe("runEval (single-arm)", () => {
+/** The single indexed document — its id is the document-grain match key. */
+async function theDocument(collectionId: string): Promise<{ id: string }> {
+  const [doc] = await db
+    .select({ id: sourceDocument.id })
+    .from(sourceDocument)
+    .where(eq(sourceDocument.collectionId, collectionId))
+    .limit(1);
+  expect(doc).toBeTruthy();
+  return { id: doc!.id };
+}
+
+/** An endpoint arm (raw universe, no grant narrowing) for one tool. */
+function endpointArm(endpointId: string, arm: Omit<EvalArm, "source">): EvalArm {
+  return { source: { kind: "endpoint", mcpServerId: endpointId }, ...arm };
+}
+
+function asRetrieval(r: RetrievalRollup | AnswerRollup): RetrievalRollup {
+  if (r.metricKind !== "retrieval") throw new Error("expected retrieval rollup");
+  return r;
+}
+function asAnswer(r: RetrievalRollup | AnswerRollup): AnswerRollup {
+  if (r.metricKind !== "answer") throw new Error("expected answer rollup");
+  return r;
+}
+
+describe("runEval — retrieval arm (search_knowledge)", () => {
   it("scores each question, persists results, and writes the run summary", async () => {
-    const collection = await setupCollection(
+    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
       "eval-basic",
       "<p>Stadshuset har öppet måndag till fredag 08-17. Stängt på helger.</p>",
     );
-
-    // The one indexed document — its id is the document-grain match id.
-    const [doc] = await db
-      .select({ id: sourceDocument.id })
-      .from(sourceDocument)
-      .where(eq(sourceDocument.collectionId, collection.id))
-      .limit(1);
-    expect(doc).toBeTruthy();
+    const doc = await theDocument(collectionId);
 
     const set = await createEvalSet({
-      collectionId: collection.id,
+      embeddingModelId,
       name: "Opening hours",
       matchGrain: "document",
     });
-
     // Q1 expects the indexed doc → a hit → perfect metrics.
     await upsertQuestion({
       evalSetId: set.id,
       query: "stadshuset öppettider",
-      expectedSourceIds: [doc!.id],
+      expectedSourceIds: [doc.id],
     });
     // Q2 expects a doc that doesn't exist → the retrieved doc never matches.
     await upsertQuestion({
@@ -125,112 +156,95 @@ describe("runEval (single-arm)", () => {
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      configA: { mode: "broad", topK: 5 },
+      armA: endpointArm(endpointId, {
+        tool: "search_knowledge",
+        params: { mode: "broad", topK: 5 },
+      }),
     });
-
     await runEval(run.id, { searchDeps: { embedQuery: deterministicQueryEmbed } });
 
     const [finished] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
     expect(finished!.status).toBe("completed");
-    expect(finished!.finishedAt).toBeTruthy();
 
     const results = await db.select().from(evalResult).where(eq(evalResult.evalRunId, run.id));
-    // Single-arm: one result per question.
     expect(results.length).toBe(2);
     for (const r of results) {
       expect(r.variant).toBe("a");
-      expect(r.precisionAtK.length).toBe(5);
+      expect(r.metricKind).toBe("retrieval");
+      expect(r.precisionAtK!.length).toBe(5);
+      expect(r.resolvedCollectionIds).toContain(collectionId);
     }
 
-    // The hit-expecting question matched at rank 1; the bogus-id one matched nothing.
     const hitResult = results.find((r) => r.mrr === 1);
     const missResult = results.find((r) => r.mrr === 0);
-    expect(hitResult).toBeTruthy();
-    expect(missResult).toBeTruthy();
-    expect(hitResult!.hitIds).toContain(doc!.id);
-    expect(hitResult!.precisionAtK[0]).toBe(1);
+    expect(hitResult!.hitIds).toContain(doc.id);
+    expect(hitResult!.precisionAtK![0]).toBe(1);
     expect(hitResult!.ndcg).toBeCloseTo(1, 6);
-    expect(missResult!.precisionAtK[0]).toBe(0);
+    expect(missResult!.precisionAtK![0]).toBe(0);
     expect(missResult!.ndcg).toBe(0);
 
-    // Summary rollup: mean MRR over {1, 0} = 0.5, no B arm.
-    const summary = finished!.summary!;
-    expect(summary.questionCount).toBe(2);
-    expect(summary.b).toBeUndefined();
-    expect(summary.a.meanMrr).toBeCloseTo(0.5, 6);
-    expect(summary.a.meanPrecisionAtK.length).toBe(5);
+    const a = asRetrieval(finished!.summary!.a);
+    expect(finished!.summary!.questionCount).toBe(2);
+    expect(finished!.summary!.b).toBeUndefined();
+    expect(a.meanMrr).toBeCloseTo(0.5, 6);
+    expect(a.meanPrecisionAtK.length).toBe(5);
   });
 
-  it("runs both arms when config_b is set and rolls up each arm at its own top_k", async () => {
-    const collection = await setupCollection(
+  it("runs both arms when arm B is set and rolls up each at its own top_k", async () => {
+    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
       "eval-ab",
       "<p>Återvinningscentralen tar emot grovavfall och farligt avfall.</p>",
     );
-    const [doc] = await db
-      .select({ id: sourceDocument.id })
-      .from(sourceDocument)
-      .where(eq(sourceDocument.collectionId, collection.id))
-      .limit(1);
-
+    const doc = await theDocument(collectionId);
     const set = await createEvalSet({
-      collectionId: collection.id,
+      embeddingModelId,
       name: "Recycling",
       matchGrain: "document",
     });
     await upsertQuestion({
       evalSetId: set.id,
       query: "återvinningscentral grovavfall",
-      expectedSourceIds: [doc!.id],
+      expectedSourceIds: [doc.id],
     });
 
-    // Arm A: broad @5; Arm B: precise @3. Same corpus, different configs.
     const run = await createEvalRun({
       evalSetId: set.id,
-      configA: { mode: "broad", topK: 5 },
-      configB: { mode: "precise", topK: 3 },
+      armA: endpointArm(endpointId, {
+        tool: "search_knowledge",
+        params: { mode: "broad", topK: 5 },
+      }),
+      armB: endpointArm(endpointId, {
+        tool: "search_knowledge",
+        params: { mode: "precise", topK: 3 },
+      }),
     });
-
     await runEval(run.id, { searchDeps: { embedQuery: deterministicQueryEmbed } });
 
     const [finished] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
     expect(finished!.status).toBe("completed");
-
-    // One question × two variants → two result rows, one per arm.
     const results = await db.select().from(evalResult).where(eq(evalResult.evalRunId, run.id));
     expect(results.length).toBe(2);
     const a = results.find((r) => r.variant === "a")!;
     const b = results.find((r) => r.variant === "b")!;
-    expect(a).toBeTruthy();
-    expect(b).toBeTruthy();
-    // Each arm's metric arrays are sized to its own top_k.
-    expect(a.precisionAtK.length).toBe(5);
-    expect(b.precisionAtK.length).toBe(3);
+    expect(a.precisionAtK!.length).toBe(5);
+    expect(b.precisionAtK!.length).toBe(3);
+    expect(a.hitIds).toContain(doc.id);
+    expect(b.hitIds).toContain(doc.id);
 
-    // Both arms retrieve the one expected doc → perfect on both.
-    expect(a.hitIds).toContain(doc!.id);
-    expect(b.hitIds).toContain(doc!.id);
-
-    // Summary carries both arms.
     const summary = finished!.summary!;
     expect(summary.questionCount).toBe(1);
-    expect(summary.a.meanPrecisionAtK.length).toBe(5);
+    expect(asRetrieval(summary.a).meanPrecisionAtK.length).toBe(5);
     expect(summary.b).toBeDefined();
-    expect(summary.b!.meanPrecisionAtK.length).toBe(3);
-    expect(summary.b!.meanMrr).toBeCloseTo(1, 6);
+    expect(asRetrieval(summary.b!).meanPrecisionAtK.length).toBe(3);
+    expect(asRetrieval(summary.b!).meanMrr).toBeCloseTo(1, 6);
   });
 
-  it("layers the LLM judge: persists score/reasoning and records usage", async () => {
-    const collection = await setupCollection(
+  it("layers the faithfulness judge: persists score/reasoning and records usage", async () => {
+    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
       "eval-judge",
       "<p>Du ansöker om bygglov via kommunens e-tjänst.</p>",
     );
-    const [doc] = await db
-      .select({ id: sourceDocument.id })
-      .from(sourceDocument)
-      .where(eq(sourceDocument.collectionId, collection.id))
-      .limit(1);
-
-    // A completion model for the judge (its own credential — unpriced is fine).
+    const doc = await theDocument(collectionId);
     const cred = await createProviderCredential({
       kind: "openai",
       label: "judge-cred",
@@ -241,26 +255,21 @@ describe("runEval (single-arm)", () => {
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
     });
-
-    const set = await createEvalSet({
-      collectionId: collection.id,
-      name: "Bygglov",
-      matchGrain: "document",
-    });
+    const set = await createEvalSet({ embeddingModelId, name: "Bygglov", matchGrain: "document" });
     await upsertQuestion({
       evalSetId: set.id,
       query: "ansöka bygglov",
-      expectedSourceIds: [doc!.id],
+      expectedSourceIds: [doc.id],
     });
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      configA: { mode: "broad", topK: 5 },
+      armA: endpointArm(endpointId, {
+        tool: "search_knowledge",
+        params: { mode: "broad", topK: 5 },
+      }),
       judgeCompletionModelId: judgeModel.id,
     });
-
-    // Real judge path (createEvalJudge → generateObject → recordLlmUsage), but
-    // with a deterministic chat model returning a fixed faithfulness verdict.
     await runEval(run.id, {
       searchDeps: { embedQuery: deterministicQueryEmbed },
       buildChatModel: () =>
@@ -273,11 +282,9 @@ describe("runEval (single-arm)", () => {
     expect(result!.judgeScore).toBeCloseTo(0.75, 6);
     expect(result!.judgeReasoning).toBe("Passages answer the question.");
 
-    // The run rollup carries the mean judge score.
     const [finished] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
-    expect(finished!.summary!.a.meanJudgeScore).toBeCloseTo(0.75, 6);
+    expect(asRetrieval(finished!.summary!.a).meanJudgeScore).toBeCloseTo(0.75, 6);
 
-    // The judge call was billed under the new phase, attributed to the run.
     const usage = await db
       .select({ id: usageEvent.id, evalRunId: usageEvent.evalRunId })
       .from(usageEvent)
@@ -290,9 +297,168 @@ describe("runEval (single-arm)", () => {
     expect(usage.length).toBe(1);
     expect(usage[0]!.evalRunId).toBe(run.id);
   });
+});
 
+describe("runEval — answer arm (overview)", () => {
+  it("scores citation grounding + the answer judge, writes answer metrics", async () => {
+    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+      "eval-overview",
+      "<p>Du ansöker om bygglov via kommunens e-tjänst. Avgiften beror på åtgärden.</p>",
+    );
+    const doc = await theDocument(collectionId);
+    // A default completion model — the universal endpoint exposes overview only
+    // when one exists (and the answer judge uses it too).
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "overview-cred",
+      apiKey: "sk-test-overview-XXXX",
+    });
+    const completion = await createCompletionModel({
+      name: "synth",
+      providerCredentialId: cred.id,
+      modelName: "gpt-4o-mini",
+    });
+
+    // Derive the source URL the way the picker would — from a real preview hit —
+    // so citation grounding (URL-keyed) matches the overview's citations exactly.
+    const preview = await previewEvalSearch(
+      {
+        collectionIds: [collectionId],
+        embeddingModelId,
+        grain: "document",
+        query: "ansöka bygglov",
+      },
+      { embedQuery: deterministicQueryEmbed },
+    );
+    const docUrl = preview[0]!.url;
+
+    const set = await createEvalSet({
+      embeddingModelId,
+      name: "Bygglov synth",
+      matchGrain: "document",
+    });
+    // expectedSources carries the URL so citation grounding can match.
+    await upsertQuestion({
+      evalSetId: set.id,
+      query: "ansöka bygglov",
+      expectedSourceIds: [doc.id],
+      expectedSources: [{ id: doc.id, label: "Bygglov", url: docUrl }],
+    });
+
+    const run = await createEvalRun({
+      evalSetId: set.id,
+      armA: endpointArm(endpointId, { tool: "overview", params: { topK: 5 } }),
+      judgeCompletionModelId: completion.id,
+    });
+    await runEval(run.id, {
+      searchDeps: { embedQuery: deterministicQueryEmbed },
+      buildChatModel: () =>
+        deterministicChatModel({ build: () => "Du ansöker om bygglov via kommunens e-tjänst." }),
+      answerJudge: {
+        scoreAnswer: async () => ({ score: 0.9, reasoning: "Correct and grounded." }),
+      },
+    });
+
+    const [finished] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
+    expect(finished!.status).toBe("completed");
+
+    const [result] = await db.select().from(evalResult).where(eq(evalResult.evalRunId, run.id));
+    expect(result!.metricKind).toBe("answer");
+    expect(result!.answerText && result!.answerText.length).toBeGreaterThan(0);
+    // The one retrieved+cited source is the expected one → perfect grounding.
+    expect(result!.citationPrecision).toBeCloseTo(1, 6);
+    expect(result!.citationRecall).toBeCloseTo(1, 6);
+    expect(result!.answerScore).toBeCloseTo(0.9, 6);
+    // Retrieval-only columns stay null on an answer row.
+    expect(result!.precisionAtK).toBeNull();
+
+    const a = asAnswer(finished!.summary!.a);
+    expect(a.meanCitationPrecision).toBeCloseTo(1, 6);
+    expect(a.meanCitationRecall).toBeCloseTo(1, 6);
+    expect(a.meanAnswerScore).toBeCloseTo(0.9, 6);
+  });
+});
+
+describe("runEval — grant arm", () => {
+  it("resolves the grant's collection ceiling + capability and runs", async () => {
+    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+      "eval-grant",
+      "<p>Återvinning i kommunen sker på återvinningscentralen.</p>",
+    );
+    const doc = await theDocument(collectionId);
+    // A grant scoped to this endpoint, this collection, the knowledge capability.
+    const grant = await createApiKey({
+      name: "assistant",
+      scopeKind: "restricted",
+      mcpServerIds: [endpointId],
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+    });
+
+    const set = await createEvalSet({ embeddingModelId, name: "Grant", matchGrain: "document" });
+    await upsertQuestion({
+      evalSetId: set.id,
+      query: "återvinningscentral",
+      expectedSourceIds: [doc.id],
+    });
+
+    const run = await createEvalRun({
+      evalSetId: set.id,
+      armA: {
+        source: { kind: "grant", apiKeyId: grant.id, mcpServerId: endpointId },
+        tool: "search_knowledge",
+        params: { mode: "broad", topK: 5 },
+      },
+    });
+    await runEval(run.id, { searchDeps: { embedQuery: deterministicQueryEmbed } });
+
+    const [finished] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
+    expect(finished!.status).toBe("completed");
+    const [result] = await db.select().from(evalResult).where(eq(evalResult.evalRunId, run.id));
+    expect(result!.resolvedCollectionIds).toEqual([collectionId]);
+    expect(result!.hitIds).toContain(doc.id);
+  });
+
+  it("fails the run when the grant doesn't expose the requested tool", async () => {
+    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+      "eval-grant-gate",
+      "<p>Bibliotekets öppettider.</p>",
+    );
+    const doc = await theDocument(collectionId);
+    // Grant exposes only `knowledge` — deep_retrieve is gated out.
+    const grant = await createApiKey({
+      name: "narrow",
+      scopeKind: "restricted",
+      mcpServerIds: [endpointId],
+      collectionIds: [collectionId],
+      capabilities: ["knowledge"],
+    });
+    const set = await createEvalSet({ embeddingModelId, name: "Gate", matchGrain: "document" });
+    await upsertQuestion({ evalSetId: set.id, query: "öppettider", expectedSourceIds: [doc.id] });
+
+    const run = await createEvalRun({
+      evalSetId: set.id,
+      armA: {
+        source: { kind: "grant", apiKeyId: grant.id, mcpServerId: endpointId },
+        tool: "deep_retrieve",
+        params: { topK: 5 },
+      },
+    });
+    await expect(
+      runEval(run.id, { searchDeps: { embedQuery: deterministicQueryEmbed } }),
+    ).rejects.toThrow(/does not expose/i);
+    const [finished] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
+    expect(finished!.status).toBe("failed");
+  });
+});
+
+describe("runEval — cancellation", () => {
   it("stops cooperatively when cancellation is requested mid-run", async () => {
-    const collection = await setupCollection("eval-cancel", "<p>Sopsortering i kommunen.</p>");
+    const { collectionId, embeddingModelId, endpointId } = await setupCollection(
+      "eval-cancel",
+      "<p>Sopsortering i kommunen.</p>",
+    );
+    void collectionId;
     const cred = await createProviderCredential({
       kind: "openai",
       label: "cancel-judge-cred",
@@ -303,22 +469,19 @@ describe("runEval (single-arm)", () => {
       providerCredentialId: cred.id,
       modelName: "gpt-4o-mini",
     });
-    const set = await createEvalSet({
-      collectionId: collection.id,
-      name: "Cancel",
-      matchGrain: "document",
-    });
+    const set = await createEvalSet({ embeddingModelId, name: "Cancel", matchGrain: "document" });
     await upsertQuestion({ evalSetId: set.id, query: "sopsortering ett", expectedSourceIds: [] });
     await upsertQuestion({ evalSetId: set.id, query: "sopsortering två", expectedSourceIds: [] });
 
     const run = await createEvalRun({
       evalSetId: set.id,
-      configA: { mode: "broad", topK: 5 },
+      armA: endpointArm(endpointId, {
+        tool: "search_knowledge",
+        params: { mode: "broad", topK: 5 },
+      }),
       judgeCompletionModelId: judgeModel.id,
     });
 
-    // Deterministic judge that requests cancellation while scoring Q1, so the
-    // loop should break before Q2.
     let calls = 0;
     const judge: EvalJudge = {
       scoreFaithfulness: async () => {
@@ -328,49 +491,52 @@ describe("runEval (single-arm)", () => {
       },
     };
     const deps: RunEvalDeps = { searchDeps: { embedQuery: deterministicQueryEmbed }, judge };
-
     await runEval(run.id, deps);
 
     const [finished] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
     expect(finished!.status).toBe("cancelled");
-    // Only the first question ran; the cancel check broke the loop before Q2.
     const results = await db.select().from(evalResult).where(eq(evalResult.evalRunId, run.id));
     expect(results.length).toBe(1);
     expect(calls).toBe(1);
-    // The runner clears the cancel flag on exit.
     expect(await isEvalCancelRequested(run.id)).toBe(false);
   });
 });
 
 describe("cancelEvalRun", () => {
   it("cancels a queued run and reports not-cancellable for a finished one", async () => {
-    const collection = await setupCollection("eval-cancelfn", "<p>Bibliotekets öppettider.</p>");
-    const set = await createEvalSet({
-      collectionId: collection.id,
-      name: "CancelFn",
-      matchGrain: "document",
-    });
+    const { embeddingModelId, endpointId } = await setupCollection(
+      "eval-cancelfn",
+      "<p>Bibliotekets öppettider.</p>",
+    );
+    const set = await createEvalSet({ embeddingModelId, name: "CancelFn", matchGrain: "document" });
     await upsertQuestion({ evalSetId: set.id, query: "öppettider", expectedSourceIds: [] });
 
-    // Queued (created but not picked up) → cancellable.
-    const run = await createEvalRun({ evalSetId: set.id, configA: { mode: "broad", topK: 5 } });
+    const run = await createEvalRun({
+      evalSetId: set.id,
+      armA: endpointArm(endpointId, { tool: "search_knowledge", params: { topK: 5 } }),
+    });
     expect(await cancelEvalRun(run.id)).toBe("cancelled");
     const [afterCancel] = await db.select().from(evalRun).where(eq(evalRun.id, run.id)).limit(1);
     expect(afterCancel!.status).toBe("cancelled");
 
-    // Already terminal → not cancellable.
     expect(await cancelEvalRun(run.id)).toBe("not-cancellable");
     expect(await cancelEvalRun("00000000-0000-0000-0000-000000000000")).toBe("not-found");
   });
 
   it("flags a running run for cooperative cancellation", async () => {
-    const collection = await setupCollection("eval-cancelrun", "<p>Återvinning.</p>");
+    const { embeddingModelId, endpointId } = await setupCollection(
+      "eval-cancelrun",
+      "<p>Återvinning.</p>",
+    );
     const set = await createEvalSet({
-      collectionId: collection.id,
+      embeddingModelId,
       name: "CancelRunning",
       matchGrain: "document",
     });
-    const run = await createEvalRun({ evalSetId: set.id, configA: { mode: "broad", topK: 5 } });
+    const run = await createEvalRun({
+      evalSetId: set.id,
+      armA: endpointArm(endpointId, { tool: "search_knowledge", params: { topK: 5 } }),
+    });
     await db.update(evalRun).set({ status: "running" }).where(eq(evalRun.id, run.id));
 
     expect(await cancelEvalRun(run.id)).toBe("cancelled");
@@ -382,14 +548,15 @@ describe("cancelEvalRun", () => {
 
 describe("recoverOrphanedEvalRuns", () => {
   it("fails a running run with no live job (worker crashed) and unblocks the set", async () => {
-    const collection = await setupCollection("eval-orphan", "<p>Parkering i centrum.</p>");
-    const set = await createEvalSet({
-      collectionId: collection.id,
-      name: "Orphan",
-      matchGrain: "document",
+    const { embeddingModelId, endpointId } = await setupCollection(
+      "eval-orphan",
+      "<p>Parkering i centrum.</p>",
+    );
+    const set = await createEvalSet({ embeddingModelId, name: "Orphan", matchGrain: "document" });
+    const run = await createEvalRun({
+      evalSetId: set.id,
+      armA: endpointArm(endpointId, { tool: "search_knowledge", params: { topK: 5 } }),
     });
-    // A run stuck `running` with no enqueued job — exactly the post-crash state.
-    const run = await createEvalRun({ evalSetId: set.id, configA: { mode: "broad", topK: 5 } });
     await db.update(evalRun).set({ status: "running" }).where(eq(evalRun.id, run.id));
 
     const recovered = await recoverOrphanedEvalRuns();
@@ -402,23 +569,23 @@ describe("recoverOrphanedEvalRuns", () => {
 
 describe("getLatestEvalRunProgress", () => {
   it("reports the queued run's total as questions × arms, and null when no runs", async () => {
-    const collection = await setupCollection("eval-progress", "<p>Innehåll om återvinning.</p>");
-    const set = await createEvalSet({
-      collectionId: collection.id,
-      name: "Progress",
-      matchGrain: "document",
-    });
+    const { embeddingModelId, endpointId } = await setupCollection(
+      "eval-progress",
+      "<p>Innehåll om återvinning.</p>",
+    );
+    const set = await createEvalSet({ embeddingModelId, name: "Progress", matchGrain: "document" });
     await upsertQuestion({ evalSetId: set.id, query: "q1", expectedSourceIds: [] });
     await upsertQuestion({ evalSetId: set.id, query: "q2", expectedSourceIds: [] });
 
-    // No runs yet.
     expect(await getLatestEvalRunProgress(set.id)).toBeNull();
 
-    // A/B run, not yet picked up by the worker → queued, 0 of (2 questions × 2 arms).
     const run = await createEvalRun({
       evalSetId: set.id,
-      configA: { mode: "broad", topK: 5 },
-      configB: { mode: "precise", topK: 5 },
+      armA: endpointArm(endpointId, { tool: "search_knowledge", params: { topK: 5 } }),
+      armB: endpointArm(endpointId, {
+        tool: "search_knowledge",
+        params: { mode: "precise", topK: 5 },
+      }),
     });
     const progress = await getLatestEvalRunProgress(set.id);
     expect(progress).toEqual({ runId: run.id, status: "queued", done: 0, total: 4 });
@@ -426,38 +593,37 @@ describe("getLatestEvalRunProgress", () => {
 });
 
 describe("previewEvalSearch", () => {
-  it("returns grain-resolved match ids for the indexed collection", async () => {
-    const collection = await setupCollection(
+  it("returns grain-resolved match ids across the model universe", async () => {
+    const { collectionId, embeddingModelId } = await setupCollection(
       "eval-preview",
       "<p>Bygglov söker du via kommunens e-tjänst. Avgiften beror på åtgärden.</p>",
     );
-    const [doc] = await db
-      .select({ id: sourceDocument.id })
-      .from(sourceDocument)
-      .where(eq(sourceDocument.collectionId, collection.id))
-      .limit(1);
+    const doc = await theDocument(collectionId);
 
     const hits = await previewEvalSearch(
-      { collectionId: collection.id, grain: "document", query: "bygglov avgift" },
+      {
+        collectionIds: [collectionId],
+        embeddingModelId,
+        grain: "document",
+        query: "bygglov avgift",
+      },
       { embedQuery: deterministicQueryEmbed },
     );
 
-    // The one indexed document is surfaced, and its matchId is the document id
-    // (document grain) — exactly what selecting it would store as expected.
     expect(hits.length).toBe(1);
-    expect(hits[0]!.matchId).toBe(doc!.id);
-    expect(hits[0]!.label.length).toBeGreaterThan(0);
+    expect(hits[0]!.matchId).toBe(doc.id);
     expect(hits[0]!.url.length).toBeGreaterThan(0);
-
-    // De-dup invariant: no matchId appears twice.
     const ids = hits.map((h) => h.matchId);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("returns [] for a blank query without hitting the embedder", async () => {
-    const collection = await setupCollection("eval-preview-blank", "<p>Innehåll.</p>");
+    const { collectionId, embeddingModelId } = await setupCollection(
+      "eval-preview-blank",
+      "<p>Innehåll.</p>",
+    );
     const hits = await previewEvalSearch(
-      { collectionId: collection.id, grain: "document", query: "   " },
+      { collectionIds: [collectionId], embeddingModelId, grain: "document", query: "   " },
       {
         embedQuery: () => {
           throw new Error("embedder should not be called for a blank query");

@@ -11,7 +11,7 @@ import type { MatchGrain } from "@/lib/eval/types";
 export type EvalSetRowView = {
   id: string;
   name: string;
-  collectionName: string | null;
+  embeddingModelName: string | null;
   matchGrain: MatchGrain;
   questionCount: number;
   runCount: number;
@@ -37,11 +37,11 @@ export function EvalSetsTable({ rows }: { rows: EvalSetRowView[] }) {
       meta: { truncate: true },
     },
     {
-      id: "collection",
-      header: t("columns.collection"),
+      id: "model",
+      header: t("columns.model"),
       cell: ({ row }) => (
         <span className="text-muted-foreground text-[12px]">
-          {row.original.collectionName ?? "—"}
+          {row.original.embeddingModelName ?? "—"}
         </span>
       ),
       meta: { width: "w-48", truncate: true },

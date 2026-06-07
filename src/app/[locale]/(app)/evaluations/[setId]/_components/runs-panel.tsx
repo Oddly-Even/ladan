@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter, Link } from "@/i18n/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -21,7 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { EvalRunSummary } from "@/lib/eval/types";
+import type { EvalArmOptions, EvalEndpointOption } from "@/lib/eval/arm-options";
+import type { ArmRollup, EvalArm, EvalRunSummary, EvalToolKind } from "@/lib/eval/types";
 import { formatCost } from "@/lib/format";
 import { startEvalRunAction } from "@/app/actions/evaluations";
 import { LiveEvalRun } from "./live-eval-run";
@@ -31,7 +32,8 @@ type RunStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 export type RunView = {
   id: string;
   status: RunStatus;
-  hasB: boolean;
+  toolA: EvalToolKind;
+  toolB: EvalToolKind | null;
   hasJudge: boolean;
   summary: EvalRunSummary | null;
   cost: { costTotal: number; currency: string } | null;
@@ -49,49 +51,132 @@ const STATUS_VARIANT: Record<
   cancelled: "warning",
 };
 
+/** Flattened arm source — a grant (with its reachable endpoints) or a raw endpoint. */
+type SourceOption = {
+  key: string;
+  kind: "grant" | "endpoint";
+  id: string;
+  name: string;
+  endpoints: EvalEndpointOption[];
+};
+
+/** Per-arm builder state; the EvalArm is assembled from this at submit. */
+type ArmState = {
+  sourceKey: string;
+  endpointId: string;
+  tool: EvalToolKind | "";
+  mode: "precise" | "broad";
+  topK: number;
+};
+
+const emptyArm = (mode: "precise" | "broad"): ArmState => ({
+  sourceKey: "",
+  endpointId: "",
+  tool: "",
+  mode,
+  topK: 10,
+});
+
+function buildArm(state: ArmState): EvalArm | null {
+  if (!state.sourceKey || !state.endpointId || !state.tool) return null;
+  const [kind, id] = state.sourceKey.split(":") as ["grant" | "endpoint", string];
+  const source: EvalArm["source"] =
+    kind === "grant"
+      ? { kind: "grant", apiKeyId: id, mcpServerId: state.endpointId }
+      : { kind: "endpoint", mcpServerId: state.endpointId };
+  return {
+    source,
+    tool: state.tool,
+    params: {
+      topK: state.topK,
+      ...(state.tool === "search_knowledge" ? { mode: state.mode } : {}),
+    },
+  };
+}
+
+/** Union-safe primary metric for a run card, by the arm's metric family. */
+function headlineMetric(
+  rollup: ArmRollup,
+  format: ReturnType<typeof useFormatter>,
+  t: ReturnType<typeof useTranslations>,
+): string {
+  const fmt = (v: number | undefined) =>
+    v != null ? format.number(v, { maximumFractionDigits: 2 }) : "—";
+  if (rollup.metricKind === "answer") {
+    return rollup.meanAnswerScore != null
+      ? `${t("metric.answer")} ${fmt(rollup.meanAnswerScore)}`
+      : `${t("metric.citationPrecision")} ${fmt(rollup.meanCitationPrecision)}`;
+  }
+  return `${t("pAt1")} ${fmt(rollup.meanPrecisionAtK[0])}`;
+}
+
 export function RunsPanel({
   setId,
   canRun,
   runs,
   judgeModels,
+  armOptions,
 }: {
   setId: string;
   canRun: boolean;
   runs: RunView[];
   judgeModels: { id: string; name: string }[];
+  armOptions: EvalArmOptions;
 }) {
   const router = useRouter();
   const t = useTranslations("Evaluations.detail.runs");
+  const tTool = useTranslations("Evaluations.tools");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
-  const [modeA, setModeA] = useState<"precise" | "broad">("broad");
-  const [topKA, setTopKA] = useState(10);
+  const [armA, setArmA] = useState<ArmState>(emptyArm("broad"));
   const [enableB, setEnableB] = useState(false);
-  const [modeB, setModeB] = useState<"precise" | "broad">("precise");
-  const [topKB, setTopKB] = useState(10);
-  // "" = no judge (positional metrics only).
+  const [armB, setArmB] = useState<ArmState>(emptyArm("precise"));
+  // "" = no judge.
   const [judgeModelId, setJudgeModelId] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  // Bumped on a new run so the live banner polls immediately (shows it at once).
+  // Bumped on a new run so the live banner polls immediately.
   const [runSignal, setRunSignal] = useState(0);
 
+  const sources: SourceOption[] = useMemo(() => {
+    const grants = armOptions.grants.map((g) => ({
+      key: `grant:${g.id}`,
+      kind: "grant" as const,
+      id: g.id,
+      name: g.name,
+      endpoints: g.endpoints,
+    }));
+    const endpoints = armOptions.endpoints.map((e) => ({
+      key: `endpoint:${e.id}`,
+      kind: "endpoint" as const,
+      id: e.id,
+      name: e.name,
+      endpoints: [e],
+    }));
+    return [...grants, ...endpoints];
+  }, [armOptions]);
+
+  const hasSources = sources.length > 0;
+
   function resetForm() {
-    setModeA("broad");
-    setTopKA(10);
+    setArmA(emptyArm("broad"));
     setEnableB(false);
-    setModeB("precise");
-    setTopKB(10);
+    setArmB(emptyArm("precise"));
     setJudgeModelId("");
   }
 
+  const builtA = buildArm(armA);
+  const builtB = enableB ? buildArm(armB) : null;
+  const formValid = builtA != null && (!enableB || builtB != null);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!builtA) return;
     setSubmitting(true);
     try {
       await startEvalRunAction({
         evalSetId: setId,
-        configA: { mode: modeA, topK: topKA },
-        configB: enableB ? { mode: modeB, topK: topKB } : null,
+        armA: builtA,
+        armB: builtB,
         judgeCompletionModelId: judgeModelId || null,
       });
       toast.success(t("toastStarted"));
@@ -110,7 +195,12 @@ export function RunsPanel({
     <div className="grid gap-4">
       <div className="flex items-start justify-between gap-4">
         <p className="text-muted-foreground max-w-2xl text-[13px] leading-5">{t("intro")}</p>
-        <Button size="sm" className="shrink-0" onClick={() => setOpen(true)} disabled={!canRun}>
+        <Button
+          size="sm"
+          className="shrink-0"
+          onClick={() => setOpen(true)}
+          disabled={!canRun || !hasSources}
+        >
           <Play className="size-3.5" />
           {t("newRun")}
         </Button>
@@ -122,62 +212,60 @@ export function RunsPanel({
         <EmptyState
           size="sm"
           title={t("emptyTitle")}
-          description={canRun ? t("emptyDescription") : t("emptyNoQuestions")}
+          description={
+            !canRun
+              ? t("emptyNoQuestions")
+              : !hasSources
+                ? t("emptyNoSources")
+                : t("emptyDescription")
+          }
         />
       ) : (
         <div className="grid gap-2">
-          {runs.map((run) => {
-            const p = run.summary?.a.meanPrecisionAtK;
-            const pAt1 = p && p.length > 0 ? p[0] : null;
-            return (
-              <Link
-                key={run.id}
-                href={`/evaluations/${setId}/runs/${run.id}`}
-                className="focus-visible:ring-brand-ring block rounded-xl focus-visible:ring-2 focus-visible:outline-none"
-              >
-                <Card interactive className="flex-row items-center justify-between gap-4 px-4 py-3">
-                  <div className="grid min-w-0 gap-1">
-                    <span className="text-foreground text-[13px] font-medium">
-                      {format.dateTime(new Date(run.createdAt), {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Badge variant={STATUS_VARIANT[run.status]} className="text-[10px]">
-                        {t(`status.${run.status}`)}
+          {runs.map((run) => (
+            <Link
+              key={run.id}
+              href={`/evaluations/${setId}/runs/${run.id}`}
+              className="focus-visible:ring-brand-ring block rounded-xl focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <Card interactive className="flex-row items-center justify-between gap-4 px-4 py-3">
+                <div className="grid min-w-0 gap-1">
+                  <span className="text-foreground text-[13px] font-medium">
+                    {format.dateTime(new Date(run.createdAt), {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={STATUS_VARIANT[run.status]} className="text-[10px]">
+                      {t(`status.${run.status}`)}
+                    </Badge>
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {tTool(run.toolA)}
+                      {run.toolB ? ` · ${tTool(run.toolB)}` : ""}
+                    </Badge>
+                    {run.summary?.judgeFailures ? (
+                      <Badge variant="warning" className="text-[10px]">
+                        {t("judgeFailedBadge", { count: run.summary.judgeFailures })}
                       </Badge>
-                      {run.hasB ? (
-                        <Badge variant="outline" className="font-mono text-[10px]">
-                          A/B
-                        </Badge>
-                      ) : null}
-                      {run.summary?.judgeFailures ? (
-                        <Badge variant="warning" className="text-[10px]">
-                          {t("judgeFailedBadge", { count: run.summary.judgeFailures })}
-                        </Badge>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="text-muted-foreground grid shrink-0 justify-items-end gap-0.5 text-right font-mono text-[12px]">
-                    {run.summary ? (
-                      <span>
-                        {t("pAt1")}{" "}
-                        {pAt1 != null ? format.number(pAt1, { maximumFractionDigits: 2 }) : "—"}
-                      </span>
-                    ) : (
-                      <span>—</span>
-                    )}
-                    {run.cost && run.cost.costTotal > 0 ? (
-                      <span className="text-[11px]">
-                        {formatCost(run.cost.costTotal, run.cost.currency, format)}
-                      </span>
                     ) : null}
                   </div>
-                </Card>
-              </Link>
-            );
-          })}
+                </div>
+                <div className="text-muted-foreground grid shrink-0 justify-items-end gap-0.5 text-right font-mono text-[12px]">
+                  {run.summary ? (
+                    <span>{headlineMetric(run.summary.a, format, t)}</span>
+                  ) : (
+                    <span>—</span>
+                  )}
+                  {run.cost && run.cost.costTotal > 0 ? (
+                    <span className="text-[11px]">
+                      {formatCost(run.cost.costTotal, run.cost.currency, format)}
+                    </span>
+                  ) : null}
+                </div>
+              </Card>
+            </Link>
+          ))}
         </div>
       )}
 
@@ -189,14 +277,14 @@ export function RunsPanel({
         onSubmit={onSubmit}
         submitLabel={submitting ? t("starting") : t("start")}
         submitting={submitting}
+        submitDisabled={!formValid}
       >
-        <ConfigFields
-          idPrefix="run-a"
-          heading={enableB ? t("configA") : undefined}
-          mode={modeA}
-          onMode={setModeA}
-          topK={topKA}
-          onTopK={setTopKA}
+        <ArmBuilder
+          idPrefix="arm-a"
+          heading={enableB ? t("armA") : undefined}
+          sources={sources}
+          state={armA}
+          onChange={setArmA}
         />
 
         <label className="flex items-center gap-2">
@@ -205,13 +293,12 @@ export function RunsPanel({
         </label>
 
         {enableB ? (
-          <ConfigFields
-            idPrefix="run-b"
-            heading={t("configB")}
-            mode={modeB}
-            onMode={setModeB}
-            topK={topKB}
-            onTopK={setTopKB}
+          <ArmBuilder
+            idPrefix="arm-b"
+            heading={t("armB")}
+            sources={sources}
+            state={armB}
+            onChange={setArmB}
           />
         ) : null}
 
@@ -241,23 +328,33 @@ export function RunsPanel({
   );
 }
 
-/** One retrieval config's fields (mode + top_k). Reused for arm A and arm B. */
-function ConfigFields({
+/** One arm: pick a source (grant/endpoint) → endpoint → tool, plus mode + top_k. */
+function ArmBuilder({
   idPrefix,
   heading,
-  mode,
-  onMode,
-  topK,
-  onTopK,
+  sources,
+  state,
+  onChange,
 }: {
   idPrefix: string;
   heading?: string;
-  mode: "precise" | "broad";
-  onMode: (m: "precise" | "broad") => void;
-  topK: number;
-  onTopK: (k: number) => void;
+  sources: SourceOption[];
+  state: ArmState;
+  onChange: (s: ArmState) => void;
 }) {
   const t = useTranslations("Evaluations.detail.runs");
+  const tTool = useTranslations("Evaluations.tools");
+  const source = sources.find((s) => s.key === state.sourceKey);
+  const endpoints = source?.endpoints ?? [];
+  const tools = endpoints.find((e) => e.id === state.endpointId)?.tools ?? [];
+
+  function selectSource(key: string) {
+    const next = sources.find((s) => s.key === key);
+    // Auto-pick the endpoint when there's exactly one (always true for endpoint sources).
+    const endpointId = next && next.endpoints.length === 1 ? next.endpoints[0]!.id : "";
+    onChange({ ...state, sourceKey: key, endpointId, tool: "" });
+  }
+
   return (
     <div className="grid gap-3">
       {heading ? (
@@ -265,18 +362,93 @@ function ConfigFields({
           {heading}
         </div>
       ) : null}
+
       <div className="grid gap-2">
-        <Label htmlFor={`${idPrefix}-mode`}>{t("modeLabel")}</Label>
-        <Select value={mode} onValueChange={(v) => v && onMode(v as "precise" | "broad")}>
-          <SelectTrigger id={`${idPrefix}-mode`} className="w-full">
-            <SelectValue />
+        <Label htmlFor={`${idPrefix}-source`}>{t("sourceLabel")}</Label>
+        <Select value={state.sourceKey} onValueChange={(v) => v && selectSource(v)}>
+          <SelectTrigger id={`${idPrefix}-source`} className="w-full">
+            <SelectValue placeholder={t("sourcePlaceholder")}>
+              {(value: unknown) => {
+                const s = sources.find((o) => o.key === value);
+                return s ? `${t(`sourceKind.${s.kind}`)} · ${s.name}` : t("sourcePlaceholder");
+              }}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="broad">{t("mode.broad")}</SelectItem>
-            <SelectItem value="precise">{t("mode.precise")}</SelectItem>
+            {sources.map((s) => (
+              <SelectItem key={s.key} value={s.key}>
+                {t(`sourceKind.${s.kind}`)} · {s.name}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
+
+      {source && endpoints.length > 1 ? (
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-endpoint`}>{t("endpointLabel")}</Label>
+          <Select
+            value={state.endpointId}
+            onValueChange={(v) => v && onChange({ ...state, endpointId: v, tool: "" })}
+          >
+            <SelectTrigger id={`${idPrefix}-endpoint`} className="w-full">
+              <SelectValue placeholder={t("endpointPlaceholder")}>
+                {(value: unknown) =>
+                  endpoints.find((e) => e.id === value)?.name ?? t("endpointPlaceholder")
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {endpoints.map((e) => (
+                <SelectItem key={e.id} value={e.id}>
+                  {e.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-tool`}>{t("toolLabel")}</Label>
+        <Select
+          value={state.tool}
+          onValueChange={(v) => v && onChange({ ...state, tool: v as EvalToolKind })}
+          disabled={!state.endpointId}
+        >
+          <SelectTrigger id={`${idPrefix}-tool`} className="w-full">
+            <SelectValue placeholder={t("toolPlaceholder")}>
+              {(value: unknown) => (value ? tTool(value as EvalToolKind) : t("toolPlaceholder"))}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {tools.map((tool) => (
+              <SelectItem key={tool} value={tool}>
+                {tTool(tool)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {state.tool === "search_knowledge" ? (
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-mode`}>{t("modeLabel")}</Label>
+          <Select
+            value={state.mode}
+            onValueChange={(v) => v && onChange({ ...state, mode: v as "precise" | "broad" })}
+          >
+            <SelectTrigger id={`${idPrefix}-mode`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="broad">{t("mode.broad")}</SelectItem>
+              <SelectItem value="precise">{t("mode.precise")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+
       <div className="grid gap-2">
         <Label htmlFor={`${idPrefix}-topk`}>{t("topKLabel")}</Label>
         <Input
@@ -284,8 +456,10 @@ function ConfigFields({
           type="number"
           min={1}
           max={25}
-          value={topK}
-          onChange={(e) => onTopK(Math.max(1, Math.min(25, Number(e.target.value) || 1)))}
+          value={state.topK}
+          onChange={(e) =>
+            onChange({ ...state, topK: Math.max(1, Math.min(25, Number(e.target.value) || 1)) })
+          }
         />
       </div>
     </div>

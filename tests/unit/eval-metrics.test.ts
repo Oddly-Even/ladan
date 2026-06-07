@@ -4,8 +4,16 @@
  * and asserts P@k / MRR / nDCG plus the grain-aware match-id resolution.
  */
 import { describe, expect, it } from "vitest";
-import { hitMatchId, ndcgAtK, precisionAtK, reciprocalRank, scoreArm } from "@/lib/eval/metrics";
-import type { SearchHit } from "@/lib/eval/types";
+import {
+  citationMetrics,
+  hitMatchId,
+  ndcgAtK,
+  normalizeUrl,
+  precisionAtK,
+  reciprocalRank,
+  scoreArm,
+} from "@/lib/eval/metrics";
+import type { EvalCitation, ExpectedSource, SearchHit } from "@/lib/eval/types";
 
 /** A hit carrying just the identity fields the metrics use. */
 function hit(opts: {
@@ -106,5 +114,42 @@ describe("scoreArm", () => {
     expect(chunk.hitIds).toEqual(["c1", "c2"]);
     expect(chunk.mrr).toBe(1);
     expect(chunk.precisionAtK).toEqual([1, 1 / 2]);
+  });
+});
+
+describe("normalizeUrl", () => {
+  it("lowercases host, drops scheme + trailing slash, keeps the query", () => {
+    expect(normalizeUrl("https://Example.test/Path/")).toBe("example.test/Path");
+    expect(normalizeUrl("http://example.test/a?id=2#frag")).toBe("example.test/a?id=2");
+    expect(normalizeUrl("https://example.test/")).toBe("example.test");
+  });
+});
+
+describe("citationMetrics", () => {
+  const cite = (n: number, url: string): EvalCitation => ({ n, title: null, url, score: 0 });
+  const exp = (url: string): ExpectedSource => ({ id: url, label: url, url });
+
+  it("scores precision/recall of cited URLs against expected URLs (normalized)", () => {
+    // cited {a,b}; expected {a,c} → overlap {a}: precision 1/2, recall 1/2.
+    const cites = [cite(1, "https://x.test/a/"), cite(2, "https://x.test/b")];
+    const expected = [exp("http://x.test/a"), exp("https://x.test/c")];
+    expect(citationMetrics(cites, expected)).toEqual({ precision: 1 / 2, recall: 1 / 2 });
+  });
+
+  it("is perfect when the cited set equals the expected set", () => {
+    const cites = [cite(1, "https://x.test/a")];
+    expect(citationMetrics(cites, [exp("https://x.test/a")])).toEqual({ precision: 1, recall: 1 });
+  });
+
+  it("is 0 precision with no citations and 0 recall with no expected URLs", () => {
+    expect(citationMetrics([], [exp("https://x.test/a")])).toEqual({ precision: 0, recall: 0 });
+    expect(citationMetrics([cite(1, "https://x.test/a")], [])).toEqual({ precision: 0, recall: 0 });
+  });
+
+  it("ignores expected sources that carry no URL (id-only retrieval truth)", () => {
+    const cites = [cite(1, "https://x.test/a")];
+    const expected: ExpectedSource[] = [{ id: "doc-1", label: "doc" }];
+    // No expected URLs → recall 0; the citation grounds nothing.
+    expect(citationMetrics(cites, expected)).toEqual({ precision: 0, recall: 0 });
   });
 });

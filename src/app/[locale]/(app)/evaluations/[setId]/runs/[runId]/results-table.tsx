@@ -15,18 +15,27 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import type { MetricKind } from "@/lib/eval/types";
 
 export type ResultRowView = {
   id: string;
   query: string;
   variant: "a" | "b";
+  metricKind: MetricKind;
+  // retrieval family
   pAt1: number | null;
   pAt3: number | null;
   pAt5: number | null;
-  mrr: number;
-  ndcg: number;
+  mrr: number | null;
+  ndcg: number | null;
   judgeScore: number | null;
   judgeReasoning: string | null;
+  // answer family
+  citationPrecision: number | null;
+  citationRecall: number | null;
+  answerScore: number | null;
+  answerReasoning: string | null;
+  answerText: string | null;
   latencyMs: number;
 };
 
@@ -34,19 +43,16 @@ function fmt(value: number | null): string {
   return value != null ? value.toFixed(2) : "—";
 }
 
-/** Colour the judge score so a glance reads pass / partial / fail. */
-function judgeVariant(score: number): "success" | "warning" | "destructive" {
+/** Colour a 0–1 score so a glance reads pass / partial / fail. */
+function scoreVariant(score: number): "success" | "warning" | "destructive" {
   if (score >= 0.7) return "success";
   if (score >= 0.4) return "warning";
   return "destructive";
 }
 
-export type MetricKey = "pAt1" | "mrr" | "ndcg" | "judge";
+export type MetricKey = "pAt1" | "mrr" | "ndcg" | "judge" | "citePrec" | "citeRec" | "answer";
 
-/**
- * A metric label that opens an info popover explaining what the number means.
- * Reused by the run summary card and the A/B comparison card.
- */
+/** A metric label that opens an info popover explaining what the number means. */
 export function MetricLabel({ metric }: { metric: MetricKey }) {
   const t = useTranslations("Evaluations.run");
   return (
@@ -68,10 +74,14 @@ export function MetricLabel({ metric }: { metric: MetricKey }) {
 export function ResultsTable({
   rows,
   showVariant,
+  showRetrieval,
+  showAnswer,
   showJudge,
 }: {
   rows: ResultRowView[];
   showVariant: boolean;
+  showRetrieval: boolean;
+  showAnswer: boolean;
   showJudge: boolean;
 }) {
   const t = useTranslations("Evaluations.run");
@@ -82,6 +92,22 @@ export function ResultsTable({
     cell: ({ row }: { row: { original: ResultRowView } }) => (
       <span className="text-muted-foreground font-mono text-[12px]">{fmt(get(row.original))}</span>
     ),
+    meta: { width: "w-16", align: "right" as const },
+  });
+
+  const score = (id: string, header: string, get: (r: ResultRowView) => number | null) => ({
+    id,
+    header,
+    cell: ({ row }: { row: { original: ResultRowView } }) => {
+      const v = get(row.original);
+      return v != null ? (
+        <Badge variant={scoreVariant(v)} className="font-mono text-[10px]">
+          {v.toFixed(2)}
+        </Badge>
+      ) : (
+        <span className="text-muted-foreground font-mono text-[12px]">—</span>
+      );
+    },
     meta: { width: "w-16", align: "right" as const },
   });
 
@@ -105,30 +131,26 @@ export function ResultsTable({
           } satisfies ColumnDef<ResultRowView>,
         ]
       : []),
-    num("pAt1", t("columns.pAt1"), (r) => r.pAt1),
-    num("pAt3", t("columns.pAt3"), (r) => r.pAt3),
-    num("pAt5", t("columns.pAt5"), (r) => r.pAt5),
-    num("mrr", t("columns.mrr"), (r) => r.mrr),
-    num("ndcg", t("columns.ndcg"), (r) => r.ndcg),
-    ...(showJudge
+    ...(showRetrieval
       ? [
-          {
-            id: "judge",
-            header: t("columns.judge"),
-            cell: ({ row }: { row: { original: ResultRowView } }) =>
-              row.original.judgeScore != null ? (
-                <Badge
-                  variant={judgeVariant(row.original.judgeScore)}
-                  className="font-mono text-[10px]"
-                >
-                  {row.original.judgeScore.toFixed(2)}
-                </Badge>
-              ) : (
-                <span className="text-muted-foreground font-mono text-[12px]">—</span>
-              ),
-            meta: { width: "w-16", align: "right" as const },
-          } satisfies ColumnDef<ResultRowView>,
+          num("pAt1", t("columns.pAt1"), (r) => r.pAt1),
+          num("pAt3", t("columns.pAt3"), (r) => r.pAt3),
+          num("pAt5", t("columns.pAt5"), (r) => r.pAt5),
+          num("mrr", t("columns.mrr"), (r) => r.mrr),
+          num("ndcg", t("columns.ndcg"), (r) => r.ndcg),
         ]
+      : []),
+    ...(showAnswer
+      ? [
+          num("citePrec", t("columns.citePrec"), (r) => r.citationPrecision),
+          num("citeRec", t("columns.citeRec"), (r) => r.citationRecall),
+        ]
+      : []),
+    ...(showJudge && showRetrieval
+      ? [score("judge", t("columns.judge"), (r) => r.judgeScore)]
+      : []),
+    ...(showJudge && showAnswer
+      ? [score("answer", t("columns.answer"), (r) => r.answerScore)]
       : []),
     {
       id: "latency",
@@ -154,20 +176,23 @@ export function ResultsTable({
 }
 
 /**
- * Query cell with a judge-verdict popover. The reasoning can be a paragraph and
- * the table is `table-fixed` + `overflow-hidden`, so an inline expand always
- * clips; instead a short trigger link opens a portaled popover (floats outside
- * the table) with the score + full, freely-wrapping reasoning.
+ * Query cell with a verdict popover. Retrieval rows show the faithfulness judge;
+ * answer rows show the answer-quality judge (and the prose answer). A null score
+ * with a reasoning means the judge errored (timeout etc.).
  */
 function QueryCell({ r, showJudge }: { r: ResultRowView; showJudge: boolean }) {
   const t = useTranslations("Evaluations.run");
-  const verdict = showJudge && (r.judgeReasoning != null || r.judgeScore != null);
-  // A null score with a reasoning means the judge errored (timeout etc.).
-  const failed = r.judgeScore == null && r.judgeReasoning != null;
+  const isAnswer = r.metricKind === "answer";
+  const verdictScore = isAnswer ? r.answerScore : r.judgeScore;
+  const verdictReasoning = isAnswer ? r.answerReasoning : r.judgeReasoning;
+  const hasVerdict = showJudge && (verdictReasoning != null || verdictScore != null);
+  const failed = verdictScore == null && verdictReasoning != null;
+  const hasAnswerText = isAnswer && !!r.answerText;
+
   return (
     <div className="grid min-w-0 grid-cols-1 gap-1 py-0.5">
       <span className="text-foreground text-[12px]">{r.query}</span>
-      {verdict ? (
+      {hasVerdict || hasAnswerText ? (
         <Popover>
           <PopoverTrigger
             className={cn(
@@ -178,21 +203,30 @@ function QueryCell({ r, showJudge }: { r: ResultRowView; showJudge: boolean }) {
             )}
           >
             <Scale className="size-3 shrink-0" aria-hidden />
-            {failed ? t("judgeFailedLink") : t("judgeLink")}
+            {failed ? t("judgeFailedLink") : isAnswer ? t("answerLink") : t("judgeLink")}
           </PopoverTrigger>
           <PopoverContent align="start" className="w-96">
             <PopoverHeader className="flex-row items-center gap-2">
               <Scale className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-              <PopoverTitle className="flex-1">{t("verdictTitle")}</PopoverTitle>
-              {r.judgeScore != null ? (
-                <Badge variant={judgeVariant(r.judgeScore)} className="font-mono text-[10px]">
-                  {r.judgeScore.toFixed(2)}
+              <PopoverTitle className="flex-1">
+                {isAnswer ? t("answerTitle") : t("verdictTitle")}
+              </PopoverTitle>
+              {verdictScore != null ? (
+                <Badge variant={scoreVariant(verdictScore)} className="font-mono text-[10px]">
+                  {verdictScore.toFixed(2)}
                 </Badge>
               ) : null}
             </PopoverHeader>
-            <PopoverDescription className="text-[12px] leading-relaxed">
-              {r.judgeReasoning ?? "—"}
-            </PopoverDescription>
+            {hasAnswerText ? (
+              <PopoverDescription className="mb-2 max-h-48 overflow-y-auto text-[12px] leading-relaxed whitespace-pre-wrap">
+                {r.answerText}
+              </PopoverDescription>
+            ) : null}
+            {verdictReasoning ? (
+              <PopoverDescription className="text-muted-foreground text-[11px] leading-relaxed">
+                {verdictReasoning}
+              </PopoverDescription>
+            ) : null}
           </PopoverContent>
         </Popover>
       ) : null}

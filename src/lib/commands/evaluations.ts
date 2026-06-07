@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
+import { listCollectionsByEmbeddingModel } from "@/lib/providers/collections";
 import { enqueueEvalRun } from "@/lib/queue/eval-queue";
 import {
   createEvalRun,
@@ -18,24 +19,38 @@ import {
   updateEvalSet,
   upsertQuestion,
 } from "@/lib/eval/store";
+import { listEvalArmOptions, type EvalArmOptions } from "@/lib/eval/arm-options";
 import { previewEvalSearch } from "@/lib/eval/preview";
 import { cancelEvalRun } from "@/lib/eval/cancel-run";
 import type { PreviewHit } from "@/lib/eval/types";
 import { actorFields } from "./audit";
 
-export const EvalConfigSchema = z.object({
-  mode: z.enum(["precise", "broad"]),
-  topK: z.number().int().min(1).max(25),
-  types: z
-    .array(z.enum(["e_service", "web_page", "file", "document", "feed_entry"]))
-    .min(1)
-    .nullish(),
-  embeddingModelId: z.uuid().nullish(),
-  rerankModelId: z.uuid().nullish(),
+const PAGE_TYPE = z.enum(["e_service", "web_page", "file", "document", "feed_entry"]);
+
+/**
+ * One eval arm — a grant or endpoint + the tool to drive + per-arm overrides.
+ * The runner resolves this to the concrete config a live consumer would get.
+ */
+export const EvalArmSchema = z.object({
+  source: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("grant"), apiKeyId: z.uuid(), mcpServerId: z.uuid() }),
+    z.object({ kind: z.literal("endpoint"), mcpServerId: z.uuid() }),
+  ]),
+  tool: z.enum(["search_knowledge", "deep_retrieve", "overview", "deep_research"]),
+  params: z
+    .object({
+      mode: z.enum(["precise", "broad"]).optional(),
+      topK: z.number().int().min(1).max(25).optional(),
+      types: z.array(PAGE_TYPE).min(1).nullish(),
+      maxHops: z.number().int().min(1).max(5).optional(),
+      rerankOverride: z.uuid().nullish(),
+    })
+    .optional(),
+  label: z.string().max(200).optional(),
 });
 
 export const CreateEvalSetShape = {
-  collectionId: z.uuid(),
+  embeddingModelId: z.uuid(),
   name: z.string().min(1).max(200),
   description: z.string().max(2000).nullish(),
   matchGrain: z.enum(["document", "chunk"]),
@@ -53,8 +68,16 @@ export const UpsertQuestionShape = {
   query: z.string().min(1).max(2000),
   expectedSourceIds: z.array(z.string().min(1)).max(100),
   expectedSources: z
-    .array(z.object({ id: z.string(), label: z.string(), note: z.string().optional() }))
+    .array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        url: z.string().optional(),
+        note: z.string().optional(),
+      }),
+    )
     .optional(),
+  referenceAnswer: z.string().max(8000).nullish(),
 };
 export const UpsertQuestionSchema = z.object(UpsertQuestionShape);
 export type UpsertQuestionInput = z.infer<typeof UpsertQuestionSchema>;
@@ -73,8 +96,8 @@ export type PreviewSearchInput = z.infer<typeof PreviewSearchSchema>;
 
 export const StartRunShape = {
   evalSetId: z.uuid(),
-  configA: EvalConfigSchema,
-  configB: EvalConfigSchema.nullish(),
+  armA: EvalArmSchema,
+  armB: EvalArmSchema.nullish(),
   judgeCompletionModelId: z.uuid().nullish(),
 };
 export const StartRunSchema = z.object(StartRunShape);
@@ -96,7 +119,7 @@ export function createEvalSetCommand(authz: AuthzContext, input: CreateEvalSetIn
     },
     () =>
       createEvalSet({
-        collectionId: input.collectionId,
+        embeddingModelId: input.embeddingModelId,
         name: input.name,
         description: input.description ?? null,
         matchGrain: input.matchGrain,
@@ -175,8 +198,12 @@ export async function previewEvalSearchCommand(
   authz.require("manage", "Evaluation");
   const set = await getEvalSet(input.setId);
   if (!set) throw new Error(`eval_set ${input.setId} not found`);
+  // Search the whole embedding-model universe — the same scope a grant/endpoint
+  // on this model can reach, so expected sources can come from any collection.
+  const collections = await listCollectionsByEmbeddingModel(set.embeddingModelId);
   return previewEvalSearch({
-    collectionId: set.collectionId,
+    collectionIds: collections.map((c) => c.id),
+    embeddingModelId: set.embeddingModelId,
     grain: set.matchGrain,
     query: input.query,
     topK: input.topK,
@@ -186,6 +213,12 @@ export async function previewEvalSearchCommand(
 export function latestEvalRunCommand(authz: AuthzContext, setId: string) {
   authz.require("manage", "Evaluation");
   return getLatestEvalRunProgress(z.uuid().parse(setId));
+}
+
+/** Grants + endpoints + the eval tools each exposes, for the arm builder. */
+export function listEvalArmOptionsCommand(authz: AuthzContext): Promise<EvalArmOptions> {
+  authz.require("manage", "Evaluation");
+  return listEvalArmOptions();
 }
 
 export function startEvalRunCommand(authz: AuthzContext, input: StartRunInput) {
@@ -201,8 +234,8 @@ export function startEvalRunCommand(authz: AuthzContext, input: StartRunInput) {
     async () => {
       const run = await createEvalRun({
         evalSetId: input.evalSetId,
-        configA: input.configA,
-        configB: input.configB ?? null,
+        armA: input.armA,
+        armB: input.armB ?? null,
         judgeCompletionModelId: input.judgeCompletionModelId ?? null,
       });
       await enqueueEvalRun(run.id);

@@ -1,8 +1,9 @@
 /**
- * Search preview for question authoring. Runs a real `searchKnowledge` against
- * the set's collection and projects each hit down to a `PreviewHit` the picker
- * renders — with `matchId` already resolved at the set's grain, so checking a
- * result stores exactly the id scoring will compare against.
+ * Search preview for question authoring. Runs a real `searchKnowledge` across the
+ * set's embedding-model *universe* (every collection on that model — the same
+ * scope any grant/endpoint on it can reach) and projects each hit down to a
+ * `PreviewHit` the picker renders — with `matchId` already resolved at the set's
+ * grain, so checking a result stores exactly the id scoring will compare against.
  *
  * `expand` follows the grain: document grain searches page-level (one card per
  * document — what document-grain scoring matches on); chunk grain searches
@@ -15,7 +16,9 @@ import type { MatchGrain, PreviewHit } from "./types";
 const SNIPPET_MAX_CHARS = 320;
 
 export type PreviewEvalSearchInput = {
-  collectionId: string;
+  /** Every collection on the set's embedding model — the searchable universe. */
+  collectionIds: string[];
+  embeddingModelId: string;
   grain: MatchGrain;
   query: string;
   topK?: number;
@@ -57,14 +60,15 @@ export async function previewEvalSearch(
   deps?: SearchDeps,
 ): Promise<PreviewHit[]> {
   const query = input.query.trim();
-  if (!query) return [];
+  if (!query || input.collectionIds.length === 0) return [];
   const hits = await searchKnowledge(
     {
-      collectionIds: [input.collectionId],
+      collectionIds: input.collectionIds,
       query,
       topK: input.topK ?? 10,
       expand: input.grain === "document",
-      attribution: { collectionId: input.collectionId, toolName: "eval-author" },
+      embeddingModelId: input.embeddingModelId,
+      attribution: { collectionId: input.collectionIds[0] ?? null, toolName: "eval-author" },
     },
     deps,
   );

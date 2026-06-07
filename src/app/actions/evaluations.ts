@@ -11,6 +11,7 @@ import {
   deleteQuestionCommand,
   DeleteQuestionSchema,
   latestEvalRunCommand,
+  listEvalArmOptionsCommand,
   previewEvalSearchCommand,
   PreviewSearchSchema,
   startEvalRunCommand,
@@ -74,6 +75,11 @@ export async function previewEvalSearchAction(input: unknown): Promise<PreviewHi
 /** Poll target for the live-run banner — the latest run's progress, or null. */
 export async function latestEvalRunAction(setId: string) {
   return latestEvalRunCommand(await authzFromSession(), setId);
+}
+
+/** Grants + endpoints + the eval tools each exposes — populates the arm builder. */
+export async function listEvalArmOptionsAction() {
+  return listEvalArmOptionsCommand(await authzFromSession());
 }
 
 export async function startEvalRunAction(input: unknown) {

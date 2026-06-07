@@ -5,7 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireCan } from "@/lib/auth/authz";
-import { listCollectionOptions, listEvalSets } from "@/lib/eval/store";
+import { listEmbeddingModelOptions, listEvalSets } from "@/lib/eval/store";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { NewEvalSetDialog } from "./new-eval-set-dialog";
@@ -60,9 +60,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EvaluationsPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "Evaluation");
   const params = await searchParams;
-  const [sets, collections, t, tSort, tCommon] = await Promise.all([
+  const [sets, embeddingModels, t, tSort, tCommon] = await Promise.all([
     listEvalSets(),
-    listCollectionOptions(),
+    listEmbeddingModelOptions(),
     getTranslations("Evaluations.index"),
     getTranslations("Sort"),
     getTranslations("Common"),
@@ -71,7 +71,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
   const allRows: EvalSetRowView[] = sets.map((s) => ({
     id: s.id,
     name: s.name,
-    collectionName: s.collectionName,
+    embeddingModelName: s.embeddingModelName,
     matchGrain: s.matchGrain,
     questionCount: s.questionCount,
     runCount: s.runCount,
@@ -86,7 +86,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
   const rows = sortRows(
     allRows.filter((r) => {
       if (!normalizedQuery) return true;
-      return `${r.name} ${r.collectionName ?? ""}`.toLowerCase().includes(normalizedQuery);
+      return `${r.name} ${r.embeddingModelName ?? ""}`.toLowerCase().includes(normalizedQuery);
     }),
     SORT_OPTIONS,
     sortValue,
@@ -98,7 +98,9 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
       <PageHeader
         title={t("title")}
         subtitle={t("subtitle")}
-        action={<NewEvalSetDialog collections={collections} openButtonLabel={t("newSet")} />}
+        action={
+          <NewEvalSetDialog embeddingModels={embeddingModels} openButtonLabel={t("newSet")} />
+        }
       />
 
       {sets.length === 0 ? (

@@ -1,7 +1,14 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { RobotsSnapshot } from "@/lib/crawler/robots";
 import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
-import type { EvalConfig, EvalRunSummary, ExpectedSource, SearchHit } from "@/lib/eval/types";
+import type {
+  EvalArm,
+  EvalCitation,
+  EvalRunSummary,
+  ExpectedSource,
+  MetricKind,
+  SearchHit,
+} from "@/lib/eval/types";
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
 import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
@@ -1630,6 +1637,7 @@ export const usageEvent = pgTable(
         "deep-research-plan",
         "deep-research-synthesize",
         "eval-score-faithfulness",
+        "eval-score-answer",
         "mcp-chat-plan",
         "mcp-chat-synth",
         "rerank",
@@ -1852,10 +1860,14 @@ export const user = pgTable(
 // ---------------------------------------------------------------------------
 // Eval / feedback harness
 //
-// `eval_set` → `eval_question` author golden Q&A. An `eval_run` executes a set
-// against one (config_a) or two (config_a + config_b) retrieval configs,
-// producing one `eval_result` per question × variant with deterministic
-// positional metrics (P@k / MRR / nDCG) and an optional LLM-judge score. The
+// `eval_set` → `eval_question` author golden Q&A over an embedding-model
+// *universe* (so expected ids resolve across every collection a grant/endpoint
+// on that model can reach). An `eval_run` executes a set against one (arm_a) or
+// two (arm_a + arm_b) arms; an arm names a real grant (api_key) or raw endpoint
+// (mcp_server) + the tool to drive, and is resolved at run time to the exact
+// config a live consumer would get. Each `eval_result` is one question × variant:
+// positional metrics (P@k / MRR / nDCG) for hit-returning tools, or answer +
+// citation-grounding metrics for synthesis tools (overview / deep_research). The
 // runner mirrors the crawl_run / model_migration job shape: a server action
 // writes a `queued` row, the `eval` worker flips it through running → completed.
 // ---------------------------------------------------------------------------
@@ -1864,8 +1876,13 @@ export const evalSet = pgTable(
   "eval_set",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    collectionId: uuid("collection_id")
-      .references(() => collection.id, { onDelete: "cascade" })
+    /**
+     * The embedding-model universe this set scores over. Anchored to the model
+     * (not a single collection) so a set is reusable across any grant/endpoint
+     * on that model — matching universal-endpoint membership ("share the model").
+     */
+    embeddingModelId: uuid("embedding_model_id")
+      .references(() => embeddingModel.id, { onDelete: "cascade" })
       .notNull(),
     name: text("name").notNull(),
     description: text("description"),
@@ -1881,7 +1898,7 @@ export const evalSet = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("eval_set_collection_idx").on(t.collectionId)],
+  (t) => [index("eval_set_embedding_model_idx").on(t.embeddingModelId)],
 );
 
 export const evalQuestion = pgTable(
@@ -1899,6 +1916,11 @@ export const evalQuestion = pgTable(
       .default(sql`'{}'`),
     /** Author-facing mirror ([{ id, label, note? }]); NOT used for scoring. */
     expectedSources: jsonb("expected_sources").$type<ExpectedSource[]>().notNull().default([]),
+    /**
+     * Optional gold answer / rubric. Strengthens the answer-quality judge for
+     * synthesis arms (overview / deep_research); ignored by retrieval scoring.
+     */
+    referenceAnswer: text("reference_answer"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1912,13 +1934,10 @@ export const evalRun = pgTable(
     evalSetId: uuid("eval_set_id")
       .references(() => evalSet.id, { onDelete: "cascade" })
       .notNull(),
-    /** Denormalized from the set for query convenience + FK integrity. */
-    collectionId: uuid("collection_id")
-      .references(() => collection.id, { onDelete: "cascade" })
-      .notNull(),
-    configA: jsonb("config_a").$type<EvalConfig>().notNull(),
+    /** Arm under test, resolved at run time (grant/endpoint + tool + overrides). */
+    armA: jsonb("arm_a").$type<EvalArm>().notNull(),
     /** Null = single-arm run. */
-    configB: jsonb("config_b").$type<EvalConfig>(),
+    armB: jsonb("arm_b").$type<EvalArm>(),
     /** Null = no LLM judge; set null on model delete so the run row survives. */
     judgeCompletionModelId: uuid("judge_completion_model_id").references(() => completionModel.id, {
       onDelete: "set null",
@@ -1952,18 +1971,42 @@ export const evalResult = pgTable(
       .references(() => evalQuestion.id, { onDelete: "cascade" })
       .notNull(),
     variant: text("variant", { enum: ["a", "b"] }).notNull(),
-    /** Full post-rerank hits — the re-scoring artifact (internal eval data, not live logging). */
-    hits: jsonb("hits").$type<SearchHit[]>().notNull(),
+    /** Which metric family this row carries — fixed by the arm's tool. */
+    metricKind: text("metric_kind", { enum: ["retrieval", "answer"] })
+      .$type<MetricKind>()
+      .notNull(),
+    /** Collections the arm actually resolved to (ceiling-intersected), for audit. */
+    resolvedCollectionIds: text("resolved_collection_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+
+    // --- Retrieval arms (search_knowledge / deep_retrieve) -------------------
+    /** Full post-rerank hits — the re-scoring artifact. Null for answer arms. */
+    hits: jsonb("hits").$type<SearchHit[]>(),
     /** Resolved match id per rank position (parallel to hitScores/order of `hits`). */
-    hitIds: text("hit_ids").array().notNull(),
-    hitScores: realArray("hit_scores").notNull(),
-    /** P@1..P@k. */
-    precisionAtK: realArray("precision_at_k").notNull(),
-    mrr: real("mrr").notNull(),
-    ndcg: real("ndcg").notNull(),
-    /** Null when the run had no judge. */
+    hitIds: text("hit_ids").array(),
+    hitScores: realArray("hit_scores"),
+    /** P@1..P@k. Null for answer arms. */
+    precisionAtK: realArray("precision_at_k"),
+    mrr: real("mrr"),
+    ndcg: real("ndcg"),
+    /** Faithfulness judge (retrieval arms). Null when the run had no judge. */
     judgeScore: real("judge_score"),
     judgeReasoning: text("judge_reasoning"),
+
+    // --- Answer arms (overview / deep_research) ------------------------------
+    /** The prose answer the synthesis tool produced. Null for retrieval arms. */
+    answerText: text("answer_text"),
+    /** Citations the answer emitted, grain-resolved for grounding metrics. */
+    citations: jsonb("citations").$type<EvalCitation[]>(),
+    /** Citation grounding vs the question's expected ids. Null for retrieval arms. */
+    citationPrecision: real("citation_precision"),
+    citationRecall: real("citation_recall"),
+    /** Answer-quality judge. Null when the run had no judge. */
+    answerScore: real("answer_score"),
+    answerReasoning: text("answer_reasoning"),
+
     /** Best-effort OTel trace of this question's retrieval. */
     traceId: text("trace_id"),
     latencyMs: integer("latency_ms").notNull(),
