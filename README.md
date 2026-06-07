@@ -138,6 +138,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 
 ## Documentation
 
+- [Why Ladan? (data sovereignty, one knowledge brain, retrieval, file workbench)](docs/why-ladan.md)
 - [Production deployment](docs/deploy.md)
 - [Scaling and capacity planning](docs/scaling.md)
 - [Configuration reference](docs/configuration.md)
