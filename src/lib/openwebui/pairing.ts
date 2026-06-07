@@ -23,6 +23,7 @@ import {
   createApiKey,
   loadApiKeyWithScope,
   revokeApiKey,
+  setApiKeyGrouping,
   setApiKeyScope,
 } from "@/lib/auth/api-keys";
 import { loadConfig } from "@/lib/config";
@@ -593,6 +594,10 @@ async function resolveCallbackKey(
           apiAccess: existing.apiAccess,
         });
       }
+      // Backfill grouping for keys minted before this feature (or relabeled).
+      if (existing.origin !== "openwebui" || existing.groupLabel !== conn.label) {
+        await setApiKeyGrouping(existing.id, { origin: "openwebui", groupLabel: conn.label });
+      }
       return { apiKeyId: existing.id, reused: true };
     }
   }
@@ -600,6 +605,8 @@ async function resolveCallbackKey(
     name: `OpenWebUI pairing — ${conn.label}`,
     scopeKind: "restricted",
     mcpServerIds: exposedServerIds,
+    origin: "openwebui",
+    groupLabel: conn.label,
   });
   return { apiKeyId: minted.id, cleartext: minted.cleartext, reused: false };
 }

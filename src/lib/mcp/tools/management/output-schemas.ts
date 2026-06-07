@@ -92,6 +92,7 @@ const ApiKeyWithScope = ApiKeyPublicSchema.extend({
   mcpServerIds: z.array(z.string()),
   collectionIds: z.array(z.string()),
   capabilities: z.array(z.enum(CAPABILITIES)).nullable(),
+  tags: z.array(z.object({ key: z.string(), label: z.string(), kind: z.enum(["system", "user"]) })),
 }) satisfies z.ZodType<ApiKeyWithScope>;
 const ApiKeyWithCleartext = ApiKeyPublicSchema.extend({
   cleartext: z.string(),

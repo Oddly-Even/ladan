@@ -46,6 +46,32 @@ export async function addResourceTags(
     .onConflictDoNothing();
 }
 
+/**
+ * Replace a resource's `kind='user'` tags wholesale: drop the existing user
+ * tags for the row, then insert `tags`. System tags (auto-applied provenance)
+ * are left untouched. Pass a tx executor to run inside a larger transaction.
+ */
+export async function replaceResourceTags(
+  resourceType: ResourceType,
+  resourceId: string,
+  tags: ResourceTagDefinition[],
+  executor: Executor = db,
+): Promise<void> {
+  await executor
+    .delete(resourceTag)
+    .where(
+      and(
+        eq(resourceTag.resourceType, resourceType),
+        eq(resourceTag.resourceId, resourceId),
+        eq(resourceTag.kind, "user"),
+      ),
+    );
+  await addResourceTags(
+    tags.map((t) => ({ ...t, resourceType, resourceId, kind: t.kind ?? "user" })),
+    executor,
+  );
+}
+
 export async function listResourceTags(
   resourceType: ResourceType,
   resourceIds: string[],

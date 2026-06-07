@@ -1971,7 +1971,10 @@
       "filterRevoked": "Spärrade",
       "filterScoped": "Endast avgränsade",
       "resultCount": "Visar {shown} av {total}",
-      "noMatches": "Inga åtkomster matchar din sökning."
+      "noMatches": "Inga åtkomster matchar din sökning.",
+      "originLabel": "Källa",
+      "tagLabel": "Taggar",
+      "totalCount": "{count, plural, one {# åtkomst} other {# åtkomster}}"
     },
     "scope": {
       "collectionsLabel": "Samlingar",
@@ -2120,7 +2123,20 @@
       "deleting": "Tar bort…",
       "deleteConfirm": "Ta bort den här åtkomsten? Det går inte att ångra.",
       "dangerZoneTitle": "Farozon",
-      "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig."
+      "dangerZoneSubtitle": "Oåterkalleliga åtgärder. Var försiktig.",
+      "groupingSectionTitle": "Gruppering och taggar",
+      "groupingSectionSubtitle": "Organisera den här åtkomsten i listan — dess grupp och taggar. Källan sätts av den som skapade den.",
+      "originLabel": "Källa",
+      "groupLabel": "Grupp",
+      "groupPlaceholder": "t.ex. Försäljning 2024-assistent",
+      "groupHelp": "Föräldraobjektet den här åtkomsten hör till. Lämna tomt för Ogrupperade.",
+      "tagsLabel": "Taggar",
+      "tagsPlaceholder": "Lägg till en tagg och tryck Enter",
+      "savingGrouping": "Sparar…",
+      "saveGroupingButton": "Spara gruppering",
+      "groupEmpty": "Inga matchande grupper. Skriv för att skapa en.",
+      "tagsCreate": "Skapa \"{query}\"",
+      "tagsEmpty": "Inga matchande taggar. Skriv för att skapa en."
     },
     "errors": {
       "nameRequired": "Namn krävs.",
@@ -2138,7 +2154,28 @@
       "revoked": "Åtkomst spärrad",
       "deleted": "Åtkomst borttagen",
       "scopeSaved": "Behörighet sparad",
-      "renamed": "Namn sparat"
+      "renamed": "Namn sparat",
+      "groupingSaved": "Gruppering sparad."
+    },
+    "groups": {
+      "groupByLabel": "Gruppera efter",
+      "byGroup": "Grupp",
+      "byOrigin": "Källa",
+      "byNone": "Ingen",
+      "ungrouped": "Ogrupperade",
+      "groupCount": "{count, plural, one {# grupp} other {# grupper}}",
+      "loading": "Laddar…",
+      "loadMore": "Ladda {count} till",
+      "manual": "Manuell",
+      "eneo": "Eneo",
+      "openwebui": "OpenWebUI",
+      "externalKnowledge": "Extern kunskap",
+      "config": "Konfiguration"
+    },
+    "pagination": {
+      "previous": "Föregående",
+      "next": "Nästa",
+      "page": "Sida {page}"
     }
   },
   "Providers": {

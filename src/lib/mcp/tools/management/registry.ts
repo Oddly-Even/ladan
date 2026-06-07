@@ -93,8 +93,12 @@ import {
 import {
   ApiKeyCreateSchema,
   ApiKeyCreateWireShape,
+  ApiKeyGroupingSchema,
+  ApiKeyGroupingShape,
   ApiKeyScopeSchema,
   ApiKeyScopeWireShape,
+  ApiKeyTagsSchema,
+  ApiKeyTagsShape,
   ApiKeyUpdateSchema,
   ApiKeyUpdateShape,
   createApiKeyCommand,
@@ -103,7 +107,9 @@ import {
   loadApiKeyCommand,
   revokeApiKeyCommand,
   rotateApiKeyCommand,
+  setApiKeyGroupingCommand,
   setApiKeyScopeCommand,
+  setApiKeyTagsCommand,
   updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
 import {
@@ -728,6 +734,36 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     ApiKeyScopeWireShape,
     {},
     (authz, id, body) => setApiKeyScopeCommand(authz, id, body),
+  ),
+  pathBodyOp(
+    {
+      name: "set_api_key_grouping",
+      resource: "api_keys",
+      title: "Set API key grouping",
+      description:
+        "Set how an API key is grouped in the operator list: `origin` (who minted it — the navigation source) and/or `groupLabel` (the parent bucket it belongs to). Pass groupLabel: null to move it to Ungrouped; omit a field to leave it unchanged. Tags are managed separately (set_api_key_tags).",
+    },
+    "id",
+    uuid("API key id (UUID)."),
+    ApiKeyGroupingSchema,
+    ApiKeyGroupingShape,
+    {},
+    (authz, id, body) => setApiKeyGroupingCommand(authz, id, body),
+  ),
+  pathBodyOp(
+    {
+      name: "set_api_key_tags",
+      resource: "api_keys",
+      title: "Set API key tags",
+      description:
+        "Replace an API key's freeform tags wholesale with the given set of labels (used as filter facets in the operator list). Pass the full desired set — tags not listed are removed.",
+    },
+    "id",
+    uuid("API key id (UUID)."),
+    ApiKeyTagsSchema,
+    ApiKeyTagsShape,
+    {},
+    (authz, id, body) => setApiKeyTagsCommand(authz, id, body),
   ),
   argOp(
     {

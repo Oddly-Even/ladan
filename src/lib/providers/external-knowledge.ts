@@ -19,7 +19,8 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
-import { createApiKey, rotateApiKey } from "@/lib/auth/api-keys";
+import { createApiKey, rotateApiKey, setApiKeyGrouping } from "@/lib/auth/api-keys";
+import { replaceResourceTags } from "@/lib/resource-tags";
 import { ensureUniversalEndpointForEmbeddingModel } from "@/lib/mcp/provisioning";
 import { slugify } from "@/lib/text/slug";
 import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
@@ -48,6 +49,19 @@ export type ProvisionInput = {
   slug?: string;
   /** Optional embedding model; defaults to the deployment default when absent. */
   embeddingModelId?: string;
+  /**
+   * Optional grouping bucket for the minted grant (the provider's parent object,
+   * e.g. an Eneo assistant/space). Surfaces in the operator grant list.
+   */
+  group?: string;
+  /** Optional freeform tags (labels) for the minted grant. */
+  tags?: string[];
+  /**
+   * Navigation origin recorded on the minted grant. Defaults to
+   * `"external-knowledge"` so the shared provider stays vendor-neutral; a named
+   * provider (e.g. Eneo) passes its own constant.
+   */
+  origin?: string;
 };
 
 function toMcpBlock(mcpServer: McpServerPublic, token: string): ExternalKnowledgeMcpBlock {
@@ -69,7 +83,13 @@ function toProvision(
  * `apiAccess:false` — the token is for `/mcp/{slug}` calls only, not the REST
  * surface.
  */
-async function mintCollectionToken(col: CollectionRow, mcpServerId: string): Promise<string> {
+type GrantGrouping = { group?: string; tags?: string[]; origin?: string };
+
+async function mintCollectionToken(
+  col: CollectionRow,
+  mcpServerId: string,
+  grouping?: GrantGrouping,
+): Promise<string> {
   const key = await createApiKey({
     name: `External knowledge — ${col.name}`,
     scopeKind: "restricted",
@@ -80,6 +100,9 @@ async function mintCollectionToken(col: CollectionRow, mcpServerId: string): Pro
     // attached files via signed URL. Not `file_workbench` (ephemeral scratch).
     capabilities: ["knowledge", "ingest"],
     apiAccess: false,
+    origin: grouping?.origin ?? "external-knowledge",
+    groupLabel: grouping?.group,
+    tags: grouping?.tags?.map((t) => ({ key: slugify(t, "tag"), label: t })),
   });
   await db.update(collection).set({ mcpApiKeyId: key.id }).where(eq(collection.id, col.id));
   return key.cleartext;
@@ -111,8 +134,38 @@ export async function provisionExternalKnowledgeCollection(
     embeddingModelId: input.embeddingModelId,
     externallyManaged: true,
   });
-  const token = await mintCollectionToken(col, mcpServer.id);
+  const token = await mintCollectionToken(col, mcpServer.id, {
+    group: input.group,
+    tags: input.tags,
+    origin: input.origin,
+  });
   return toProvision(col, mcpServer, token);
+}
+
+/**
+ * Re-group / re-tag the grant of an already-provisioned collection (the
+ * `PATCH /api/collections/{slug}/mcp` path). The provisioning bearer can only
+ * set grouping at create time otherwise; this lets the provider move a grant to
+ * a new bucket or change its tags without re-minting. Returns the collection
+ * `id`/`slug`, or `null` when the slug is unknown or has no minted grant.
+ */
+export async function regroupProvisionedCollectionGrant(
+  slug: string,
+  input: { group?: string | null; tags?: string[] },
+): Promise<{ id: string; slug: string } | null> {
+  const col = await loadCollectionBySlug(slug);
+  if (!col?.mcpApiKeyId) return null;
+  if (input.group !== undefined) {
+    await setApiKeyGrouping(col.mcpApiKeyId, { groupLabel: input.group });
+  }
+  if (input.tags !== undefined) {
+    await replaceResourceTags(
+      "api_key",
+      col.mcpApiKeyId,
+      input.tags.map((t) => ({ key: slugify(t, "tag"), label: t })),
+    );
+  }
+  return { id: col.id, slug: col.slug };
 }
 
 /**

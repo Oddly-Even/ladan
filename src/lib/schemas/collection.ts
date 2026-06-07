@@ -55,8 +55,38 @@ export const ExternalKnowledgeCollectionCreateSchema = z
     name: z.string().min(1).max(200),
     slug: CollectionSlugSchema.optional(),
     embeddingModelId: z.uuid().optional(),
+    group: z.string().min(1).max(200).optional().openapi({
+      description:
+        "Grouping bucket for the minted grant (the provider's parent object, e.g. an assistant or space). Surfaces in the operator grant list.",
+    }),
+    tags: z
+      .array(z.string().min(1).max(60))
+      .max(50)
+      .optional()
+      .openapi({ description: "Freeform tag labels applied to the minted grant." }),
+    origin: z.string().min(1).max(120).optional().openapi({
+      description:
+        "Navigation origin recorded on the minted grant. Defaults to 'external-knowledge'; a named provider can pass its own constant (e.g. 'eneo').",
+    }),
   })
   .openapi("ExternalKnowledgeCollectionCreate");
+
+export const ExternalKnowledgeCollectionRegroupSchema = z
+  .object({
+    group: z
+      .string()
+      .min(1)
+      .max(200)
+      .nullable()
+      .optional()
+      .openapi({ description: "New grouping bucket. Pass null to move the grant to Ungrouped." }),
+    tags: z
+      .array(z.string().min(1).max(60))
+      .max(50)
+      .optional()
+      .openapi({ description: "Replacement set of tag labels (omit to leave tags unchanged)." }),
+  })
+  .openapi("ExternalKnowledgeCollectionRegroup");
 
 export const CollectionPublicSchema = z
   .object({

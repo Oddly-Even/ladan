@@ -49,6 +49,8 @@ export type AuditAction =
   | "admin.api_key.rotate"
   | "admin.api_key.revoke"
   | "admin.api_key.set_scope"
+  | "admin.api_key.set_grouping"
+  | "admin.api_key.set_tags"
   | "admin.user.create"
   | "admin.user.update"
   | "admin.user.set_role"
@@ -104,6 +106,7 @@ export type AuditAction =
   | "admin.eneo_provisioning_key.create"
   | "admin.eneo_provisioning_key.revoke"
   | "collection.provision"
+  | "collection.regroup"
   | "admin.audit.view";
 
 export type AuditResult = "ok" | "error";

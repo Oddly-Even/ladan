@@ -1996,7 +1996,10 @@
       "filterRevoked": "Revoked",
       "filterScoped": "Scoped only",
       "resultCount": "Showing {shown} of {total}",
-      "noMatches": "No grants match your search."
+      "noMatches": "No grants match your search.",
+      "originLabel": "Origin",
+      "tagLabel": "Tags",
+      "totalCount": "{count, plural, one {# grant} other {# grants}}"
     },
     "scope": {
       "collectionsLabel": "Collections",
@@ -2145,7 +2148,20 @@
       "deleting": "Deleting…",
       "deleteConfirm": "Delete this grant? This is permanent.",
       "dangerZoneTitle": "Danger zone",
-      "dangerZoneSubtitle": "Irreversible actions. Proceed with care."
+      "dangerZoneSubtitle": "Irreversible actions. Proceed with care.",
+      "groupingSectionTitle": "Grouping & tags",
+      "groupingSectionSubtitle": "Organize this grant in the list — its group and tags. The origin is set by whoever minted it.",
+      "originLabel": "Origin",
+      "groupLabel": "Group",
+      "groupPlaceholder": "e.g. Sales 2024 assistant",
+      "groupHelp": "The parent this grant belongs to. Leave blank for Ungrouped.",
+      "tagsLabel": "Tags",
+      "tagsPlaceholder": "Add a tag and press Enter",
+      "savingGrouping": "Saving…",
+      "saveGroupingButton": "Save grouping",
+      "groupEmpty": "No matching groups. Type to create one.",
+      "tagsCreate": "Create \"{query}\"",
+      "tagsEmpty": "No matching tags. Type to create one."
     },
     "errors": {
       "nameRequired": "Name is required.",
@@ -2163,7 +2179,28 @@
       "revoked": "Access grant revoked",
       "deleted": "Access grant deleted",
       "scopeSaved": "Scope saved",
-      "renamed": "Name saved"
+      "renamed": "Name saved",
+      "groupingSaved": "Grouping saved."
+    },
+    "groups": {
+      "groupByLabel": "Group by",
+      "byGroup": "Group",
+      "byOrigin": "Origin",
+      "byNone": "None",
+      "ungrouped": "Ungrouped",
+      "groupCount": "{count, plural, one {# group} other {# groups}}",
+      "loading": "Loading…",
+      "loadMore": "Load {count} more",
+      "manual": "Manual",
+      "eneo": "Eneo",
+      "openwebui": "OpenWebUI",
+      "externalKnowledge": "External knowledge",
+      "config": "Config"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page}"
     }
   },
   "Providers": {

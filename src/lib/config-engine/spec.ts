@@ -152,6 +152,12 @@ export const SpecApiKeySchema = z.object({
   apiAccess: z.boolean().default(true),
   /** Optional explicit token via SecretRef; omitted ⇒ generated on create, kept on update. */
   tokenRef: SecretRefSchema.optional(),
+  /** Navigation origin for the grant list. Omitted ⇒ `"config"`. */
+  origin: z.string().min(1).max(120).optional(),
+  /** Grouping bucket (parent object) for the grant list. Omitted ⇒ Ungrouped. */
+  group: z.string().min(1).max(200).optional(),
+  /** Freeform tags applied to the grant on create. */
+  tags: z.array(z.string().min(1).max(60)).max(50).optional(),
 });
 
 // ---------------------------------------------------------------------------

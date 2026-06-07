@@ -4,17 +4,24 @@ import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
   ApiKeyCreateSchema,
+  ApiKeyGroupingSchema,
+  ApiKeyGroupQuerySchema,
   ApiKeyScopeSchema,
+  ApiKeyTagsSchema,
   ApiKeyUpdateSchema,
   createApiKeyCommand,
   deleteApiKeyCommand,
   listApiKeysCommand,
+  listApiKeysInGroupCommand,
   loadApiKeyCommand,
   revokeApiKeyCommand,
   rotateApiKeyCommand,
+  setApiKeyGroupingCommand,
   setApiKeyScopeCommand,
+  setApiKeyTagsCommand,
   updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
+import { toApiKeyListRow } from "@/app/[locale]/(app)/api-keys/_components/api-key-row";
 
 export async function listApiKeysAction() {
   return listApiKeysCommand(await authzFromSession());
@@ -53,6 +60,37 @@ export async function setApiKeyScopeAction(id: string, input: unknown) {
   revalidatePath("/api-keys");
   revalidatePath(`/api-keys/${id}`);
   return updated;
+}
+
+export async function setApiKeyGroupingAction(id: string, input: unknown) {
+  const updated = await setApiKeyGroupingCommand(
+    await authzFromSession(),
+    id,
+    ApiKeyGroupingSchema.parse(input),
+  );
+  revalidatePath("/api-keys");
+  revalidatePath(`/api-keys/${id}`);
+  return updated;
+}
+
+export async function setApiKeyTagsAction(id: string, input: unknown) {
+  const updated = await setApiKeyTagsCommand(
+    await authzFromSession(),
+    id,
+    ApiKeyTagsSchema.parse(input),
+  );
+  revalidatePath("/api-keys");
+  revalidatePath(`/api-keys/${id}`);
+  return updated;
+}
+
+/** Lazy-load one group's grants (as serializable card rows) on expand. */
+export async function listApiKeysInGroupAction(input: unknown) {
+  const { rows, total } = await listApiKeysInGroupCommand(
+    await authzFromSession(),
+    ApiKeyGroupQuerySchema.parse(input),
+  );
+  return { rows: rows.map(toApiKeyListRow), total };
 }
 
 export async function rotateApiKeyAction(id: string) {

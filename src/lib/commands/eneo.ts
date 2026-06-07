@@ -164,6 +164,7 @@ export function mintEneoProvisioningKeyCommand(
         scopeKind: "restricted",
         provisioning: true,
         apiAccess: false,
+        origin: "eneo",
       }),
   );
 }

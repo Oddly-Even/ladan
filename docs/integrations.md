@@ -10,6 +10,16 @@ Three independent auth surfaces. Don't confuse them:
 
 For OAuth-mode MCP servers, see [OAuth resource-server setup](./oauth.md). For the server-vs-key mental model, see [Servers, keys, and scope](./mcp-servers.md#servers-keys-and-scope-the-mental-model).
 
+### Navigating grants (origin, group, tags)
+
+Integrations mint grants in bulk (Eneo provisions one per knowledge collection, so a deployment can hold thousands), so the `/api-keys` list is organized rather than flat:
+
+- **Origin** records who minted a grant: `manual` (operator UI/REST/MCP), `eneo`, `openwebui`, `external-knowledge` (a generic external knowledge provider that did not name a vendor), `config` (a declarative `.mcp.json` apply). Every grant has one. It is a filter facet and a "group by" axis.
+- **Group** is a single bucket a grant belongs to — the parent object, e.g. an Eneo assistant/space or an OpenWebUI/Eneo connection label. The list collapses grants under their group by default. `null` ⇒ Ungrouped.
+- **Tags** are freeform labels (filter facets), stored as `resource_tag` rows (`resourceType='api_key'`).
+
+The minting path sets origin (and group where a parent exists); operators edit group + tags on the grant detail page (`/api-keys/{id}`), and integrations can set them at create time or, for the provisioning bearer, via `PATCH /api/collections/{slug}/mcp` (see [Eneo](./eneo.md)). The list view filters/paginates server-side. `Source:` [`src/lib/auth/api-keys.ts`](../src/lib/auth/api-keys.ts), [`src/app/[locale]/(app)/api-keys/page.tsx`](<../src/app/[locale]/(app)/api-keys/page.tsx>).
+
 ## Operator roles (RBAC)
 
 Operator accounts carry one of three roles, enforced with [CASL](https://casl.js.org). The role lives on `user.role` and defaults to `admin`, so existing accounts keep full access across an upgrade.

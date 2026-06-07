@@ -5,34 +5,17 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { Item, ItemActions, ItemContent, ItemTitle } from "@/components/ui/item";
 import { Badge } from "@/components/ui/badge";
+import type { ApiKeyListRow } from "./api-key-row";
+
+export type { ApiKeyListRow } from "./api-key-row";
 
 /**
- * Serializable api-key row for the list. Counts (not id arrays) so the payload
- * stays small even with hundreds of keys; dates as ISO strings so they cross
- * the RSC boundary cleanly and format client-side via `useFormatter`.
- */
-export type ApiKeyListRow = {
-  id: string;
-  name: string;
-  tokenPreview: string;
-  scopeKind: "all" | "restricted";
-  mcpServerCount: number;
-  apiAccess: boolean;
-  capabilityCount: number | null;
-  collectionCount: number;
-  createdAt: string;
-  lastUsedAt: string | null;
-  revoked: boolean;
-};
-
-/**
- * Presentational card list for grants. Search / status / sort live in the
+ * Presentational card list for grants. Search / filters / grouping live in the
  * shared `ListFilterControls` toolbar (URL-driven, applied server-side), so
- * this component just renders the already-filtered, already-sorted rows. It
- * stays a client component only because relative-time formatting needs a
- * client `now` — keys are minted dynamically (one per OpenWebUI assistant), so
- * the count grows into the hundreds, which the in-memory server sort handles
- * fine at this scale.
+ * this component just renders the already-filtered rows it is handed — either a
+ * flat page (groupBy=none) or the rows lazily loaded inside an expanded group.
+ * It stays a client component only because relative-time formatting needs a
+ * client `now`.
  */
 export function ApiKeyCards({ keys }: { keys: ApiKeyListRow[] }) {
   const t = useTranslations("ApiKeys");
@@ -64,6 +47,15 @@ export function ApiKeyCards({ keys }: { keys: ApiKeyListRow[] }) {
                   : t("list.lastUsedNever")}
               </span>
             </div>
+            {k.tags.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {k.tags.map((tag) => (
+                  <Badge key={tag.key} variant="tag" className="text-[10px]">
+                    {tag.label}
+                  </Badge>
+                ))}
+              </div>
+            ) : null}
           </ItemContent>
           <ItemActions className="self-start">
             {k.revoked ? (

@@ -596,6 +596,13 @@
       "when": 1780850443821,
       "tag": "0084_bitter_fenris",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1780853232773,
+      "tag": "0085_rapid_radioactive_man",
+      "breakpoints": true
     }
   ]
 }

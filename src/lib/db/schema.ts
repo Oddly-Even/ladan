@@ -824,11 +824,33 @@ export const apiKey = pgTable(
      * every ordinary grant. See `src/lib/auth/provisioning.ts`.
      */
     provisioning: boolean("provisioning").notNull().default(false),
+    /**
+     * Who minted this grant — the navigation axis for the `/api-keys` list.
+     * Free text owned by the minting path, never branched on by core
+     * `api_keys`: `manual` (operator UI/REST/MCP, the default), `eneo`,
+     * `openwebui`, `external-knowledge` (a generic provider that didn't name a
+     * vendor), `config` (declarative `.mcp.json`). New integrations introduce
+     * their own constant. Backs the origin facet + a `groupBy=origin` view.
+     */
+    origin: text("origin").notNull().default("manual"),
+    /**
+     * Single-valued grouping bucket — the parent object this grant belongs to
+     * (an Eneo assistant/space, an OpenWebUI/Eneo connection label). `null` ⇒
+     * "Ungrouped". Set by the minting path and editable by the operator; it is
+     * the primary collapsible-group axis in the list. Freeform multi-value
+     * tags live separately in `resource_tag` (`resourceType='api_key'`).
+     */
+    groupLabel: text("group_label"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
-  (t) => [index("api_key_lookup_prefix_idx").on(t.tokenLookupPrefix)],
+  (t) => [
+    index("api_key_lookup_prefix_idx").on(t.tokenLookupPrefix),
+    index("api_key_origin_idx").on(t.origin),
+    // Backs both the group GROUP BY and the in-group ORDER BY created_at DESC.
+    index("api_key_group_label_created_idx").on(t.groupLabel, t.createdAt.desc()),
+  ],
 );
 
 /**
@@ -1211,7 +1233,7 @@ export const resourceTag = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     resourceType: text("resource_type", {
-      enum: ["collection", "crawl_source", "data_source", "mcp_server"],
+      enum: ["collection", "crawl_source", "data_source", "mcp_server", "api_key"],
     }).notNull(),
     resourceId: uuid("resource_id").notNull(),
     key: text("key").notNull(),

@@ -95,6 +95,8 @@ export async function pairConnection(
     name: `Eneo pairing — ${conn.label}`,
     scopeKind: "restricted",
     mcpServerIds: serverIds,
+    origin: "eneo",
+    groupLabel: conn.label,
   });
 
   // Match desired servers to any already-registered in Eneo, by recorded id

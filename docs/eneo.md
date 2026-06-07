@@ -44,7 +44,23 @@ Both routes authenticate with `Authorization: Bearer <provisioning-key>`.
 
   The slug is derived from `name` when not supplied. The endpoint is the shared **universal endpoint** for the deployment's default embedding model and is live the instant it is returned (an `initialize` + `tools/list` handshake succeeds and exposes `search_knowledge`).
 
+  Optional fields organize the minted grant in Ladan's `/api-keys` list (one grant is minted per provisioned collection, so a busy Eneo deployment produces many):
+  - `group` (string) — the grant's grouping bucket, typically the Eneo **assistant/space** the source belongs to. Grants sharing a `group` collapse under one header in the list.
+  - `tags` (string[]) — freeform tag labels used as filter facets (e.g. `["excel", "sales"]`).
+  - `origin` (string) — the navigation origin recorded on the grant. Defaults to `external-knowledge`; pass `eneo` to bucket these alongside Eneo's other grants.
+
+  ```json
+  {
+    "name": "Sales 2024 (Excel)",
+    "group": "Sales 2024 assistant",
+    "tags": ["excel", "sales"],
+    "origin": "eneo"
+  }
+  ```
+
 - **`GET /api/collections/{slug}/mcp`** → the same MCP block. A recovery fallback for when the create response wasn't captured. It **rotates** the per-collection token (cleartext is never stored), so any previously issued token for that collection stops working.
+
+- **`PATCH /api/collections/{slug}/mcp`** `{"group": "<bucket>" | null, "tags": ["…"]}` → **200**. Re-group or re-tag an already-provisioned collection's grant **without** re-minting its token (the bearer can otherwise only set grouping at create time). Pass `group: null` to move the grant to Ungrouped; omit a field to leave it unchanged. **404** when the slug is unknown. Audited as `collection.regroup`.
 
 **Per-collection isolation.** The endpoint is shared across the model's collections, but the `token` is a dedicated `api_key` scoped to exactly the provisioned collection (its `api_key_collection` ceiling). Retrieval is clamped to that collection at request build time, so one source's token can never read another's. `Source:` [`src/lib/providers/external-knowledge.ts`](../src/lib/providers/external-knowledge.ts), [`src/lib/auth/provisioning.ts`](../src/lib/auth/provisioning.ts).
 

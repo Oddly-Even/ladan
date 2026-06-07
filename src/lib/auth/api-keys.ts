@@ -15,7 +15,21 @@
  * debounced to ≥60s via a `WHERE last_used_at IS NULL OR last_used_at < now() - interval '1 minute'`
  * predicate so we don't write per-request on hot keys.
  */
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  exists,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   apiKey,
@@ -23,13 +37,18 @@ import {
   apiKeyDataSource,
   apiKeyMcpServer,
   collection,
+  resourceTag,
 } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
+import { addResourceTags, groupTagsByResourceId, listResourceTags } from "@/lib/resource-tags";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 
 export type ApiKeyRow = typeof apiKey.$inferSelect;
 
 export type ApiKeyPublic = Omit<ApiKeyRow, "tokenHash" | "tokenLookupPrefix" | "capabilityScope">;
+
+/** A freeform user/system tag on a grant (mirrors `resource_tag`). */
+export type ApiKeyTag = { key: string; label: string; kind: "system" | "user" };
 
 export type ApiKeyWithScope = ApiKeyPublic & {
   scopeKind: "all" | "restricted";
@@ -41,7 +60,30 @@ export type ApiKeyWithScope = ApiKeyPublic & {
   collectionIds: string[];
   /** Capability ceiling. `null` ⇒ all capabilities; otherwise the granted bundles. */
   capabilities: Capability[] | null;
+  /** Freeform tags from `resource_tag` (`resourceType='api_key'`). */
+  tags: ApiKeyTag[];
 };
+
+/**
+ * A filter over the grant list, shared by the grouped/flat/paginated queries.
+ * Serializable so the page can hand it straight to the lazy-expand server
+ * action. Each facet is OR-within / AND-across.
+ */
+export type ApiKeyListFilter = {
+  /** Case-insensitive substring over name + token preview. */
+  query?: string;
+  /** `origin = ANY(...)` — empty/omitted ⇒ all origins. */
+  origins?: string[];
+  /** `resource_tag.key = ANY(...)` via EXISTS — empty/omitted ⇒ all tags. */
+  tagKeys?: string[];
+  /** Revocation status; omitted ⇒ both. */
+  status?: "active" | "revoked";
+};
+
+/** One bucket of the grouped list view: the group key (null ⇒ Ungrouped) + its size. */
+export type ApiKeyGroup = { key: string | null; count: number };
+
+type ListPage = { offset: number; limit: number };
 
 /**
  * The request-time enforcement ceiling for a resolved key. `collectionIds: null`
@@ -99,6 +141,12 @@ export type CreateApiKeyInput = {
    * `scopeKind:'restricted'` with no `mcpServerIds` and `apiAccess:false`.
    */
   provisioning?: boolean;
+  /** Who minted this grant (the navigation origin). Defaults to `"manual"`. */
+  origin?: string;
+  /** Grouping bucket (parent object). Omit / null ⇒ Ungrouped. */
+  groupLabel?: string | null;
+  /** Freeform tags to attach on create (`kind='user'`). */
+  tags?: { key: string; label: string }[];
 };
 
 /**
@@ -139,6 +187,8 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         toolExposure: input.toolExposure ?? "flat",
         capabilityScope: capabilities,
         provisioning,
+        origin: input.origin ?? "manual",
+        groupLabel: input.groupLabel ?? null,
       })
       .returning();
     if (!inserted) throw new Error("api_key insert returned no row");
@@ -158,16 +208,30 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         })),
       );
     }
+    if (input.tags && input.tags.length > 0) {
+      await addResourceTags(
+        input.tags.map((t) => ({
+          resourceType: "api_key" as const,
+          resourceId: inserted.id,
+          key: t.key,
+          label: t.label,
+          kind: "user" as const,
+        })),
+        tx,
+      );
+    }
     return inserted;
   });
 
   return { ...publicShape(row), cleartext: bearer.cleartext };
 }
 
-export async function listApiKeys(): Promise<ApiKeyWithScope[]> {
-  // Newest first — the list view re-sorts in memory, but a sane default keeps
-  // the payload (and any non-list caller) ordered the way operators expect.
-  const rows = await db.select().from(apiKey).orderBy(desc(apiKey.createdAt));
+/**
+ * Hydrate a page of raw `api_key` rows into `ApiKeyWithScope` — the
+ * mcp-server + collection ceilings and the freeform tags, fetched for exactly
+ * this page's ids (so the payload stays small even at thousands of grants).
+ */
+async function hydrateScope(rows: ApiKeyRow[]): Promise<ApiKeyWithScope[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const joins = await db
@@ -178,6 +242,7 @@ export async function listApiKeys(): Promise<ApiKeyWithScope[]> {
     .select()
     .from(apiKeyCollection)
     .where(inArray(apiKeyCollection.apiKeyId, ids));
+  const tagRows = await listResourceTags("api_key", ids);
   const byKey = new Map<string, string[]>();
   for (const j of joins) {
     const arr = byKey.get(j.apiKeyId) ?? [];
@@ -190,13 +255,144 @@ export async function listApiKeys(): Promise<ApiKeyWithScope[]> {
     arr.push(j.collectionId);
     collByKey.set(j.apiKeyId, arr);
   }
+  const tagByKey = groupTagsByResourceId(tagRows);
   return rows.map((r) => ({
     ...publicShape(r),
     scopeKind: r.scopeKind,
     mcpServerIds: byKey.get(r.id) ?? [],
     collectionIds: collByKey.get(r.id) ?? [],
     capabilities: r.capabilityScope ?? null,
+    tags: (tagByKey.get(r.id) ?? []).map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
   }));
+}
+
+export async function listApiKeys(): Promise<ApiKeyWithScope[]> {
+  // Newest first — non-paginated full read for the MCP `list_api_keys` op and
+  // other non-UI callers. The UI uses the server-paginated queries below.
+  const rows = await db.select().from(apiKey).orderBy(desc(apiKey.createdAt));
+  return hydrateScope(rows);
+}
+
+/** Build the AND-across / OR-within WHERE conditions shared by the list queries. */
+function buildFilterConditions(filter: ApiKeyListFilter): (SQL | undefined)[] {
+  const conds: (SQL | undefined)[] = [];
+  const q = filter.query?.trim();
+  if (q) conds.push(or(ilike(apiKey.name, `%${q}%`), ilike(apiKey.tokenPreview, `%${q}%`)));
+  if (filter.origins && filter.origins.length > 0) {
+    conds.push(inArray(apiKey.origin, filter.origins));
+  }
+  if (filter.status === "active") conds.push(isNull(apiKey.revokedAt));
+  if (filter.status === "revoked") conds.push(isNotNull(apiKey.revokedAt));
+  if (filter.tagKeys && filter.tagKeys.length > 0) {
+    conds.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(resourceTag)
+          .where(
+            and(
+              eq(resourceTag.resourceType, "api_key"),
+              eq(resourceTag.resourceId, apiKey.id),
+              inArray(resourceTag.key, filter.tagKeys),
+            ),
+          ),
+      ),
+    );
+  }
+  return conds;
+}
+
+/**
+ * List the distinct group (or origin) buckets matching `filter`, ordered by
+ * size (largest first, then key), paginated. The `GROUP BY` collapses all
+ * NULL `group_label` rows into one "Ungrouped" bucket (`key: null`), which is
+ * counted in `totalGroups`.
+ */
+export async function listApiKeyGroups(
+  by: "group" | "origin",
+  filter: ApiKeyListFilter,
+  page: ListPage,
+): Promise<{ groups: ApiKeyGroup[]; totalGroups: number }> {
+  const col = by === "group" ? apiKey.groupLabel : apiKey.origin;
+  const where = and(...buildFilterConditions(filter));
+  const groups = await db
+    .select({ key: col, count: count() })
+    .from(apiKey)
+    .where(where)
+    .groupBy(col)
+    .orderBy(desc(count()), col)
+    .limit(page.limit)
+    .offset(page.offset);
+  const sub = db.select({ k: col }).from(apiKey).where(where).groupBy(col).as("grp");
+  const [totals] = await db.select({ total: count() }).from(sub);
+  return { groups, totalGroups: totals?.total ?? 0 };
+}
+
+/**
+ * One page of grants within a single group/origin bucket (`groupKey === null`
+ * ⇒ the Ungrouped bucket), newest first, hydrated to `ApiKeyWithScope`.
+ */
+export async function listApiKeysInGroup(
+  by: "group" | "origin",
+  groupKey: string | null,
+  filter: ApiKeyListFilter,
+  page: ListPage,
+): Promise<{ rows: ApiKeyWithScope[]; total: number }> {
+  const col = by === "group" ? apiKey.groupLabel : apiKey.origin;
+  const conds = buildFilterConditions(filter);
+  conds.push(groupKey === null ? isNull(col) : eq(col, groupKey));
+  return queryApiKeyPage(and(...conds), page);
+}
+
+/** One page of grants matching `filter`, ungrouped (the `groupBy=none` view). */
+export async function listApiKeysPage(
+  filter: ApiKeyListFilter,
+  page: ListPage,
+): Promise<{ rows: ApiKeyWithScope[]; total: number }> {
+  return queryApiKeyPage(and(...buildFilterConditions(filter)), page);
+}
+
+async function queryApiKeyPage(
+  where: SQL | undefined,
+  page: ListPage,
+): Promise<{ rows: ApiKeyWithScope[]; total: number }> {
+  const [totals] = await db.select({ total: count() }).from(apiKey).where(where);
+  const rows = await db
+    .select()
+    .from(apiKey)
+    .where(where)
+    .orderBy(desc(apiKey.createdAt), apiKey.id)
+    .limit(page.limit)
+    .offset(page.offset);
+  return { rows: await hydrateScope(rows), total: totals?.total ?? 0 };
+}
+
+/** Distinct origins present, for the origin filter facet + group-by-origin view. */
+export async function listApiKeyOrigins(): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ origin: apiKey.origin })
+    .from(apiKey)
+    .orderBy(apiKey.origin);
+  return rows.map((r) => r.origin);
+}
+
+/** Distinct non-null group labels present, for the group-field autocomplete. */
+export async function listApiKeyGroupLabels(): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ groupLabel: apiKey.groupLabel })
+    .from(apiKey)
+    .where(isNotNull(apiKey.groupLabel))
+    .orderBy(apiKey.groupLabel);
+  return rows.map((r) => r.groupLabel).filter((g): g is string => g !== null);
+}
+
+/** Distinct grant tags present, for the tag filter facet + the tag-input suggestions. */
+export async function listApiKeyTagOptions(): Promise<{ key: string; label: string }[]> {
+  return db
+    .selectDistinct({ key: resourceTag.key, label: resourceTag.label })
+    .from(resourceTag)
+    .where(eq(resourceTag.resourceType, "api_key"))
+    .orderBy(resourceTag.label);
 }
 
 export async function loadApiKeyById(id: string): Promise<ApiKeyPublic | null> {
@@ -215,12 +411,14 @@ export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope |
     .select({ collectionId: apiKeyCollection.collectionId })
     .from(apiKeyCollection)
     .where(eq(apiKeyCollection.apiKeyId, id));
+  const tagRows = await listResourceTags("api_key", [id]);
   return {
     ...publicShape(row),
     scopeKind: row.scopeKind,
     mcpServerIds: joins.map((j) => j.mcpServerId),
     collectionIds: collJoins.map((j) => j.collectionId),
     capabilities: row.capabilityScope ?? null,
+    tags: tagRows.map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
   };
 }
 
@@ -354,14 +552,36 @@ export async function setApiKeyScope(
       .select({ collectionId: apiKeyCollection.collectionId })
       .from(apiKeyCollection)
       .where(eq(apiKeyCollection.apiKeyId, id));
+    const tagRows = await tx
+      .select({ key: resourceTag.key, label: resourceTag.label, kind: resourceTag.kind })
+      .from(resourceTag)
+      .where(and(eq(resourceTag.resourceType, "api_key"), eq(resourceTag.resourceId, id)));
     return {
       ...publicShape(updated),
       scopeKind: updated.scopeKind,
       mcpServerIds: scope.scopeKind === "restricted" ? scope.mcpServerIds : [],
       collectionIds: collRows.map((r) => r.collectionId),
       capabilities: updated.capabilityScope ?? null,
+      tags: tagRows,
     };
   });
+}
+
+/**
+ * Patch a grant's grouping axis — its `origin` and/or `groupLabel`. Pass
+ * `groupLabel: null` to move it to the Ungrouped bucket; omit a field to leave
+ * it untouched. Tags are managed separately (see `setApiKeyTagsCommand`).
+ */
+export async function setApiKeyGrouping(
+  id: string,
+  input: { origin?: string; groupLabel?: string | null },
+): Promise<ApiKeyPublic | null> {
+  const patch: Partial<typeof apiKey.$inferInsert> = {};
+  if (input.origin !== undefined) patch.origin = input.origin;
+  if (input.groupLabel !== undefined) patch.groupLabel = input.groupLabel;
+  if (Object.keys(patch).length === 0) return loadApiKeyById(id);
+  const [row] = await db.update(apiKey).set(patch).where(eq(apiKey.id, id)).returning();
+  return row ? publicShape(row) : null;
 }
 
 /**
@@ -524,6 +744,8 @@ export async function listApiKeysForMcpServer(mcpServerId: string): Promise<ApiK
       toolExposure: apiKey.toolExposure,
       capabilityScope: apiKey.capabilityScope,
       provisioning: apiKey.provisioning,
+      origin: apiKey.origin,
+      groupLabel: apiKey.groupLabel,
       createdAt: apiKey.createdAt,
       lastUsedAt: apiKey.lastUsedAt,
       revokedAt: apiKey.revokedAt,

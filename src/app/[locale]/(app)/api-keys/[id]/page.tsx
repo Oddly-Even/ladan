@@ -8,7 +8,11 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { requireCan } from "@/lib/auth/authz";
-import { loadApiKeyWithScope } from "@/lib/auth/api-keys";
+import {
+  loadApiKeyWithScope,
+  listApiKeyGroupLabels,
+  listApiKeyTagOptions,
+} from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listCollections } from "@/lib/providers/collections";
 import { listCompletionModels } from "@/lib/providers/completion-models";
@@ -22,6 +26,7 @@ import { ApiKeySteeringPromptPanel } from "./_components/api-key-steering-prompt
 import { ApiKeyEffectiveToolsPanel } from "./_components/api-key-effective-tools-panel";
 import { ApiKeyPlaygroundPanel } from "./_components/api-key-playground-panel";
 import { ApiKeyDetailEditor } from "./_components/api-key-detail-editor";
+import { ApiKeyGroupingCard } from "./_components/api-key-grouping-card";
 import { ApiKeyNameEditor } from "./_components/api-key-name-editor";
 
 export const dynamic = "force-dynamic";
@@ -40,12 +45,15 @@ export async function generateMetadata({
 export default async function ApiKeyDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await requireCan("manage", "ApiKey");
   const { id } = await params;
-  const [key, servers, collections, completionModelRows] = await Promise.all([
-    loadApiKeyWithScope(id),
-    listMcpServers(),
-    listCollections(),
-    listCompletionModels(),
-  ]);
+  const [key, servers, collections, completionModelRows, tagOptions, groupLabels] =
+    await Promise.all([
+      loadApiKeyWithScope(id),
+      listMcpServers(),
+      listCollections(),
+      listCompletionModels(),
+      listApiKeyTagOptions(),
+      listApiKeyGroupLabels(),
+    ]);
   if (!key) notFound();
   const effectiveEndpoints = await apiKeyEffectiveToolsAction(id);
   const steeringPrompt = await apiKeySteeringPromptAction(id);
@@ -133,11 +141,22 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
         }
       />
 
-      <ApiKeyConnectPanel
-        apiKeyId={key.id}
-        scopeKind={key.scopeKind}
-        endpoints={connectEndpoints}
-      />
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <ApiKeyConnectPanel
+          apiKeyId={key.id}
+          scopeKind={key.scopeKind}
+          endpoints={connectEndpoints}
+        />
+        <ApiKeyGroupingCard
+          apiKeyId={key.id}
+          origin={key.origin}
+          groupLabel={key.groupLabel}
+          tags={key.tags.map((t) => t.label)}
+          tagSuggestions={tagOptions.map((o) => o.label)}
+          groupSuggestions={groupLabels}
+          className="mt-5"
+        />
+      </div>
 
       <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
 

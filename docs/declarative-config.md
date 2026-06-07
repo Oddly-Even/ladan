@@ -144,4 +144,9 @@ resources, not `modules[]`, so a module-authored spec round-trips behaviorally
   error (register a new model and migrate).
 - `api_key.name` is not DB-unique. Two live keys with one name are flagged
   ambiguous, and you must resolve that before apply.
+- An `apiKeys` entry may carry optional `origin`, `group`, and `tags` (string
+  array) to place the minted grant in the `/api-keys` list. `origin` defaults to
+  `config` for declaratively-provisioned keys; `group` is the collapsible bucket
+  and `tags` are filter facets. They are set on create (not reconciled on
+  update). `Source:` [`src/lib/config-engine/spec.ts`](../src/lib/config-engine/spec.ts).
 - Export does not reconstruct `modules[]` (flat only).

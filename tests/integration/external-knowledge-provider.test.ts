@@ -33,8 +33,11 @@ import { resolveProvisioningBearer } from "@/lib/auth/provisioning";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
 import { closeQueueConnections } from "@/lib/queue/queues";
+import { listResourceTagsById } from "@/lib/resource-tags";
+import { apiKey } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { POST } from "@/app/api/collections/route";
-import { GET } from "@/app/api/collections/[slug]/mcp/route";
+import { GET, PATCH } from "@/app/api/collections/[slug]/mcp/route";
 import "@/mcp-templates";
 
 const DIM = 1536;
@@ -219,6 +222,84 @@ describe("external knowledge provider — GET /api/collections/{slug}/mcp", () =
       }),
       { params: Promise.resolve({ slug: "nope" }) },
     );
+    expect(res.status).toBe(404);
+  });
+});
+
+/** Resolve a provisioning-minted token to its api_key row + tags. */
+async function grantFor(token: string) {
+  const resolved = await resolveApiKey(token);
+  const [row] = await db
+    .select({ id: apiKey.id, origin: apiKey.origin, groupLabel: apiKey.groupLabel })
+    .from(apiKey)
+    .where(eq(apiKey.id, resolved!.apiKeyId));
+  const tags = await listResourceTagsById("api_key", row!.id);
+  return { ...row!, tags: tags.map((t) => t.label) };
+}
+
+function patchRequest(bearer: string | null, body: unknown): Request {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (bearer) headers.authorization = `Bearer ${bearer}`;
+  return new Request("http://localhost:3001/api/collections/x/mcp", {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+describe("external knowledge provider — grouping (origin/group/tags + PATCH regroup)", () => {
+  it("stamps the minted grant with origin/group/tags from the create body", async () => {
+    await makeDefaultEmbeddingModel();
+    const bearer = await mintProvisioningKey();
+
+    const res = await POST(
+      postRequest(bearer, {
+        name: "Sales 2024 (Excel)",
+        group: "Sales 2024 assistant",
+        tags: ["excel", "sales"],
+        origin: "eneo",
+      }),
+    );
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { mcp: { token: string } };
+    const grant = await grantFor(body.mcp.token);
+    expect(grant.origin).toBe("eneo");
+    expect(grant.groupLabel).toBe("Sales 2024 assistant");
+    expect(grant.tags.sort()).toEqual(["excel", "sales"]);
+  });
+
+  it("defaults origin to 'external-knowledge' when the body omits it", async () => {
+    await makeDefaultEmbeddingModel();
+    const bearer = await mintProvisioningKey();
+    const { body } = await provision(bearer, "Plain");
+    const grant = await grantFor((body.mcp as { token: string }).token);
+    expect(grant.origin).toBe("external-knowledge");
+    expect(grant.groupLabel).toBeNull();
+  });
+
+  it("PATCH re-groups + re-tags an existing grant without re-minting it", async () => {
+    await makeDefaultEmbeddingModel();
+    const bearer = await mintProvisioningKey();
+    const { body } = await provision(bearer, "Regroup Me");
+    const slug = body.slug as string;
+    const token = (body.mcp as { token: string }).token;
+
+    const res = await PATCH(patchRequest(bearer, { group: "New space", tags: ["q3"] }), {
+      params: Promise.resolve({ slug }),
+    });
+    expect(res.status).toBe(200);
+
+    // Same token still resolves (no re-mint); grouping + tags updated.
+    const grant = await grantFor(token);
+    expect(grant.groupLabel).toBe("New space");
+    expect(grant.tags).toEqual(["q3"]);
+  });
+
+  it("PATCH 404s an unknown slug", async () => {
+    const bearer = await mintProvisioningKey();
+    const res = await PATCH(patchRequest(bearer, { group: "X" }), {
+      params: Promise.resolve({ slug: "nope" }),
+    });
     expect(res.status).toBe(404);
   });
 });

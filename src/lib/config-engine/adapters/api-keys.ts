@@ -14,6 +14,7 @@ import {
   updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
 import type { ApiKeyWithScope } from "@/lib/auth/api-keys";
+import { slugify } from "@/lib/text/slug";
 import type { ResourceAdapter } from "../resource-adapter";
 import type { SpecApiKey } from "../spec";
 
@@ -48,10 +49,21 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
   create: async (authz, s, ctx, secrets) => {
     const mcpServerIds =
       s.scopeKind === "restricted" ? s.mcpServers.map((slug) => ctx.mcpServerIdBySlug(slug)) : [];
+    const grouping = {
+      origin: s.origin ?? "config",
+      groupLabel: s.group,
+      tags: s.tags,
+    };
     const input =
       s.scopeKind === "restricted"
-        ? { name: s.name, scopeKind: "restricted" as const, mcpServerIds, apiAccess: s.apiAccess }
-        : { name: s.name, scopeKind: "all" as const, apiAccess: s.apiAccess };
+        ? {
+            name: s.name,
+            scopeKind: "restricted" as const,
+            mcpServerIds,
+            apiAccess: s.apiAccess,
+            ...grouping,
+          }
+        : { name: s.name, scopeKind: "all" as const, apiAccess: s.apiAccess, ...grouping };
     const { cleartext, ...row } = await createApiKeyCommand(authz, input);
     secrets.record({
       resource: "api key",
@@ -61,7 +73,18 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
     });
     // The declarative spec doesn't (yet) model the collection/capability
     // ceilings, so config-managed keys are always unrestricted on those axes.
-    return { ...row, scopeKind: s.scopeKind, mcpServerIds, collectionIds: [], capabilities: null };
+    return {
+      ...row,
+      scopeKind: s.scopeKind,
+      mcpServerIds,
+      collectionIds: [],
+      capabilities: null,
+      tags: (s.tags ?? []).map((label) => ({
+        key: slugify(label, "tag"),
+        label,
+        kind: "user" as const,
+      })),
+    };
   },
 
   update: async (authz, s, a, ctx) => {

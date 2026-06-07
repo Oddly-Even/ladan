@@ -13,17 +13,50 @@ import {
   createApiKey,
   deleteApiKey,
   listApiKeys,
+  listApiKeysInGroup,
   loadApiKeyWithScope,
   resolveApiKeyCeiling,
   revokeApiKey,
   rotateApiKey,
+  setApiKeyGrouping,
   setApiKeyScope,
   updateApiKey,
 } from "@/lib/auth/api-keys";
+import { replaceResourceTags } from "@/lib/resource-tags";
+import { slugify } from "@/lib/text/slug";
 import { CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
 import { actorFields } from "./audit";
 
 const NameSchema = z.string().min(1).max(120);
+
+/**
+ * Grouping/tagging axes shared by create + the dedicated set commands. `origin`
+ * is the navigation source (defaults to `manual` at the service layer when
+ * omitted); `groupLabel` is the single collapsible bucket; `tags` are freeform
+ * labels (the command derives each `resource_tag.key` via `slugify`).
+ */
+const OriginField = z
+  .string()
+  .min(1)
+  .max(120)
+  .optional()
+  .describe("Navigation origin for this grant (who minted it). Omit for 'manual'.");
+const GroupLabelField = z
+  .string()
+  .min(1)
+  .max(200)
+  .optional()
+  .describe("Grouping bucket (parent object) for the grant list. Omit for Ungrouped.");
+const TagsField = z
+  .array(z.string().min(1).max(60))
+  .max(50)
+  .optional()
+  .describe("Freeform tag labels to attach to the grant.");
+
+/** Map create/set tag labels to `resource_tag` (key,label) pairs. */
+function toTagPairs(labels: string[]): { key: string; label: string }[] {
+  return labels.map((label) => ({ key: slugify(label, "tag"), label }));
+}
 
 /**
  * The two caller-scope axes (collections + capabilities), shared by create and
@@ -59,6 +92,9 @@ export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
     collections: CollectionsField,
     capabilities: CapabilitiesField,
     toolExposure: ToolExposureField,
+    origin: OriginField,
+    groupLabel: GroupLabelField,
+    tags: TagsField,
   }),
   z.object({
     name: NameSchema,
@@ -68,6 +104,9 @@ export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
     collections: CollectionsField,
     capabilities: CapabilitiesField,
     toolExposure: ToolExposureField,
+    origin: OriginField,
+    groupLabel: GroupLabelField,
+    tags: TagsField,
   }),
 ]);
 export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
@@ -84,7 +123,36 @@ export const ApiKeyCreateWireShape = {
   collections: CollectionsField,
   capabilities: CapabilitiesField,
   toolExposure: ToolExposureField,
+  origin: OriginField,
+  groupLabel: GroupLabelField,
+  tags: TagsField,
 };
+
+/** Set a grant's grouping axis (origin and/or group bucket). */
+export const ApiKeyGroupingSchema = z.object({
+  origin: OriginField,
+  groupLabel: z
+    .string()
+    .min(1)
+    .max(200)
+    .nullable()
+    .optional()
+    .describe(
+      "Grouping bucket. Pass null to move the grant to Ungrouped; omit to leave unchanged.",
+    ),
+});
+export const ApiKeyGroupingShape = ApiKeyGroupingSchema.shape;
+export type ApiKeyGroupingInput = z.infer<typeof ApiKeyGroupingSchema>;
+
+/** Replace a grant's freeform tags wholesale. */
+export const ApiKeyTagsSchema = z.object({
+  tags: z
+    .array(z.string().min(1).max(60))
+    .max(50)
+    .describe("The full set of tag labels (replaces existing)."),
+});
+export const ApiKeyTagsShape = ApiKeyTagsSchema.shape;
+export type ApiKeyTagsInput = z.infer<typeof ApiKeyTagsSchema>;
 
 export const ApiKeyUpdateSchema = z.object({ name: NameSchema.optional() });
 export const ApiKeyUpdateShape = ApiKeyUpdateSchema.shape;
@@ -168,6 +236,28 @@ export function listApiKeysCommand(authz: AuthzContext) {
   return listApiKeys();
 }
 
+/** A serializable grant-list filter + group selector + page, for the lazy-expand action. */
+export const ApiKeyGroupQuerySchema = z.object({
+  by: z.enum(["group", "origin"]),
+  groupKey: z.string().nullable(),
+  filter: z.object({
+    query: z.string().optional(),
+    origins: z.array(z.string()).optional(),
+    tagKeys: z.array(z.string()).optional(),
+    status: z.enum(["active", "revoked"]).optional(),
+  }),
+  page: z.object({
+    offset: z.number().int().min(0),
+    limit: z.number().int().min(1).max(200),
+  }),
+});
+export type ApiKeyGroupQueryInput = z.infer<typeof ApiKeyGroupQuerySchema>;
+
+export function listApiKeysInGroupCommand(authz: AuthzContext, input: ApiKeyGroupQueryInput) {
+  authz.require("manage", "ApiKey");
+  return listApiKeysInGroup(input.by, input.groupKey, input.filter, input.page);
+}
+
 export function loadApiKeyCommand(authz: AuthzContext, id: string) {
   authz.require("manage", "ApiKey");
   return loadApiKeyWithScope(id);
@@ -188,6 +278,9 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         ...(input.collections ? { collections: input.collections } : {}),
         ...(input.capabilities ? { capabilities: input.capabilities } : {}),
         ...(input.toolExposure ? { toolExposure: input.toolExposure } : {}),
+        ...(input.origin ? { origin: input.origin } : {}),
+        ...(input.groupLabel ? { groupLabel: input.groupLabel } : {}),
+        ...(input.tags ? { tags: input.tags } : {}),
       },
     },
     async () => {
@@ -196,6 +289,11 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         collections: input.collections,
         capabilities: input.capabilities,
       });
+      const grouping = {
+        origin: input.origin,
+        groupLabel: input.groupLabel ?? null,
+        tags: input.tags ? toTagPairs(input.tags) : undefined,
+      };
       return createApiKey(
         input.scopeKind === "restricted"
           ? {
@@ -206,6 +304,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
               collectionIds: input.collections,
               capabilities: input.capabilities,
               toolExposure: input.toolExposure,
+              ...grouping,
             }
           : {
               name: input.name,
@@ -214,8 +313,50 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
               collectionIds: input.collections,
               capabilities: input.capabilities,
               toolExposure: input.toolExposure,
+              ...grouping,
             },
       );
+    },
+  );
+}
+
+export function setApiKeyGroupingCommand(
+  authz: AuthzContext,
+  id: string,
+  input: ApiKeyGroupingInput,
+) {
+  authz.require("manage", "ApiKey");
+  return withAudit(
+    {
+      action: "admin.api_key.set_grouping",
+      ...actorFields(authz),
+      targetType: "api_key",
+      targetId: id,
+      params: input,
+    },
+    async () => {
+      const updated = await setApiKeyGrouping(id, input);
+      if (!updated) throw new Error(`api_key ${id} not found`);
+      return updated;
+    },
+  );
+}
+
+export function setApiKeyTagsCommand(authz: AuthzContext, id: string, input: ApiKeyTagsInput) {
+  authz.require("manage", "ApiKey");
+  return withAudit(
+    {
+      action: "admin.api_key.set_tags",
+      ...actorFields(authz),
+      targetType: "api_key",
+      targetId: id,
+      params: input,
+    },
+    async () => {
+      const existing = await loadApiKeyWithScope(id);
+      if (!existing) throw new Error(`api_key ${id} not found`);
+      await replaceResourceTags("api_key", id, toTagPairs(input.tags));
+      return { id, tags: input.tags };
     },
   );
 }
