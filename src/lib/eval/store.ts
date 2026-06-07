@@ -307,6 +307,9 @@ export async function getRunResults(runId: string) {
     .select({
       result: evalResult,
       query: evalQuestion.query,
+      expectedSourceIds: evalQuestion.expectedSourceIds,
+      expectedSources: evalQuestion.expectedSources,
+      referenceAnswer: evalQuestion.referenceAnswer,
     })
     .from(evalResult)
     .innerJoin(evalQuestion, eq(evalResult.evalQuestionId, evalQuestion.id))

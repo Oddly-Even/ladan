@@ -60,25 +60,33 @@ export default async function EvalRunPage({
   ]);
 
   const hasJudge = run.judgeCompletionModelId != null;
-  const rows: ResultRowView[] = results.map(({ result, query }) => ({
-    id: result.id,
-    query,
-    variant: result.variant,
-    metricKind: result.metricKind,
-    pAt1: pick(result.precisionAtK, 0),
-    pAt3: pick(result.precisionAtK, 2),
-    pAt5: pick(result.precisionAtK, 4),
-    mrr: result.mrr,
-    ndcg: result.ndcg,
-    judgeScore: result.judgeScore,
-    judgeReasoning: result.judgeReasoning,
-    citationPrecision: result.citationPrecision,
-    citationRecall: result.citationRecall,
-    answerScore: result.answerScore,
-    answerReasoning: result.answerReasoning,
-    answerText: result.answerText,
-    latencyMs: result.latencyMs,
-  }));
+  const rows: ResultRowView[] = results.map(
+    ({ result, query, expectedSourceIds, expectedSources, referenceAnswer }) => ({
+      id: result.id,
+      query,
+      variant: result.variant,
+      metricKind: result.metricKind,
+      pAt1: pick(result.precisionAtK, 0),
+      pAt3: pick(result.precisionAtK, 2),
+      pAt5: pick(result.precisionAtK, 4),
+      mrr: result.mrr,
+      ndcg: result.ndcg,
+      judgeScore: result.judgeScore,
+      judgeReasoning: result.judgeReasoning,
+      citationPrecision: result.citationPrecision,
+      citationRecall: result.citationRecall,
+      answerScore: result.answerScore,
+      answerReasoning: result.answerReasoning,
+      answerText: result.answerText,
+      latencyMs: result.latencyMs,
+      hits: result.hits,
+      hitIds: result.hitIds,
+      citations: result.citations,
+      expectedSourceIds,
+      expectedSources,
+      referenceAnswer,
+    }),
+  );
 
   const showRetrieval = rows.some((r) => r.metricKind === "retrieval");
   const showAnswer = rows.some((r) => r.metricKind === "answer");

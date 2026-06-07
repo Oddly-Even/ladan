@@ -1,21 +1,29 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Info, Scale } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, Info } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/data-table";
+import { Markdown } from "@/components/ui/markdown";
 import {
   Popover,
   PopoverContent,
   PopoverDescription,
-  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import type { MetricKind } from "@/lib/eval/types";
+import type { EvalCitation, ExpectedSource, MetricKind, SearchHit } from "@/lib/eval/types";
 
 export type ResultRowView = {
   id: string;
@@ -37,6 +45,13 @@ export type ResultRowView = {
   answerReasoning: string | null;
   answerText: string | null;
   latencyMs: number;
+  // raw trace artifacts — surfaced in the detail drawer
+  hits: SearchHit[] | null;
+  hitIds: string[] | null;
+  citations: EvalCitation[] | null;
+  expectedSourceIds: string[];
+  expectedSources: ExpectedSource[];
+  referenceAnswer: string | null;
 };
 
 function fmt(value: number | null): string {
@@ -176,60 +191,260 @@ export function ResultsTable({
 }
 
 /**
- * Query cell with a verdict popover. Retrieval rows show the faithfulness judge;
- * answer rows show the answer-quality judge (and the prose answer). A null score
- * with a reasoning means the judge errored (timeout etc.).
+ * Query cell — the query text is a trigger that opens the per-question detail
+ * drawer. The drawer is always available (even with no judge), since for a
+ * retrieval arm the retrieved hits ARE the response an operator needs to review.
  */
 function QueryCell({ r, showJudge }: { r: ResultRowView; showJudge: boolean }) {
   const t = useTranslations("Evaluations.run");
+  return (
+    <Sheet>
+      <SheetTrigger
+        aria-label={t("detail.viewDetail")}
+        className="text-foreground hover:text-brand focus-visible:ring-brand-ring group flex w-full min-w-0 items-start gap-1 rounded text-left text-[12px] transition-colors outline-none focus-visible:ring-2"
+      >
+        <ChevronRight
+          className="text-muted-foreground group-hover:text-brand mt-0.5 size-3.5 shrink-0"
+          aria-hidden
+        />
+        <span className="min-w-0">{r.query}</span>
+      </SheetTrigger>
+      <ResultDetailSheet r={r} showJudge={showJudge} />
+    </Sheet>
+  );
+}
+
+/** A labelled section heading inside the detail drawer. */
+function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-2">
+      <h3 className="text-muted-foreground text-[11px] tracking-wide uppercase">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** The judge verdict block, shared by retrieval (faithfulness) and answer arms. */
+function VerdictBlock({
+  title,
+  score,
+  reasoning,
+  failedLabel,
+}: {
+  title: string;
+  score: number | null;
+  reasoning: string | null;
+  failedLabel: string;
+}) {
+  const failed = score == null && reasoning != null;
+  return (
+    <DetailSection title={title}>
+      <div className="flex items-center gap-2">
+        {score != null ? (
+          <Badge variant={scoreVariant(score)} className="font-mono text-[10px]">
+            {score.toFixed(2)}
+          </Badge>
+        ) : failed ? (
+          <Badge variant="warning" className="text-[10px]">
+            {failedLabel}
+          </Badge>
+        ) : null}
+      </div>
+      {reasoning ? (
+        <p className="text-muted-foreground text-[12px] leading-relaxed whitespace-pre-wrap">
+          {reasoning}
+        </p>
+      ) : null}
+    </DetailSection>
+  );
+}
+
+/**
+ * Per-question trace drawer. Retrieval arms show the ranked hits (marked matched
+ * / missed against the question's expected sources) plus the faithfulness judge;
+ * answer arms show the generated answer, citations, reference answer, and the
+ * answer-quality judge. The score columns in the table stay the scannable index.
+ */
+function ResultDetailSheet({ r, showJudge }: { r: ResultRowView; showJudge: boolean }) {
+  const t = useTranslations("Evaluations.run");
   const isAnswer = r.metricKind === "answer";
-  const verdictScore = isAnswer ? r.answerScore : r.judgeScore;
-  const verdictReasoning = isAnswer ? r.answerReasoning : r.judgeReasoning;
-  const hasVerdict = showJudge && (verdictReasoning != null || verdictScore != null);
-  const failed = verdictScore == null && verdictReasoning != null;
-  const hasAnswerText = isAnswer && !!r.answerText;
+  const expected = new Set(r.expectedSourceIds);
+  const retrievedIds = new Set(r.hitIds ?? []);
+  const missing = r.expectedSources.filter((s) => !retrievedIds.has(s.id));
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-1 py-0.5">
-      <span className="text-foreground text-[12px]">{r.query}</span>
-      {hasVerdict || hasAnswerText ? (
-        <Popover>
-          <PopoverTrigger
-            className={cn(
-              "flex w-fit items-center gap-1 text-[11px] leading-snug transition-colors",
-              failed
-                ? "text-warning hover:text-warning/80"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Scale className="size-3 shrink-0" aria-hidden />
-            {failed ? t("judgeFailedLink") : isAnswer ? t("answerLink") : t("judgeLink")}
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-96">
-            <PopoverHeader className="flex-row items-center gap-2">
-              <Scale className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-              <PopoverTitle className="flex-1">
-                {isAnswer ? t("answerTitle") : t("verdictTitle")}
-              </PopoverTitle>
-              {verdictScore != null ? (
-                <Badge variant={scoreVariant(verdictScore)} className="font-mono text-[10px]">
-                  {verdictScore.toFixed(2)}
-                </Badge>
-              ) : null}
-            </PopoverHeader>
-            {hasAnswerText ? (
-              <PopoverDescription className="mb-2 max-h-48 overflow-y-auto text-[12px] leading-relaxed whitespace-pre-wrap">
-                {r.answerText}
-              </PopoverDescription>
+    <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
+      <SheetHeader className="min-w-0">
+        <SheetTitle className="text-[15px] leading-snug font-normal break-words">
+          {r.query}
+        </SheetTitle>
+        <SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px]">
+          <Badge variant="outline" className="text-[10px] uppercase">
+            {r.variant}
+          </Badge>
+          {isAnswer ? (
+            <>
+              <span>
+                {t("metrics.citePrec")} {fmt(r.citationPrecision)}
+              </span>
+              <span aria-hidden>·</span>
+              <span>
+                {t("metrics.citeRec")} {fmt(r.citationRecall)}
+              </span>
+            </>
+          ) : (
+            <>
+              <span>
+                {t("metrics.pAt1")} {fmt(r.pAt1)}
+              </span>
+              <span aria-hidden>·</span>
+              <span>
+                {t("metrics.mrr")} {fmt(r.mrr)}
+              </span>
+              <span aria-hidden>·</span>
+              <span>
+                {t("metrics.ndcg")} {fmt(r.ndcg)}
+              </span>
+            </>
+          )}
+          <span aria-hidden>·</span>
+          <span>{r.latencyMs} ms</span>
+        </SheetDescription>
+      </SheetHeader>
+
+      <div className="grid min-w-0 gap-5 px-4 pb-6">
+        {isAnswer ? (
+          <>
+            <DetailSection title={t("detail.generatedAnswer")}>
+              {r.answerText ? (
+                <Markdown className="text-[13px]">{r.answerText}</Markdown>
+              ) : (
+                <p className="text-muted-foreground text-[12px]">{t("detail.noAnswer")}</p>
+              )}
+            </DetailSection>
+
+            {r.citations && r.citations.length > 0 ? (
+              <DetailSection title={t("detail.citations")}>
+                <ol className="grid gap-1.5">
+                  {r.citations.map((c) => (
+                    <li
+                      key={`${c.n}-${c.url}`}
+                      className="flex min-w-0 items-baseline gap-2 text-[12px]"
+                    >
+                      <span className="text-muted-foreground font-mono">[{c.n}]</span>
+                      <SourceLink url={c.url} label={c.title ?? c.url} />
+                    </li>
+                  ))}
+                </ol>
+              </DetailSection>
             ) : null}
-            {verdictReasoning ? (
-              <PopoverDescription className="text-muted-foreground text-[11px] leading-relaxed">
-                {verdictReasoning}
-              </PopoverDescription>
+
+            {r.referenceAnswer ? (
+              <DetailSection title={t("detail.referenceAnswer")}>
+                <p className="text-muted-foreground text-[12px] leading-relaxed whitespace-pre-wrap">
+                  {r.referenceAnswer}
+                </p>
+              </DetailSection>
             ) : null}
-          </PopoverContent>
-        </Popover>
-      ) : null}
-    </div>
+
+            {showJudge && (r.answerScore != null || r.answerReasoning != null) ? (
+              <VerdictBlock
+                title={t("verdictTitle")}
+                score={r.answerScore}
+                reasoning={r.answerReasoning}
+                failedLabel={t("judgeFailedLink")}
+              />
+            ) : null}
+          </>
+        ) : (
+          <>
+            <DetailSection title={t("detail.retrievedHits")}>
+              {r.hits && r.hits.length > 0 ? (
+                <ol className="grid gap-2.5">
+                  {r.hits.map((hit, i) => {
+                    const matched = expected.has(r.hitIds?.[i] ?? "");
+                    return (
+                      <li
+                        key={r.hitIds?.[i] ?? `${i}-${hit.source_url}`}
+                        className={cn(
+                          "grid min-w-0 gap-1 rounded-md border p-2.5",
+                          matched ? "border-success/40 bg-success/5" : "border-border-subtle",
+                        )}
+                      >
+                        <div className="flex min-w-0 items-start gap-2 text-[12px]">
+                          <span className="text-muted-foreground font-mono">{i + 1}</span>
+                          {matched ? (
+                            <Check
+                              className="text-success mt-0.5 size-3.5 shrink-0"
+                              aria-label={t("detail.matched")}
+                            />
+                          ) : null}
+                          <SourceLink
+                            url={hit.source_url}
+                            label={hit.title ?? hit.source_url}
+                            className="min-w-0 flex-1 font-medium"
+                          />
+                          <span className="text-muted-foreground shrink-0 font-mono text-[11px]">
+                            {hit.score.toFixed(2)}
+                          </span>
+                        </div>
+                        <p className="text-muted-foreground line-clamp-3 text-[12px] leading-relaxed break-words">
+                          {hit.text}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                <p className="text-muted-foreground text-[12px]">{t("detail.noHits")}</p>
+              )}
+            </DetailSection>
+
+            {missing.length > 0 ? (
+              <DetailSection title={t("detail.missingExpected")}>
+                <ul className="grid gap-1.5">
+                  {missing.map((s) => (
+                    <li
+                      key={s.id}
+                      className="border-warning/40 bg-warning/5 grid gap-0.5 rounded-md border p-2 text-[12px]"
+                    >
+                      <span className="text-foreground">{s.label}</span>
+                      {s.note ? <span className="text-muted-foreground">{s.note}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </DetailSection>
+            ) : null}
+
+            {showJudge && (r.judgeScore != null || r.judgeReasoning != null) ? (
+              <VerdictBlock
+                title={t("verdictTitle")}
+                score={r.judgeScore}
+                reasoning={r.judgeReasoning}
+                failedLabel={t("judgeFailedLink")}
+              />
+            ) : null}
+          </>
+        )}
+      </div>
+    </SheetContent>
+  );
+}
+
+/** A content source link — opens in a new tab with an external-link affordance. */
+function SourceLink({ url, label, className }: { url: string; label: string; className?: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        "text-brand inline-flex min-w-0 items-baseline gap-1 hover:underline",
+        className,
+      )}
+    >
+      <span className="min-w-0 break-words">{label}</span>
+      <ExternalLink className="size-3 shrink-0 translate-y-0.5 opacity-60" aria-hidden />
+    </a>
   );
 }

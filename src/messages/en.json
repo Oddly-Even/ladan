@@ -3217,12 +3217,20 @@
       "summaryLabel": "Summary",
       "costLabel": "Cost",
       "judgeFailed": "judge failed for {count, plural, =1 {1 question} other {# questions}}",
-      "judgeLink": "Judge call",
       "judgeFailedLink": "Judge failed",
       "verdictTitle": "Judge verdict",
-      "answerLink": "Answer & verdict",
-      "answerTitle": "Generated answer",
       "armLabel": "Variant {variant}",
+      "detail": {
+        "viewDetail": "View question detail",
+        "retrievedHits": "Retrieved passages",
+        "noHits": "No passages were retrieved.",
+        "matched": "Expected source",
+        "missingExpected": "Expected but not retrieved",
+        "generatedAnswer": "Generated answer",
+        "noAnswer": "No answer was generated.",
+        "citations": "Citations",
+        "referenceAnswer": "Reference answer"
+      },
       "comparison": {
         "title": "A/B comparison",
         "armA": "A",

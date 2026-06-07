@@ -3217,12 +3217,20 @@
       "summaryLabel": "Sammanfattning",
       "costLabel": "Kostnad",
       "judgeFailed": "domaren misslyckades för {count, plural, =1 {1 fråga} other {# frågor}}",
-      "judgeLink": "Domarbedömning",
       "judgeFailedLink": "Domare misslyckades",
       "verdictTitle": "Domarbedömning",
-      "answerLink": "Svar & bedömning",
-      "answerTitle": "Genererat svar",
       "armLabel": "Variant {variant}",
+      "detail": {
+        "viewDetail": "Visa frågedetaljer",
+        "retrievedHits": "Hämtade stycken",
+        "noHits": "Inga stycken hämtades.",
+        "matched": "Förväntad källa",
+        "missingExpected": "Förväntade men ej hämtade",
+        "generatedAnswer": "Genererat svar",
+        "noAnswer": "Inget svar genererades.",
+        "citations": "Källhänvisningar",
+        "referenceAnswer": "Facitsvar"
+      },
       "comparison": {
         "title": "A/B-jämförelse",
         "armA": "A",

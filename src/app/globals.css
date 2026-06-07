@@ -218,4 +218,14 @@
   html {
     @apply font-sans;
   }
+  /*
+   * Tailwind v4 Preflight defaults buttons to `cursor: default` (native browser
+   * behaviour). Restore the pointer on enabled buttons app-wide so every
+   * button-based clickable (shadcn Button, popover/sheet triggers, sort headers)
+   * reads as interactive. `<a href>` already gets the pointer from the UA sheet.
+   */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
