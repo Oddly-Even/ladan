@@ -95,6 +95,7 @@ export type AuditAction =
   | "admin.openwebui_connection.unpair"
   | "admin.openwebui_connection.update_provisioning"
   | "admin.openwebui_content.update"
+  | "admin.recipes.update"
   | "admin.eneo_connection.create"
   | "admin.eneo_connection.update"
   | "admin.eneo_connection.delete"

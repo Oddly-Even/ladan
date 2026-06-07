@@ -3,9 +3,9 @@ import type { RobotsSnapshot } from "@/lib/crawler/robots";
 import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import type { EvalConfig, EvalRunSummary, ExpectedSource, SearchHit } from "@/lib/eval/types";
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
-import type { PromptRecipe } from "@/lib/openwebui/defaults";
 import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { StoredRecipe } from "@/lib/recipes/types";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
   bigint,
@@ -146,11 +146,29 @@ export const openwebuiContent = pgTable(
     assistantSystemPrompt: text("assistant_system_prompt"),
     bannerContent: text("banner_content"),
     bannerType: text("banner_type", { enum: ["info", "warning", "error", "success"] }),
-    promptRecipes: jsonb("prompt_recipes").$type<PromptRecipe[]>(),
     suggestionPrompts: text("suggestion_prompts").array(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check("openwebui_content_singleton", sql`${t.id} = 'singleton'`)],
+);
+
+/**
+ * Vendor-neutral curated prompt recipes — the single source projected to BOTH
+ * the MCP `prompts` primitive (Eneo, native clients) and OpenWebUI slash-command
+ * presets, so an org sees the same recipes whichever integration it uses. A
+ * single row (`id` pinned to 'singleton' by a CHECK). `recipes` null ⇒ fall back
+ * to the coded default catalog in `src/lib/recipes/catalog.ts` (resolved per
+ * locale); a list (even empty) replaces it wholesale. Edited on /prompts; read
+ * via `resolveRecipeOverrides` / the two projectors.
+ */
+export const recipeOverride = pgTable(
+  "recipe_override",
+  {
+    id: text("id").primaryKey().default("singleton"),
+    recipes: jsonb("recipes").$type<StoredRecipe[]>(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("recipe_override_singleton", sql`${t.id} = 'singleton'`)],
 );
 
 // ---------------------------------------------------------------------------

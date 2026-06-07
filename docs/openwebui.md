@@ -205,17 +205,11 @@ Everything in [Default-on in every chat](#default-on-in-every-chat-adminglobal-t
 
 ### Curated knowledge prompts
 
-To make Ladan's retrieval powers discoverable to chat users who don't know the tool names, pairing installs a set of **public slash-command prompts** whose body steers the model to the right tool. The set is generated in the **organization's language** (from the seeded `grounding` server's `language` param, falling back to `MCP_DEFAULT_LOCALE`):
+To make Ladan's retrieval powers discoverable to chat users who don't know the tool names, pairing installs a set of **public slash-command prompts** whose body steers the model to the right tool. These come from the **vendor-neutral recipe catalog** — the same recipes Eneo gets as MCP prompts — so they're shared across integrations and edited in one place (the **`/prompts`** operator page). See **[Prompt recipes](mcp-prompts.md)** for the catalog, the editor, and how recipes are authored.
 
-| Command (sv / en)           | Drives             | What it does                                                                 |
-| --------------------------- | ------------------ | ---------------------------------------------------------------------------- |
-| `/lägesbild` · `/overview`  | `overview`         | Synthesize a cited situation picture across the latest relevant documents.   |
-| `/djupanalys` · `/research` | `deep_retrieve`    | Multi-hop deep analysis of a question with sources and stated uncertainties. |
-| `/källkoll` · `/factcheck`  | `search_knowledge` | Verify a claim against the knowledge base, quoting exact passages.           |
-| `/etjänster` · `/eservices` | `search_eservices` | Find municipal e-services for a need, with links and audience.               |
-| `/omvärld` · `/news`        | `search_feeds`     | Summarize the latest from monitored feeds, grouped by source.                |
+The set is generated in the **organization's language** (from the seeded `grounding` server's `language` param, falling back to `MCP_DEFAULT_LOCALE`) and is **tool-gated**: only recipes whose required tools the pairing's callback key actually exposes are installed (e.g. no `/eservices` without an e-service collection). The default catalog is `overview` · `research` · `grounded_answer` · `factcheck` · `eservices` · `whats_new`.
 
-A chatting operator can manage these mid-conversation with `provision_knowledge_prompts` / `remove_knowledge_prompts`, or hand-author individual prompts with `create_prompt` / `update_prompt` / `delete_prompt`. `Source:` [`src/lib/openwebui/defaults.ts`](../src/lib/openwebui/defaults.ts), [`src/lib/openwebui/prompts.ts`](../src/lib/openwebui/prompts.ts).
+A chatting operator can re-run the install/teardown mid-conversation with `provision_knowledge_prompts` / `remove_knowledge_prompts`, edit the catalog with `update_recipes`, or hand-author one-off OpenWebUI prompts with `create_prompt` / `update_prompt` / `delete_prompt`. `Source:` [`src/lib/recipes/**`](../src/lib/recipes), [`src/lib/openwebui/recipe-projection.ts`](../src/lib/openwebui/recipe-projection.ts), [`src/lib/openwebui/prompts.ts`](../src/lib/openwebui/prompts.ts).
 
 ### Editable curated content
 

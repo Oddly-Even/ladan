@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { apiKey, openwebuiConnection, openwebuiContent } from "@/lib/db/schema";
+import { apiKey, openwebuiConnection, openwebuiContent, recipeOverride } from "@/lib/db/schema";
+import { invalidateRecipeOverridesCache } from "@/lib/recipes/store";
 import {
   createConnection,
   findConnectionSecretForUrl,
@@ -188,9 +189,24 @@ function stubOpenWebUi(seed: ToolServerEntry[] = [], unreachable: string[] = [])
 
 let connectionId: string;
 
+/** Seed two always-available recipes (requiresTools []) so prompt provisioning
+ * yields a deterministic count regardless of the (bare) exposed server's tools. */
+async function seedAlwaysOnRecipes(): Promise<void> {
+  await db.insert(recipeOverride).values({
+    id: "singleton",
+    recipes: [
+      { id: "r1", command: "/r1", title: "R1", body: "do {{x}}", requiresTools: [] },
+      { id: "r2", command: "/r2", title: "R2", body: "do {{y}}", requiresTools: [] },
+    ],
+  });
+  invalidateRecipeOverridesCache();
+}
+
 beforeEach(async () => {
   await db.delete(openwebuiConnection);
   await db.delete(openwebuiContent);
+  await db.delete(recipeOverride);
+  invalidateRecipeOverridesCache();
   await db.delete(apiKey);
   await db.execute(sql`TRUNCATE mcp_server RESTART IDENTITY CASCADE`);
   const conn = await createConnection({
@@ -319,6 +335,10 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
 
   it("provisions curated prompts, the knowledge assistant, and the banner; unpair removes them", async () => {
     const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    // Recipe provisioning is tool-gated; this bare server exposes no tools, so
+    // seed always-available recipes (requiresTools []) to exercise provisioning
+    // mechanics deterministically. (Gating itself is covered in recipes.test.ts.)
+    await seedAlwaysOnRecipes();
     const stub = stubOpenWebUi();
 
     const result = await pairConnection(connectionId, {
@@ -327,9 +347,9 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
       provisionBanner: true,
     });
 
-    // Prompts: the full curated set is installed (default-on) and recorded.
-    expect(result.providedPromptCommands).toHaveLength(5);
-    expect(stub.prompts()).toHaveLength(5);
+    // Prompts: the curated set is installed (default-on) and recorded.
+    expect(result.providedPromptCommands).toHaveLength(2);
+    expect(stub.prompts()).toHaveLength(2);
 
     // Assistant: one preset, bound to the base model, with the bridge (stable id)
     // and the kb tool server (server:0) wired in, plus a system prompt + chips.
@@ -357,11 +377,12 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
 
   it("updateProvisioning toggles extras on a paired connection without touching the pairing", async () => {
     const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    await seedAlwaysOnRecipes();
     const stub = stubOpenWebUi();
 
     // Pair with prompts only (default), no assistant, no banner.
     const paired = await pairConnection(connectionId, { exposedServerIds: [a.id] });
-    expect(stub.prompts().length).toBe(5);
+    expect(stub.prompts().length).toBe(2);
     expect(stub.models()).toHaveLength(0);
     expect(stub.banners()).toHaveLength(0);
 
@@ -417,8 +438,22 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
       assistantSystemPrompt: "Custom grounded prompt.",
       bannerContent: "Custom banner.",
       bannerType: "warning",
-      promptRecipes: [{ command: "/anpassad", title: "Anpassad", content: "gör x" }],
     });
+    // Recipes are the vendor-neutral store now (shared with Eneo's MCP prompts).
+    // requiresTools [] ⇒ always available regardless of the pairing's tools.
+    await db.insert(recipeOverride).values({
+      id: "singleton",
+      recipes: [
+        {
+          id: "anpassad",
+          command: "/anpassad",
+          title: "Anpassad",
+          body: "gör x",
+          requiresTools: [],
+        },
+      ],
+    });
+    invalidateRecipeOverridesCache();
     const stub = stubOpenWebUi();
 
     const result = await pairConnection(connectionId, {

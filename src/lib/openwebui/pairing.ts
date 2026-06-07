@@ -39,6 +39,9 @@ import { createOpenWebUiClient, type OpenWebUiClient, type OpenWebUiToolServer }
 import { LADAN_FILE_BRIDGE_TOOL, LADAN_FILE_BRIDGE_TOOL_ID } from "./bridge-source.generated";
 import { DEFAULT_ASSISTANT_MODEL_ID, LADAN_BANNER_ID, type PromptRecipe } from "./defaults";
 import { resolveOpenWebUiContent, type EffectiveOpenWebUiContent } from "./content";
+import { recipesForOpenWebUi } from "./recipe-projection";
+import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { effectiveToolKindsForApiKey } from "@/lib/mcp/effective-tools";
 import { removePromptsByCommand, upsertPrompts } from "./prompts";
 import { provisionAssistant } from "./assistant";
 import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
@@ -185,12 +188,19 @@ export async function pairConnection(
   const content = await resolveOpenWebUiContent();
 
   // g. Best-effort: install Ladan's curated knowledge slash-commands (default on),
-  // reconciling against any previously-installed set so a content change doesn't
-  // orphan old commands.
+  // gated to the recipes whose tools THIS pairing's callback key exposes, and
+  // reconciling against any previously-installed set so a content/tool change
+  // doesn't orphan old commands. Same neutral recipe catalog Eneo gets as MCP
+  // prompts, projected to OpenWebUI presets.
+  const recipes = recipesForOpenWebUi(
+    content.language,
+    await loadRecipeOverrides(),
+    await effectiveToolKindsForApiKey(key.apiKeyId),
+  );
   const providedPromptCommands = await tryProvisionPrompts(
     client,
     input.provisionPrompts !== false,
-    content.promptRecipes,
+    recipes,
     conn.owuiConfig?.providedPromptCommands,
   );
 
@@ -407,10 +417,15 @@ export async function updateProvisioning(
   const client = createOpenWebUiClient(secret);
   const content = await resolveOpenWebUiContent();
 
+  const recipes = recipesForOpenWebUi(
+    content.language,
+    await loadRecipeOverrides(),
+    await effectiveToolKindsForApiKey(conn.callbackApiKeyId),
+  );
   const providedPromptCommands = await tryProvisionPrompts(
     client,
     input.provisionPrompts,
-    content.promptRecipes,
+    recipes,
     conn.owuiConfig.providedPromptCommands,
   );
 

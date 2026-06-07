@@ -130,6 +130,7 @@
       "webHealth": "Hälsa",
       "crawls": "Webbkällor",
       "mcpServers": "Endpoints",
+      "prompts": "Prompts",
       "health": "Hälsa",
       "users": "Användare",
       "apiKeys": "Åtkomst",
@@ -1775,6 +1776,24 @@
       "toastUnpaired": "Avparkopplad",
       "toastFailed": "Parkoppling misslyckades"
     }
+  },
+  "Prompts": {
+    "metaTitle": "Prompts",
+    "title": "Prompts",
+    "subtitle": "Kurerade promptmallar som delas mellan integrationer — samma mallar visas i Eneo (som MCP-prompts) och i OpenWebUI (som snedstreckskommandon).",
+    "help": "Varje mall är en namngiven instruktion med {{variabel}}-platshållare. En mall visas bara när integrationen exponerar något av dess verktyg. Slå på Anpassa för att redigera; slå av för att återställa till Ladans standard.",
+    "customized": "Anpassad",
+    "usingDefault": "Använder standard",
+    "commandPlaceholder": "/kommando",
+    "titlePlaceholder": "Titel",
+    "bodyPlaceholder": "Instruktion med {{variabel}}-platshållare…",
+    "requiresToolsLabel": "Visa när något av dessa verktyg är tillgängligt",
+    "removeRecipe": "Ta bort mall",
+    "addRecipe": "Lägg till mall",
+    "saving": "Sparar…",
+    "saveButton": "Spara",
+    "toastSaved": "Prompts sparade.",
+    "toastFailed": "Kunde inte spara prompts."
   },
   "OpenWebUI": {
     "page": {

@@ -130,6 +130,7 @@
       "webHealth": "Health",
       "crawls": "Web crawls",
       "mcpServers": "Endpoints",
+      "prompts": "Prompts",
       "health": "Health",
       "users": "Users",
       "apiKeys": "Access",
@@ -1800,6 +1801,24 @@
       "toastUnpaired": "Unpaired",
       "toastFailed": "Pairing failed"
     }
+  },
+  "Prompts": {
+    "metaTitle": "Prompts",
+    "title": "Prompts",
+    "subtitle": "Curated prompt recipes shared across integrations — the same recipes appear in Eneo (as MCP prompts) and in OpenWebUI (as slash-command presets).",
+    "help": "Each recipe is a named instruction with {{variable}} placeholders. A recipe is only offered when the integration exposes one of its required tools. Turn on Customize to edit; turn it off to reset to Ladan's defaults.",
+    "customized": "Customized",
+    "usingDefault": "Using defaults",
+    "commandPlaceholder": "/command",
+    "titlePlaceholder": "Title",
+    "bodyPlaceholder": "Instruction with {{variable}} placeholders…",
+    "requiresToolsLabel": "Show when any of these tools is available",
+    "removeRecipe": "Remove recipe",
+    "addRecipe": "Add recipe",
+    "saving": "Saving…",
+    "saveButton": "Save",
+    "toastSaved": "Prompts saved.",
+    "toastFailed": "Could not save prompts."
   },
   "OpenWebUI": {
     "page": {

@@ -1,56 +1,79 @@
-# MCP prompts (curated recipes)
+# Prompt recipes (one catalog, every integration)
 
-Ladan exposes the MCP **`prompts`** primitive — named, parameterized recipes a host
-surfaces to the user (a slash-command menu, a prompt picker) and expands into a
-conversation seed. They are the spec-compliant way to ship "skills": a reusable
-instruction that steers the model to USE this server's tools for a common task, so a
-user doesn't re-type the same prompt every time.
+Ladan ships a single **vendor-neutral recipe catalog** that surfaces curated prompts to
+end users through whichever integration the org runs:
 
-Prompts complement the per-grant [steering prompt](consuming-servers.md): the steering
-prompt is the always-on instruction injected into the MCP `instructions` field; a prompt
-is an _invokable, named_ recipe the user picks on demand.
+- **Eneo / native MCP clients** — as the MCP **`prompts`** primitive (`prompts/list`,
+  `prompts/get`): a slash-command menu / prompt picker the model expands.
+- **OpenWebUI** — as slash-command **presets** provisioned into the instance over its admin
+  API (OpenWebUI consumes Ladan over the OpenAPI tool-server path, which carries no MCP
+  prompts, so the recipes are pushed as presets instead).
 
-`Source: src/lib/mcp/prompts.ts`, registered in `src/lib/mcp/server.ts`.
+Because both come from one catalog, an org that switches between Eneo and OpenWebUI — or
+runs both — sees the **same recipes**. Editing a recipe once updates both.
 
-## How prompts are chosen
+`Source: src/lib/recipes/** (catalog + resolution + MCP projection), src/lib/openwebui/recipe-projection.ts (OpenWebUI projection), src/lib/recipes/store.ts (override store).`
 
-Prompts are **derived from a server's effective tool kinds** — the same capability- and
-collection-filtered tool list everything else on the endpoint is built from — not
-declared per template. A recipe is offered only when the tools it drives are present, so:
+## The recipe model
 
-- **Capability + collection scoping is inherited for free.** A grant scoped to exclude
-  the `knowledge` bundle never sees `search_knowledge` in its tool list, so the
-  `grounded_answer` recipe is never offered to it.
-- **Universal endpoints get prompts with no extra wiring** — they expose the tools, so
-  they expose the matching recipes.
-- **A recipe can never reference a tool the grant didn't expose.**
+A recipe is a named instruction template with `{{var}}` placeholders and an ANY-OF
+tool-gate:
 
-A server that exposes no qualifying tool advertises no `prompts` capability at all. The
-REST/OpenAPI projection (the OpenWebUI tool-server adapter) carries no prompts — the
-primitive is MCP-only.
+```ts
+{ id, command, title, body /* with {{var}} */, requiresTools: string[] }
+```
 
-## The recipes
+- **`{{var}}` placeholders are the parameters.** The MCP projection derives a structured
+  prompt argument per placeholder and substitutes it server-side; the OpenWebUI projection
+  leaves the literal `{{var}}` for OpenWebUI's own prompt-variable UI. One authoring model,
+  two transports (`src/lib/recipes/args.ts`).
+- **`requiresTools` gates the recipe** (any-of, `[]` = always). A recipe is only offered
+  when the integration's grant exposes a backing tool — so `/eservices` never appears
+  without an e-service collection, and a grant scoped away from a capability never sees the
+  recipes that need it. MCP gates per-grant at server build; OpenWebUI gates by the
+  pairing's callback-key tools (the manual `provision_knowledge_prompts` op gates
+  deployment-wide).
+- **`id`** is the MCP prompt name and the OpenWebUI reconciliation key; it's derived from
+  the command, so operators only manage the command.
 
-| Prompt            | Offered when the server exposes…  | Arguments               | What it does                                                                                                                                                            |
-| ----------------- | --------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `grounded_answer` | `search_knowledge`                | `question`, `language?` | Answer strictly from the knowledge base with citations — never from prior knowledge. Folds in `deep_retrieve` / `expand_context` guidance when those tools are present. |
-| `research_brief`  | `overview` **or** `deep_retrieve` | `topic`, `language?`    | A structured, cited brief synthesized across many sources (prefers `overview` when available).                                                                          |
-| `whats_new`       | `list_recent_changes`             | `topic?`, `language?`   | Summarize recently added/changed documents, newest first, optionally focused on a topic.                                                                                |
+The default catalog is bilingual (sv/en); MCP renders in the request locale (falling back
+to `MCP_DEFAULT_LOCALE`), OpenWebUI in the org's language. Recipe copy is content (shown to
+the org's chat users), not operator chrome — so it lives in code per locale, like the rest
+of `openwebui/defaults.ts`.
 
-The optional `language` argument fixes the answer language; omit it and the recipe tells
-the model to answer in the user's language. Recipe copy is English-only (LLM/host-facing,
-like tool descriptions — see the i18n scope rules in `CLAUDE.md`).
+## Default recipes
 
-## Adding a recipe
+| Recipe            | Offered when the grant exposes…                | Placeholder    |
+| ----------------- | ---------------------------------------------- | -------------- |
+| `overview`        | `overview`                                     | `{{topic}}`    |
+| `research`        | `deep_research` / `deep_retrieve` / `overview` | `{{question}}` |
+| `grounded_answer` | `search_knowledge`                             | `{{question}}` |
+| `factcheck`       | `search_knowledge`                             | `{{claim}}`    |
+| `eservices`       | `search_eservices`                             | `{{need}}`     |
+| `whats_new`       | `list_recent_changes` / `search_feeds`         | `{{topic}}`    |
 
-Add a `PromptSpec` to `PROMPT_SPECS` in `src/lib/mcp/prompts.ts`:
+## Editing recipes
 
-- `available(kinds)` — the predicate over the server's effective tool kinds that gates the
-  recipe (e.g. `(k) => k.has("search_knowledge")`).
-- `argsSchema` — a Zod shape of **string** arguments (MCP prompt args are always strings);
-  each `.describe(...)` surfaces in `prompts/list`.
-- `build(args, kinds)` — returns the `GetPromptResult` messages, branching on `kinds` to
-  fold in guidance for whatever related tools the grant also exposes.
+Operators edit the catalog on the **`/prompts`** page (a vendor-neutral surface, not under
+either integration). A single Customize toggle: off shows the coded defaults and resets to
+them; on edits the set. Each recipe has a command, title, body, and a tool-gate
+multiselect. The same edits are also available over the management MCP (`get_recipes` /
+`update_recipes`). The override is stored once (the `recipe_override` singleton) and read by
+both projectors — that's the unification.
 
-No template or registry wiring is needed — `promptDefsForToolKinds()` picks it up for every
-server (template-backed and universal) whose tools satisfy the predicate.
+The OpenWebUI integration page (`/integrations/openwebui/content`) keeps only its genuinely
+OpenWebUI-specific chrome (Knowledge Assistant name + system prompt, starter chips, banner).
+
+## Adding a default recipe
+
+Add a `Recipe` to `RECIPE_DEFAULTS` in `src/lib/recipes/catalog.ts` (bilingual title /
+command / body, plus `requiresTools`). Both projectors pick it up — no per-integration
+wiring. If it gates on a tool kind not yet listed, add it to `RECIPE_GATE_TOOL_KINDS` so the
+editor offers it.
+
+## Relationship to the steering prompt
+
+The per-grant [steering prompt](consuming-servers.md) is the always-on instruction injected
+into the MCP `instructions` field ("USE the tools, cite, answer in the user's language").
+Recipes are the complement: invokable, named tasks the user picks on demand. Both are
+derived from the grant's effective tools, so they stay consistent.

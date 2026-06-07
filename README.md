@@ -131,7 +131,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Configuration reference](docs/configuration.md)
 - [MCP servers (templates, gateways, ask_user)](docs/mcp-servers.md)
 - [Management MCP server (manage Ladan over MCP)](docs/management-mcp.md)
-- [MCP prompts (curated recipes / skills)](docs/mcp-prompts.md)
+- [Prompt recipes (one catalog → Eneo MCP prompts + OpenWebUI presets)](docs/mcp-prompts.md)
 - [Declarative configuration (plan/apply)](docs/declarative-config.md)
 - [Consuming Ladan MCP servers (client system prompt)](docs/consuming-servers.md)
 - [OpenWebUI integration (OpenAPI tool server + model-admin from chat)](docs/openwebui.md)

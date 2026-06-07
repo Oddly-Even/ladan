@@ -65,17 +65,11 @@ export type OpenWebUiProvisioning = z.infer<typeof OpenWebUiProvisioningSchema>;
  * org's language/name). Full-replace semantics — the editor submits the whole set.
  * `*Shape` is reused by the management op + web action.
  */
-export const OpenWebUiPromptRecipeShape = {
-  command: z.string().min(1).max(120),
-  title: z.string().min(1).max(200),
-  content: z.string().min(1).max(8000),
-};
 export const OpenWebUiContentShape = {
   assistantName: z.string().min(1).max(200).nullable(),
   assistantSystemPrompt: z.string().min(1).max(20000).nullable(),
   bannerContent: z.string().min(1).max(4000).nullable(),
   bannerType: z.enum(["info", "warning", "error", "success"]).nullable(),
-  promptRecipes: z.array(z.object(OpenWebUiPromptRecipeShape)).max(50).nullable(),
   suggestionPrompts: z.array(z.string().min(1).max(2000)).max(20).nullable(),
 };
 export const OpenWebUiContentSchema = z.object(OpenWebUiContentShape);

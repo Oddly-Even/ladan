@@ -16,11 +16,9 @@ import {
   defaultAssistantName,
   defaultAssistantSystemPrompt,
   defaultBannerContent,
-  defaultPromptRecipes,
   defaultSuggestionPrompts,
   resolveOrgContext,
   type OrgContext,
-  type PromptRecipe,
 } from "./defaults";
 
 export type BannerType = "info" | "warning" | "error" | "success";
@@ -31,13 +29,11 @@ export type OpenWebUiContentOverrides = {
   assistantSystemPrompt?: string | null;
   bannerContent?: string | null;
   bannerType?: BannerType | null;
-  promptRecipes?: PromptRecipe[] | null;
   suggestionPrompts?: string[] | null;
 };
 
 /** The fully-resolved content the provisioning code consumes. */
 export type EffectiveOpenWebUiContent = {
-  promptRecipes: PromptRecipe[];
   assistantName: string;
   assistantSystemPrompt: string;
   suggestionPrompts: string[];
@@ -59,7 +55,6 @@ export function mergeOpenWebUiContent(
 ): EffectiveOpenWebUiContent {
   const { language, organizationName } = org;
   return {
-    promptRecipes: overrides.promptRecipes ?? defaultPromptRecipes(language),
     assistantName: overrides.assistantName ?? defaultAssistantName(language, organizationName),
     assistantSystemPrompt:
       overrides.assistantSystemPrompt ?? defaultAssistantSystemPrompt(language, organizationName),
@@ -89,7 +84,6 @@ export async function loadOpenWebUiContentOverrides(): Promise<OpenWebUiContentO
       assistantSystemPrompt: row.assistantSystemPrompt,
       bannerContent: row.bannerContent,
       bannerType: row.bannerType,
-      promptRecipes: row.promptRecipes,
       suggestionPrompts: row.suggestionPrompts,
     };
   } catch {
@@ -106,7 +100,6 @@ export async function upsertOpenWebUiContentOverrides(
     assistantSystemPrompt: input.assistantSystemPrompt ?? null,
     bannerContent: input.bannerContent ?? null,
     bannerType: input.bannerType ?? null,
-    promptRecipes: input.promptRecipes ?? null,
     suggestionPrompts: input.suggestionPrompts ?? null,
     updatedAt: new Date(),
   };

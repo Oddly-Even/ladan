@@ -28,6 +28,7 @@ import {
   Server,
   Sun,
   Users,
+  Wand2,
   Webhook,
 } from "lucide-react";
 
@@ -109,6 +110,7 @@ const WEB_OPERATIONS: NavEntry[] = [
 const ADMIN: NavEntry[] = [
   { href: "/users", labelKey: "nav.users", icon: Users, can: ["manage", "User"] },
   { href: "/mcp-servers", labelKey: "nav.mcpServers", icon: Server, can: ["manage", "McpServer"] },
+  { href: "/prompts", labelKey: "nav.prompts", icon: Wand2, can: ["manage", "McpServer"] },
   { href: "/providers", labelKey: "nav.providers", icon: Cpu, can: ["manage", "Provider"] },
   {
     href: "/completion-endpoints",

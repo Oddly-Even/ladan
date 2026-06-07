@@ -21,32 +21,32 @@ import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
 import { SEARCH_KNOWLEDGE_KIND } from "@/lib/mcp/tools/search-knowledge";
 import { LIST_RECENT_CHANGES_KIND } from "@/lib/mcp/tools/list-recent-changes";
 import { promptDefsForToolKinds } from "@/lib/mcp/prompts";
+import { invalidateRecipeOverridesCache } from "@/lib/recipes/store";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 afterAll(async () => {
   await closeQueueConnections();
 });
 
-describe("promptDefsForToolKinds (gating + messages)", () => {
-  it("offers grounded_answer whenever search_knowledge is present", () => {
+describe("promptDefsForToolKinds (adapter over the recipe catalog)", () => {
+  // Exhaustive gating/locale/override behavior is unit-tested in tests/unit/recipes.test.ts;
+  // here we just confirm the MCP adapter projects the shared catalog by tool kind.
+  it("offers the knowledge recipes whenever search_knowledge is present", () => {
     const names = promptDefsForToolKinds(["search_knowledge"]).map((p) => p.name);
     expect(names).toContain("grounded_answer");
-    // No synthesis tool, no recent-changes → those recipes are not offered.
-    expect(names).not.toContain("research_brief");
+    expect(names).toContain("factcheck");
     expect(names).not.toContain("whats_new");
   });
 
-  it("offers research_brief when either overview OR deep_retrieve is present", () => {
-    expect(promptDefsForToolKinds(["overview"]).map((p) => p.name)).toContain("research_brief");
-    expect(promptDefsForToolKinds(["deep_retrieve"]).map((p) => p.name)).toContain(
-      "research_brief",
-    );
+  it("offers research when a synthesis/deep tool is present", () => {
+    expect(promptDefsForToolKinds(["overview"]).map((p) => p.name)).toContain("research");
+    expect(promptDefsForToolKinds(["deep_retrieve"]).map((p) => p.name)).toContain("research");
     expect(promptDefsForToolKinds(["browse_documents"]).map((p) => p.name)).not.toContain(
-      "research_brief",
+      "research",
     );
   });
 
-  it("offers whats_new only with list_recent_changes", () => {
+  it("offers whats_new only with list_recent_changes or search_feeds", () => {
     expect(promptDefsForToolKinds(["list_recent_changes"]).map((p) => p.name)).toEqual([
       "whats_new",
     ]);
@@ -82,8 +82,11 @@ async function seedCollection(slug: string): Promise<Seeded> {
 describe("MCP prompts over the wire", () => {
   beforeEach(async () => {
     await db.execute(
-      sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, recipe_override RESTART IDENTITY CASCADE`,
     );
+    // The recipe override is cached module-side; reset so a row left by another
+    // test in the same worker DB can't leak the override into these defaults.
+    invalidateRecipeOverridesCache();
   });
 
   it("advertises prompts/list and fills prompts/get from the effective tools", async () => {
@@ -109,6 +112,8 @@ describe("MCP prompts over the wire", () => {
         mcpServerSlug: "prompts-server",
         publicBaseUrl: "http://localhost:3001",
         caller: null,
+        // Pin English so the recipe projects `{{question}}` (sv would be `{{fråga}}`).
+        locale: "en",
       },
     });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -118,27 +123,25 @@ describe("MCP prompts over the wire", () => {
 
     const { prompts } = await client.listPrompts();
     const names = prompts.map((p) => p.name);
-    // search_knowledge → grounded_answer; list_recent_changes → whats_new.
-    // No deep_retrieve/overview → research_brief stays hidden.
+    // search_knowledge → grounded_answer + factcheck; list_recent_changes → whats_new.
+    // No deep/overview tool → research stays hidden.
     expect(names).toContain("grounded_answer");
     expect(names).toContain("whats_new");
-    expect(names).not.toContain("research_brief");
+    expect(names).not.toContain("research");
 
+    // The `{{question}}` placeholder in the body becomes a required prompt argument.
     const grounded = prompts.find((p) => p.name === "grounded_answer")!;
-    const questionArg = grounded.arguments?.find((a) => a.name === "question");
-    expect(questionArg?.required).toBe(true);
-    expect(grounded.arguments?.find((a) => a.name === "language")?.required).toBeFalsy();
+    expect(grounded.arguments?.find((a) => a.name === "question")?.required).toBe(true);
 
     const got = await client.getPrompt({
       name: "grounded_answer",
-      arguments: { question: "When is the library open?", language: "Swedish" },
+      arguments: { question: "When is the library open?" },
     });
     const text = got.messages
       .map((m) => (m.content.type === "text" ? m.content.text : ""))
       .join("\n");
     expect(text).toContain("search_knowledge");
     expect(text).toContain("When is the library open?");
-    expect(text).toContain("Answer in Swedish.");
 
     await client.close();
   });

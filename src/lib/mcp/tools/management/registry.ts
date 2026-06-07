@@ -70,6 +70,8 @@ import {
   OpenWebUiProvisioningSchema,
   OpenWebUiProvisioningShape,
 } from "@/lib/schemas/openwebui";
+import { RecipesSchema, RecipesShape } from "@/lib/schemas/recipes";
+import { loadConfig } from "@/lib/config";
 
 import {
   createCollectionCommand,
@@ -188,6 +190,7 @@ import {
   updateOpenWebUiContentCommand,
   updateOpenWebUiProvisioningCommand,
 } from "@/lib/commands/openwebui";
+import { loadRecipesCommand, updateRecipesCommand } from "@/lib/commands/recipes";
 import {
   createLocalUserCommand,
   CreateLocalUserSchema,
@@ -601,7 +604,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Get OpenWebUI curated content",
       description:
-        "Read the deployment-wide curated content Ladan provisions into OpenWebUI (slash-command recipes, the Knowledge Assistant name + system prompt, starter chips, banner). Returns the effective values plus which fields are operator-overridden.",
+        "Read the deployment-wide OpenWebUI-specific curated content (the Knowledge Assistant name + system prompt, starter chips, banner). Returns the effective values plus which fields are operator-overridden. Curated prompt recipes are vendor-neutral — see get_recipes.",
     },
     (authz) => loadOpenWebUiContentCommand(authz),
   ),
@@ -611,12 +614,35 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update OpenWebUI curated content",
       description:
-        "Set the deployment-wide curated content Ladan provisions into OpenWebUI: slash-command recipes, the Knowledge Assistant name + system prompt, starter chips, and banner text + type. Full replace; pass null for a field to reset it to Ladan's coded default. Applies on the next pair / provisioning.",
+        "Set the deployment-wide OpenWebUI-specific curated content: the Knowledge Assistant name + system prompt, starter chips, and banner text + type. Full replace; pass null for a field to reset it to Ladan's coded default. Applies on the next pair / provisioning. Prompt recipes are managed separately via update_recipes (they apply to Eneo and OpenWebUI alike).",
     },
     OpenWebUiContentSchema,
     OpenWebUiContentShape,
     {},
     (authz, input) => updateOpenWebUiContentCommand(authz, input),
+  ),
+  listOp(
+    {
+      name: "get_recipes",
+      resource: "mcp_servers",
+      title: "Get prompt recipes",
+      description:
+        "Read the vendor-neutral curated prompt recipes — the single catalog projected to BOTH Eneo (MCP prompts) and OpenWebUI (slash-command presets). Returns the effective recipes (in the deployment's default language), the raw override (or null when using defaults), and the tool kinds a recipe may gate on.",
+    },
+    (authz) => loadRecipesCommand(authz, loadConfig().MCP_DEFAULT_LOCALE),
+  ),
+  bodyOp(
+    {
+      name: "update_recipes",
+      resource: "mcp_servers",
+      title: "Update prompt recipes",
+      description:
+        "Set the vendor-neutral curated prompt recipes shared by Eneo (MCP prompts) and OpenWebUI (presets). Each recipe has a command, title, body (with {{var}} placeholders that become MCP arguments / OpenWebUI variables), and requiresTools (ANY-OF tool-kind gate; [] = always). Full replace; pass null for `recipes` to reset to Ladan's coded default catalog. The stable id is derived from the command.",
+    },
+    RecipesSchema,
+    RecipesShape,
+    {},
+    (authz, input) => updateRecipesCommand(authz, input),
   ),
   argOp(
     {

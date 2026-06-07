@@ -1,25 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OpenWebUiClient } from "@/lib/openwebui/client";
-import { resolveOpenWebUiContent } from "@/lib/openwebui/content";
+import { resolveOrgContext } from "@/lib/openwebui/defaults";
+import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { allApiKeyServerToolKinds } from "@/lib/mcp/effective-tools";
 import { OPENWEBUI_OPS_BY_NAME } from "@/lib/openwebui/ops";
 
-// The content resolver hits the DB (grounding + openwebui_content); stub it so
-// the prompt-provisioning ops are exercised against a known recipe set.
-vi.mock("@/lib/openwebui/content", () => ({ resolveOpenWebUiContent: vi.fn() }));
-
-const CONTENT = {
-  promptRecipes: [
-    { command: "/overview", title: "Overview", content: "body" },
-    { command: "/research", title: "Research", content: "body" },
-  ],
-  assistantName: "Assistant",
-  assistantSystemPrompt: "Be grounded.",
-  suggestionPrompts: ["Ask X"],
-  bannerContent: "Connected.",
-  bannerType: "info" as const,
-  language: "en" as const,
-  organizationName: "Org",
-};
+// The recipe resolvers + tool-kind gate hit the DB; stub them so the
+// prompt-provisioning ops are exercised against a known recipe set + tool set.
+vi.mock("@/lib/openwebui/defaults", async (orig) => ({
+  ...(await orig<typeof import("@/lib/openwebui/defaults")>()),
+  resolveOrgContext: vi.fn(),
+}));
+vi.mock("@/lib/recipes/store", () => ({ loadRecipeOverrides: vi.fn() }));
+vi.mock("@/lib/mcp/effective-tools", () => ({ allApiKeyServerToolKinds: vi.fn() }));
 
 function stubClient(): OpenWebUiClient {
   return {
@@ -177,8 +170,13 @@ describe("OpenWebUI prompt ops", () => {
     await expect(o.run(client, o.parse({ command: "/missing", content: "x" }))).rejects.toThrow();
   });
 
-  it("provision_knowledge_prompts upserts the content recipes: update existing, create missing", async () => {
-    vi.mocked(resolveOpenWebUiContent).mockResolvedValueOnce(CONTENT);
+  it("provision_knowledge_prompts installs the tool-gated recipe set, updating existing by command", async () => {
+    vi.mocked(resolveOrgContext).mockResolvedValueOnce({ organizationName: "Org", language: "en" });
+    vi.mocked(loadRecipeOverrides).mockResolvedValueOnce(null);
+    // Only overview + search_knowledge are exposed → overview/research/answer/factcheck.
+    vi.mocked(allApiKeyServerToolKinds).mockResolvedValueOnce(
+      new Set(["overview", "search_knowledge"]),
+    );
     const client = stubClient();
     // One recipe command already exists (by command), the rest are new.
     (client.listPrompts as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
@@ -187,20 +185,23 @@ describe("OpenWebUI prompt ops", () => {
     const o = op("provision_knowledge_prompts");
     const result = (await o.run(client, o.parse({}))) as { installed: string[] };
 
-    expect(result.installed).toEqual(["/overview", "/research"]);
+    expect(result.installed).toEqual(["/overview", "/research", "/answer", "/factcheck"]);
     // The pre-existing one is updated in place by its resolved id…
     expect(client.updatePrompt).toHaveBeenCalledWith(
       "uuid-overview",
       expect.objectContaining({ command: "/overview" }),
     );
-    // …and the missing one is created.
+    // …and a missing one is created.
     expect(client.createPrompt).toHaveBeenCalledWith(
       expect.objectContaining({ command: "/research" }),
     );
+    // A recipe whose tools aren't exposed is NOT installed.
+    expect(result.installed).not.toContain("/eservices");
   });
 
-  it("remove_knowledge_prompts deletes only the content recipe commands found in the list", async () => {
-    vi.mocked(resolveOpenWebUiContent).mockResolvedValueOnce(CONTENT);
+  it("remove_knowledge_prompts deletes the recipe commands found in the list (ungated)", async () => {
+    vi.mocked(resolveOrgContext).mockResolvedValueOnce({ organizationName: "Org", language: "en" });
+    vi.mocked(loadRecipeOverrides).mockResolvedValueOnce(null);
     const client = stubClient();
     (client.listPrompts as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
       { id: "uuid-overview", command: "/overview", content: "x" },

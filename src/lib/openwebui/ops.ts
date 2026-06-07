@@ -14,6 +14,11 @@ import { z } from "zod";
 import type { DeepPartial, OpenWebUiClient, OpenWebUiModel } from "./client";
 import { DEFAULT_ASSISTANT_MODEL_ID, LADAN_BANNER_ID } from "./defaults";
 import { resolveOpenWebUiContent } from "./content";
+import { recipesForOpenWebUi } from "./recipe-projection";
+import { resolveOrgContext } from "./defaults";
+import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { resolveStoredRecipes } from "@/lib/recipes/resolve";
+import { allApiKeyServerToolKinds } from "@/lib/mcp/effective-tools";
 import { findPromptIdByCommand, removePromptsByCommand, upsertPrompts } from "./prompts";
 import { provisionAssistant } from "./assistant";
 import { clearKnowledgeBanner, setKnowledgeBanner } from "./banner";
@@ -308,8 +313,16 @@ const PROMPT_OPS: OpenWebUiOp[] = [
     parse: () => ({}),
     confirmSummary: () => "Install Ladan's curated knowledge slash-commands into OpenWebUI.",
     run: async (client) => {
-      const { promptRecipes } = await resolveOpenWebUiContent();
-      const commands = await upsertPrompts(client, promptRecipes);
+      // Connection-wide manual install: gate by the tool kinds the deployment's
+      // api_key servers expose (the pairing flow gates more precisely, by the
+      // pairing's own callback key). Same neutral recipe catalog as the MCP side.
+      const [{ language }, overrides, toolKinds] = await Promise.all([
+        resolveOrgContext(),
+        loadRecipeOverrides(),
+        allApiKeyServerToolKinds(),
+      ]);
+      const recipes = recipesForOpenWebUi(language, overrides, toolKinds);
+      const commands = await upsertPrompts(client, recipes);
       return { installed: commands };
     },
   }),
@@ -325,8 +338,13 @@ const PROMPT_OPS: OpenWebUiOp[] = [
     parse: () => ({}),
     confirmSummary: () => "Remove Ladan's curated knowledge slash-commands from OpenWebUI.",
     run: async (client) => {
-      const { promptRecipes } = await resolveOpenWebUiContent();
-      const commands = promptRecipes.map((r) => r.command);
+      // Remove every recipe command (ungated) so teardown is complete regardless
+      // of which tools are currently exposed.
+      const [{ language }, overrides] = await Promise.all([
+        resolveOrgContext(),
+        loadRecipeOverrides(),
+      ]);
+      const commands = resolveStoredRecipes(language, overrides).map((r) => r.command);
       await removePromptsByCommand(client, commands);
       return { removed: commands };
     },

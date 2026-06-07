@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
@@ -27,14 +26,16 @@ import type {
   OpenWebUiContentOverrides,
 } from "@/lib/openwebui/content";
 
-type Recipe = { command: string; title: string; content: string };
 const BANNER_TYPES: BannerType[] = ["info", "warning", "error", "success"];
 
 /**
- * Editor for the deployment-wide curated content. Each section has a "Customize"
- * toggle: when off, the coded default is shown read-only and submitted as `null`
- * (reset-to-default); when on, the operator's value is submitted. This avoids
- * silently pinning a default as an override.
+ * Editor for the deployment-wide OpenWebUI-specific curated content (assistant
+ * identity, starter chips, banner). Each section has a "Customize" toggle: when
+ * off, the coded default is shown read-only and submitted as `null` (reset-to-
+ * default); when on, the operator's value is submitted.
+ *
+ * Note: curated PROMPT RECIPES are NOT edited here — they are a vendor-neutral
+ * feature shared with Eneo (MCP prompts), edited on the `/prompts` page.
  */
 export function ContentEditor({
   effective,
@@ -58,18 +59,11 @@ export function ContentEditor({
   const [chipsOn, setChipsOn] = useState(overrides.suggestionPrompts != null);
   const [chips, setChips] = useState(effective.suggestionPrompts.join("\n"));
 
-  const [recipesOn, setRecipesOn] = useState(overrides.promptRecipes != null);
-  const [recipes, setRecipes] = useState<Recipe[]>(effective.promptRecipes);
-
   const [bannerOn, setBannerOn] = useState(
     overrides.bannerContent != null || overrides.bannerType != null,
   );
   const [bannerContent, setBannerContent] = useState(effective.bannerContent);
   const [bannerType, setBannerType] = useState<BannerType>(effective.bannerType);
-
-  function updateRecipe(i: number, patch: Partial<Recipe>) {
-    setRecipes((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
-  }
 
   async function onSave() {
     setSaving(true);
@@ -78,13 +72,6 @@ export function ContentEditor({
         assistantName: nameOn ? name.trim() : null,
         assistantSystemPrompt: sysOn ? sys.trim() : null,
         suggestionPrompts: chipsOn ? parsePatternLines(chips) : null,
-        promptRecipes: recipesOn
-          ? recipes.map((r) => ({
-              command: r.command.trim(),
-              title: r.title.trim(),
-              content: r.content.trim(),
-            }))
-          : null,
         bannerContent: bannerOn ? bannerContent.trim() : null,
         bannerType: bannerOn ? bannerType : null,
       });
@@ -136,64 +123,6 @@ export function ContentEditor({
             disabled={!chipsOn}
             rows={5}
           />
-        </CardContent>
-      </Card>
-
-      {/* Slash-command recipes */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{t("recipesSection")}</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          <SectionToggle t={t} on={recipesOn} onChange={setRecipesOn} label={t("recipesLabel")} />
-          <p className="text-muted-foreground text-xs">{t("recipesHelp")}</p>
-          {recipes.map((r, i) => (
-            <div key={i} className="border-border grid gap-2 rounded-lg border p-3">
-              <div className="flex items-center gap-2">
-                <Input
-                  value={r.command}
-                  onChange={(e) => updateRecipe(i, { command: e.target.value })}
-                  placeholder={t("recipeCommand")}
-                  disabled={!recipesOn}
-                  className="font-mono"
-                />
-                <Input
-                  value={r.title}
-                  onChange={(e) => updateRecipe(i, { title: e.target.value })}
-                  placeholder={t("recipeTitle")}
-                  disabled={!recipesOn}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  disabled={!recipesOn}
-                  onClick={() => setRecipes((rs) => rs.filter((_, idx) => idx !== i))}
-                  aria-label={t("removeRecipe")}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-              <Textarea
-                value={r.content}
-                onChange={(e) => updateRecipe(i, { content: e.target.value })}
-                placeholder={t("recipeContent")}
-                disabled={!recipesOn}
-                rows={2}
-              />
-            </div>
-          ))}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!recipesOn}
-            onClick={() => setRecipes((rs) => [...rs, { command: "", title: "", content: "" }])}
-            className="justify-self-start"
-          >
-            <Plus className="size-4" />
-            {t("addRecipe")}
-          </Button>
         </CardContent>
       </Card>
 

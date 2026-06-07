@@ -1,0 +1,1 @@
+ALTER TABLE "openwebui_content" DROP COLUMN "prompt_recipes";

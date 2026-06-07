@@ -13,6 +13,8 @@ import { toolsForMcpServer } from "./tool-registry";
 import { toolKindAllowedByCapabilities } from "./tools/capabilities";
 import { buildAssistantSteeringPrompt } from "./steering-prompt";
 import { promptDefsForToolKinds } from "./prompts";
+import { loadRecipeOverrides } from "@/lib/recipes/store";
+import { loadConfig } from "@/lib/config";
 import type { SearchDeps } from "./search-service";
 import type { QaGraphDeps } from "@/lib/llm/graphs/qa";
 import type { SummarizeGraphDeps } from "@/lib/llm/graphs/summarize";
@@ -224,7 +226,13 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // primitive from the tool-exposure mode, so it rides alongside flat/discovery/
   // code. Skipped for the REST/OpenAPI projection, which has no prompts concept.
   if (!opts.restProjectionOnly) {
-    const promptDefs = promptDefsForToolKinds(tools.map((t) => t.kind ?? "").filter(Boolean));
+    const recipeOverrides = await loadRecipeOverrides();
+    const locale = opts.ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE;
+    const promptDefs = promptDefsForToolKinds(
+      tools.map((t) => t.kind ?? "").filter(Boolean),
+      locale,
+      recipeOverrides,
+    );
     for (const prompt of promptDefs) prompt.register(server);
   }
   return server;
