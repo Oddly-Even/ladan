@@ -1,14 +1,14 @@
 # RAG retrieval modes
 
-Ladan does not treat retrieval as one fixed algorithm. It exposes a small set of **strategies** over the same indexed corpus, and the calling LLM (or the operator's tool config) picks the right one per question. A specific-fact lookup, a synthesis question, and a multi-part research question each want a different shape of retrieval — so Ladan ships a different strategy for each, all behind the stable MCP tools clients already depend on.
+Ladan does not treat retrieval as one fixed algorithm. It exposes a small set of **strategies** over the same indexed corpus, and the calling LLM (or the operator's tool config) picks the right one per question. A specific-fact lookup, a synthesis question, and a multi-part research question each want a different shape of retrieval, so Ladan ships a different strategy for each, all behind the stable MCP tools clients already depend on.
 
-This set is **deliberately extensible**. The strategies below are what ships today; new ones are added as retrieval techniques mature, without changing the tool surface (see [Extending the retrieval set](#extending-the-retrieval-set)).
+This set is **deliberately extensible**. The strategies below are what ships today. Ladan adds new ones as retrieval techniques mature, without changing the tool surface (see [Extending the retrieval set](#extending-the-retrieval-set)).
 
 All strategies sit on top of the same substrate: a two-tier embedding store (`embedding_cache` + per-`(collection, model, type)` `ce_*` tables) that makes scoped kNN cheap, plus a Postgres Swedish-config full-text index. See [Architecture](./architecture.md) for the storage model and [Configuration](./configuration.md) for provider/model setup.
 
 ## search_knowledge: precise vs broad
 
-`search_knowledge` is the everyday tool. One input — `mode` — selects between two strategies. Both search the same Collections; they differ in granularity and ranking.
+`search_knowledge` is the everyday tool. One input, `mode`, selects between two strategies. Both search the same Collections. They differ in granularity and ranking.
 
 | `mode`    | Default `top_k` | Granularity         | Ranking                       | Best for                        |
 | --------- | --------------- | ------------------- | ----------------------------- | ------------------------------- |
@@ -16,134 +16,134 @@ All strategies sit on top of the same substrate: a two-tier embedding store (`em
 | `precise` | 5               | Chunk-level snippet | Hybrid (dense + keyword, RRF) | A specific fact or short answer |
 
 - **`broad`** (the default) expands every hit to its full source page and returns more results, so the model has surrounding context to synthesize from. Ranking is pure dense (cosine kNN).
-- **`precise`** returns tight chunk-level snippets and runs [hybrid search](#hybrid-search-dense--swedish-keyword); when the operator has set a rerank model, precise results are also [reranked](#reranking).
+- **`precise`** returns tight chunk-level snippets and runs [hybrid search](#hybrid-search-dense--swedish-keyword). When the operator has set a rerank model, Ladan also [reranks](#reranking) precise results.
 
 Caller inputs:
 
-- `query` — 3–10 words describing the topic (not the verbatim question).
-- `mode` — `precise` | `broad` (default `broad`).
-- `top_k` — 1–25; defaults to 5 (precise) or 10 (broad).
-- `sort` — `relevance` (default) | `recency` (see [Temporal filtering and recency](#temporal-filtering-and-recency)).
-- `filters.types` — narrow which source kinds are searched (see [Filtering by source type](#filtering-by-source-type)).
-- `filters.date_from` / `filters.date_to` — bound results to a content-date window (see [Temporal filtering and recency](#temporal-filtering-and-recency)).
+- `query`: 3 to 10 words describing the topic (not the verbatim question).
+- `mode`: `precise` | `broad` (default `broad`).
+- `top_k`: 1 to 25, defaults to 5 (precise) or 10 (broad).
+- `sort`: `relevance` (default) | `recency` (see [Temporal filtering and recency](#temporal-filtering-and-recency)).
+- `filters.types`: narrow which source kinds are searched (see [Filtering by source type](#filtering-by-source-type)).
+- `filters.date_from` / `filters.date_to`: bound results to a content-date window (see [Temporal filtering and recency](#temporal-filtering-and-recency)).
 
-The LLM chooses `mode` from the tool description; operators don't configure it. Source of truth: `SEARCH_KNOWLEDGE_MODES` and `TOP_K_DEFAULT_BY_MODE` in `src/lib/mcp/tools/search-knowledge.ts`; mode resolution in `resolveSearchParams()`.
+The LLM chooses `mode` from the tool description. Operators don't configure it. Source of truth: `SEARCH_KNOWLEDGE_MODES` and `TOP_K_DEFAULT_BY_MODE` in `src/lib/mcp/tools/search-knowledge.ts`, mode resolution in `resolveSearchParams()`.
 
 ## Hybrid search (dense + Swedish keyword)
 
 In `precise` mode, Ladan fuses two rankings over the same scoped tables:
 
-1. **Dense** — cosine kNN over the embedding vector (semantic similarity).
-2. **Keyword** — Postgres full-text rank (`ts_rank`) over a `swedish`-config `tsvector` on the chunk text (exact term / morphology match).
+1. **Dense**: cosine kNN over the embedding vector (semantic similarity).
+2. **Keyword**: Postgres full-text rank (`ts_rank`) over a `swedish`-config `tsvector` on the chunk text (exact term / morphology match).
 
-The two lists are combined with **Reciprocal Rank Fusion (RRF)**, constant `K = 60`: each list contributes `1 / (K + rank)` to a chunk's score, and a chunk appearing in both lists sums both contributions. The fused score is informational only (display / telemetry) — cosine and `ts_rank` live on different scales and are never compared directly or thresholded.
+Ladan combines the two lists with **Reciprocal Rank Fusion (RRF)**, constant `K = 60`: each list contributes `1 / (K + rank)` to a chunk's score, and a chunk appearing in both lists sums both contributions. The fused score is informational only (display / telemetry). Cosine and `ts_rank` live on different scales, so Ladan never compares them directly or thresholds them.
 
-Why it matters: dense search alone can miss exact terms — names, codes, acronyms, statute numbers — that a Swedish corpus is full of. The keyword half catches those; the dense half catches paraphrase and meaning. RRF gives a robust blend without hand-tuned weights.
+Why it matters: dense search alone misses exact terms (names, codes, acronyms, statute numbers) that a Swedish corpus is full of. The keyword half catches those, the dense half catches paraphrase and meaning. RRF gives a reliable blend without hand-tuned weights.
 
 Hybrid runs **only in `precise` mode**, and only when both a dense table and the keyword index exist for a `(collection × type)`. `broad` mode stays pure dense + page expansion. An empty keyword list degrades gracefully to dense-only ordering. Source: `rankExprs()`, `fuseRrf()`, and the `RRF_K` constant in `src/lib/mcp/search-service.ts`.
 
 ## Deep retrieve (multi-hop)
 
-`deep_retrieve` is the "thick" tool for hard or broad questions — comparisons, multi-part questions, anything one query is unlikely to surface in full. Instead of a single kNN, it runs a server-side **retrieve → grade → refine** loop:
+`deep_retrieve` is the "thick" tool for hard or broad questions: comparisons, multi-part questions, anything one query is unlikely to surface in full. Instead of a single kNN, it runs a server-side **retrieve → grade → refine** loop:
 
-1. **Analyze** — a judge model decomposes the query into focused sub-queries.
-2. **Retrieve** — runs chunk-level `searchKnowledge` for each sub-query.
-3. **Grade** — the judge marks which passages are relevant and whether they're sufficient; if not, it proposes a refined query.
-4. **Refine** — repeat, bounded by `maxHops` (default `3`, max `5`).
-5. **Assemble** — return the ranked, grounded chunks (trimmed to `top_k`, default `8`).
+1. **Analyze**: a judge model decomposes the query into focused sub-queries.
+2. **Retrieve**: runs chunk-level `searchKnowledge` for each sub-query.
+3. **Grade**: the judge marks which passages are relevant and whether they're sufficient. If not, it proposes a refined query.
+4. **Refine**: repeat, bounded by `maxHops` (default `3`, max `5`).
+5. **Assemble**: return the ranked, grounded chunks (trimmed to `top_k`, default `8`).
 
-Like `search_knowledge`, it returns _passages, not a finished answer_ — the client model composes the answer from them, and the wire shape is byte-identical. While the loop runs it emits best-effort `notifications/progress` ("searching… grading… assembling"); correctness never depends on the client rendering them.
+Like `search_knowledge`, it returns _passages, not a finished answer_. The client model composes the answer from them, and the wire shape is byte-identical. While the loop runs it emits best-effort `notifications/progress` ("searching… grading… assembling"). Correctness never depends on the client rendering them.
 
 `deep_retrieve` is **opt-in per server**: enable it on the `knowledge` template (`Expose deep_retrieve`) and assign a **judge model** (`judge_model_id`, the operator-configured completion model that plans and grades). It is slower and more costly than a single search, so the tool description steers the LLM to reserve it for depth. Source: `src/lib/mcp/tools/deep-retrieve.ts` and the loop in `src/lib/llm/graphs/deep-retrieve.ts`.
 
 ## Overview (corpus synthesis)
 
-`overview` is the one strategy that returns a **finished, cited answer** rather than passages. It answers "give me the overall picture of X" — a _lägesbild_ — where no single chunk is the answer and the value is synthesis across many sources. Where `deep_retrieve` returns the ranked chunks for the client model to write from, `overview` does the writing server-side.
+`overview` is the one strategy that returns a **finished, cited answer** rather than passages. It answers "give me the overall picture of X" (a _lägesbild_), where no single chunk is the answer and the value is synthesis across many sources. Where `deep_retrieve` returns the ranked chunks for the client model to write from, `overview` does the writing server-side.
 
 It's a map-reduce over a broad retrieval:
 
-1. **Retrieve** — broad, page-level `searchKnowledge` (one full source page per hit), at a higher `top_k` than a normal search, optionally date-bounded and type-filtered. When a rerank model is configured, the pool is over-fetched and reranked down to `top_k` first.
-2. **Map** — one LLM call per source produces a query-focused summary (bounded concurrency, like `summarize`). A source the map step judges off-topic is dropped, so an imperfect retrieval doesn't pollute the synthesis.
-3. **Reduce** — a single grounded pass fuses the per-source summaries into prose with `[n]` citations.
+1. **Retrieve**: broad, page-level `searchKnowledge` (one full source page per hit), at a higher `top_k` than a normal search, optionally date-bounded and type-filtered. When a rerank model is configured, Ladan over-fetches the pool and reranks it down to `top_k` first.
+2. **Map**: one LLM call per source produces a query-focused summary (bounded concurrency, like `summarize`). The map step drops a source it judges off-topic, so an imperfect retrieval doesn't pollute the synthesis.
+3. **Reduce**: a single grounded pass fuses the per-source summaries into prose with `[n]` citations.
 
 The wire shape mirrors `qa`: the prose is a `text` block, and `structuredContent` carries `{ answer, citations, source_count }`. While it runs it emits best-effort `notifications/progress` ("retrieving… reading… synthesizing").
 
-`overview` is **opt-in per server**: enable it on the `knowledge` template (`Expose overview`) and assign a **synthesis model** (`overview_model_id`, used for both the per-source map and the final reduce); an optional `overview_rerank_model_id` sharpens which sources are synthesized. Because it makes one LLM call per source plus a synthesis call, it is the most expensive strategy per invocation — the tool description steers the LLM to reserve it for genuine overview questions (use `search_knowledge` for a fact, `browse_documents` to enumerate). Cost is recorded under the `overview-map` / `overview-reduce` phases. Source: `src/lib/mcp/tools/overview.ts` and the graph in `src/lib/llm/graphs/overview.ts`.
+`overview` is **opt-in per server**: enable it on the `knowledge` template (`Expose overview`) and assign a **synthesis model** (`overview_model_id`, used for both the per-source map and the final reduce). An optional `overview_rerank_model_id` sharpens which sources are synthesized. Because it makes one LLM call per source plus a synthesis call, it is the most expensive strategy per invocation. The tool description steers the LLM to reserve it for genuine overview questions (use `search_knowledge` for a fact, `browse_documents` to enumerate). Ladan records cost under the `overview-map` / `overview-reduce` phases. Source: `src/lib/mcp/tools/overview.ts` and the graph in `src/lib/llm/graphs/overview.ts`.
 
 ## Deep research (multi-source cited report)
 
-`research` (kind `deep_research`, wire name `research`) is the deepest rung of the ladder: it composes `deep_retrieve` and `overview` into a **structured, cited report**. Where `overview` synthesizes one _lägesbild_ from a single broad retrieval, `research` first **plans sub-questions**, investigates each independently, and only then synthesizes — so a question that spans several distinct angles gets evidence gathered for each before the report is written.
+`research` (kind `deep_research`, wire name `research`) is the deepest rung of the ladder: it composes `deep_retrieve` and `overview` into a **structured, cited report**. Where `overview` synthesizes one _lägesbild_ from a single broad retrieval, `research` first **plans sub-questions**, investigates each independently, and only then synthesizes, so a question that spans several distinct angles gets evidence gathered for each before the report is written.
 
 The graph (`src/lib/llm/graphs/deep-research.ts`) is three stages:
 
-1. **Plan** — an LLM breaks the question into 1–`max_sub_questions` (default 3) focused sub-questions. A planning failure degrades to the original question.
-2. **Investigate** — run the full `deep_retrieve` loop for each sub-question (bounded concurrency), then dedupe the ranked passages across sub-questions by chunk id into one numbered source set (best score wins, capped).
-3. **Synthesize** — a single grounded reduce writes a sectioned report with inline `[n]` citations over the deduped sources.
+1. **Plan**: an LLM breaks the question into 1 to `max_sub_questions` (default 3) focused sub-questions. A planning failure degrades to the original question.
+2. **Investigate**: run the full `deep_retrieve` loop for each sub-question (bounded concurrency), then dedupe the ranked passages across sub-questions by chunk id into one numbered source set (best score wins, capped).
+3. **Synthesize**: a single grounded reduce writes a sectioned report with inline `[n]` citations over the deduped sources.
 
 The wire shape mirrors `overview`: the report prose is a `text` block, and `structuredContent` carries `{ answer, citations, source_count, sub_questions }` (the sub-questions are surfaced for transparency). It emits best-effort `notifications/progress` ("planning… investigating… writing…").
 
-It is the **most expensive** tool per call — a multi-hop `deep_retrieve` loop per sub-question plus a planning and a synthesis call — so it is **opt-in per server**: enable it on the `knowledge` template (`Expose research`) and assign a **research model** (`research_model_id`, used for planning, every inner `deep_retrieve` judge, and the synthesis). The tool description steers the LLM to reserve it for genuine multi-angle research questions (use `search_knowledge` for a fact, `overview` for a single overall picture). It is a separate capability bundle (`deep_research`), so a grant can expose the cheaper tools without it. Like `deep_retrieve`/`overview` it is **excluded from the REST/OpenAPI projection** (long-running with progress). Cost is recorded under the `deep-research-plan` / `deep-research-synthesize` phases (plus the inner `deep-retrieve-*` phases). Source: `src/lib/mcp/tools/deep-research.ts`.
+It is the **most expensive** tool per call (a multi-hop `deep_retrieve` loop per sub-question plus a planning and a synthesis call), so it is **opt-in per server**: enable it on the `knowledge` template (`Expose research`) and assign a **research model** (`research_model_id`, used for planning, every inner `deep_retrieve` judge, and the synthesis). The tool description steers the LLM to reserve it for genuine multi-angle research questions (use `search_knowledge` for a fact, `overview` for a single overall picture). It is a separate capability bundle (`deep_research`), so a grant exposes the cheaper tools without it. Like `deep_retrieve`/`overview` it is **excluded from the REST/OpenAPI projection** (long-running with progress). Ladan records cost under the `deep-research-plan` / `deep-research-synthesize` phases (plus the inner `deep-retrieve-*` phases). Source: `src/lib/mcp/tools/deep-research.ts`.
 
 ## Reranking
 
 Reranking is a **post-retrieval** reorder, layered on top of a strategy rather than a strategy itself. When an operator sets a **rerank model**, retrieval over-fetches a larger candidate pool and a dedicated rerank model reorders it by relevance, trimmed back down to `top_k`:
 
-- **`search_knowledge` precise mode** — over-fetches ~5× (ceiling 50), reranks to `top_k`.
-- **`deep_retrieve`** — the loop returns a larger pool (~3×, ceiling 30), reranked to `top_k`.
+- **`search_knowledge` precise mode**: over-fetches ~5× (ceiling 50), reranks to `top_k`.
+- **`deep_retrieve`**: the loop returns a larger pool (~3×, ceiling 30), reranked to `top_k`.
 
-It is best-effort quality: if the rerank call fails, retrieval falls back to the input (dense / fused) order — a reranker outage degrades quality, never availability.
+It is best-effort quality: if the rerank call fails, retrieval falls back to the input (dense / fused) order. A reranker outage degrades quality, never availability.
 
-Rerank models have a context window, and a candidate longer than it makes the provider reject the whole call (HTTP 400). Each rerank model therefore carries a **max context window (tokens)** — set it on the model in **Providers**. Documents (and the query) are truncated to fit each `(query, document)` pair within the window before scoring; when unset it defaults to **512 tokens** (the bge-reranker family's window). Raise it for larger-window rerankers (e.g. Jina, Cohere). Source: `src/lib/mcp/rerank-service.ts` (`maxInputTokens`).
+Rerank models have a context window, and a candidate longer than it makes the provider reject the whole call (HTTP 400). Each rerank model therefore carries a **max context window (tokens)**. Set it on the model in **Providers**. Ladan truncates documents (and the query) to fit each `(query, document)` pair within the window before scoring. When unset it defaults to **512 tokens** (the bge-reranker family's window). Raise it for larger-window rerankers (e.g. Jina, Cohere). Source: `src/lib/mcp/rerank-service.ts` (`maxInputTokens`).
 
-Reranking needs an **`openai-compatible` provider** exposing a Cohere-style `POST {baseUrl}/rerank` endpoint (Berget, vLLM, GPUStack, Cohere-compatible gateways). `openai` and `anthropic` credentials have no rerank endpoint and are rejected. Each tool carries its own reranker on the `knowledge` template: `Rerank model` under `search_knowledge` (`rerank_model_id`, applied to precise mode) and a separate `Rerank model` nested under deep_retrieve (`deep_retrieve_rerank_model_id`, applied to the deep_retrieve pool). Both are optional. Source: `src/lib/mcp/rerank-service.ts` and `src/lib/providers/reranker.ts`.
+Reranking needs an **`openai-compatible` provider** exposing a Cohere-style `POST {baseUrl}/rerank` endpoint (Berget, vLLM, GPUStack, Cohere-compatible gateways). `openai` and `anthropic` credentials have no rerank endpoint, so Ladan rejects them. Each tool carries its own reranker on the `knowledge` template: `Rerank model` under `search_knowledge` (`rerank_model_id`, applied to precise mode) and a separate `Rerank model` nested under deep_retrieve (`deep_retrieve_rerank_model_id`, applied to the deep_retrieve pool). Both are optional. Source: `src/lib/mcp/rerank-service.ts` and `src/lib/providers/reranker.ts`.
 
 ## Specialized: search_eservices
 
-`search_eservices` is a narrow, structured variant for Open ePlatform e-service collections. It runs dense-only kNN scoped to `e_service` pages and returns **structured records** (name, description, category, login flag, service URL) instead of free-text passages — for clients that want to list or link services rather than synthesize prose. No hybrid, no reranking. Source: `src/lib/mcp/tools/search-eservices.ts`.
+`search_eservices` is a narrow, structured variant for Open ePlatform e-service collections. It runs dense-only kNN scoped to `e_service` pages and returns **structured records** (name, description, category, login flag, service URL) instead of free-text passages, for clients that want to list or link services rather than synthesize prose. No hybrid, no reranking. Source: `src/lib/mcp/tools/search-eservices.ts`.
 
 ## Specialized: search_feeds
 
-`search_feeds` is the feed-shaped, date-aware variant for collections holding RSS/Atom feed sources. It has two modes: with a `query` it runs dense kNN scoped to `feed_entry` documents (ranked by relevance, or by date when `sort=recent`); without a `query` it returns a **recency listing** — latest entries first, straight from `source_document` with no embedding. Both modes accept `since`/`until` (publish-date range) and `category` filters. Each hit is a **structured record** (title, link, published, updated, author, categories, source feed, snippet) so a client can list "what's new" or cite "as of <date>" without parsing prose. `search_knowledge` still covers feed entries as free text via its `feed_entry` type filter; `search_feeds` is the time-oriented surface. Enable it on the `knowledge` template (`Expose search_feeds`). Source: `src/lib/mcp/tools/search-feeds.ts` (recency query: `listRecentFeedEntries` in `src/lib/mcp/search-service.ts`).
+`search_feeds` is the feed-shaped, date-aware variant for collections holding RSS/Atom feed sources. It has two modes: with a `query` it runs dense kNN scoped to `feed_entry` documents (ranked by relevance, or by date when `sort=recent`). Without a `query` it returns a **recency listing**: latest entries first, straight from `source_document` with no embedding. Both modes accept `since`/`until` (publish-date range) and `category` filters. Each hit is a **structured record** (title, link, published, updated, author, categories, source feed, snippet) so a client lists "what's new" or cites "as of <date>" without parsing prose. `search_knowledge` still covers feed entries as free text via its `feed_entry` type filter. `search_feeds` is the time-oriented surface. Enable it on the `knowledge` template (`Expose search_feeds`). Source: `src/lib/mcp/tools/search-feeds.ts` (recency query: `listRecentFeedEntries` in `src/lib/mcp/search-service.ts`).
 
 ## Specialized: browse_documents and get_document
 
-Vector search ranks the top‑k passages closest to a query; it can't _enumerate_ ("list every document about X"), _count_ ("how many documents mention GDPR"), or _fetch one document in full_. Those are metadata questions, not similarity questions — so two non‑ranking tools cover them, both SQL over `source_document` with no embedding step.
+Vector search ranks the top‑k passages closest to a query. It can't _enumerate_ ("list every document about X"), _count_ ("how many documents mention GDPR"), or _fetch one document in full_. Those are metadata questions, not similarity questions, so two non‑ranking tools cover them, both SQL over `source_document` with no embedding step.
 
-`browse_documents` lists, counts, and pages through documents by metadata. Filters compose: `query` (a Swedish full‑text term — a document matches when **any** of its passages match, applied as a correlated `EXISTS` over `chunk` so the count never fans out across passages), `title_contains` (case‑insensitive substring of the title), `date_from`/`date_to` (the same `effective_date` bounds described above), and `types` (narrowed within the operator ceiling, exactly like `search_knowledge`). It returns `total_count` — the size of the **whole** matching set, not the returned page — so the model can answer "how many" without paging, plus `has_more` and a page of records (title, url, type, effective_date, changed_at) ordered newest content first. Use it to enumerate or count; use `search_knowledge` when you want ranked relevance.
+`browse_documents` lists, counts, and pages through documents by metadata. Filters compose: `query` (a Swedish full‑text term, where a document matches when **any** of its passages match, applied as a correlated `EXISTS` over `chunk` so the count never fans out across passages), `title_contains` (case‑insensitive substring of the title), `date_from`/`date_to` (the same `effective_date` bounds described above), and `types` (narrowed within the operator ceiling, exactly like `search_knowledge`). It returns `total_count` (the size of the **whole** matching set, not the returned page), so the model answers "how many" without paging, plus `has_more` and a page of records (title, url, type, effective_date, changed_at) ordered newest content first. Use it to enumerate or count. Use `search_knowledge` when you want ranked relevance.
 
-`get_document` is the companion read: given an exact `document_id` (as returned by `browse_documents` or `search_knowledge`) **or** a `url` — exactly one — it returns that one document's full `raw_text` plus metadata, scoped to the server's Collections so it can't read outside them. Text is capped at a generous ceiling (higher than the context‑packing cap, since this is an explicit full‑document read) with a `truncated` flag when the tail is cut.
+`get_document` is the companion read: given an exact `document_id` (as returned by `browse_documents` or `search_knowledge`) **or** a `url` (exactly one), it returns that one document's full `raw_text` plus metadata, scoped to the server's Collections so it can't read outside them. Text is capped at a generous ceiling (higher than the context‑packing cap, since this is an explicit full‑document read) with a `truncated` flag when the tail is cut.
 
-Both are **opt‑in per server** on the `knowledge` template (`Expose browse_documents`, `Expose get_document`); neither needs a model. Source: `src/lib/mcp/tools/browse-documents.ts`, `src/lib/mcp/tools/get-document.ts`, and the shared page‑type mapping in `src/lib/mcp/page-type-kinds.ts`.
+Both are **opt‑in per server** on the `knowledge` template (`Expose browse_documents`, `Expose get_document`). Neither needs a model. Source: `src/lib/mcp/tools/browse-documents.ts`, `src/lib/mcp/tools/get-document.ts`, and the shared page‑type mapping in `src/lib/mcp/page-type-kinds.ts`.
 
 ## Specialized: expand_context
 
-`precise` mode and `deep_retrieve` return chunk‑level snippets — tight, but a chunk can cut off mid‑section, and the model often wants the sentence before/after a quote or the rest of a heading without paying for `get_document`'s whole‑document read. `expand_context` is that targeted read: given the `chunk_id` from a hit's `_meta.ladan.chunkId` (or its full `ladan://…#chunk-…` citation `uri`, parsed for the anchor), it returns the chunks within a `window` (0–3 per side, default 1) of the anchor **in document order** — chunk `N‑w … N+w` of the same `source_document`/`uploaded_file`, matched on `(parent, embedding_model_id, chunk_no)`.
+`precise` mode and `deep_retrieve` return chunk‑level snippets: tight, but a chunk sometimes cuts off mid‑section, and the model often wants the sentence before/after a quote or the rest of a heading without paying for `get_document`'s whole‑document read. `expand_context` is that targeted read: given the `chunk_id` from a hit's `_meta.ladan.chunkId` (or its full `ladan://…#chunk-…` citation `uri`, parsed for the anchor), it returns the chunks within a `window` (0 to 3 per side, default 1) of the anchor **in document order**: chunk `N‑w … N+w` of the same `source_document`/`uploaded_file`, matched on `(parent, embedding_model_id, chunk_no)`.
 
-It is an exact, ordered lookup — no embedding, no model, no cost. The response is byte‑identical to a `search_knowledge` hit (it reuses `formatSearchKnowledgeResponse`), so each neighbor arrives as a `resource` block with the same attribution header and `_meta.ladan.*` citation metadata. Scope is the server's Collections, exactly like the other retrieval tools: a chunk whose owning document/file is outside that set returns the "no matches" sentinel (scope‑opaque — it doesn't reveal the chunk exists elsewhere), and session‑uploaded files with no Collection are never reachable. Note it expands **chunk‑bearing** hits (the `file` / `document` source types that carry a `_meta.ladan.chunkId`); a crawl‑page citation is a plain page URL, so read those with `get_document` or the URL.
+It is an exact, ordered lookup: no embedding, no model, no cost. The response is byte‑identical to a `search_knowledge` hit (it reuses `formatSearchKnowledgeResponse`), so each neighbor arrives as a `resource` block with the same attribution header and `_meta.ladan.*` citation metadata. Scope is the server's Collections, exactly like the other retrieval tools: a chunk whose owning document/file is outside that set returns the "no matches" sentinel (scope‑opaque, so it doesn't reveal the chunk exists elsewhere), and session‑uploaded files with no Collection are never reachable. Note it expands **chunk‑bearing** hits (the `file` / `document` source types that carry a `_meta.ladan.chunkId`). A crawl‑page citation is a plain page URL, so read those with `get_document` or the URL.
 
-**Opt‑in per server** on the `knowledge` template (`Expose expand_context`); no model required, and it's part of the `knowledge` capability bundle. Source: `src/lib/mcp/tools/expand-context.ts`.
+**Opt‑in per server** on the `knowledge` template (`Expose expand_context`). No model required, and it's part of the `knowledge` capability bundle. Source: `src/lib/mcp/tools/expand-context.ts`.
 
 ## Filtering by source type
 
-Every Collection can hold multiple source kinds — `web_page`, `file`, `document`, `e_service`, `feed_entry`. Two controls narrow which kinds a search touches:
+Every Collection holds several source kinds: `web_page`, `file`, `document`, `e_service`, `feed_entry`. Two controls narrow which kinds a search touches:
 
-- **Operator ceiling** — the tool's `types` config caps what the tool can ever reach (a deployment decision, e.g. restrict a tool to `file` only).
-- **Caller filter** — `filters.types` on the request narrows _within_ that ceiling.
+- **Operator ceiling**: the tool's `types` config caps what the tool reaches (a deployment decision, e.g. restrict a tool to `file` only).
+- **Caller filter**: `filters.types` on the request narrows _within_ that ceiling.
 
 The ceiling is authoritative: a caller filter that lands fully outside it is ignored (the ceiling wins) rather than returning nothing. The same rule applies to both `search_knowledge` and `deep_retrieve` (`resolveSearchParams()` / `narrowTypes()`).
 
 ## Temporal filtering and recency
 
-"Senaste om X", "vad är nytt sedan förra veckan", "X under det senaste året" — recency questions need retrieval to filter and order by _when the content is from_, not just how well it matches. Ladan answers these from a single sortable column, **`source_document.effective_date`**.
+"Senaste om X", "vad är nytt sedan förra veckan", "X under det senaste året": recency questions need retrieval to filter and order by _when the content is from_, not by relevance alone. Ladan answers these from a single sortable column, **`source_document.effective_date`**.
 
-`effective_date` is computed at ingest by `computeEffectiveDate()` (`src/lib/mcp/page-dates.ts`): the freshest content signal the crawler's enricher extracted — `article` / schema.org JSON-LD `modified`, then `published`, then Dublin Core `dcterms:modified` — falling back to when the page was fetched. Unlike those date strings (which live in `metadata` jsonb in mixed formats and aren't indexable), `effective_date` is a single indexed `timestamptz`, so a date filter is a cheap range scan. It's never null on a fresh write; an unchanged page keeps its date across refresh sweeps (the fetch time is never substituted for a real content date on re-crawl).
+Ladan computes `effective_date` at ingest with `computeEffectiveDate()` (`src/lib/mcp/page-dates.ts`): the freshest content signal the crawler's enricher extracted (`article` / schema.org JSON-LD `modified`, then `published`, then Dublin Core `dcterms:modified`), falling back to when the page was fetched. Unlike those date strings (which live in `metadata` jsonb in mixed formats and aren't indexable), `effective_date` is a single indexed `timestamptz`, so a date filter is a cheap range scan. It's never null on a fresh write. An unchanged page keeps its date across refresh sweeps (the fetch time is never substituted for a real content date on re-crawl).
 
 Two caller controls, both on `search_knowledge` (and mirrored on `deep_retrieve`'s `filters`):
 
-- **`filters.date_from` / `filters.date_to`** — inclusive ISO-8601 bounds (`2026-01-31` or `2026-01-31T00:00:00Z`). Either or both. Applied as a `WHERE effective_date …` predicate alongside the type filter, so out-of-window pages never enter ranking. Session-uploaded files carry no content date and are excluded when a bound is set.
-- **`sort`** — `relevance` (default) keeps the dense/fused rank; **`recency`** reorders the retrieved candidates newest-first by `effective_date` before trimming to `top_k`. Relevance still gates _what_ is retrieved; recency only reorders the survivors. A recency sort skips the reranker (it would undo the date order).
+- **`filters.date_from` / `filters.date_to`**: inclusive ISO-8601 bounds (`2026-01-31` or `2026-01-31T00:00:00Z`). Either or both. Applied as a `WHERE effective_date …` predicate alongside the type filter, so out-of-window pages never enter ranking. Session-uploaded files carry no content date, so a bound excludes them.
+- **`sort`**: `relevance` (default) keeps the dense/fused rank. **`recency`** reorders the retrieved candidates newest-first by `effective_date` before trimming to `top_k`. Relevance still gates _what_ is retrieved, recency only reorders the survivors. A recency sort skips the reranker (it would undo the date order).
 
-The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "what's new about X, in this period" query. Source: `effectiveDateFilter()`, `byRecency()`, and the `SearchKnowledgeOptions` `dateFrom`/`dateTo`/`sort` fields in `src/lib/mcp/search-service.ts`; schema + resolution in `src/lib/mcp/tools/search-knowledge.ts`.
+The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "what's new about X, in this period" query. Source: `effectiveDateFilter()`, `byRecency()`, and the `SearchKnowledgeOptions` `dateFrom`/`dateTo`/`sort` fields in `src/lib/mcp/search-service.ts`, schema + resolution in `src/lib/mcp/tools/search-knowledge.ts`.
 
 ## Choosing a strategy
 
@@ -165,9 +165,9 @@ The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "w
 
 ## Extending the retrieval set
 
-The strategies above are a snapshot, not the ceiling — **expect this list to grow**. Two design choices make adding strategies safe:
+The strategies above are a snapshot, not the ceiling. **Expect this list to grow.** Two design choices make adding strategies safe:
 
 - **Stable, pinned tool surface.** `search_knowledge` and `deep_retrieve` have a fixed input/output wire shape, CI-tested against a golden fixture (`tests/integration/golden/search_knowledge.json`). A new strategy slots in behind that shape (as a new `mode`, a smarter loop, or a new fusion step) without breaking clients already calling these tools.
-- **Strategies compose.** Hybrid fusion and reranking already demonstrate the pattern: a retrieval pass produces candidates, and additional ranking / refinement layers stack on top. New techniques — alternative fusion methods, query rewriting, graph- or metadata-aware retrieval, learned re-rankers — fit the same composition without a tool-shape change.
+- **Strategies compose.** Hybrid fusion and reranking already demonstrate the pattern: a retrieval pass produces candidates, and additional ranking / refinement layers stack on top. New techniques (alternative fusion methods, query rewriting, graph- or metadata-aware retrieval, learned re-rankers) fit the same composition without a tool-shape change.
 
-When a new strategy lands, it's documented here alongside the existing ones. If you're integrating against Ladan, code to the tool contracts and let the strategy set evolve underneath you.
+When a new strategy lands, we document it here alongside the existing ones. If you're integrating against Ladan, code to the tool contracts and let the strategy set evolve underneath you.

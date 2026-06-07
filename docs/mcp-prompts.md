@@ -3,14 +3,14 @@
 Ladan ships a single **vendor-neutral recipe catalog** that surfaces curated prompts to
 end users through whichever integration the org runs:
 
-- **Eneo / native MCP clients** — as the MCP **`prompts`** primitive (`prompts/list`,
-  `prompts/get`): a slash-command menu / prompt picker the model expands.
-- **OpenWebUI** — as slash-command **presets** provisioned into the instance over its admin
+- **Eneo / native MCP clients**: as the MCP **`prompts`** primitive (`prompts/list`,
+  `prompts/get`), a slash-command menu / prompt picker the model expands.
+- **OpenWebUI**: as slash-command **presets** provisioned into the instance over its admin
   API (OpenWebUI consumes Ladan over the OpenAPI tool-server path, which carries no MCP
   prompts, so the recipes are pushed as presets instead).
 
-Because both come from one catalog, an org that switches between Eneo and OpenWebUI — or
-runs both — sees the **same recipes**. Editing a recipe once updates both.
+Because both come from one catalog, an org that switches between Eneo and OpenWebUI (or
+runs both) sees the **same recipes**. Editing a recipe once updates both.
 
 `Source: src/lib/recipes/** (catalog + resolution + MCP projection), src/lib/openwebui/recipe-projection.ts (OpenWebUI projection), src/lib/recipes/store.ts (override store).`
 
@@ -24,21 +24,21 @@ tool-gate:
 ```
 
 - **`{{var}}` placeholders are the parameters.** The MCP projection derives a structured
-  prompt argument per placeholder and substitutes it server-side; the OpenWebUI projection
+  prompt argument per placeholder and substitutes it server-side. The OpenWebUI projection
   leaves the literal `{{var}}` for OpenWebUI's own prompt-variable UI. One authoring model,
   two transports (`src/lib/recipes/args.ts`).
-- **`requiresTools` gates the recipe** (any-of, `[]` = always). A recipe is only offered
-  when the integration's grant exposes a backing tool — so `/eservices` never appears
+- **`requiresTools` gates the recipe** (any-of, `[]` = always). A recipe is offered only
+  when the integration's grant exposes a backing tool, so `/eservices` never appears
   without an e-service collection, and a grant scoped away from a capability never sees the
-  recipes that need it. MCP gates per-grant at server build; OpenWebUI gates by the
+  recipes that need it. MCP gates per-grant at server build. OpenWebUI gates by the
   pairing's callback-key tools (the manual `provision_knowledge_prompts` op gates
   deployment-wide).
-- **`id`** is the MCP prompt name and the OpenWebUI reconciliation key; it's derived from
-  the command, so operators only manage the command.
+- **`id`** is the MCP prompt name and the OpenWebUI reconciliation key. The command derives
+  it, so operators only manage the command.
 
-The default catalog is bilingual (sv/en); MCP renders in the request locale (falling back
+The default catalog is bilingual (sv/en). MCP renders in the request locale (falling back
 to `MCP_DEFAULT_LOCALE`), OpenWebUI in the org's language. Recipe copy is content (shown to
-the org's chat users), not operator chrome — so it lives in code per locale, like the rest
+the org's chat users), not operator chrome, so it lives in code per locale, like the rest
 of `openwebui/defaults.ts`.
 
 ## Default recipes
@@ -56,10 +56,10 @@ of `openwebui/defaults.ts`.
 
 Operators edit the catalog on the **`/prompts`** page (a vendor-neutral surface, not under
 either integration). A single Customize toggle: off shows the coded defaults and resets to
-them; on edits the set. Each recipe has a command, title, body, and a tool-gate
+them, on lets you edit the set. Each recipe has a command, title, body, and a tool-gate
 multiselect. The same edits are also available over the management MCP (`get_recipes` /
 `update_recipes`). The override is stored once (the `recipe_override` singleton) and read by
-both projectors — that's the unification.
+both projectors. That is the unification.
 
 The OpenWebUI integration page (`/integrations/openwebui/content`) keeps only its genuinely
 OpenWebUI-specific chrome (Knowledge Assistant name + system prompt, starter chips, banner).
@@ -67,7 +67,7 @@ OpenWebUI-specific chrome (Knowledge Assistant name + system prompt, starter chi
 ## Adding a default recipe
 
 Add a `Recipe` to `RECIPE_DEFAULTS` in `src/lib/recipes/catalog.ts` (bilingual title /
-command / body, plus `requiresTools`). Both projectors pick it up — no per-integration
+command / body, plus `requiresTools`). Both projectors pick it up, with no per-integration
 wiring. If it gates on a tool kind not yet listed, add it to `RECIPE_GATE_TOOL_KINDS` so the
 editor offers it.
 

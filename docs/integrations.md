@@ -2,11 +2,11 @@
 
 ## Authentication model
 
-Three independent auth surfaces - don't confuse them:
+Three independent auth surfaces. Don't confuse them:
 
-- **Operator session** gates the operator UI and `/api/*` admin REST routes. Backed by a `user` row (argon2id `passwordHash` for `source='local'`, or an OIDC upsert for `source='idp'`). `POST /api/auth/login` sets a signed encrypted cookie; subsequent requests carry it. The deployment ships seeded with one bootstrap user (`admin` / `admin`, `mustChangeCredentials=true`); first login is force-redirected to `/login/change-credentials`. Optional OIDC adds a "Sign in with IdP" button when `OAUTH_CLIENT_ID` + `OAUTH_CLIENT_SECRET` are set.
-- **API keys** are the bearer credential for machine integrations, over `Authorization: Bearer <api_key>`. One key authorizes (a) the `/api/uploads` staging-tier endpoints + the REST API (when its `apiAccess` flag is on) and (b) every `api_key`-mode MCP server it is scoped to. The api_key is also the **scoping primitive**: a key narrows which servers, which collections, and which capability bundles it can reach — enforced at the per-request MCP build, so the MCP wire and the OpenAPI projection inherit it (see [Caller-scoped API keys](./mcp-servers.md#caller-scoped-api-keys-collections--capabilities)). Mint them in the `/api-keys` UI or via `bun run cli`; plaintext is shown exactly once at creation. API keys are independent of operator sessions.
-- **`/mcp/{slug}` authenticates per the server's `auth_mode`** — `api_key` (an `api_key` row's bearer: prefix-indexed lookup, argon2-verified, then scope-clamped), `oauth` (a JWT validated against `OAUTH_ISSUER`), or `none` (open, no bearer). Operator sessions are **never** valid for `/mcp/{slug}`.
+- **Operator session** gates the operator UI and `/api/*` admin REST routes. Backed by a `user` row (argon2id `passwordHash` for `source='local'`, or an OIDC upsert for `source='idp'`). `POST /api/auth/login` sets a signed encrypted cookie, and subsequent requests carry it. The deployment ships seeded with one bootstrap user (`admin` / `admin`, `mustChangeCredentials=true`). First login is force-redirected to `/login/change-credentials`. Optional OIDC adds a "Sign in with IdP" button when `OAUTH_CLIENT_ID` + `OAUTH_CLIENT_SECRET` are set.
+- **API keys** are the bearer credential for machine integrations, over `Authorization: Bearer <api_key>`. One key authorizes (a) the `/api/uploads` staging-tier endpoints + the REST API (when its `apiAccess` flag is on) and (b) every `api_key`-mode MCP server it is scoped to. The api_key is also the **scoping primitive**: a key narrows which servers, which collections, and which capability bundles it reaches, enforced at the per-request MCP build, so the MCP wire and the OpenAPI projection inherit it (see [Caller-scoped API keys](./mcp-servers.md#caller-scoped-api-keys-collections--capabilities)). Mint them in the `/api-keys` UI or via `bun run cli`. Plaintext is shown exactly once at creation. API keys are independent of operator sessions.
+- **`/mcp/{slug}` authenticates per the server's `auth_mode`**: `api_key` (an `api_key` row's bearer: prefix-indexed lookup, argon2-verified, then scope-clamped), `oauth` (a JWT validated against `OAUTH_ISSUER`), or `none` (open, no bearer). Operator sessions are **never** valid for `/mcp/{slug}`.
 
 For OAuth-mode MCP servers, see [OAuth resource-server setup](./oauth.md). For the server-vs-key mental model, see [Servers, keys, and scope](./mcp-servers.md#servers-keys-and-scope-the-mental-model).
 
@@ -17,27 +17,27 @@ Operator accounts carry one of three roles, enforced with [CASL](https://casl.js
 | Role     | Knowledge (Collections, Sources) | Observability (Health, Audit log) | Admin (Providers, Users, API keys, MCP servers) |
 | -------- | -------------------------------- | --------------------------------- | ----------------------------------------------- |
 | `admin`  | full                             | read                              | full                                            |
-| `editor` | full                             | read                              | —                                               |
-| `viewer` | read                             | read                              | —                                               |
+| `editor` | full                             | read                              | none                                            |
+| `viewer` | read                             | read                              | none                                            |
 
-Enforcement is **authoritative from the database on every request** — the role is never trusted from a cookie:
+Enforcement is **authoritative from the database on every request**. The role is never trusted from a cookie:
 
-- **Server components and actions** call `requireCan(action, subject)`; a denied check redirects home.
+- **Server components and actions** call `requireCan(action, subject)`. A denied check redirects home.
 - **REST routes** call `requireCanApi(action, subject)`, returning `403` (wrong role) or `401` (missing/disabled user).
 - **The operator UI** gates navigation and controls through a client `AbilityProvider`, so a viewer never sees the Providers or Users sections.
 
-Both server gates re-check `user.disabledAt`, so disabling an account takes effect immediately. Roles are assigned on a user's detail page (`setUserRoleAction`, audited as `admin.user.set_role`); the form blocks editing your own role, blocks demoting the **last admin**, and is read-only for IdP-sourced users (whose role derives from IdP scopes).
+Both server gates re-check `user.disabledAt`, so disabling an account takes effect immediately. Assign roles on a user's detail page (`setUserRoleAction`, audited as `admin.user.set_role`). The form blocks editing your own role, blocks demoting the **last admin**, and is read-only for IdP-sourced users (whose role derives from IdP scopes).
 
 Source: `src/lib/auth/rbac.ts` (role/ability matrix), `src/lib/auth/authz.ts` (gates).
 
 ## Integrating with an upstream host
 
-Ladan is single-tenant per deployment. A multi-tenant upstream host can still share one Ladan instance across its tenants: the host holds one operator-minted API key and proxies create/edit/delete calls on its users' behalf, enforcing tenant + space isolation on its own side via a small ownership map. Ladan stores no upstream-side identifiers.
+Ladan is single-tenant per deployment. A multi-tenant upstream host still shares one Ladan instance across its tenants: the host holds one operator-minted API key and proxies create/edit/delete calls on its users' behalf, enforcing tenant + space isolation on its own side via a small ownership map. Ladan stores no upstream-side identifiers.
 
 **Endpoints an upstream host typically calls:**
 
-- `POST /api/collections` - creates a Collection AND ensures the **universal MCP endpoint** for its embedding model (one per model × auth-mode; idempotent — a new collection on an already-served model reuses the existing endpoint) in one transaction. Response is `{ collection, mcpServer: { id, slug, name, kind: "universal", embeddingModelId, mcpEndpoint, createdAt } }`. There is no per-collection bearer — grant access by minting an api*key scoped to the endpoint (`POST` the management `create_api_key`, or the `/api-keys` UI). NOTE: a universal endpoint searches \_every* collection of its model, so collections sharing a model are mutually reachable through it.
-- `DELETE /api/collections/{slug}` - deletes the Collection only. The shared universal endpoint persists for the model's remaining collections (membership is resolved dynamically, so there is nothing to cascade).
-- `GET /api/mcp-servers` - list every server in the deployment (metadata only, no bearer plaintext). Used for diagnostics + reconnect.
-- `POST /api/mcp-servers` - generic template-backed provisioning. Call with `templateId: "file-workbench"` and full `parameterValues` (embedding model id, completion model id, etc.) to mint a per-tenant file-workbench server.
-- `POST /api/mcp-servers/{id}/rotate-bearer` - recovery path when the host loses a stored bearer. Returns a fresh plaintext; the old bearer is rejected on the next `/mcp/{slug}` call.
+- `POST /api/collections`: creates a Collection AND ensures the **universal MCP endpoint** for its embedding model (one per model × auth-mode, and idempotent: a new collection on an already-served model reuses the existing endpoint) in one transaction. Response is `{ collection, mcpServer: { id, slug, name, kind: "universal", embeddingModelId, mcpEndpoint, createdAt } }`. There is no per-collection bearer. Grant access by minting an api*key scoped to the endpoint (`POST` the management `create_api_key`, or the `/api-keys` UI). NOTE: a universal endpoint searches \_every* collection of its model, so collections sharing a model are mutually reachable through it.
+- `DELETE /api/collections/{slug}`: deletes the Collection only. The shared universal endpoint persists for the model's remaining collections (membership is resolved dynamically, so there is nothing to cascade).
+- `GET /api/mcp-servers`: list every server in the deployment (metadata only, no bearer plaintext). Used for diagnostics + reconnect.
+- `POST /api/mcp-servers`: generic template-backed provisioning. Call with `templateId: "file-workbench"` and full `parameterValues` (embedding model id, completion model id, etc.) to mint a per-tenant file-workbench server.
+- `POST /api/mcp-servers/{id}/rotate-bearer`: recovery path when the host loses a stored bearer. Returns a fresh plaintext. The old bearer is rejected on the next `/mcp/{slug}` call.

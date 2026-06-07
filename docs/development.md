@@ -26,7 +26,7 @@ S3_SECRET_ACCESS_KEY=ladan-dev-only
 EOF
 ```
 
-`DATABASE_URL`, `REDIS_URL`, and the `S3_*` block are **also** injected by `.devcontainer/docker-compose.yml` with the values above, so the devcontainer works whether `.env.local` declares them or not. The redundant declaration here makes the file portable when you run the app outside the devcontainer.
+`.devcontainer/docker-compose.yml` **also** injects `DATABASE_URL`, `REDIS_URL`, and the `S3_*` block with the values above, so the devcontainer works whether `.env.local` declares them or not. The redundant declaration here makes the file portable when you run the app outside the devcontainer.
 
 > **Don't lose `APP_ENCRYPTION_KEY`.** It wraps provider API keys and basic-auth credentials at rest with AES-256-GCM. Rotate it and every stored secret needs to be re-entered.
 
@@ -67,7 +67,7 @@ bun run worker:files:dev       # BullMQ worker - file-ingest jobs (extract + chu
 bun run worker:reconcile:dev   # BullMQ worker - derived search-index reconciliation
 ```
 
-Log in to the operator UI at <http://localhost:3001/login> with `admin` / `admin` - the deployment ships seeded with that bootstrap account (flagged `must_change_credentials=true`), so first login redirects to `/login/change-credentials` to force a rotation. Override the seed via `LADAN_BOOTSTRAP_USERNAME` / `LADAN_BOOTSTRAP_PASSWORD` if you want a less-guessable starting point.
+Log in to the operator UI at <http://localhost:3001/login> with `admin` / `admin`. The deployment ships seeded with that bootstrap account (flagged `must_change_credentials=true`), so first login redirects to `/login/change-credentials` to force a rotation. Override the seed via `LADAN_BOOTSTRAP_USERNAME` / `LADAN_BOOTSTRAP_PASSWORD` if you want a less-guessable starting point.
 
 ## 5. Bootstrap your first provider + collection
 
@@ -89,14 +89,14 @@ Or use the operator UI under `/providers` and `/`.
 | `bun run worker:files:start`     | File-ingest worker without watch                                           |
 | `bun run worker:reconcile:dev`   | Reconcile worker with `--watch` (derived search-index tables)              |
 | `bun run worker:reconcile:start` | Reconcile worker without watch                                             |
-| `bun run test`                   | Vitest, full suite (both projects, parallel - see note below)              |
-| `bun run test:unit`              | Pure-logic tests only (no DB/Redis/MinIO, ~4 s) - the fast iteration lane  |
+| `bun run test`                   | Vitest, full suite (both projects, parallel, see note below)               |
+| `bun run test:unit`              | Pure-logic tests only (no DB/Redis/MinIO, ~4 s), the fast iteration lane   |
 | `bun run test:changed`           | Only tests affected by working-tree changes (`--changed`, import-graph)    |
 | `bun run test:integration`       | DB-backed `tests/integration/**` lane only                                 |
 | `bun run lint`                   | ESLint                                                                     |
 | `bun run typecheck`              | `tsc --noEmit`                                                             |
 | `bun run format`                 | Prettier write                                                             |
-| `bun run db:generate`            | Drizzle Kit - diff schema, emit SQL migration                              |
+| `bun run db:generate`            | Drizzle Kit: diff schema, emit SQL migration                               |
 | `bun run db:migrate`             | Apply pending migrations                                                   |
 | `bun run db:studio`              | Drizzle Studio at <https://local.drizzle.studio>                           |
 | `bun run cli`                    | Operator CLI (`bootstrap`, provider/collection management)                 |
@@ -105,14 +105,14 @@ Or use the operator UI under `/providers` and `/`.
 
 The suite is split into two Vitest projects (`vitest.config.ts`):
 
-- **`unit`** - pure logic in `tests/unit/**` + `src/**/__tests__/**`. No Postgres/Redis/MinIO and no `globalSetup`, so it runs in ~4 s. This is the lane to run while iterating.
-- **`integration`** - the DB-backed `tests/integration/**`. It runs in **parallel**: each Vitest worker fork gets its own `ladan_test_<n>` database and Redis logical-DB index (`tests/setup-env.ts` + `tests/helpers/worker-db.ts`), so files fan out across forks without clobbering each other - the per-file `TRUNCATE` contract holds within each per-worker namespace. `tests/global-setup.ts` provisions the databases by migrating worker 1's DB once and cloning the rest with `CREATE DATABASE … TEMPLATE` (a fast file copy that carries the extensions). MinIO needs no per-worker split: every storage key is scoped by a `uuid()` id, so keys are globally unique and no test scans the whole bucket.
+- **`unit`**: pure logic in `tests/unit/**` + `src/**/__tests__/**`. No Postgres/Redis/MinIO and no `globalSetup`, so it runs in ~4 s. This is the lane to run while iterating.
+- **`integration`**: the DB-backed `tests/integration/**`. It runs in **parallel**: each Vitest worker fork gets its own `ladan_test_<n>` database and Redis logical-DB index (`tests/setup-env.ts` + `tests/helpers/worker-db.ts`), so files fan out across forks without clobbering each other. The per-file `TRUNCATE` contract holds within each per-worker namespace. `tests/global-setup.ts` provisions the databases by migrating worker 1's DB once and cloning the rest with `CREATE DATABASE … TEMPLATE` (a fast file copy that carries the extensions). MinIO needs no per-worker split: every storage key is scoped by a `uuid()` id, so keys are globally unique and no test scans the whole bucket.
 
-Worker count is `TEST_WORKERS` (default 4, capped at 15 - Redis exposes logical DBs 0-15 and index 0 is the dev worker's). The full suite is ~55 s parallel vs ~3.5 min serial. CI runs `TEST_WORKERS=$(nproc) bun run test`. While iterating, prefer `bun run test:unit` or `bun run test:changed`; run the full `bun run test` before committing.
+Worker count is `TEST_WORKERS` (default 4, capped at 15, because Redis exposes logical DBs 0-15 and index 0 is the dev worker's). The full suite is ~55 s parallel vs ~3.5 min serial. CI runs `TEST_WORKERS=$(nproc) bun run test`. While iterating, prefer `bun run test:unit` or `bun run test:changed`. Run the full `bun run test` before committing.
 
 ## Inspecting the MCP server
 
-The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) drives a running server interactively - list tools, call them, read resources, and (in its web UI) render the MCP Apps widgets a host like Claude Desktop would show.
+The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) drives a running server interactively: list tools, call them, read resources, and (in its web UI) render the MCP Apps widgets a host like Claude Desktop would show.
 
 `bun run mcp:inspect [slug]` wraps it, resolving the server URL (and any bearer) from `.mcp.json` so you don't retype them:
 
@@ -122,11 +122,11 @@ bun run mcp:inspect demo                             # UI prefilled to the apps-
 bun run mcp:inspect demo --cli --method tools/list   # non-interactive CLI call
 ```
 
-Run the UI on the **host**, not inside the container, so your browser can reach it; it reaches the dev server through the host-mapped `:3001`, so no extra ports are needed. `node_modules` is a container-only volume, so the Inspector binary isn't on the host - the wrapper falls back to `bunx` (pinned to the devDependency range) automatically, which downloads it on first run. (The `--cli` mode has no browser and runs either place, e.g. `docker exec ladan-dev bun run mcp:inspect demo --cli --method tools/list`.)
+Run the UI on the **host**, not inside the container, so your browser can reach it. It reaches the dev server through the host-mapped `:3001`, so no extra ports are needed. `node_modules` is a container-only volume, so the Inspector binary isn't on the host. The wrapper falls back to `bunx` (pinned to the devDependency range) automatically, which downloads it on first run. (The `--cli` mode has no browser and runs either place, e.g. `docker exec ladan-dev bun run mcp:inspect demo --cli --method tools/list`.)
 
-In the UI, call `show_greeting` to render the greeting-card app; use the Inspector's light/dark toggle to verify the widget adopts the host theme. The slug must exist in `.mcp.json` - run `bun run mcp:sync` to populate it. For api_key servers, UI mode can't be prefilled with the header; the wrapper prints it for you to paste into the Authentication panel, while `--cli` mode wires it automatically.
+In the UI, call `show_greeting` to render the greeting-card app. Use the Inspector's light/dark toggle to verify the widget adopts the host theme. The slug must exist in `.mcp.json`. Run `bun run mcp:sync` to populate it. For api_key servers, UI mode can't prefill the header. The wrapper prints it for you to paste into the Authentication panel, while `--cli` mode wires it automatically.
 
-One gotcha: hosts cache a tool's `ui://` resource for the life of the connection. After changing an app's HTML/CSS/bundle, **reconnect** (Inspector) or **restart** (Claude Desktop) to re-fetch - `bun run dev` rebuilds the bundle live, but an already-connected host keeps serving the old resource.
+One gotcha: hosts cache a tool's `ui://` resource for the life of the connection. After changing an app's HTML/CSS/bundle, **reconnect** (Inspector) or **restart** (Claude Desktop) to re-fetch. `bun run dev` rebuilds the bundle live, but an already-connected host keeps serving the old resource.
 
 For the scripted, in-process variant used by tests, see the `mcp-inspector-testing` skill and `tests/integration/mcp-apps.test.ts`.
 

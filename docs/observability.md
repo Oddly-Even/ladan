@@ -2,10 +2,10 @@
 
 Ladan ships two complementary layers for visibility:
 
-1. **OpenTelemetry** — live traces, metrics, and structured logs. Operator-facing. Vendor-neutral OTLP/HTTP, so you export to any backend; an optional [Langfuse](#langfuse-llm-native-traces) integration adds an LLM-native trace view on the same spans.
-2. **`audit_log` table** — hash-chained, append-only, compliance-grade record of every mutating action. Auditor-facing.
+1. **OpenTelemetry**: live traces, metrics, and structured logs. Operator-facing. Vendor-neutral OTLP/HTTP, so you export to any backend. An optional [Langfuse](#langfuse-llm-native-traces) integration adds an LLM-native trace view on the same spans.
+2. **`audit_log` table**: hash-chained, append-only, compliance-grade record of every mutating action. Auditor-facing.
 
-Both are off by default; the cost-tracking `usage_event` table (Phase 1) writes regardless.
+Both are off by default. The cost-tracking `usage_event` table (Phase 1) writes regardless.
 
 ---
 
@@ -13,24 +13,24 @@ Both are off by default; the cost-tracking `usage_event` table (Phase 1) writes 
 
 ### Local dev
 
-The devcontainer (`.devcontainer/docker-compose.yml`) provisions a Jaeger all-in-one and pre-sets `OTEL_ENABLED=true` with `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318`, so traces, metrics, and logs flow out of the box — no extra config.
+The devcontainer (`.devcontainer/docker-compose.yml`) provisions a Jaeger all-in-one and pre-sets `OTEL_ENABLED=true` with `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318`, so traces, metrics, and logs flow out of the box. No extra config.
 
 - Jaeger UI (the devcontainer's default trace/log viewer): <http://localhost:16686>
 - OTLP/HTTP endpoint inside the compose network: `http://jaeger:4318`
 - OTLP/HTTP endpoint from the host: `http://localhost:4318`
 
-Jaeger is just the dev viewer — in production you point `OTEL_EXPORTER_OTLP_ENDPOINT` at whatever OTLP/HTTP backend you run (see [Pointing at a different backend](#pointing-at-a-different-backend)). The devcontainer additionally pre-wires the Langfuse LLM-trace UI — see [Langfuse (LLM-native traces)](#langfuse-llm-native-traces).
+Jaeger is the dev viewer. In production you point `OTEL_EXPORTER_OTLP_ENDPOINT` at whatever OTLP/HTTP backend you run (see [Pointing at a different backend](#pointing-at-a-different-backend)). The devcontainer also pre-wires the Langfuse LLM-trace UI (see [Langfuse (LLM-native traces)](#langfuse-llm-native-traces)).
 
 ### What's traced
 
 When `OTEL_ENABLED=true`:
 
-- **HTTP requests** (`@opentelemetry/instrumentation-undici` + `-http`) — every Next.js route, every outbound `fetch`.
-- **Postgres** via the underlying `pg` driver (HTTP-level only — Drizzle queries appear as Postgres operations).
-- **Redis / BullMQ** via `@opentelemetry/instrumentation-ioredis` — every Redis call. BullMQ producer→worker trace continuity is not auto-instrumented (the community package is unmaintained); workers still get their own service traces.
-- **Pino logs** via `@opentelemetry/instrumentation-pino` — every `logger.info(...)` line carries the active `trace_id` / `span_id` and is mirrored to the OTel LoggerProvider.
-- **AI SDK calls** — `experimental_telemetry` is enabled at every `generateText` / `embed` / `embedMany` call site. Each call has a wrapping `llm.embed` / `llm.complete` span emitted by `withLlmSpan(...)`, with the AI SDK's `ai.embed` / `ai.generateText` as children. The recorder stamps `gen_ai.usage.*` + `ladan.cost.*` attributes on the `llm.*` span.
-- **MCP tool calls** — every `tools/call` is wrapped in an `mcp.request` span; each handler is wrapped in an `mcp.tool.handler` span by the registry's `instrumentToolHandlers(...)` patch.
+- **HTTP requests** (`@opentelemetry/instrumentation-undici` + `-http`): every Next.js route, every outbound `fetch`.
+- **Postgres** via the underlying `pg` driver (HTTP-level only, Drizzle queries appear as Postgres operations).
+- **Redis / BullMQ** via `@opentelemetry/instrumentation-ioredis`: every Redis call. BullMQ producer-to-worker trace continuity is not auto-instrumented (the community package is unmaintained). Workers still get their own service traces.
+- **Pino logs** via `@opentelemetry/instrumentation-pino`: every `logger.info(...)` line carries the active `trace_id` / `span_id` and is mirrored to the OTel LoggerProvider.
+- **AI SDK calls**: `experimental_telemetry` is enabled at every `generateText` / `embed` / `embedMany` call site. Each call has a wrapping `llm.embed` / `llm.complete` span emitted by `withLlmSpan(...)`, with the AI SDK's `ai.embed` / `ai.generateText` as children. The recorder stamps `gen_ai.usage.*` + `ladan.cost.*` attributes on the `llm.*` span.
+- **MCP tool calls**: every `tools/call` is wrapped in an `mcp.request` span. Each handler is wrapped in an `mcp.tool.handler` span by the registry's `instrumentToolHandlers(...)` patch.
 
 ### Pointing at a different backend
 
@@ -47,22 +47,22 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the backend's OTLP/HTTP receiver. Examples:
 
 ### Env vars
 
-| Var                           | Default                 | Notes                                                                                                                                                                                                                                 |
-| ----------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OTEL_ENABLED`                | `false`                 | Master switch. SDK is only registered when this is `true`.                                                                                                                                                                            |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP collector base URL. Set this **explicitly** to run the ops plane alongside Langfuse — when Langfuse keys are present but this is left at the default, the OTLP trace exporter is skipped (see [Enabling it](#enabling-it)). |
-| `OTEL_EXPORTER_OTLP_HEADERS`  | unset                   | Comma-separated `k=v` pairs for backends needing auth.                                                                                                                                                                                |
-| `OTEL_SERVICE_NAME`           | `ladan`                 | Resource attribute.                                                                                                                                                                                                                   |
-| `OTEL_DEPLOYMENT_ENVIRONMENT` | `production`            | E.g. `prod-malmo`, `staging`.                                                                                                                                                                                                         |
-| `OTEL_DEBUG`                  | `false`                 | Surface the SDK's internal diagnostic logs at DEBUG.                                                                                                                                                                                  |
+| Var                           | Default                 | Notes                                                                                                                                                                                                                                |
+| ----------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OTEL_ENABLED`                | `false`                 | Master switch. SDK is only registered when this is `true`.                                                                                                                                                                           |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | OTLP/HTTP collector base URL. Set this **explicitly** to run the ops plane alongside Langfuse. When Langfuse keys are present but this is left at the default, the OTLP trace exporter is skipped (see [Enabling it](#enabling-it)). |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | unset                   | Comma-separated `k=v` pairs for backends needing auth.                                                                                                                                                                               |
+| `OTEL_SERVICE_NAME`           | `ladan`                 | Resource attribute.                                                                                                                                                                                                                  |
+| `OTEL_DEPLOYMENT_ENVIRONMENT` | `production`            | E.g. `prod-malmo`, `staging`.                                                                                                                                                                                                        |
+| `OTEL_DEBUG`                  | `false`                 | Surface the SDK's internal diagnostic logs at DEBUG.                                                                                                                                                                                 |
 
 ### Workers
 
-`src/workers/crawl.ts`, `src/workers/file-ingest.ts`, and `src/workers/reconcile.ts` import the bootstrap on line 1, so worker processes register their own SDK instance and export their own traces under the same `service.name`. Producer→worker trace continuity (the parent trace from an HTTP enqueue carries into the worker job) is **not** auto-instrumented today. If dashboards want that, wire a manual `context.inject` / `context.extract` around the `Queue.add` / worker processor call.
+`src/workers/crawl.ts`, `src/workers/file-ingest.ts`, and `src/workers/reconcile.ts` import the bootstrap on line 1, so worker processes register their own SDK instance and export their own traces under the same `service.name`. Producer-to-worker trace continuity (the parent trace from an HTTP enqueue carries into the worker job) is **not** auto-instrumented today. If dashboards want that, wire a manual `context.inject` / `context.extract` around the `Queue.add` / worker processor call.
 
 ### Langfuse (LLM-native traces)
 
-[Langfuse](https://langfuse.com) is an optional LLM-native destination layered on the **same** OTel spans — a GenAI-aware trace and evaluation UI on top of the model calls, MCP tool calls, and retrieval steps Ladan already emits. It is **opt-in** and **off in production by default**.
+[Langfuse](https://langfuse.com) is an optional LLM-native destination layered on the **same** OTel spans: a GenAI-aware trace and evaluation UI on top of the model calls, MCP tool calls, and retrieval steps Ladan already emits. It is **opt-in** and **off in production by default**.
 
 #### Enabling it
 
@@ -76,12 +76,12 @@ LANGFUSE_BASEURL=https://cloud.langfuse.com   # or your self-hosted instance
 
 Langfuse and a generic OTLP backend (Grafana/Tempo, Jaeger, …) are **additive, not either/or**: Langfuse gets a _filtered LLM view_, your ops backend gets the _full-fidelity_ stream. The two run side by side so you don't have to choose between LLM observability and general ops tracing.
 
-- **Keys present** → a `LangfuseSpanProcessor` is added; a **filtered, LLM-only** view of the traces streams to Langfuse (Next.js framework/HTTP plumbing dropped — see [What's exported](#whats-exported)).
-- **Keys present _and_ `OTEL_EXPORTER_OTLP_ENDPOINT` set explicitly** → traces **also** stream, **in full** (framework spans included), to that OTLP backend. This is the Langfuse-for-LLM + Grafana-for-ops setup. The devcontainer is exactly this case (Langfuse on, endpoint pre-set to Jaeger), so dev shows both planes live.
-- **Keys present, no explicit `OTEL_EXPORTER_OTLP_ENDPOINT`** → Langfuse only. The OTLP trace exporter is skipped rather than retrying against the unused `http://localhost:4318` default. (Metrics/logs still use that default — see below.)
-- **Keys absent** → traces go only to the generic `OTEL_EXPORTER_OTLP_ENDPOINT` (your OTLP backend; Jaeger in the devcontainer), **unfiltered**.
-- **Metrics and logs always** go to `OTEL_EXPORTER_OTLP_ENDPOINT` regardless — Langfuse only takes traces.
-- `OTEL_ENABLED=false` → nothing is registered and the keys are inert.
+- **Keys present**: a `LangfuseSpanProcessor` is added. A **filtered, LLM-only** view of the traces streams to Langfuse (Next.js framework/HTTP plumbing dropped, see [What's exported](#whats-exported)).
+- **Keys present _and_ `OTEL_EXPORTER_OTLP_ENDPOINT` set explicitly**: traces **also** stream, **in full** (framework spans included), to that OTLP backend. This is the Langfuse-for-LLM + Grafana-for-ops setup. The devcontainer is exactly this case (Langfuse on, endpoint pre-set to Jaeger), so dev shows both planes live.
+- **Keys present, no explicit `OTEL_EXPORTER_OTLP_ENDPOINT`**: Langfuse only. The OTLP trace exporter is skipped rather than retrying against the unused `http://localhost:4318` default. (Metrics/logs still use that default, see below.)
+- **Keys absent**: traces go only to the generic `OTEL_EXPORTER_OTLP_ENDPOINT` (your OTLP backend, Jaeger in the devcontainer), **unfiltered**.
+- **Metrics and logs always** go to `OTEL_EXPORTER_OTLP_ENDPOINT` regardless. Langfuse only takes traces.
+- `OTEL_ENABLED=false`: nothing is registered and the keys are inert.
 
 #### What goes to which system
 
@@ -93,22 +93,22 @@ Langfuse and a generic OTLP backend (Grafana/Tempo, Jaeger, …) are **additive,
 | HTTP / Redis / Postgres spans                                            | ✅ when endpoint set                        | ✅ (default LLM-instrumentor scope keeps HTTP) |
 | Next.js framework spans (middleware, route resolution, "start response") | ✅ when endpoint set                        | ❌ **dropped** (the noise you saw)             |
 | Metrics                                                                  | ✅ always                                   | ❌ never                                       |
-| Logs (Pino → OTel)                                                       | ✅ always                                   | ❌ never                                       |
+| Logs (Pino to OTel)                                                      | ✅ always                                   | ❌ never                                       |
 
-"when endpoint set" = `OTEL_EXPORTER_OTLP_ENDPOINT` is configured (always true in the devcontainer; set it explicitly in prod to run the ops plane alongside Langfuse).
+"when endpoint set" = `OTEL_EXPORTER_OTLP_ENDPOINT` is configured (always true in the devcontainer. Set it explicitly in prod to run the ops plane alongside Langfuse).
 
 #### What's exported
 
-The processor exports the default GenAI/LLM-instrumentor spans **plus** any Ladan span carrying a `langfuse.*` attribute — the `mcp.request` / `mcp.tool.handler` spans and the `knowledge.retrieval` search span, which are tagged with `langfuse.observation.*` / `langfuse.trace.*` / `langfuse.session.id` so they nest correctly as observations in the Langfuse trace tree.
+The processor exports the default GenAI/LLM-instrumentor spans **plus** any Ladan span carrying a `langfuse.*` attribute: the `mcp.request` / `mcp.tool.handler` spans and the `knowledge.retrieval` search span, which are tagged with `langfuse.observation.*` / `langfuse.trace.*` / `langfuse.session.id` so they nest correctly as observations in the Langfuse trace tree.
 
-It **drops Next.js framework spans** (instrumentation scope `next.js`: middleware, route resolution, `executing api route`, `start response`, …). These are pure request plumbing that bury the LLM pipeline under a deep generic tree in every trace — exactly the noise that makes a `search_knowledge` graph hard to read. The drop is **Langfuse-only**: the same spans still flow to the generic OTLP/ops plane, where they belong. The filter lives in `shouldExportSpan` in `src/lib/otel/bootstrap.ts` — add scopes there to thin Langfuse further.
+It **drops Next.js framework spans** (instrumentation scope `next.js`: middleware, route resolution, `executing api route`, `start response`, …). These are pure request plumbing that bury the LLM pipeline under a deep generic tree in every trace, exactly the noise that makes a `search_knowledge` graph hard to read. The drop is **Langfuse-only**: the same spans still flow to the generic OTLP/ops plane, where they belong. The filter lives in `shouldExportSpan` in `src/lib/otel/bootstrap.ts`. Add scopes there to thin Langfuse further.
 
 #### Privacy: client-side masking
 
 PII is scrubbed **before it leaves the process**, so nothing sensitive reaches Langfuse/ClickHouse. Two layers:
 
 1. **No raw prompts in spans.** `recordInputs` / `recordOutputs` are forced **off** at every AI-SDK call site (`src/lib/usage/telemetry.ts`), so the raw prompt / completion / embedded text never lands in the `ai.*` span attributes. I/O that should be trace-visible is attached deliberately (e.g. the search query on the `knowledge.retrieval` span) so it passes through the mask.
-2. **Mask hook.** The span processor's `mask` runs every exported input / output / metadata field through `redactAuditParams` — the same redactor the audit log uses (Swedish personnummer, emails, secrets, SQL literals). Set `AUDIT_REDACT_EMAILS=false` to keep email addresses.
+2. **Mask hook.** The span processor's `mask` runs every exported input / output / metadata field through `redactAuditParams`, the same redactor the audit log uses (Swedish personnummer, emails, secrets, SQL literals). Set `AUDIT_REDACT_EMAILS=false` to keep email addresses.
 
 Because scrubbing happens client-side, Ladan does not depend on Langfuse's server-side (EE) masking feature.
 
@@ -116,13 +116,13 @@ Because scrubbing happens client-side, Ladan does not depend on Langfuse's serve
 
 The devcontainer pre-wires the full Langfuse v3 stack and turns it **on**, so traces appear with no setup:
 
-- Langfuse UI: <http://localhost:3100> — log in with `dev@oddlyeven.se` / `ladan-dev-password`.
-- Project `ladan-dev`, dev keys `pk-lf-ladan-dev` / `sk-lf-ladan-dev` (throwaway — never reuse outside dev).
+- Langfuse UI: <http://localhost:3100>. Log in with `dev@oddlyeven.se` / `ladan-dev-password`.
+- Project `ladan-dev`, dev keys `pk-lf-ladan-dev` / `sk-lf-ladan-dev` (throwaway, never reuse outside dev).
 - Trigger any model call (an MCP `search_knowledge`, a file-workbench `qa`) and the trace shows up under the project, with masked observation input/output.
 
 #### Audit-viewer deep-link
 
-`LANGFUSE_HOST` (browser-facing URL, e.g. `http://localhost:3100`) and `LANGFUSE_PROJECT_ID` build "open full trace" links from audit rows to the matching Langfuse trace. Optional — when unset, audit rows render no trace link.
+`LANGFUSE_HOST` (browser-facing URL, e.g. `http://localhost:3100`) and `LANGFUSE_PROJECT_ID` build "open full trace" links from audit rows to the matching Langfuse trace. Optional: when unset, audit rows render no trace link.
 
 #### Env vars
 
@@ -151,14 +151,14 @@ Every mutating server action, every MCP `tools/call`, every worker job boundary,
 | `id`            | uuid PK     | `gen_random_uuid()` default.                              |
 | `seq`           | bigserial   | Chain order. Use this when walking the chain.             |
 | `ts`            | timestamptz | Insert time.                                              |
-| `action`        | text        | `AuditAction` vocabulary — see `src/lib/audit/types.ts`.  |
+| `action`        | text        | `AuditAction` vocabulary, see `src/lib/audit/types.ts`.   |
 | `actor_kind`    | text        | `operator` \| `mcp-bearer` \| `worker` \| `system`.       |
 | `actor_ref`     | text        | mcp_server.id for `mcp-bearer`, worker name for `worker`. |
 | `session_ref`   | text        | `Mcp-Session-Id` when applicable.                         |
 | `target_type`   | text        | `collection` \| `mcp_server` \| `uploaded_file` \| …      |
 | `target_id`     | text        | Row id or slug.                                           |
 | `tool_name`     | text        | `mcp.tool.call` rows only.                                |
-| `params`        | jsonb       | Redacted input — see redaction section below.             |
+| `params`        | jsonb       | Redacted input, see redaction section below.              |
 | `result`        | text        | `ok` \| `error`.                                          |
 | `error_message` | text        | Set when `result='error'`.                                |
 | `latency_ms`    | integer     | Wall-clock duration of the action.                        |
@@ -169,7 +169,7 @@ Every mutating server action, every MCP `tools/call`, every worker job boundary,
 
 ### Hash chain
 
-Each row hashes the previous row's `row_hash` together with a canonicalized JSON of the content fields. Tampering with `params` after insert requires recomputing every subsequent row's `row_hash` to maintain chain integrity — single-row edits are detectable.
+Each row hashes the previous row's `row_hash` together with a canonicalized JSON of the content fields. Tampering with `params` after insert requires recomputing every subsequent row's `row_hash` to maintain chain integrity. Single-row edits are detectable.
 
 App-side verification:
 
@@ -191,11 +191,11 @@ WHERE a.seq > 1 AND a.prev_hash <> b.row_hash;
 
 `src/lib/audit/redact.ts` runs every `params` blob through three passes before storage:
 
-1. **Key-based** — values under `authorization`, `bearer`, `token`, `password`, `apiKey`, `api_key`, `secret`, `x-api-key`, `cookie`, `set-cookie`, `proxy-authorization` (case-insensitive) are replaced wholesale.
-2. **Value patterns** — Swedish personnummer (10- and 12-digit forms), email addresses, and high-entropy strings (sk-…, 32+ hex, 40+ base64-ish) are scrubbed.
-3. **SQL-aware** — when `params.sql` is present (the `query_table` tool), single-quoted literal values inside the SQL are scrubbed while keywords, identifiers, and operators pass through verbatim. Identifiers in double quotes are preserved.
+1. **Key-based**: values under `authorization`, `bearer`, `token`, `password`, `apiKey`, `api_key`, `secret`, `x-api-key`, `cookie`, `set-cookie`, `proxy-authorization` (case-insensitive) are replaced wholesale.
+2. **Value patterns**: Swedish personnummer (10- and 12-digit forms), email addresses, and high-entropy strings (sk-…, 32+ hex, 40+ base64-ish) are scrubbed.
+3. **SQL-aware**: when `params.sql` is present (the `query_table` tool), single-quoted literal values inside the SQL are scrubbed while keywords, identifiers, and operators pass through verbatim. Identifiers in double quotes are preserved.
 
-Oversized string fields are truncated at 4096 chars with a `…[truncated]` suffix. Circular references cause the recorder to fail-open (no row inserted; error logged).
+Oversized string fields are truncated at 4096 chars with a `…[truncated]` suffix. Circular references cause the recorder to fail-open (no row inserted, error logged).
 
 ### Action vocabulary
 
@@ -237,16 +237,16 @@ SELECT trace_id FROM audit_log WHERE id = '<audit_row_uuid>';
 
 ### Fail-open semantics
 
-The recorder catches all exceptions (DB unreachable, serialization conflict, canonicalization failure, …) and logs at `error` rather than throwing. A failed audit insert never breaks the user-visible operation. Failures show up in Pino → OTel logs and can be alerted on from there.
+The recorder catches all exceptions (DB unreachable, serialization conflict, canonicalization failure, …) and logs at `error` rather than throwing. A failed audit insert never breaks the user-visible operation. Failures show up in Pino-to-OTel logs and can be alerted on from there.
 
-This is a deliberate choice for v1: compliance teams get _durable_ records under normal operation; ops gets resilience. Revisit if SLO targets ever demand "fail closed."
+This is a deliberate choice for v1: compliance teams get _durable_ records under normal operation, and ops gets resilience. Revisit if SLO targets ever demand "fail closed."
 
 ---
 
 ## What's not (yet) instrumented
 
-- **Per-user identity** on operator-side audit rows. Today everything is single-subject `actor_kind='operator'`; OIDC integration will add the real subject without schema changes.
-- **HSM/KMS-signed audit rows.** The sha256 hash chain is enough for the first compliance pass; HSM-anchored signing is a hardening upgrade.
+- **Per-user identity** on operator-side audit rows. Today everything is single-subject `actor_kind='operator'`. OIDC integration will add the real subject without schema changes.
+- **HSM/KMS-signed audit rows.** The sha256 hash chain is enough for the first compliance pass. HSM-anchored signing is a hardening upgrade.
 - **`audit_log` browser UI.** SQL is enough for v1. Build an admin page when query patterns stabilize.
 - **Custom RED/USE metrics** beyond what auto-instrumentations emit.
-- **`pgaudit` Postgres extension** — defence-in-depth opt-in if compliance wants belt-and-braces DB-level capture. No code change required.
+- **`pgaudit` Postgres extension**: defence-in-depth opt-in if compliance wants belt-and-braces DB-level capture. No code change required.

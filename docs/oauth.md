@@ -1,7 +1,7 @@
 # OAuth resource-server setup
 
-Ladan can run each MCP server in one of two auth modes. **Static-bearer**
-(the default) mints an Argon2-hashed token at creation time — fine for
+Ladan runs each MCP server in one of two auth modes. **Static-bearer**
+(the default) mints an Argon2-hashed token at creation time, fine for
 machine-to-machine clients with no end-user identity. **OAuth** validates
 inbound JWTs against the deployment's configured IdP, surfaces the caller's
 identity to tools, and gates per-server access by scope. This doc walks
@@ -9,7 +9,7 @@ through the OAuth side end-to-end.
 
 Implementation is generic per the MCP authorization spec (RFC 9728
 Protected Resource Metadata + standard OAuth 2.1 JWT verification). Any
-compliant IdP works; the worked example at the bottom uses Keycloak,
+compliant IdP works. The worked example at the bottom uses Keycloak,
 but Entra/Auth0/Okta/etc. set up the same way.
 
 ---
@@ -26,25 +26,25 @@ server running `auth_mode='oauth'`:
 - The verified token's standard OIDC claims (`sub`, `email`, `name`,
   `preferred_username`, `scope`) flow into a `CallerIdentity` that
   reaches every tool handler via `ctx.caller`.
-- Tools can personalize on it (grounding renders the email block) and
+- Tools personalize on it (grounding renders the email block) and
   the `audit_log` row gets `actor_kind='mcp-user'` + `actor_ref=<sub>` +
   caller email + scopes.
 
 The protected-resource metadata is published at
 `/.well-known/oauth-protected-resource` (consolidated) and
 `/.well-known/oauth-protected-resource/mcp/<slug>` (per-resource), so
-upstream token brokers can discover the IdP and audience they need to
+upstream token brokers discover the IdP and audience they need to
 exchange tokens against.
 
 ## 2. When to use it
 
 Use `auth_mode='oauth'` when the host wants tool calls to know which
-human is asking — for caller-aware audit, per-user personalization, or
+human is asking: caller-aware audit, per-user personalization, or
 future per-caller authorization. Use `static_bearer` when the caller is a
 backend service and no end-user identity is involved (cron job,
 provisioning script, an upstream host's own admin path).
 
-Two servers using the same template can run different auth modes.
+Two servers using the same template are free to run different auth modes.
 
 ## 3. Setup checklist
 
@@ -53,7 +53,7 @@ Two servers using the same template can run different auth modes.
 Add to `.env.local` (or your deployment secret store):
 
 ```bash
-# Identity provider — the JWT's `iss` must match this exact string.
+# Identity provider. The JWT's `iss` must match this exact string.
 OAUTH_ISSUER=https://your-idp.example/realms/your-realm
 
 # Optional: backchannel JWKS URL when OAUTH_ISSUER isn't reachable from
@@ -105,12 +105,12 @@ oauth-mode server's slug and its **effective** scopes (post-inheritance).
 
 ## 4. Env reference (detailed)
 
-| Var                    | When set                                                                                                                                                          | When unset                                                                                                           |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `OAUTH_ISSUER`         | Required as soon as any `mcp_server` row has `auth_mode='oauth'`. Must equal the JWT's `iss` claim byte-for-byte.                                                 | Boot fails if oauth-mode rows exist (`instrumentation.ts`). Otherwise no-op.                                         |
-| `OAUTH_JWKS_URI`       | Override the discovered `jwks_uri`. The verifier still uses `OAUTH_ISSUER` for `iss` checks; this only affects where signing keys are fetched from.               | Discovery walks `${OAUTH_ISSUER}/.well-known/openid-configuration` and uses the doc's `jwks_uri`.                    |
-| `OAUTH_AUDIENCE`       | Every oauth-mode server expects this exact string in the `aud` claim. Useful when the IdP issues one audience per client and you have many MCP servers behind it. | Audience derived per-slug as `${PUBLIC_BASE_URL}/mcp/${slug}` — RFC 8707, lets a broker request per-resource tokens. |
-| `OAUTH_DEFAULT_SCOPES` | Space-delimited list. Inherited by every oauth-mode server whose `required_scopes` column is `NULL`.                                                              | Effective default is empty — inheriting servers allow any authenticated caller.                                      |
+| Var                    | When set                                                                                                                                                          | When unset                                                                                                                 |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `OAUTH_ISSUER`         | Required as soon as any `mcp_server` row has `auth_mode='oauth'`. Must equal the JWT's `iss` claim byte-for-byte.                                                 | Boot fails if oauth-mode rows exist (`instrumentation.ts`). Otherwise no-op.                                               |
+| `OAUTH_JWKS_URI`       | Override the discovered `jwks_uri`. The verifier still uses `OAUTH_ISSUER` for `iss` checks. This only affects where signing keys are fetched from.               | Discovery walks `${OAUTH_ISSUER}/.well-known/openid-configuration` and uses the doc's `jwks_uri`.                          |
+| `OAUTH_AUDIENCE`       | Every oauth-mode server expects this exact string in the `aud` claim. Useful when the IdP issues one audience per client and you have many MCP servers behind it. | Audience derived per-slug as `${PUBLIC_BASE_URL}/mcp/${slug}` (RFC 8707), which lets a broker request per-resource tokens. |
+| `OAUTH_DEFAULT_SCOPES` | Space-delimited list. Inherited by every oauth-mode server whose `required_scopes` column is `NULL`.                                                              | Effective default is empty. Inheriting servers allow any authenticated caller.                                             |
 
 ### 4a. The dual-port pattern (`OAUTH_JWKS_URI`)
 
@@ -136,18 +136,18 @@ OAUTH_ISSUER=http://keycloak.orb.local:8090/realms/local
 OAUTH_JWKS_URI=http://keycloak.orb.local:8080/realms/local/protocol/openid-connect/certs
 ```
 
-`iss` validation matches byte-for-byte against `OAUTH_ISSUER`; JWKS fetch
+`iss` validation matches byte-for-byte against `OAUTH_ISSUER`. JWKS fetch
 uses `OAUTH_JWKS_URI` and never touches port 8090.
 
 ## 5. Per-server scope model
 
 `mcp_server.required_scopes` is tri-state:
 
-| Value                               | Effective requirement                            | Operator intent                                                                                                                |
-| ----------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `NULL` (default for new oauth rows) | Inherit `OAUTH_DEFAULT_SCOPES`                   | "Same as everything else in this deployment."                                                                                  |
-| `[]` (empty array)                  | No scope check — any authenticated caller passes | "Explicit override: this server is open to all signed-in users."                                                               |
-| `["x", "y"]`                        | Token's `scope` claim must include every entry   | "Replace the default with these." Not additive — the operator is on the hook for re-listing baseline scopes if they want them. |
+| Value                               | Effective requirement                           | Operator intent                                                                                                               |
+| ----------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `NULL` (default for new oauth rows) | Inherit `OAUTH_DEFAULT_SCOPES`                  | "Same as everything else in this deployment."                                                                                 |
+| `[]` (empty array)                  | No scope check, any authenticated caller passes | "Explicit override: this server is open to all signed-in users."                                                              |
+| `["x", "y"]`                        | Token's `scope` claim must include every entry  | "Replace the default with these." Not additive. The operator is on the hook for re-listing baseline scopes if they want them. |
 
 Set via the create/edit dialog's **Use deployment-default scopes** toggle
 
@@ -162,7 +162,7 @@ Failure mode: a token missing any required scope yields **403** +
 
 ## 6. Audience strategy
 
-Pick one of these consciously — they're not interchangeable from a token
+Pick one of these consciously. They're not interchangeable from a token
 broker's perspective:
 
 **Per-slug derived (default).** Each MCP server expects
@@ -178,17 +178,17 @@ password grant for local testing). Spec-aligned but coarser: a token
 that works for one server works for all of them, so you can't use
 audience to separate access.
 
-You can switch later — it's just env. The PRM doc adapts automatically.
+You switch later by changing env. The PRM doc adapts automatically.
 
 ## 7. Verifying the setup
 
 After provisioning an oauth-mode server, run through these in order:
 
 ```bash
-# 1. PRM consolidated doc — every oauth server's effective config
+# 1. PRM consolidated doc, every oauth server's effective config
 curl -s http://localhost:3001/.well-known/oauth-protected-resource | jq
 
-# 2. Per-resource PRM doc — what a token broker actually hits
+# 2. Per-resource PRM doc, what a token broker hits
 curl -s http://localhost:3001/.well-known/oauth-protected-resource/mcp/<slug> | jq
 
 # 3. A `tools/call` with a real JWT
@@ -208,7 +208,7 @@ What to see in `docker logs ladan-dev`:
 | `oauth: jwt verify start` (debug)  | Per-call entry. Carries `tokenAlg` + `tokenKid` (decoded from the header pre-signature-check) for diagnostics.                                    |
 | `oauth: jwt verified` (info)       | Success. Logs `sub`, masked email (`<local-part-length>@<domain>`), `hasName`, `scopes`, `exp`, `iat`. Never the raw JWT or full payload.         |
 | `oauth: auth resolved` (info)      | Resolver tied the verified identity to a specific slug.                                                                                           |
-| `oauth: jwt verify failed` (warn)  | Verification rejected — includes `code` + the jose error class + class message.                                                                   |
+| `oauth: jwt verify failed` (warn)  | Verification rejected. Includes `code` + the jose error class + class message.                                                                    |
 | `oauth: insufficient scope` (warn) | Token verified but missing scope(s). Logs `required`, `presented`, `missing`.                                                                     |
 | `oauth: auth rejected` (warn)      | Resolver's view of the failure with slug + audience + code.                                                                                       |
 
@@ -231,10 +231,10 @@ Ladan does the following:
    downstream MCP call.
 
 If the broker logs "MCP server PRM lists authorization_servers=(X) but
-server is configured for issuer Y" — that's the canonical issuer
+server is configured for issuer Y", that's the canonical issuer
 mismatch described in step 2.
 
-## 9. Appendix — Keycloak walkthrough
+## 9. Appendix: Keycloak walkthrough
 
 Recipe that's been verified end-to-end in this repo's dev environment.
 
@@ -258,19 +258,19 @@ Recipe that's been verified end-to-end in this repo's dev environment.
        - "8080:8080" # backchannel (containers on the same docker net)
    ```
 
-   The two host ports both point at Keycloak's internal 8080; what
-   differs is which side of the docker network can reach which port.
+   The two host ports both point at Keycloak's internal 8080. What
+   differs is which side of the docker network reaches which port.
 
 2. Create realm `local`. Create a confidential client (e.g. `ladan`)
    with **Direct Access Grants** enabled (for password-grant test
-   tokens — never enable in prod).
+   tokens, never enable in prod).
 
 3. Add one of:
-   - **Audience mapper (per-server)** — under Client Scopes / dedicated
+   - **Audience mapper (per-server)**: under Client Scopes / dedicated
      scope, add a Protocol Mapper of type _Audience_ with
      `Included Custom Audience = http://localhost:3001/mcp/<your-slug>`.
      Repeat per MCP server. Use the per-slug audience strategy.
-   - **Audience mapper (global)** — same as above but set
+   - **Audience mapper (global)**: same as above but set
      `Included Custom Audience = ladan` and set `OAUTH_AUDIENCE=ladan`
      on Ladan. Use the global audience strategy.
 
@@ -299,7 +299,7 @@ TOKEN=$(curl -s -X POST \
   | jq -r .access_token)
 ```
 
-Never use the password grant for real users — it bypasses MFA and
+Never use the password grant for real users. It bypasses MFA and
 exposes credentials to the relying party. This is for round-tripping
 the verifier locally.
 
@@ -308,7 +308,7 @@ the verifier locally.
 The `WWW-Authenticate` header on 401/403 responses carries everything
 you need to diagnose. Three patterns cover almost all setup issues:
 
-### 401 — `error="invalid_audience"`
+### 401: `error="invalid_audience"`
 
 ```
 WWW-Authenticate: Bearer resource="...", error="invalid_audience",
@@ -320,10 +320,10 @@ The token's `aud` doesn't match what Ladan expects (the PRM `resource`
 field). Re-check:
 
 - `OAUTH_AUDIENCE` env (global override) OR per-slug derivation
-- The IdP's Audience mapper — make sure it's actually attached to the
+- The IdP's Audience mapper: make sure it's attached to the
   client scope your token request is using.
 
-### 401 — `error="invalid_issuer"`
+### 401: `error="invalid_issuer"`
 
 The token's `iss` claim doesn't match `OAUTH_ISSUER` byte-for-byte. The
 classic dev-bringup case is the hostname mismatch (`localhost` vs
@@ -334,7 +334,7 @@ tolerate aliases. Pick one canonical issuer string and use it in:
 - The IdP's `hostname` config (so the issued tokens carry it)
 - Any upstream token broker's config (same-IdP gate)
 
-### 403 — `error="insufficient_scope"`
+### 403: `error="insufficient_scope"`
 
 ```
 WWW-Authenticate: Bearer ..., error="insufficient_scope", scope="mcp:admin"

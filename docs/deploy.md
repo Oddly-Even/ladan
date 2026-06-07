@@ -2,32 +2,32 @@
 
 Ladan ships as a single Docker image (`ghcr.io/oddly-even/ladan`) that runs in several roles depending on its `CMD`:
 
-| Role               | Command            | What it does                                                                                                                                                                                                                    |
-| ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`              | `app` (default)    | Next.js server — UI, REST API, MCP transports                                                                                                                                                                                   |
-| `worker-crawl`     | `worker-crawl`     | BullMQ worker for the `crawl` queue                                                                                                                                                                                             |
-| `worker-files`     | `worker-files`     | BullMQ worker for the `file-ingest` queue                                                                                                                                                                                       |
-| `worker-reconcile` | `worker-reconcile` | BullMQ worker for the `reconcile` queue                                                                                                                                                                                         |
-| `worker-migrate`   | `worker-migrate`   | BullMQ worker for embedding-model migrations                                                                                                                                                                                    |
-| `worker-eval`      | `worker-eval`      | BullMQ worker for the `eval` queue (evaluation runs)                                                                                                                                                                            |
-| `worker-exec`      | `worker-exec`      | BullMQ worker for the `exec` queue — runs untrusted tabular `query_table` SQL off the web tier (process isolation). Only needed when `EXEC_INLINE=false`; see [Sandboxing](./sandboxing.md#process-isolation--the-exec-worker). |
-| `worker-all`       | `worker-all`       | All six queue workers in one process (small-footprint)                                                                                                                                                                          |
-| `migrate`          | `migrate`          | Apply pending drizzle migrations and exit                                                                                                                                                                                       |
-| CLI                | `cli <args>`       | Operator CLI inside the running image                                                                                                                                                                                           |
+| Role               | Command            | What it does                                                                                                                                                                                                                   |
+| ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app`              | `app` (default)    | Next.js server: UI, REST API, MCP transports                                                                                                                                                                                   |
+| `worker-crawl`     | `worker-crawl`     | BullMQ worker for the `crawl` queue                                                                                                                                                                                            |
+| `worker-files`     | `worker-files`     | BullMQ worker for the `file-ingest` queue                                                                                                                                                                                      |
+| `worker-reconcile` | `worker-reconcile` | BullMQ worker for the `reconcile` queue                                                                                                                                                                                        |
+| `worker-migrate`   | `worker-migrate`   | BullMQ worker for embedding-model migrations                                                                                                                                                                                   |
+| `worker-eval`      | `worker-eval`      | BullMQ worker for the `eval` queue (evaluation runs)                                                                                                                                                                           |
+| `worker-exec`      | `worker-exec`      | BullMQ worker for the `exec` queue. Runs untrusted tabular `query_table` SQL off the web tier (process isolation). Only needed when `EXEC_INLINE=false`. See [Sandboxing](./sandboxing.md#process-isolation--the-exec-worker). |
+| `worker-all`       | `worker-all`       | All six queue workers in one process (small-footprint)                                                                                                                                                                         |
+| `migrate`          | `migrate`          | Apply pending drizzle migrations and exit                                                                                                                                                                                      |
+| CLI                | `cli <args>`       | Operator CLI inside the running image                                                                                                                                                                                          |
 
-Same image for all roles — orchestrators (compose, k8s, Fly, Railway) just pick the command.
+All roles use the same image. Orchestrators (compose, k8s, Fly, Railway) pick the command.
 
 You'll need three backing services. Ladan does not embed them:
 
 - **Postgres 16+** with the `pgvector` and `pgcrypto` extensions installable (the `migrate` role creates them on first run).
-- **Redis 7+** — used exclusively by BullMQ (queues + schedulers).
-- **S3-compatible object storage** — AWS S3, Cloudflare R2, Backblaze B2, MinIO. The bucket must exist before first upload; the app does not auto-create it.
+- **Redis 7+**, used only by BullMQ (queues + schedulers).
+- **S3-compatible object storage**: AWS S3, Cloudflare R2, Backblaze B2, MinIO. The bucket must exist before first upload. The app does not auto-create it.
 
 OpenTelemetry is optional and off by default.
 
 ---
 
-## 1. Quick start — single VPS via Docker Compose
+## 1. Quick start: single VPS via Docker Compose
 
 The fastest path from `git clone` to a running install. Best for homelabs, demos, and small single-tenant installs.
 
@@ -39,7 +39,7 @@ cp .env.example .env
 # Generate the encryption key (required, not rotatable):
 echo "APP_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
 
-# Boot the stack — app + workers + postgres + redis + minio
+# Boot the stack: app + workers + postgres + redis + minio
 docker compose --env-file .env -f deploy/compose.yml up -d
 ```
 
@@ -99,7 +99,7 @@ The Postgres must support the `pgvector` extension. Managed options that ship it
 
 ### Small-footprint / constrained-network deploy
 
-`deploy/compose.yml` runs the four queue workers as four separate containers, giving you independent horizontal scaling. Some hosts can't spare that many containers — e.g. a Podman host whose `subnet_pools` can't allocate enough addresses for an 8-service stack.
+`deploy/compose.yml` runs the four queue workers as four separate containers, giving you independent horizontal scaling. Some hosts can't spare that many containers, e.g. a Podman host whose `subnet_pools` can't allocate enough addresses for an 8-service stack.
 
 `deploy/compose.slim.yml` collapses the four worker services into a single `worker-all` container that consumes all four queues in one process:
 
@@ -113,20 +113,20 @@ docker compose --env-file .env -f deploy/compose.slim.yml up -d
 | `deploy/compose.slim.yml` | migrate · app · **worker-all** · postgres · redis                                                  | 5     |
 | slim + BYO pg/redis       | migrate · app · **worker-all** (pg + redis external)                                               | 3     |
 
-**Trade-off.** `worker-all` gives up _independent_ horizontal scaling — `--scale worker-all=N` scales every queue together, not one at a time. _Vertical_ scaling is unchanged: each queue still honors its own `CRAWL_WORKER_CONCURRENCY` / `FILE_INGEST_WORKER_CONCURRENCY` / `RECONCILE_WORKER_CONCURRENCY` / `MIGRATE_WORKER_CONCURRENCY` inside the single process. When you need per-queue worker containers back, switch to `deploy/compose.yml`.
+**Trade-off.** `worker-all` gives up _independent_ horizontal scaling. `--scale worker-all=N` scales every queue together, not one at a time. _Vertical_ scaling is unchanged: each queue still honors its own `CRAWL_WORKER_CONCURRENCY` / `FILE_INGEST_WORKER_CONCURRENCY` / `RECONCILE_WORKER_CONCURRENCY` / `MIGRATE_WORKER_CONCURRENCY` inside the single process. When you need per-queue worker containers back, switch to `deploy/compose.yml`.
 
-> Two unrelated things are both called "migrate": the one-shot **`migrate`** role applies pending _drizzle schema_ migrations and exits; the **`worker-migrate`** queue (folded into `worker-all`) runs _embedding-model_ migrations at runtime.
+> Two unrelated things are both called "migrate". The one-shot **`migrate`** role applies pending _drizzle schema_ migrations and exits. The **`worker-migrate`** queue (folded into `worker-all`) runs _embedding-model_ migrations at runtime.
 
 ---
 
 ## 3. Kubernetes
 
-Same image, four long-running roles → one Deployment per role + one Job for `migrate`.
+Same image, four long-running roles: one Deployment per role plus one Job for `migrate`.
 
 Minimum manifest sketch (adjust to your conventions):
 
 ```yaml
-# migration Job — runs once per release, blocks the rollout via initContainers/argo sync waves
+# migration Job. Runs once per release, blocks the rollout via initContainers/argo sync waves
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -180,7 +180,7 @@ kind: Deployment
 metadata:
   name: ladan-worker-crawl
 spec:
-  replicas: 2 # scale horizontally — workers compete safely for jobs
+  replicas: 2 # scale horizontally, workers compete safely for jobs
   selector:
     matchLabels: { app: ladan, role: worker-crawl }
   template:
@@ -194,7 +194,7 @@ spec:
           envFrom:
             - secretRef:
                 name: ladan-env
-          # No HTTP — no readiness/liveness probes. Rely on `kubectl logs`
+          # No HTTP, so no readiness/liveness probes. Rely on `kubectl logs`
           # and BullMQ's own stalled-job recovery.
 ---
 apiVersion: apps/v1
@@ -214,7 +214,7 @@ spec:
   # … as above, args: ["worker-reconcile"]
 ```
 
-Wrap a `Service` + `Ingress` around `ladan-app` only — the workers never receive inbound traffic.
+Wrap a `Service` + `Ingress` around `ladan-app` only. The workers never receive inbound traffic.
 
 The `ladan-env` Secret holds the same key/value pairs as the `.env.example`. Keep `APP_ENCRYPTION_KEY` in a separate Secret or external secret store (Vault, External Secrets Operator, AWS Secrets Manager) since rotation invalidates everything.
 
@@ -276,13 +276,13 @@ Wire a "pre-deploy" or "release" hook to run the `migrate` command before each r
 ## 5. Scaling
 
 > **Sizing the fleet.** This section covers the scaling _mechanics_ (how to add
-> replicas / raise concurrency). For workload-based sizing — how many workers you
-> need for X sites / pages / files, full-vs-slim, and fitting an instance cap —
+> replicas / raise concurrency). For workload-based sizing (how many workers you
+> need for X sites / pages / files, full-vs-slim, and fitting an instance cap),
 > see [Scaling and capacity planning](scaling.md).
 
-### Horizontal — more worker processes
+### Horizontal: more worker processes
 
-Workers are stateless. Multiple instances connecting to the same Redis queue compete safely; each job is locked to one worker until acked or its lock times out. **You can run as many replicas as you want.** Job ordering is best-effort, never strict.
+Workers are stateless. Multiple instances connecting to the same Redis queue compete safely. Each job is locked to one worker until acked or its lock times out. **Run as many replicas as you want.** Job ordering is best-effort, never strict.
 
 **Compose:**
 
@@ -294,26 +294,26 @@ docker compose -f deploy/compose.yml up -d --scale worker-crawl=3 --scale worker
 
 **Fly / Railway:** scale per process group via `fly scale count …` or the platform UI.
 
-Schedulers (`registerRefreshSweep`, `registerStorageSweep`, `scheduleMcpCleanup`, `scheduleStagedCleanup`) are idempotent — N replicas don't cause N× scheduler fan-out. Only one replica wins each scheduler upsert in Redis; the rest no-op.
+Schedulers (`registerRefreshSweep`, `registerStorageSweep`, `scheduleMcpCleanup`, `scheduleStagedCleanup`) are idempotent. N replicas don't cause N× scheduler fan-out. Only one replica wins each scheduler upsert in Redis. The rest no-op.
 
-The **`storage-sweep`** job runs on the crawl worker every `STORAGE_SWEEP_INTERVAL_MS` (default 6h). It measures the instance's platform-storage footprint — Postgres size plus an authoritative S3 `ListObjectsV2` walk — into the `storage_metric_snapshot` table, surfaced on the admin-only **`/usage`** page and the `GET /api/admin/storage` endpoint. See [Storage metering](./storage-metering.md).
+The **`storage-sweep`** job runs on the crawl worker every `STORAGE_SWEEP_INTERVAL_MS` (default 6h). It measures the instance's platform-storage footprint (Postgres size plus an authoritative S3 `ListObjectsV2` walk) into the `storage_metric_snapshot` table, surfaced on the admin-only **`/usage`** page and the `GET /api/admin/storage` endpoint. See [Storage metering](./storage-metering.md).
 
-### Vertical — concurrency per worker
+### Vertical: concurrency per worker
 
 Each worker runs multiple jobs in parallel inside one process. The defaults are tuned for the bundled extractors and embedding round-trips:
 
-- `CRAWL_WORKER_CONCURRENCY` — default `2`. Prefer horizontal replicas with low per-process concurrency for production crawls; use `1` when embedding providers are slow or memory is tight.
-- `FILE_INGEST_WORKER_CONCURRENCY` — default `1`. PDF extraction + embedding round-trips are CPU- and network-heavy; keep low unless you swap in a network-bound cloud parser.
-- `RECONCILE_WORKER_CONCURRENCY` — default `2`. Derived index reconciliation is database-heavy; scale gradually if the Index health tab shows persistent lag.
-- `CRAWLEE_MEMORY_MBYTES` — default `1024`. Crawlee's internal autoscaled-pool budget per crawl runner; this is not a container limit, so still set Docker/Dokploy memory limits separately.
-- `CRAWL_LARGE_PAGE_TEXT_WARN_CHARS` — default `300000`. Logs a warning when an HTML page is large enough to deserve attention; content is still preserved.
-- `CRAWL_EMBED_BATCH_SIZE` — default `4`. Number of chunks per embedding provider request during crawl indexing.
+- `CRAWL_WORKER_CONCURRENCY`: default `2`. Prefer horizontal replicas with low per-process concurrency for production crawls. Use `1` when embedding providers are slow or memory is tight.
+- `FILE_INGEST_WORKER_CONCURRENCY`: default `1`. PDF extraction + embedding round-trips are CPU- and network-heavy. Keep low unless you swap in a network-bound cloud parser.
+- `RECONCILE_WORKER_CONCURRENCY`: default `2`. Derived index reconciliation is database-heavy. Scale gradually if the Index health tab shows persistent lag.
+- `CRAWLEE_MEMORY_MBYTES`: default `1024`. Crawlee's internal autoscaled-pool budget per crawl runner. This is not a container limit, so set Docker/Dokploy memory limits separately.
+- `CRAWL_LARGE_PAGE_TEXT_WARN_CHARS`: default `300000`. Logs a warning when an HTML page is large enough to deserve attention. Content is still preserved.
+- `CRAWL_EMBED_BATCH_SIZE`: default `4`. Number of chunks per embedding provider request during crawl indexing.
 
-Setting both lower than the number of replicas gives finer-grained backpressure (more replicas, less per-replica concurrency); setting them higher amortizes the per-process boot cost (fewer replicas, more parallelism per replica).
+Setting both lower than the number of replicas gives finer-grained backpressure (more replicas, less per-replica concurrency). Setting them higher amortizes the per-process boot cost (fewer replicas, more parallelism per replica).
 
-### Horizontal — more app replicas
+### Horizontal: more app replicas
 
-The `app` role is stateless (sessions ride a signed encrypted cookie). Run N replicas behind a load balancer — no sticky sessions required. The MCP transport keeps its session state in-memory keyed by `Mcp-Session-Id`; the streaming HTTP transport reconstitutes from disk-persisted session rows on cross-replica requests, so you don't need to pin clients to one replica.
+The `app` role is stateless (sessions ride a signed encrypted cookie). Run N replicas behind a load balancer, no sticky sessions required. The MCP transport keeps its session state in-memory keyed by `Mcp-Session-Id`. The streaming HTTP transport reconstitutes from disk-persisted session rows on cross-replica requests, so you don't need to pin clients to one replica.
 
 ### Database connections
 
@@ -343,7 +343,7 @@ Each `app` / worker process opens a small Postgres pool (`postgres` library defa
    docker compose --env-file .env -f deploy/compose.yml up -d
    ```
 
-For zero-downtime upgrades on k8s, the `migrate` Job runs as a pre-rollout hook; the app Deployment rolls only after migrations succeed. Worker Deployments tolerate restarts — in-flight jobs are returned to the queue when their lock expires (~30s) and picked up by the new worker pod.
+For zero-downtime upgrades on k8s, the `migrate` Job runs as a pre-rollout hook. The app Deployment rolls only after migrations succeed. Worker Deployments tolerate restarts. In-flight jobs are returned to the queue when their lock expires (~30s) and picked up by the new worker pod.
 
 ---
 
@@ -355,10 +355,10 @@ Three data stores hold state. Back them up on different cadences:
 | -------------------- | --------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Postgres             | `pg_dump` or managed snapshots    | Daily, hourly WAL | Includes all metadata, embeddings, MCP servers, sources, audit log. Source of truth.                                                                                     |
 | S3 bucket            | S3 versioning or lifecycle copy   | Continuous        | Uploaded files. Lose this and `Collections` + `MCP file-workbench` files become unreachable.                                                                             |
-| Redis                | Not critical                      | None required     | BullMQ in-flight jobs. AOF in `deploy/compose.yml` lets a Redis restart resume without data loss; total loss costs you at most the queue contents at the moment of loss. |
+| Redis                | Not critical                      | None required     | BullMQ in-flight jobs. AOF in `deploy/compose.yml` lets a Redis restart resume without data loss. Total loss costs you at most the queue contents at the moment of loss. |
 | `APP_ENCRYPTION_KEY` | Out-of-band (1Password, Vault, …) | Once, then never  | NOT in the database. Lose it and every encrypted provider credential + MCP bearer is gone.                                                                               |
 
-Restore order: encryption key → Postgres → S3 → Redis (start empty).
+Restore order: encryption key, then Postgres, then S3, then Redis (start empty).
 
 ---
 
@@ -380,7 +380,7 @@ Common uses: provisioning the first set of embedding models, minting API keys fo
 
 ## 9. Reference
 
-- **Env schema:** `src/lib/config.ts` is the authoritative list; `.env.example` mirrors it.
+- **Env schema:** `src/lib/config.ts` is the authoritative list. `.env.example` mirrors it.
 - **Migrations:** `drizzle/migrations/*.sql`. Applied by `src/lib/db/migrate.ts`.
 - **Health endpoints:** `GET /api/healthz` (liveness), `GET /api/readyz` (DB + Redis reachability).
 - **OAuth/MCP setup:** see `docs/oauth.md`.
