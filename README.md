@@ -38,7 +38,7 @@ Every collection can be published as an MCP tool endpoint. AI clients call `sear
 
 ### Picks the right retrieval strategy per question
 
-Retrieval isn't one-size-fits-all. Ladan exposes a set of strategies over the same corpus — `precise` chunk-level lookups, `broad` full-page context for synthesis, and a multi-hop `deep_retrieve` loop for hard or multi-part questions — with hybrid dense + Swedish-keyword fusion and optional reranking to sharpen results. The strategy set grows over time behind a stable MCP tool surface, so clients keep working as retrieval improves. See [RAG retrieval modes](docs/rag-retrieval-modes.md).
+Retrieval isn't one-size-fits-all. Ladan exposes a ladder of strategies over the same corpus — `precise` chunk-level lookups, `broad` full-page context, a multi-hop `deep_retrieve` loop for hard or multi-part questions, an `overview` that returns finished cited synthesis, and a `research` tool that plans sub-questions and writes a sectioned, citation-backed report — with hybrid dense + Swedish-keyword fusion and optional reranking to sharpen results. Lighter helpers (`expand_context`, `browse_documents`, `get_document`) let clients verify and navigate the corpus without a model call. The strategy set grows over time behind a stable MCP tool surface, so clients keep working as retrieval improves. See [RAG retrieval modes](docs/rag-retrieval-modes.md).
 
 ### Supports ad-hoc file Q&A
 
@@ -48,47 +48,59 @@ The file-workbench template lets LLMs ingest user-uploaded files on the fly, the
 
 CSV and XLSX files are queryable through DuckDB, so structured files can be analyzed without a separate warehouse.
 
+### Keeps watch on changing sources
+
+Sources re-crawl on a per-source cadence with SHA-256 change detection, so unchanged pages skip re-indexing. A `list_recent_changes` feed answers "what's new" without a query, and recency-ranked search surfaces freshly added or updated documents — environmental scanning (_omvärldsbevakning_) over your own corpus. See [Omvärldsbevakning](docs/omvarldsbevakning.md).
+
+### Operates over MCP, configures as code
+
+Everything an operator can do in the UI is also a [management MCP server](docs/management-mcp.md) — collections, sources, servers, keys, models, users — so an agent can run Ladan itself. The same surface reconciles [declaratively](docs/declarative-config.md), Terraform-style, with `plan` / `apply` / `export`. Curated [prompt recipes](docs/mcp-prompts.md) are authored once and projected to every client. Ladan plugs into AI platforms as a standard MCP/OpenAPI provider — [Eneo](docs/eneo.md) and [OpenWebUI](docs/openwebui.md) are wired up out of the box.
+
 ### Keeps operators in control
 
-Bring your own embedding and completion models from any OpenAI-compatible provider. Self-host on a single VPS or scale across Kubernetes with one Docker image and separate runtime roles.
+Bring your own embedding and completion models from any OpenAI-compatible provider. Track the hosting footprint — database and object-storage bytes — separately from inference cost with built-in [storage metering](docs/storage-metering.md). Self-host on a single VPS or scale across Kubernetes with one Docker image and separate runtime roles.
 
 ---
 
 ## Features at a glance
 
-| Category               | Capabilities                                                                                                                                                                                                                                                                                                     |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ingestion**          | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source                                                                                                                                                           |
-| **Search & Retrieval** | Precise & broad retrieval modes · Hybrid search (dense + Swedish keyword via RRF) · Multi-hop `deep_retrieve` · Multi-source cited `research` reports · Citation context-expansion · Optional reranking · Citation metadata on every result · Section-level granularity ([details](docs/rag-retrieval-modes.md)) |
-| **Evaluation**         | Golden Q&A sets per collection · A/B retrieval runs scored on P@1 / MRR / nDCG · Optional LLM-judge faithfulness · Per-run cost tracking · Cancellation & orphan recovery ([details](docs/evaluation.md))                                                                                                        |
-| **MCP Server**         | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Templates (knowledge, file-workbench, audio-transcription, grounding, e-services, feeds) · Gateway servers with progressive tool discovery · Tool spec transparency ([details](docs/mcp-servers.md))                                            |
-| **Operator UI**        | Collection & source management · Sitemap auto-discovery & sub-scope crawl reuse · Admin/editor/viewer RBAC · Health dashboard (pages/hr, success rate, costs) · Provider & model config · Embedding-model migration · MCP playground · User & API key management                                                 |
-| **Observability**      | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · OpenTelemetry-compatible traces & logs (export to any OTLP backend) · Opt-in Langfuse LLM observability with client-side PII masking                                                                                                    |
-| **i18n**               | Swedish (default) + English · Locale-aware dates and numbers                                                                                                                                                                                                                                                     |
-| **Deployment**         | Single multi-arch Docker image · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency                                                                                                                                                                                             |
+| Category                | Capabilities                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ingestion**           | Web crawling with auto-refresh · Document upload (PDF, DOCX, MD, TXT) · CSV/XLSX analysis · Structure-aware chunking · Configurable cadence per source                                                                                                                                                                                                                                          |
+| **Search & Retrieval**  | Precise & broad retrieval modes · Hybrid search (dense + Swedish keyword via RRF) · Multi-hop `deep_retrieve` · Cited `overview` synthesis · Multi-source `research` reports · `expand_context` + `browse_documents` / `get_document` navigation · `list_recent_changes` what's-new feed · Optional reranking · Citation metadata on every result ([details](docs/rag-retrieval-modes.md))      |
+| **Evaluation**          | Golden Q&A sets per collection · A/B retrieval runs scored on P@1 / MRR / nDCG · Optional LLM-judge faithfulness · Per-run cost tracking · Cancellation & orphan recovery ([details](docs/evaluation.md))                                                                                                                                                                                       |
+| **MCP Server**          | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Templates (knowledge, file-workbench, audio-transcription, grounding, e-services, feeds, management) · MCP prompts primitive + recipe catalog · Interactive MCP Apps (`ui://` widgets) · Gateway servers with progressive discovery or [code mode](docs/codemode.md) · Tool spec transparency ([details](docs/mcp-servers.md)) |
+| **Operate & integrate** | Run Ladan over MCP (management server) · Declarative `plan` / `apply` / `export` config · Vendor-neutral prompt recipes projected to every client · [Eneo](docs/eneo.md) external-knowledge-provider + native pairing · [OpenWebUI](docs/openwebui.md) OpenAPI tool servers + model-admin from chat                                                                                             |
+| **Operator UI**         | Collection & source management · Sitemap auto-discovery & sub-scope crawl reuse · Admin/editor/viewer RBAC · Access grants (API-key-first) with built-in playground · Public completion endpoints (rate-limit + Turnstile) · Health & usage dashboards · Provider & model config · Embedding-model migration · Sortable, paginated lists                                                        |
+| **Observability**       | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · Platform [storage metering](docs/storage-metering.md) (DB + object-storage footprint) · OpenTelemetry-compatible traces & logs (export to any OTLP backend) · Opt-in Langfuse LLM observability with client-side PII masking                                                                                           |
+| **i18n**                | Swedish (default) + English · Locale-aware dates and numbers                                                                                                                                                                                                                                                                                                                                    |
+| **Deployment**          | Single multi-arch Docker image · Many runtime roles (`app` + crawl / files / reconcile / migrate / eval / exec workers, or one `worker-all`) · Compose bundle (Postgres + Redis + MinIO included) · Env-tunable worker concurrency                                                                                                                                                              |
 
 ## MCP servers and templates
 
 Every published endpoint is an MCP server at `/mcp/{slug}`, minted from a template. The built-ins:
 
-- **`knowledge`** - operator pins Collections; one or more `search_knowledge` tools surface the retrievable corpus. Collections combine crawled web pages and operator-uploaded files into a single ranked search. Optional `deep_retrieve` and a `clarify` tool (ask the user a multiple-choice question).
-- **`file-workbench`** - ad-hoc file Q&A and summarization. The LLM ingests files via `ingest_urls`, then `qa`, `summarize`, `list_files`, and `delete_file` operate on session-scoped `file_id`s.
+- **`knowledge`** - operator pins Collections; `search_knowledge` surfaces the retrievable corpus, combining crawled web pages and operator-uploaded files into a single ranked search. A configurable set of optional tools layers on top: `deep_retrieve`, `overview`, `research`, `expand_context`, `browse_documents` / `get_document`, `list_recent_changes`, an `ask_user` clarification prompt, and on-the-fly file ingestion.
+- **`file-workbench`** - ad-hoc file Q&A and summarization. The LLM ingests files via `ingest_urls`, then `qa`, `summarize`, `list_files`, and `delete_file` operate on session-scoped `file_id`s. CSV/XLSX gain `inspect_table` / `query_table`.
 - **`audio-transcription`** - upload audio in chat, `transcribe` with timestamps (plus `audio_metadata`), then `qa` / `summarize` over the transcript.
 - **`grounding`** - `get_chat_grounding` returns today's date and operator-configured organization context.
 - **`open-eplatform`** - `search_eservices` over Open ePlatform municipal e-service Collections.
 - **`feeds`** - `search_feeds` over RSS/Atom feed Collections: topical search plus a recency listing with publish-date and category filters.
+- **`management`** - operate Ladan itself over MCP: ~80 control-plane tools (collections, sources, servers, keys, models, users, evaluations) behind progressive discovery, sharing the [command layer](docs/management-mcp.md) the web UI uses. Admin-only; a management key is a root credential.
+
+Servers also speak the **prompts** primitive: a vendor-neutral [recipe catalog](docs/mcp-prompts.md) is authored once and surfaces as `prompts/list` slash-commands in MCP clients and as presets in OpenWebUI, gated by which tools a server exposes. Tools can return **MCP Apps** — interactive `ui://` widgets (search-result cards, the `ask_user` form, transcript viewers) that spec-compliant hosts render inline, falling back to text elsewhere.
 
 **Gateway servers** compose several existing servers behind one endpoint, with non-escalating per-member access and a choice of tool exposure — flat, progressive discovery, or [code mode](docs/codemode.md) (the model writes JavaScript that orchestrates members' tools in one call). See [MCP servers](docs/mcp-servers.md).
 
 ## Tech stack
 
-All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelcontextprotocol/sdk` (MCP server) + LangGraph (file-workbench `qa` + `summarize` graphs) + Drizzle ORM + pgvector + Vercel AI SDK + S3-compatible object storage.
+All-TypeScript single Next.js app. Crawlee (crawling) + BullMQ (jobs) + `@modelcontextprotocol/sdk` (MCP server) + LangGraph (file-workbench `qa` + `summarize` graphs) + Drizzle ORM + pgvector + Vercel AI SDK + DuckDB (tabular queries) + QuickJS/WASM (code-mode sandbox) + S3-compatible object storage.
 
 ---
 
 ## Production install
 
-One image, five roles (`app`, `worker-crawl`, `worker-files`, `worker-reconcile`, `migrate`) - published to GHCR on each tagged release. The same image runs everywhere: Docker Compose on a VPS, Kubernetes, Fly.io / Railway / Render.
+One image, many roles - the `app` server, dedicated `worker-crawl` / `worker-files` / `worker-reconcile` / `worker-migrate` / `worker-eval` / `worker-exec` workers (or a single `worker-all`), and a one-shot `migrate` - published to GHCR on each tagged release. Orchestrators just pick the command. The same image runs everywhere: Docker Compose on a VPS, Kubernetes, Fly.io / Railway / Render. See [Deploy Ladan in production](docs/deploy.md) for the full role table.
 
 The fastest path from clone to running install:
 
@@ -119,7 +131,7 @@ Then install dependencies, migrate, and start the app from inside the dev shell:
 bun install
 bun run db:migrate
 bun run dev          # Next.js on http://localhost:3001
-bun run workers:dev  # crawl + file-ingest + reconcile workers (in a second terminal)
+bun run workers:dev  # all six workers (crawl, file-ingest, reconcile, migrate, eval, exec) in a second terminal
 ```
 
 See [Local development](docs/development.md) for environment setup, workers, test commands, and MCP Inspector usage.
@@ -142,6 +154,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Web crawling and sources](docs/crawling.md)
 - [File uploads and file-workbench](docs/file-workbench.md)
 - [Sandboxing server-side code & SQL execution](docs/sandboxing.md)
+- [Code mode (gateway tool orchestration in a sandbox)](docs/codemode.md)
 - [Audio transcription](docs/audio-transcription.md)
 - [OAuth setup](docs/oauth.md)
 - [Observability and audit log](docs/observability.md)
