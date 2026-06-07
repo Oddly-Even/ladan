@@ -83,6 +83,21 @@ export default defineMcpTemplate({
       required: false,
       dependsOn: "enable_overview",
     },
+    enable_deep_research: {
+      type: "boolean",
+      label: "Expose research",
+      description:
+        "Add a research tool that writes a structured, cited report: it plans sub-questions, runs a deep_retrieve loop for each, and synthesizes the evidence into multi-section prose with [n] citations. The deepest and most costly strategy (several multi-hop retrievals plus synthesis), so it is opt-in. Requires a model below.",
+      defaultValue: false,
+    },
+    research_model_id: {
+      type: "completion_model_single",
+      label: "Research model",
+      description:
+        "Completion model used to plan sub-questions, judge relevance in each deep_retrieve loop, and write the final cited report. Required when research is enabled.",
+      required: false,
+      dependsOn: "enable_deep_research",
+    },
     enable_recent_changes: {
       type: "boolean",
       label: "Expose list_recent_changes",
@@ -144,6 +159,13 @@ export default defineMcpTemplate({
         "Add a get_document tool that returns one document's full text by exact id or URL. Pairs with browse_documents (and search_knowledge) so the model can read a whole document after locating it. No model required.",
       defaultValue: false,
     },
+    enable_expand_context: {
+      type: "boolean",
+      label: "Expose expand_context",
+      description:
+        "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required.",
+      defaultValue: false,
+    },
   },
   setup: {
     kind: "parameter_form",
@@ -190,6 +212,19 @@ export default defineMcpTemplate({
         collections,
         completionModelId: overviewModelId,
         ...(overviewRerankModelId ? { rerankModelId: overviewRerankModelId } : {}),
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
+    if (params.enable_deep_research === true) {
+      const researchModelId =
+        typeof params.research_model_id === "string" ? params.research_model_id : "";
+      if (!researchModelId) {
+        throw new Error("enable_deep_research requires a research model (research_model_id)");
+      }
+      tools.push({
+        kind: "deep_research",
+        collections,
+        completionModelId: researchModelId,
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }
@@ -244,6 +279,13 @@ export default defineMcpTemplate({
     if (params.enable_get_document === true) {
       tools.push({
         kind: "get_document",
+        collections,
+        descriptionOverride: { enabled: true, helperGeneration: true },
+      });
+    }
+    if (params.enable_expand_context === true) {
+      tools.push({
+        kind: "expand_context",
         collections,
         descriptionOverride: { enabled: true, helperGeneration: true },
       });

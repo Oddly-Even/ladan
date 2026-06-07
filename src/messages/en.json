@@ -526,7 +526,9 @@
         "reduce": "Reduce",
         "embed": "Embed",
         "synthesize": "Synthesize",
-        "load": "Load"
+        "load": "Load",
+        "plan": "Plan",
+        "investigate": "Investigate"
       },
       "stepDesc": {
         "simple": {
@@ -540,6 +542,7 @@
           "grounding": "Assemble today's date and the operator-configured organization grounding context.",
           "browse_documents": "Filter and paginate the collection's documents by metadata; return a page plus the total count.",
           "get_document": "Look up a single document by id or URL and return its full content.",
+          "expand_context": "Look up the chunks neighboring a search hit by chunk id or citation URI; return them in document order.",
           "list_recent_changes": "List the documents that changed in the requested window, newest first.",
           "search_feeds": "Search the configured feeds and return the matching entries.",
           "file_workbench_ingest_url": "Fetch each URL, extract its text, chunk and embed it for retrieval; return a file_id per URL.",
@@ -564,6 +567,13 @@
           "map": "Summarize each source page individually with an LLM, at bounded concurrency.",
           "reduce": "Fuse the per-source summaries into one grounded synthesis with [n] citations.",
           "response": "Return the finished overview prose plus its citation list across N sources."
+        },
+        "dres": {
+          "request": "The client calls research with a question and optional max_sub_questions.",
+          "plan": "An LLM breaks the question into a few focused sub-questions.",
+          "investigate": "Run a deep_retrieve loop for each sub-question, then dedupe the evidence into one source set.",
+          "synthesize": "An LLM writes a structured, sectioned report from the sources with [n] citations.",
+          "response": "Return the finished report plus its citation list and the sub-questions explored."
         },
         "qa": {
           "request": "The client calls qa with a question and the relevant file_ids.",
@@ -975,6 +985,14 @@
               "label": "Rerank model",
               "description": "Optional reranker for the overview's retrieved source pool. When set, the most relevant sources are selected before synthesis. Leave empty for plain dense ranking."
             },
+            "enable_deep_research": {
+              "label": "Expose research",
+              "description": "Add a research tool that writes a structured, cited report: it plans sub-questions, runs a deep_retrieve loop for each, and synthesizes the evidence into multi-section prose with [n] citations. The deepest and most costly strategy (several multi-hop retrievals plus synthesis), so it is opt-in. Requires a model below."
+            },
+            "research_model_id": {
+              "label": "Research model",
+              "description": "Completion model used to plan sub-questions, judge relevance in each deep_retrieve loop, and write the final cited report. Required when research is enabled."
+            },
             "enable_recent_changes": {
               "label": "Expose list_recent_changes",
               "description": "Add a list_recent_changes tool — the omvärldsbevakning 'what's new' feed. Lists documents recently added or changed across this server's collections, ordered by change time (no query, no model). Useful for monitoring crawled sources for new or updated content."
@@ -1006,6 +1024,10 @@
             "enable_get_document": {
               "label": "Expose get_document",
               "description": "Add a get_document tool that returns one document's full text by exact id or URL. Pairs with browse_documents (and search_knowledge) so the model can read a whole document after locating it. No model required."
+            },
+            "enable_expand_context": {
+              "label": "Expose expand_context",
+              "description": "Add an expand_context tool that returns the chunks neighboring a search hit (by chunk id or citation URI), in document order — so the model can verify a quote and read the surrounding context without searching again. Pairs with search_knowledge's precise mode. No model required."
             }
           }
         },
@@ -1955,9 +1977,10 @@
       "exposureCode": "Code",
       "exposureCodeHelp": "Only search_docs and run_code are listed; the model orchestrates the tools by writing sandboxed JS. Most token-efficient for a large tool set.",
       "capability": {
-        "knowledge": "Knowledge (search, browse, get, recent changes)",
+        "knowledge": "Knowledge (search, browse, get, expand, recent changes)",
         "deep_retrieve": "Deep retrieve",
         "overview": "Overview",
+        "deep_research": "Deep research",
         "file_workbench": "File workbench",
         "feeds": "Feeds",
         "eservices": "E-services"

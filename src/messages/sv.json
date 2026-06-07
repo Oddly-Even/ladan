@@ -526,7 +526,9 @@
         "reduce": "Syntetisera",
         "embed": "Vektorisera",
         "synthesize": "Syntetisera",
-        "load": "Läs in"
+        "load": "Läs in",
+        "plan": "Planera",
+        "investigate": "Undersök"
       },
       "stepDesc": {
         "simple": {
@@ -540,6 +542,7 @@
           "grounding": "Sammanställ dagens datum och den operatörskonfigurerade organisationskontexten.",
           "browse_documents": "Filtrera och sidindela samlingens dokument efter metadata; returnera en sida plus totalt antal.",
           "get_document": "Slå upp ett enskilt dokument via id eller URL och returnera hela innehållet.",
+          "expand_context": "Slå upp de intilliggande textstyckena till en sökträff via chunk-id eller citat-URI och returnera dem i dokumentordning.",
           "list_recent_changes": "Lista de dokument som ändrats inom det angivna intervallet, nyast först.",
           "search_feeds": "Sök i de konfigurerade flödena och returnera de matchande posterna.",
           "file_workbench_ingest_url": "Hämta varje URL, extrahera texten, dela upp den i stycken och vektorisera den för sökning; returnera ett file_id per URL.",
@@ -564,6 +567,13 @@
           "map": "Sammanfatta varje källsida för sig med en LLM, med begränsad parallellitet.",
           "reduce": "Smält samman sammanfattningarna per källa till en grundad syntes med [n]-citat.",
           "response": "Returnera den färdiga översiktstexten plus dess citatlista över N källor."
+        },
+        "dres": {
+          "request": "Klienten anropar research med en fråga och valfritt max_sub_questions.",
+          "plan": "En LLM delar upp frågan i några fokuserade delfrågor.",
+          "investigate": "Kör en deep_retrieve-loop för varje delfråga och avduplicera sedan underlaget till en gemensam källuppsättning.",
+          "synthesize": "En LLM skriver en strukturerad, sektionsindelad rapport från källorna med [n]-citat.",
+          "response": "Returnera den färdiga rapporten plus dess citatlista och de delfrågor som undersöktes."
         },
         "qa": {
           "request": "Klienten anropar qa med en fråga och de relevanta file_ids.",
@@ -975,6 +985,14 @@
               "label": "Rerank-modell",
               "description": "Valfri rerank-modell för den källpool som overview hämtar. När den är satt väljs de mest relevanta källorna ut före syntesen. Lämna tomt för vanlig tät rankning."
             },
+            "enable_deep_research": {
+              "label": "Exponera research",
+              "description": "Lägg till ett research-verktyg som skriver en strukturerad, källhänvisad rapport: det planerar delfrågor, kör en deep_retrieve-loop för varje och syntetiserar underlaget till sektionsindelad text med [n]-citat. Den djupaste och dyraste strategin (flera flerstegssökningar plus syntes), så den är frivillig. Kräver en modell nedan."
+            },
+            "research_model_id": {
+              "label": "Research-modell",
+              "description": "Completion-modell som planerar delfrågor, bedömer relevans i varje deep_retrieve-loop och skriver den slutliga källhänvisade rapporten. Krävs när research är aktiverat."
+            },
             "enable_recent_changes": {
               "label": "Exponera list_recent_changes",
               "description": "Lägg till ett list_recent_changes-verktyg — omvärldsbevakningens \"vad är nytt\"-flöde. Listar dokument som nyligen lagts till eller ändrats i serverns samlingar, ordnade efter ändringstid (ingen fråga, ingen modell). Användbart för att bevaka crawlade källor efter nytt eller uppdaterat innehåll."
@@ -1006,6 +1024,10 @@
             "enable_get_document": {
               "label": "Exponera get_document",
               "description": "Lägg till ett get_document-verktyg som returnerar ett dokuments fulltext via exakt id eller URL. Kompletterar browse_documents (och search_knowledge) så att modellen kan läsa ett helt dokument efter att ha hittat det. Ingen modell krävs."
+            },
+            "enable_expand_context": {
+              "label": "Exponera expand_context",
+              "description": "Lägg till ett expand_context-verktyg som returnerar textstyckena intill en sökträff (via chunk-id eller citat-URI), i dokumentordning — så att modellen kan verifiera ett citat och läsa det omgivande sammanhanget utan att söka igen. Kompletterar search_knowledges precisa läge. Ingen modell krävs."
             }
           }
         },
@@ -1930,9 +1952,10 @@
       "exposureCode": "Code",
       "exposureCodeHelp": "Endast search_docs och run_code listas; modellen orkestrerar verktygen genom att skriva sandlådekörd JS. Mest tokeneffektivt för många verktyg.",
       "capability": {
-        "knowledge": "Kunskap (sök, bläddra, hämta, senaste ändringar)",
-        "deep_retrieve": "Deep retrieve",
+        "knowledge": "Kunskap (sök, bläddra, hämta, utöka, senaste ändringar)",
+        "deep_retrieve": "Fördjupad sökning",
         "overview": "Översikt",
+        "deep_research": "Djupresearch",
         "file_workbench": "Filverkstad",
         "feeds": "Flöden",
         "eservices": "E-tjänster"

@@ -12,11 +12,13 @@ import { instrumentToolHandlers } from "./instrument";
 import { toolsForMcpServer } from "./tool-registry";
 import { toolKindAllowedByCapabilities } from "./tools/capabilities";
 import { buildAssistantSteeringPrompt } from "./steering-prompt";
+import { promptDefsForToolKinds } from "./prompts";
 import type { SearchDeps } from "./search-service";
 import type { QaGraphDeps } from "@/lib/llm/graphs/qa";
 import type { SummarizeGraphDeps } from "@/lib/llm/graphs/summarize";
 import type { DeepRetrieveGraphDeps } from "@/lib/llm/graphs/deep-retrieve";
 import type { OverviewGraphDeps } from "@/lib/llm/graphs/overview";
+import type { DeepResearchGraphDeps } from "@/lib/llm/graphs/deep-research";
 import type { RerankDeps } from "./rerank-service";
 import type { IngestUrlDeps } from "./tools/file-workbench/ingest-url";
 import type { ToolContext } from "./templates/types";
@@ -40,6 +42,7 @@ export type ToolDeps = {
   summarizeGraphDeps?: SummarizeGraphDeps;
   deepRetrieveGraphDeps?: DeepRetrieveGraphDeps;
   overviewGraphDeps?: OverviewGraphDeps;
+  deepResearchGraphDeps?: DeepResearchGraphDeps;
   rerankDeps?: RerankDeps;
   ingestUrlDeps?: IngestUrlDeps;
 };
@@ -117,6 +120,7 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     summarizeGraphDeps: opts.toolDeps?.summarizeGraphDeps,
     deepRetrieveGraphDeps: opts.toolDeps?.deepRetrieveGraphDeps,
     overviewGraphDeps: opts.toolDeps?.overviewGraphDeps,
+    deepResearchGraphDeps: opts.toolDeps?.deepResearchGraphDeps,
     rerankDeps: opts.toolDeps?.rerankDeps,
     ingestUrlDeps: opts.toolDeps?.ingestUrlDeps,
   };
@@ -213,6 +217,15 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
     });
   } else {
     for (const tool of tools) tool.register(server);
+  }
+
+  // MCP `prompts` primitive — curated recipes derived from the effective tool
+  // kinds (capability/collection scoping already applied to `tools`). A separate
+  // primitive from the tool-exposure mode, so it rides alongside flat/discovery/
+  // code. Skipped for the REST/OpenAPI projection, which has no prompts concept.
+  if (!opts.restProjectionOnly) {
+    const promptDefs = promptDefsForToolKinds(tools.map((t) => t.kind ?? "").filter(Boolean));
+    for (const prompt of promptDefs) prompt.register(server);
   }
   return server;
 }

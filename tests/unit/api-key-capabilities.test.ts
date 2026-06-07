@@ -82,7 +82,15 @@ describe("toolKindAllowedByCapabilities", () => {
 
   it("CAPABILITIES is the closed enum the schemas validate against", () => {
     expect([...CAPABILITIES].sort()).toEqual(
-      ["deep_retrieve", "eservices", "feeds", "file_workbench", "knowledge", "overview"].sort(),
+      [
+        "deep_research",
+        "deep_retrieve",
+        "eservices",
+        "feeds",
+        "file_workbench",
+        "knowledge",
+        "overview",
+      ].sort(),
     );
   });
 });

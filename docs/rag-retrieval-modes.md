@@ -70,6 +70,20 @@ The wire shape mirrors `qa`: the prose is a `text` block, and `structuredContent
 
 `overview` is **opt-in per server**: enable it on the `knowledge` template (`Expose overview`) and assign a **synthesis model** (`overview_model_id`, used for both the per-source map and the final reduce); an optional `overview_rerank_model_id` sharpens which sources are synthesized. Because it makes one LLM call per source plus a synthesis call, it is the most expensive strategy per invocation — the tool description steers the LLM to reserve it for genuine overview questions (use `search_knowledge` for a fact, `browse_documents` to enumerate). Cost is recorded under the `overview-map` / `overview-reduce` phases. Source: `src/lib/mcp/tools/overview.ts` and the graph in `src/lib/llm/graphs/overview.ts`.
 
+## Deep research (multi-source cited report)
+
+`research` (kind `deep_research`, wire name `research`) is the deepest rung of the ladder: it composes `deep_retrieve` and `overview` into a **structured, cited report**. Where `overview` synthesizes one _lägesbild_ from a single broad retrieval, `research` first **plans sub-questions**, investigates each independently, and only then synthesizes — so a question that spans several distinct angles gets evidence gathered for each before the report is written.
+
+The graph (`src/lib/llm/graphs/deep-research.ts`) is three stages:
+
+1. **Plan** — an LLM breaks the question into 1–`max_sub_questions` (default 3) focused sub-questions. A planning failure degrades to the original question.
+2. **Investigate** — run the full `deep_retrieve` loop for each sub-question (bounded concurrency), then dedupe the ranked passages across sub-questions by chunk id into one numbered source set (best score wins, capped).
+3. **Synthesize** — a single grounded reduce writes a sectioned report with inline `[n]` citations over the deduped sources.
+
+The wire shape mirrors `overview`: the report prose is a `text` block, and `structuredContent` carries `{ answer, citations, source_count, sub_questions }` (the sub-questions are surfaced for transparency). It emits best-effort `notifications/progress` ("planning… investigating… writing…").
+
+It is the **most expensive** tool per call — a multi-hop `deep_retrieve` loop per sub-question plus a planning and a synthesis call — so it is **opt-in per server**: enable it on the `knowledge` template (`Expose research`) and assign a **research model** (`research_model_id`, used for planning, every inner `deep_retrieve` judge, and the synthesis). The tool description steers the LLM to reserve it for genuine multi-angle research questions (use `search_knowledge` for a fact, `overview` for a single overall picture). It is a separate capability bundle (`deep_research`), so a grant can expose the cheaper tools without it. Like `deep_retrieve`/`overview` it is **excluded from the REST/OpenAPI projection** (long-running with progress). Cost is recorded under the `deep-research-plan` / `deep-research-synthesize` phases (plus the inner `deep-retrieve-*` phases). Source: `src/lib/mcp/tools/deep-research.ts`.
+
 ## Reranking
 
 Reranking is a **post-retrieval** reorder, layered on top of a strategy rather than a strategy itself. When an operator sets a **rerank model**, retrieval over-fetches a larger candidate pool and a dedicated rerank model reorders it by relevance, trimmed back down to `top_k`:
@@ -101,6 +115,14 @@ Vector search ranks the top‑k passages closest to a query; it can't _enumerate
 
 Both are **opt‑in per server** on the `knowledge` template (`Expose browse_documents`, `Expose get_document`); neither needs a model. Source: `src/lib/mcp/tools/browse-documents.ts`, `src/lib/mcp/tools/get-document.ts`, and the shared page‑type mapping in `src/lib/mcp/page-type-kinds.ts`.
 
+## Specialized: expand_context
+
+`precise` mode and `deep_retrieve` return chunk‑level snippets — tight, but a chunk can cut off mid‑section, and the model often wants the sentence before/after a quote or the rest of a heading without paying for `get_document`'s whole‑document read. `expand_context` is that targeted read: given the `chunk_id` from a hit's `_meta.ladan.chunkId` (or its full `ladan://…#chunk-…` citation `uri`, parsed for the anchor), it returns the chunks within a `window` (0–3 per side, default 1) of the anchor **in document order** — chunk `N‑w … N+w` of the same `source_document`/`uploaded_file`, matched on `(parent, embedding_model_id, chunk_no)`.
+
+It is an exact, ordered lookup — no embedding, no model, no cost. The response is byte‑identical to a `search_knowledge` hit (it reuses `formatSearchKnowledgeResponse`), so each neighbor arrives as a `resource` block with the same attribution header and `_meta.ladan.*` citation metadata. Scope is the server's Collections, exactly like the other retrieval tools: a chunk whose owning document/file is outside that set returns the "no matches" sentinel (scope‑opaque — it doesn't reveal the chunk exists elsewhere), and session‑uploaded files with no Collection are never reachable. Note it expands **chunk‑bearing** hits (the `file` / `document` source types that carry a `_meta.ladan.chunkId`); a crawl‑page citation is a plain page URL, so read those with `get_document` or the URL.
+
+**Opt‑in per server** on the `knowledge` template (`Expose expand_context`); no model required, and it's part of the `knowledge` capability bundle. Source: `src/lib/mcp/tools/expand-context.ts`.
+
 ## Filtering by source type
 
 Every Collection can hold multiple source kinds — `web_page`, `file`, `document`, `e_service`, `feed_entry`. Two controls narrow which kinds a search touches:
@@ -131,9 +153,11 @@ The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "w
 | Context to explain or synthesize                           | `search_knowledge` `broad`       |
 | A multi-part, comparison, or research-style answer         | `deep_retrieve`                  |
 | A finished, cited overview synthesized across many sources | `overview`                       |
+| A structured, cited report spanning several sub-questions  | `research` (`deep_research`)     |
 | A list of e-services to surface or link                    | `search_eservices`               |
 | To list, count, or page documents by metadata              | `browse_documents`               |
 | To read one specific document in full                      | `get_document`                   |
+| The chunks before/after a search hit (verify, expand)      | `expand_context`                 |
 | Sharper ordering on precise / deep results                 | enable a rerank model            |
 | To restrict a tool to certain source kinds                 | `types` config / `filters.types` |
 | The latest / most recent content on a topic                | `sort: recency`                  |

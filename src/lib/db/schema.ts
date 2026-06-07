@@ -1586,6 +1586,8 @@ export const usageEvent = pgTable(
         "deep-retrieve-grade",
         "overview-map",
         "overview-reduce",
+        "deep-research-plan",
+        "deep-research-synthesize",
         "eval-score-faithfulness",
         "mcp-chat-plan",
         "mcp-chat-synth",

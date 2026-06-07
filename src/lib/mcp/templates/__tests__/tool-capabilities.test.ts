@@ -41,12 +41,14 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
     expect(flagKeys(caps)).toEqual([
       "enable_deep_retrieve",
       "enable_overview",
+      "enable_deep_research",
       "enable_recent_changes",
       "enable_ask_user",
       "enable_file_upload",
       "enable_feed_search",
       "enable_browse_documents",
       "enable_get_document",
+      "enable_expand_context",
     ]);
   });
 

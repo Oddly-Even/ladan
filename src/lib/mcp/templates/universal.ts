@@ -82,10 +82,12 @@ async function universalToolDefs(
     defs.push({ kind: "search_knowledge", collections: allIds });
     defs.push({ kind: "browse_documents", collections: allIds });
     defs.push({ kind: "get_document", collections: allIds });
+    defs.push({ kind: "expand_context", collections: allIds });
     defs.push({ kind: "list_recent_changes", collections: allIds });
     if (completionModelId) {
       defs.push({ kind: "deep_retrieve", collections: allIds, completionModelId });
       defs.push({ kind: "overview", collections: allIds, completionModelId });
+      defs.push({ kind: "deep_research", collections: allIds, completionModelId });
     }
   }
 

@@ -337,6 +337,24 @@ export type OverviewToolDef = {
 };
 
 /**
+ * deep_research: the deepest retrieval strategy — plan sub-questions → run a
+ * deep_retrieve loop per sub-question → synthesize a cited, sectioned report.
+ * Returns finished prose with [n] citations (not passages). See
+ * `tools/deep-research.ts`.
+ */
+export type DeepResearchToolDef = {
+  kind: "deep_research";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+  /** completion_model.id used for planning, each inner deep_retrieve judge, and synthesis. */
+  completionModelId: string;
+};
+
+/**
  * file-workbench: ask a question against uploaded files + pinned collections.
  * Backed by a LangGraph state machine (embed → retrieve → synthesize).
  */
@@ -537,6 +555,22 @@ export type GetDocumentToolDef = {
 };
 
 /**
+ * expand_context: resolve a search hit (by chunk id or citation URI) to its
+ * neighboring chunks in the same document, in document order — verification +
+ * surrounding context without re-searching. Exact lookup, no model. See
+ * `tools/expand-context.ts`.
+ */
+export type ExpandContextToolDef = {
+  kind: "expand_context";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
  * apps-demo: a dev-only demonstration of the MCP Apps extension. One tool
  * (`show_greeting`) that declares an associated `ui://` UI resource via
  * `_meta.ui.resourceUri`. No backend dependencies — see
@@ -618,6 +652,7 @@ export type TemplateToolDef =
   | SearchKnowledgeToolDef
   | DeepRetrieveToolDef
   | OverviewToolDef
+  | DeepResearchToolDef
   | AskUserToolDef
   | FileWorkbenchIngestUrlToolDef
   | FileWorkbenchQaToolDef
@@ -634,6 +669,7 @@ export type TemplateToolDef =
   | ListRecentChangesToolDef
   | BrowseDocumentsToolDef
   | GetDocumentToolDef
+  | ExpandContextToolDef
   | AppsDemoGreetingToolDef
   | ManagementToolDef
   | OpenWebUiOpToolDef;

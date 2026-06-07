@@ -38,6 +38,12 @@ import {
   type OverviewConfig,
 } from "@/lib/mcp/tools/overview";
 import {
+  DEEP_RESEARCH_KIND,
+  DeepResearchConfigSchema,
+  buildDeepResearchTool,
+  type DeepResearchConfig,
+} from "@/lib/mcp/tools/deep-research";
+import {
   FILE_WORKBENCH_INGEST_URL_KIND,
   buildFileWorkbenchIngestUrlTool,
 } from "@/lib/mcp/tools/file-workbench/ingest-url";
@@ -113,6 +119,12 @@ import {
   buildGetDocumentTool,
   type GetDocumentConfig,
 } from "@/lib/mcp/tools/get-document";
+import {
+  EXPAND_CONTEXT_KIND,
+  ExpandContextConfigSchema,
+  buildExpandContextTool,
+  type ExpandContextConfig,
+} from "@/lib/mcp/tools/expand-context";
 import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
 import { ASK_USER_KIND, buildAskUserTool } from "@/lib/mcp/tools/ask-user";
 import { MANAGEMENT_OP_KIND } from "@/lib/mcp/tools/management/types";
@@ -298,6 +310,13 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof DEEP_RESEARCH_KIND;
+      name: string;
+      title: string | undefined;
+      config: DeepResearchConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof FILE_WORKBENCH_INGEST_URL_KIND;
       name: string;
       title: string | undefined;
@@ -414,6 +433,13 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof EXPAND_CONTEXT_KIND;
+      name: string;
+      title: string | undefined;
+      config: ExpandContextConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof APPS_DEMO_GREETING_KIND;
       name: string;
       title: string | undefined;
@@ -488,6 +514,18 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
           collectionIds: toolDef.collections,
           completionModelId: toolDef.completionModelId,
           ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
+        }),
+        description: toolDef.description,
+      };
+    }
+    case "deep_research": {
+      return {
+        kind: DEEP_RESEARCH_KIND,
+        name: toolDef.name ?? "research",
+        title: toolDef.title,
+        config: DeepResearchConfigSchema.parse({
+          collectionIds: toolDef.collections,
+          completionModelId: toolDef.completionModelId,
         }),
         description: toolDef.description,
       };
@@ -644,6 +682,15 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         description: toolDef.description,
       };
     }
+    case "expand_context": {
+      return {
+        kind: EXPAND_CONTEXT_KIND,
+        name: toolDef.name ?? EXPAND_CONTEXT_KIND,
+        title: toolDef.title,
+        config: ExpandContextConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
     case "apps_demo_greeting": {
       return {
         kind: APPS_DEMO_GREETING_KIND,
@@ -735,6 +782,21 @@ function toToolDefinition(
         ctx,
         graphDeps,
         rerankDeps: toolDeps.rerankDeps,
+      });
+    }
+    case DEEP_RESEARCH_KIND: {
+      const mergedGraphDeps = toolDeps.deepResearchGraphDeps ?? {};
+      const graphDeps =
+        toolDeps.searchDeps && !mergedGraphDeps.searchDeps
+          ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
+          : mergedGraphDeps;
+      return buildDeepResearchTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+        ctx,
+        graphDeps,
       });
     }
     case FILE_WORKBENCH_INGEST_URL_KIND:
@@ -868,6 +930,13 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
       });
+    case EXPAND_CONTEXT_KIND:
+      return buildExpandContextTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
     case APPS_DEMO_GREETING_KIND:
       return buildAppsDemoGreetingTool({
         toolName: mat.name,
@@ -936,11 +1005,13 @@ const COLLECTION_BEARING_KINDS: ReadonlySet<TemplateToolDef["kind"]> = new Set([
   "search_knowledge",
   "deep_retrieve",
   "overview",
+  "deep_research",
   "search_eservices",
   "search_feeds",
   "list_recent_changes",
   "browse_documents",
   "get_document",
+  "expand_context",
 ]);
 
 /**

@@ -51,7 +51,17 @@ import {
   GetDocumentConfigSchema,
   buildGetDocumentTool,
 } from "./tools/get-document";
+import {
+  EXPAND_CONTEXT_KIND,
+  ExpandContextConfigSchema,
+  buildExpandContextTool,
+} from "./tools/expand-context";
 import { OVERVIEW_KIND, OverviewConfigSchema, buildOverviewTool } from "./tools/overview";
+import {
+  DEEP_RESEARCH_KIND,
+  DeepResearchConfigSchema,
+  buildDeepResearchTool,
+} from "./tools/deep-research";
 import { restProjectionForKind } from "./tools/tool-metadata";
 import { listToolsForMcpServer, type McpCallerAccess } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
@@ -123,6 +133,13 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
       title: title || undefined,
       description: description || undefined,
     }),
+  [EXPAND_CONTEXT_KIND]: (toolName, config, description, title) =>
+    buildExpandContextTool({
+      toolName,
+      config: ExpandContextConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+    }),
   [DEEP_RETRIEVE_KIND]: (toolName, config, description, title, ctx, toolDeps) => {
     const mergedGraphDeps = toolDeps.deepRetrieveGraphDeps ?? {};
     const graphDeps =
@@ -153,6 +170,21 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
       ctx,
       graphDeps,
       rerankDeps: toolDeps.rerankDeps,
+    });
+  },
+  [DEEP_RESEARCH_KIND]: (toolName, config, description, title, ctx, toolDeps) => {
+    const mergedGraphDeps = toolDeps.deepResearchGraphDeps ?? {};
+    const graphDeps =
+      toolDeps.searchDeps && !mergedGraphDeps.searchDeps
+        ? { ...mergedGraphDeps, searchDeps: toolDeps.searchDeps }
+        : mergedGraphDeps;
+    return buildDeepResearchTool({
+      toolName,
+      config: DeepResearchConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+      ctx,
+      graphDeps,
     });
   },
 };

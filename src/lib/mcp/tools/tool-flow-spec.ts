@@ -77,6 +77,16 @@ export const TOOL_FLOW_SPECS: Record<string, ToolFlowSpec> = {
       { id: "response", type: "response", descKey: "ov.response" },
     ],
   },
+  // Source: src/lib/llm/graphs/deep-research.ts
+  deep_research: {
+    steps: [
+      { id: "request", type: "request", descKey: "dres.request" },
+      { id: "plan", type: "process", descKey: "dres.plan" },
+      { id: "investigate", type: "process", descKey: "dres.investigate" },
+      { id: "synthesize", type: "process", descKey: "dres.synthesize" },
+      { id: "response", type: "response", descKey: "dres.response" },
+    ],
+  },
 
   // ---- Single-call knowledge tools -------------------------------------
   search_knowledge: simpleFlow("execute.search_knowledge"),
@@ -84,6 +94,7 @@ export const TOOL_FLOW_SPECS: Record<string, ToolFlowSpec> = {
   grounding: simpleFlow("execute.grounding"),
   browse_documents: simpleFlow("execute.browse_documents"),
   get_document: simpleFlow("execute.get_document"),
+  expand_context: simpleFlow("execute.expand_context"),
   list_recent_changes: simpleFlow("execute.list_recent_changes"),
   search_feeds: simpleFlow("execute.search_feeds"),
 

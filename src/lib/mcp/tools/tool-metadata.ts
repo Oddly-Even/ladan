@@ -66,6 +66,62 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
+  expand_context: {
+    defaultTitle: "Expand context",
+    defaultDescription:
+      "Expand a search hit to its neighboring chunks for verification and surrounding context — without searching again. Pass the `chunk_id` from a search_knowledge / deep_retrieve hit's `_meta.ladan.chunkId` (or its full `ladan://…#chunk-…` citation `uri`), and `window` (chunks per side). Returns the chunks immediately before and after the anchor, in document order, with the same citation metadata as a search hit. Exact lookup, not a search.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "chunk_id",
+        type: "string",
+        required: false,
+        description: "Chunk id from a search hit's `_meta.ladan.chunkId`.",
+      },
+      {
+        name: "uri",
+        type: "string",
+        required: false,
+        description: "A `ladan://…#chunk-{id}` citation URI from a search hit.",
+      },
+      {
+        name: "window",
+        type: "integer",
+        required: false,
+        description: "Chunks to return on each side of the anchor (0-3, default 1).",
+      },
+    ],
+  },
+  deep_research: {
+    defaultTitle: "Deep research",
+    defaultDescription:
+      "Produce a structured, cited research report on a question by planning sub-questions, deep-retrieving evidence for each, and synthesizing across all of it. Returns finished multi-section prose with [n] citations, not passages. The deepest and most expensive strategy — reserve it for genuine research questions that span multiple angles; use search_knowledge for a fact and overview for a single 'overall picture'.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "query",
+        type: "string",
+        required: true,
+        description: "The research question, in natural language.",
+      },
+      {
+        name: "max_sub_questions",
+        type: "integer",
+        required: false,
+        description: "How many sub-questions to break the question into (1-5, default 3).",
+      },
+    ],
+  },
   grounding: {
     defaultTitle: "Get chat grounding",
     defaultDescription:
@@ -304,6 +360,7 @@ const REST_EXCLUDED_TOOL_KINDS: ReadonlySet<string> = new Set([
   "ask_user",
   "deep_retrieve",
   "overview",
+  "deep_research",
   "management_op",
 ]);
 

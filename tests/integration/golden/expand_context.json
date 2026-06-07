@@ -1,0 +1,38 @@
+{
+  "name": "expand_context",
+  "title": "Utöka sammanhang",
+  "description": "Expand a search hit to its neighboring chunks for verification and surrounding context — without searching again. Pass the `chunk_id` from a search_knowledge / deep_retrieve hit's `_meta.ladan.chunkId` (or its full `ladan://…#chunk-…` citation `uri`), and `window` (how many chunks on each side). Returns the chunks immediately before and after the anchor, in document order, with the same citation metadata as a search hit. Use it to read the sentence before/after a quote or the rest of a section. Exact lookup, not a search.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chunk_id": {
+        "description": "The chunk id from a search hit's `_meta.ladan.chunkId`.",
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "uri": {
+        "description": "A `ladan://…#chunk-{id}` citation URI (the `resource.uri` of a search hit).",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      },
+      "window": {
+        "description": "Chunks to return on EACH side of the anchor (0-3, default 1). window=1 returns up to 3 chunks (before, anchor, after).",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 3
+      }
+    },
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "execution": {
+    "taskSupport": "forbidden"
+  }
+}
