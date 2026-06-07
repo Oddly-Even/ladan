@@ -17,16 +17,13 @@
  * upward too so BullMQ records the failure for the operator.
  */
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
-import { db } from "@/lib/db/client";
-import { embeddingModel, providerCredential } from "@/lib/db/schema";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
+import { resolveEmbeddingModelFromRegistry } from "@/lib/config-engine/registry-lookups";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { logger } from "@/lib/logger";
-import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { recordAudit } from "@/lib/audit/recorder";
@@ -109,15 +106,10 @@ export async function processFileIngest(
 
   try {
     // ---- 2. Resolve embedder ---------------------------------------------
-    const [resolved] = await db
-      .select({ model: embeddingModel, providerKind: providerCredential.kind })
-      .from(embeddingModel)
-      .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
-      .where(eq(embeddingModel.id, file.embeddingModelId))
-      .limit(1);
-    if (!resolved) throw new Error(`embedding_model ${file.embeddingModelId} not found`);
-    const model = resolved.model;
-    const providerKind = resolved.providerKind;
+    // The file pins its embedding model (operational state); the model's
+    // descriptive fields come from the active config registry.
+    const model = await resolveEmbeddingModelFromRegistry(file.embeddingModelId);
+    const providerKind = model.providerKind;
 
     const embedder: EmbeddingModelV3 = deps.embeddingModelFactory
       ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
@@ -193,9 +185,9 @@ export async function processFileIngest(
         kind: "embed",
         provider: providerKind,
         modelKind: "embedding",
-        modelId: model.id,
+        modelId: model.embeddingModelId,
         modelName: model.modelName,
-        pricing: rowToEmbeddingPricing(model),
+        pricing: model.pricing,
         tokens: { inputTokens: r.inputTokens },
         latencyMs: r.latencyMs,
         attribution: {
@@ -224,7 +216,7 @@ export async function processFileIngest(
       rawText: extraction.fullMarkdown,
       contentHash: createHash("sha256").update(extraction.fullMarkdown).digest(),
       chunks,
-      embeddingModelId: model.id,
+      embeddingModelId: model.embeddingModelId,
     });
 
     // ---- 8. Finalize -----------------------------------------------------

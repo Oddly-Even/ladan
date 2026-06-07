@@ -25,8 +25,6 @@ import {
   crawlRun,
   crawlRunPage,
   crawlSource,
-  embeddingModel,
-  providerCredential,
   sourceDocument,
   sourceDocumentRelation,
 } from "@/lib/db/schema";
@@ -59,6 +57,10 @@ import { loadProviderCredential } from "@/lib/providers/credentials";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
 import { getActiveConfigRegistry } from "@/lib/config-engine/active-registry";
+import {
+  resolveEmbeddingModelFromRegistry,
+  type ResolvedEmbeddingModel,
+} from "@/lib/config-engine/registry-lookups";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
 import { isCancelRequested, clearCancelKey } from "@/lib/queue/cancel";
 import { isNonHtmlUrl, type FileLink } from "@/lib/crawler/file-links";
@@ -445,20 +447,19 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
   // Load ALL (model, collection) pairs — a source may be linked to
   // multiple collections with different embedding models. The crawl is
-  // source-level; embedding is per-model.
+  // source-level; embedding is per-model. The active embedding-model pin is the
+  // collection row's `embedding_model_id` (operational state); the model's
+  // descriptive fields come from the active config registry.
   const linkRows = await db
     .select({
-      model: embeddingModel,
       collectionId: collection.id,
-      providerKind: providerCredential.kind,
+      embeddingModelId: collection.embeddingModelId,
       // Sub-scope boundary: NULL = whole-site link; non-null = only ingest
       // pages whose URL is under this prefix into the collection.
       pathPrefix: collectionSource.pathPrefix,
     })
     .from(collectionSource)
     .innerJoin(collection, eq(collection.id, collectionSource.collectionId))
-    .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
-    .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
     .where(eq(collectionSource.crawlSourceId, sourceRow.id));
   const activeLinkRows = activeCollectionIds
     ? linkRows.filter((row) => activeCollectionIds.has(row.collectionId))
@@ -471,7 +472,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
 
   const sourceTargets = await Promise.all(
     activeLinkRows.map(async (row) => ({
-      ...row,
+      collectionId: row.collectionId,
+      pathPrefix: row.pathPrefix,
+      model: await resolveEmbeddingModelFromRegistry(row.embeddingModelId),
       dataSource: await ensureWebDataSourceForCollection({
         collectionId: row.collectionId,
         crawlSourceId: sourceRow.id,
@@ -578,10 +581,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   try {
     // ---- 3. Resolve embedding models for all linked collections ---------
     type ResolvedModel = {
-      model: (typeof linkRows)[0]["model"];
+      model: ResolvedEmbeddingModel;
       collectionId: string;
       dataSourceId: string;
-      providerKind: (typeof linkRows)[0]["providerKind"];
+      providerKind: ResolvedEmbeddingModel["providerKind"];
       embedder: EmbeddingModelV3;
       /** Sub-scope prefix, or null for a whole-site link. */
       pathPrefix: string | null;
@@ -598,7 +601,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         model: target.model,
         collectionId: target.collectionId,
         dataSourceId: target.dataSource.id,
-        providerKind: target.providerKind as ResolvedModel["providerKind"],
+        providerKind: target.model.providerKind,
         embedder,
         pathPrefix: target.pathPrefix,
       });
@@ -906,7 +909,11 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             }
             if (
               !pageContentChanged &&
-              (await sourceDocumentHasChunksForModel(rm.dataSourceId, p.url, rm.model.id))
+              (await sourceDocumentHasChunksForModel(
+                rm.dataSourceId,
+                p.url,
+                rm.model.embeddingModelId,
+              ))
             ) {
               const metadata = {
                 ...(p.metadata ?? {}),
@@ -1043,9 +1050,9 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           await markSourceDocumentSeenByUrl(rm.dataSourceId, u.url, run.id);
 
           const coveredModels = await modelsWithChunksForSourceDocument(rm.dataSourceId, u.url, [
-            rm.model.id,
+            rm.model.embeddingModelId,
           ]);
-          if (!coveredModels.has(rm.model.id)) {
+          if (!coveredModels.has(rm.model.embeddingModelId)) {
             try {
               const result = await embedPageForModel(
                 u.url,
@@ -1063,7 +1070,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               sourceDocumentId ??= result.sourceDocumentId;
             } catch (err) {
               if (abortController.signal.aborted || isAbortError(err)) break;
-              log.error({ err, url: u.url, modelId: rm.model.id }, "backfill embedding failed");
+              log.error(
+                { err, url: u.url, modelId: rm.model.embeddingModelId },
+                "backfill embedding failed",
+              );
             }
           }
         }
@@ -1275,7 +1285,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               anchorText: file.anchorText,
               crawlSourceId: source.id,
               crawlRunId: run.id,
-              embeddingModelId: rm.model.id,
+              embeddingModelId: rm.model.embeddingModelId,
               collectionId: rm.collectionId,
               dataSourceId: rm.dataSourceId,
               modelKey: rm.model.seq,
@@ -1293,7 +1303,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
             filesEnqueued += 1;
           } catch (err) {
             log.error(
-              { err, fileUrl: file.url, modelId: rm.model.id },
+              { err, fileUrl: file.url, modelId: rm.model.embeddingModelId },
               "failed to enqueue crawl-file job",
             );
           }

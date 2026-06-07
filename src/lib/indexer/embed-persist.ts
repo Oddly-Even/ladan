@@ -17,9 +17,8 @@ import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import type { DetectorMatch } from "@/lib/crawler/detectors";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
-import type { embeddingModel } from "@/lib/db/schema";
+import type { ResolvedEmbeddingModel } from "@/lib/config-engine/registry-lookups";
 import type { CallPhase, ProviderKind, UsageAttribution } from "@/lib/usage/types";
-import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { splitText } from "@/lib/indexer/chunking";
@@ -37,7 +36,7 @@ const log = logger.child({ mod: "embed-persist" });
 export type EmbedTarget = {
   collectionId: string;
   dataSourceId: string;
-  model: typeof embeddingModel.$inferSelect;
+  model: ResolvedEmbeddingModel;
   providerKind: ProviderKind;
   embedder: EmbeddingModelV3;
 };
@@ -131,9 +130,9 @@ export async function embedAndPersistPage(input: EmbedAndPersistInput): Promise<
       kind: "embed",
       provider: target.providerKind,
       modelKind: "embedding",
-      modelId: target.model.id,
+      modelId: target.model.embeddingModelId,
       modelName: target.model.modelName,
-      pricing: rowToEmbeddingPricing(target.model),
+      pricing: target.model.pricing,
       tokens: { inputTokens: embedResult.inputTokens },
       latencyMs: embedResult.latencyMs,
       attribution: { phase: input.phase, ...attribution },
@@ -158,7 +157,7 @@ export async function embedAndPersistPage(input: EmbedAndPersistInput): Promise<
       detectedPlatforms: page.detectedPlatforms ?? [],
     },
     chunks,
-    embeddingModelId: target.model.id,
+    embeddingModelId: target.model.embeddingModelId,
     force: input.force,
   });
 }

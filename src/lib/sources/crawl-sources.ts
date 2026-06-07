@@ -20,7 +20,6 @@ import {
   crawlSource,
   dataSource,
   embeddingModel,
-  providerCredential,
   sourceDocument,
   usageEvent,
 } from "@/lib/db/schema";
@@ -30,6 +29,7 @@ import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { compareScopes, normalizeForLookup } from "@/lib/sources/normalize-url";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+import { resolveEmbeddingModelFromRegistry } from "@/lib/config-engine/registry-lookups";
 
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
 import {
@@ -388,18 +388,10 @@ async function backfillPagesForLink(args: {
   const { crawlSourceId, targetCollectionId, targetEmbeddingModelId, targetDataSourceId, prefix } =
     args;
 
-  const [modelRow] = await db
-    .select()
-    .from(embeddingModel)
-    .where(eq(embeddingModel.id, targetEmbeddingModelId))
-    .limit(1);
-  if (!modelRow) throw new Error(`embedding_model ${targetEmbeddingModelId} not found`);
-  const [cred] = await db
-    .select({ kind: providerCredential.kind })
-    .from(providerCredential)
-    .where(eq(providerCredential.id, modelRow.providerCredentialId))
-    .limit(1);
-  if (!cred) throw new Error(`provider_credential ${modelRow.providerCredentialId} not found`);
+  // The active embedding-model pin is the collection row's
+  // `embedding_model_id` (resolved by the caller); its descriptive fields come
+  // from the active config registry.
+  const model = await resolveEmbeddingModelFromRegistry(targetEmbeddingModelId);
 
   const docs = await db
     .select({
@@ -426,11 +418,11 @@ async function backfillPagesForLink(args: {
     );
 
   const embedder = args.deps.embeddingModelFactory
-    ? await args.deps.embeddingModelFactory(modelRow.providerCredentialId, modelRow.modelName)
+    ? await args.deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
     : await (async () => {
-        const c = await loadProviderCredential(modelRow.providerCredentialId);
-        if (!c) throw new Error(`provider_credential ${modelRow.providerCredentialId} not found`);
-        return embeddingModelForCredential(c, modelRow.modelName);
+        const c = await loadProviderCredential(model.providerCredentialId);
+        if (!c) throw new Error(`provider_credential ${model.providerCredentialId} not found`);
+        return embeddingModelForCredential(c, model.modelName);
       })();
 
   const seen = new Set<string>();
@@ -451,8 +443,8 @@ async function backfillPagesForLink(args: {
       target: {
         collectionId: targetCollectionId,
         dataSourceId: targetDataSourceId,
-        model: modelRow,
-        providerKind: cred.kind,
+        model,
+        providerKind: model.providerKind,
         embedder,
       },
       phase: "crawl-embed",

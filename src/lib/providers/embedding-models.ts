@@ -16,7 +16,37 @@ import {
   providerCredential,
   uploadedFile,
 } from "@/lib/db/schema";
+import {
+  getActiveConfigRegistry,
+  type RegistryEmbeddingModel,
+} from "@/lib/config-engine/active-registry";
 import type { EmbeddingModelRow } from "./types";
+
+/**
+ * Overlay the active document's config fields onto an anchor row. The row keeps
+ * identity + operational state (id, seq, providerCredentialId, createdAt); every
+ * operator-set field comes from the registry, and `isDefault` reflects the
+ * document's default selection rather than the projected flag.
+ */
+function overlayEmbeddingRow(
+  row: EmbeddingModelRow,
+  entry: RegistryEmbeddingModel,
+  isDefault: boolean,
+): EmbeddingModelRow {
+  return {
+    ...row,
+    name: entry.name,
+    modelName: entry.modelName,
+    dim: entry.dim,
+    chunkSize: entry.chunkSize ?? 512,
+    chunkOverlap: entry.chunkOverlap ?? 64,
+    passagePrefix: entry.passagePrefix ?? "",
+    queryPrefix: entry.queryPrefix ?? "",
+    pricingCurrency: entry.pricingCurrency ?? null,
+    inputPricePerMillion: entry.inputPricePerMillion ?? null,
+    isDefault,
+  };
+}
 
 export type CreateEmbeddingModelInput = {
   name: string;
@@ -67,12 +97,25 @@ export async function createEmbeddingModel(
 }
 
 export async function listEmbeddingModels(): Promise<EmbeddingModelRow[]> {
-  return db.select().from(embeddingModel);
+  const registry = await getActiveConfigRegistry();
+  const rows = await db.select().from(embeddingModel);
+  if (!registry.activeVersion) return rows;
+  const rowById = new Map(rows.map((r) => [r.id, r]));
+  const defaultId = registry.embeddingModels.default?.id ?? null;
+  const out: EmbeddingModelRow[] = [];
+  for (const entry of registry.embeddingModels.all) {
+    const row = rowById.get(entry.id);
+    if (row) out.push(overlayEmbeddingRow(row, entry, entry.id === defaultId));
+  }
+  return out;
 }
 
 export async function loadEmbeddingModel(id: string): Promise<EmbeddingModelRow | null> {
   const [row] = await db.select().from(embeddingModel).where(eq(embeddingModel.id, id)).limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const registry = await getActiveConfigRegistry();
+  const entry = registry.activeVersion ? registry.embeddingModels.byId.get(id) : undefined;
+  return entry ? overlayEmbeddingRow(row, entry, registry.embeddingModels.default?.id === id) : row;
 }
 
 /**
@@ -82,6 +125,16 @@ export async function loadEmbeddingModel(id: string): Promise<EmbeddingModelRow 
  * file-workbench template parameter form.
  */
 export async function loadDefaultEmbeddingModel(): Promise<EmbeddingModelRow | null> {
+  const registry = await getActiveConfigRegistry();
+  if (registry.activeVersion && registry.embeddingModels.default) {
+    const entry = registry.embeddingModels.default;
+    const [row] = await db
+      .select()
+      .from(embeddingModel)
+      .where(eq(embeddingModel.id, entry.id))
+      .limit(1);
+    if (row) return overlayEmbeddingRow(row, entry, true);
+  }
   const [row] = await db
     .select()
     .from(embeddingModel)

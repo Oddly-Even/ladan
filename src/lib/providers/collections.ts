@@ -21,6 +21,8 @@ import {
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { type Executor, ensureUniversalEndpointForEmbeddingModel } from "@/lib/mcp/provisioning";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
+import { getActiveConfigRegistry } from "@/lib/config-engine/active-registry";
+import { defaultEmbeddingModelFromRegistry } from "@/lib/config-engine/registry-lookups";
 import type { McpServerAuthInput, McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
 
@@ -57,17 +59,15 @@ async function resolveEmbeddingModelId(
     if (!model) throw new Error(`embedding_model ${explicit} not found`);
     return model.id;
   }
-  const [defaultModel] = await executor
-    .select({ id: embeddingModel.id })
-    .from(embeddingModel)
-    .where(eq(embeddingModel.isDefault, true))
-    .limit(1);
+  // The default model is selected by the active document (registry); falls back
+  // to the projected `is_default` flag when no active version exists.
+  const defaultModel = await defaultEmbeddingModelFromRegistry();
   if (!defaultModel) {
     throw new Error(
       "embeddingModelId omitted and no default embedding model configured — set a default at /providers or pass embeddingModelId explicitly",
     );
   }
-  return defaultModel.id;
+  return defaultModel.embeddingModelId;
 }
 
 /**
@@ -192,7 +192,17 @@ export async function createCollectionWithOptionalMcp(
 }
 
 export async function listCollections(): Promise<CollectionPublic[]> {
-  return db.select().from(collection);
+  const registry = await getActiveConfigRegistry();
+  const rows = await db.select().from(collection);
+  if (!registry.activeVersion) return rows;
+  const rowById = new Map(rows.map((r) => [r.id, r]));
+  const out: CollectionPublic[] = [];
+  for (const entry of registry.collections.all) {
+    const row = rowById.get(entry.id);
+    // Only `name` is document config; embeddingModelId is the operational pin.
+    if (row) out.push({ ...row, name: entry.name });
+  }
+  return out;
 }
 
 /**
@@ -214,24 +224,32 @@ export async function listCollectionsByEmbeddingModel(
   embeddingModelId: string,
   opts: { tagKey?: string } = {},
 ): Promise<{ id: string; name: string }[]> {
-  if (opts.tagKey !== undefined) {
-    return db
-      .select({ id: collection.id, name: collection.name })
-      .from(collection)
-      .innerJoin(
-        resourceTag,
-        and(
-          eq(resourceTag.resourceType, "collection"),
-          eq(resourceTag.resourceId, collection.id),
-          eq(resourceTag.key, opts.tagKey),
-        ),
-      )
-      .where(eq(collection.embeddingModelId, embeddingModelId));
-  }
-  return db
-    .select({ id: collection.id, name: collection.name })
-    .from(collection)
-    .where(eq(collection.embeddingModelId, embeddingModelId));
+  // Membership is resolved by the operational pin (collection.embedding_model_id);
+  // the names — and which collections are still exposed — come from the document.
+  const rows =
+    opts.tagKey !== undefined
+      ? await db
+          .select({ id: collection.id, name: collection.name })
+          .from(collection)
+          .innerJoin(
+            resourceTag,
+            and(
+              eq(resourceTag.resourceType, "collection"),
+              eq(resourceTag.resourceId, collection.id),
+              eq(resourceTag.key, opts.tagKey),
+            ),
+          )
+          .where(eq(collection.embeddingModelId, embeddingModelId))
+      : await db
+          .select({ id: collection.id, name: collection.name })
+          .from(collection)
+          .where(eq(collection.embeddingModelId, embeddingModelId));
+
+  const registry = await getActiveConfigRegistry();
+  if (!registry.activeVersion) return rows;
+  return rows
+    .filter((r) => registry.collections.byId.has(r.id))
+    .map((r) => ({ id: r.id, name: registry.collections.byId.get(r.id)!.name }));
 }
 
 export type CollectionWithStats = CollectionRow & {
@@ -285,15 +303,34 @@ export async function listCollectionsWithStats(): Promise<CollectionWithStats[]>
       rows.map((row) => row.id),
     ),
   );
-  return rows.map((row) => ({
-    ...(row as Omit<CollectionWithStats, "tags">),
-    tags: tagsByCollection.get(row.id) ?? [],
-  }));
+  // Document-driven: a collection absent from the active version is hidden
+  // (anchor + corpus preserved); name + the pinned model's display fields come
+  // from the registry, with the row as the no-active-version fallback.
+  const registry = await getActiveConfigRegistry();
+  return rows
+    .filter((row) => !registry.activeVersion || registry.collections.byId.has(row.id))
+    .map((row) => {
+      const colEntry = registry.activeVersion ? registry.collections.byId.get(row.id) : undefined;
+      const modelEntry = registry.activeVersion
+        ? registry.embeddingModels.byId.get(row.embeddingModelId)
+        : undefined;
+      return {
+        ...(row as Omit<CollectionWithStats, "tags">),
+        name: colEntry?.name ?? row.name,
+        modelName: modelEntry?.name ?? (row.modelName as string),
+        modelId: modelEntry?.modelName ?? (row.modelId as string),
+        dim: modelEntry?.dim ?? (row.dim as number),
+        tags: tagsByCollection.get(row.id) ?? [],
+      };
+    });
 }
 
 export async function loadCollectionBySlug(slug: string): Promise<CollectionRow | null> {
   const [row] = await db.select().from(collection).where(eq(collection.slug, slug)).limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const registry = await getActiveConfigRegistry();
+  const entry = registry.activeVersion ? registry.collections.byId.get(row.id) : undefined;
+  return entry ? { ...row, name: entry.name } : row;
 }
 
 export type UpdateCollectionInput = {

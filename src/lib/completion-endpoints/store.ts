@@ -11,8 +11,37 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { completionEndpoint, completionEndpointServer, mcpServer } from "@/lib/db/schema";
 import { decryptString, encryptString, preview } from "@/lib/crypto/encryption";
+import {
+  getActiveConfigRegistry,
+  type RegistryCompletionEndpoint,
+} from "@/lib/config-engine/active-registry";
 
 export type CompletionEndpointRow = typeof completionEndpoint.$inferSelect;
+
+/**
+ * Overlay the active document's config fields onto the anchor row. The row
+ * supplies identity (id, slug), the encrypted Turnstile secret, and timestamps;
+ * every operator-set config field comes from the registry. A field the document
+ * leaves unset falls back to the row's value (the projected default).
+ */
+function overlayEndpoint(
+  dbRow: CompletionEndpointRow,
+  entry: RegistryCompletionEndpoint,
+): CompletionEndpointRow {
+  return {
+    ...dbRow,
+    name: entry.name,
+    description: entry.description ?? dbRow.description,
+    completionModelId: entry.completionModelId,
+    enabled: entry.enabled ?? dbRow.enabled,
+    sessionTtlSeconds: entry.sessionTtlSeconds ?? dbRow.sessionTtlSeconds,
+    rateLimitPerIp: entry.rateLimitPerIp ?? dbRow.rateLimitPerIp,
+    rateLimitWindowSeconds: entry.rateLimitWindowSeconds ?? dbRow.rateLimitWindowSeconds,
+    chatMaxPerSession: entry.chatMaxPerSession ?? dbRow.chatMaxPerSession,
+    turnstileSitekey: entry.turnstileSitekey ?? dbRow.turnstileSitekey,
+    turnstileExpectedHostname: entry.turnstileExpectedHostname ?? dbRow.turnstileExpectedHostname,
+  };
+}
 
 /** Operator/UI-facing shape — ciphertext stripped, attached server ids attached. */
 export type CompletionEndpointPublic = Omit<CompletionEndpointRow, "turnstileSecretEncrypted"> & {
@@ -58,12 +87,28 @@ async function serverIdsByEndpoint(endpointIds: string[]): Promise<Map<string, s
 }
 
 export async function listCompletionEndpoints(): Promise<CompletionEndpointPublic[]> {
+  const registry = await getActiveConfigRegistry();
   const rows = await db.select().from(completionEndpoint).orderBy(asc(completionEndpoint.name));
-  const servers = await serverIdsByEndpoint(rows.map((r) => r.id));
-  return rows.map((r) => toPublic(r, servers.get(r.id) ?? []));
+  if (!registry.activeVersion) {
+    const servers = await serverIdsByEndpoint(rows.map((r) => r.id));
+    return rows.map((r) => toPublic(r, servers.get(r.id) ?? []));
+  }
+  const rowBySlug = new Map(rows.map((r) => [r.slug, r]));
+  const out: CompletionEndpointPublic[] = [];
+  for (const entry of registry.completionEndpoints.all) {
+    const row = rowBySlug.get(entry.slug);
+    if (row) out.push(toPublic(overlayEndpoint(row, entry), entry.serverIds));
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name));
+  return out;
 }
 
 async function publicFromRow(row: CompletionEndpointRow): Promise<CompletionEndpointPublic> {
+  const registry = await getActiveConfigRegistry();
+  const entry = registry.activeVersion
+    ? registry.completionEndpoints.bySlug.get(row.slug)
+    : undefined;
+  if (entry) return toPublic(overlayEndpoint(row, entry), entry.serverIds);
   const servers = await serverIdsByEndpoint([row.id]);
   return toPublic(row, servers.get(row.id) ?? []);
 }
@@ -101,6 +146,29 @@ export type ResolvedCompletionEndpoint = {
 };
 
 async function resolveRow(row: CompletionEndpointRow): Promise<ResolvedCompletionEndpoint> {
+  const turnstileSecret = row.turnstileSecretEncrypted
+    ? decryptString(row.turnstileSecretEncrypted)
+    : null;
+
+  // Registry-first: the active document owns the endpoint's config + attached
+  // servers; the row supplies only the id anchor + the encrypted secret.
+  const registry = await getActiveConfigRegistry();
+  const entry = registry.activeVersion
+    ? registry.completionEndpoints.bySlug.get(row.slug)
+    : undefined;
+  if (entry) {
+    return {
+      row: overlayEndpoint(row, entry),
+      serverIds: entry.serverIds,
+      serverSlugs: entry.serverIds
+        .map((id) => registry.mcpServers.byId.get(id)?.slug)
+        .filter((s): s is string => Boolean(s)),
+      turnstileSecret,
+    };
+  }
+
+  // Fallback (no active version, or endpoint not in the document): read the
+  // attached servers from the join table.
   const servers = await serverIdsByEndpoint([row.id]);
   const ids = servers.get(row.id) ?? [];
   const slugRows = ids.length
@@ -114,9 +182,7 @@ async function resolveRow(row: CompletionEndpointRow): Promise<ResolvedCompletio
     row,
     serverIds: ids,
     serverSlugs: ids.map((id) => slugById.get(id)).filter((s): s is string => Boolean(s)),
-    turnstileSecret: row.turnstileSecretEncrypted
-      ? decryptString(row.turnstileSecretEncrypted)
-      : null,
+    turnstileSecret,
   };
 }
 

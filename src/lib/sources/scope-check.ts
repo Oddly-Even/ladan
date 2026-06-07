@@ -8,6 +8,7 @@ import {
   embeddingModel,
   sourceDocument,
 } from "@/lib/db/schema";
+import { getActiveConfigRegistry } from "@/lib/config-engine/active-registry";
 import { normalizeForLookup, compareScopes, type ScopeRelationship } from "./normalize-url";
 import type { ScopeCheckResponse, SourceMatch } from "@/lib/schemas/scope-check";
 
@@ -25,6 +26,13 @@ export async function scopeCheckForUrl(input: {
       otherModels: { pagesUnderPrefix: 0, matches: [] },
     };
   }
+
+  // Display names + crawl settings come from the active document; the row
+  // supplies the operational pin (embedding_model_id) and is the fallback.
+  const registry = await getActiveConfigRegistry();
+  const modelDisplayName = (modelId: string, fallback: string): string =>
+    (registry.activeVersion ? registry.embeddingModels.byId.get(modelId)?.name : undefined) ??
+    fallback;
 
   // Look up target collection + its embedding model
   let targetModel: { id: string; name: string } | null = null;
@@ -44,7 +52,10 @@ export async function scopeCheckForUrl(input: {
       .limit(1);
 
     if (target) {
-      targetModel = { id: target.embeddingModelId, name: target.modelName };
+      targetModel = {
+        id: target.embeddingModelId,
+        name: modelDisplayName(target.embeddingModelId, target.modelName),
+      };
       targetCollectionId = target.id;
       targetEmbeddingModelId = target.embeddingModelId;
     }
@@ -86,6 +97,16 @@ export async function scopeCheckForUrl(input: {
 
   const related: CandidateWithMeta[] = [];
 
+  const overlayCrawl = (c: (typeof candidates)[number]) => {
+    const e = registry.activeVersion ? registry.crawlSources.byId.get(c.id) : undefined;
+    return {
+      crawlType: e?.crawlType ?? c.crawlType,
+      depth: e?.depth ?? c.depth,
+      crawlScope: e?.crawlScope ?? c.crawlScope,
+      refreshIntervalMinutes: e?.refreshIntervalMinutes ?? c.refreshIntervalMinutes,
+    };
+  };
+
   for (const c of candidates) {
     const rel = compareScopes(input.url, c.url);
     if (rel === "disjoint") continue;
@@ -110,6 +131,7 @@ export async function scopeCheckForUrl(input: {
     if (isOrphan) {
       related.push({
         ...c,
+        ...overlayCrawl(c),
         relationship: rel,
         linkedHere,
         embeddingModelId: null,
@@ -121,11 +143,15 @@ export async function scopeCheckForUrl(input: {
       // different models. Group by model — pick the first one for display.
       const uniqueModels = new Map<string, string>();
       for (const l of links) {
-        uniqueModels.set(l.embeddingModelId, l.embeddingModelName);
+        uniqueModels.set(
+          l.embeddingModelId,
+          modelDisplayName(l.embeddingModelId, l.embeddingModelName),
+        );
       }
       for (const [modelId, modelName] of uniqueModels) {
         related.push({
           ...c,
+          ...overlayCrawl(c),
           relationship: rel,
           linkedHere,
           embeddingModelId: modelId,

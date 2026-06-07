@@ -14,13 +14,10 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
-import { eq } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { completionModel, providerCredential } from "@/lib/db/schema";
 import { decryptString } from "@/lib/crypto/encryption";
 import { loadProviderCredential } from "@/lib/providers/credentials";
+import { resolveCompletionModelFromRegistry } from "@/lib/config-engine/registry-lookups";
 import type { ProviderCredentialRow, ProviderKind } from "@/lib/providers/types";
-import { rowToCompletionPricing } from "@/lib/usage/pricing";
 import type { ModelPricing } from "@/lib/usage/types";
 
 export function chatModelForCredential(
@@ -65,33 +62,7 @@ export type ResolvedCompletionModel = {
 export async function resolveCompletionModel(
   completionModelId: string,
 ): Promise<ResolvedCompletionModel> {
-  // Join against provider_credential to surface `kind` (USD/SEK billing
-  // requires the recorder to know whether this is OpenAI/Anthropic/etc.).
-  const [row] = await db
-    .select({
-      id: completionModel.id,
-      providerCredentialId: completionModel.providerCredentialId,
-      modelName: completionModel.modelName,
-      pricingCurrency: completionModel.pricingCurrency,
-      inputPricePerMillion: completionModel.inputPricePerMillion,
-      outputPricePerMillion: completionModel.outputPricePerMillion,
-      cachedInputPricePerMillion: completionModel.cachedInputPricePerMillion,
-      providerKind: providerCredential.kind,
-    })
-    .from(completionModel)
-    .innerJoin(providerCredential, eq(providerCredential.id, completionModel.providerCredentialId))
-    .where(eq(completionModel.id, completionModelId))
-    .limit(1);
-  if (!row) {
-    throw new Error(`completion_model ${completionModelId} not found`);
-  }
-  return {
-    completionModelId: row.id,
-    providerCredentialId: row.providerCredentialId,
-    modelName: row.modelName,
-    providerKind: row.providerKind,
-    pricing: rowToCompletionPricing(row),
-  };
+  return resolveCompletionModelFromRegistry(completionModelId);
 }
 
 export async function chatModelForCompletionModelId(

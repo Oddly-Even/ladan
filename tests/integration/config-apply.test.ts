@@ -128,7 +128,15 @@ describe("apply()", () => {
     expect(result.applied).toBe(true);
     expect(result.plan.summary.delete).toBeGreaterThanOrEqual(2);
     expect((await exportSpec(admin)).embeddingModels).toEqual([]);
-    expect(await listEmbeddingModels()).toHaveLength(1);
+    // The list is document-driven: a model absent from the active document is no
+    // longer surfaced...
+    expect(await listEmbeddingModels()).toHaveLength(0);
+    // ...but its anchor row is preserved (removal is absence from the document,
+    // not a relational delete).
+    const anchors = await db.execute<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM embedding_model`,
+    );
+    expect(anchors[0]!.n).toBe(1);
   });
 
   it("applies the model default-flip pass", async () => {

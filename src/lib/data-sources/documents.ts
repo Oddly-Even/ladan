@@ -2,14 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
-import {
-  chunk,
-  collection,
-  dataSource,
-  embeddingModel,
-  providerCredential,
-  sourceDocument,
-} from "@/lib/db/schema";
+import { chunk, collection, dataSource, sourceDocument } from "@/lib/db/schema";
 import { ensurePushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
@@ -17,7 +10,7 @@ import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
-import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
+import { resolveEmbeddingModelFromRegistry } from "@/lib/config-engine/registry-lookups";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 
@@ -150,13 +143,9 @@ export async function upsertPushDocument(
       source: dataSource,
       collectionId: collection.id,
       embeddingModelId: collection.embeddingModelId,
-      model: embeddingModel,
-      providerKind: providerCredential.kind,
     })
     .from(dataSource)
     .innerJoin(collection, eq(collection.id, dataSource.collectionId))
-    .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
-    .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
     .where(and(eq(dataSource.id, dataSourceId), eq(dataSource.kind, "push")))
     .limit(1);
   if (!ctx) throw new Error(`push data_source ${dataSourceId} not found`);
@@ -165,7 +154,9 @@ export async function upsertPushDocument(
   const rawText = resolved.text.trim();
   if (!rawText) throw new Error("document text is empty");
 
-  const model = ctx.model;
+  // The active embedding-model pin lives on the collection row (operational
+  // state); the model's descriptive fields come from the active config registry.
+  const model = await resolveEmbeddingModelFromRegistry(ctx.embeddingModelId);
   const embedder = deps.embeddingModelFactory
     ? await deps.embeddingModelFactory(model.providerCredentialId, model.modelName)
     : await defaultEmbedderFactory(model.providerCredentialId, model.modelName);
@@ -191,11 +182,11 @@ export async function upsertPushDocument(
     );
     await recordLlmUsage({
       kind: "embed",
-      provider: ctx.providerKind,
+      provider: model.providerKind,
       modelKind: "embedding",
-      modelId: model.id,
+      modelId: model.embeddingModelId,
       modelName: model.modelName,
-      pricing: rowToEmbeddingPricing(model),
+      pricing: model.pricing,
       tokens: { inputTokens: result.inputTokens },
       latencyMs: result.latencyMs,
       attribution: {
@@ -236,7 +227,7 @@ export async function upsertPushDocument(
         contentHash: hash,
         status: "ready",
         error: null,
-        embeddingModelId: model.id,
+        embeddingModelId: model.embeddingModelId,
         updatedAt: now,
         indexedAt: now,
         effectiveDate,
@@ -252,7 +243,7 @@ export async function upsertPushDocument(
           contentHash: hash,
           status: "ready",
           error: null,
-          embeddingModelId: model.id,
+          embeddingModelId: model.embeddingModelId,
           updatedAt: now,
           indexedAt: now,
           effectiveDate,
@@ -265,7 +256,7 @@ export async function upsertPushDocument(
     await tx.insert(chunk).values(
       chunks.map((text, idx) => ({
         sourceDocumentId: row.id,
-        embeddingModelId: model.id,
+        embeddingModelId: model.embeddingModelId,
         chunkNo: idx,
         text,
       })),

@@ -21,18 +21,15 @@
  */
 import { Annotation, START, END, StateGraph } from "@langchain/langgraph";
 import { embed, generateText } from "ai";
-import { eq } from "drizzle-orm";
 import type { EmbeddingModelV3, LanguageModelV3 } from "@ai-sdk/provider";
 
-import { db } from "@/lib/db/client";
-import { embeddingModel, providerCredential } from "@/lib/db/schema";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
+import { resolveEmbeddingModelFromRegistry } from "@/lib/config-engine/registry-lookups";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
 import { extractImageRefs, type ImageRef } from "@/lib/files/image-rewrite";
 import { recordLlmUsage } from "@/lib/usage/recorder";
-import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { UsageAttribution } from "@/lib/usage/types";
@@ -119,27 +116,9 @@ async function embedQueryNode(
   state: QaGraphState,
   deps: QaGraphDeps,
 ): Promise<Partial<QaGraphState>> {
-  const [modelRow] = await db
-    .select({
-      modelName: embeddingModel.modelName,
-      providerCredentialId: embeddingModel.providerCredentialId,
-      queryPrefix: embeddingModel.queryPrefix,
-      dim: embeddingModel.dim,
-      pricingCurrency: embeddingModel.pricingCurrency,
-      inputPricePerMillion: embeddingModel.inputPricePerMillion,
-      providerKind: providerCredential.kind,
-    })
-    .from(embeddingModel)
-    .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
-    .where(eq(embeddingModel.id, state.embeddingModelId))
-    .limit(1);
-  if (!modelRow) {
-    throw new Error(`embedding_model ${state.embeddingModelId} not found`);
-  }
+  const model = await resolveEmbeddingModelFromRegistry(state.embeddingModelId);
 
-  const prefixed = modelRow.queryPrefix
-    ? `${modelRow.queryPrefix}${state.question}`
-    : state.question;
+  const prefixed = model.queryPrefix ? `${model.queryPrefix}${state.question}` : state.question;
 
   // Test path: if a searchDeps.embedQuery is supplied, reuse it for the
   // query embedding too — keeps the deterministic-embedder pipeline
@@ -147,15 +126,15 @@ async function embedQueryNode(
   // synthetic, no real provider call happens.
   if (deps.searchDeps?.embedQuery) {
     const vec = await deps.searchDeps.embedQuery("(qa-graph)", prefixed);
-    if (vec.length !== modelRow.dim) {
-      throw new Error(`embedQuery returned ${vec.length} dims, expected ${modelRow.dim}`);
+    if (vec.length !== model.dim) {
+      throw new Error(`embedQuery returned ${vec.length} dims, expected ${model.dim}`);
     }
     return { queryVec: vec };
   }
 
   const embedder = deps.buildEmbedder
-    ? await deps.buildEmbedder(modelRow.providerCredentialId, modelRow.modelName)
-    : await buildDefaultEmbedder(modelRow.providerCredentialId, modelRow.modelName);
+    ? await deps.buildEmbedder(model.providerCredentialId, model.modelName)
+    : await buildDefaultEmbedder(model.providerCredentialId, model.modelName);
 
   return withLlmSpan("qa-embed", async () => {
     const startedAt = Date.now();
@@ -165,19 +144,17 @@ async function embedQueryNode(
       experimental_telemetry: llmTelemetry("qa-embed", state.attribution),
     });
     const latencyMs = Date.now() - startedAt;
-    if (result.embedding.length !== modelRow.dim) {
-      throw new Error(
-        `embedder returned ${result.embedding.length} dims, expected ${modelRow.dim}`,
-      );
+    if (result.embedding.length !== model.dim) {
+      throw new Error(`embedder returned ${result.embedding.length} dims, expected ${model.dim}`);
     }
 
     await recordLlmUsage({
       kind: "embed",
-      provider: modelRow.providerKind,
+      provider: model.providerKind,
       modelKind: "embedding",
       modelId: state.embeddingModelId,
-      modelName: modelRow.modelName,
-      pricing: rowToEmbeddingPricing(modelRow),
+      modelName: model.modelName,
+      pricing: model.pricing,
       tokens: { inputTokens: result.usage?.tokens ?? 0 },
       latencyMs,
       attribution: { ...state.attribution, phase: "qa-embed" },

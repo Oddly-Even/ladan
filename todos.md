@@ -14,6 +14,30 @@ It did cover the core pivot:
 
 What remains is important: several tables and UI/service paths still behave as if relational rows are config, and `apply/promote` still updates many projected/compatibility columns for non-MCP/non-API-key resources. The branch is still partly split-brain.
 
+## Progress
+
+Decisions taken (these shape the remaining work):
+
+- **List/detail readers**: full registry migration — overlay the active document's config onto the anchor-row shape so consumers don't change, and rows that are absent from the active document are not surfaced (anchor + corpus preserved).
+- **Imperative config-creating flows** (e.g. OpenWebUI connect-and-pair): create the anchor immediately AND write the resource back into the active version (the `migrate/config-writeback.ts` pattern), so the document stays authoritative and the server is runtime-active at once. Generic param edits stage the working draft.
+- **Default model selection** moves fully into the document (registry computes `default`/`helperDefault`); `applyDefaults()` + the `is_default`/`is_helper_default` projection are removed in §2/§1.
+- **Deviations from the plan**, with rationale:
+  - `provider_credential.baseUrl` is kept co-located with the secret on the row (write-once — provider credentials have no update path — so no drift). NOT dropped in §1.
+  - `embedding_model.seq`/`dim`/`passagePrefix` stay on the row as operational embedding-identity: `reconcile-tuple.ts`/`enqueue.ts` resolve by `collection_embedding_model` membership, which can name a _retained_ migration model absent from the active document. Only `name` + pricing (+ chunkSize/chunkOverlap) on the model tables are pure projection.
+
+Done:
+
+- **§6 registry helpers** — `src/lib/config-engine/registry-lookups.ts`: `resolve{Embedding,Completion,Rerank,Transcription}ModelFromRegistry`, `default*`/`helperDefault*` variants, `resolveCollectionActiveEmbeddingModel`, `MissingConfigAnchorError`. Registry-first with a **transitional row fallback** when no active version exists (tests/pre-seed); the fallback is removed in §2 once seeding is guaranteed.
+- **§3 runtime reads** — model resolution (`chat-model`, `rerank-models`, `transcription-models`, `llm/graphs/qa`), search hot path (`search-service` both branches + `kNNOverCollections`), ingest (`process-run`, `files/process-file-ingest`, `data-sources/documents` push, `sources/crawl-sources` backfill, `indexer/embed-persist`), completion-endpoint runtime (`completion-endpoints/store` `resolveRow`).
+- **§4 readers (partial)** — four model-service `list`/`load`/`default` readers; collections `listCollections`/`loadCollectionBySlug`/`listCollectionsWithStats`/`listCollectionsByEmbeddingModel` + create-time default; completion-endpoints `list`/`load`; `sources/scope-check` display. Management-MCP model list ops + `provisioning`/`universal` default reads inherit via the services.
+- **§7 tests (partial)** — `tests/integration/config-registry-runtime.test.ts` (stale projected column ignored; collection-pin resolution; pre-seed fallback); `config-apply.test.ts` anchor assertion updated to the doc-driven semantics (list → 0, anchor row preserved, checked via SQL).
+
+Outstanding (see the detailed sections below, now scoped to what's left):
+
+- **§4** — `mcp-servers` list/exposure helpers (`listMcpServers`, `loadMcpServerBySlug`, `listMcpServersForCollection`, `listToolNamesForMcpServer`) → registry. **This is the flagged stale-list bug** (mcpServers projection is already off, but these still read the row). Plus crawl-source list/detail display, api-key pages, and the operator UI page audit + model/exposure filters.
+- **§5** — the two writers via write-back: `actions/mcp-templates.ts` (create/param-edit) and `actions/attach-collection.ts` (search tools); OpenWebUI `connect-server-button` = imperative create + write-back.
+- **§2 / §1** — flip `shouldRefreshCompatibilityColumns` off for all types; replace `ensureRuntimeAnchors` projection with an anchor/secret-only pass; remove `applyDefaults()` + create-time `is_default` seeding; remove the no-active-version DB fallbacks (incl. the registry-lookups transitional fallback) once seeding is guaranteed; then the schema column drops + branch-migration rewrite + seed/deploy story. **Blocker for dropping `mcp_server_tool`**: `providers/{embedding,completion,rerank}-models.ts` still scan `mcp_server_tool.config->>'…ModelId'` for "model in use" — move that to a registry scan first.
+
 ## Target End State
 
 - `config_version.spec` is the source of truth for operator config.

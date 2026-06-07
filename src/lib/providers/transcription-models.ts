@@ -12,9 +12,31 @@
 import { count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { providerCredential, transcriptionModel } from "@/lib/db/schema";
-import { rowToTranscriptionPricing } from "@/lib/usage/pricing";
+import {
+  resolveTranscriptionModelFromRegistry,
+  defaultTranscriptionModelFromRegistry,
+} from "@/lib/config-engine/registry-lookups";
+import {
+  getActiveConfigRegistry,
+  type RegistryTranscriptionModel,
+} from "@/lib/config-engine/active-registry";
 import type { ModelPricing, ProviderKind } from "@/lib/usage/types";
 import type { TranscriptionModelRow } from "./types";
+
+function overlayTranscriptionRow(
+  row: TranscriptionModelRow,
+  entry: RegistryTranscriptionModel,
+  isDefault: boolean,
+): TranscriptionModelRow {
+  return {
+    ...row,
+    name: entry.name,
+    modelName: entry.modelName,
+    pricingCurrency: entry.pricingCurrency ?? null,
+    pricePerMinute: entry.pricePerMinute ?? null,
+    isDefault,
+  };
+}
 
 export type CreateTranscriptionModelInput = {
   name: string;
@@ -53,7 +75,17 @@ export async function createTranscriptionModel(
 }
 
 export async function listTranscriptionModels(): Promise<TranscriptionModelRow[]> {
-  return db.select().from(transcriptionModel);
+  const registry = await getActiveConfigRegistry();
+  const rows = await db.select().from(transcriptionModel);
+  if (!registry.activeVersion) return rows;
+  const rowById = new Map(rows.map((r) => [r.id, r]));
+  const defaultId = registry.transcriptionModels.default?.id ?? null;
+  const out: TranscriptionModelRow[] = [];
+  for (const entry of registry.transcriptionModels.all) {
+    const row = rowById.get(entry.id);
+    if (row) out.push(overlayTranscriptionRow(row, entry, entry.id === defaultId));
+  }
+  return out;
 }
 
 export async function loadTranscriptionModel(id: string): Promise<TranscriptionModelRow | null> {
@@ -62,7 +94,12 @@ export async function loadTranscriptionModel(id: string): Promise<TranscriptionM
     .from(transcriptionModel)
     .where(eq(transcriptionModel.id, id))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const registry = await getActiveConfigRegistry();
+  const entry = registry.activeVersion ? registry.transcriptionModels.byId.get(id) : undefined;
+  return entry
+    ? overlayTranscriptionRow(row, entry, registry.transcriptionModels.default?.id === id)
+    : row;
 }
 
 /**
@@ -73,6 +110,16 @@ export async function loadTranscriptionModel(id: string): Promise<TranscriptionM
  * `resolveDefaultTranscriptionModel` instead.
  */
 export async function loadDefaultTranscriptionModel(): Promise<TranscriptionModelRow | null> {
+  const registry = await getActiveConfigRegistry();
+  if (registry.activeVersion && registry.transcriptionModels.default) {
+    const entry = registry.transcriptionModels.default;
+    const [row] = await db
+      .select()
+      .from(transcriptionModel)
+      .where(eq(transcriptionModel.id, entry.id))
+      .limit(1);
+    if (row) return overlayTranscriptionRow(row, entry, true);
+  }
   const [row] = await db
     .select()
     .from(transcriptionModel)
@@ -163,46 +210,10 @@ export type ResolvedTranscriptionModel = {
   pricing: ModelPricing;
 };
 
-function toResolved(row: {
-  id: string;
-  providerCredentialId: string;
-  modelName: string;
-  pricingCurrency: string | null;
-  pricePerMinute: string | null;
-  providerKind: ProviderKind;
-}): ResolvedTranscriptionModel {
-  return {
-    transcriptionModelId: row.id,
-    providerCredentialId: row.providerCredentialId,
-    modelName: row.modelName,
-    providerKind: row.providerKind,
-    pricing: rowToTranscriptionPricing(row),
-  };
-}
-
 export async function resolveTranscriptionModel(
   transcriptionModelId: string,
 ): Promise<ResolvedTranscriptionModel> {
-  const [row] = await db
-    .select({
-      id: transcriptionModel.id,
-      providerCredentialId: transcriptionModel.providerCredentialId,
-      modelName: transcriptionModel.modelName,
-      pricingCurrency: transcriptionModel.pricingCurrency,
-      pricePerMinute: transcriptionModel.pricePerMinute,
-      providerKind: providerCredential.kind,
-    })
-    .from(transcriptionModel)
-    .innerJoin(
-      providerCredential,
-      eq(providerCredential.id, transcriptionModel.providerCredentialId),
-    )
-    .where(eq(transcriptionModel.id, transcriptionModelId))
-    .limit(1);
-  if (!row) {
-    throw new Error(`transcription_model ${transcriptionModelId} not found`);
-  }
-  return toResolved(row);
+  return resolveTranscriptionModelFromRegistry(transcriptionModelId);
 }
 
 /**
@@ -210,21 +221,5 @@ export async function resolveTranscriptionModel(
  * path uses. Returns null when no transcription model is registered yet.
  */
 export async function resolveDefaultTranscriptionModel(): Promise<ResolvedTranscriptionModel | null> {
-  const [row] = await db
-    .select({
-      id: transcriptionModel.id,
-      providerCredentialId: transcriptionModel.providerCredentialId,
-      modelName: transcriptionModel.modelName,
-      pricingCurrency: transcriptionModel.pricingCurrency,
-      pricePerMinute: transcriptionModel.pricePerMinute,
-      providerKind: providerCredential.kind,
-    })
-    .from(transcriptionModel)
-    .innerJoin(
-      providerCredential,
-      eq(providerCredential.id, transcriptionModel.providerCredentialId),
-    )
-    .where(eq(transcriptionModel.isDefault, true))
-    .limit(1);
-  return row ? toResolved(row) : null;
+  return defaultTranscriptionModelFromRegistry();
 }

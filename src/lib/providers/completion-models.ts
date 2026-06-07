@@ -14,7 +14,30 @@
 import { count, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { completionModel, mcpServerTool, providerCredential } from "@/lib/db/schema";
+import {
+  getActiveConfigRegistry,
+  type RegistryCompletionModel,
+} from "@/lib/config-engine/active-registry";
 import type { CompletionModelRow } from "./types";
+
+function overlayCompletionRow(
+  row: CompletionModelRow,
+  entry: RegistryCompletionModel,
+  isDefault: boolean,
+  isHelperDefault: boolean,
+): CompletionModelRow {
+  return {
+    ...row,
+    name: entry.name,
+    modelName: entry.modelName,
+    pricingCurrency: entry.pricingCurrency ?? null,
+    inputPricePerMillion: entry.inputPricePerMillion ?? null,
+    outputPricePerMillion: entry.outputPricePerMillion ?? null,
+    cachedInputPricePerMillion: entry.cachedInputPricePerMillion ?? null,
+    isDefault,
+    isHelperDefault,
+  };
+}
 
 export type CreateCompletionModelInput = {
   name: string;
@@ -63,12 +86,34 @@ export async function createCompletionModel(
 }
 
 export async function listCompletionModels(): Promise<CompletionModelRow[]> {
-  return db.select().from(completionModel);
+  const registry = await getActiveConfigRegistry();
+  const rows = await db.select().from(completionModel);
+  if (!registry.activeVersion) return rows;
+  const rowById = new Map(rows.map((r) => [r.id, r]));
+  const defaultId = registry.completionModels.default?.id ?? null;
+  const helperId = registry.completionModels.helperDefault?.id ?? null;
+  const out: CompletionModelRow[] = [];
+  for (const entry of registry.completionModels.all) {
+    const row = rowById.get(entry.id);
+    if (row)
+      out.push(overlayCompletionRow(row, entry, entry.id === defaultId, entry.id === helperId));
+  }
+  return out;
 }
 
 export async function loadCompletionModel(id: string): Promise<CompletionModelRow | null> {
   const [row] = await db.select().from(completionModel).where(eq(completionModel.id, id)).limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const registry = await getActiveConfigRegistry();
+  const entry = registry.activeVersion ? registry.completionModels.byId.get(id) : undefined;
+  return entry
+    ? overlayCompletionRow(
+        row,
+        entry,
+        registry.completionModels.default?.id === id,
+        registry.completionModels.helperDefault?.id === id,
+      )
+    : row;
 }
 
 /**
@@ -76,6 +121,23 @@ export async function loadCompletionModel(id: string): Promise<CompletionModelRo
  * no default has been set yet.
  */
 export async function loadDefaultCompletionModel(): Promise<CompletionModelRow | null> {
+  const registry = await getActiveConfigRegistry();
+  if (registry.activeVersion && registry.completionModels.default) {
+    const entry = registry.completionModels.default;
+    const [row] = await db
+      .select()
+      .from(completionModel)
+      .where(eq(completionModel.id, entry.id))
+      .limit(1);
+    if (row) {
+      return overlayCompletionRow(
+        row,
+        entry,
+        true,
+        registry.completionModels.helperDefault?.id === entry.id,
+      );
+    }
+  }
   const [row] = await db
     .select()
     .from(completionModel)
@@ -89,6 +151,23 @@ export async function loadDefaultCompletionModel(): Promise<CompletionModelRow |
  * no helper model has been configured.
  */
 export async function loadDefaultHelperCompletionModel(): Promise<CompletionModelRow | null> {
+  const registry = await getActiveConfigRegistry();
+  if (registry.activeVersion && registry.completionModels.helperDefault) {
+    const entry = registry.completionModels.helperDefault;
+    const [row] = await db
+      .select()
+      .from(completionModel)
+      .where(eq(completionModel.id, entry.id))
+      .limit(1);
+    if (row) {
+      return overlayCompletionRow(
+        row,
+        entry,
+        registry.completionModels.default?.id === entry.id,
+        true,
+      );
+    }
+  }
   const [row] = await db
     .select()
     .from(completionModel)

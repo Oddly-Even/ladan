@@ -7,9 +7,29 @@
 import { count, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { mcpServerTool, providerCredential, rerankModel } from "@/lib/db/schema";
-import { rowToRerankPricing } from "@/lib/usage/pricing";
+import { resolveRerankModelFromRegistry } from "@/lib/config-engine/registry-lookups";
+import {
+  getActiveConfigRegistry,
+  type RegistryRerankModel,
+} from "@/lib/config-engine/active-registry";
 import type { ModelPricing, ProviderKind } from "@/lib/usage/types";
 import type { RerankModelRow } from "./types";
+
+function overlayRerankRow(
+  row: RerankModelRow,
+  entry: RegistryRerankModel,
+  isDefault: boolean,
+): RerankModelRow {
+  return {
+    ...row,
+    name: entry.name,
+    modelName: entry.modelName,
+    maxInputTokens: entry.maxInputTokens ?? null,
+    pricingCurrency: entry.pricingCurrency ?? null,
+    inputPricePerMillion: entry.inputPricePerMillion ?? null,
+    isDefault,
+  };
+}
 
 export type CreateRerankModelInput = {
   name: string;
@@ -47,16 +67,35 @@ export async function createRerankModel(input: CreateRerankModelInput): Promise<
 }
 
 export async function listRerankModels(): Promise<RerankModelRow[]> {
-  return db.select().from(rerankModel);
+  const registry = await getActiveConfigRegistry();
+  const rows = await db.select().from(rerankModel);
+  if (!registry.activeVersion) return rows;
+  const rowById = new Map(rows.map((r) => [r.id, r]));
+  const defaultId = registry.rerankModels.default?.id ?? null;
+  const out: RerankModelRow[] = [];
+  for (const entry of registry.rerankModels.all) {
+    const row = rowById.get(entry.id);
+    if (row) out.push(overlayRerankRow(row, entry, entry.id === defaultId));
+  }
+  return out;
 }
 
 export async function loadRerankModel(id: string): Promise<RerankModelRow | null> {
   const [row] = await db.select().from(rerankModel).where(eq(rerankModel.id, id)).limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const registry = await getActiveConfigRegistry();
+  const entry = registry.activeVersion ? registry.rerankModels.byId.get(id) : undefined;
+  return entry ? overlayRerankRow(row, entry, registry.rerankModels.default?.id === id) : row;
 }
 
 /** The deployment default rerank model, or null when none is registered. */
 export async function loadDefaultRerankModel(): Promise<RerankModelRow | null> {
+  const registry = await getActiveConfigRegistry();
+  if (registry.activeVersion && registry.rerankModels.default) {
+    const entry = registry.rerankModels.default;
+    const [row] = await db.select().from(rerankModel).where(eq(rerankModel.id, entry.id)).limit(1);
+    if (row) return overlayRerankRow(row, entry, true);
+  }
   const [row] = await db.select().from(rerankModel).where(eq(rerankModel.isDefault, true)).limit(1);
   return row ?? null;
 }
@@ -166,29 +205,5 @@ export type ResolvedRerankModel = {
 };
 
 export async function resolveRerankModel(rerankModelId: string): Promise<ResolvedRerankModel> {
-  const [row] = await db
-    .select({
-      id: rerankModel.id,
-      providerCredentialId: rerankModel.providerCredentialId,
-      modelName: rerankModel.modelName,
-      maxInputTokens: rerankModel.maxInputTokens,
-      pricingCurrency: rerankModel.pricingCurrency,
-      inputPricePerMillion: rerankModel.inputPricePerMillion,
-      providerKind: providerCredential.kind,
-    })
-    .from(rerankModel)
-    .innerJoin(providerCredential, eq(providerCredential.id, rerankModel.providerCredentialId))
-    .where(eq(rerankModel.id, rerankModelId))
-    .limit(1);
-  if (!row) {
-    throw new Error(`rerank_model ${rerankModelId} not found`);
-  }
-  return {
-    rerankModelId: row.id,
-    providerCredentialId: row.providerCredentialId,
-    modelName: row.modelName,
-    providerKind: row.providerKind,
-    maxInputTokens: row.maxInputTokens,
-    pricing: rowToRerankPricing(row),
-  };
+  return resolveRerankModelFromRegistry(rerankModelId);
 }

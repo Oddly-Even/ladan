@@ -40,10 +40,10 @@
  *   3. Explicit `uploadedFileIds` with no collection (file-workbench session
  *      QA) have no derived table; they kNN directly over the Tier-1 cache.
  */
-import { eq, inArray, sql, type SQL } from "drizzle-orm";
+import { inArray, sql, type SQL } from "drizzle-orm";
 import { embed } from "ai";
 import { db } from "@/lib/db/client";
-import { collection, embeddingModel, providerCredential } from "@/lib/db/schema";
+import { collection } from "@/lib/db/schema";
 import {
   derivedTableName,
   tableExists,
@@ -52,8 +52,8 @@ import {
 } from "@/lib/db/chunk-embedding-tables";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+import { resolveEmbeddingModelFromRegistry } from "@/lib/config-engine/registry-lookups";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
-import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
@@ -227,23 +227,14 @@ export async function searchKnowledge(
   let probeCollectionId: string | null = null;
 
   if (collectionIds.length > 0) {
+    // The active embedding-model pin lives on the collection row (operational
+    // state); its descriptive fields come from the active config registry.
     const rows = await db
       .select({
         collectionId: collection.id,
         embeddingModelId: collection.embeddingModelId,
-        modelName: embeddingModel.modelName,
-        providerCredentialId: embeddingModel.providerCredentialId,
-        dim: embeddingModel.dim,
-        modelKey: embeddingModel.seq,
-        queryPrefix: embeddingModel.queryPrefix,
-        passagePrefix: embeddingModel.passagePrefix,
-        pricingCurrency: embeddingModel.pricingCurrency,
-        inputPricePerMillion: embeddingModel.inputPricePerMillion,
-        providerKind: providerCredential.kind,
       })
       .from(collection)
-      .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
-      .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
       .where(inArray(collection.id, collectionIds));
 
     if (rows.length !== collectionIds.length) {
@@ -253,27 +244,28 @@ export async function searchKnowledge(
     }
 
     const firstRow = rows[0]!;
-    meta = {
-      embeddingModelId: firstRow.embeddingModelId,
-      modelName: firstRow.modelName,
-      providerCredentialId: firstRow.providerCredentialId,
-      dim: firstRow.dim,
-      modelKey: firstRow.modelKey,
-      queryPrefix: firstRow.queryPrefix,
-      passagePrefix: firstRow.passagePrefix,
-      providerKind: firstRow.providerKind,
-      pricing: rowToEmbeddingPricing(firstRow),
-    };
-    probeCollectionId = firstRow.collectionId;
-
     for (const r of rows) {
-      if (r.embeddingModelId !== meta.embeddingModelId) {
+      if (r.embeddingModelId !== firstRow.embeddingModelId) {
         throw new Error(
           `multi-collection search_knowledge requires all collections to share the same embedding_model_id; ` +
             `mismatch on collection ${r.collectionId}`,
         );
       }
     }
+
+    const model = await resolveEmbeddingModelFromRegistry(firstRow.embeddingModelId);
+    meta = {
+      embeddingModelId: model.embeddingModelId,
+      modelName: model.modelName,
+      providerCredentialId: model.providerCredentialId,
+      dim: model.dim,
+      modelKey: model.seq,
+      queryPrefix: model.queryPrefix,
+      passagePrefix: model.passagePrefix,
+      providerKind: model.providerKind,
+      pricing: model.pricing,
+    };
+    probeCollectionId = firstRow.collectionId;
   } else {
     // Files-only path. Derive the model from the file rows themselves.
     if (!options.embeddingModelId) {
@@ -284,42 +276,32 @@ export async function searchKnowledge(
     const fileRows = await db
       .select({
         embeddingModelId: sql<string>`uploaded_file.embedding_model_id`,
-        modelName: embeddingModel.modelName,
-        providerCredentialId: embeddingModel.providerCredentialId,
-        dim: embeddingModel.dim,
-        modelKey: embeddingModel.seq,
-        queryPrefix: embeddingModel.queryPrefix,
-        passagePrefix: embeddingModel.passagePrefix,
-        pricingCurrency: embeddingModel.pricingCurrency,
-        inputPricePerMillion: embeddingModel.inputPricePerMillion,
-        providerKind: providerCredential.kind,
       })
       .from(sql`uploaded_file`)
-      .innerJoin(embeddingModel, sql`uploaded_file.embedding_model_id = ${embeddingModel.id}`)
-      .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
       .where(sql`uploaded_file.id = ANY(${sql.raw(idArrayLiteralFor(uploadedFileIds))})`);
     if (fileRows.length === 0) {
       throw new Error(`uploaded_file(s) not found: ${uploadedFileIds.join(", ")}`);
     }
     const firstFile = fileRows[0]!;
-    meta = {
-      embeddingModelId: firstFile.embeddingModelId,
-      modelName: firstFile.modelName,
-      providerCredentialId: firstFile.providerCredentialId,
-      dim: firstFile.dim,
-      modelKey: firstFile.modelKey,
-      queryPrefix: firstFile.queryPrefix,
-      passagePrefix: firstFile.passagePrefix,
-      providerKind: firstFile.providerKind,
-      pricing: rowToEmbeddingPricing(firstFile),
-    };
     for (const r of fileRows) {
-      if (r.embeddingModelId !== meta.embeddingModelId) {
+      if (r.embeddingModelId !== firstFile.embeddingModelId) {
         throw new Error(
           `all uploadedFileIds must share the same embedding_model_id; mismatch detected`,
         );
       }
     }
+    const model = await resolveEmbeddingModelFromRegistry(firstFile.embeddingModelId);
+    meta = {
+      embeddingModelId: model.embeddingModelId,
+      modelName: model.modelName,
+      providerCredentialId: model.providerCredentialId,
+      dim: model.dim,
+      modelKey: model.seq,
+      queryPrefix: model.queryPrefix,
+      passagePrefix: model.passagePrefix,
+      providerKind: model.providerKind,
+      pricing: model.pricing,
+    };
   }
 
   // If collectionIds and an explicit embeddingModelId are both provided,
@@ -931,14 +913,8 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
     .select({
       collectionId: collection.id,
       embeddingModelId: collection.embeddingModelId,
-      modelName: embeddingModel.modelName,
-      providerCredentialId: embeddingModel.providerCredentialId,
-      dim: embeddingModel.dim,
-      modelKey: embeddingModel.seq,
-      queryPrefix: embeddingModel.queryPrefix,
     })
     .from(collection)
-    .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
     .where(inArray(collection.id, collectionIds));
 
   if (rows.length !== collectionIds.length) {
@@ -948,22 +924,24 @@ async function resolveCollectionsEmbeddingModel(collectionIds: string[]) {
   }
 
   const firstRow = rows[0]!;
-  const meta = {
-    embeddingModelId: firstRow.embeddingModelId,
-    modelName: firstRow.modelName,
-    providerCredentialId: firstRow.providerCredentialId,
-    dim: firstRow.dim,
-    modelKey: firstRow.modelKey,
-    queryPrefix: firstRow.queryPrefix,
-  };
   for (const r of rows) {
-    if (r.embeddingModelId !== meta.embeddingModelId) {
+    if (r.embeddingModelId !== firstRow.embeddingModelId) {
       throw new Error(
         `multi-collection search requires all collections to share the same embedding_model_id; ` +
           `mismatch on collection ${r.collectionId}`,
       );
     }
   }
+
+  const model = await resolveEmbeddingModelFromRegistry(firstRow.embeddingModelId);
+  const meta = {
+    embeddingModelId: model.embeddingModelId,
+    modelName: model.modelName,
+    providerCredentialId: model.providerCredentialId,
+    dim: model.dim,
+    modelKey: model.seq,
+    queryPrefix: model.queryPrefix,
+  };
   return { meta, firstCollectionId: firstRow.collectionId };
 }
 

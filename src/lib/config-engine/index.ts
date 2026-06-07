@@ -22,3 +22,17 @@ export {
   type ConfigIssueKind,
 } from "./validate";
 export { configDrift, type ConfigDriftResult } from "./drift";
+export {
+  MissingConfigAnchorError,
+  resolveEmbeddingModelFromRegistry,
+  resolveCompletionModelFromRegistry,
+  resolveRerankModelFromRegistry,
+  resolveTranscriptionModelFromRegistry,
+  defaultEmbeddingModelFromRegistry,
+  defaultCompletionModelFromRegistry,
+  helperDefaultCompletionModelFromRegistry,
+  defaultRerankModelFromRegistry,
+  defaultTranscriptionModelFromRegistry,
+  resolveCollectionActiveEmbeddingModel,
+  type ResolvedEmbeddingModel,
+} from "./registry-lookups";
