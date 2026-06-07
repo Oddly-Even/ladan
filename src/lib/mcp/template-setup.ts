@@ -10,7 +10,7 @@ import {
 } from "@/lib/db/schema";
 import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
 import { getMcpTemplate } from "@/lib/mcp/templates";
-import { apply } from "@/lib/config-engine";
+import { apply, exportLiveSpec, exportSpec, type LadanConfigSpec } from "@/lib/config-engine";
 import { addResourceTags, SYSTEM_RESOURCE_TAGS } from "@/lib/resource-tags";
 import type { ResourceTagInput } from "@/lib/resource-tags";
 import type { AuthzContext } from "@/lib/auth/authz-context";
@@ -22,6 +22,15 @@ import type { McpServerAuthInput, McpServerPublic } from "@/lib/mcp/mcp-servers"
 import type { CrawlRunRow, CrawlSourceRow } from "@/lib/providers/types";
 import type { CollectionSourceTemplateSetup } from "@/lib/mcp/templates";
 import type { McpToolOverrides } from "@/lib/mcp/tool-overrides";
+import { expandSpec } from "@/lib/config-engine/modules";
+import { getActive } from "@/lib/config-engine/versions/store";
+import {
+  MANAGED_RESOURCE_TYPES,
+  type ManagedResourceType,
+  type ModelRef,
+  type ProviderRef,
+} from "@/lib/config-engine/spec";
+import { specKeyFor } from "@/lib/config-engine/spec-utils";
 import "@/mcp-templates";
 
 export type TemplateSetupCollectionMode =
@@ -113,10 +122,34 @@ async function latestActiveRunForSource(sourceId: string): Promise<CrawlRunRow |
   return row ?? null;
 }
 
-/** Resolve an embedding-model id to the spec's `{provider:{kind,label}, modelName}` ref. */
-async function embeddingModelRef(
-  embeddingModelId: string,
-): Promise<{ provider: { kind: string; label: string }; modelName: string }> {
+async function loadBaseSpec(authz: AuthzContext): Promise<LadanConfigSpec> {
+  return (await getActive()) ? await exportSpec(authz) : await exportLiveSpec(authz);
+}
+
+function mergeConfigSpec(base: LadanConfigSpec, patch: Partial<LadanConfigSpec>): LadanConfigSpec {
+  const out = expandSpec(base) as LadanConfigSpec;
+  const mutable = out as Record<ManagedResourceType, unknown[]>;
+  out.modules = [];
+
+  for (const type of MANAGED_RESOURCE_TYPES) {
+    const existing = ((out[type] as unknown[]) ?? []) as Record<string, unknown>[];
+    const byKey = new Map(existing.map((entry) => [specKeyFor(type, entry), entry]));
+    for (const entry of ((patch[type] as unknown[]) ?? []) as Record<string, unknown>[]) {
+      const key = specKeyFor(type, entry);
+      byKey.set(key, { ...(byKey.get(key) ?? {}), ...entry });
+    }
+    mutable[type] = [...byKey.values()];
+  }
+
+  return out;
+}
+
+/** Resolve an embedding-model id to the spec entries and model ref it needs. */
+async function embeddingModelSpec(embeddingModelId: string): Promise<{
+  providerCredential: LadanConfigSpec["providerCredentials"][number];
+  embeddingModel: LadanConfigSpec["embeddingModels"][number];
+  ref: ModelRef;
+}> {
   const model = await loadEmbeddingModel(embeddingModelId);
   if (!model) {
     throw new TemplateSetupError(
@@ -131,7 +164,31 @@ async function embeddingModelRef(
       `provider credential ${model.providerCredentialId} not found`,
     );
   }
-  return { provider: { kind: cred.kind, label: cred.label }, modelName: model.modelName };
+  const provider: ProviderRef = {
+    kind: cred.kind as ProviderRef["kind"],
+    label: cred.label,
+  };
+  return {
+    providerCredential: {
+      kind: provider.kind,
+      label: cred.label,
+      baseUrl: cred.baseUrl,
+    },
+    embeddingModel: {
+      provider,
+      name: model.name,
+      modelName: model.modelName,
+      dim: model.dim,
+      chunkSize: model.chunkSize,
+      chunkOverlap: model.chunkOverlap,
+      passagePrefix: model.passagePrefix,
+      queryPrefix: model.queryPrefix,
+      pricingCurrency:
+        model.pricingCurrency as LadanConfigSpec["embeddingModels"][number]["pricingCurrency"],
+      inputPricePerMillion: model.inputPricePerMillion,
+    },
+    ref: { provider, modelName: model.modelName },
+  };
 }
 
 /**
@@ -154,20 +211,23 @@ export async function createTemplateBackedMcpSetup(
 
   // Parameter-form templates need no collection/source — just the server.
   if (!template.setup || template.setup.kind === "parameter_form") {
-    await apply(authz, {
-      version: 1,
-      mcpServers: [
-        {
-          kind: "template",
-          slug: input.mcp.slug,
-          name: input.mcp.name,
-          templateId: input.templateId,
-          parameterValues: input.parameterValues,
-          toolOverrides: input.mcp.toolOverrides,
-          auth: input.mcp.auth,
-        },
-      ],
-    });
+    await apply(
+      authz,
+      mergeConfigSpec(await loadBaseSpec(authz), {
+        version: 1,
+        mcpServers: [
+          {
+            kind: "template",
+            slug: input.mcp.slug,
+            name: input.mcp.name,
+            templateId: input.templateId,
+            parameterValues: input.parameterValues,
+            toolOverrides: input.mcp.toolOverrides,
+            auth: input.mcp.auth,
+          },
+        ],
+      }),
+    );
     const mcpServer = await loadMcpServerBySlug(input.mcp.slug);
     if (!mcpServer) throw new Error("mcp server not found after apply");
     return { collection: null, source: null, mcpServer, run: null, runState: "not-applicable" };
@@ -191,9 +251,9 @@ export async function createTemplateBackedMcpSetup(
   const canonicalUrl = wantsSource ? await canonicalizeSourceUrl(input.source!.url) : null;
 
   // Validate before any write (the engine wouldn't enforce these wizard rules).
-  let embeddingModel: Awaited<ReturnType<typeof embeddingModelRef>> | undefined;
+  let embeddingModel: Awaited<ReturnType<typeof embeddingModelSpec>> | undefined;
   if (input.collection.mode === "create") {
-    embeddingModel = await embeddingModelRef(input.collection.embeddingModelId);
+    embeddingModel = await embeddingModelSpec(input.collection.embeddingModelId);
   } else {
     const existing = await loadCollectionBySlug(collectionSlug);
     if (!existing) {
@@ -215,38 +275,50 @@ export async function createTemplateBackedMcpSetup(
   }
 
   // Build the desired-state spec and converge.
-  const result = await apply(authz, {
-    version: 1,
-    collections:
-      input.collection.mode === "create"
-        ? [{ slug: collectionSlug, name: input.collection.name, embeddingModel }]
+  const result = await apply(
+    authz,
+    mergeConfigSpec(await loadBaseSpec(authz), {
+      version: 1,
+      providerCredentials: embeddingModel ? [embeddingModel.providerCredential] : [],
+      embeddingModels: embeddingModel ? [embeddingModel.embeddingModel] : [],
+      collections:
+        input.collection.mode === "create"
+          ? [
+              {
+                slug: collectionSlug,
+                name: input.collection.name,
+                embeddingModel: embeddingModel!.ref,
+              },
+            ]
+          : [],
+      crawlSources: canonicalUrl
+        ? [
+            {
+              url: canonicalUrl,
+              crawlType: setup.requiredCrawlType,
+              depth: setup.sourceDefaults.depth,
+              crawlScope: setup.sourceDefaults.crawlScope,
+              indexLinkedFiles: setup.sourceDefaults.indexLinkedFiles,
+              excludeUrlPatterns: setup.sourceDefaults.excludeUrlPatterns ?? [],
+              collections: [collectionSlug],
+              subScopes: [],
+              runOnCreate: input.runOnCreate !== false,
+            },
+          ]
         : [],
-    crawlSources: canonicalUrl
-      ? [
-          {
-            url: canonicalUrl,
-            crawlType: setup.requiredCrawlType,
-            depth: setup.sourceDefaults.depth,
-            crawlScope: setup.sourceDefaults.crawlScope,
-            indexLinkedFiles: setup.sourceDefaults.indexLinkedFiles,
-            excludeUrlPatterns: setup.sourceDefaults.excludeUrlPatterns ?? [],
-            collections: [collectionSlug],
-            runOnCreate: input.runOnCreate !== false,
-          },
-        ]
-      : [],
-    mcpServers: [
-      {
-        kind: "template",
-        slug: input.mcp.slug,
-        name: input.mcp.name,
-        templateId: input.templateId,
-        parameterValues: { ...input.parameterValues, [setup.collectionParam]: collectionSlug },
-        toolOverrides: input.mcp.toolOverrides,
-        auth: input.mcp.auth,
-      },
-    ],
-  });
+      mcpServers: [
+        {
+          kind: "template",
+          slug: input.mcp.slug,
+          name: input.mcp.name,
+          templateId: input.templateId,
+          parameterValues: { ...input.parameterValues, [setup.collectionParam]: collectionSlug },
+          toolOverrides: input.mcp.toolOverrides,
+          auth: input.mcp.auth,
+        },
+      ],
+    }),
+  );
 
   const wasCreated = (type: string, key: string) =>
     result.plan.actions.some((a) => a.type === type && a.key === key && a.action === "create");

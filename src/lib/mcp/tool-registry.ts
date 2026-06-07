@@ -61,6 +61,7 @@ import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import { loadConfig } from "@/lib/config";
 import type { ToolContext } from "./templates/types";
 import type { ToolDeps } from "./server";
+import { getActiveConfigRegistry } from "@/lib/config-engine/active-registry";
 
 // Side-effect import: registers every built-in MCP template. Must run before
 // any request asks for a template-backed server's tools.
@@ -194,6 +195,46 @@ export async function toolsForMcpServer(
   toolDeps: ToolDeps = {},
   opts: ToolsForServerOptions = {},
 ): Promise<ToolDefinition[]> {
+  const registry = await getActiveConfigRegistry();
+  const configured = registry.mcpServers.byId.get(mcpServerId);
+  if (configured) {
+    if (configured.kind === "template") {
+      return materializeServerTools(
+        {
+          id: configured.id,
+          templateId: configured.templateId,
+          parameterValues: configured.resolvedParameterValues,
+          toolOverrides: configured.toolOverrides,
+        },
+        ctx,
+        toolDeps,
+        { namePrefix: opts.namePrefix, collectionCeiling: opts.collectionCeiling ?? null },
+      );
+    }
+
+    const tools: ToolDefinition[] = [];
+    for (const row of configured.resolvedTools) {
+      const build = TOOL_KIND_BUILDERS[row.toolKind];
+      if (!build) continue;
+      const clamp = clampLegacyConfig(
+        row.toolKind,
+        { collectionIds: row.collectionIds },
+        opts.collectionCeiling ?? null,
+      );
+      if (clamp.drop) continue;
+      const wireName = opts.namePrefix ? `${opts.namePrefix}__${row.toolName}` : row.toolName;
+      const title =
+        defaultToolTitle(row.toolKind, ctx.locale ?? loadConfig().MCP_DEFAULT_LOCALE) ?? null;
+      const def = build(wireName, clamp.config, row.description ?? "", title, ctx, toolDeps);
+      def.restProjection = restProjectionForKind(row.toolKind);
+      def.kind = row.toolKind;
+      tools.push(def);
+    }
+    return tools;
+  }
+
+  if (registry.activeVersion) return [];
+
   // Look the server up first so we can route by shape. One round-trip we'd be
   // doing anyway for any path (template lookup or tool rows).
   const [server] = await db

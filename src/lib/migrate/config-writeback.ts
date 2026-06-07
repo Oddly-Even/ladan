@@ -16,6 +16,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, embeddingModel, providerCredential } from "@/lib/db/schema";
 import { getActive, supersedeWithSpec } from "@/lib/config-engine/versions/store";
+import { invalidateActiveConfigRegistry } from "@/lib/config-engine/active-registry";
 import type { LadanConfigSpec, ModelRef } from "@/lib/config-engine/spec";
 
 async function modelRefForId(modelId: string): Promise<ModelRef | null> {
@@ -75,4 +76,5 @@ export async function writeBackCollectionModel(
     collections: spec.collections.map((c, i) => (i === idx ? { ...c, embeddingModel: ref } : c)),
   };
   await supersedeWithSpec(next, `migration cutover: ${coll.slug} → ${ref.modelName}`, null);
+  invalidateActiveConfigRegistry();
 }

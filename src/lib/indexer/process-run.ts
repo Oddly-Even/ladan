@@ -58,6 +58,7 @@ import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
+import { getActiveConfigRegistry } from "@/lib/config-engine/active-registry";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
 import { isCancelRequested, clearCancelKey } from "@/lib/queue/cancel";
 import { isNonHtmlUrl, type FileLink } from "@/lib/crawler/file-links";
@@ -433,6 +434,15 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     throw new Error(`crawl_source ${runRow.crawlSourceId} not found (orphaned crawl_run ${runId})`);
   }
 
+  const activeRegistry = await getActiveConfigRegistry();
+  const configuredSource = activeRegistry.activeVersion
+    ? activeRegistry.crawlSources.byId.get(sourceRow.id)
+    : null;
+  if (activeRegistry.activeVersion && !configuredSource) {
+    throw new Error(`crawl_source ${sourceRow.id} is not present in the active config`);
+  }
+  const activeCollectionIds = configuredSource ? new Set(configuredSource.collectionIds) : null;
+
   // Load ALL (model, collection) pairs — a source may be linked to
   // multiple collections with different embedding models. The crawl is
   // source-level; embedding is per-model.
@@ -450,14 +460,17 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     .innerJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
     .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
     .where(eq(collectionSource.crawlSourceId, sourceRow.id));
-  if (linkRows.length === 0) {
+  const activeLinkRows = activeCollectionIds
+    ? linkRows.filter((row) => activeCollectionIds.has(row.collectionId))
+    : linkRows;
+  if (activeLinkRows.length === 0) {
     throw new Error(
       `crawl_source ${sourceRow.id} is not linked to any Collection — register it via POST /api/collections/{slug}/sources instead of inserting directly`,
     );
   }
 
   const sourceTargets = await Promise.all(
-    linkRows.map(async (row) => ({
+    activeLinkRows.map(async (row) => ({
       ...row,
       dataSource: await ensureWebDataSourceForCollection({
         collectionId: row.collectionId,
@@ -468,7 +481,21 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
   );
 
   const run = runRow;
-  const source = sourceRow;
+  const source = configuredSource
+    ? {
+        ...sourceRow,
+        crawlType: configuredSource.crawlType,
+        depth: configuredSource.depth,
+        crawlScope: configuredSource.crawlScope ?? sourceRow.crawlScope,
+        refreshIntervalMinutes:
+          configuredSource.refreshIntervalMinutes ?? sourceRow.refreshIntervalMinutes,
+        indexLinkedFiles: configuredSource.indexLinkedFiles ?? sourceRow.indexLinkedFiles,
+        excludeUrlPatterns: configuredSource.excludeUrlPatterns ?? sourceRow.excludeUrlPatterns,
+        maxRequestsPerMinute:
+          configuredSource.maxRequestsPerMinute ?? sourceRow.maxRequestsPerMinute,
+        requestDelaySeconds: configuredSource.requestDelaySeconds ?? sourceRow.requestDelaySeconds,
+      }
+    : sourceRow;
 
   // ---- 1b. Resume detection -----------------------------------------------
   const resume = await loadResumeSet(run.id);

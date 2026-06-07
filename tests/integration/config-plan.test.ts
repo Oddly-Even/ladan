@@ -1,16 +1,13 @@
 /**
- * plan() diff engine against a real DB: create detection on an empty DB, no-op
- * pairing for already-present rows (incl. models, which key on the resolved
- * provider natural key), prune scoping, and spec-side validation errors.
+ * plan() diffs a candidate document against the active config document and
+ * reports doc-level creates/updates/deletes plus spec-side validation errors.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
-import { createProviderCredential } from "@/lib/providers/credentials";
-import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { authzFromActor } from "@/lib/auth/authz-context";
-import { plan } from "@/lib/config-engine/plan";
+import { apply, plan } from "@/lib/config-engine";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
 
@@ -23,7 +20,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_mcp_server, collection, collection_embedding_model, crawl_source, data_source, embedding_model, embedding_cache, completion_model, rerank_model, transcription_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE config_version, mcp_server, api_key, api_key_mcp_server, collection, collection_embedding_model, crawl_source, data_source, embedding_model, embedding_cache, completion_model, rerank_model, transcription_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -55,18 +52,17 @@ describe("plan()", () => {
     expect(p.summary.delete).toBe(0);
   });
 
-  it("pairs already-present rows as no-op (incl. provider-keyed models)", async () => {
-    const cred = await createProviderCredential({ kind: "openai", label: "main", apiKey: "sk-x" });
-    await createEmbeddingModel({
-      name: "small",
-      providerCredentialId: cred.id,
-      modelName: "text-embedding-3-small",
-      dim: DIM,
-    });
-
-    const p = await plan(admin, {
+  it("pairs entries from the active document as no-op", async () => {
+    const spec = {
       version: 1,
-      providerCredentials: [{ kind: "openai", label: "main", baseUrl: null }],
+      providerCredentials: [
+        {
+          kind: "openai",
+          label: "main",
+          baseUrl: null,
+          apiKeyRef: { from: "literal", value: "sk-x" },
+        },
+      ],
       embeddingModels: [
         {
           provider: { kind: "openai", label: "main" },
@@ -79,7 +75,10 @@ describe("plan()", () => {
           queryPrefix: "",
         },
       ],
-    });
+    };
+    await apply(admin, spec);
+
+    const p = await plan(admin, spec);
     expect(p.errors).toEqual([]);
     expect(actionFor(p, "providerCredentials", "openai main")?.action).toBe("no-op");
     expect(actionFor(p, "embeddingModels", "openai main text-embedding-3-small")?.action).toBe(
@@ -88,53 +87,35 @@ describe("plan()", () => {
     expect(p.summary.create).toBe(0);
   });
 
-  it("flags a changed api-key value as a recreate plan error", async () => {
-    await createProviderCredential({ kind: "openai", label: "main", apiKey: "sk-aaaa" });
-
-    process.env.NEW_KEY = "sk-bbbb";
-    try {
-      const p = await plan(admin, {
-        version: 1,
-        providerCredentials: [
-          { kind: "openai", label: "main", apiKeyRef: { from: "env", var: "NEW_KEY" } },
-        ],
-      });
-      expect(p.errors.some((e) => e.includes("resolves to a different key"))).toBe(true);
-    } finally {
-      delete process.env.NEW_KEY;
-    }
-  });
-
-  it("treats a renamed ref holding the same key as a no-op", async () => {
-    await createProviderCredential({ kind: "openai", label: "main", apiKey: "sk-aaaa" });
-
-    process.env.RENAMED_KEY = "sk-aaaa";
-    try {
-      const p = await plan(admin, {
-        version: 1,
-        providerCredentials: [
-          { kind: "openai", label: "main", apiKeyRef: { from: "env", var: "RENAMED_KEY" } },
-        ],
-      });
-      expect(p.errors).toEqual([]);
-      expect(actionFor(p, "providerCredentials", "openai main")?.action).toBe("no-op");
-    } finally {
-      delete process.env.RENAMED_KEY;
-    }
-  });
-
-  it("prunes rows absent from the spec only for managed.prune types", async () => {
-    await createProviderCredential({ kind: "openai", label: "main", apiKey: "sk-x" });
-
-    const additive = await plan(admin, { version: 1 });
-    expect(additive.summary.delete).toBe(0);
-
-    const pruning = await plan(admin, {
+  it("reports a changed secret ref placeholder as a document update", async () => {
+    await apply(admin, {
       version: 1,
-      managed: { prune: ["providerCredentials"] },
+      providerCredentials: [
+        { kind: "openai", label: "main", apiKeyRef: { from: "literal", value: "sk-a" } },
+      ],
     });
-    expect(actionFor(pruning, "providerCredentials", "openai main")?.action).toBe("delete");
-    expect(actionFor(pruning, "providerCredentials", "openai main")?.prune).toBe(true);
+
+    const p = await plan(admin, {
+      version: 1,
+      providerCredentials: [
+        { kind: "openai", label: "main", apiKeyRef: { from: "env", var: "NEW_KEY" } },
+      ],
+    });
+    expect(p.errors).toEqual([]);
+    expect(actionFor(p, "providerCredentials", "openai main")?.action).toBe("update");
+  });
+
+  it("reports entries absent from the candidate document as deletes", async () => {
+    await apply(admin, {
+      version: 1,
+      providerCredentials: [
+        { kind: "openai", label: "main", apiKeyRef: { from: "literal", value: "sk-x" } },
+      ],
+    });
+
+    const p = await plan(admin, { version: 1 });
+    expect(actionFor(p, "providerCredentials", "openai main")?.action).toBe("delete");
+    expect(p.summary.delete).toBe(1);
   });
 
   it("flags duplicate spec keys as errors", async () => {

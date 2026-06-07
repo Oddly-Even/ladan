@@ -10,9 +10,10 @@
  *     crawl source (using the setup's requiredCrawlType + sourceDefaults) + the
  *     template mcp server bound to that collection.
  *
- * Expansion is a pure, deterministic function of the inputs, so a module-
- * authored spec plans/prunes/round-trips like any other. The result is re-
- * validated through the spec schema. Export is flat (never re-emits modules).
+ * Expansion is a pure, deterministic function of the inputs, so a
+ * module-authored spec compares and round-trips like any other document. The
+ * result is re-validated through the spec schema. Export is flat (never
+ * re-emits modules).
  *
  * Source: src/lib/mcp/templates (getMcpTemplate), template setup types.
  */

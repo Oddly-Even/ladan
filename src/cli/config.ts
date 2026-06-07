@@ -5,7 +5,7 @@
  * management MCP ops and web actions use, under a headless system-admin actor.
  *
  *   bun run config:plan   config/specs/example.json
- *   bun run config:apply  config/specs/example.json --prune
+ *   bun run config:apply  config/specs/example.json
  *   bun run config:export > current.json
  *
  * Specs are JSON. Secrets are never in the spec — they are `SecretRef`s the
@@ -22,7 +22,6 @@ import {
   plan,
   renderPlan,
   InvalidPlanError,
-  PruneNotConfirmedError,
   type ConfigValidation,
 } from "@/lib/config-engine";
 import {
@@ -61,7 +60,7 @@ program.name("ladan-config").description("Declarative config (plan/apply/export)
 program
   .command("plan")
   .argument("<file>", "spec JSON file")
-  .description("Show the delta between the spec and the live deployment")
+  .description("Show the document delta between the spec and the active config")
   .action(async (file: string) => {
     const result = await plan(systemAuthz, loadSpec(file));
     console.log(renderPlan(result));
@@ -72,13 +71,11 @@ program
   .command("apply")
   .argument("<file>", "spec JSON file")
   .option("--dry-run", "print the plan without applying")
-  .option("--prune", "allow destroying managed resources absent from the spec")
-  .description("Converge the deployment to the spec")
-  .action(async (file: string, opts: { dryRun?: boolean; prune?: boolean }) => {
+  .description("Store the spec as the new active config and ensure runtime anchors")
+  .action(async (file: string, opts: { dryRun?: boolean }) => {
     try {
       const result = await apply(systemAuthz, loadSpec(file), {
         dryRun: opts.dryRun,
-        allowPrune: opts.prune,
       });
       console.log(renderPlan(result.plan));
       if (!result.applied) {
@@ -92,12 +89,6 @@ program
         );
       }
     } catch (e) {
-      if (e instanceof PruneNotConfirmedError) {
-        console.error(
-          `Refusing to destroy ${e.deletes.length} resource(s). Re-run with --prune to confirm.`,
-        );
-        process.exit(2);
-      }
       if (e instanceof InvalidPlanError) {
         console.error(e.message);
         process.exit(1);
@@ -108,7 +99,7 @@ program
 
 program
   .command("export")
-  .description("Export the live deployment as a spec (JSON, secrets as placeholder refs)")
+  .description("Export the active config document as JSON")
   .action(async () => {
     console.log(JSON.stringify(await exportSpec(systemAuthz), null, 2));
   });
@@ -133,7 +124,7 @@ program
 
 program
   .command("drift")
-  .description("Check whether the live deployment still matches the active config document")
+  .description("Check active config health and runtime anchors")
   .action(async () => {
     const d = await configDriftCommand(systemAuthz);
     if (!d.hasActive) {
@@ -141,11 +132,11 @@ program
       return;
     }
     if (!d.drifted) {
-      console.log("In sync: live matches the active config document.");
+      console.log("Healthy: active config document and runtime anchors are valid.");
       return;
     }
-    console.log("DRIFT: live diverges from the active config document.\n");
-    if (d.plan) console.log(renderPlan(d.plan));
+    console.log("UNHEALTHY: active config has issues.\n");
+    for (const issue of d.issues) console.log(`! ${issue.message}`);
     process.exit(1);
   });
 
@@ -169,7 +160,7 @@ program
 program
   .command("validate")
   .argument("<id>", "draft version id")
-  .description("Show validation issues + the plan for a draft against the live deployment")
+  .description("Show validation issues + the plan for a draft against active config")
   .action(async (id: string) => {
     const validation = await validateDraftCommand(systemAuthz, id);
     printValidation(validation);
@@ -179,11 +170,10 @@ program
 program
   .command("promote")
   .argument("<id>", "draft version id")
-  .option("--prune", "allow destroying managed resources absent from the spec")
-  .description("Promote a draft to active (applies it, then marks it active)")
-  .action(async (id: string, opts: { prune?: boolean }) => {
+  .description("Promote a draft to active and ensure runtime anchors")
+  .action(async (id: string) => {
     try {
-      const { result } = await promoteDraftCommand(systemAuthz, id, { prune: opts.prune });
+      const { result } = await promoteDraftCommand(systemAuthz, id);
       console.log(renderPlan(result.plan));
       console.log("\nPromoted to active.");
       for (const s of result.newSecrets) {
@@ -192,12 +182,6 @@ program
         );
       }
     } catch (e) {
-      if (e instanceof PruneNotConfirmedError) {
-        console.error(
-          `Refusing to destroy ${e.deletes.length} resource(s). Re-run with --prune to confirm.`,
-        );
-        process.exit(2);
-      }
       if (e instanceof InvalidPlanError) {
         console.error(e.message);
         process.exit(1);

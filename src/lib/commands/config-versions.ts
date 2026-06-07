@@ -5,18 +5,17 @@
  * authoring layer: operators edit a draft (which may be plan-invalid), see how
  * it's invalid, and only a valid draft can be promoted to active.
  *
- * `promote` applies the draft through the engine, which calls the per-resource
- * commands — so RBAC + per-resource audit are preserved, and `apply` throwing
- * `InvalidPlanError` is what enforces "invalid can't go active". Secrets are
- * never persisted: the stored draft carries SecretRef placeholders; a caller may
- * pass a `resolvedSpec` (refs filled with operator-entered values at promote
- * time) that is applied but never written back.
+ * `promote` validates the draft, ensures the runtime anchor/secret rows it
+ * needs, then flips that document active. Secrets are never persisted: the
+ * stored draft carries SecretRef placeholders; a caller may pass a `resolvedSpec`
+ * (refs filled with operator-entered values at promote time) that is used for
+ * anchor creation but never written back.
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import {
-  apply,
-  exportSpec,
+  exportLiveSpec,
+  ensureRuntimeAnchors,
   validateConfig,
   configDrift,
   missingCreateSecrets,
@@ -25,6 +24,8 @@ import {
   type ConfigValidation,
   type ConfigDriftResult,
 } from "@/lib/config-engine";
+import { invalidateActiveConfigRegistry } from "@/lib/config-engine/active-registry";
+import { sanitizeSpecForActive } from "@/lib/config-engine/secret-sanitize";
 import {
   LadanConfigSpecSchema,
   MANAGED_RESOURCE_TYPES,
@@ -154,15 +155,14 @@ export type PromoteResult = { version: ConfigVersionRow; result: ApplyResult };
 
 /**
  * Promote a draft to active. Applies through the engine (per-resource commands),
- * which throws `InvalidPlanError` on a plan with errors and `PruneNotConfirmedError`
- * on unconfirmed deletes — so a draft only goes active once it is valid. The
- * stored (refs-only) draft spec is what becomes active; `resolvedSpec` (if given)
- * is the secret-filled spec actually applied, never persisted.
+ * so a draft only goes active once it is valid. The stored (refs-only) draft
+ * spec is what becomes active; `resolvedSpec` (if given) is the secret-filled
+ * spec used to create/update secret-store anchors, never persisted.
  */
 export function promoteDraftCommand(
   authz: AuthzContext,
   id: string,
-  opts: { prune?: boolean; resolvedSpec?: LadanConfigSpec } = {},
+  opts: { resolvedSpec?: LadanConfigSpec } = {},
 ): Promise<PromoteResult> {
   authz.require("manage", "Config");
   return withAudit(
@@ -171,7 +171,7 @@ export function promoteDraftCommand(
       ...actorFields(authz),
       targetType: "config_version",
       resolveTargetId: (r) => r.version.id,
-      params: { id, prune: opts.prune ?? false },
+      params: { id },
     },
     async () => {
       const row = await getVersion(id);
@@ -193,8 +193,20 @@ export function promoteDraftCommand(
       }
       if (blocking.length > 0) throw new InvalidPlanError(blocking);
 
-      const result = await apply(authz, applySpec, { allowPrune: opts.prune ?? false });
+      const newSecrets = await ensureRuntimeAnchors(authz, applySpec);
+      await updateDraftSpec(id, sanitizeSpecForActive(row.spec as LadanConfigSpec));
       const version = await markActive(id);
+      invalidateActiveConfigRegistry();
+      const result: ApplyResult = {
+        plan: validation.plan ?? {
+          actions: [],
+          summary: { create: 0, update: 0, delete: 0, noop: 0 },
+          deletes: [],
+          errors: [],
+        },
+        applied: true,
+        newSecrets,
+      };
       return { version, result };
     },
   );
@@ -219,7 +231,7 @@ export function initActiveConfigCommand(authz: AuthzContext): Promise<ConfigVers
     async () => {
       const existing = await getActive();
       if (existing) return existing;
-      const spec = await exportSpec(authz);
+      const spec = await exportLiveSpec(authz);
       const draft = await createDraft({
         label: "seeded from live state",
         createdBy: authz.actorRef,
@@ -237,8 +249,7 @@ export function initActiveConfigCommand(authz: AuthzContext): Promise<ConfigVers
  */
 export async function configDriftCommand(authz: AuthzContext): Promise<ConfigDriftResult> {
   authz.require("read", "Config");
-  const active = await getActive();
-  return configDrift(authz, (active?.spec as LadanConfigSpec) ?? null);
+  return configDrift(authz);
 }
 
 export function discardDraftCommand(authz: AuthzContext, id: string): Promise<{ found: boolean }> {

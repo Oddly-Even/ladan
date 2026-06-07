@@ -1,22 +1,16 @@
 /**
- * apply(spec) — converge the DB to a desired-state spec. Computes a plan, then,
- * unless dry-run, executes it: create + update in forward dependency order
- * (provider creds → models → collections → crawl sources → mcp servers → api
- * keys), a default-flip pass for the model "one default per family" singletons,
- * then deletes in reverse order (gated behind `allowPrune`).
- *
- * There is no outer transaction — each command owns its own tx + audit; apply is
- * sequenced, fail-fast, and convergent on re-run (a re-applied spec plans to all
- * no-ops). `ctx` is rebuilt per phase so a phase sees ids minted by earlier ones.
- *
- * Source: src/lib/config-engine/{plan,registry,ctx}.ts; adapters/**.
+ * apply(spec) — validate an inline config document, ensure the minimal runtime
+ * anchor/secret rows it needs, then store it as the new active config version.
+ * Runtime config is read from the active document registry; table writes here
+ * exist for FKs, secret storage, operational state, and compatibility while
+ * remaining readers migrate off projected columns.
  */
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import { type LadanConfigSpec } from "./spec";
 import { expandSpec } from "./modules";
 import { buildResolveCtx } from "./ctx";
 import { ENGINE_ADAPTERS, type AnyResourceAdapter } from "./registry";
 import { plan, type Plan } from "./plan";
+import type { LadanConfigSpec } from "./spec";
 import type { NewSecret, ResolveCtx, SecretSink } from "./resource-adapter";
 import {
   embeddingModelsAdapter,
@@ -31,6 +25,9 @@ import {
   setRerankModelDefaultCommand,
   setTranscriptionModelDefaultCommand,
 } from "@/lib/commands/providers";
+import { supersedeWithSpec } from "./versions/store";
+import { invalidateActiveConfigRegistry } from "./active-registry";
+import { sanitizeSpecForActive } from "./secret-sanitize";
 
 export class InvalidPlanError extends Error {
   constructor(readonly errors: string[]) {
@@ -41,15 +38,6 @@ export class InvalidPlanError extends Error {
   }
 }
 
-export class PruneNotConfirmedError extends Error {
-  constructor(readonly deletes: Plan["deletes"]) {
-    super(
-      `apply would destroy ${deletes.length} resource(s); re-run with prune enabled to confirm`,
-    );
-    this.name = "PruneNotConfirmedError";
-  }
-}
-
 export type ApplyResult = {
   plan: Plan;
   applied: boolean;
@@ -57,7 +45,7 @@ export type ApplyResult = {
   newSecrets: NewSecret[];
 };
 
-export type ApplyOptions = { dryRun?: boolean; allowPrune?: boolean };
+export type ApplyOptions = { dryRun?: boolean; label?: string };
 
 export async function apply(
   authz: AuthzContext,
@@ -68,48 +56,43 @@ export async function apply(
   const p = await plan(authz, spec);
   if (p.errors.length > 0) throw new InvalidPlanError(p.errors);
   if (opts.dryRun) return { plan: p, applied: false, newSecrets: [] };
-  if (p.deletes.length > 0 && !opts.allowPrune) throw new PruneNotConfirmedError(p.deletes);
 
+  const newSecrets = await ensureRuntimeAnchors(authz, spec);
+  await supersedeWithSpec(
+    sanitizeSpecForActive(spec),
+    opts.label ?? "applied inline config",
+    authz.actorRef,
+  );
+  invalidateActiveConfigRegistry();
+  return { plan: p, applied: true, newSecrets };
+}
+
+export async function ensureRuntimeAnchors(
+  authz: AuthzContext,
+  spec: LadanConfigSpec,
+): Promise<NewSecret[]> {
+  const expandedSpec = expandSpec(spec);
   const newSecrets: NewSecret[] = [];
   const sink: SecretSink = { record: (s) => newSecrets.push(s) };
 
   for (const adapter of ENGINE_ADAPTERS) {
-    const acts = p.actions.filter(
-      (a) => a.type === adapter.type && (a.action === "create" || a.action === "update"),
-    );
-    if (acts.length === 0) continue;
     const ctx = await buildResolveCtx();
-    const specByKey = indexSpecByKey(adapter, spec);
     const actualByKey = await indexActualByKey(adapter, authz, ctx);
-    for (const act of acts) {
-      const s = specByKey.get(act.key);
-      if (s === undefined) continue;
-      const a = actualByKey.get(act.key);
-      if (a === undefined) await adapter.create(authz, s, ctx, sink);
-      else await adapter.update(authz, s, a, ctx);
+    for (const entry of (expandedSpec[adapter.type] as unknown[]) ?? []) {
+      const key = adapter.specKey(entry);
+      const actual = actualByKey.get(key);
+      if (actual === undefined) {
+        await adapter.create(authz, entry, ctx, sink);
+        continue;
+      }
+      if (!shouldRefreshCompatibilityColumns(adapter.type)) continue;
+      const changed = adapter.diff(entry, actual, ctx);
+      if (changed.length > 0) await adapter.update(authz, entry, actual, ctx);
     }
   }
 
-  await applyDefaults(authz, spec);
-
-  for (const adapter of [...ENGINE_ADAPTERS].reverse()) {
-    const dels = p.deletes.filter((d) => d.type === adapter.type);
-    if (dels.length === 0) continue;
-    const ctx = await buildResolveCtx();
-    const actualByKey = await indexActualByKey(adapter, authz, ctx);
-    for (const d of dels) {
-      const a = actualByKey.get(d.key);
-      if (a !== undefined) await adapter.delete(authz, a);
-    }
-  }
-
-  return { plan: p, applied: true, newSecrets };
-}
-
-function indexSpecByKey(adapter: AnyResourceAdapter, spec: LadanConfigSpec): Map<string, unknown> {
-  const m = new Map<string, unknown>();
-  for (const s of (spec[adapter.type] as unknown[]) ?? []) m.set(adapter.specKey(s), s);
-  return m;
+  await applyDefaults(authz, expandedSpec);
+  return newSecrets;
 }
 
 async function indexActualByKey(
@@ -117,15 +100,27 @@ async function indexActualByKey(
   authz: AuthzContext,
   ctx: ResolveCtx,
 ): Promise<Map<string, unknown>> {
-  const m = new Map<string, unknown>();
-  for (const a of await adapter.list(authz)) m.set(adapter.actualKey(a, ctx), a);
-  return m;
+  const out = new Map<string, unknown>();
+  for (const row of await adapter.list(authz)) out.set(adapter.actualKey(row, ctx), row);
+  return out;
+}
+
+function shouldRefreshCompatibilityColumns(type: string): boolean {
+  // MCP server request-time config now comes from the active registry. Keep the
+  // row as a stable anchor for uploads/audit/scopes, but do not project template
+  // parameters or freeform tool rows on every promote.
+  if (type === "mcpServers") return false;
+  // Existing api_key rows hold token hashes and operational last-used state.
+  // Registry grants are natural-ref based, so scope join rows are compatibility
+  // data only; do not rewrite existing grants during document promotion.
+  if (type === "apiKeys") return false;
+  return true;
 }
 
 /**
- * Reconcile the model "one default per family" singletons. Each set*Default
- * command clears the previous default, so we only call it when the desired
- * default isn't already set. No spec default ⇒ leave the current one untouched.
+ * Reconcile the model "one default per family" singletons in runtime anchor
+ * tables so existing model pickers and provider helpers keep working while
+ * default reads migrate to the registry.
  */
 async function applyDefaults(authz: AuthzContext, spec: LadanConfigSpec): Promise<void> {
   const ctx = await buildResolveCtx();

@@ -4,3 +4,4 @@ out/
 build/
 drizzle/migrations/
 src/mcp-apps/*/generated/
+.claude/worktrees/

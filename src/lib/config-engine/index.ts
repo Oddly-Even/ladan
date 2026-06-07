@@ -6,13 +6,13 @@ export { LadanConfigSpecSchema, type LadanConfigSpec } from "./spec";
 export { plan, type Plan, type PlanAction } from "./plan";
 export {
   apply,
+  ensureRuntimeAnchors,
   type ApplyResult,
   type ApplyOptions,
   InvalidPlanError,
-  PruneNotConfirmedError,
 } from "./apply";
 export { renderPlan, renderPruneSummary } from "./format";
-export { exportSpec } from "./export";
+export { exportSpec, exportLiveSpec } from "./export";
 export {
   validateConfig,
   missingCreateSecrets,

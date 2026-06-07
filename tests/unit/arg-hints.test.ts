@@ -8,14 +8,14 @@ import { argProblemHint } from "@/lib/mcp/arg-hints";
 
 describe("argProblemHint", () => {
   it("flags an invented key and lists the expected set", () => {
-    const h = argProblemHint(["spec", "prune", "confirm"], { config: {} });
+    const h = argProblemHint(["spec", "confirm"], { config: {} });
     expect(h).toContain("unexpected argument(s) `config`");
-    expect(h).toContain("expected: `spec`, `prune`, `confirm`");
+    expect(h).toContain("expected: `spec`, `confirm`");
     expect(h).toContain("under a `spec` key");
   });
 
   it("flags a spec passed at the top level instead of under `spec`", () => {
-    const h = argProblemHint(["spec", "prune", "confirm"], { version: 1, mcpServers: [] });
+    const h = argProblemHint(["spec", "confirm"], { version: 1, mcpServers: [] });
     expect(h).toContain("unexpected argument(s) `version`, `mcpServers`");
     expect(h).toContain("under a `spec` key");
   });
@@ -29,7 +29,7 @@ describe("argProblemHint", () => {
 
   it("returns null when the args match the schema keys", () => {
     expect(argProblemHint(["slug", "name"], { slug: "x", name: "y" })).toBeNull();
-    expect(argProblemHint(["spec", "prune", "confirm"], { spec: {}, confirm: true })).toBeNull();
+    expect(argProblemHint(["spec", "confirm"], { spec: {}, confirm: true })).toBeNull();
   });
 
   it("ignores non-object args", () => {

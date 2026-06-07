@@ -23,6 +23,7 @@ import { enqueueRun } from "@/lib/sources/crawl-runs";
 import { recoverOrphanedEvalRuns } from "@/lib/eval/orphans";
 import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
+import { getActiveConfigRegistry } from "@/lib/config-engine/active-registry";
 import { logger } from "@/lib/logger";
 import { recordStorageSnapshot } from "@/lib/storage-metrics/snapshot";
 import { crawlQueue } from "./queues";
@@ -201,7 +202,12 @@ export async function runRefreshSweep(): Promise<{ enqueued: number }> {
     .from(crawlSource)
     .where(and(lte(crawlSource.nextRefreshAt, new Date()), eq(crawlSource.paused, false)));
 
-  for (const s of stale) {
+  const registry = await getActiveConfigRegistry();
+  const eligible = registry.activeVersion
+    ? stale.filter((s) => registry.crawlSources.byId.has(s.id))
+    : stale;
+
+  for (const s of eligible) {
     await enqueueRun(s.id);
   }
 
@@ -209,6 +215,9 @@ export async function runRefreshSweep(): Promise<{ enqueued: number }> {
     log.warn({ err }, "failed to record queue metric snapshot"),
   );
 
-  log.info({ enqueued: stale.length }, "sweep tick complete");
-  return { enqueued: stale.length };
+  log.info(
+    { enqueued: eligible.length, skippedInactive: stale.length - eligible.length },
+    "sweep tick complete",
+  );
+  return { enqueued: eligible.length };
 }

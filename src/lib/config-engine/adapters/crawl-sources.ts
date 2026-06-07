@@ -230,8 +230,8 @@ export const crawlSourcesAdapter: ResourceAdapter<SpecCrawlSource, TActual> = {
 
   delete: async (authz, a) => {
     // deleteCrawlSource refuses while links remain (returns { kind: "still-linked" });
-    // the engine surfaces that verbatim. We don't auto-unlink — a prune that would
-    // orphan content in other collections should be explicit, not silent.
+    // the engine surfaces that verbatim. We don't auto-unlink — destructive
+    // cleanup that would orphan content in other collections is explicit.
     await deleteSourceStandaloneCommand(authz, a.id);
   },
 };

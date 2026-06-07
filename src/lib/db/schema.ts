@@ -202,11 +202,10 @@ export const embeddingModel = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     providerCredentialId: uuid("provider_credential_id")
-      // config -> config: a model can't exist without its credential, so removing
-      // the credential from config cascades to the model. Interactive deletes are
-      // still guarded (deleteProviderCredentialCommand dependency-count); a prune
-      // that reaches a model with indexed data is blocked by the embedding_model
-      // RESTRICT ring below.
+      // Runtime anchor -> secret row: provider credentials own encrypted API
+      // material. Anchored model rows can cascade when the credential is
+      // explicitly removed, while indexed corpus references still block model
+      // removal through the RESTRICT ring below.
       .references(() => providerCredential.id, { onDelete: "cascade" })
       .notNull(),
     modelName: text("model_name").notNull(),
@@ -325,11 +324,9 @@ export const completionModel = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     providerCredentialId: uuid("provider_credential_id")
-      // config -> config: a model can't exist without its credential, so removing
-      // the credential from config cascades to the model. Interactive deletes are
-      // still guarded (deleteProviderCredentialCommand dependency-count); a prune
-      // that reaches a model with indexed data is blocked by the embedding_model
-      // RESTRICT ring below.
+      // Runtime anchor -> secret row: provider credentials own encrypted API
+      // material. Completion model config comes from the active config document;
+      // this row keeps a stable operational handle for callers and usage rows.
       .references(() => providerCredential.id, { onDelete: "cascade" })
       .notNull(),
     /** Wire-level model id, e.g. `gpt-4o-mini`, `claude-3-5-sonnet-latest`, `meta-llama/Llama-3.1-8B-Instruct`. */
@@ -411,11 +408,9 @@ export const rerankModel = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     providerCredentialId: uuid("provider_credential_id")
-      // config -> config: a model can't exist without its credential, so removing
-      // the credential from config cascades to the model. Interactive deletes are
-      // still guarded (deleteProviderCredentialCommand dependency-count); a prune
-      // that reaches a model with indexed data is blocked by the embedding_model
-      // RESTRICT ring below.
+      // Runtime anchor -> secret row: provider credentials own encrypted API
+      // material. Rerank model config comes from the active config document;
+      // this row keeps a stable operational handle for callers and usage rows.
       .references(() => providerCredential.id, { onDelete: "cascade" })
       .notNull(),
     /** Wire-level model id, e.g. `bge-reranker-v2-m3`. */
@@ -462,11 +457,10 @@ export const transcriptionModel = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     providerCredentialId: uuid("provider_credential_id")
-      // config -> config: a model can't exist without its credential, so removing
-      // the credential from config cascades to the model. Interactive deletes are
-      // still guarded (deleteProviderCredentialCommand dependency-count); a prune
-      // that reaches a model with indexed data is blocked by the embedding_model
-      // RESTRICT ring below.
+      // Runtime anchor -> secret row: provider credentials own encrypted API
+      // material. Transcription model config comes from the active config
+      // document; this row keeps a stable operational handle for callers and
+      // usage rows.
       .references(() => providerCredential.id, { onDelete: "cascade" })
       .notNull(),
     /** Wire-level model id, e.g. `KBLab/kb-whisper-large`, `whisper-1`, `gpt-4o-transcribe`. */

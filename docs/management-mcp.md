@@ -31,10 +31,10 @@ A few ops surface reference data rather than wrap a command, each mirroring a pi
 
 **Configuration changes go through the config document.** All configured state is described by one declarative `LadanConfigSpec` (Terraform-style desired state over the whole deployment), edited and promoted through versioned drafts:
 
-- `export_config` — dump live state as a spec (secrets as placeholder refs), read-only.
-- `plan_config` / `apply_config` — preview the delta for an inline spec (read-only), then converge to it (destructive — prune is gated by the elicitation confirm). One-shot, no stored draft.
-- `create_draft` / `update_draft` / `validate_config` / `promote_config` — the versioned-document flow: fork a draft from the active version, replace its spec, validate it against live state, then promote it to active (which applies it and supersedes the prior version).
-- `list_config_versions` / `get_config_version` / `diff_config_versions` / `discard_draft` / `config_drift` — inspect history, compare versions, drop a draft, and check whether live state still matches the active document.
+- `export_config` — dump the active config document (secrets as placeholder refs), read-only.
+- `plan_config` / `apply_config` — preview the document delta for an inline spec, then store it as the new active version while ensuring required runtime anchors and secrets. One-shot, no stored draft.
+- `create_draft` / `update_draft` / `validate_config` / `promote_config` — the versioned-document flow: fork a draft from the active version, replace its spec, validate it, then promote it to active and supersede the prior version.
+- `list_config_versions` / `get_config_version` / `diff_config_versions` / `discard_draft` / `config_drift` — inspect history, compare versions, drop a draft, and check active-config health (invalid spec, missing anchors/secrets, stale cache).
 
 Creating, editing, or removing any configured resource (collection, MCP server, provider credential, model, crawl source, completion endpoint, API-key scope) is done by editing the spec and promoting it — there are no imperative `create_*`/`update_*`/`delete_*` config tools. See [Declarative configuration](declarative-config.md).
 
@@ -52,7 +52,7 @@ Every mutation is audited twice over the wire: the route's `mcp.tool.call` envel
 
 ## Destructive actions and elicitation
 
-Destructive or irreversible operations (`delete_file` / `bulk_delete_files`, `delete_user`, `delete_eval_set`, `revoke_api_key`, `rotate_api_key`, `rollback_model_migration`, `cleanup_model_migration`, `discard_model_migration`, `apply_config` / `promote_config` with prune, `discard_draft`, …) are gated by a confirmation:
+Destructive or irreversible operations (`delete_file` / `bulk_delete_files`, `delete_user`, `delete_eval_set`, `revoke_api_key`, `rotate_api_key`, `rollback_model_migration`, `cleanup_model_migration`, `discard_model_migration`, `discard_draft`, …) are gated by a confirmation:
 
 1. If the call already carries `confirm: true`, it proceeds.
 2. Otherwise, if the client declared the MCP `elicitation` capability and the session can carry a round trip, the tool sends an `elicitation/create` with a Yes / Cancel choice (the operator playground renders it as buttons). It proceeds only on an explicit confirm.

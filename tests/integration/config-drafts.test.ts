@@ -11,6 +11,7 @@ import { db } from "@/lib/db/client";
 import { collection, configVersion, embeddingModel } from "@/lib/db/schema";
 import { authzFromActor } from "@/lib/auth/authz-context";
 import { exportSpec, plan, InvalidPlanError } from "@/lib/config-engine";
+import { invalidateActiveConfigRegistry } from "@/lib/config-engine/active-registry";
 import { getActive } from "@/lib/config-engine/versions/store";
 import type { LadanConfigSpec } from "@/lib/config-engine/spec";
 import { updateMcpServerInSpec } from "@/lib/config-engine/transforms";
@@ -188,7 +189,7 @@ describe("config drafts + promote", () => {
     expect(firstRow!.status).toBe("superseded");
   });
 
-  it("drift check: clean right after promote, detects an out-of-band mutation", async () => {
+  it("config health is clean after promote, and detects a missing runtime anchor", async () => {
     const draft = await createDraftCommand(admin, { label: "v1" });
     await updateDraftCommand(admin, draft.id, validSpec());
     await promoteDraftCommand(admin, draft.id);
@@ -197,15 +198,13 @@ describe("config drafts + promote", () => {
     expect(clean.hasActive).toBe(true);
     expect(clean.drifted).toBe(false);
 
-    // Mutate a config table directly (simulating an out-of-band write).
-    await db
-      .update(collection)
-      .set({ name: "Renamed out of band" })
-      .where(eq(collection.slug, "docs"));
+    // Cosmetic anchor drift is not authoritative anymore; missing anchors are.
+    await db.delete(collection).where(eq(collection.slug, "docs"));
+    invalidateActiveConfigRegistry();
 
     const drifted = await configDriftCommand(admin);
     expect(drifted.drifted).toBe(true);
-    expect(drifted.plan?.summary.update).toBeGreaterThan(0);
+    expect(drifted.issues.some((i) => i.kind === "anchor")).toBe(true);
   });
 
   it("migration cutover writes the new model back into the active document", async () => {
@@ -239,13 +238,13 @@ describe("config drafts + promote", () => {
     const modelB = models.find((m) => m.modelName === "model-b")!;
 
     // Simulate the cutover's effect on the live table (the real cutover flips
-    // collection.embeddingModelId before write-back runs). Now live=model-b but
-    // the document still says model-a → the drift check should flag it.
+    // collection.embeddingModelId before write-back runs). The active document is
+    // still the runtime source of truth until write-back supersedes it.
     await db
       .update(collection)
       .set({ embeddingModelId: modelB.id })
       .where(eq(collection.id, coll!.id));
-    expect((await configDriftCommand(admin)).drifted).toBe(true);
+    expect((await configDriftCommand(admin)).drifted).toBe(false);
 
     await writeBackCollectionModel(coll!.id, modelB.id);
 
@@ -255,7 +254,7 @@ describe("config drafts + promote", () => {
     expect(docs.embeddingModel).not.toBe("default");
     expect((docs.embeddingModel as { modelName: string }).modelName).toBe("model-b");
     expect(await activeCount()).toBe(1);
-    // Write-back closed the drift: the document now matches the live cutover.
+    // Write-back updates the active document to the sanctioned cutover model.
     expect((await configDriftCommand(admin)).drifted).toBe(false);
   });
 
@@ -307,10 +306,10 @@ describe("config drafts + promote", () => {
     const draftSpec = draft!.spec as LadanConfigSpec;
     expect(draftSpec.mcpServers.find((s) => s.slug === "kb")!.name).toBe("KB renamed");
 
-    // Promoting applies it.
+    // Promoting changes the active document; the anchor row is only a stable id.
     await promoteDraftCommand(admin, draft!.id);
-    const after = await listMcpServers();
-    expect(after.find((s) => s.slug === "kb")!.name).toBe("KB renamed");
+    const active = await exportSpec(admin);
+    expect(active.mcpServers.find((s) => s.slug === "kb")!.name).toBe("KB renamed");
   });
 
   it("getOrCreateWorkingDraft returns a single shared draft", async () => {

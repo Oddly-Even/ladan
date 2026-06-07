@@ -45,6 +45,7 @@ import {
   type OAuthVerificationErrorCode,
 } from "@/lib/auth/oauth/types";
 import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/provisioning";
+import { getActiveConfigRegistry } from "@/lib/config-engine/active-registry";
 import "@/mcp-templates";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
@@ -407,6 +408,8 @@ export async function resolveMcpServerForRequest(
     .select({
       id: mcpServer.id,
       slug: mcpServer.slug,
+      kind: mcpServer.kind,
+      templateId: mcpServer.templateId,
       authMode: mcpServer.authMode,
       requiredScopes: mcpServer.requiredScopes,
     })
@@ -423,7 +426,22 @@ export async function resolveMcpServerForRequest(
     };
   }
 
-  if (row.authMode === "none") {
+  const registry = await getActiveConfigRegistry();
+  const configured = registry.mcpServers.bySlug.get(slug);
+  const systemOrUniversal = row.kind === "universal" || isSystemEndpoint(row);
+  if (registry.activeVersion && !configured && !systemOrUniversal) {
+    return {
+      ok: false,
+      code: "invalid_token",
+      message: "mcp server is not present in the active config",
+      audience: null,
+      slug: row.slug,
+    };
+  }
+  const authMode = configured?.authMode ?? row.authMode;
+  const requiredScopes = configured?.requiredScopes ?? row.requiredScopes;
+
+  if (authMode === "none") {
     // Fully open: no bearer required, no scopes, no identity. The route
     // handler still gets a success result so the rest of the pipeline
     // (audit, session bookkeeping) runs unchanged.
@@ -446,13 +464,13 @@ export async function resolveMcpServerForRequest(
       ok: false,
       code: "missing_bearer",
       message: "missing Authorization: Bearer header",
-      audience: row.authMode === "oauth" ? audienceFor(row.slug) : null,
+      audience: authMode === "oauth" ? audienceFor(row.slug) : null,
       slug: row.slug,
     };
   }
   const token = header.slice(BEARER_PREFIX.length).trim();
 
-  if (row.authMode === "api_key") {
+  if (authMode === "api_key") {
     const resolved = await resolveApiKey(token);
     if (!resolved) {
       return {
@@ -511,7 +529,7 @@ export async function resolveMcpServerForRequest(
   };
   const audience = deploymentOauth.audienceOverride ?? audienceFor(row.slug);
   const effectiveRequiredScopes = resolveEffectiveScopes(
-    row.requiredScopes,
+    requiredScopes,
     deploymentOauth.defaultScopes,
   );
   logger.debug(
@@ -521,7 +539,7 @@ export async function resolveMcpServerForRequest(
       audience,
       audienceSource: deploymentOauth.audienceOverride ? "OAUTH_AUDIENCE" : "per-slug",
       effectiveRequiredScopes,
-      scopeSource: row.requiredScopes === null ? "deployment-default" : "row-override",
+      scopeSource: requiredScopes === null ? "deployment-default" : "document-override",
     },
     "oauth: verifying inbound jwt",
   );

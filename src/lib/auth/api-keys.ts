@@ -26,6 +26,7 @@ import {
 } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import { getActiveConfigRegistry } from "@/lib/config-engine/active-registry";
 
 export type ApiKeyRow = typeof apiKey.$inferSelect;
 
@@ -231,6 +232,19 @@ export async function assertCollectionsExist(ids: string[]): Promise<void> {
 }
 
 export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeiling> {
+  const registry = await getActiveConfigRegistry();
+  if (registry.activeVersion) {
+    const grant = registry.apiKeys.byId.get(apiKeyId);
+    if (!grant) {
+      return { collectionIds: [], capabilities: [], toolExposure: "flat" };
+    }
+    return {
+      collectionIds: grant.collectionIds.length > 0 ? grant.collectionIds : null,
+      capabilities: grant.capabilities.length > 0 ? grant.capabilities : null,
+      toolExposure: grant.toolExposure,
+    };
+  }
+
   const [row] = await db
     .select({ capabilityScope: apiKey.capabilityScope, toolExposure: apiKey.toolExposure })
     .from(apiKey)
@@ -448,6 +462,14 @@ export async function apiKeyHasAccessToMcp(
   apiKeyId: string,
   mcpServerId: string,
 ): Promise<boolean> {
+  const registry = await getActiveConfigRegistry();
+  if (registry.activeVersion) {
+    const grant = registry.apiKeys.byId.get(apiKeyId);
+    if (!grant) return false;
+    if (grant.scopeKind === "all") return true;
+    return grant.mcpServerIds.includes(mcpServerId);
+  }
+
   const [row] = await db
     .select({ scopeKind: apiKey.scopeKind })
     .from(apiKey)

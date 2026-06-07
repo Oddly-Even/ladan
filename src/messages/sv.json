@@ -1667,7 +1667,6 @@
     },
     "planOk": "Inga fel — redo att befordras.",
     "planErrors": "{count, plural, one {# fel} other {# fel}} — åtgärda innan du befordrar.",
-    "prune": "Rensa (ta bort resurser som saknas i specen)",
     "newSecrets": "Nya hemligheter — spara dessa nu, de kan inte hämtas igen senare",
     "toast": {
       "draftCreated": "Utkast skapat.",
@@ -1676,8 +1675,7 @@
       "discarded": "Utkast förkastat.",
       "forked": "Förgrenat till ett nytt utkast."
     },
-    "invalidJson": "Specen är inte giltig JSON.",
-    "needsPrune": "Detta skulle ta bort resurser. Aktivera Rensa för att bekräfta."
+    "invalidJson": "Specen är inte giltig JSON."
   },
   "Eneo": {
     "page": {

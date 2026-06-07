@@ -1,8 +1,7 @@
 /**
- * The FK contract that makes the config document a safe derived projection:
- * config -> config CASCADEs (so a pruned credential takes its models with it),
- * while the corpus-protection ring RESTRICTs (deleting a model that still has
- * indexed data / a pinning collection is blocked — migrate first, never nuke).
+ * The FK contract for runtime anchors: config-adjacent anchors can cascade, while
+ * the corpus-protection ring RESTRICTs deleting a model that still has indexed
+ * data / a pinning collection.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
@@ -36,7 +35,7 @@ async function seedModel() {
 }
 
 describe("config FK contract", () => {
-  it("cascades credential -> model (prune of an unused credential is clean)", async () => {
+  it("cascades credential -> model", async () => {
     const { cred, model } = await seedModel();
     // Raw delete bypasses the command's dependency guard to exercise the FK itself.
     await db.delete(providerCredential).where(eq(providerCredential.id, cred.id));

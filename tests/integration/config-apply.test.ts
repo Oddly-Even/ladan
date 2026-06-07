@@ -1,17 +1,18 @@
 /**
  * apply() end-to-end against a real DB: idempotency (re-apply ⇒ all no-op), the
  * original "knowledge server over two collections in one call" scenario, the
- * secret no-rotate invariant, the prune confirmation gate, and the model
- * default-flip pass.
+ * secret no-rotate invariant, document-level removal, and the model default-flip
+ * pass.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { authzFromActor } from "@/lib/auth/authz-context";
-import { apply, plan, PruneNotConfirmedError } from "@/lib/config-engine";
+import { apiKeyHasAccessToMcp } from "@/lib/auth/api-keys";
+import { apply, exportSpec, plan } from "@/lib/config-engine";
 import { listApiKeysCommand } from "@/lib/commands/api-keys";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listMcpServers, resolveMcpServerForRequest } from "@/lib/mcp/mcp-servers";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
@@ -120,19 +121,14 @@ describe("apply()", () => {
     expect(after).toEqual(before); // token hash + provider ciphertext unchanged
   });
 
-  it("requires prune confirmation before destroying absent rows", async () => {
+  it("removes absent entries from the active document while preserving anchors", async () => {
     await apply(admin, { version: 1 as const, ...baseModels });
 
-    const emptyWithPrune = {
-      version: 1 as const,
-      managed: { prune: ["providerCredentials", "embeddingModels"] as const },
-    };
-
-    await expect(apply(admin, emptyWithPrune)).rejects.toBeInstanceOf(PruneNotConfirmedError);
-
-    const result = await apply(admin, emptyWithPrune, { allowPrune: true });
+    const result = await apply(admin, { version: 1 as const });
     expect(result.applied).toBe(true);
-    expect(await listEmbeddingModels()).toHaveLength(0);
+    expect(result.plan.summary.delete).toBeGreaterThanOrEqual(2);
+    expect((await exportSpec(admin)).embeddingModels).toEqual([]);
+    expect(await listEmbeddingModels()).toHaveLength(1);
   });
 
   it("applies the model default-flip pass", async () => {
@@ -188,8 +184,13 @@ describe("apply()", () => {
       ],
     });
     const after = (await listMcpServers()).find((s) => s.slug === "authflip");
-    expect(after?.authMode).toBe("none");
     expect(after?.id).toBe(before?.id); // same row — updated, not recreated
+    const exported = await exportSpec(admin);
+    const configured = exported.mcpServers.find((s) => s.slug === "authflip");
+    expect(configured?.auth).toEqual({ mode: "none" });
+    const runtime = await resolveMcpServerForRequest("authflip", new Request("http://test"));
+    expect(runtime.ok).toBe(true);
+    expect(runtime.ok ? runtime.authMode : null).toBe("none");
     expect(res.plan.summary.update).toBeGreaterThanOrEqual(1);
   });
 
@@ -231,8 +232,11 @@ describe("apply()", () => {
     };
     const res = await apply(admin, withBoth);
     const after = (await listMcpServers()).find((s) => s.slug === "kb");
-    expect(after?.parameterValues?.collections).toEqual(["a", "b"]);
     expect(after?.id).toBe(before?.id); // updated in place, not recreated
+    const exported = await exportSpec(admin);
+    const kb = exported.mcpServers.find((s) => s.slug === "kb");
+    expect(kb?.kind).toBe("template");
+    expect(kb?.kind === "template" ? kb.parameterValues.collections : null).toEqual(["a", "b"]);
     expect(res.plan.summary.update).toBeGreaterThanOrEqual(1);
 
     const replan = await plan(admin, withBoth); // idempotent
@@ -273,9 +277,12 @@ describe("apply()", () => {
       ],
     });
     const after = (await listMcpServers()).find((s) => s.slug === "muni");
-    expect(after?.templateId).toBe("open-eplatform"); // swapped, not silently ignored
-    expect(after?.parameterValues?.collection).toBe("es");
     expect(after?.id).toBe(before?.id); // in place — same row, not recreated
+    const exported = await exportSpec(admin);
+    const muni = exported.mcpServers.find((s) => s.slug === "muni");
+    expect(muni?.kind).toBe("template");
+    expect(muni?.kind === "template" ? muni.templateId : null).toBe("open-eplatform");
+    expect(muni?.kind === "template" ? muni.parameterValues.collection : null).toBe("es");
     expect(res.plan.summary.update).toBeGreaterThanOrEqual(1);
   });
 
@@ -322,9 +329,12 @@ describe("apply()", () => {
     });
     const after = (await listMcpServers()).find((s) => s.slug === "muni");
     expect(after?.id).toBe(before?.id); // not recreated
-    expect(after?.templateId).toBe("open-eplatform");
+    const exported = await exportSpec(admin);
+    const muni = exported.mcpServers.find((s) => s.slug === "muni");
+    expect(muni?.kind === "template" ? muni.templateId : null).toBe("open-eplatform");
     const keyAfter = (await listApiKeysCommand(admin)).find((k) => k.name === "k");
     expect(keyAfter?.mcpServerIds).toEqual([after!.id]); // scope survived the swap
+    expect(await apiKeyHasAccessToMcp(keyAfter!.id, after!.id)).toBe(true);
   });
 
   it("runOnCreate enqueues a crawl on create, but not on re-apply", async () => {

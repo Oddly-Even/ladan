@@ -19,6 +19,7 @@ const config = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      ".claude/worktrees/**",
       // Generated, minified MCP App view bundles — not source.
       "src/mcp-apps/*/generated/**",
     ],

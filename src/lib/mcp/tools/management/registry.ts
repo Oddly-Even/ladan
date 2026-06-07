@@ -230,7 +230,6 @@ const ConfigPlanActionSchema = z.object({
   key: z.string(),
   action: z.enum(["create", "update", "delete", "no-op"]),
   changedFields: z.array(z.string()).optional(),
-  prune: z.boolean().optional(),
 });
 const ConfigPlanSchema = z.object({
   actions: z.array(ConfigPlanActionSchema),
@@ -258,7 +257,6 @@ const ConfigApplyResultSchema = z.object({
 const ConfigPlanInputSchema = z.object({ spec: LadanConfigSpecSchema });
 const ConfigApplyInputSchema = z.object({
   spec: LadanConfigSpecSchema,
-  prune: z.boolean().optional(),
 });
 
 // Versioned-document op I/O (drafts + promote).
@@ -268,7 +266,7 @@ const CreateDraftInputSchema = z.object({
 });
 const DraftIdInputSchema = z.object({ id: z.string() });
 const UpdateDraftInputSchema = z.object({ id: z.string(), spec: LadanConfigSpecSchema });
-const PromoteDraftInputSchema = z.object({ id: z.string(), prune: z.boolean().optional() });
+const PromoteDraftInputSchema = z.object({ id: z.string() });
 const DiffVersionsInputSchema = z.object({ aId: z.string(), bId: z.string() });
 
 export const MANAGEMENT_OPS: ManagementOp[] = [
@@ -1135,7 +1133,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "config",
       title: "Plan config",
       description:
-        "Compute the delta between a declarative LadanConfigSpec and the live deployment (create/update/delete/no-op per resource), without writing. Use this to preview an apply_config. `errors` must be empty before apply. Call as plan_config({ spec: <the spec> }) — the spec goes under a `spec` key (the same shape export_config returns).",
+        "Compute the document delta between a declarative LadanConfigSpec and the active config (create/update/delete/no-op per resource), without writing. `errors` must be empty before apply. Call as plan_config({ spec: <the spec> }) — the spec goes under a `spec` key (the same shape export_config returns).",
     },
     ConfigPlanInputSchema,
     ConfigPlanInputSchema.shape,
@@ -1151,21 +1149,18 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "config",
       title: "Apply config",
       description:
-        "Converge the deployment to a declarative LadanConfigSpec: create/update resources by natural key, run module expansion, and (when `prune` is true) DELETE managed resources absent from the spec. Idempotent — re-applying the same spec is a no-op. Returns the executed plan plus any one-time api-key tokens minted (store them; not retrievable later). Call as apply_config({ spec: <the spec>, prune?, confirm? }) — the spec goes under a `spec` key (edit what export_config returns). Changing a template server's templateId (e.g. knowledge → open-eplatform) is applied in place, preserving the server and its api-key scopes; changing a server's `kind` is not allowed (delete + recreate instead).",
+        "Validate an inline LadanConfigSpec, ensure required runtime anchors/secrets, and store it as the new active config document. Rows absent from the spec are disabled by absence from the active document; runtime anchor rows are preserved. Returns the document plan plus any one-time api-key tokens minted (store them; not retrievable later). Call as apply_config({ spec: <the spec>, confirm? }) — the spec goes under a `spec` key (edit what export_config returns).",
     },
     ConfigApplyInputSchema,
     ConfigApplyInputSchema.shape,
     {
       destructive: true,
-      confirmSummary: (v) =>
-        v.prune
-          ? "Apply config and DESTROY managed resources absent from the spec (prune enabled)."
-          : "Apply config (create/update only; no deletions).",
+      confirmSummary: () => "Apply config document and make it active.",
       output: ConfigApplyResultSchema,
     },
     async (authz, input) => {
       const { apply } = await import("@/lib/config-engine");
-      return apply(authz, input.spec, { allowPrune: input.prune ?? false });
+      return apply(authz, input.spec);
     },
   ),
   listOp(
@@ -1174,7 +1169,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "config",
       title: "Export config",
       description:
-        "Export the live deployment as a declarative LadanConfigSpec (flat — concrete resources, not modules). Secrets are emitted as placeholder refs, never values, so the result is safe to commit and re-apply (export → plan is all no-op).",
+        "Export the active declarative LadanConfigSpec document. Secrets remain SecretRef placeholders; export no longer reconstructs config from relational tables.",
     },
     async (authz) => {
       const { exportSpec } = await import("@/lib/config-engine");
@@ -1204,7 +1199,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "config",
       title: "Check config drift",
       description:
-        "Check whether the live deployment still matches the active config document. Returns `drifted` plus the plan of the active document against live state; `drifted: false` means the tables are an exact projection of the document. Expected drift source: a completed model migration (cutover changes a collection's model outside the document).",
+        "Check active config health: invalid active spec, missing runtime anchors, missing required secrets, and registry cache state. `drifted: false` means the active document is healthy; relational tables are no longer treated as an exact config projection.",
     },
     async (authz) => {
       const { configDriftCommand } = await import("@/lib/commands/config-versions");
@@ -1280,20 +1275,17 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "config",
       title: "Promote config draft",
       description:
-        "Promote a draft to active: apply it through the engine (create/update by natural key; DELETE managed resources absent from the spec when `prune`), then mark it the single active version and supersede the prior one. Refuses a draft whose plan has errors. Secrets are resolved from their SecretRefs (env/file) at apply time. Returns the executed plan plus any one-time api-key tokens minted.",
+        "Promote a draft to active: validate it, ensure required runtime anchors/secrets, then mark it the single active version and supersede the prior one. Rows absent from the draft are disabled by absence from the active document; anchor rows are preserved. Returns the document plan plus any one-time api-key tokens minted.",
     },
     PromoteDraftInputSchema,
     PromoteDraftInputSchema.shape,
     {
       destructive: true,
-      confirmSummary: (v) =>
-        v.prune
-          ? "Promote draft and DESTROY managed resources absent from it (prune enabled)."
-          : "Promote draft to active (create/update only; no deletions).",
+      confirmSummary: () => "Promote draft to active.",
     },
     async (authz, input) => {
       const { promoteDraftCommand } = await import("@/lib/commands/config-versions");
-      return promoteDraftCommand(authz, input.id, { prune: input.prune ?? false });
+      return promoteDraftCommand(authz, input.id);
     },
   ),
   bodyOp(

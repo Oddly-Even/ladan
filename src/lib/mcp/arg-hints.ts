@@ -27,7 +27,7 @@ export function argProblemHint(fieldKeys: Iterable<string>, raw: unknown): strin
     );
   }
   if (known.has("spec") && obj.spec === undefined) {
-    parts.push("pass the spec under a `spec` key: { spec: <the spec object>, prune?, confirm? }");
+    parts.push("pass the spec under a `spec` key: { spec: <the spec object>, confirm? }");
   }
   return parts.length > 0 ? parts.join("; ") : null;
 }

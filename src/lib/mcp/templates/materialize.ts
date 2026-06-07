@@ -15,7 +15,7 @@
  * avoid re-querying the Collections table.
  */
 import { createHash } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { inArray, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
@@ -149,6 +149,10 @@ type CacheEntry = {
 
 const resolutionCache = new Map<string, CacheEntry>();
 
+export function clearTemplateResolutionCache(): void {
+  resolutionCache.clear();
+}
+
 function hashParams(values: Record<string, unknown>): string {
   return createHash("sha1").update(JSON.stringify(values)).digest("hex");
 }
@@ -190,13 +194,23 @@ async function resolveParameters(
     }
   }
   if (slugsToResolve.size > 0) {
+    const refs = [...slugsToResolve];
+    const uuidRefs = refs.filter(isUuid);
+    const where =
+      uuidRefs.length > 0
+        ? or(inArray(collection.slug, refs), inArray(collection.id, uuidRefs))
+        : inArray(collection.slug, refs);
     const rows = await db
       .select({ id: collection.id, slug: collection.slug, name: collection.name })
       .from(collection)
-      .where(inArray(collection.slug, [...slugsToResolve]));
-    const slugToId = new Map(rows.map((r) => [r.slug, r.id]));
+      .where(where);
+    const refToId = new Map<string, string>();
+    for (const row of rows) {
+      refToId.set(row.slug, row.id);
+      refToId.set(row.id, row.id);
+    }
     for (const r of rows) collectionNames.set(r.id, r.name);
-    const missing = [...slugsToResolve].filter((s) => !slugToId.has(s));
+    const missing = [...slugsToResolve].filter((s) => !refToId.has(s));
     if (missing.length > 0) {
       throw new Error(`unknown collection slug(s): ${missing.join(", ")}`);
     }
@@ -204,15 +218,19 @@ async function resolveParameters(
     for (const [key, decl] of Object.entries(template.parameters)) {
       const value = validated[key];
       if (decl.type === "collection_list" && Array.isArray(value)) {
-        resolved[key] = (value as string[]).map((s) => slugToId.get(s)!);
+        resolved[key] = (value as string[]).map((s) => refToId.get(s)!);
       } else if (decl.type === "collection_single" && typeof value === "string") {
-        resolved[key] = slugToId.get(value)!;
+        resolved[key] = refToId.get(value)!;
       }
     }
   }
 
   resolutionCache.set(cacheKey, { paramsHash, resolved, collectionNames });
   return { resolved, collectionNames };
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 /** Tool kinds that carry an auto-generated, server-scoped description suffix. */

@@ -11,7 +11,6 @@ describe("LadanConfigSpecSchema", () => {
   it("fills defaults for a minimal spec", () => {
     const parsed = LadanConfigSpecSchema.parse({ version: 1 });
     expect(parsed.version).toBe(1);
-    expect(parsed.managed).toEqual({ prune: [] });
     expect(parsed.modules).toEqual([]);
     expect(parsed.collections).toEqual([]);
     expect(parsed.mcpServers).toEqual([]);
@@ -24,7 +23,6 @@ describe("LadanConfigSpecSchema", () => {
   it("accepts a full multi-resource spec with natural-key refs", () => {
     const parsed = LadanConfigSpecSchema.parse({
       version: 1,
-      managed: { prune: ["collections", "mcpServers"] },
       providerCredentials: [
         { kind: "openai", label: "main", apiKeyRef: { from: "env", var: "OPENAI_KEY" } },
       ],
@@ -152,9 +150,9 @@ describe("LadanConfigSpecSchema", () => {
     expect(bad.success).toBe(false);
   });
 
-  it("rejects an unknown managed.prune resource type", () => {
-    const bad = LadanConfigSpecSchema.safeParse({ version: 1, managed: { prune: ["bogus"] } });
-    expect(bad.success).toBe(false);
+  it("ignores legacy managed metadata", () => {
+    const parsed = LadanConfigSpecSchema.parse({ version: 1, managed: { legacy: true } });
+    expect("managed" in parsed).toBe(false);
   });
 });
 

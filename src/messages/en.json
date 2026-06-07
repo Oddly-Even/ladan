@@ -1692,7 +1692,6 @@
     },
     "planOk": "No errors — ready to promote.",
     "planErrors": "{count, plural, one {# error} other {# errors}} — resolve before promoting.",
-    "prune": "Prune (destroy resources absent from the spec)",
     "newSecrets": "New secrets — store these now, they are not retrievable later",
     "toast": {
       "draftCreated": "Draft created.",
@@ -1701,8 +1700,7 @@
       "discarded": "Draft discarded.",
       "forked": "Forked to a new draft."
     },
-    "invalidJson": "The spec is not valid JSON.",
-    "needsPrune": "This would destroy resources. Enable Prune to confirm."
+    "invalidJson": "The spec is not valid JSON."
   },
   "Eneo": {
     "page": {

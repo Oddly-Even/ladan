@@ -60,6 +60,7 @@ export default defineConfig({
         test: {
           ...testShared,
           name: "integration",
+          setupFiles: ["./tests/setup-env.ts", "./tests/setup-integration.ts"],
           // Distinct group order from `unit` (see note there); runs after it.
           sequence: { groupOrder: 1 },
           include: ["tests/integration/**/*.test.ts"],

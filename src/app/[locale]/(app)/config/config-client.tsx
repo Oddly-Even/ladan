@@ -6,8 +6,6 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 // format.ts only type-imports the engine, so it is safe in a client bundle
 // (unlike the engine index, which pulls server-only db code).
@@ -37,7 +35,6 @@ export function ConfigClient() {
   const [selected, setSelected] = useState<ConfigVersionRow | null>(null);
   const [specText, setSpecText] = useState("");
   const [validation, setValidation] = useState<ConfigValidation | null>(null);
-  const [prune, setPrune] = useState(false);
   const [secrets, setSecrets] = useState<NewSecret[]>([]);
   const [pending, startTransition] = useTransition();
 
@@ -143,9 +140,9 @@ export function ConfigClient() {
   function onPromote() {
     if (!selected) return;
     startTransition(async () => {
-      const res = await promoteDraftAction(selected.id, prune);
+      const res = await promoteDraftAction(selected.id);
       if (!res.ok) {
-        toast.error(res.needsPrune ? t("needsPrune") : res.error);
+        toast.error(res.error);
         return;
       }
       setValidation({ ok: true, issues: [], plan: res.result.result.plan });
@@ -248,10 +245,6 @@ export function ConfigClient() {
               <Button variant="ghost" onClick={onDiscard} disabled={pending}>
                 {t("editor.discard")}
               </Button>
-              <Label className="text-muted-foreground ml-auto flex items-center gap-2 text-[13px]">
-                <Checkbox checked={prune} onCheckedChange={(v) => setPrune(v === true)} />
-                {t("prune")}
-              </Label>
             </>
           ) : selected ? (
             <Button variant="outline" onClick={() => onForkToDraft(selected)} disabled={pending}>

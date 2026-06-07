@@ -2,27 +2,28 @@
 
 Operator configuration — provider credentials, models, collections, crawl/feed
 sources, MCP servers, completion endpoints, API keys — can be described as a
-single declarative document and reconciled into the deployment, Terraform-style:
-`plan` shows the delta, `apply` converges to it. The same engine backs every
-surface (management MCP tool, CLI, deploy step), and `export` produces a spec
-from live state, so import and export are symmetric.
+single declarative document. The active `config_version` document is the runtime
+source of truth: request paths read it through a short-lived in-memory registry,
+while relational rows remain as stable anchors for FKs, operational state, and
+secret material. `plan` shows the document delta, `apply` stores an inline spec
+as a new active version and ensures the required anchors/secrets exist.
 
 The document is also the operator authoring model: it can be **persisted and
 versioned** (`config_version` table), edited as a **draft**, and **promoted** to
 become the single active configuration. See "Versioned document" below.
 
 Source: `src/lib/config-engine/**`. It sits **on top of** the command layer
-(`src/lib/commands/**`) — every write flows through the same commands the web UI
-and management MCP use, so RBAC (`authz.require`) and audit (`withAudit`) are
-preserved. It is not a second way to mutate the DB; it is a desired-state driver
-over the existing one.
+(`src/lib/commands/**`) for anchor/secret creation and audited runtime writes,
+but configured names, refs, template parameters, API-key grant scopes, and crawl
+settings come from the active document at runtime.
 
 **Prefer this over the imperative per-resource tools for structural or
 multi-resource changes** — changing a server's auth mode, connecting a server to
 collections, switching a server's kind, or editing several resources at once.
-`export → edit → apply` reconciles the whole set in one pass; the per-resource
-`create_*`/`update_*` tools are best for a single targeted edit, and some changes
-(connecting collections, changing kind) aren't expressible through them at all.
+`export → edit → apply` replaces the active document in one pass. The
+per-resource `create_*`/`update_*` tools are best for runtime actions and legacy
+single-resource workflows; structural configuration should move through the
+document so it is versioned and promoted atomically.
 
 ## The spec
 
@@ -48,11 +49,9 @@ duplicated in the schema.
 
 **MCP server reconfiguration.** A template server's `parameterValues` (e.g. the
 collections a knowledge server searches), `auth` mode, and `templateId` (e.g.
-`knowledge` → `open-eplatform`) are all updated **in place** on apply — the row
-keeps its id, so api-key scopes and gateway memberships that reference it survive
-the change. A server's `kind` (freeform / template / unified) is **immutable** —
-changing it is a plan error; delete and recreate the server instead (its api-key
-scopes and gateway memberships do not carry over to the new server).
+`knowledge` → `open-eplatform`) take effect from the active document. The
+`mcp_server` row is a stable slug/id anchor, so uploaded files, audit history,
+API-key grants, and compatibility references survive the change.
 
 A minimal example (`config/specs/example.json`):
 
@@ -84,27 +83,26 @@ A minimal example (`config/specs/example.json`):
 }
 ```
 
-## plan / apply / prune
+## plan / apply / deletion by absence
 
 - **`plan`** computes per-resource `create | update | delete | no-op` by pairing
-  `specKey(s) === actualKey(a)`. It writes nothing. `errors` (immutable-field
-  changes, unresolved refs, ambiguous keys) must be empty before an apply.
-- **`apply`** executes the plan: create + update in dependency order (credentials
-  → models → collections → crawl sources → MCP servers → API keys), a default-flip
-  pass for the model "one default" singletons, then deletes in reverse order.
-  Re-applying the same spec is a **no-op** (idempotent). There is no outer
-  transaction — apply is fail-fast and convergent on re-run.
-- **prune** (full sync) is opt-in per type via `managed.prune: [...]`. Types not
-  listed are additive (rows absent from the spec are left alone). Pruning a type
-  deletes its rows that the spec omits; `apply` refuses unless prune is confirmed
-  (`--prune` on the CLI, `prune: true` on the MCP tool). `managed.protectExternallyManaged`
-  (default true) shields upstream-provisioned rows from prune and update.
+  the candidate spec against the active spec. It writes nothing. `errors`
+  (duplicate refs, unresolved refs, invalid defaults) must be empty before an
+  apply or promote.
+- **`apply`** validates an inline spec, ensures runtime anchors and required
+  secrets exist, stores the spec as the new active version, and invalidates the
+  in-process registry cache. Re-applying the same spec is a document no-op.
+- **Deletion** is represented by absence from the active document. Removing a
+  collection, source, server, model, or grant disables runtime access/refresh
+  through the registry, but does not automatically delete live data or anchor
+  rows. Destructive cleanup remains an explicit runtime/admin operation.
 
 ## Secrets
 
 A spec never contains a secret value. Secret-bearing fields carry a `SecretRef`
 (`{from:"env",var}` | `{from:"file",path}` | `{from:"literal",value}`) the engine
-resolves to plaintext **only at apply time, only on create**:
+resolves to plaintext only when creating or updating the corresponding
+secret-store row:
 
 - provider credential API key (`apiKeyRef`), crawl basic-auth (`httpAuth.passwordRef`).
 - API-key tokens are **generated** on create; the one-time cleartext is returned
@@ -125,7 +123,7 @@ values, so `export → apply` is a no-op even for secret-bearing rows.
 
 The spec can be stored and versioned instead of only passed as a file. Each
 `config_version` row holds one `LadanConfigSpec`; at most one is **active** (the
-currently-applied desired state, enforced by the `config_version_one_active`
+active runtime configuration, enforced by the `config_version_one_active`
 partial unique index). Source: `src/lib/config-engine/versions/store.ts`,
 `src/lib/commands/config-versions.ts`.
 
@@ -136,13 +134,12 @@ The authoring model is **draft-first** — no edit takes effect until promotion:
    blocks. Each save returns the full validation (see below), so you see exactly
    what's wrong and where, and resolve it iteratively rather than having to edit
    in a valid order.
-3. **Validate** — `validateConfig` against the live deployment; there must be no
-   error-severity issues.
-4. **Promote** — applies the draft through the engine (the same per-resource
-   commands, so RBAC + per-resource audit are preserved), then marks it active
-   and supersedes the prior active. Promotion **refuses an invalid draft**
-   (`InvalidPlanError` before anything is activated), so the active version is
-   always one that applied cleanly.
+3. **Validate** — `validateConfig` against the document semantics and available
+   anchors/secrets; there must be no error-severity issues.
+4. **Promote** — ensures required anchors/secrets, marks the draft active,
+   supersedes the prior active, and invalidates the registry in the current
+   process. Promotion **refuses an invalid draft** (`InvalidPlanError` before
+   anything is activated), so the active version is always usable.
 
 Drafts hold only `SecretRef` placeholders — never plaintext. A promote may pass
 a `resolvedSpec` (refs filled with operator-entered values) that is applied but
@@ -159,11 +156,11 @@ is "fork an old version → promote".
 - **structural** — zod issues with a dotted path into the spec
   (`embeddingModels.0.dim`). A structurally-invalid spec stops here (the engine
   can't plan it yet).
-- **reference** — a typo'd provider / model / server ref, checked at plan time
-  against live rows ∪ spec entries (so a reference to a resource created in the
-  same spec resolves) — surfaced before promote, never a crash at apply.
-- **duplicate / default / immutable** — duplicate natural keys, more than one
-  default per model family, immutable-field changes.
+- **reference** — a typo'd provider / model / server / collection ref, checked
+  against the candidate spec after module expansion — surfaced before promote,
+  never a crash at apply.
+- **duplicate / default** — duplicate natural keys, more than one default per
+  model family.
 - **secret** — a create that needs a secret (e.g. a provider's `apiKeyRef`) but
   carries none: a **warning** on a draft (supply it at promote), a
   **blocking error** at promote if still absent.
@@ -172,22 +169,17 @@ is "fork an old version → promote".
 
 ### Invariants
 
-- **The live tables are a derived projection of the active document.** Operator
-  configuration is authored through the document; the per-resource commands are
-  the mechanism `apply()` uses to converge the tables, not a parallel authoring
-  path. Imperative/runtime actions (trigger/cancel a crawl, rotate a token, run
-  a model migration, pair/unpair OpenWebUI, sync robots) are **not** config and
-  stay as their own commands.
-- **No dangling references.** References resolve at plan time (above); removing a
-  resource from the spec must remove everything that depends on it (prune + FK
-  cascade) — never an orphaned row or M2M link. FK policy: **config → config**
-  (incl. M2M join rows) is `cascade` (e.g. dropping a provider credential takes
-  its models; dropping an MCP server takes its scope/attachment rows). **config →
-  valuable data** is `restrict` — the corpus-protection ring: you cannot delete an
-  `embedding_model` that still has `chunk` / `source_document` / `uploaded_file` /
-  a pinning `collection` (migrate first), so a prune can never silently destroy
-  indexed data. Source: `src/lib/db/schema.ts`; verified in
-  `tests/integration/config-fk-cascade.test.ts`.
+- **The active document is the runtime source of truth.** The registry exposes
+  configured providers, models, collections, crawl sources, MCP servers,
+  completion endpoints, and API-key grants by slug/ref/id. Runtime code combines
+  those document values with anchor ids and operational state from the DB.
+- **Anchors are not authoritative config.** Relational rows keep stable ids for
+  chunks, embeddings, uploaded files, crawl runs, audit, and secret/runtime
+  state. Names, memberships, templates, scopes, and configurable settings come
+  from the active document.
+- **No implicit data destruction.** References resolve at plan/validate time.
+  Removing a resource from the document disables it at runtime while preserving
+  anchors and indexed data; explicit admin cleanup handles destructive removal.
 
 ### Seeding an existing deployment
 
@@ -213,30 +205,30 @@ resources, not `modules[]`, so a module-authored spec round-trips behaviorally
 
 ## Surfaces
 
-- **Management MCP** — stateless: `plan_config`, `apply_config` (destructive;
-  prune gated by the elicitation confirm), `export_config`. Versioned document:
+- **Management MCP** — stateless: `plan_config`, `apply_config`, `export_config`.
+  Versioned document:
   `list_config_versions`, `get_config_version`, `create_draft`, `update_draft`,
-  `validate_config`, `promote_config` (destructive; prune gated), `discard_draft`,
-  `diff_config_versions`. See `docs/management-mcp.md`.
+  `validate_config`, `promote_config`, `discard_draft`, `diff_config_versions`.
+  See `docs/management-mcp.md`.
 - **CLI** — stateless: `bun run config:plan <file>`,
-  `bun run config:apply <file> [--dry-run] [--prune]`, `bun run config:export`.
+  `bun run config:apply <file> [--dry-run]`, `bun run config:export`.
   Versioned document: `bun run config:init` (seed active from live),
   `bun run config:versions`,
   `bun run config:draft <file> [--fork] [--label <l>]`,
-  `bun run config:validate <id>`, `bun run config:promote <id> [--prune]`. Specs
+  `bun run config:validate <id>`, `bun run config:promote <id>`. Specs
   are JSON; sample specs live in `config/specs/`.
 - **Operator UI** — the `/config` workbench: version history, fork a draft, edit
   with live validation, and promote.
 - **Deploy step** — run the CLI as a pipeline step after `bun run db:migrate`,
-  e.g. `bun run config:apply config/specs/prod.json` (add `--prune` to fully sync).
-  This is the GitOps path: commit the spec, apply it on deploy.
+  e.g. `bun run config:apply config/specs/prod.json`. This is the GitOps path:
+  commit the spec, apply it on deploy.
 
 ## Limitations
 
-- Provider credentials have no update path (no service) — a `baseUrl`/secret change
-  is a plan error advising delete + recreate.
-- Model `modelName` / `dim` / provider are immutable — changing them is a plan
-  error (register a new model and migrate).
-- `api_key.name` is not DB-unique; two live keys with one name are flagged
-  ambiguous and must be resolved before apply.
+- Provider credentials have no update path (no service) — changing `baseUrl` or
+  rotating a secret still requires explicit runtime handling.
+- Model `modelName` / `dim` / provider are stable natural identity. Register a
+  new model and use model migration for corpus cutovers.
+- `api_key.name` should remain unique in the document. Existing duplicate DB
+  anchors must be resolved before they can be represented cleanly.
 - Export does not reconstruct `modules[]` (flat only).

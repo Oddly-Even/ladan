@@ -1,44 +1,44 @@
 /**
- * exportSpec() — produce a `LadanConfigSpec` from the live DB via the same
- * adapters apply/plan use (each adapter's `fromDb`). Export is FLAT: it emits
- * concrete resources, never `modules[]` (re-collapsing rows into module calls is
- * ambiguous). Secrets are emitted as placeholder refs / previews, never values,
- * so an exported spec is safe to commit and re-apply: `export → plan` is all
- * no-op (the existing rows match; placeholder secret refs are never resolved
- * because no create runs).
+ * exportSpec() returns the active config document directly. The active
+ * `config_version.spec` is the runtime source of truth; export no longer
+ * reconstructs config from relational projection tables.
  *
- * A collection's paired knowledge server (created via `mcpExposure`) round-trips
- * as a standalone template mcp server, not as `mcpExposure` — see the module note
- * in docs/declarative-config.md.
- *
- * Source: src/lib/config-engine/{plan,apply}.ts (the import side).
+ * exportLiveSpec() is kept for the one-time migration/seed path from older
+ * deployments that do not yet have an active config document.
  */
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { LadanConfigSpecSchema, type LadanConfigSpec } from "./spec";
 import { buildResolveCtx } from "./ctx";
 import { ENGINE_ADAPTERS } from "./registry";
+import { EMPTY_SPEC, getActive } from "./versions/store";
 
 export async function exportSpec(authz: AuthzContext): Promise<LadanConfigSpec> {
+  authz.require("read", "Config");
+  const active = await getActive();
+  if (!active) return EMPTY_SPEC;
+  return LadanConfigSpecSchema.parse(active.spec);
+}
+
+export async function exportLiveSpec(authz: AuthzContext): Promise<LadanConfigSpec> {
+  authz.require("read", "Config");
   const ctx = await buildResolveCtx();
   const draft: Record<string, unknown> = {
     version: 1,
-    managed: { prune: [] },
     modules: [],
   };
 
   for (const adapter of ENGINE_ADAPTERS) {
     const entries: unknown[] = [];
-    for (const a of await adapter.list(authz)) {
+    for (const row of await adapter.list(authz)) {
       try {
-        entries.push(await adapter.fromDb(a, ctx));
+        entries.push(await adapter.fromDb(row, ctx));
       } catch {
-        // A row fromDb can't represent (e.g. a model whose provider FK is
-        // dangling) is dropped from the export rather than failing the whole run.
+        // A dangling live row that cannot be represented is omitted from the
+        // seed document. Health checks will surface missing anchors afterward.
       }
     }
     draft[adapter.type] = entries;
   }
 
-  // Validate + normalize through the same schema the import side parses.
   return LadanConfigSpecSchema.parse(draft);
 }

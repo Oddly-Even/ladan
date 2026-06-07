@@ -194,7 +194,7 @@ export const SpecCompletionEndpointSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
-// Modules (Terraform-style template instantiation) + managed scope
+// Modules (Terraform-style template instantiation)
 // ---------------------------------------------------------------------------
 
 export const SpecModuleSchema = z.object({
@@ -233,18 +233,12 @@ export const MANAGED_RESOURCE_TYPES = [
 ] as const;
 export type ManagedResourceType = (typeof MANAGED_RESOURCE_TYPES)[number];
 
-export const ManagedScopeSchema = z.object({
-  /** Resource types this spec fully owns — absent rows are pruned (deleted). */
-  prune: z.array(z.enum(MANAGED_RESOURCE_TYPES)).default([]),
-});
-
 // ---------------------------------------------------------------------------
 // Top-level spec
 // ---------------------------------------------------------------------------
 
 export const LadanConfigSpecSchema = z.object({
   version: z.literal(1),
-  managed: ManagedScopeSchema.default({ prune: [] }),
   modules: z.array(SpecModuleSchema).default([]),
   providerCredentials: z.array(SpecProviderCredentialSchema).default([]),
   embeddingModels: z.array(SpecEmbeddingModelSchema).default([]),

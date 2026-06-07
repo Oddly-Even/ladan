@@ -4,18 +4,11 @@
  * Web adapter for the declarative config engine — the same `plan` / `apply` /
  * `exportSpec` the management MCP tool and CLI use, behind the operator session.
  * Returns discriminated results (not thrown errors) so the client can surface
- * plan errors and the prune-confirmation gate cleanly.
+ * plan and validation errors cleanly.
  */
 import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
-import {
-  apply,
-  exportSpec,
-  plan,
-  PruneNotConfirmedError,
-  type ApplyResult,
-  type Plan,
-} from "@/lib/config-engine";
+import { apply, exportSpec, plan, type ApplyResult, type Plan } from "@/lib/config-engine";
 import { LadanConfigSpecSchema } from "@/lib/config-engine/spec";
 import type { ConfigValidation } from "@/lib/config-engine";
 import type { ConfigVersionRow } from "@/lib/config-engine/versions/store";
@@ -48,17 +41,14 @@ export async function planConfigAction(
 
 export async function applyConfigAction(
   spec: unknown,
-  prune: boolean,
-): Promise<{ ok: true; result: ApplyResult } | { ok: false; error: string; needsPrune?: boolean }> {
+  _prune = false,
+): Promise<{ ok: true; result: ApplyResult } | { ok: false; error: string }> {
   try {
-    const result = await apply(await authzFromSession(), spec, { allowPrune: prune });
+    const result = await apply(await authzFromSession(), spec);
     // Apply can touch any resource — refresh the whole app tree.
     revalidatePath("/", "layout");
     return { ok: true, result };
   } catch (e) {
-    if (e instanceof PruneNotConfirmedError) {
-      return { ok: false, error: errMsg(e), needsPrune: true };
-    }
     return { ok: false, error: errMsg(e) };
   }
 }
@@ -140,14 +130,11 @@ export async function validateDraftAction(
 
 export async function promoteDraftAction(
   id: string,
-  prune: boolean,
+  _prune = false,
   resolvedSpec?: unknown,
-): Promise<
-  { ok: true; result: PromoteResult } | { ok: false; error: string; needsPrune?: boolean }
-> {
+): Promise<{ ok: true; result: PromoteResult } | { ok: false; error: string }> {
   try {
     const result = await promoteDraftCommand(await authzFromSession(), id, {
-      prune,
       ...(resolvedSpec !== undefined
         ? { resolvedSpec: LadanConfigSpecSchema.parse(resolvedSpec) }
         : {}),
@@ -156,9 +143,6 @@ export async function promoteDraftAction(
     revalidatePath("/", "layout");
     return { ok: true, result };
   } catch (e) {
-    if (e instanceof PruneNotConfirmedError) {
-      return { ok: false, error: errMsg(e), needsPrune: true };
-    }
     return { ok: false, error: errMsg(e) };
   }
 }

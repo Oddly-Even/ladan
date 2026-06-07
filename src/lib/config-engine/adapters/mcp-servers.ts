@@ -30,9 +30,10 @@ import {
   updateMcpServerTemplateCommand,
 } from "@/lib/commands/mcp-servers";
 import { listToolsForMcpServer, type McpServerPublic } from "@/lib/mcp/mcp-servers";
+import { getMcpTemplate } from "@/lib/mcp/templates/registry";
 import type { ResolveCtx, ResourceAdapter } from "../resource-adapter";
 import { stableEqual } from "../resource-adapter";
-import type { SpecMcpServer } from "../spec";
+import { ModelRefSchema, type ManagedResourceType, type SpecMcpServer } from "../spec";
 
 type Kind = SpecMcpServer["kind"];
 type SpecAuth = NonNullable<SpecMcpServer["auth"]>;
@@ -98,6 +99,8 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
   actualKey: (a) => a.slug,
 
   list: (authz) => listMcpServersCommand(authz),
+
+  refs: (s) => refsForServer(s),
 
   fromDb: async (a, ctx) => {
     const kind = kindOf(a);
@@ -245,3 +248,47 @@ export const mcpServersAdapter: ResourceAdapter<SpecMcpServer, McpServerPublic> 
     await deleteMcpServerCommand(authz, a.slug);
   },
 };
+
+function refsForServer(s: SpecMcpServer): Array<{ type: ManagedResourceType; key: string }> {
+  if (s.kind === "freeform") {
+    return s.tools.flatMap((tool) =>
+      tool.collections.map((slug) => ({ type: "collections" as const, key: slug })),
+    );
+  }
+  const template = getMcpTemplate(s.templateId);
+  if (!template) return [];
+  const refs: Array<{ type: ManagedResourceType; key: string }> = [];
+  for (const [key, decl] of Object.entries(template.parameters)) {
+    const value = s.parameterValues[key];
+    if (decl.type === "collection_list" && Array.isArray(value)) {
+      for (const slug of value) {
+        if (typeof slug === "string") refs.push({ type: "collections", key: slug });
+      }
+    } else if (decl.type === "collection_single" && typeof value === "string") {
+      refs.push({ type: "collections", key: value });
+    } else if (decl.type === "embedding_model_single") {
+      pushModelRef(refs, "embeddingModels", value);
+    } else if (decl.type === "completion_model_single") {
+      pushModelRef(refs, "completionModels", value);
+    } else if (decl.type === "rerank_model_single") {
+      pushModelRef(refs, "rerankModels", value);
+    } else if (decl.type === "transcription_model_single") {
+      pushModelRef(refs, "transcriptionModels", value);
+    }
+  }
+  return refs;
+}
+
+function pushModelRef(
+  refs: Array<{ type: ManagedResourceType; key: string }>,
+  type: ManagedResourceType,
+  value: unknown,
+): void {
+  if (value === "default") return;
+  const parsed = ModelRefSchema.safeParse(value);
+  if (!parsed.success) return;
+  refs.push({
+    type,
+    key: `${parsed.data.provider.kind} ${parsed.data.provider.label} ${parsed.data.modelName}`,
+  });
+}
