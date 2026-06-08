@@ -1,8 +1,8 @@
 /**
- * Server-side progressive tool discovery for unified servers — the MCP-native
+ * Server-side progressive tool discovery — the MCP-native
  * mirror of the Anthropic Tool Search Tool.
  *
- * When a unified server enables discovery, its `/mcp/{slug}` endpoint exposes
+ * When a server enables discovery, its `/mcp/{slug}` endpoint exposes
  * only two meta-tools (`search_tools` + `load_tools`) plus any pinned tools;
  * every other member tool is registered but `disable()`d, so it stays out of
  * `tools/list` until the model loads it. `search_tools` ranks the hidden
@@ -58,7 +58,7 @@ type RegisterTool = McpServer["registerTool"];
 type ToolHandle = ReturnType<RegisterTool>;
 
 /**
- * Resolved managed-exposure settings for a unified server, or null when the
+ * Resolved managed-exposure settings for a server, or null when the
  * server exposes its member tools flat. `mode` selects the surface:
  * `"discovery"` (`search_tools`/`load_tools`) or `"code"` (`search_docs`/
  * `run_code`); `pinned` is only used by discovery.
@@ -70,7 +70,7 @@ export type DiscoverySettings = { mode: "discovery" | "code"; pinned: string[] }
  * tool-exposure preference. Two layers, server-forced first:
  *
  *   1. **Server/template-forced** — the row carries `discoveryConfig.enabled`
- *      (code-mode gateways) OR the server's template declares
+ *      (code-mode servers) OR the server's template declares
  *      `discoveryConfig.enabled` (the management template, whose ~80 tools would
  *      otherwise flood `tools/list`). This is intrinsic to the endpoint and wins
  *      regardless of the grant: the row's `discoveryConfig.mode` chooses
@@ -111,11 +111,11 @@ export async function loadDiscoverySettings(
 }
 
 /**
- * Register a unified server's tools behind the discovery surface: member tools
+ * Register a server's tools behind the discovery surface: member tools
  * are registered but hidden (disabled) unless pinned or already loaded for the
  * session; the `search_tools` + `load_tools` meta-tools stay visible.
  */
-export async function registerUnifiedServerWithDiscovery(
+export async function registerServerWithDiscovery(
   server: McpServer,
   memberTools: ToolDefinition[],
   opts: {

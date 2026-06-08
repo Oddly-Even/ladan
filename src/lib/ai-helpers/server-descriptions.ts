@@ -2,8 +2,8 @@
  * Drafts an operator-facing description of an MCP server with the deployment
  * helper model. Unlike tool descriptions (LLM-facing, English, per-tool), this
  * is human-facing chrome for the admin UI — written in the operator's UI
- * locale and summarising the *whole* server. Works for all three server
- * shapes: template-backed, unified gateways, and freeform tool lists.
+ * locale and summarising the *whole* server. Works for both server
+ * shapes: template-backed and freeform tool lists.
  *
  * The output is never sent over the `/mcp/{slug}` wire — it only feeds the
  * server listing, filtering, and detail page.

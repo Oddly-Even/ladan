@@ -102,12 +102,14 @@ async function connectedClient(mcpServerId: string) {
       publicBaseUrl: "http://localhost:3001",
       caller: null,
     },
-    searchDeps: {
-      embedQuery: async (_collectionId: string, q: string) => {
-        const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
-        const first = out.embeddings[0];
-        if (!first) throw new Error("no embedding");
-        return first;
+    toolDeps: {
+      searchDeps: {
+        embedQuery: async (_collectionId: string, q: string) => {
+          const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
+          const first = out.embeddings[0];
+          if (!first) throw new Error("no embedding");
+          return first;
+        },
       },
     },
   });

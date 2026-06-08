@@ -28,17 +28,9 @@ type Props = {
    * "no scope check" override; non-empty array is the explicit replacement list.
    */
   requiredScopes: string[] | null;
-  /** Names of gateways that include this server as a member — warns at delete. */
-  usedByGateways?: string[];
 };
 
-export function McpServerActions({
-  slug,
-  toolCount,
-  authMode,
-  requiredScopes,
-  usedByGateways = [],
-}: Props) {
+export function McpServerActions({ slug, toolCount, authMode, requiredScopes }: Props) {
   const router = useRouter();
   const t = useTranslations("McpServers.actions");
   const tAuth = useTranslations("McpServers.authMode");
@@ -202,15 +194,6 @@ export function McpServerActions({
               })}
             </span>
             <span>{t.rich("delete.note", { em: (c) => <em>{c}</em> })}</span>
-            {usedByGateways.length > 0 ? (
-              <span className="text-destructive">
-                {t.rich("delete.gatewayWarning", {
-                  count: usedByGateways.length,
-                  gateways: usedByGateways.join(", "),
-                  strong: (c) => <strong>{c}</strong>,
-                })}
-              </span>
-            ) : null}
           </>
         }
         destructive

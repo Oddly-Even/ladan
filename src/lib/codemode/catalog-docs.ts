@@ -1,7 +1,7 @@
 /**
  * Assemble the code-mode API documentation the model reads before writing code:
- * a `declare namespace codemode { ... }` block whose structure mirrors the
- * gateway's member prefixes (`wiki__search_knowledge` → `codemode.wiki.
+ * a `declare namespace codemode { ... }` block whose structure mirrors each
+ * tool's optional namespace prefix (`wiki__search_knowledge` → `codemode.wiki.
  * search_knowledge`). `renderToolSignature` renders a single tool for
  * `search_docs` hits; `renderCodemodeApi` renders the whole surface.
  */
@@ -21,7 +21,7 @@ export type ToolDocInput = {
 
 const INDENT = "  ";
 
-// Gateway member tools are namespaced as `<member>__<tool>`. Split on the first
+// Member tools may be namespaced as `<member>__<tool>`. Split on the first
 // `__`; tools without a prefix fall back to the flat `codemode.<tool>` form.
 export function splitName(name: string): { namespace: string | null; fn: string } {
   const i = name.indexOf("__");

@@ -16,8 +16,8 @@ export type AuthMode = "api_key" | "oauth" | "none";
 
 /**
  * Per-server auth picker: `auth_mode` dropdown + tri-state oauth scope
- * override. Shared by the template-picker wizard and the unified-server
- * dialog so both surfaces configure auth identically.
+ * override. Shared across the server-creation and settings surfaces so they
+ * configure auth identically.
  *
  * `inherit=true` saves `required_scopes=NULL` (deployment-default
  * inheritance); `inherit=false` saves the explicit `scopes` array (empty

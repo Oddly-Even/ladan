@@ -77,9 +77,8 @@ export const AskUserOutputSchema = z.object({
   selected: z.string().optional(),
   /**
    * Live wire name of this tool, stamped on the first-call card render so the
-   * widget re-invokes the correct tool under a rename or unified-server
-   * namespace prefix (`prefix__ask_user`). Omitted on the elicitation path
-   * (no card) and the re-invoke response.
+   * widget re-invokes the correct tool under a rename. Omitted on the
+   * elicitation path (no card) and the re-invoke response.
    */
   toolName: z.string().optional(),
 });

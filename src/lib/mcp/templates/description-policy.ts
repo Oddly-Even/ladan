@@ -67,7 +67,7 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
 /**
  * Assert a template's materialized tool names are unique for the given
  * parameters. Template-materialized tools (unlike freeform `mcp_server_tool`
- * rows and gateway-composed names) had no uniqueness guard — and now that file
+ * rows) had no uniqueness guard — and now that file
  * intake is a reusable bundle any template can opt into, a template could emit
  * two `ingest_urls` / `qa`. Run at provision + save so the collision surfaces
  * before it reaches a live `/mcp/{slug}`. Cheap + pure (no config-schema parse).

@@ -1,6 +1,6 @@
 /**
- * Universal endpoint materializer — the third branch in `toolsForMcpServer`
- * alongside the template-backed and unified paths.
+ * Universal endpoint materializer — the branch in `toolsForMcpServer`
+ * alongside the template-backed and freeform paths.
  *
  * A `kind='universal'` `mcp_server` row is keyed by `embeddingModelId` (+ its
  * `authMode`) and exposes the *full* Ladan tool surface over **all collections
@@ -44,8 +44,6 @@ export type UniversalServerRow = {
 };
 
 export type UniversalMaterializeOptions = {
-  /** Wire-name prefix (set only when a unified server re-exposes this endpoint). */
-  namePrefix?: string;
   /** API key collection ceiling; intersected into every retrieval tool. Null ⇒ no clamp. */
   collectionCeiling?: string[] | null;
 };
@@ -136,7 +134,6 @@ export async function materializeUniversalServerTools(
     .filter((td): td is TemplateToolDef => td !== null);
   const scopeSuffix = buildServerScopeSuffix(ctx.mcpServerSlug, collectionNames);
   return buildToolDefinitions(clamped, ctx, toolDeps, {
-    namePrefix: opts.namePrefix,
     scopeSuffix,
     overrideFor: () => undefined,
   });

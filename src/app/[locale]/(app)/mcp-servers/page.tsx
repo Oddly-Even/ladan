@@ -140,7 +140,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     firstParam(params.tag),
     new Set(tagOptions.map((tagOption) => tagOption.value)),
   );
-  // Every filter except the Gateway/Server type tab. Rows passing this set the
+  // Every filter except the type tab. Rows passing this set the
   // per-tab counts, so each tab shows how many endpoints it would reveal under
   // the currently active filters.
   const matchesFilters = ({ server, toolNames, collections, tags }: (typeof rows)[number]) => {

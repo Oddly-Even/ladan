@@ -1,7 +1,7 @@
 /**
- * BM25 ranking over a tool catalog. Shared by the unified-server discovery
- * surface (`search_tools`) and code mode (`search_docs`) so both rank the hidden
- * member catalog the same way. BM25 (not embeddings) for robustness with short
+ * BM25 ranking over a tool catalog. Shared by the discovery surface
+ * (`search_tools`) and code mode (`search_docs`) so both rank the hidden tool
+ * catalog the same way. BM25 (not embeddings) for robustness with short
  * technical tool names — matches the Tool Search Tool's BM25 variant.
  */
 import type { ToolDefinition } from "./types";

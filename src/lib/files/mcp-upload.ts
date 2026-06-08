@@ -93,7 +93,7 @@ async function resolveIntakeConfig(
       // intake config off the same defs the MCP surface advertises.
       configs = await materializeUniversalServerToolConfigs(server.embeddingModelId);
     } else {
-      // Freeform / unified servers have nothing to materialize → no uploads.
+      // Freeform servers have nothing to materialize → no uploads.
       throw new McpUploadError(`MCP server ${slug} does not accept file uploads`, 409);
     }
   } catch (err) {

@@ -66,7 +66,7 @@ function appendAttachmentNote(
 
 /**
  * Sanitize an MCP server slug into an MCP-safe tool-name prefix
- * (`^[a-z0-9_]+$`, capped at 32 like gateway member prefixes). Slugs may carry
+ * (`^[a-z0-9_]+$`, capped at 32 like tool-name prefixes). Slugs may carry
  * hyphens, which aren't valid in tool names, so collapse them to `_`.
  */
 function toolPrefix(slug: string): string {
@@ -114,7 +114,7 @@ export async function runEndpointChat(input: RunEndpointChatInput): Promise<Resp
 
   // Always namespace each server's tools by a sanitized slug prefix
   // (`hudiksvall__search_eservices`), so two servers exposing the same tool name
-  // stay distinct and the model can target each. Mirrors gateway tool prefixing.
+  // stay distinct and the model can target each. Mirrors MCP tool prefixing.
   // The AI SDK key is what the model calls; `execute` still invokes the original
   // tool name on its own client (see mcp-tools-adapter), so re-keying is safe.
   const tools: ToolSet = {};

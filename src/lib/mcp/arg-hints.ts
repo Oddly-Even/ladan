@@ -1,13 +1,13 @@
 /**
  * Extra guidance appended to a tool's argument-validation error. zod reports the
  * *missing/invalid* fields, but silently strips keys it doesn't know — so an
- * agent that invents a field name (`config` for `spec`, `id` for a slug-keyed op,
- * `name` + `collectionSlugs` for a unified server) only ever sees "X is required"
+ * agent that invents a field name (`config` for `spec`, `id` for a slug-keyed op)
+ * only ever sees "X is required"
  * and never learns the key it actually passed was wrong. This surfaces the
  * unrecognized keys (with the expected set) plus the two recurring shape mistakes.
  *
  * Shared by the direct MCP path (`tools/management/build.ts`) and the code-mode
- * gateway path (`code-mode.ts`), since both validate args against the tool schema.
+ * path (`code-mode.ts`), since both validate args against the tool schema.
  */
 export function argProblemHint(fieldKeys: Iterable<string>, raw: unknown): string | null {
   const keys = [...fieldKeys];

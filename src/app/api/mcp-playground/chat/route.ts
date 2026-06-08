@@ -8,7 +8,7 @@
  * session via `requireCanApi` — same gate as the playground server actions.
  * The MCP tools run through the shared in-memory transport (`caller: null`),
  * identical to the per-tool playground, so behaviour matches the wire incl.
- * unified-server tool discovery.
+ * server-side tool discovery.
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -74,7 +74,7 @@ const BodySchema = z.object({
 });
 
 /** Cap the agentic loop so a misbehaving model can't run tools indefinitely.
- * Higher than a one-shot call: a gateway with discovery needs search_tools +
+ * Higher than a one-shot call: a server with discovery needs search_tools +
  * load_tools steps before it even reaches the real tools. */
 const MAX_STEPS = 12;
 
@@ -244,7 +244,7 @@ export async function POST(request: Request) {
     return promise;
   };
 
-  // Connect in *discovery* mode so a gateway runs the real search_tools /
+  // Connect in *discovery* mode so the server runs the real search_tools /
   // load_tools flow (and those calls show up in the chat). The live tool list
   // starts as just those meta-tools (+ pinned); it grows as the model loads.
   const connection = await connectPlaygroundMcpClient({
@@ -296,7 +296,7 @@ export async function POST(request: Request) {
   appendAttachmentNote(modelMessages, attachments);
 
   // Best-effort plan-then-act. Two gates: (1) can this server change state at all
-  // (code-mode gateways — run_code can do anything — or any server with a
+  // (code-mode servers — run_code can do anything — or any server with a
   // destructive tool); only then is it worth (2) routing the specific turn with a
   // cheap classifier to see whether THIS request intends a change. Pure read-only
   // servers skip both and stay single-pass.
@@ -305,7 +305,7 @@ export async function POST(request: Request) {
   const canChangeState = isCodeMode || hasDestructive;
 
   // Re-read the live tool list before each step so load_tools-enabled tools
-  // become callable (discovery gateways). Shared by both passes.
+  // become callable (discovery servers). Shared by both passes.
   const prepareStep = discovery
     ? async () => ({ activeTools: (await listToolsSafe(connection.client)).map((d) => d.name) })
     : undefined;

@@ -6,7 +6,7 @@
  *   - Template-backed server (`mcp_server.template_id` is set) → look up the
  *     template, resolve operator parameters, call `template.materialize(...)`,
  *     and translate each emitted tool def via this module's builders.
- *   - Legacy/freeform server (`template_id` is null) → enumerate
+ *   - Freeform server (`template_id` is null) → enumerate
  *     `mcp_server_tool` rows and dispatch through `TOOL_KIND_BUILDERS` directly.
  *
  * Adding a new tool kind means:
@@ -63,7 +63,7 @@ import {
   buildDeepResearchTool,
 } from "./tools/deep-research";
 import { restProjectionForKind } from "./tools/tool-metadata";
-import { listToolsForMcpServer, type McpCallerAccess } from "./mcp-servers";
+import { listToolsForMcpServer } from "./mcp-servers";
 import type { ToolDefinition } from "./types";
 import { materializeServerTools } from "./templates/materialize";
 import { materializeUniversalServerTools } from "./templates/universal";
@@ -195,23 +195,6 @@ export function isKnownToolKind(kind: string): boolean {
 
 export type ToolsForServerOptions = {
   /**
-   * Namespace prefix applied to every emitted wire tool name. Set by the
-   * unified-server path when materializing a member's tools.
-   */
-  namePrefix?: string;
-  /**
-   * Caller credential context, used by the unified path to decide which
-   * member servers' tools the caller may see. Omitted for non-unified servers.
-   */
-  access?: McpCallerAccess;
-  /**
-   * Skip the per-member access check on a unified server and expose every
-   * member's tools. Set by the operator playground (which has no bearer/api key
-   * but does have manage permission on the gateway) so a gateway is fully
-   * testable in-process. The real `/mcp/{slug}` endpoint never sets it.
-   */
-  bypassMemberAccess?: boolean;
-  /**
    * The resolved api_key's collection ceiling. When non-null, every retrieval
    * tool's `collectionIds` (and qa's `pinnedCollectionIds`) is intersected with
    * this set at build time, and a retrieval tool clamped to zero collections is
@@ -250,7 +233,7 @@ export async function toolsForMcpServer(
       { id: server.id, embeddingModelId: server.embeddingModelId },
       ctx,
       toolDeps,
-      { namePrefix: opts.namePrefix, collectionCeiling: opts.collectionCeiling ?? null },
+      { collectionCeiling: opts.collectionCeiling ?? null },
     );
   }
 
@@ -264,11 +247,11 @@ export async function toolsForMcpServer(
       },
       ctx,
       toolDeps,
-      { namePrefix: opts.namePrefix, collectionCeiling: opts.collectionCeiling ?? null },
+      { collectionCeiling: opts.collectionCeiling ?? null },
     );
   }
 
-  // Legacy / freeform path.
+  // Freeform path.
   const rows = await listToolsForMcpServer(mcpServerId);
   const tools: ToolDefinition[] = [];
   for (const row of rows) {
@@ -277,12 +260,12 @@ export async function toolsForMcpServer(
       console.warn(`Unknown MCP tool kind "${row.toolKind}" on server ${mcpServerId}; skipping.`);
       continue;
     }
-    // Clamp the legacy row's collectionIds to the key's ceiling before building;
+    // Clamp the freeform row's collectionIds to the key's ceiling before building;
     // a retrieval tool clamped to zero collections is dropped (mirrors the
     // template path in materialize.ts).
     const clamp = clampLegacyConfig(row.toolKind, row.config, opts.collectionCeiling ?? null);
     if (clamp.drop) continue;
-    const wireName = opts.namePrefix ? `${opts.namePrefix}__${row.toolName}` : row.toolName;
+    const wireName = row.toolName;
     // Localize the default title from the deployment locale; an explicit row title wins.
     const title =
       row.title ??
@@ -297,7 +280,7 @@ export async function toolsForMcpServer(
 }
 
 /**
- * Intersect a legacy `mcp_server_tool` row's `config.collectionIds` with the
+ * Intersect a freeform `mcp_server_tool` row's `config.collectionIds` with the
  * key's collection ceiling. Returns `{ drop: true }` when a collection-bearing
  * tool clamps to zero (so the caller skips it). A `null` ceiling (unscoped key)
  * passes the config through untouched.

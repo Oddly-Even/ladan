@@ -776,7 +776,7 @@ export type ToolContext = {
   caller: CallerIdentity | null;
   /**
    * Deployment default locale for tool *titles*. The dispatch layer
-   * (`materializeServerTools` / the legacy tool-registry path) resolves each
+   * (`materializeServerTools` / the freeform tool-registry path) resolves each
    * tool's localized default title from this via `defaultToolTitle`; when
    * absent it falls back to `MCP_DEFAULT_LOCALE`. The `/mcp/{slug}` route and
    * the playground set it explicitly from config. An explicitly-set title still

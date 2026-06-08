@@ -1016,13 +1016,6 @@ export type TemplateBackedServerRow = {
  */
 export type MaterializeOptions = {
   /**
-   * Namespace applied to every emitted wire tool name (`${namePrefix}__${base}`).
-   * Set by the unified-server path so each member's tools can't collide. The
-   * member's description overrides are still read by its own (unprefixed) tool
-   * name, since that is how they are keyed on the member row.
-   */
-  namePrefix?: string;
-  /**
    * The resolved api_key's collection ceiling. When non-null, each retrieval
    * tool's `collections` (and qa's `pinnedCollectionIds`) is intersected with
    * it; a retrieval tool clamped to zero collections is dropped. Null ⇒ no clamp.
@@ -1100,7 +1093,6 @@ export async function materializeServerTools(
     serverCollectionNames(template, resolved, collectionNames),
   );
   return buildToolDefinitions(toolDefs, ctx, toolDeps, {
-    namePrefix: opts.namePrefix,
     scopeSuffix,
     overrideFor: (baseName) => descriptionOverrideFor(server.toolOverrides, baseName),
   });
@@ -1108,10 +1100,10 @@ export async function materializeServerTools(
 
 /**
  * Translate a list of (already-resolved, already-clamped) `TemplateToolDef`s
- * into live `ToolDefinition`s. The single place where the wire-name prefix,
- * description-override policy, localized default title, file-tool scope suffix,
- * REST projection, and kind stamp are applied — shared by `materializeServerTools`
- * (template-backed rows) and the universal materializer so the two can't drift.
+ * into live `ToolDefinition`s. The single place where the description-override
+ * policy, localized default title, file-tool scope suffix, REST projection, and
+ * kind stamp are applied — shared by `materializeServerTools` (template-backed
+ * rows) and the universal materializer so the two can't drift.
  *
  * `overrideFor(baseName)` supplies an operator description override for a tool
  * (by its unprefixed wire name); it's only consulted when the def's policy
@@ -1123,14 +1115,13 @@ export function buildToolDefinitions(
   ctx: ToolContext,
   toolDeps: ToolDeps,
   opts: {
-    namePrefix?: string;
     scopeSuffix: string;
     overrideFor: (baseName: string) => string | undefined;
   },
 ): ToolDefinition[] {
   return toolDefs.map((td) => {
     const baseName = toolNameForTemplateTool(td);
-    const wireName = opts.namePrefix ? `${opts.namePrefix}__${baseName}` : baseName;
+    const wireName = baseName;
     const policy = resolveToolDescriptionOverridePolicy(td);
     const override = policy.enabled ? opts.overrideFor(baseName) : undefined;
     const description = override ?? td.description;
@@ -1149,7 +1140,7 @@ export function buildToolDefinitions(
       toolScopeSuffix,
     );
     // Stamp REST/OpenAPI projection class from the kind (the wire name is
-    // customizable + prefixed on gateways, so the kind is the stable signal).
+    // customizable, so the kind is the stable signal).
     def.restProjection = restProjectionForKind(td.kind);
     // Carry the kind through for the per-request capability filter (api_key scope).
     def.kind = td.kind;

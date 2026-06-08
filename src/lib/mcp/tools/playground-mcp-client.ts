@@ -2,7 +2,7 @@
  * Shared in-memory MCP client for the operator playground (per-tool Test
  * dialog AND the chat preview). Both surfaces drive the real tool builders +
  * ctx wiring through an `InMemoryTransport` pair — same code as production,
- * different transport — so behaviour matches the wire (incl. unified-server
+ * different transport — so behaviour matches the wire (incl. server-side
  * tool discovery) without a bearer/OAuth handshake.
  *
  * The InMemoryTransport's `sessionId` is what the SDK exposes to tool
@@ -47,7 +47,7 @@ export type ConnectPlaygroundMcpInput = {
    */
   sessionId?: string;
   /**
-   * Flatten a gateway's discovery (expose every member tool directly). Default
+   * Flatten discovery (expose every tool directly). Default
    * `true` — the per-tool dialog and the catalog-enumeration path want the full
    * set. The chat passes `false` so it drives the real `search_tools` /
    * `load_tools` discovery flow (and surfaces those calls).
@@ -79,16 +79,16 @@ export type ConnectPlaygroundMcpInput = {
   locale?: AppLocale;
   /**
    * Expose only read-only tools (for the chat's planning pass). On a code-mode
-   * gateway this means `run_code` can research live state but reach no mutating
-   * member op. Defaults to false — the normal playground exposes everything.
+   * server this means `run_code` can research live state but reach no mutating
+   * tool. Defaults to false — the normal playground exposes everything.
    */
   readOnlyToolsOnly?: boolean;
   /**
    * Test under an Access grant's effective scope instead of the operator's full
    * view. When set, the grant's collection + capability ceiling
    * (`resolveApiKeyCeiling`) is threaded as `access.keyCeiling` — so the in-process
-   * client exposes exactly what that bearer would see on the wire — and member
-   * access is enforced (not bypassed). Omit it for the plain operator playground.
+   * client exposes exactly what that bearer would see on the wire. Omit it for the
+   * plain operator playground.
    */
   apiKeyId?: string;
 };
@@ -103,14 +103,12 @@ export type ConnectInProcessMcpInput = {
   mcpServerId: string;
   /** Per-call tool context (caller identity, actor, locale, elicitation flag). */
   ctx: ToolContext;
-  /** Caller credential context — consulted by unified servers for member access. */
+  /** Caller credential context — the resolved api_key ceiling (capabilities + collections + tool-exposure) that narrows the tool surface per grant. */
   access?: McpCallerAccess;
   /** Session id threaded to tools as `extra.sessionId`. Defaults to a random UUID. */
   sessionId?: string;
-  /** Expose a gateway's full member tool list flat (skip discovery handshake). Default `true`. */
+  /** Expose the full tool list flat (skip the discovery handshake). Default `true`. */
   flatten?: boolean;
-  /** Skip the unified per-member access check. Playground-only — never set on the wire. */
-  bypassMemberAccess?: boolean;
   /** Expose only read-only tools (planning pass). */
   readOnlyToolsOnly?: boolean;
   /** Restrict to tools projectable over REST/OpenAPI (drops `excluded`). OpenAPI adapter. */
@@ -136,7 +134,6 @@ export async function connectInProcessMcpClient(
     ctx: input.ctx,
     access: input.access,
     flattenDiscovery: input.flatten ?? true,
-    bypassMemberAccess: input.bypassMemberAccess ?? false,
     readOnlyToolsOnly: input.readOnlyToolsOnly,
     restProjectionOnly: input.restProjectionOnly,
     includeSessionTools: input.includeSessionTools,
@@ -201,9 +198,8 @@ export async function connectPlaygroundMcpClient(
   };
 
   // Grant-scoped run: thread the Access grant's collection + capability ceiling so
-  // the in-process client exposes exactly what that bearer sees on the wire, and
-  // enforce member access. Plain operator run: no ceiling, bypass member access so
-  // a gateway is fully testable.
+  // the in-process client exposes exactly what that bearer sees on the wire. Plain
+  // operator run: no ceiling, so the full tool surface is testable.
   const grantScoped = input.apiKeyId !== undefined;
   const access: McpCallerAccess | undefined = grantScoped
     ? {
@@ -217,15 +213,12 @@ export async function connectPlaygroundMcpClient(
     mcpServerId: server.id,
     ctx,
     access,
-    // Operator playground: expose a gateway's full tool catalog flat (per-tool
-    // dialog / catalog enumeration) — unless the caller wants the real discovery
-    // surface (the chat, to exercise + show search_tools / load_tools).
+    // Operator playground: expose the full tool catalog flat (per-tool dialog /
+    // catalog enumeration) — unless the caller wants the real discovery surface
+    // (the chat, to exercise + show search_tools / load_tools).
     flatten: input.flatten ?? true,
-    // Operator run (no key) bypasses member access so any gateway is testable; a
-    // grant-scoped run enforces the grant's real reach.
-    bypassMemberAccess: !grantScoped,
     // Planning pass: read-only tools only (a code-mode run_code then reaches no
-    // mutating member op).
+    // mutating op).
     readOnlyToolsOnly: input.readOnlyToolsOnly,
     sessionId: input.sessionId,
     onElicit: input.onElicit,

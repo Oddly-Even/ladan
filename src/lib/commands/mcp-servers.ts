@@ -1,9 +1,9 @@
 /**
  * MCP-server commands — shared controller for the web actions
- * (`src/app/actions/mcp-servers.ts`, `mcp-unified.ts`) and the management MCP
- * tools. Covers freeform servers, their tool lists, and unified gateways.
- * Commands take already-validated input; the view adapters parse with the
- * shared schemas (the unified schemas live here, next to their commands).
+ * (`src/app/actions/mcp-servers.ts`) and the management MCP tools. Covers
+ * freeform servers and their tool lists. Commands take already-validated input;
+ * the view adapters parse with the shared schemas (which live here, next to
+ * their commands).
  */
 
 import { withAudit } from "@/lib/audit/audited";
@@ -60,8 +60,8 @@ export function createMcpServerCommand(authz: AuthzContext, input: McpServerCrea
 
 /**
  * Create a template-backed MCP server (e.g. `knowledge`, `file-workbench`,
- * `open-eplatform`). The sibling of `createMcpServerCommand`/`createUnifiedServerCommand`
- * for the third creation path — `provisionMcpFromTemplate` validates
+ * `open-eplatform`). The sibling of `createMcpServerCommand` for the
+ * template creation path — `provisionMcpFromTemplate` validates
  * `parameterValues` against the template's parameter schema. `params` logs only
  * slug + templateId (parameterValues may carry secrets).
  */
@@ -123,7 +123,7 @@ export function updateMcpServerParametersCommand(
 /**
  * Swap a template server's `templateId` (and parameter values) in place,
  * validating + deriving against the NEW template. Preserves the row id so
- * api-key scopes and gateway memberships survive the change.
+ * api-key scopes survive the change.
  */
 export function updateMcpServerTemplateCommand(
   authz: AuthzContext,

@@ -488,7 +488,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "mcp_servers",
       title: "Update MCP server",
       description:
-        "Edit an MCP server's name, description, auth mode (api_key | oauth | none), or OAuth required scopes. To connect a server to collections or change its kind (freeform↔template↔unified), use the declarative export_config → apply_config flow instead — those aren't editable here.",
+        "Edit an MCP server's name, description, auth mode (api_key | oauth | none), or OAuth required scopes. To connect a server to collections or change its kind (freeform↔template), use the declarative export_config → apply_config flow instead — those aren't editable here.",
     },
     "slug",
     slug("MCP server slug."),
@@ -699,7 +699,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "api_keys",
       title: "Create API key",
       description:
-        "Mint an API key, optionally caller-scoped to specific collections and capability bundles (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices) so it sees exactly that knowledge + those tools over a shared gateway — no per-assistant server needed. Omit `collections`/`capabilities` for unrestricted. Returns the cleartext token once — store it securely.",
+        "Mint an API key, optionally caller-scoped to specific collections and capability bundles (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices) so it sees exactly that knowledge + those tools over a shared endpoint — no per-assistant server needed. Omit `collections`/`capabilities` for unrestricted. Returns the cleartext token once — store it securely.",
     },
     ApiKeyCreateSchema,
     ApiKeyCreateWireShape,

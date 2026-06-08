@@ -26,11 +26,11 @@ import type { IngestUrlDeps } from "./tools/file-workbench/ingest-url";
 import type { IngestDocumentsDeps } from "./tools/ingest-documents";
 import type { ToolContext } from "./templates/types";
 import type { McpCallerAccess } from "./mcp-servers";
-import { loadDiscoverySettings, registerUnifiedServerWithDiscovery } from "./discovery";
+import { loadDiscoverySettings, registerServerWithDiscovery } from "./discovery";
 import {
   codeModeInstructions,
   codeModeLimitsFromConfig,
-  registerUnifiedServerWithCodeMode,
+  registerServerWithCodeMode,
 } from "./code-mode";
 
 /**
@@ -61,40 +61,33 @@ export type CreateMcpServerOptions = {
   ctx: ToolContext;
   toolDeps?: ToolDeps;
   /**
-   * Caller credential context. Only consulted for unified ("composite")
-   * servers, where it decides which member servers' tools the caller may see.
-   * Non-unified servers ignore it. Omit for tests / non-route callers — the
-   * unified path then falls back to `ctx.caller` (api keys unknown).
+   * Caller credential context — the resolved api_key ceiling (capabilities +
+   * collections + tool-exposure) that narrows the tool surface per grant. Omit
+   * for tests / non-route callers (oauth/none/playground) → no narrowing.
    */
   access?: McpCallerAccess;
   /**
-   * Client `Mcp-Session-Id` (build hint). Only used by unified servers in
-   * discovery mode, to restore the session's previously-loaded tools from
-   * Redis when the instance is rebuilt (the stateless reconstitute path).
-   * Undefined at `initialize` (the id is minted during that request).
+   * Client `Mcp-Session-Id` (build hint). Only used by endpoints in discovery
+   * mode, to restore the session's previously-loaded tools from Redis when the
+   * instance is rebuilt (the stateless reconstitute path). Undefined at
+   * `initialize` (the id is minted during that request).
    */
   sessionId?: string;
   /**
-   * Skip the unified-server discovery gating and register every member tool
-   * flat. The operator playground sets this so a gateway is fully testable
-   * in-process (the model / per-tool dialog can call any member tool directly,
-   * without the `search_tools` / `load_tools` handshake — a wire optimization
-   * that the in-process surface doesn't need). The real `/mcp/{slug}` endpoint
-   * never sets it, so the wire still uses discovery.
+   * Skip the discovery handshake and register every tool flat. The operator
+   * playground sets this so the surface is fully testable in-process (the model
+   * / per-tool dialog can call any tool directly, without the `search_tools` /
+   * `load_tools` handshake — a wire optimization the in-process surface doesn't
+   * need). The real `/mcp/{slug}` endpoint never sets it, so the wire still uses
+   * discovery.
    */
   flattenDiscovery?: boolean;
   /**
-   * Skip the unified-server per-member access check and expose every member's
-   * tools. Set by the operator playground (no bearer, but manage permission on
-   * the gateway). The real `/mcp/{slug}` endpoint never sets it.
-   */
-  bypassMemberAccess?: boolean;
-  /**
    * Expose only read-only tools (those whose `annotations.readOnlyHint` is true).
    * Used by the playground's planning pass so the model can research live state —
-   * including via a code-mode gateway's `run_code`, which then can only reach
-   * read-only members — without being able to mutate anything. The real
-   * `/mcp/{slug}` endpoint never sets it.
+   * including via a code-mode `run_code`, which then can only reach read-only
+   * tools — without being able to mutate anything. The real `/mcp/{slug}`
+   * endpoint never sets it.
    */
   readOnlyToolsOnly?: boolean;
   /**
@@ -102,8 +95,8 @@ export type CreateMcpServerOptions = {
    * tool-server adapter, `/mcp/{slug}/openapi.json` + `/tools/{name}`). Drops
    * `restProjection === "excluded"` tools (elicitation, management, curated-out
    * heavy tools) and, unless `includeSessionTools`, `"session"` tools too. Also
-   * suppresses gateway code/discovery exposure (those are MCP-only affordances).
-   * The real `/mcp/{slug}` MCP endpoint never sets it.
+   * suppresses code/discovery exposure (those are MCP-only affordances). The
+   * real `/mcp/{slug}` MCP endpoint never sets it.
    */
   restProjectionOnly?: boolean;
   /**
@@ -113,13 +106,11 @@ export type CreateMcpServerOptions = {
    * leave it false (no accountable identity to namespace uploads).
    */
   includeSessionTools?: boolean;
-  /** @deprecated Pass via `toolDeps.searchDeps` — kept for back-compat. */
-  searchDeps?: SearchDeps;
 };
 
 export async function createMcpServerInstance(opts: CreateMcpServerOptions): Promise<McpServer> {
   const toolDeps: ToolDeps = {
-    searchDeps: opts.toolDeps?.searchDeps ?? opts.searchDeps,
+    searchDeps: opts.toolDeps?.searchDeps,
     qaGraphDeps: opts.toolDeps?.qaGraphDeps,
     summarizeGraphDeps: opts.toolDeps?.summarizeGraphDeps,
     deepRetrieveGraphDeps: opts.toolDeps?.deepRetrieveGraphDeps,
@@ -135,8 +126,6 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // none, or a non-route caller (playground) → no narrowing.
   const keyCapabilities = opts.access?.keyCeiling?.capabilities ?? null;
   const allTools = await toolsForMcpServer(opts.mcpServerId, opts.ctx, toolDeps, {
-    access: opts.access,
-    bypassMemberAccess: opts.bypassMemberAccess,
     collectionCeiling: opts.access?.keyCeiling?.collectionIds ?? null,
   });
   // Capability scope: drop any tool whose kind's bundle the key wasn't granted.
@@ -160,14 +149,14 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   });
   // A managed exposure hides the flat tool list behind a handshake: `discovery`
   // (search_tools / load_tools) or `code` (search_docs / run_code). It's chosen
-  // by the endpoint (management template, code-mode gateway) OR opted into by
+  // by the endpoint (management template, code-mode server) OR opted into by
   // the calling grant (`toolExposure='discovery'`, resolved just below).
   // Everything else registers flat. The operator playground opts out of the
   // discovery handshake (`flattenDiscovery`) so tools are directly testable —
   // but code mode is the operator's chosen surface, so it still applies there.
   // The grant's tool-exposure preference (api_key callers only) can put an
   // otherwise-flat endpoint behind the discovery handshake; a server-forced
-  // surface (management template, code-mode gateway) still wins. Null for
+  // surface (management template, code-mode server) still wins. Null for
   // oauth/none/playground ⇒ server config decides.
   const exposure = await loadDiscoverySettings(
     opts.mcpServerId,
@@ -197,9 +186,8 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   const instructions = [codeIndex, steering].filter(Boolean).join("\n\n") || undefined;
 
   // Identify the server by slug so a client connected to several Ladan MCP
-  // servers at once can tell them apart (a bare "ladan" collides). Tools are
-  // still namespaced per-member on unified servers — this is the transport-
-  // level server identity, not the tool names.
+  // servers at once can tell them apart (a bare "ladan" collides). This is the
+  // transport-level server identity, not the tool names.
   const server = new McpServer(
     { name: `ladan-${opts.ctx.mcpServerSlug}`, version: "0.1.0" },
     instructions ? { instructions } : undefined,
@@ -208,13 +196,13 @@ export async function createMcpServerInstance(opts: CreateMcpServerOptions): Pro
   // `mcp.tool.handler` span. Must run before any `tool.register(server)`.
   instrumentToolHandlers(server);
   if (managedExposure?.mode === "code") {
-    registerUnifiedServerWithCodeMode(server, tools, {
+    registerServerWithCodeMode(server, tools, {
       sessionId: opts.sessionId,
       limits: codeModeLimitsFromConfig(),
       locale: opts.ctx.locale,
     });
   } else if (managedExposure && !opts.flattenDiscovery) {
-    await registerUnifiedServerWithDiscovery(server, tools, {
+    await registerServerWithDiscovery(server, tools, {
       pinned: managedExposure.pinned,
       serverId: opts.mcpServerId,
       sessionId: opts.sessionId,

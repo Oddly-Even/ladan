@@ -45,7 +45,7 @@ export function isSessionScopedToolKind(kind: string): boolean {
 
 /**
  * Capability bundles — the unit at which an `api_key` grants access to a
- * gateway's tools. A bundle is all-or-nothing: granting `file_workbench` grants
+ * server's tools. A bundle is all-or-nothing: granting `file_workbench` grants
  * the whole intake→qa→summarize→… cluster (you can't get `qa` without `ingest`),
  * and granting `knowledge` grants search + the browse/get/recent-changes read
  * tools together. `ingest` is the durable "add files to the collection" surface
@@ -57,7 +57,7 @@ export function isSessionScopedToolKind(kind: string): boolean {
  *   - `grounding` — free context, granted unconditionally.
  *   - `ask_user` / `apps_demo_greeting` — content-free UI affordances.
  *   - `management_op` / `openwebui_op` — privileged control-plane surfaces,
- *     not part of a knowledge gateway's capability set (a scoped key never
+ *     not part of a knowledge endpoint's capability set (a scoped key never
  *     reaches a management server in practice; if it did, the bundle filter must
  *     not silently strip these — that's the management server's own authz job).
  * So when a key carries a capability scope, an un-bundled kind passes the filter

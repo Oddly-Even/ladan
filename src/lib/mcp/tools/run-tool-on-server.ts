@@ -1,6 +1,6 @@
 /**
  * Resolve a (server, tool name) pair into a `runTool` invocation, handling
- * both legacy/freeform servers (one `mcp_server_tool` row per tool) and
+ * both freeform servers (one `mcp_server_tool` row per tool) and
  * template-backed servers (tools materialized at request time from the
  * template's `parameter_values`).
  *

@@ -138,24 +138,13 @@ export function restSessionKey(apiKeyId: string, chatSessionId: string): string 
 /** Wire names of the session-scoped tools this server projects (empty unless api_key). */
 export async function projectedSessionToolNames(ctx: RestProjectionContext): Promise<Set<string>> {
   if (!projectsSessionTools(ctx.resolved)) return new Set();
-  const defs = await toolsForMcpServer(
-    ctx.resolved.id,
-    toolCtxFor(ctx),
-    {},
-    {
-      access: {
-        apiKeyId: ctx.resolved.apiKeyId,
-        identity: ctx.resolved.identity,
-        keyCeiling: ctx.resolved.keyCeiling,
-      },
-    },
-  );
+  const defs = await toolsForMcpServer(ctx.resolved.id, toolCtxFor(ctx), {}, {});
   return new Set(defs.filter((d) => d.restProjection === "session").map((d) => d.name));
 }
 
 /**
  * Open the in-process MCP client for a resolved REST projection. Flattens
- * gateways and restricts to the projectable surface (drops `excluded`; includes
+ * any discovery/code exposure and restricts to the projectable surface (drops `excluded`; includes
  * `session` tools only on api_key servers), so `listTools()` / `callTool()`
  * only ever see what's projectable. Pass the derived `sessionId` so
  * file-workbench tools share one per-chat store across calls. Caller owns `close()`.

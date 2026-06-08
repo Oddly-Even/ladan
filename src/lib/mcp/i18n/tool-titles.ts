@@ -5,7 +5,7 @@
  * from the machine `name`). These are deliberately NOT in the next-intl operator-UI
  * catalogs (sv.json/en.json) — they are LLM/host-facing, not operator chrome (see
  * the i18n "out of scope" rules in CLAUDE.md). The deployment picks one locale via
- * `MCP_DEFAULT_LOCALE`; `materializeServerTools` / the legacy tool-registry path
+ * `MCP_DEFAULT_LOCALE`; `materializeServerTools` / the freeform tool-registry path
  * resolve the localized default here and pass it down as the tool's `title`. An
  * explicitly-set title (template- or operator-provided) always wins over this.
  *
@@ -44,7 +44,7 @@ const SV_TITLES: Record<string, string> = {
   file_workbench_delete_file: "Ta bort en fil",
   file_workbench_inspect_table: "Inspektera tabellschema",
   file_workbench_query_table: "Fråga tabell med SQL",
-  // Gateway meta-tools (registered directly, outside the materialize dispatch —
+  // Code-mode / discovery meta-tools (registered directly, outside the materialize dispatch —
   // see code-mode.ts / discovery.ts, which read these via defaultToolTitle).
   search_docs: "Sök i code-mode-API:t",
   run_code: "Kör orkestreringskod",
@@ -68,7 +68,7 @@ const EN_TITLES_EXTRA: Record<string, string> = {
   overview: "Topic overview",
   search_eservices: "Search e-services",
   search_feeds: "Search feeds",
-  // Gateway meta-tools — keep in sync with code-mode.ts / discovery.ts fallbacks.
+  // Code-mode / discovery meta-tools — keep in sync with code-mode.ts / discovery.ts fallbacks.
   search_docs: "Search the code-mode API",
   run_code: "Run orchestration code",
   search_tools: "Search tools",

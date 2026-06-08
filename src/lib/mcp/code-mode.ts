@@ -1,5 +1,5 @@
 /**
- * Code-mode exposure for unified (gateway) servers — the third mode beside
+ * Code-mode tool exposure — the third mode beside
  * `flat` and `discovery`. Instead of advertising member tools individually, the
  * server exposes exactly two meta-tools:
  *
@@ -10,7 +10,7 @@
  *     tools bridged in as `codemode.<member>.<tool>(args)`.
  *
  * Member tool handlers are captured by intercepting `registerTool` (the same
- * trick as `registerUnifiedServerWithDiscovery`) but, unlike discovery, the
+ * trick as `registerServerWithDiscovery`) but, unlike discovery, the
  * member tools are NOT registered on the wire — only their handlers are held,
  * to be invoked from inside the sandbox.
  *
@@ -202,7 +202,7 @@ export type CodeModeOptions = {
 };
 
 /**
- * Server `instructions` for a code-mode gateway: a names-only index of the whole
+ * Server `instructions` for a code-mode server: a names-only index of the whole
  * `codemode.*` surface plus how to use it. The MCP `initialize` result carries
  * this, so a client folds it into the model's context up front — the model sees
  * every available tool name (where to start) before it calls `search_docs` for a
@@ -223,7 +223,7 @@ export function codeModeInstructions(memberTools: ToolDefinition[]): string {
   ].join("\n");
 }
 
-export function registerUnifiedServerWithCodeMode(
+export function registerServerWithCodeMode(
   server: McpServer,
   memberTools: ToolDefinition[],
   opts: CodeModeOptions = {},

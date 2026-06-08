@@ -194,7 +194,7 @@ const ConfigSchema = z.object({
   // hosted model; raise it for a slow self-hosted one.
   EVAL_JUDGE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
 
-  // ---- Code mode (gateway `mode: "code"`) ----
+  // ---- Code mode (`mode: "code"`) ----
   // Limits for the in-process QuickJS sandbox that runs model-written
   // orchestration JS (the `run_code` tool). See src/lib/mcp/code-mode.ts and
   // src/lib/codemode/quickjs-executor.ts.

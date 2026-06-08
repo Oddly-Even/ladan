@@ -5,7 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
-// Long tool surfaces (gateways, codemod) flood the page, so we render the
+// Long tool surfaces (code mode, large templates) flood the page, so we render the
 // `pinned` cards (meta-tools + pinned tools — what's actually live on the wire)
 // always, but slice the ordinary `collapsible` cards to `limit` behind a toggle.
 export function ToolListReveal({

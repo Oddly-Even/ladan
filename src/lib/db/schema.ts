@@ -657,9 +657,8 @@ export const modelMigrationCollection = pgTable(
  *    answers to the template's parameter prompts. Tools are materialized on
  *    every request from `template.materialize(parameterValues)` — no rows in
  *    `mcp_server_tool`.
- *  - **Legacy / freeform**: `templateId` is null; tools live as
+ *  - **Freeform**: `templateId` is null; tools live as
  *    `mcp_server_tool` rows that the operator manages directly from the UI.
- *    Kept for backwards-compat with servers created before templates landed.
  */
 export const mcpServer = pgTable(
   "mcp_server",
@@ -685,7 +684,7 @@ export const mcpServer = pgTable(
      * Set only for `kind='universal'` rows: the embedding model whose collections
      * this endpoint searches. Collections "join" implicitly by sharing this model
      * (no join row) — a new collection is searchable instantly and deleting one
-     * removes it with no cleanup. Null for `template`/freeform/unified rows.
+     * removes it with no cleanup. Null for `template`/freeform rows.
      * `onDelete: 'cascade'` so removing the model removes its universal endpoint.
      */
     embeddingModelId: uuid("embedding_model_id").references(() => embeddingModel.id, {
@@ -725,7 +724,7 @@ export const mcpServer = pgTable(
      * Only meaningful when authMode='oauth'.
      */
     requiredScopes: jsonb("required_scopes").$type<string[] | null>(),
-    /** Template id (e.g. "knowledge") — null for legacy/freeform servers. */
+    /** Template id (e.g. "knowledge") — null for freeform servers. */
     templateId: text("template_id"),
     /**
      * Operator-supplied values for the template's declared parameters. Shape
@@ -736,7 +735,7 @@ export const mcpServer = pgTable(
     /**
      * Per-materialized-tool metadata overrides for template-backed servers.
      * Keyed by the tool wire name returned from template.materialize().
-     * Legacy/freeform servers keep their row-level mcp_server_tool.description.
+     * Freeform servers keep their row-level mcp_server_tool.description.
      */
     toolOverrides: jsonb("tool_overrides").$type<Record<string, unknown>>().notNull().default({}),
     /**
@@ -808,7 +807,7 @@ export const apiKey = pgTable(
       .default("flat"),
     /**
      * Capability ceiling — the bundles (`knowledge`, `file_workbench`, …) this
-     * key may exercise over a gateway. `null` ⇒ all capabilities (unscoped /
+     * key may exercise. `null` ⇒ all capabilities (unscoped /
      * legacy key). Composes with `scopeKind`/`api_key_mcp_server` (the server
      * axis) and `api_key_collection` (the collection axis): server access first,
      * then capability + collection narrowing at request build time. Lean jsonb —

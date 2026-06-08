@@ -214,8 +214,8 @@ export async function updateMcpServerParameters(
 
 /**
  * Swap a template-backed server's template (and parameter values) IN PLACE,
- * preserving the row id — so api-key scopes and gateway memberships keyed by that
- * id stay attached (a delete + recreate would orphan them). Caller validates
+ * preserving the row id — so api-key scopes keyed by that id stay attached (a
+ * delete + recreate would orphan them). Caller validates
  * `parameterValues` against the new template's schema.
  */
 export async function updateMcpServerTemplate(
@@ -613,7 +613,7 @@ function audienceFor(slug: string): string {
 }
 
 /**
- * Caller credential context for unified-server member-access checks. Built by
+ * Caller credential context carrying the resolved api_key ceiling. Built by
  * the route handler from the resolved auth of the inbound request.
  */
 export type McpCallerAccess = {
@@ -778,7 +778,7 @@ export async function listToolsForMcpServer(mcpServerId: string): Promise<McpSer
  * Display-only summary of the tool surface exposed by a server. Resolves
  * tool names from EITHER the template's materialize output (for
  * template-backed servers — no `mcp_server_tool` rows exist for those) OR
- * the legacy `mcp_server_tool` rows. Use this for list-view summaries; for
+ * the freeform `mcp_server_tool` rows. Use this for list-view summaries; for
  * actual tool registration on an `McpServer` instance, use
  * `getToolsForMcpServer` from `tool-registry.ts`.
  */
@@ -796,7 +796,7 @@ export async function listToolNamesForMcpServer(server: {
       const defs = template.materialize(server.parameterValues ?? {});
       // Use the same naming function the runtime registers with, so a kind whose
       // default wire name differs from its kind (e.g. grounding → get_chat_grounding)
-      // shows the real tool name — and unified prefixing/validation stays consistent.
+      // shows the real tool name — and tool-name validation stays consistent.
       return defs.map((d) => toolNameForTemplateTool(d));
     } catch {
       // Template params may be invalid (operator hasn't finished setup);
@@ -821,7 +821,7 @@ export type McpServerExposingCollection = McpServerPublic & {
 
 /**
  * Find every MCP server that exposes the given Collection. Covers both
- * legacy servers (explicit `mcp_server_tool` rows with `collectionIds`)
+ * freeform servers (explicit `mcp_server_tool` rows with `collectionIds`)
  * and template-backed servers (collection slugs in `parameterValues`).
  */
 export async function listMcpServersForCollection(
@@ -830,7 +830,7 @@ export async function listMcpServersForCollection(
 ): Promise<McpServerExposingCollection[]> {
   const byServer = new Map<string, McpServerExposingCollection>();
 
-  // 1. Legacy/freeform servers with explicit mcp_server_tool rows.
+  // 1. Freeform servers with explicit mcp_server_tool rows.
   const toolRows = await db
     .select({
       id: mcpServer.id,
@@ -1010,7 +1010,7 @@ async function exposingServerIdsByCollection(
   }
   const add = (collectionId: string, serverId: string) => exposers.get(collectionId)?.add(serverId);
 
-  // 1. Legacy/freeform servers: mcp_server_tool rows referencing collection ids.
+  // 1. Freeform servers: mcp_server_tool rows referencing collection ids.
   const toolRows = await db
     .select({ serverId: mcpServer.id, config: mcpServerTool.config })
     .from(mcpServerTool)

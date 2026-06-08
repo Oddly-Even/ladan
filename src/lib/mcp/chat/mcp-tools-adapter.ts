@@ -16,12 +16,12 @@
  * Why surface resource links to the model (not just text): a tool that ingests
  * a file echoes a `resource_link` whose `uri` is the file's reusable handle.
  * Carrying that URI back into the model's context lets it hand the SAME file to
- * a *different* tool (e.g. another member of a gateway server, whose own scope
+ * a *different* tool (e.g. on another server, whose own scope
  * can't see the first tool's ingest) without asking the user to re-upload — the
  * by-the-book MCP cross-server reuse flow. A real host receives these blocks;
  * dropping them would make the preview an unfaithful test area.
  *
- * Re-reading `listTools()` per request keeps the unified-server discovery flow
+ * Re-reading `listTools()` per request keeps the discovery flow
  * intact: the catalog starts as just `search_tools` / `load_tools`, and the
  * model activates tools mid-conversation — mirroring production.
  */
@@ -82,7 +82,7 @@ function adaptResult(result: McpToolResult): AdapterToolOutput {
 /**
  * Flatten the structured output into the text the model sees. Reusable resource
  * URIs are appended as an explicit list so the model can route them to other
- * tools (cross-tool / cross-gateway-member file reuse).
+ * tools (cross-tool / cross-server file reuse).
  */
 function toModelText(output: AdapterToolOutput): string {
   const linkLines = output.resources.length
@@ -112,7 +112,7 @@ export async function listToolsSafe(client: Client): Promise<McpToolDef[]> {
 /**
  * Build the AI SDK tool set from explicit tool definitions, executing each via
  * `execClient`. Separating "which tools exist" (defs) from "what runs them"
- * (execClient) lets the chat define a gateway's full catalog up front — needed
+ * (execClient) lets the chat define a server's full catalog up front — needed
  * so `activeTools` can gate it through the discovery flow — while still running
  * calls against the live discovery connection. The `execute` closures hold
  * `execClient`, so keep it open until the `streamText` run finishes.

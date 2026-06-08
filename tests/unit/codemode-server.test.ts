@@ -10,7 +10,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { codeModeInstructions, registerUnifiedServerWithCodeMode } from "@/lib/mcp/code-mode";
+import { codeModeInstructions, registerServerWithCodeMode } from "@/lib/mcp/code-mode";
 import type { ToolDefinition } from "@/lib/mcp/types";
 
 function def(
@@ -75,7 +75,7 @@ const members: ToolDefinition[] = [
 
 async function connect(memberTools: ToolDefinition[]) {
   const server = new McpServer({ name: "test-gateway", version: "0.0.0" });
-  registerUnifiedServerWithCodeMode(server, memberTools);
+  registerServerWithCodeMode(server, memberTools);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   const client = new Client({ name: "test-client", version: "0.0.0" });
@@ -106,7 +106,7 @@ describe("code-mode gateway surface", () => {
       { name: "test-gateway", version: "0.0.0" },
       { instructions: codeModeInstructions(members) },
     );
-    registerUnifiedServerWithCodeMode(server, members);
+    registerServerWithCodeMode(server, members);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     const client = new Client({ name: "test-client", version: "0.0.0" });

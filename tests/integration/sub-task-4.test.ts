@@ -152,13 +152,15 @@ async function connectedClient(mcpServerId: string) {
       publicBaseUrl: "http://localhost:3001",
       caller: null,
     },
-    searchDeps: {
-      // Same deterministic embedder ⇒ query vector == ingest vector for identical text.
-      embedQuery: async (_collectionId: string, q: string) => {
-        const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
-        const first = out.embeddings[0];
-        if (!first) throw new Error("no embedding");
-        return first;
+    toolDeps: {
+      searchDeps: {
+        // Same deterministic embedder ⇒ query vector == ingest vector for identical text.
+        embedQuery: async (_collectionId: string, q: string) => {
+          const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
+          const first = out.embeddings[0];
+          if (!first) throw new Error("no embedding");
+          return first;
+        },
       },
     },
   });
@@ -379,13 +381,15 @@ describe("sub-task 4: MCP server + search_knowledge", () => {
         publicBaseUrl: "http://localhost:3001",
         caller: null,
       },
-      searchDeps: {
-        embedQuery: async (_collectionId: string, q: string) => {
-          observedQuery = q;
-          const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
-          const first = out.embeddings[0];
-          if (!first) throw new Error("no embedding");
-          return first;
+      toolDeps: {
+        searchDeps: {
+          embedQuery: async (_collectionId: string, q: string) => {
+            observedQuery = q;
+            const out = await deterministicEmbedder(DIM).doEmbed({ values: [q] });
+            const first = out.embeddings[0];
+            if (!first) throw new Error("no embedding");
+            return first;
+          },
         },
       },
     });
