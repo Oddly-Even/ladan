@@ -129,6 +129,18 @@ Why this stays isolated and is simpler:
 
 > **Isolated trial vs org-wide rollout.** Trial: Direct (per-user) server + private model + `X-Session-Id`, no env var, no admin-wide change, reversible per account. Rollout: admin/global server + `ENABLE_FORWARD_USER_INFO_HEADERS` + shared model, default-on for everyone (the section above). The trial maps cleanly onto the rollout when you're ready: same tools, same model settings, you promote the Direct server to a global one and move the settings onto the shared model.
 
+## Setup wizard (the guided path)
+
+The quickest way to connect an instance is the **Add connection** wizard on **Ladan ▸ Integrations ▸ OpenWebUI**. It walks the whole setup in one flow instead of three separate actions:
+
+1. **Connection** — label, base URL, and admin token, with a **Test connection** button that live-probes the instance (reachability + that the token is a valid admin key, via one admin-gated read) before you continue.
+2. **Set up OpenWebUI** — pick which knowledge endpoints to expose (the pairing step) plus the optional extras (curated prompts, a turnkey Knowledge Assistant + base model, a banner). An advanced **model administration** toggle also provisions the `openwebui-models` endpoint here; it is off by default.
+3. **Review** — confirm, then Finish runs create-connection, then the optional model-admin endpoint, then pairing, in that order.
+
+The connection is created first, so a later step that fails (an unreachable tool server, assistant creation) surfaces as a warning toast and leaves a connection card you can retry from, rather than rolling everything back. The wizard is the **new-connection** path only. Ongoing changes (edit, re-pair, **Extras**, **Unpair**, add another endpoint, delete) stay on the per-connection card controls. A chatting operator drives the same underlying steps over the management MCP server (e.g. `pair_openwebui_connection`).
+
+The sections below detail each underlying action and the per-card controls, which is also what you use to reconfigure an existing connection.
+
 ## Configuring OpenWebUI model presets from chat (reverse direction)
 
 Everything above is OpenWebUI **calling into** Ladan. The `openwebui-models` integration runs the other way: it gives a chat LLM tools that **call back into** OpenWebUI's admin model API (`/api/v1/models/...`) to read and reconfigure your workspace **model presets** mid-conversation: system prompt, parameter overrides (temperature, `num_ctx`), base-model binding. So a user says "give this model a terser system prompt" and the model applies it through tool calls.
@@ -154,7 +166,7 @@ Open **OpenWebUI** under the operator nav (`/integrations/openwebui`), **Add con
 
 ### Step 3: create the MCP server
 
-From the connection, click **Create MCP server**. This provisions an `api_key` MCP server bound to the connection (the `openwebui-models` template, hidden from the generic gallery) and opens its detail page.
+From the connection, click **Create endpoint** (or enable the model-administration toggle in the [setup wizard](#setup-wizard-the-guided-path)). This provisions an `api_key` MCP server bound to the connection (the `openwebui-models` template, hidden from the generic gallery) and opens its detail page.
 
 ### Step 4: add it back into OpenWebUI as a tool server
 
@@ -182,7 +194,7 @@ Same flow as any Ladan server (see [Setup](#setup)), with one reversal: now **Op
 
 Everything in [Default-on in every chat](#default-on-in-every-chat-adminglobal-tool-server) is manual: add a global tool server, mint a key, import the bridge, set its valves, flip `ENABLE_FORWARD_USER_INFO_HEADERS`. Because Ladan already stores an OpenWebUI **admin** connection (the same record the [model-preset integration](#configuring-openwebui-model-presets-from-chat-reverse-direction) uses), it does that whole OpenWebUI-side setup for you with the admin token it already holds.
 
-**Trigger it** from **Ladan ▸ Integrations ▸ OpenWebUI**: on a connection, click **Pair**, tick which MCP servers to expose, and confirm. (An operator chatting with the management MCP server does the same via the `pair_openwebui_connection` tool: `list_openwebui_connections` + `list_mcp_servers` find the ids.)
+**Trigger it** from **Ladan ▸ Integrations ▸ OpenWebUI**: on an existing connection, click **Pair**, tick which MCP servers to expose, and confirm. For a brand-new connection the [setup wizard](#setup-wizard-the-guided-path) folds this same step into onboarding. (An operator chatting with the management MCP server does the same via the `pair_openwebui_connection` tool: `list_openwebui_connections` + `list_mcp_servers` find the ids.)
 
 **What pairing does**, all against the connection's admin token:
 
@@ -195,7 +207,7 @@ Everything in [Default-on in every chat](#default-on-in-every-chat-adminglobal-t
 7. **Optionally creates a turnkey Knowledge Assistant** model preset, if you pick a base model. See [Turnkey Knowledge Assistant](#turnkey-knowledge-assistant).
 8. **Optionally sets an announcement banner**, if you tick _Show a knowledge-base banner_. See [Announcement banner](#announcement-banner).
 
-**Idempotency / unpair.** Re-pairing reuses the stored callback key (its cleartext is unrecoverable, so the already-installed secret is left as-is, and a genuine rotation is **Unpair → Pair**) and reconciles structure without duplicating tool servers. The curated prompts are upserted by `command` (a language switch removes the old-language set). **Unpair** revokes the callback key, removes the registered tool servers, deletes the bridge, and removes everything Ladan installed (prompts, the assistant preset, the banner, each tracked in `owui_config` so only Ladan's own objects are touched).
+**Idempotency / unpair.** Re-pairing reuses the stored callback key (its cleartext is unrecoverable, so the already-installed secret is left as-is, and a genuine rotation is **Unpair → Pair**) and reconciles structure without duplicating tool servers. The curated prompts are upserted by `command` (a language switch removes the old-language set). **Unpair** revokes the callback key, removes the registered tool servers, deletes the bridge, and removes everything Ladan installed (prompts, the assistant preset, the banner, each tracked in `owui_config` so only Ladan's own objects are touched). **Deleting** a paired connection offers the same cleanup inline: the delete dialog asks whether to also clear the OpenWebUI-side resources (an unpair) before removing the connection, on by default. If that cleanup fails (e.g. OpenWebUI unreachable) nothing is deleted, so you never orphan the tool servers/bridge/key with no Ladan record left to retry from.
 
 **Managing the extras after pairing.** On a paired connection, **Manage** toggles the three extras (prompts, assistant, banner) on or off without re-pairing. It leaves the callback key, tool servers, and bridge untouched. A chatting operator does the same with the `update_openwebui_provisioning` management tool. `Source:` [`updateProvisioning` in `src/lib/openwebui/pairing.ts`](../src/lib/openwebui/pairing.ts).
 

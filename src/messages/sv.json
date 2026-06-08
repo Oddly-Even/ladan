@@ -1809,7 +1809,10 @@
       "deleteWithEndpointsConfirmButton": "Ta bort anslutning och {count, plural, one {# endpoint} other {# endpoints}}",
       "toastDeleted": "Anslutning borttagen.",
       "toastEndpointsDeleted": "Anslutning och {count, plural, one {# endpoint} other {# endpoints}} borttagna.",
-      "toastDeleteFailed": "Det gick inte att ta bort anslutningen."
+      "toastDeleteFailed": "Det gick inte att ta bort anslutningen.",
+      "deleteClearResourcesLabel": "Ta även bort det Ladan installerat i OpenWebUI",
+      "deleteClearResourcesHelp": "Tar bort de registrerade verktygsservrarna, filbryggan, de installerade kommandona, kunskapsassistenten och bannern, och återkallar återanropsnyckeln. Lämna av för att bara ta bort Ladans post och städa i OpenWebUI själv.",
+      "toastClearFailed": "Det gick inte att rensa OpenWebUI-resurserna. Inget togs bort."
     },
     "connect": {
       "button": "Skapa endpoint",
@@ -1859,6 +1862,51 @@
       "saveButton": "Spara",
       "unpairTitle": "Koppla isär från OpenWebUI?",
       "unpairConfirm": "Detta återkallar återanropsnyckeln och tar bort verktygsservrarna, bryggan och allt Ladan installerat (prompts, assistent, banner)."
+    },
+    "wizard": {
+      "title": "Anslut OpenWebUI",
+      "sidebarDescription": "Skapa anslutningen, välj vad Ladan konfigurerar i OpenWebUI och slutför i ett flöde.",
+      "stepIndicator": "Steg {current} av {total}",
+      "steps": {
+        "connection": "Anslutning",
+        "connectionDescription": "URL och admin-token",
+        "setup": "Konfigurera",
+        "setupDescription": "Exponera endpoints och tillägg",
+        "review": "Granska",
+        "reviewDescription": "Bekräfta och slutför"
+      },
+      "step1Title": "Anslut din OpenWebUI",
+      "step1Description": "Spara instansens bas-URL och en admin-API-token, och testa den innan du går vidare.",
+      "step2Title": "Konfigurera OpenWebUI",
+      "step2Description": "Välj vilka kunskaps-endpoints som ska exponeras och vilka tillägg Ladan installerar.",
+      "step3Title": "Granska",
+      "step3Description": "Bekräfta vad Ladan skapar och konfigurerar.",
+      "testButton": "Testa anslutning",
+      "testOk": "Anslutningen fungerar",
+      "testUnauthorized": "Token avvisades. Använd en giltig admin-API-nyckel.",
+      "testUnreachable": "Det gick inte att nå OpenWebUI på den URL:en.",
+      "testError": "OpenWebUI returnerade ett fel. Kontrollera URL och token.",
+      "serverSearchPlaceholder": "Sök endpoints…",
+      "noPairableHint": "Det finns inga kunskaps-endpoints att exponera ännu. Du kan para ihop senare från anslutningen.",
+      "serversSelected": "{count, plural, one {# endpoint vald} other {# endpoints valda}}",
+      "modelAdminAdvanced": "Modelladministration",
+      "modelAdminOn": "På",
+      "modelAdminLabel": "Låt även Ladan hantera den här instansens modeller",
+      "modelAdminHelp": "Skapar en endpoint för modelladministration vars verktyg konfigurerar OpenWebUI:s modellförval. Valfritt — lägg till det senare från anslutningen om du är osäker.",
+      "endpointNameLabel": "Endpointnamn",
+      "endpointSlugLabel": "Endpoint-slug",
+      "reviewExposed": "Exponerade endpoints",
+      "reviewModelAdmin": "Endpoint för modelladministration",
+      "reviewHint": "Anslutningen skapas först. Exponering av endpoints och tillägg tillämpas live i OpenWebUI och kan rapportera varningar som du kan försöka igen från anslutningen.",
+      "valueYes": "Ja",
+      "valueNo": "Nej",
+      "next": "Nästa",
+      "back": "Tillbaka",
+      "finish": "Slutför",
+      "finishing": "Konfigurerar…",
+      "toastDone": "OpenWebUI ansluten.",
+      "toastDoneWarn": "Ansluten, men med varningar.",
+      "endpointFailed": "Det gick inte att skapa endpointen för modelladministration."
     }
   },
   "ApiKeys": {

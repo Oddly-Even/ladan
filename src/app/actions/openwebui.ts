@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
   OpenWebUiConnectionCreateSchema,
+  OpenWebUiConnectionTestSchema,
   OpenWebUiConnectionUpdateSchema,
   OpenWebUiContentSchema,
   OpenWebUiPairSchema,
@@ -13,9 +14,11 @@ import {
   createOpenWebUiConnectionCommand,
   deleteOpenWebUiConnectionCommand,
   listOpenWebUiBaseModelsCommand,
+  listOpenWebUiBaseModelsForCredentialsCommand,
   listOpenWebUiConnectionsCommand,
   loadOpenWebUiContentCommand,
   pairOpenWebUiConnectionCommand,
+  testOpenWebUiConnectionCommand,
   unpairOpenWebUiConnectionCommand,
   updateOpenWebUiConnectionCommand,
   updateOpenWebUiContentCommand,
@@ -31,6 +34,20 @@ export async function listOpenWebUiConnectionsAction() {
 
 export async function listOpenWebUiBaseModelsAction(id: string) {
   return listOpenWebUiBaseModelsCommand(await authzFromSession(), id);
+}
+
+export async function testOpenWebUiConnectionAction(input: unknown) {
+  return testOpenWebUiConnectionCommand(
+    await authzFromSession(),
+    OpenWebUiConnectionTestSchema.parse(input),
+  );
+}
+
+export async function listOpenWebUiBaseModelsForCredentialsAction(input: unknown) {
+  return listOpenWebUiBaseModelsForCredentialsCommand(
+    await authzFromSession(),
+    OpenWebUiConnectionTestSchema.parse(input),
+  );
 }
 
 export async function createOpenWebUiConnectionAction(input: unknown) {

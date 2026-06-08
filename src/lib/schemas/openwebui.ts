@@ -14,6 +14,18 @@ export const OpenWebUiConnectionCreateShape = {
 export const OpenWebUiConnectionCreateSchema = z.object(OpenWebUiConnectionCreateShape);
 export type OpenWebUiConnectionCreate = z.infer<typeof OpenWebUiConnectionCreateSchema>;
 
+/**
+ * Live connection test (setup wizard, step 1): the cleartext base URL + admin
+ * token to probe before the connection is stored. Same fields as create, minus
+ * the label. `*Shape` lets the web action reuse the definition.
+ */
+export const OpenWebUiConnectionTestShape = {
+  baseUrl: z.string().url().max(2000),
+  adminToken: z.string().min(1).max(4000),
+};
+export const OpenWebUiConnectionTestSchema = z.object(OpenWebUiConnectionTestShape);
+export type OpenWebUiConnectionTest = z.infer<typeof OpenWebUiConnectionTestSchema>;
+
 export const OpenWebUiConnectionUpdateShape = {
   label: z.string().min(1).max(200),
   baseUrl: z.string().url().max(2000),

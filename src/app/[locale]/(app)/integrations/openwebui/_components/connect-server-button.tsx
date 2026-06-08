@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { createServerFromTemplateAction } from "@/app/actions/mcp-templates";
 
 /** Slugify a label into a valid mcp-server slug (lowercase, hyphens, no edges). */
-function slugify(label: string): string {
+export function slugify(label: string): string {
   const base = label
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")

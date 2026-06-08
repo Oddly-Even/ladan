@@ -15,6 +15,7 @@ import { ConnectionDialog } from "./_components/connection-dialog";
 import { DeleteConnectionButton } from "./_components/delete-connection-button";
 import { ConnectServerButton } from "./_components/connect-server-button";
 import { PairConnectionButton } from "./_components/pair-connection-button";
+import { SetupWizard } from "./_components/setup-wizard";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +63,7 @@ export default async function OpenWebUiIntegrationPage() {
             >
               {t("editContent")}
             </Link>
-            <ConnectionDialog />
+            <SetupWizard pairableServers={pairableServers} />
           </div>
         }
       />
@@ -72,7 +73,7 @@ export default async function OpenWebUiIntegrationPage() {
           icon={<PlugZap className="size-5" strokeWidth={1.5} />}
           title={t("emptyTitle")}
           description={t("emptyDescription")}
-          primaryAction={<ConnectionDialog />}
+          primaryAction={<SetupWizard pairableServers={pairableServers} />}
         />
       ) : (
         <div className="grid gap-5">
@@ -114,7 +115,12 @@ export default async function OpenWebUiIntegrationPage() {
                         adminTokenPreview: c.adminTokenPreview,
                       }}
                     />
-                    <DeleteConnectionButton id={c.id} label={c.label} endpoints={linkedServers} />
+                    <DeleteConnectionButton
+                      id={c.id}
+                      label={c.label}
+                      endpoints={linkedServers}
+                      paired={c.owuiConfig != null}
+                    />
                   </div>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3 py-4">

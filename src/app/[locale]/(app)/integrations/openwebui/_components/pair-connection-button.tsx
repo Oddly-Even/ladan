@@ -12,18 +12,12 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   listOpenWebUiBaseModelsAction,
   pairOpenWebUiConnectionAction,
   unpairOpenWebUiConnectionAction,
   updateOpenWebUiProvisioningAction,
 } from "@/app/actions/openwebui";
+import { ExtrasFields, useBaseModels } from "./extras-fields";
 
 export type PairableServer = { id: string; name: string; slug: string };
 
@@ -33,93 +27,6 @@ export type PairedExtras = {
   assistant: boolean;
   banner: boolean;
 };
-
-type BaseModel = { id: string; name: string };
-
-/**
- * The three optional-extras controls (curated prompts, turnkey assistant + base
- * model, announcement banner). Shared by the pair dialog and the post-pairing
- * "manage extras" dialog so the two never drift.
- */
-function ExtrasFields({
-  t,
-  prompts,
-  onPromptsChange,
-  assistant,
-  onAssistantToggle,
-  baseModelId,
-  onBaseModelChange,
-  baseModels,
-  loadingModels,
-  banner,
-  onBannerChange,
-}: {
-  t: (key: string) => string;
-  prompts: boolean;
-  onPromptsChange: (on: boolean) => void;
-  assistant: boolean;
-  onAssistantToggle: (on: boolean) => void;
-  baseModelId: string;
-  onBaseModelChange: (id: string) => void;
-  baseModels: BaseModel[];
-  loadingModels: boolean;
-  banner: boolean;
-  onBannerChange: (on: boolean) => void;
-}) {
-  return (
-    <div className="grid gap-2">
-      <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
-        <Checkbox checked={prompts} onCheckedChange={(c) => onPromptsChange(c === true)} />
-        <span>
-          <span className="font-medium">{t("promptsLabel")}</span>
-          <span className="text-muted-foreground block text-xs">{t("promptsHelp")}</span>
-        </span>
-      </label>
-      <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
-        <Checkbox checked={assistant} onCheckedChange={(c) => onAssistantToggle(c === true)} />
-        <span>
-          <span className="font-medium">{t("assistantLabel")}</span>
-          <span className="text-muted-foreground block text-xs">{t("assistantHelp")}</span>
-        </span>
-      </label>
-      {assistant && (
-        <div className="grid gap-1.5 pl-7">
-          <Label htmlFor="base-model">{t("baseModelLabel")}</Label>
-          <Select
-            value={baseModelId}
-            onValueChange={(v) => onBaseModelChange(v ?? "")}
-            disabled={loadingModels}
-          >
-            <SelectTrigger id="base-model" className="w-full min-w-0 overflow-hidden">
-              <SelectValue
-                placeholder={loadingModels ? t("baseModelLoading") : t("baseModelPlaceholder")}
-              >
-                {(value: unknown) =>
-                  baseModels.find((m) => m.id === value)?.name ??
-                  (loadingModels ? t("baseModelLoading") : t("baseModelPlaceholder"))
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {baseModels.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  {m.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
-        <Checkbox checked={banner} onCheckedChange={(c) => onBannerChange(c === true)} />
-        <span>
-          <span className="font-medium">{t("bannerLabel")}</span>
-          <span className="text-muted-foreground block text-xs">{t("bannerHelp")}</span>
-        </span>
-      </label>
-    </div>
-  );
-}
 
 /**
  * One-click pairing of an OpenWebUI connection: pick which MCP servers to expose
@@ -152,29 +59,21 @@ export function PairConnectionButton({
   const [provisionPrompts, setProvisionPrompts] = useState(true);
   const [provisionAssistant, setProvisionAssistant] = useState(false);
   const [baseModelId, setBaseModelId] = useState("");
-  const [baseModels, setBaseModels] = useState<BaseModel[]>([]);
-  const [loadingModels, setLoadingModels] = useState(false);
   const [provisionBanner, setProvisionBanner] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmingUnpair, setConfirmingUnpair] = useState(false);
   const [unpairing, startTransition] = useTransition();
 
+  // Lazily fetch the OpenWebUI base models the first time the assistant option is
+  // enabled — a live call to this stored connection's admin API.
+  const {
+    baseModels,
+    loadingModels,
+    ensure: ensureBaseModels,
+  } = useBaseModels(() => listOpenWebUiBaseModelsAction(connectionId), t("baseModelLoadFailed"));
+
   function toggle(id: string, on: boolean) {
     setSelected((prev) => (on ? [...new Set([...prev, id])] : prev.filter((x) => x !== id)));
-  }
-
-  // Lazily fetch the OpenWebUI base models the first time the assistant option
-  // is enabled — it needs a live call to the connection's admin API.
-  async function ensureBaseModels() {
-    if (baseModels.length > 0 || loadingModels) return;
-    setLoadingModels(true);
-    try {
-      setBaseModels(await listOpenWebUiBaseModelsAction(connectionId));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("baseModelLoadFailed"));
-    } finally {
-      setLoadingModels(false);
-    }
   }
 
   function onToggleAssistant(on: boolean) {

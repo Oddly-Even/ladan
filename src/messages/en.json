@@ -1834,7 +1834,10 @@
       "deleteWithEndpointsConfirmButton": "Delete connection and {count, plural, one {# endpoint} other {# endpoints}}",
       "toastDeleted": "Connection deleted.",
       "toastEndpointsDeleted": "Connection and {count, plural, one {# endpoint} other {# endpoints}} deleted.",
-      "toastDeleteFailed": "Could not delete the connection."
+      "toastDeleteFailed": "Could not delete the connection.",
+      "deleteClearResourcesLabel": "Also remove what Ladan installed in OpenWebUI",
+      "deleteClearResourcesHelp": "Removes the registered tool servers, the file bridge, the curated prompts, the Knowledge Assistant, and the banner, and revokes the callback key. Leave off to delete only Ladan's record and clean up OpenWebUI yourself.",
+      "toastClearFailed": "Could not clear the OpenWebUI resources. Nothing was deleted."
     },
     "connect": {
       "button": "Create endpoint",
@@ -1884,6 +1887,51 @@
       "saveButton": "Save",
       "unpairTitle": "Unpair from OpenWebUI?",
       "unpairConfirm": "This revokes the callback key and removes the tool servers, bridge, and anything Ladan installed (prompts, assistant, banner)."
+    },
+    "wizard": {
+      "title": "Connect OpenWebUI",
+      "sidebarDescription": "Set up the connection, choose what Ladan configures in OpenWebUI, and finish in one flow.",
+      "stepIndicator": "Step {current} of {total}",
+      "steps": {
+        "connection": "Connection",
+        "connectionDescription": "URL and admin token",
+        "setup": "Set up",
+        "setupDescription": "Expose endpoints and extras",
+        "review": "Review",
+        "reviewDescription": "Confirm and finish"
+      },
+      "step1Title": "Connect your OpenWebUI",
+      "step1Description": "Store the instance's base URL and an admin API token, then test it before continuing.",
+      "step2Title": "Set up OpenWebUI",
+      "step2Description": "Choose which knowledge endpoints to expose and what extras Ladan installs.",
+      "step3Title": "Review",
+      "step3Description": "Confirm what Ladan will create and configure.",
+      "testButton": "Test connection",
+      "testOk": "Connection works",
+      "testUnauthorized": "The token was rejected. Use a valid admin API key.",
+      "testUnreachable": "Could not reach OpenWebUI at that URL.",
+      "testError": "OpenWebUI returned an error. Check the URL and token.",
+      "serverSearchPlaceholder": "Search endpoints…",
+      "noPairableHint": "No knowledge endpoints to expose yet. You can pair later from the connection.",
+      "serversSelected": "{count, plural, one {# endpoint} other {# endpoints}} selected",
+      "modelAdminAdvanced": "Model administration",
+      "modelAdminOn": "On",
+      "modelAdminLabel": "Also let Ladan manage this instance's models",
+      "modelAdminHelp": "Creates a model-admin endpoint whose tools configure OpenWebUI's model presets. Optional — add it later from the connection if unsure.",
+      "endpointNameLabel": "Endpoint name",
+      "endpointSlugLabel": "Endpoint slug",
+      "reviewExposed": "Exposed endpoints",
+      "reviewModelAdmin": "Model-admin endpoint",
+      "reviewHint": "Creating the connection runs first. Exposing endpoints and extras are applied live in OpenWebUI and may report warnings you can retry from the connection.",
+      "valueYes": "Yes",
+      "valueNo": "No",
+      "next": "Next",
+      "back": "Back",
+      "finish": "Finish setup",
+      "finishing": "Setting up…",
+      "toastDone": "OpenWebUI connected.",
+      "toastDoneWarn": "Connected, but with warnings.",
+      "endpointFailed": "Could not create the model-admin endpoint."
     }
   },
   "ApiKeys": {

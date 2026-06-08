@@ -12,6 +12,7 @@ import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import type {
   OpenWebUiConnectionCreate,
+  OpenWebUiConnectionTest,
   OpenWebUiConnectionUpdate,
   OpenWebUiContentInput,
   OpenWebUiPair,
@@ -22,6 +23,7 @@ import {
   deleteConnection,
   listConnections,
   loadConnectionSecret,
+  testConnection,
   updateConnection,
 } from "@/lib/openwebui/connection";
 import { pairConnection, unpairConnection, updateProvisioning } from "@/lib/openwebui/pairing";
@@ -51,6 +53,36 @@ export async function listOpenWebUiBaseModelsCommand(
   const secret = await loadConnectionSecret(id);
   if (!secret) throw new Error(`openwebui_connection ${id} not found`);
   const models = await createOpenWebUiClient(secret).listBaseModels();
+  return models.map((m) => ({ id: m.id, name: typeof m.name === "string" ? m.name : m.id }));
+}
+
+/**
+ * Probe a candidate OpenWebUI instance (base URL + admin token) before it's
+ * stored — backs the wizard's "Test connection" button. Read-only, so no audit,
+ * gated on the same admin surface as the other connection commands.
+ */
+export function testOpenWebUiConnectionCommand(
+  authz: AuthzContext,
+  input: OpenWebUiConnectionTest,
+) {
+  authz.require("manage", "McpServer");
+  return testConnection({ baseUrl: input.baseUrl, adminToken: input.adminToken });
+}
+
+/**
+ * Read base models from a candidate instance by cleartext credentials — the
+ * wizard's assistant picker, where the connection isn't stored yet so there's no
+ * id to load a secret from. Same admin gate + plain read as the by-id variant.
+ */
+export async function listOpenWebUiBaseModelsForCredentialsCommand(
+  authz: AuthzContext,
+  input: OpenWebUiConnectionTest,
+): Promise<{ id: string; name: string }[]> {
+  authz.require("manage", "McpServer");
+  const models = await createOpenWebUiClient({
+    baseUrl: input.baseUrl,
+    token: input.adminToken,
+  }).listBaseModels();
   return models.map((m) => ({ id: m.id, name: typeof m.name === "string" ? m.name : m.id }));
 }
 
