@@ -114,11 +114,7 @@ export default async function OpenWebUiIntegrationPage() {
                         adminTokenPreview: c.adminTokenPreview,
                       }}
                     />
-                    <DeleteConnectionButton
-                      id={c.id}
-                      label={c.label}
-                      serverCount={linkedServers.length}
-                    />
+                    <DeleteConnectionButton id={c.id} label={c.label} endpoints={linkedServers} />
                   </div>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3 py-4">
