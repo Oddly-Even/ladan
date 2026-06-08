@@ -5,7 +5,7 @@ import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { listProviderCredentials } from "@/lib/providers/credentials";
 import { listEmbeddingModels } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries } from "@/lib/health/aggregates";
-import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
+import { countMcpServersForCollections } from "@/lib/mcp/mcp-servers";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -90,13 +90,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
     providerLabel: credentialLabels.get(m.providerCredentialId) ?? "Unknown",
   }));
   const healthByCollection = await collectionHealthSummaries(collections.map((c) => c.id));
-  const mcpCountByCollection = new Map(
-    await Promise.all(
-      collections.map(
-        async (c) => [c.id, (await listMcpServersForCollection(c.id, c.slug)).length] as const,
-      ),
-    ),
-  );
+  const mcpCountByCollection = await countMcpServersForCollections(collections);
   const modelIds = new Set(["all", ...models.map((model) => model.id)]);
   const query = firstParam(params.q);
   const modelFilter = option(firstParam(params.model), modelIds);
@@ -192,7 +186,6 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       ) : (
         <>
           <ListFilterControls
-            key={`${query}|${modelFilter}|${exposureFilter}|${statusFilter}|${ownerFilter}|${tagFilter}|${sortValue}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}

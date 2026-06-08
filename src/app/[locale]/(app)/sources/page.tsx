@@ -150,7 +150,6 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
       ) : (
         <div>
           <ListFilterControls
-            key={`${query}|${sortValue}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}

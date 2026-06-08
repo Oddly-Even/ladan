@@ -34,13 +34,17 @@ export function ApiKeyGroupList({
   by: "group" | "origin";
   filter: ApiKeyListFilter;
 }) {
+  // Re-key the lazy loaders on the active filter so a search/facet change
+  // remounts them and re-fetches — otherwise their first-load `rows` state
+  // survives the server re-render and keeps showing pre-filter grants.
+  const filterKey = JSON.stringify(filter);
   return (
     <div className="grid gap-2">
       {groups.map((group) =>
         group.key === null ? (
-          <UngroupedRows key="ungrouped" group={group} by={by} filter={filter} />
+          <UngroupedRows key={`ungrouped:${filterKey}`} group={group} by={by} filter={filter} />
         ) : (
-          <GroupRow key={group.key} group={group} by={by} filter={filter} />
+          <GroupRow key={`${group.key}:${filterKey}`} group={group} by={by} filter={filter} />
         ),
       )}
     </div>

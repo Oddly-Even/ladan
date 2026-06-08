@@ -103,7 +103,6 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
       ) : (
         <>
           <ListFilterControls
-            key={`${query}|${sortValue}`}
             query={query}
             searchLabel={t("list.searchLabel")}
             searchPlaceholder={t("list.searchPlaceholder")}

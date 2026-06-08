@@ -941,6 +941,115 @@ export async function listMcpServersForCollection(
   return [...byServer.values()];
 }
 
+/** Top-level string values in `parameterValues` (scalars + array elements). */
+function collectionSlugCandidates(parameterValues: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const value of Object.values(parameterValues)) {
+    if (typeof value === "string") out.push(value);
+    else if (Array.isArray(value)) for (const el of value) if (typeof el === "string") out.push(el);
+  }
+  return out;
+}
+
+/**
+ * Batched collection↔server exposure edges: the distinct set of MCP server ids
+ * exposing each collection, mirroring the three exposure paths of
+ * `listMcpServersForCollection`. Three queries total regardless of collection
+ * count — the building block both `countMcpServersForCollections` and
+ * `mapCollectionRefsByServer` derive from, replacing per-collection N+1 loops.
+ */
+async function exposingServerIdsByCollection(
+  collections: Array<{ id: string; slug: string; embeddingModelId: string | null }>,
+): Promise<Map<string, Set<string>>> {
+  const exposers = new Map<string, Set<string>>();
+  for (const c of collections) exposers.set(c.id, new Set());
+  if (collections.length === 0) return exposers;
+
+  const idSet = new Set(collections.map((c) => c.id));
+  const slugToId = new Map(collections.map((c) => [c.slug, c.id] as const));
+  const idsByModel = new Map<string, string[]>();
+  for (const c of collections) {
+    if (!c.embeddingModelId) continue;
+    const arr = idsByModel.get(c.embeddingModelId);
+    if (arr) arr.push(c.id);
+    else idsByModel.set(c.embeddingModelId, [c.id]);
+  }
+  const add = (collectionId: string, serverId: string) => exposers.get(collectionId)?.add(serverId);
+
+  // 1. Legacy/freeform servers: mcp_server_tool rows referencing collection ids.
+  const toolRows = await db
+    .select({ serverId: mcpServer.id, config: mcpServerTool.config })
+    .from(mcpServerTool)
+    .innerJoin(mcpServer, eq(mcpServer.id, mcpServerTool.mcpServerId))
+    .where(sql`${mcpServerTool.config}->'collectionIds' is not null`);
+  for (const r of toolRows) {
+    const refs = (r.config as { collectionIds?: unknown }).collectionIds;
+    if (!Array.isArray(refs)) continue;
+    for (const cid of refs) if (typeof cid === "string" && idSet.has(cid)) add(cid, r.serverId);
+  }
+
+  // 2. Template-backed servers: collection slugs in parameterValues.
+  const templateRows = await db
+    .select({ id: mcpServer.id, parameterValues: mcpServer.parameterValues })
+    .from(mcpServer)
+    .where(isNotNull(mcpServer.templateId));
+  for (const r of templateRows) {
+    for (const slug of collectionSlugCandidates(r.parameterValues ?? {})) {
+      const cid = slugToId.get(slug);
+      if (cid) add(cid, r.id);
+    }
+  }
+
+  // 3. Universal endpoints: every collection sharing the endpoint's model.
+  if (idsByModel.size > 0) {
+    const universalRows = await db
+      .select({ id: mcpServer.id, embeddingModelId: mcpServer.embeddingModelId })
+      .from(mcpServer)
+      .where(eq(mcpServer.kind, "universal"));
+    for (const r of universalRows) {
+      const cids = r.embeddingModelId ? idsByModel.get(r.embeddingModelId) : undefined;
+      if (cids) for (const cid of cids) add(cid, r.id);
+    }
+  }
+
+  return exposers;
+}
+
+/**
+ * Count, per Collection, how many MCP servers expose it — the batched
+ * equivalent of `listMcpServersForCollection(...).length` across many
+ * collections. Replaces the per-collection N+1 in the collections list.
+ */
+export async function countMcpServersForCollections(
+  collections: Array<{ id: string; slug: string; embeddingModelId: string | null }>,
+): Promise<Map<string, number>> {
+  const exposers = await exposingServerIdsByCollection(collections);
+  return new Map([...exposers].map(([cid, set]) => [cid, set.size]));
+}
+
+/**
+ * Inverse of the above: for each MCP server, the collections it exposes
+ * (slug + name). Replaces the per-collection N+1 on the MCP servers list,
+ * where each card shows which collections its server is wired to.
+ */
+export async function mapCollectionRefsByServer(
+  collections: Array<{ id: string; slug: string; name: string; embeddingModelId: string | null }>,
+): Promise<Map<string, Array<{ slug: string; name: string }>>> {
+  const exposers = await exposingServerIdsByCollection(collections);
+  const byId = new Map(collections.map((c) => [c.id, c] as const));
+  const refsByServer = new Map<string, Array<{ slug: string; name: string }>>();
+  for (const [collectionId, serverIds] of exposers) {
+    const c = byId.get(collectionId);
+    if (!c) continue;
+    for (const serverId of serverIds) {
+      const refs = refsByServer.get(serverId) ?? [];
+      refs.push({ slug: c.slug, name: c.name });
+      refsByServer.set(serverId, refs);
+    }
+  }
+  return refsByServer;
+}
+
 export async function deleteMcpServerTool(id: string): Promise<boolean> {
   const deleted = await db
     .delete(mcpServerTool)

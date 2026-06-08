@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { ArrowRight, Server } from "lucide-react";
 import {
   listMcpServers,
-  listMcpServersForCollection,
+  mapCollectionRefsByServer,
   listToolNamesForMcpServer,
   type McpServerPublic,
 } from "@/lib/mcp/mcp-servers";
@@ -101,17 +101,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
     }),
   );
 
-  const collectionRefsByServer = new Map<string, Array<{ slug: string; name: string }>>();
-  await Promise.all(
-    collectionRows.map(async (collection) => {
-      const exposingServers = await listMcpServersForCollection(collection.id, collection.slug);
-      for (const server of exposingServers) {
-        const refs = collectionRefsByServer.get(server.id) ?? [];
-        refs.push({ slug: collection.slug, name: collection.name });
-        collectionRefsByServer.set(server.id, refs);
-      }
-    }),
-  );
+  const collectionRefsByServer = await mapCollectionRefsByServer(collectionRows);
 
   const collectionSlugs = new Set(["all", ...collectionRows.map((collection) => collection.slug)]);
   const templateIds = new Set(["all", "freeform", ...templates.map((template) => template.id)]);
@@ -253,7 +243,6 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
             ]}
           />
           <ListFilterControls
-            key={`${query}|${collectionFilter}|${authFilter}|${templateFilter}|${ownerFilter}|${tagFilter}|${sortValue}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}

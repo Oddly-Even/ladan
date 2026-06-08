@@ -294,7 +294,6 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
           </section>
 
           <ListFilterControls
-            key={`${query}|${collectionFilter}|${statusFilter}|${cadenceFilter}|${tagFilter}|${sortValue}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}

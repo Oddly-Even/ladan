@@ -218,7 +218,6 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
       <PageHeader title={t("title")} subtitle={t("subtitle")} />
 
       <ListFilterControls
-        key={`${query}|${actionFilters.join(",")}|${resultFilter}|${periodFilter}|${order}`}
         query={query}
         searchLabel={t("filters.searchLabel")}
         searchPlaceholder={t("filters.searchPlaceholder")}

@@ -131,7 +131,6 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
       ) : (
         <>
           <ListFilterControls
-            key={`${query}|${sortValue}`}
             query={query}
             searchLabel={t("filters.searchLabel")}
             searchPlaceholder={t("filters.searchPlaceholder")}

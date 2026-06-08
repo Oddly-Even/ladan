@@ -171,7 +171,6 @@ export default async function ApiKeysPage({ searchParams }: { searchParams: Sear
       />
 
       <ListFilterControls
-        key={`${query}|${originFilters.join(",")}|${tagFilters.join(",")}|${statusFilter}|${groupBy}`}
         query={query}
         searchLabel={t("list.searchLabel")}
         searchPlaceholder={t("list.searchPlaceholder")}
