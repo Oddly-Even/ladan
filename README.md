@@ -142,6 +142,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Production deployment](docs/deploy.md)
 - [Scaling and capacity planning](docs/scaling.md)
 - [Configuration reference](docs/configuration.md)
+- [Access model (grants, endpoints, collections — the data model)](docs/access-model.md)
 - [MCP servers (templates, gateways, ask_user)](docs/mcp-servers.md)
 - [Management MCP server (manage Ladan over MCP)](docs/management-mcp.md)
 - [Prompt recipes (one catalog → Eneo MCP prompts + OpenWebUI presets)](docs/mcp-prompts.md)
