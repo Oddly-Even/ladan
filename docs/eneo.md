@@ -119,6 +119,8 @@ Per selected Ladan server, Ladan drives Eneo's four-call registration flow:
 
 **Credential model.** The bearer Eneo presents to Ladan is a restricted Ladan `api_key` scoped to exactly the exposed servers. Ladan never stores api_key cleartext (only a hash), and Eneo never hands a stored credential back, so **a re-pair re-mints the callback key** and re-pushes it to every registered server, revoking the prior key first. **Unpair** deletes the registered Eneo servers and revokes the key.
 
+**Resetting for tests (dev only).** `bun run eneo:clean` previews, `bun run eneo:clean --yes` tears down every stored connection (deletes the Ladan-registered Eneo servers, revokes the callback key, clears pairing state) so you exercise pairing from a clean slate. Remote calls are time-bounded, so an unreachable Eneo still clears the local state. `Source:` [`scripts/clean-eneo.ts`](../scripts/clean-eneo.ts).
+
 `Source:` [`src/lib/eneo/pairing.ts`](../src/lib/eneo/pairing.ts), [`src/lib/eneo/client.ts`](../src/lib/eneo/client.ts), [`src/lib/commands/eneo.ts`](../src/lib/commands/eneo.ts).
 
 ## Managing Ladan data from Eneo

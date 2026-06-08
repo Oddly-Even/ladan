@@ -46,7 +46,8 @@
     "detect:municipal-services": "bun scripts/detect-municipal-services.ts",
     "mcp:sync": "bun scripts/sync-mcp-json.ts",
     "mcp:inspect": "bun scripts/mcp-inspect.ts",
-    "owui:clean": "bun scripts/clean-owui.ts"
+    "owui:clean": "bun scripts/clean-owui.ts",
+    "eneo:clean": "bun scripts/clean-eneo.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.77",
