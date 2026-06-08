@@ -51,11 +51,11 @@ A grant can opt into trusting forwarded identity headers and pick one of three
 standardized profiles. This is a transport-layer convention, not an MCP protocol
 extension.
 
-| Profile | Headers | Carries |
-| --- | --- | --- |
-| `openwebui` | `X-OpenWebUI-User-Email`, `-Name`, `-Id`, `-Role` | email, single role |
-| `eneo` | `X-Eneo-User-Email`, `-Name`, `-Id`, `X-Eneo-Role`, `X-Eneo-Tenant-Id`, `-Tenant-Name` | email, roles (comma-separated), tenant |
-| `forward-auth` | `X-Forwarded-User`, `-Email`, `-Groups`, `-Preferred-Username` | email, groups (oauth2-proxy / Authelia / Pomerium convention) |
+| Profile        | Headers                                                                                | Carries                                                       |
+| -------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `openwebui`    | `X-OpenWebUI-User-Email`, `-Name`, `-Id`, `-Role`                                      | email, single role                                            |
+| `eneo`         | `X-Eneo-User-Email`, `-Name`, `-Id`, `X-Eneo-Role`, `X-Eneo-Tenant-Id`, `-Tenant-Name` | email, roles (comma-separated), tenant                        |
+| `forward-auth` | `X-Forwarded-User`, `-Email`, `-Groups`, `-Preferred-Username`                         | email, groups (oauth2-proxy / Authelia / Pomerium convention) |
 
 OpenWebUI forwards these on OpenAPI tool-server calls when
 `ENABLE_FORWARD_USER_INFO_HEADERS=true` (set automatically on pairing, see
