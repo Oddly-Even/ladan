@@ -40,14 +40,17 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/ladan
-          # latest=true always moves :latest to this release, including pre-release
-          # tags — the default latest=auto only tags stable semver.
+          # Always publish :latest — on every release tag (incl. pre-releases) and on
+          # manual dispatches. flavor.latest=auto skips pre-releases, and
+          # flavor.latest=true emits nothing on a tagless dispatch (no base tag to
+          # mark latest), so tag :latest explicitly and disable the auto behavior.
           flavor: |
-            latest=true
+            latest=false
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
+            type=raw,value=latest
             type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
           labels: |
             org.opencontainers.image.title=Ladan
