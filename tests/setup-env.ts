@@ -57,4 +57,14 @@ process.env.S3_FORCE_PATH_STYLE ??= "true";
 process.env.URL_INGEST_ALLOW_HTTP ??= "true";
 process.env.URL_INGEST_ALLOW_PRIVATE_IPS ??= "true";
 
+// Crawler rate limiting is real wall-clock pacing (Crawlee sleeps between
+// requests to honour maxRequestsPerMinute). In tests every crawl target is an
+// instant loopback fixture, so the production politeness rate (60/min initial,
+// 30/min refresh) just adds dead time — a refresh crawl pays ~2 s per page for
+// nothing. Lift it suite-wide. Tests that assert specific throttling still set a
+// per-source maxRequestsPerMinute, which wins via `source.maxRequestsPerMinute ??`
+// in process-run.ts; rate affects pacing only, never crawl results.
+process.env.CRAWL_RATE_INITIAL ??= "6000";
+process.env.CRAWL_RATE_REFRESH ??= "6000";
+
 // Vitest sets NODE_ENV='test' itself; nothing to do here.

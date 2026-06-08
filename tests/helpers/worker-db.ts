@@ -14,12 +14,24 @@
  * globally unique across workers, and no test performs a bucket-wide scan. The
  * shared `ladan` bucket is therefore collision-free under parallelism.
  */
+import os from "node:os";
+
 const DEFAULT_DB_URL = "postgres://ladan:ladan@postgres:5432/ladan_test";
 const DEFAULT_REDIS_URL = "redis://redis:6379/1";
 
+/** Default worker count when `TEST_WORKERS` is unset: every core the process can
+ * see, less one left for Postgres + the Vitest main process. The integration
+ * lane is work-bound and saturates its forks, so this tracks however many CPUs
+ * the container is given (raise Docker's CPU allocation and it scales for free).
+ * CI still pins `TEST_WORKERS=$(nproc)` explicitly. */
+const DEFAULT_WORKERS = Math.max(1, os.availableParallelism() - 1);
+
 /** Number of parallel integration workers. Capped at 15 — Redis exposes logical
  * DBs 0–15 and index 0 is reserved for the dev worker. */
-export const WORKER_COUNT = Math.min(15, Math.max(1, Number(process.env.TEST_WORKERS ?? "4")));
+export const WORKER_COUNT = Math.min(
+  15,
+  Math.max(1, Number(process.env.TEST_WORKERS ?? DEFAULT_WORKERS)),
+);
 
 function baseDbUrl(): URL {
   return new URL(process.env.TEST_DATABASE_URL ?? DEFAULT_DB_URL);
