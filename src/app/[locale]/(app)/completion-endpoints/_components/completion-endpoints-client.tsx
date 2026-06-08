@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { MessagesSquare, Pencil, Play, Trash2 } from "lucide-react";
+import { ChevronDown, MessagesSquare, Pencil, Play, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,16 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormDialog, ConfirmDialog } from "@/components/ui/form-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { SelectableList } from "@/components/ui/selectable-list";
 import { ChatThread } from "@/app/[locale]/(app)/_components/chat-thread";
 import { ChatComposer } from "@/app/[locale]/(app)/_components/chat-composer";
 import {
@@ -289,123 +299,129 @@ export function CompletionEndpointsClient({
         </div>
         <div className="grid gap-2">
           <Label htmlFor="ce-model">{t("form.model")}</Label>
-          <select
-            id="ce-model"
-            className="border-input bg-background h-8 rounded-lg border px-2 text-[13px]"
+          <Select
             value={form.completionModelId}
-            onChange={(e) => set("completionModelId", e.target.value)}
+            onValueChange={(v) => v && set("completionModelId", v as string)}
           >
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} ({m.modelName})
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id="ce-model" className="w-full">
+              <SelectValue>
+                {(v: unknown) => {
+                  const m = modelById.get(v as string);
+                  return m ? `${m.name} (${m.modelName})` : "";
+                }}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {models.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {m.name} ({m.modelName})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="grid gap-2">
           <Label>{t("form.servers")}</Label>
-          <div className="grid max-h-44 gap-1 overflow-y-auto rounded-lg border p-2">
-            {servers.map((s) => {
-              const checked = form.serverIds.includes(s.id);
-              return (
-                <label key={s.id} className="flex items-center gap-2 text-[13px]">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={(e) =>
-                      set(
-                        "serverIds",
-                        e.target.checked
-                          ? [...form.serverIds, s.id]
-                          : form.serverIds.filter((id) => id !== s.id),
-                      )
-                    }
-                  />
-                  <span className="font-mono text-[12px]">/{s.slug}</span>
-                  <span className="text-muted-foreground truncate">{s.name}</span>
-                  {s.authMode !== "none" ? (
-                    <Badge variant="outline" className="ml-auto text-[10px]">
-                      {s.authMode} · {t("form.nonNoneWarning")}
-                    </Badge>
-                  ) : null}
-                </label>
-              );
-            })}
-          </div>
+          <SelectableList
+            items={servers.map((s) => ({
+              id: s.id,
+              label: s.name,
+              sublabel: `/${s.slug} · ${s.authMode}`,
+            }))}
+            selected={new Set(form.serverIds)}
+            onToggle={(id) =>
+              set(
+                "serverIds",
+                form.serverIds.includes(id)
+                  ? form.serverIds.filter((x) => x !== id)
+                  : [...form.serverIds, id],
+              )
+            }
+            searchPlaceholder={t("form.searchServers")}
+            emptyText={t("form.noServers")}
+            countLabel={(n) => t("form.serversSelected", { count: n })}
+          />
           <p className="text-muted-foreground text-xs">{t("form.serversHelp")}</p>
         </div>
-        <label className="flex items-center gap-2 text-[13px]">
-          <input
-            type="checkbox"
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="ce-enabled">{t("form.enabled")}</Label>
+          <Switch
+            id="ce-enabled"
             checked={form.enabled}
-            onChange={(e) => set("enabled", e.target.checked)}
+            onCheckedChange={(checked) => set("enabled", checked)}
           />
-          {t("form.enabled")}
-        </label>
+        </div>
 
-        <details className="rounded-lg border p-3">
-          <summary className="cursor-pointer text-[13px] font-medium">{t("form.advanced")}</summary>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <NumField
-              id="ce-ttl"
-              label={t("form.sessionTtl")}
-              value={form.sessionTtlSeconds}
-              onChange={(v) => set("sessionTtlSeconds", v)}
-            />
-            <NumField
-              id="ce-ip"
-              label={t("form.rateLimitPerIp")}
-              value={form.rateLimitPerIp}
-              onChange={(v) => set("rateLimitPerIp", v)}
-            />
-            <NumField
-              id="ce-win"
-              label={t("form.rateWindow")}
-              value={form.rateLimitWindowSeconds}
-              onChange={(v) => set("rateLimitWindowSeconds", v)}
-            />
-            <NumField
-              id="ce-max"
-              label={t("form.chatMax")}
-              value={form.chatMaxPerSession}
-              onChange={(v) => set("chatMaxPerSession", v)}
-            />
-          </div>
-          <div className="mt-3 grid gap-3">
-            <div className="grid gap-2">
-              <Label htmlFor="ce-ts-site">{t("form.turnstileSitekey")}</Label>
-              <Input
-                id="ce-ts-site"
-                value={form.turnstileSitekey}
-                onChange={(e) => set("turnstileSitekey", e.target.value)}
-              />
+        <Collapsible className="rounded-lg border">
+          <CollapsibleTrigger className="group flex w-full items-center gap-2 px-3 py-2.5 text-left text-[13px] font-medium">
+            <ChevronDown className="text-muted-foreground size-4 shrink-0 transition-transform group-aria-expanded:rotate-180" />
+            {t("form.advanced")}
+          </CollapsibleTrigger>
+          <CollapsibleContent className="border-t">
+            <div className="grid gap-3 p-3">
+              <div className="grid grid-cols-2 gap-3">
+                <NumField
+                  id="ce-ttl"
+                  label={t("form.sessionTtl")}
+                  value={form.sessionTtlSeconds}
+                  onChange={(v) => set("sessionTtlSeconds", v)}
+                />
+                <NumField
+                  id="ce-ip"
+                  label={t("form.rateLimitPerIp")}
+                  value={form.rateLimitPerIp}
+                  onChange={(v) => set("rateLimitPerIp", v)}
+                />
+                <NumField
+                  id="ce-win"
+                  label={t("form.rateWindow")}
+                  value={form.rateLimitWindowSeconds}
+                  onChange={(v) => set("rateLimitWindowSeconds", v)}
+                />
+                <NumField
+                  id="ce-max"
+                  label={t("form.chatMax")}
+                  value={form.chatMaxPerSession}
+                  onChange={(v) => set("chatMaxPerSession", v)}
+                />
+              </div>
+              <div className="grid gap-3">
+                <div className="grid gap-2">
+                  <Label htmlFor="ce-ts-site">{t("form.turnstileSitekey")}</Label>
+                  <Input
+                    id="ce-ts-site"
+                    value={form.turnstileSitekey}
+                    onChange={(e) => set("turnstileSitekey", e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="ce-ts-secret">{t("form.turnstileSecret")}</Label>
+                  <Input
+                    id="ce-ts-secret"
+                    type="password"
+                    autoComplete="off"
+                    placeholder={
+                      editing?.turnstileSecretPreview ? `••••${editing.turnstileSecretPreview}` : ""
+                    }
+                    value={form.turnstileSecret}
+                    onChange={(e) => set("turnstileSecret", e.target.value)}
+                  />
+                  {editing ? (
+                    <p className="text-muted-foreground text-xs">{t("form.turnstileSecretKeep")}</p>
+                  ) : null}
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="ce-ts-host">{t("form.turnstileHostname")}</Label>
+                  <Input
+                    id="ce-ts-host"
+                    value={form.turnstileExpectedHostname}
+                    onChange={(e) => set("turnstileExpectedHostname", e.target.value)}
+                  />
+                </div>
+              </div>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="ce-ts-secret">{t("form.turnstileSecret")}</Label>
-              <Input
-                id="ce-ts-secret"
-                type="password"
-                autoComplete="off"
-                placeholder={
-                  editing?.turnstileSecretPreview ? `••••${editing.turnstileSecretPreview}` : ""
-                }
-                value={form.turnstileSecret}
-                onChange={(e) => set("turnstileSecret", e.target.value)}
-              />
-              {editing ? (
-                <p className="text-muted-foreground text-xs">{t("form.turnstileSecretKeep")}</p>
-              ) : null}
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="ce-ts-host">{t("form.turnstileHostname")}</Label>
-              <Input
-                id="ce-ts-host"
-                value={form.turnstileExpectedHostname}
-                onChange={(e) => set("turnstileExpectedHostname", e.target.value)}
-              />
-            </div>
-          </div>
-        </details>
+          </CollapsibleContent>
+        </Collapsible>
       </FormDialog>
 
       <ConfirmDialog

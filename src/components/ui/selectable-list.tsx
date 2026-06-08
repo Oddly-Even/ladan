@@ -109,7 +109,7 @@ export function SelectableList({
                 {item.sublabel ? (
                   <span
                     className={cn(
-                      "text-muted-foreground text-[11px]",
+                      "text-muted-foreground truncate text-[11px]",
                       monoSublabel ? "font-mono" : "leading-snug",
                     )}
                   >

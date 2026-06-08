@@ -50,8 +50,19 @@ const SECTION_NAV_KEY: Record<string, string> = {
   "api-keys": "apiKeys",
   providers: "providers",
   sources: "sources",
+  push: "pushSources",
   evaluations: "evaluations",
   runs: "runs",
+  prompts: "prompts",
+  "completion-endpoints": "completionEndpoints",
+  config: "config",
+  usage: "usage",
+  audit: "audit",
+  // Parent of /integrations/{openwebui,eneo}. No SECTION_HREF entry on purpose —
+  // there is no /integrations index page, so the crumb is a plain label.
+  integrations: "integrations",
+  openwebui: "openwebui",
+  eneo: "eneo",
 };
 
 const NO_SUBSCRIBE = () => () => {};

@@ -135,7 +135,7 @@
       "users": "Användare",
       "apiKeys": "Åtkomst",
       "providers": "Leverantörer & modeller",
-      "completionEndpoints": "Chattändpunkter",
+      "completionEndpoints": "Chatt-endpoints",
       "config": "Konfiguration (plan/apply)",
       "integrations": "Integrationer",
       "openwebui": "OpenWebUI",
@@ -189,16 +189,25 @@
       "providers": "Leverantörer & modeller",
       "sources": "Översikt",
       "evaluations": "Utvärdering",
-      "runs": "Körningar"
+      "runs": "Körningar",
+      "prompts": "Prompts",
+      "completionEndpoints": "Chatt-endpoints",
+      "config": "Konfiguration (plan/apply)",
+      "usage": "Lagring & drift",
+      "audit": "Loggar",
+      "integrations": "Integrationer",
+      "openwebui": "OpenWebUI",
+      "eneo": "Eneo",
+      "pushSources": "Push-API"
     }
   },
   "CompletionEndpoints": {
-    "metaTitle": "Chattändpunkter",
-    "title": "Chattändpunkter",
-    "subtitle": "Publicera en chattändpunkt — en chattmodell över en eller flera MCP-servrar (skrivskyddat) — att bädda in på en extern webbplats. Öppen åtkomst via slug med hastighetsgränser och valfri Turnstile.",
-    "emptyTitle": "Inga chattändpunkter än",
+    "metaTitle": "Chatt-endpoints",
+    "title": "Chatt-endpoints",
+    "subtitle": "Publicera en chatt-endpoint — en chattmodell över en eller flera MCP-servrar (skrivskyddat) — att bädda in på en extern webbplats. Öppen åtkomst via slug med hastighetsgränser och valfri Turnstile.",
+    "emptyTitle": "Inga chatt-endpoints än",
     "emptyDescription": "Skapa en för att exponera en källhänvisad chatt mot en kunskapsbas.",
-    "newButton": "Ny ändpunkt",
+    "newButton": "Ny endpoint",
     "enabled": "Aktiv",
     "disabled": "Inaktiv",
     "modelLabel": "Modell",
@@ -207,15 +216,16 @@
     "delete": "Ta bort",
     "try": "Prova",
     "form": {
-      "newTitle": "Ny chattändpunkt",
-      "editTitle": "Redigera chattändpunkt",
+      "newTitle": "Ny chatt-endpoint",
+      "editTitle": "Redigera chatt-endpoint",
       "name": "Namn",
       "slug": "Slug",
       "slugHelp": "Publik URL-identifierare. Gemener, siffror och bindestreck.",
       "model": "Chattmodell",
       "servers": "MCP-servrar (skrivskyddat)",
       "serversHelp": "En eller flera. Servrar som inte har auth 'none' exponeras publikt, skrivskyddat.",
-      "nonNoneWarning": "exponeras publikt (skrivskyddat)",
+      "serversSelected": "{count} valda",
+      "searchServers": "Sök servrar…",
       "enabled": "Aktiv",
       "advanced": "Åtkomst & gränser",
       "sessionTtl": "Sessionstid (sekunder)",
@@ -233,21 +243,21 @@
       "noServers": "Skapa en MCP-server först."
     },
     "deleteConfirm": {
-      "title": "Ta bort ändpunkt?",
+      "title": "Ta bort endpoint?",
       "description": "Dess publika chatt-slug slutar fungera direkt. Detta kan inte ångras.",
       "confirm": "Ta bort"
     },
     "toast": {
-      "created": "Ändpunkt skapad",
-      "updated": "Ändpunkt uppdaterad",
-      "deleted": "Ändpunkt borttagen",
+      "created": "Endpoint skapad",
+      "updated": "Endpoint uppdaterad",
+      "deleted": "Endpoint borttagen",
       "failed": "Något gick fel"
     },
     "tryPanel": {
-      "title": "Prova ändpunkt",
+      "title": "Prova endpoint",
       "placeholder": "Ställ en fråga…",
       "send": "Fråga",
-      "empty": "Ställ en fråga för att testa ändpunktens modell + servrar.",
+      "empty": "Ställ en fråga för att testa endpointens modell + servrar.",
       "error": "Något gick fel. Försök igen."
     }
   },
