@@ -12,7 +12,7 @@
 
 Any MCP-compatible AI client (Claude, Cursor, custom agents) queries indexed content with semantic search and gets citation-backed answers out of the box.
 
-Built by [Oddly Even](mailto:contact@oddlyeven.se). Single-tenant per deployment. Licensed under [Elastic License 2.0](./LICENSE).
+Built by [Oddly Even](mailto:contact@oddlyeven.se). Single-tenant per deployment. Source-available under the [Business Source License 1.1](./LICENSE).
 
 ---
 
@@ -168,13 +168,13 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 
 ## License
 
-This project is licensed under the Elastic License 2.0 (ELv2).
+Ladan is source-available under the Business Source License 1.1 (SPDX: BUSL-1.1).
 See [LICENSE](./LICENSE) for the full text.
 
-In short, you can freely use, copy, modify, and redistribute this software, including for commercial purposes, **except** you may not:
+In short, you may use Ladan in production for any purpose, **except** you may not provide it to third parties as a hosted or managed service.
 
-- Provide the software to third parties as a hosted or managed service that gives them access to a substantial set of its features
-- Circumvent any license-key functionality or remove/obscure features protected by license keys
-- Remove or obscure any licensing, copyright, or other notices
+Each released version converts to the Apache License 2.0 on the earlier of its stated Change Date or the fourth anniversary of its first public distribution.
+
+Tagged releases are the canonical published versions for Change Date tracking. Untagged public source snapshots, including code on the default branch, remain covered by the Business Source License 1.1 and convert no later than four years after their first public availability.
 
 For commercial licensing inquiries, including offering this as a hosted service, contact [contact@oddlyeven.se](mailto:contact@oddlyeven.se).
