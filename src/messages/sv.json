@@ -1919,6 +1919,12 @@
         "eservices": "E-tjänster"
       }
     },
+    "tabs": {
+      "connect": "Anslut",
+      "access": "Behörighet",
+      "tools": "Verktyg",
+      "settings": "Inställningar"
+    },
     "access": {
       "title": "Slutanvändarens identitet och åtkomst",
       "subtitle": "Tillämpa åtkomst per användare för personerna bakom den här åtkomsten. Användaren behöver inte ha ett Ladan-konto — policyn utvärderas mot den identitet som integrationen skickar med eller styrker.",

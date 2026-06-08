@@ -9,17 +9,10 @@ import { useRouter } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
-import {
-  deleteApiKeyAction,
-  revokeApiKeyAction,
-  rotateApiKeyAction,
-  setApiKeyScopeAction,
-} from "@/app/actions/api-keys";
+import { setApiKeyScopeAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { UserPolicy } from "@/lib/auth/identity/policy";
 import {
@@ -38,7 +31,14 @@ import { SelectableList, type SelectableItem } from "@/components/ui/selectable-
 
 type ServerOption = { id: string; slug: string; name: string };
 
-export function ApiKeyDetailEditor({
+/**
+ * The grant's access configuration — scope (servers/collections/capabilities/
+ * exposure/API access) plus the end-user identity & access policy and ABAC
+ * bindings. One atomic Save persists all of it via `setApiKeyScopeAction`, so
+ * scope and the end-user plane stay one tab with one button. Rotate/revoke/
+ * delete live separately in `ApiKeyManageActions` (the Settings tab).
+ */
+export function ApiKeyAccessEditor({
   apiKeyId,
   scopeKind: initialScopeKind,
   mcpServerIds: initialMcpServerIds,
@@ -107,12 +107,6 @@ export function ApiKeyDetailEditor({
     bindings: initialBindings,
   });
   const [savingScope, setSavingScope] = useState(false);
-  const [rotating, setRotating] = useState(false);
-  const [revoking, setRevoking] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [confirmRotate, setConfirmRotate] = useState(false);
-  const [confirmRevoke, setConfirmRevoke] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   function toggleServer(id: string) {
     setSelected((prev) => {
@@ -200,48 +194,6 @@ export function ApiKeyDetailEditor({
       toast.error(err instanceof Error ? err.message : tErr("updateFailed"));
     } finally {
       setSavingScope(false);
-    }
-  }
-
-  async function onRotate() {
-    setRotating(true);
-    try {
-      const rotated = await rotateApiKeyAction(apiKeyId);
-      window.sessionStorage.setItem(`api-key-bearer:${apiKeyId}`, rotated.cleartext);
-      toast.success(tToast("rotated"));
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : tErr("rotateFailed"));
-    } finally {
-      setRotating(false);
-      setConfirmRotate(false);
-    }
-  }
-
-  async function onRevoke() {
-    setRevoking(true);
-    try {
-      await revokeApiKeyAction(apiKeyId);
-      toast.success(tToast("revoked"));
-      router.refresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : tErr("revokeFailed"));
-    } finally {
-      setRevoking(false);
-      setConfirmRevoke(false);
-    }
-  }
-
-  async function onDelete() {
-    setDeleting(true);
-    try {
-      await deleteApiKeyAction(apiKeyId);
-      toast.success(tToast("deleted"));
-      router.push("/api-keys");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : tErr("updateFailed"));
-      setDeleting(false);
-      setConfirmDelete(false);
     }
   }
 
@@ -348,81 +300,6 @@ export function ApiKeyDetailEditor({
           {savingScope ? t("savingScope") : t("saveScopeButton")}
         </Button>
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("rotateSectionTitle")}</CardTitle>
-          <CardDescription>{t("rotateSubtitle")}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button
-            variant="outline"
-            onClick={() => setConfirmRotate(true)}
-            disabled={rotating || revoked}
-          >
-            {rotating ? t("rotating") : t("rotateButton")}
-          </Button>
-        </CardContent>
-      </Card>
-
-      <DangerZone title={t("dangerZoneTitle")} description={t("dangerZoneSubtitle")}>
-        <DangerZoneRow
-          title={t("revokeSectionTitle")}
-          description={t("revokeSubtitle")}
-          action={
-            revoked ? (
-              <span className="text-muted-foreground text-[12px]">{t("revokedAlready")}</span>
-            ) : (
-              <Button variant="outline" onClick={() => setConfirmRevoke(true)} disabled={revoking}>
-                {revoking ? t("revoking") : t("revokeButton")}
-              </Button>
-            )
-          }
-        />
-        <DangerZoneRow
-          title={t("deleteSectionTitle")}
-          description={t("deleteSubtitle")}
-          action={
-            <Button
-              variant="destructive"
-              onClick={() => setConfirmDelete(true)}
-              disabled={deleting}
-            >
-              {deleting ? t("deleting") : t("deleteButton")}
-            </Button>
-          }
-        />
-      </DangerZone>
-
-      <ConfirmDialog
-        open={confirmRotate}
-        onOpenChange={setConfirmRotate}
-        title={t("rotateSectionTitle")}
-        description={t("rotateConfirm")}
-        pending={rotating}
-        confirmLabel={rotating ? t("rotating") : t("rotateButton")}
-        onConfirm={onRotate}
-      />
-      <ConfirmDialog
-        open={confirmRevoke}
-        onOpenChange={setConfirmRevoke}
-        title={t("revokeSectionTitle")}
-        description={t("revokeConfirm")}
-        destructive
-        pending={revoking}
-        confirmLabel={revoking ? t("revoking") : t("revokeButton")}
-        onConfirm={onRevoke}
-      />
-      <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title={t("deleteSectionTitle")}
-        description={t("deleteConfirm")}
-        destructive
-        pending={deleting}
-        confirmLabel={deleting ? t("deleting") : t("deleteButton")}
-        onConfirm={onDelete}
-      />
     </div>
   );
 }

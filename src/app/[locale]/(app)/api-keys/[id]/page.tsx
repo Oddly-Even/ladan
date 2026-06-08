@@ -26,7 +26,10 @@ import { ApiKeyConnectPanel } from "./_components/api-key-connect-panel";
 import { ApiKeySteeringPromptPanel } from "./_components/api-key-steering-prompt-panel";
 import { ApiKeyEffectiveToolsPanel } from "./_components/api-key-effective-tools-panel";
 import { ApiKeyPlaygroundPanel } from "./_components/api-key-playground-panel";
-import { ApiKeyDetailEditor } from "./_components/api-key-detail-editor";
+import { ApiKeyAccessEditor } from "./_components/api-key-access-editor";
+import { ApiKeyManageActions } from "./_components/api-key-manage-actions";
+import { ApiKeyDetailTabs } from "./_components/api-key-detail-tabs";
+import { API_KEY_DETAIL_TABS, type ApiKeyDetailTab } from "./_components/api-key-detail-tabs-meta";
 import { ApiKeyGroupingCard } from "./_components/api-key-grouping-card";
 import { ApiKeyNameEditor } from "./_components/api-key-name-editor";
 
@@ -43,9 +46,19 @@ export async function generateMetadata({
   return { title: key ? `${key.name} · ${t("title")}` : t("title") };
 }
 
-export default async function ApiKeyDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ApiKeyDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   await requireCan("manage", "ApiKey");
   const { id } = await params;
+  const { tab } = await searchParams;
+  const initialTab: ApiKeyDetailTab = (API_KEY_DETAIL_TABS as readonly string[]).includes(tab ?? "")
+    ? (tab as ApiKeyDetailTab)
+    : "connect";
   const [
     key,
     servers,
@@ -143,61 +156,69 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr] lg:items-start">
-        <ApiKeyConnectPanel
-          apiKeyId={key.id}
-          name={key.name}
-          scopeKind={key.scopeKind}
-          endpoints={connectEndpoints}
-          spansMultipleModels={connections.spansMultipleModels}
-        />
-        <ApiKeyGroupingCard
-          apiKeyId={key.id}
-          origin={key.origin}
-          groupLabel={key.groupLabel}
-          tags={key.tags.map((t) => t.label)}
-          tagSuggestions={tagOptions.map((o) => o.label)}
-          groupSuggestions={groupLabels}
-          className="mt-5"
-        />
-      </div>
-
-      <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
-
-      {/* Tools panel goes in the playground's left column when there's a
-          playground (so file uploads sit in the right sidebar beside it), else
-          stands alone full-width. */}
-      <div className="mt-8">
-        {playgroundEndpoints.length > 0 ? (
-          <ApiKeyPlaygroundPanel
-            apiKeyId={key.id}
-            endpoints={playgroundEndpoints}
-            completionModels={completionModels}
-            toolsSlot={
-              <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
-            }
-          />
-        ) : (
-          <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
-        )}
-      </div>
-
       <div className="mt-5">
-        <ApiKeyDetailEditor
-          apiKeyId={key.id}
-          scopeKind={key.scopeKind}
-          mcpServerIds={key.mcpServerIds}
-          apiAccess={key.apiAccess}
-          collectionIds={key.collectionIds}
-          capabilities={key.capabilities}
-          toolExposure={key.toolExposure}
-          userPolicy={key.userPolicy}
-          unmappedUserAccess={key.unmappedUserAccess}
-          bindings={key.bindings}
-          collectionTagOptions={collectionTagOptions}
-          servers={apiKeyServers}
-          collections={collectionOptions}
-          revoked={key.revokedAt !== null}
+        <ApiKeyDetailTabs
+          initialTab={initialTab}
+          connect={
+            <div className="grid gap-4">
+              <ApiKeyConnectPanel
+                apiKeyId={key.id}
+                name={key.name}
+                scopeKind={key.scopeKind}
+                endpoints={connectEndpoints}
+                spansMultipleModels={connections.spansMultipleModels}
+              />
+              <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
+            </div>
+          }
+          access={
+            <ApiKeyAccessEditor
+              apiKeyId={key.id}
+              scopeKind={key.scopeKind}
+              mcpServerIds={key.mcpServerIds}
+              apiAccess={key.apiAccess}
+              collectionIds={key.collectionIds}
+              capabilities={key.capabilities}
+              toolExposure={key.toolExposure}
+              userPolicy={key.userPolicy}
+              unmappedUserAccess={key.unmappedUserAccess}
+              bindings={key.bindings}
+              collectionTagOptions={collectionTagOptions}
+              servers={apiKeyServers}
+              collections={collectionOptions}
+              revoked={key.revokedAt !== null}
+            />
+          }
+          tools={
+            // Tools panel goes in the playground's left column when there's a
+            // playground (so file uploads sit in the right sidebar beside it),
+            // else stands alone full-width.
+            playgroundEndpoints.length > 0 ? (
+              <ApiKeyPlaygroundPanel
+                apiKeyId={key.id}
+                endpoints={playgroundEndpoints}
+                completionModels={completionModels}
+                toolsSlot={
+                  <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
+                }
+              />
+            ) : (
+              <ApiKeyEffectiveToolsPanel apiKeyId={key.id} endpoints={effectiveEndpoints} />
+            )
+          }
+          settings={
+            <div className="grid gap-4">
+              <ApiKeyGroupingCard
+                apiKeyId={key.id}
+                origin={key.origin}
+                groupLabel={key.groupLabel}
+                tags={key.tags.map((t) => t.label)}
+                tagSuggestions={tagOptions.map((o) => o.label)}
+                groupSuggestions={groupLabels}
+              />
+              <ApiKeyManageActions apiKeyId={key.id} revoked={key.revokedAt !== null} />
+            </div>
+          }
         />
       </div>
     </div>

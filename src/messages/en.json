@@ -1944,6 +1944,12 @@
         "eservices": "E-services"
       }
     },
+    "tabs": {
+      "connect": "Connect",
+      "access": "Access",
+      "tools": "Tools",
+      "settings": "Settings"
+    },
     "access": {
       "title": "End-user identity & access",
       "subtitle": "Enforce per-user access for the people behind this grant. The user need not have a Ladan account — policy is evaluated against the identity the integration forwards or proves.",
