@@ -12,14 +12,22 @@ import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
+import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { SourcesTable, type SourceRow } from "./sources-table";
 
 export const dynamic = "force-dynamic";
+
+const PAGE_SIZE = 25;
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 function firstParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
+function positiveInt(value: string, fallback = 1): number {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
 const DEFAULT_SORT = "newest";
@@ -104,6 +112,16 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
     DEFAULT_SORT,
   );
 
+  const requestedPage = positiveInt(firstParam(params.page));
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(requestedPage, pageCount);
+  const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const paginationParams = new URLSearchParams();
+  for (const key of ["q", "sort"] as const) {
+    const value = firstParam(params[key]);
+    if (value) paginationParams.set(key, value);
+  }
+
   return (
     <div className="grid gap-6">
       <PageHeader
@@ -170,7 +188,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
           />
 
           {rows.length > 0 ? (
-            <SourcesTable rows={rows} />
+            <SourcesTable rows={pageRows} />
           ) : (
             <EmptyState
               icon={<Database className="size-5" strokeWidth={1.5} />}
@@ -178,6 +196,18 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
               description={t("filters.emptyDescription")}
             />
           )}
+
+          <ListPagination
+            pathname="/sources"
+            searchParams={paginationParams}
+            currentPage={currentPage}
+            pageCount={pageCount}
+            labels={{
+              previous: t("pagination.previous"),
+              next: t("pagination.next"),
+              page: (page) => t("pagination.page", { page }),
+            }}
+          />
         </div>
       )}
     </div>

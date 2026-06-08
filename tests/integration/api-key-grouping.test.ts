@@ -1,10 +1,11 @@
 /**
  * Grant grouping + tagging: the origin/group columns and the freeform
  * `resource_tag` tags that drive the `/api-keys` list navigation. Verifies the
- * server-side query layer (grouped buckets with counts + pagination, the
- * Ungrouped bucket, in-group + flat pages, the OR-within facet filters), the
- * create plumbing (origin/group/tags), and the set-grouping / set-tags commands
- * with their audit coverage.
+ * server-side query layer (the grouped page — contiguous group members ordered
+ * largest-group-first, the full window count per row across a page boundary, the
+ * Ungrouped bucket, the flat page, the OR-within facet filters), the create
+ * plumbing (origin/group/tags), and the set-grouping / set-tags commands with
+ * their audit coverage.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
@@ -13,9 +14,8 @@ import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
 import {
   createApiKey,
-  listApiKeyGroups,
   listApiKeyOrigins,
-  listApiKeysInGroup,
+  listApiKeysGroupedPage,
   listApiKeysPage,
   listApiKeyTagOptions,
   revokeApiKey,
@@ -53,31 +53,40 @@ async function make(name: string, opts: MakeOpts = {}) {
 
 const PAGE = { offset: 0, limit: 50 };
 
-describe("listApiKeyGroups", () => {
-  it("buckets by group, counts, orders by size, and keeps the Ungrouped (null) bucket", async () => {
+describe("listApiKeysGroupedPage", () => {
+  it("orders members largest-group-first, keeps them contiguous, and carries the full group size", async () => {
     await make("a1", { groupLabel: "Alpha" });
     await make("a2", { groupLabel: "Alpha" });
     await make("b1", { groupLabel: "Beta" });
     await make("u1"); // no group → Ungrouped
 
-    const { groups, totalGroups } = await listApiKeyGroups("group", {}, PAGE);
-    expect(totalGroups).toBe(3);
-    expect(groups[0]).toEqual({ key: "Alpha", count: 2 });
-    // Beta (1) and the null bucket (1) tie on count; null sorts last.
-    expect(groups.map((g) => g.key)).toEqual(["Alpha", "Beta", null]);
-    expect(groups.find((g) => g.key === null)?.count).toBe(1);
+    const { rows, total } = await listApiKeysGroupedPage("group", {}, PAGE);
+    expect(total).toBe(4);
+    // Alpha (2) first; Beta (1) and the null bucket (1) tie on size, null sorts last.
+    expect(rows.map((r) => r.groupKey)).toEqual(["Alpha", "Alpha", "Beta", null]);
+    expect(rows.map((r) => r.groupSize)).toEqual([2, 2, 1, 1]);
+    expect(
+      rows
+        .filter((r) => r.groupKey === "Alpha")
+        .map((r) => r.name)
+        .sort(),
+    ).toEqual(["a1", "a2"]);
   });
 
-  it("paginates the groups (totalGroups counts all buckets)", async () => {
-    await make("a", { groupLabel: "Alpha" });
-    await make("b", { groupLabel: "Beta" });
-    await make("c", { groupLabel: "Gamma" });
+  it("keeps the full window count on each row when a group spans a page boundary", async () => {
+    await make("a1", { groupLabel: "Alpha" });
+    await make("a2", { groupLabel: "Alpha" });
+    await make("a3", { groupLabel: "Alpha" });
+    await make("b1", { groupLabel: "Beta" });
 
-    const page1 = await listApiKeyGroups("group", {}, { offset: 0, limit: 2 });
-    expect(page1.groups).toHaveLength(2);
-    expect(page1.totalGroups).toBe(3);
-    const page2 = await listApiKeyGroups("group", {}, { offset: 2, limit: 2 });
-    expect(page2.groups).toHaveLength(1);
+    const page1 = await listApiKeysGroupedPage("group", {}, { offset: 0, limit: 2 });
+    expect(page1.total).toBe(4);
+    expect(page1.rows.every((r) => r.groupKey === "Alpha")).toBe(true);
+    expect(page1.rows.map((r) => r.groupSize)).toEqual([3, 3]);
+
+    const page2 = await listApiKeysGroupedPage("group", {}, { offset: 2, limit: 2 });
+    expect(page2.rows.map((r) => r.groupKey)).toEqual(["Alpha", "Beta"]);
+    expect(page2.rows.map((r) => r.groupSize)).toEqual([3, 1]);
   });
 
   it("buckets by origin", async () => {
@@ -85,27 +94,13 @@ describe("listApiKeyGroups", () => {
     await make("e2", { origin: "eneo", groupLabel: "Y" });
     await make("m1", { origin: "manual" });
 
-    const { groups } = await listApiKeyGroups("origin", {}, PAGE);
-    expect(groups).toContainEqual({ key: "eneo", count: 2 });
-    expect(groups).toContainEqual({ key: "manual", count: 1 });
+    const { rows } = await listApiKeysGroupedPage("origin", {}, PAGE);
+    expect(rows.map((r) => r.groupKey)).toEqual(["eneo", "eneo", "manual"]);
+    expect(rows.map((r) => r.groupSize)).toEqual([2, 2, 1]);
   });
 });
 
-describe("listApiKeysInGroup + listApiKeysPage", () => {
-  it("returns the grants of one group and the Ungrouped bucket", async () => {
-    await make("a1", { groupLabel: "Alpha" });
-    await make("a2", { groupLabel: "Alpha" });
-    await make("u1");
-
-    const alpha = await listApiKeysInGroup("group", "Alpha", {}, PAGE);
-    expect(alpha.total).toBe(2);
-    expect(alpha.rows.map((r) => r.name).sort()).toEqual(["a1", "a2"]);
-
-    const ungrouped = await listApiKeysInGroup("group", null, {}, PAGE);
-    expect(ungrouped.total).toBe(1);
-    expect(ungrouped.rows[0]?.name).toBe("u1");
-  });
-
+describe("listApiKeysPage", () => {
   it("filters by origin facet (OR within), status, and search — AND across", async () => {
     await make("eneo active", { origin: "eneo" });
     const revoked = await make("eneo revoked", { origin: "eneo" });
@@ -166,9 +161,10 @@ describe("set-grouping / set-tags commands", () => {
     const k = await make("k", { origin: "manual", groupLabel: null });
     await setApiKeyGroupingCommand(operator, k.id, { origin: "eneo", groupLabel: "Sales" });
 
-    const { rows } = await listApiKeysInGroup("group", "Sales", {}, PAGE);
-    expect(rows.map((r) => r.id)).toContain(k.id);
-    expect(rows[0]?.origin).toBe("eneo");
+    const { rows } = await listApiKeysGroupedPage("group", {}, PAGE);
+    const moved = rows.find((r) => r.id === k.id);
+    expect(moved?.groupKey).toBe("Sales");
+    expect(moved?.origin).toBe("eneo");
 
     const audit = await db
       .select()

@@ -166,9 +166,6 @@ export type ApiKeyListFilter = {
   status?: "active" | "revoked";
 };
 
-/** One bucket of the grouped list view: the group key (null ⇒ Ungrouped) + its size. */
-export type ApiKeyGroup = { key: string | null; count: number };
-
 type ListPage = { offset: number; limit: number };
 
 /**
@@ -409,45 +406,39 @@ function buildFilterConditions(filter: ApiKeyListFilter): (SQL | undefined)[] {
 }
 
 /**
- * List the distinct group (or origin) buckets matching `filter`, ordered by
- * size (largest first, then key), paginated. The `GROUP BY` collapses all
- * NULL `group_label` rows into one "Ungrouped" bucket (`key: null`), which is
- * counted in `totalGroups`.
+ * One page of grants for the grouped list view, ordered so a group's members
+ * are contiguous (largest group first, newest-first within a group) and each
+ * row carries its group key + the group's full size. A window count yields the
+ * full partition size even though the page is `limit`-ed, so a group that spans
+ * a page boundary still reports its true count. `total` is the grant total
+ * (identical to the flat view), so a single bottom paginator drives both views.
  */
-export async function listApiKeyGroups(
+export async function listApiKeysGroupedPage(
   by: "group" | "origin",
   filter: ApiKeyListFilter,
   page: ListPage,
-): Promise<{ groups: ApiKeyGroup[]; totalGroups: number }> {
+): Promise<{
+  rows: (ApiKeyWithScope & { groupKey: string | null; groupSize: number })[];
+  total: number;
+}> {
   const col = by === "group" ? apiKey.groupLabel : apiKey.origin;
   const where = and(...buildFilterConditions(filter));
-  const groups = await db
-    .select({ key: col, count: count() })
+  const sizeExpr = sql<number>`count(*) over (partition by ${col})`;
+  const [totals] = await db.select({ total: count() }).from(apiKey).where(where);
+  const slice = await db
+    .select({ row: apiKey, groupSize: sizeExpr.as("group_size") })
     .from(apiKey)
     .where(where)
-    .groupBy(col)
-    .orderBy(desc(count()), col)
+    .orderBy(desc(sizeExpr), col, desc(apiKey.createdAt), apiKey.id)
     .limit(page.limit)
     .offset(page.offset);
-  const sub = db.select({ k: col }).from(apiKey).where(where).groupBy(col).as("grp");
-  const [totals] = await db.select({ total: count() }).from(sub);
-  return { groups, totalGroups: totals?.total ?? 0 };
-}
-
-/**
- * One page of grants within a single group/origin bucket (`groupKey === null`
- * ⇒ the Ungrouped bucket), newest first, hydrated to `ApiKeyWithScope`.
- */
-export async function listApiKeysInGroup(
-  by: "group" | "origin",
-  groupKey: string | null,
-  filter: ApiKeyListFilter,
-  page: ListPage,
-): Promise<{ rows: ApiKeyWithScope[]; total: number }> {
-  const col = by === "group" ? apiKey.groupLabel : apiKey.origin;
-  const conds = buildFilterConditions(filter);
-  conds.push(groupKey === null ? isNull(col) : eq(col, groupKey));
-  return queryApiKeyPage(and(...conds), page);
+  const hydrated = await hydrateScope(slice.map((r) => r.row));
+  const rows = slice.map((s, i) => ({
+    ...hydrated[i]!,
+    groupKey: by === "group" ? s.row.groupLabel : s.row.origin,
+    groupSize: Number(s.groupSize),
+  }));
+  return { rows, total: totals?.total ?? 0 };
 }
 
 /** One page of grants matching `filter`, ungrouped (the `groupBy=none` view). */

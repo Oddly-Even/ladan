@@ -13,7 +13,6 @@ import {
   createApiKey,
   deleteApiKey,
   listApiKeys,
-  listApiKeysInGroup,
   loadApiKeyWithScope,
   resolveApiKeyCeiling,
   revokeApiKey,
@@ -304,28 +303,6 @@ async function assertWithinCallerCeiling(
 export function listApiKeysCommand(authz: AuthzContext) {
   authz.require("manage", "ApiKey");
   return listApiKeys();
-}
-
-/** A serializable grant-list filter + group selector + page, for the lazy-expand action. */
-export const ApiKeyGroupQuerySchema = z.object({
-  by: z.enum(["group", "origin"]),
-  groupKey: z.string().nullable(),
-  filter: z.object({
-    query: z.string().optional(),
-    origins: z.array(z.string()).optional(),
-    tagKeys: z.array(z.string()).optional(),
-    status: z.enum(["active", "revoked"]).optional(),
-  }),
-  page: z.object({
-    offset: z.number().int().min(0),
-    limit: z.number().int().min(1).max(200),
-  }),
-});
-export type ApiKeyGroupQueryInput = z.infer<typeof ApiKeyGroupQuerySchema>;
-
-export function listApiKeysInGroupCommand(authz: AuthzContext, input: ApiKeyGroupQueryInput) {
-  authz.require("manage", "ApiKey");
-  return listApiKeysInGroup(input.by, input.groupKey, input.filter, input.page);
 }
 
 export function loadApiKeyCommand(authz: AuthzContext, id: string) {

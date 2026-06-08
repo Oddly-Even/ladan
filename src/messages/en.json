@@ -1543,6 +1543,11 @@
     }
   },
   "Users": {
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Go to page {page}"
+    },
     "page": {
       "metaTitle": "Users",
       "title": "Operator users",
@@ -2156,9 +2161,6 @@
       "byOrigin": "Origin",
       "byNone": "None",
       "ungrouped": "Ungrouped",
-      "groupCount": "{count, plural, one {# group} other {# groups}}",
-      "loading": "Loading…",
-      "loadMore": "Load {count} more",
       "manual": "Manual",
       "eneo": "Eneo",
       "openwebui": "OpenWebUI",
@@ -2468,6 +2470,11 @@
       "pushDescription": "Let an external system upsert documents through REST."
     },
     "overview": {
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Go to page {page}"
+      },
       "metaTitle": "Data sources",
       "title": "Data sources",
       "subtitle": "One place for every configured source type. Web crawls, manual uploads, and push feeds all end up as source documents for collections.",
@@ -3030,6 +3037,11 @@
   },
   "Evaluations": {
     "index": {
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Go to page {page}"
+      },
       "metaTitle": "Evaluation",
       "title": "Evaluation",
       "subtitle": "Golden Q&A sets that score what a grant or endpoint actually returns — ranked-hit metrics for search tools, answer quality for synthesis tools.",

@@ -1518,6 +1518,11 @@
     }
   },
   "Users": {
+    "pagination": {
+      "previous": "Föregående",
+      "next": "Nästa",
+      "page": "Gå till sida {page}"
+    },
     "page": {
       "metaTitle": "Användare",
       "title": "Operatörsanvändare",
@@ -2131,9 +2136,6 @@
       "byOrigin": "Källa",
       "byNone": "Ingen",
       "ungrouped": "Ogrupperade",
-      "groupCount": "{count, plural, one {# grupp} other {# grupper}}",
-      "loading": "Laddar…",
-      "loadMore": "Ladda {count} till",
       "manual": "Manuell",
       "eneo": "Eneo",
       "openwebui": "OpenWebUI",
@@ -2443,6 +2445,11 @@
       "pushDescription": "Låt ett externt system uppdatera dokument via REST."
     },
     "overview": {
+      "pagination": {
+        "previous": "Föregående",
+        "next": "Nästa",
+        "page": "Gå till sida {page}"
+      },
       "metaTitle": "Datakällor",
       "title": "Datakällor",
       "subtitle": "En samlad vy för alla konfigurerade källtyper. Webbcrawls, manuella uppladdningar och push-flöden blir alla källdokument i samlingar.",
@@ -3030,6 +3037,11 @@
   },
   "Evaluations": {
     "index": {
+      "pagination": {
+        "previous": "Föregående",
+        "next": "Nästa",
+        "page": "Gå till sida {page}"
+      },
       "metaTitle": "Utvärdering",
       "title": "Utvärdering",
       "subtitle": "Facit­frågor som mäter vad en åtkomst eller endpoint faktiskt returnerar — rankningsmått för sökverktyg, svarskvalitet för syntesverktyg.",

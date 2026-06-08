@@ -5,14 +5,12 @@ import { authzFromSession } from "@/lib/auth/authz";
 import {
   ApiKeyCreateSchema,
   ApiKeyGroupingSchema,
-  ApiKeyGroupQuerySchema,
   ApiKeyScopeSchema,
   ApiKeyTagsSchema,
   ApiKeyUpdateSchema,
   createApiKeyCommand,
   deleteApiKeyCommand,
   listApiKeysCommand,
-  listApiKeysInGroupCommand,
   loadApiKeyCommand,
   revokeApiKeyCommand,
   rotateApiKeyCommand,
@@ -21,7 +19,6 @@ import {
   setApiKeyTagsCommand,
   updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
-import { toApiKeyListRow } from "@/app/[locale]/(app)/api-keys/_components/api-key-row";
 
 export async function listApiKeysAction() {
   return listApiKeysCommand(await authzFromSession());
@@ -82,15 +79,6 @@ export async function setApiKeyTagsAction(id: string, input: unknown) {
   revalidatePath("/api-keys");
   revalidatePath(`/api-keys/${id}`);
   return updated;
-}
-
-/** Lazy-load one group's grants (as serializable card rows) on expand. */
-export async function listApiKeysInGroupAction(input: unknown) {
-  const { rows, total } = await listApiKeysInGroupCommand(
-    await authzFromSession(),
-    ApiKeyGroupQuerySchema.parse(input),
-  );
-  return { rows: rows.map(toApiKeyListRow), total };
 }
 
 export async function rotateApiKeyAction(id: string) {
