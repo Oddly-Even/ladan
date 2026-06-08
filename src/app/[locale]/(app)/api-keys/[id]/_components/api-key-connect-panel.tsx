@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
+import { CodeBlock } from "@/components/ai-elements/code-block";
 import {
   InputGroup,
   InputGroupAddon,
@@ -209,9 +210,7 @@ export function ApiKeyConnectPanel({
               <Copy />
             </InputGroupButton>
           </div>
-          <pre className="bg-muted/50 overflow-x-auto rounded-md p-3 font-mono text-[11px] leading-relaxed">
-            {configJson}
-          </pre>
+          <CodeBlock code={configJson} language="json" />
           <p className="text-muted-foreground text-[12px]">
             {bearer ? t("configHintReveal") : t("configHintGone")}
           </p>

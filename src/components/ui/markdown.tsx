@@ -1,7 +1,9 @@
+import { isValidElement } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { cn } from "@/lib/utils";
+import { CodeBlock } from "@/components/ai-elements/code-block";
 
 /**
  * Shared markdown renderer (GFM) with manual Tailwind element styling — the
@@ -36,27 +38,26 @@ export function Markdown({ children, className }: { children: string; className?
               {...props}
             />
           ),
-          code: ({ className: codeClassName, children: codeChildren, ...props }) => {
-            const isBlock = codeClassName?.startsWith("language-");
-            if (isBlock) {
-              return (
-                <code className="font-mono text-xs" {...props}>
-                  {codeChildren}
-                </code>
-              );
-            }
-            return (
-              <code className="bg-muted rounded px-1 py-0.5 font-mono text-xs" {...props}>
-                {codeChildren}
-              </code>
-            );
-          },
-          pre: (props) => (
-            <pre
-              className="bg-muted/60 my-3 overflow-x-auto rounded-md p-3 font-mono text-xs"
-              {...props}
-            />
+          // Inline code only — fenced blocks are rendered by the `pre` override
+          // below (which routes through the shiki `CodeBlock`), so a block's
+          // inner `code` element is never mounted here.
+          code: ({ children: codeChildren, ...props }) => (
+            <code className="bg-muted rounded px-1 py-0.5 font-mono text-xs" {...props}>
+              {codeChildren}
+            </code>
           ),
+          // Fenced code block: pull the language + raw text off the child `code`
+          // element and hand them to the shared shiki CodeBlock.
+          pre: ({ children }) => {
+            const child = Array.isArray(children) ? children[0] : children;
+            const childProps = isValidElement(child)
+              ? (child.props as { className?: string; children?: unknown })
+              : {};
+            const lang = /language-([\w-]+)/.exec(childProps.className ?? "")?.[1];
+            const raw = childProps.children;
+            const code = (typeof raw === "string" ? raw : String(raw ?? "")).replace(/\n$/, "");
+            return <CodeBlock code={code} language={lang} className="my-3" />;
+          },
           blockquote: (props) => (
             <blockquote
               className="border-border text-muted-foreground my-3 border-l-2 pl-3 italic"

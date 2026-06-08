@@ -229,3 +229,21 @@
     cursor: pointer;
   }
 }
+
+/*
+ * shiki syntax highlighting (see src/lib/shiki.ts + components/ai-elements/code-block).
+ * shiki emits `.shiki` with light token colors inline plus a `--shiki-dark` CSS
+ * variable per token. We scope styling to `.cb-shiki` (our wrapper) so only
+ * CodeBlock output is affected: drop shiki's own background (the surrounding card
+ * supplies it) and, under `.dark`, swap each token to its dark color.
+ */
+.cb-shiki .shiki {
+  margin: 0;
+  padding: 0.625rem;
+  background: transparent !important;
+  overflow-x: auto;
+}
+.dark .cb-shiki .shiki,
+.dark .cb-shiki .shiki span {
+  color: var(--shiki-dark) !important;
+}

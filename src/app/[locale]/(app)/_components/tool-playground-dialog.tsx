@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { CodeBlock } from "@/components/ai-elements/code-block";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -633,8 +634,10 @@ function ResultView({ result }: { result: PlaygroundResult }) {
   const t = useTranslations("McpServers.playground.dialog");
   // Try to pretty-print JSON; fall back to raw text for instruction-tool outputs.
   let pretty = result.text;
+  let isJson = false;
   try {
     pretty = JSON.stringify(JSON.parse(result.text), null, 2);
+    isJson = true;
   } catch {
     // not JSON — leave as-is
   }
@@ -649,9 +652,7 @@ function ResultView({ result }: { result: PlaygroundResult }) {
           {t("bytesLabel", { bytes })}
         </span>
       </div>
-      <pre className="bg-muted/40 text-foreground/90 overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
-        {pretty}
-      </pre>
+      <CodeBlock code={pretty} language={isJson ? "json" : undefined} />
     </div>
   );
 }

@@ -38,8 +38,18 @@ type McpContentBlock = {
   resource?: { uri?: string; name?: string; mimeType?: string; text?: string };
 };
 
+/** The uniform citation shape every retrieval/synthesis tool emits (see lib/mcp/citations.ts). */
+type StructuredCitation = {
+  n?: number;
+  title?: string | null;
+  source_url?: string;
+  section?: string | null;
+  score?: number;
+};
+
 type McpToolResult = {
   content?: McpContentBlock[];
+  structuredContent?: { citations?: StructuredCitation[] };
   isError?: boolean;
 };
 
@@ -50,14 +60,25 @@ export type AdapterResourceRef = {
   mimeType?: string;
 };
 
+/** A cited source projected from `structuredContent.citations`, for the UI sources list. */
+export type AdapterCitation = {
+  n: number;
+  title: string | null;
+  source_url: string;
+  score?: number;
+};
+
 /**
  * Structured tool output handed to the AI SDK. `execute` returns this verbatim
- * (so the chat UI can render text + link chips); `toModelOutput` flattens it to
- * the text the model actually reads.
+ * (so the chat UI can render text + link chips + a sources list); `toModelOutput`
+ * flattens it to the text the model actually reads. `citations` is UI-only — it
+ * mirrors the tool's `structuredContent.citations` and never changes what the
+ * model sees (the model grounds on the resource text / `[n]` prose as on the wire).
  */
 export type AdapterToolOutput = {
   text: string;
   resources: AdapterResourceRef[];
+  citations: AdapterCitation[];
   isError: boolean;
 };
 
@@ -76,7 +97,15 @@ function adaptResult(result: McpToolResult): AdapterToolOutput {
       resources.push({ uri: c.resource.uri, name: c.resource.name, mimeType: c.resource.mimeType });
     }
   }
-  return { text, resources, isError: result.isError === true };
+  const citations: AdapterCitation[] = (result.structuredContent?.citations ?? [])
+    .filter((c) => typeof c.source_url === "string")
+    .map((c, i) => ({
+      n: typeof c.n === "number" ? c.n : i + 1,
+      title: c.title ?? null,
+      source_url: c.source_url as string,
+      score: typeof c.score === "number" ? c.score : undefined,
+    }));
+  return { text, resources, citations, isError: result.isError === true };
 }
 
 /**

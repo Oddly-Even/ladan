@@ -13,11 +13,19 @@
 import type * as React from "react";
 import { useTranslations } from "next-intl";
 import type { UIMessage } from "ai";
-import { Check, ChevronRight, ListChecks, Loader2, Wrench, X } from "lucide-react";
+import { Check, ListChecks, Loader2, Wrench, X } from "lucide-react";
 
 import { Markdown } from "@/components/ui/markdown";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { cn } from "@/lib/utils";
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  type ToolState,
+} from "@/components/ai-elements/tool";
+import { CodeBlock } from "@/components/ai-elements/code-block";
+import { Source, Sources, SourcesContent, SourcesTrigger } from "@/components/ai-elements/sources";
+import { Task, TaskContent, TaskItem, TaskTrigger } from "@/components/ai-elements/task";
 import type { ElicitationUIData } from "@/lib/mcp/chat/elicitation-ui";
 import type { PlanUIData } from "@/lib/mcp/chat/plan-ui";
 import { PlaygroundElicitationForm, type ElicitationAnswer } from "./playground-elicitation-form";
@@ -139,112 +147,133 @@ function PlanBlock({ data }: { data: PlanUIData }) {
   const planning = data.status === "planning";
   const hasBody = data.steps.length > 0 || data.plan.trim().length > 0;
   return (
-    <Collapsible defaultOpen className="bg-muted/40 w-full min-w-0 rounded-md border text-[12px]">
-      <CollapsibleTrigger className="group flex w-full items-center gap-2 px-2.5 py-1.5 text-left">
-        {planning ? (
-          <Loader2 className="text-muted-foreground size-3.5 shrink-0 animate-spin" />
-        ) : (
-          <ListChecks className="text-muted-foreground size-3.5 shrink-0" />
-        )}
-        <span className="font-medium">{planning ? t("planning") : t("plan")}</span>
-        {hasBody ? (
-          <ChevronRight className="ml-auto size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
-        ) : null}
-      </CollapsibleTrigger>
+    <Task>
+      <TaskTrigger
+        icon={
+          planning ? (
+            <Loader2 className="text-muted-foreground size-3.5 shrink-0 animate-spin" />
+          ) : (
+            <ListChecks className="text-muted-foreground size-3.5 shrink-0" />
+          )
+        }
+        title={planning ? t("planning") : t("plan")}
+        expandable={hasBody}
+      />
       {hasBody ? (
-        <CollapsibleContent className="grid gap-1.5 px-2.5 pb-2.5">
-          {data.steps.length > 0 ? (
-            <ul className="grid gap-0.5">
-              {data.steps.map((s) => (
-                <li key={s.id} className="text-muted-foreground flex items-center gap-1.5">
-                  {s.state === "running" ? (
-                    <Loader2 className="size-3 shrink-0 animate-spin" />
-                  ) : s.state === "error" ? (
-                    <X className="text-destructive size-3 shrink-0" />
-                  ) : (
-                    <Check className="text-success size-3 shrink-0" />
-                  )}
-                  <code className="text-[11px]">{s.tool}</code>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+        <TaskContent>
+          {data.steps.map((s) => (
+            <TaskItem key={s.id}>
+              {s.state === "running" ? (
+                <Loader2 className="size-3 shrink-0 animate-spin" />
+              ) : s.state === "error" ? (
+                <X className="text-destructive size-3 shrink-0" />
+              ) : (
+                <Check className="text-success size-3 shrink-0" />
+              )}
+              <code className="text-[11px]">{s.tool}</code>
+            </TaskItem>
+          ))}
           {data.plan.trim() ? (
             <Markdown className="text-[12px] leading-snug [&>*:first-child]:mt-0">
               {data.plan}
             </Markdown>
           ) : null}
-        </CollapsibleContent>
+        </TaskContent>
       ) : null}
-    </Collapsible>
+    </Task>
   );
+}
+
+function toolStatusLabel(t: ReturnType<typeof useTranslations>, state: ToolState): string {
+  switch (state) {
+    case "input-streaming":
+      return t("toolPending");
+    case "output-available":
+      return t("toolDone");
+    case "output-error":
+      return t("toolError");
+    default:
+      // input-available + the approval-* states a host may surface mid-call.
+      return t("toolRunning");
+  }
 }
 
 function ToolCallStep({ part }: { part: ChatToolPart }) {
   const t = useTranslations("McpServers.chat");
-  const running = part.state === "input-streaming" || part.state === "input-available";
-  const tone =
-    part.state === "output-error"
-      ? { card: "border-destructive/30 bg-destructive/10", icon: "text-destructive" }
-      : part.state === "output-available"
-        ? { card: "border-success/30 bg-success-muted/40", icon: "text-success" }
-        : { card: "border-warning/30 bg-warning-muted/40", icon: "text-warning" };
-
   return (
-    <Collapsible className={cn("w-full min-w-0 rounded-md border text-[12px]", tone.card)}>
-      <CollapsibleTrigger className="group flex w-full items-center gap-2 px-2.5 py-1.5 text-left">
-        {running ? (
-          <Loader2 className={cn("size-3.5 shrink-0 animate-spin", tone.icon)} />
-        ) : (
-          <Wrench className={cn("size-3.5 shrink-0", tone.icon)} />
-        )}
-        <span className="min-w-0 truncate font-medium">{part.title ?? part.toolName}</span>
-        <span className="text-muted-foreground ml-auto shrink-0">
-          {running ? t("toolRunning") : t("toolDone")}
-        </span>
-        <ChevronRight className="text-muted-foreground size-3 shrink-0 transition-transform group-aria-expanded:rotate-90" />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="grid gap-2 px-2.5 pb-2.5">
-        <div className="grid gap-1">
-          <span className="text-muted-foreground text-[11px]">{t("toolInput")}</span>
-          <pre className="bg-background/60 rounded p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
-            {JSON.stringify(part.input ?? {}, null, 2)}
-          </pre>
-        </div>
+    <Tool>
+      <ToolHeader
+        title={part.title ?? part.toolName}
+        state={part.state}
+        statusLabel={toolStatusLabel(t, part.state)}
+      />
+      <ToolContent>
+        <ToolInput label={t("toolInput")} input={part.input} />
         {part.state === "output-available" ? <ToolOutput output={part.output} /> : null}
         {part.state === "output-error" ? (
           <p className="text-destructive text-[11px]">{part.errorText}</p>
         ) : null}
-      </CollapsibleContent>
-    </Collapsible>
+      </ToolContent>
+    </Tool>
   );
 }
 
 /** A resource handle surfaced by a tool result (`resource_link` / embedded `resource`). */
 type ToolResourceRef = { uri: string; name?: string; mimeType?: string };
+/** A cited source projected from the tool result's `structuredContent.citations`. */
+type ToolCitationRef = { n: number; title: string | null; source_url: string };
 
 function ToolOutput({ output }: { output: unknown }) {
   const t = useTranslations("McpServers.chat");
+  // Tool results from the MCP adapter are `AdapterToolOutput` ({ text, resources,
+  // citations }); fall back gracefully for a plain string / object.
   const structured =
-    output && typeof output === "object" && "text" in output
-      ? (output as { text?: string; resources?: ToolResourceRef[] })
+    output && typeof output === "object" && ("text" in output || "citations" in output)
+      ? (output as {
+          text?: string;
+          resources?: ToolResourceRef[];
+          citations?: ToolCitationRef[];
+        })
       : null;
   const text = structured ? (structured.text ?? "") : typeof output === "string" ? output : "";
   const fallback = structured ? null : typeof output === "string" ? null : output;
+  const citations = structured?.citations ?? [];
   const resources = structured?.resources ?? [];
+  // When the tool emitted structured citations, the Sources list supersedes the
+  // raw embedded-resource URI chips — keep only the image links (visual) in the
+  // resource list. Without citations, show every resource (cross-tool handles).
+  const linkResources = citations.length
+    ? resources.filter((r) => r.mimeType?.startsWith("image/"))
+    : resources;
+
   return (
     <div className="grid gap-2">
-      <div className="grid gap-1">
-        <span className="text-muted-foreground text-[11px]">{t("toolOutput")}</span>
-        <pre className="bg-background/60 max-h-60 overflow-auto rounded p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
-          {fallback !== null ? JSON.stringify(fallback, null, 2) : text || "—"}
-        </pre>
-      </div>
-      {resources.length > 0 ? (
+      {fallback !== null ? (
+        <div className="grid gap-1">
+          <span className="text-muted-foreground text-[11px]">{t("toolOutput")}</span>
+          <CodeBlock code={JSON.stringify(fallback, null, 2)} language="json" />
+        </div>
+      ) : text.trim() ? (
+        <div className="grid gap-1">
+          <span className="text-muted-foreground text-[11px]">{t("toolOutput")}</span>
+          <Markdown className="text-[12px] leading-snug [&>*:first-child]:mt-0">{text}</Markdown>
+        </div>
+      ) : null}
+      {citations.length > 0 ? (
+        <Sources>
+          <SourcesTrigger label={t("sourcesUsed", { count: citations.length })} />
+          <SourcesContent>
+            {citations.map((c) => (
+              <Source key={c.n} href={c.source_url} title={c.title ?? c.source_url} />
+            ))}
+          </SourcesContent>
+        </Sources>
+      ) : null}
+      {linkResources.length > 0 ? (
         <div className="grid gap-1">
           <span className="text-muted-foreground text-[11px]">{t("toolLinks")}</span>
           <ul className="grid gap-1">
-            {resources.map((r, idx) => (
+            {linkResources.map((r, idx) => (
               <li
                 key={`${r.uri}-${idx}`}
                 className="bg-background/60 rounded p-2 font-mono text-[11px] break-all"
