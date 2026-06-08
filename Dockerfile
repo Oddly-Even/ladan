@@ -56,6 +56,9 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 FROM oven/bun:${BUN_VERSION}-slim AS runner
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/*
+# Kamal discovers its containers by the `service` label and bakes it into images
+# it builds itself; an externally-built image must carry it for `kamal deploy`.
+LABEL service="ladan"
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
