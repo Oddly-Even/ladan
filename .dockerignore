@@ -36,6 +36,9 @@ Thumbs.db
 coverage
 .nyc_output
 tests
+# vitest.config.ts imports from tests/ (excluded above), so keep it out of the
+# build context too — otherwise `next build` type-checks it and fails.
+vitest.config.ts
 
 # TypeScript build info
 *.tsbuildinfo
