@@ -25,6 +25,8 @@ beforeEach(async () => {
     audienceOverride: null,
     defaultScopes: [],
     clockToleranceSeconds: 30,
+    rolesClaim: "",
+    groupsClaim: "",
   };
 });
 
@@ -50,6 +52,34 @@ describe("verifyJwt", () => {
     expect(identity.email).toBe("alice@example.com");
     expect(identity.name).toBe("Alice Andersson");
     expect(identity.issuer).toBe(idp.issuer);
+    // A verified JWT is the spoof-proof tier.
+    expect(identity.assurance).toBe("verified");
+    expect(identity.source).toBe("oauth");
+    // No claim path configured → roles/groups stay empty.
+    expect(identity.roles).toEqual([]);
+    expect(identity.groups).toEqual([]);
+    expect(identity.tenant).toBeNull();
+  });
+
+  it("extracts roles/groups from the configured claim paths (nested + array)", async () => {
+    const token = await idp.signToken({
+      sub: "user-1",
+      audience: AUDIENCE,
+      extraClaims: {
+        // Keycloak-style nested roles, plus a flat groups array.
+        realm_access: { roles: ["hr-admin", "employee", "hr-admin"] },
+        groups: ["socialtjanst", "bygglov"],
+      },
+    });
+    const identity = await verifyJwt({
+      token,
+      audience: AUDIENCE,
+      effectiveRequiredScopes: [],
+      config: { ...config, rolesClaim: "realm_access.roles", groupsClaim: "groups" },
+    });
+    // Deduped, order preserved.
+    expect(identity.roles).toEqual(["hr-admin", "employee"]);
+    expect(identity.groups).toEqual(["socialtjanst", "bygglov"]);
   });
 
   it("rejects a token signed with a non-published key (invalid_token)", async () => {

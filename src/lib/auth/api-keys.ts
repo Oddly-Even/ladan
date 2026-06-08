@@ -36,14 +36,96 @@ import {
   apiKeyCollection,
   apiKeyDataSource,
   apiKeyMcpServer,
+  apiKeyUserBinding,
   collection,
   resourceTag,
 } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
-import { addResourceTags, groupTagsByResourceId, listResourceTags } from "@/lib/resource-tags";
+import {
+  addResourceTags,
+  groupTagsByResourceId,
+  listResourceIdsByTagKeys,
+  listResourceTags,
+} from "@/lib/resource-tags";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { HeaderProfile } from "@/lib/auth/identity/header-profiles";
+import { OPEN_USER_POLICY, type UserPolicy } from "@/lib/auth/identity/policy";
+import { resolveBoundTagKeys, type ApiKeyUserBinding } from "@/lib/auth/identity/bindings";
+import type { CallerIdentity, IdentityAssurance } from "@/lib/auth/oauth/types";
 
 export type ApiKeyRow = typeof apiKey.$inferSelect;
+
+/**
+ * The end-user policy fields an operator sets on a grant. Every field is
+ * optional on input (omit ⇒ leave at default / untouched); the persisted shape
+ * is the full {@link UserPolicy} (see `src/lib/auth/identity/policy.ts`).
+ */
+export type UserPolicyInput = {
+  trustForwardedUser?: boolean;
+  forwardedHeaderProfile?: HeaderProfile | null;
+  requireUser?: boolean;
+  minAssurance?: IdentityAssurance;
+  userAllowEmails?: string[] | null;
+  userAllowDomains?: string[] | null;
+  userDenyEmails?: string[] | null;
+  allowedTenants?: string[] | null;
+  ipAllowCidrs?: string[] | null;
+  /** What an unmapped end-user gets when ABAC bindings exist. */
+  unmappedUserAccess?: "none" | "ceiling";
+};
+
+/** Columns of `api_key` carrying the end-user policy — the persisted projection. */
+type UserPolicyColumns = Pick<
+  ApiKeyRow,
+  | "trustForwardedUser"
+  | "forwardedHeaderProfile"
+  | "requireUser"
+  | "minAssurance"
+  | "userAllowEmails"
+  | "userAllowDomains"
+  | "userDenyEmails"
+  | "allowedTenants"
+  | "ipAllowCidrs"
+>;
+
+/** Map persisted columns → the runtime {@link UserPolicy} the resolver evaluates. */
+export function userPolicyFromColumns(row: UserPolicyColumns): UserPolicy {
+  return {
+    trustForwardedUser: row.trustForwardedUser,
+    forwardedHeaderProfile: row.forwardedHeaderProfile,
+    requireUser: row.requireUser,
+    minAssurance: row.minAssurance,
+    allowEmails: row.userAllowEmails,
+    allowDomains: row.userAllowDomains,
+    denyEmails: row.userDenyEmails,
+    allowedTenants: row.allowedTenants,
+    ipAllowCidrs: row.ipAllowCidrs,
+  };
+}
+
+/**
+ * Build the insert/update patch for the policy columns from a partial input.
+ * Only keys present in `input` are written, so callers leave unspecified fields
+ * untouched (update) or at their column default (insert). `forwardedHeaderProfile`
+ * is forced to NULL whenever `trustForwardedUser` is explicitly turned off, so we
+ * never violate the `api_key_forwarded_profile_requires_trust` check constraint.
+ */
+function userPolicyPatch(input: UserPolicyInput): Partial<typeof apiKey.$inferInsert> {
+  const patch: Partial<typeof apiKey.$inferInsert> = {};
+  if (input.unmappedUserAccess !== undefined) patch.unmappedUserAccess = input.unmappedUserAccess;
+  if (input.trustForwardedUser !== undefined) patch.trustForwardedUser = input.trustForwardedUser;
+  if (input.forwardedHeaderProfile !== undefined)
+    patch.forwardedHeaderProfile = input.forwardedHeaderProfile;
+  if (input.requireUser !== undefined) patch.requireUser = input.requireUser;
+  if (input.minAssurance !== undefined) patch.minAssurance = input.minAssurance;
+  if (input.userAllowEmails !== undefined) patch.userAllowEmails = input.userAllowEmails;
+  if (input.userAllowDomains !== undefined) patch.userAllowDomains = input.userAllowDomains;
+  if (input.userDenyEmails !== undefined) patch.userDenyEmails = input.userDenyEmails;
+  if (input.allowedTenants !== undefined) patch.allowedTenants = input.allowedTenants;
+  if (input.ipAllowCidrs !== undefined) patch.ipAllowCidrs = input.ipAllowCidrs;
+  if (patch.trustForwardedUser === false) patch.forwardedHeaderProfile = null;
+  return patch;
+}
 
 export type ApiKeyPublic = Omit<ApiKeyRow, "tokenHash" | "tokenLookupPrefix" | "capabilityScope">;
 
@@ -62,6 +144,10 @@ export type ApiKeyWithScope = ApiKeyPublic & {
   capabilities: Capability[] | null;
   /** Freeform tags from `resource_tag` (`resourceType='api_key'`). */
   tags: ApiKeyTag[];
+  /** End-user policy (the subject plane). The all-permissive default for legacy grants. */
+  userPolicy: UserPolicy;
+  /** ABAC role/group → collection-tag bindings. Empty ⇒ ABAC inactive for this grant. */
+  bindings: ApiKeyUserBinding[];
 };
 
 /**
@@ -147,6 +233,10 @@ export type CreateApiKeyInput = {
   groupLabel?: string | null;
   /** Freeform tags to attach on create (`kind='user'`). */
   tags?: { key: string; label: string }[];
+  /** End-user policy (subject plane). Omit ⇒ all-permissive (legacy behaviour). */
+  userPolicy?: UserPolicyInput;
+  /** ABAC role/group → collection-tag bindings. Omit ⇒ none (ABAC inactive). */
+  bindings?: ApiKeyUserBinding[];
 };
 
 /**
@@ -189,6 +279,7 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         provisioning,
         origin: input.origin ?? "manual",
         groupLabel: input.groupLabel ?? null,
+        ...(input.userPolicy ? userPolicyPatch(input.userPolicy) : {}),
       })
       .returning();
     if (!inserted) throw new Error("api_key insert returned no row");
@@ -220,6 +311,9 @@ export async function createApiKey(input: CreateApiKeyInput): Promise<ApiKeyWith
         tx,
       );
     }
+    if (input.bindings && input.bindings.length > 0) {
+      await setApiKeyBindings(inserted.id, input.bindings, tx);
+    }
     return inserted;
   });
 
@@ -242,7 +336,17 @@ async function hydrateScope(rows: ApiKeyRow[]): Promise<ApiKeyWithScope[]> {
     .select()
     .from(apiKeyCollection)
     .where(inArray(apiKeyCollection.apiKeyId, ids));
+  const bindingRows = await db
+    .select()
+    .from(apiKeyUserBinding)
+    .where(inArray(apiKeyUserBinding.apiKeyId, ids));
   const tagRows = await listResourceTags("api_key", ids);
+  const bindingByKey = new Map<string, ApiKeyUserBinding[]>();
+  for (const b of bindingRows) {
+    const arr = bindingByKey.get(b.apiKeyId) ?? [];
+    arr.push({ claimType: b.claimType, claimValue: b.claimValue, tagKey: b.tagKey });
+    bindingByKey.set(b.apiKeyId, arr);
+  }
   const byKey = new Map<string, string[]>();
   for (const j of joins) {
     const arr = byKey.get(j.apiKeyId) ?? [];
@@ -263,6 +367,8 @@ async function hydrateScope(rows: ApiKeyRow[]): Promise<ApiKeyWithScope[]> {
     collectionIds: collByKey.get(r.id) ?? [],
     capabilities: r.capabilityScope ?? null,
     tags: (tagByKey.get(r.id) ?? []).map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
+    userPolicy: userPolicyFromColumns(r),
+    bindings: bindingByKey.get(r.id) ?? [],
   }));
 }
 
@@ -412,6 +518,7 @@ export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope |
     .from(apiKeyCollection)
     .where(eq(apiKeyCollection.apiKeyId, id));
   const tagRows = await listResourceTags("api_key", [id]);
+  const bindings = await loadApiKeyBindings(id);
   return {
     ...publicShape(row),
     scopeKind: row.scopeKind,
@@ -419,6 +526,8 @@ export async function loadApiKeyWithScope(id: string): Promise<ApiKeyWithScope |
     collectionIds: collJoins.map((j) => j.collectionId),
     capabilities: row.capabilityScope ?? null,
     tags: tagRows.map((t) => ({ key: t.key, label: t.label, kind: t.kind })),
+    userPolicy: userPolicyFromColumns(row),
+    bindings,
   };
 }
 
@@ -464,6 +573,98 @@ export async function resolveApiKeyCeiling(apiKeyId: string): Promise<ApiKeyCeil
   };
 }
 
+/**
+ * Load a grant's end-user policy for request-time enforcement. Returns the
+ * all-permissive {@link OPEN_USER_POLICY} when the key is missing (the caller
+ * has already resolved the bearer, so this is defensive). Called once per
+ * request alongside {@link resolveApiKeyCeiling}.
+ */
+export async function loadApiKeyUserPolicy(apiKeyId: string): Promise<UserPolicy> {
+  const [row] = await db
+    .select({
+      trustForwardedUser: apiKey.trustForwardedUser,
+      forwardedHeaderProfile: apiKey.forwardedHeaderProfile,
+      requireUser: apiKey.requireUser,
+      minAssurance: apiKey.minAssurance,
+      userAllowEmails: apiKey.userAllowEmails,
+      userAllowDomains: apiKey.userAllowDomains,
+      userDenyEmails: apiKey.userDenyEmails,
+      allowedTenants: apiKey.allowedTenants,
+      ipAllowCidrs: apiKey.ipAllowCidrs,
+    })
+    .from(apiKey)
+    .where(eq(apiKey.id, apiKeyId))
+    .limit(1);
+  return row ? userPolicyFromColumns(row) : OPEN_USER_POLICY;
+}
+
+/** Load a grant's ABAC bindings (role/group → collection tag key). */
+export async function loadApiKeyBindings(apiKeyId: string): Promise<ApiKeyUserBinding[]> {
+  const rows = await db
+    .select({
+      claimType: apiKeyUserBinding.claimType,
+      claimValue: apiKeyUserBinding.claimValue,
+      tagKey: apiKeyUserBinding.tagKey,
+    })
+    .from(apiKeyUserBinding)
+    .where(eq(apiKeyUserBinding.apiKeyId, apiKeyId));
+  return rows;
+}
+
+/**
+ * Narrow a resolved key ceiling to what the end-user (subject) may reach via
+ * ABAC bindings. No bindings ⇒ ABAC inactive, ceiling returned unchanged. When
+ * bindings exist: the subject's role/group claims select collection tag keys →
+ * collection ids, **intersected** with the grant ceiling (pure narrowing). A
+ * subject matching no binding gets `unmappedUserAccess` (`none` ⇒ no
+ * collections; `ceiling` ⇒ the grant's own ceiling). Called once per request
+ * after the bearer + policy resolve.
+ */
+export async function narrowCollectionCeilingForSubject(
+  apiKeyId: string,
+  ceiling: ApiKeyCeiling,
+  subject: CallerIdentity | null,
+): Promise<ApiKeyCeiling> {
+  const bindings = await loadApiKeyBindings(apiKeyId);
+  if (bindings.length === 0) return ceiling;
+
+  const tagKeys = resolveBoundTagKeys(bindings, subject);
+  if (tagKeys.length === 0) {
+    const [row] = await db
+      .select({ unmapped: apiKey.unmappedUserAccess })
+      .from(apiKey)
+      .where(eq(apiKey.id, apiKeyId))
+      .limit(1);
+    return row?.unmapped === "ceiling" ? ceiling : { ...ceiling, collectionIds: [] };
+  }
+
+  const tagged = await listResourceIdsByTagKeys("collection", tagKeys);
+  const narrowed =
+    ceiling.collectionIds === null
+      ? tagged
+      : ceiling.collectionIds.filter((id) => tagged.includes(id));
+  return { ...ceiling, collectionIds: narrowed };
+}
+
+/**
+ * Replace a grant's ABAC bindings wholesale (clear + insert). Pass `[]` to
+ * remove all bindings (ABAC off). Runs in `tx` when provided so it composes
+ * with the scope-replace transaction.
+ */
+export async function setApiKeyBindings(
+  apiKeyId: string,
+  bindings: ApiKeyUserBinding[],
+  tx: typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0] = db,
+): Promise<void> {
+  await tx.delete(apiKeyUserBinding).where(eq(apiKeyUserBinding.apiKeyId, apiKeyId));
+  if (bindings.length > 0) {
+    await tx
+      .insert(apiKeyUserBinding)
+      .values(bindings.map((b) => ({ apiKeyId, ...b })))
+      .onConflictDoNothing();
+  }
+}
+
 export type UpdateApiKeyInput = {
   name?: string;
 };
@@ -503,6 +704,10 @@ export async function setApiKeyScope(
     capabilities?: Capability[] | null;
     /** Tool-exposure mode. **Omit** (`undefined`) to leave the column untouched. */
     toolExposure?: "flat" | "discovery" | "code";
+    /** End-user policy patch. Only the keys present are rewritten; omit to leave all untouched. */
+    userPolicy?: UserPolicyInput;
+    /** ABAC bindings — full replace when provided ([] clears). Omit to leave untouched. */
+    bindings?: ApiKeyUserBinding[];
   },
 ): Promise<ApiKeyWithScope | null> {
   if (scope.scopeKind === "restricted" && scope.mcpServerIds.length === 0 && !scope.apiAccess) {
@@ -521,6 +726,8 @@ export async function setApiKeyScope(
         ...(scope.capabilities !== undefined ? { capabilityScope: scope.capabilities } : {}),
         // Only rewrite tool-exposure when the caller passed it.
         ...(scope.toolExposure !== undefined ? { toolExposure: scope.toolExposure } : {}),
+        // Only rewrite the policy columns the caller passed.
+        ...(scope.userPolicy ? userPolicyPatch(scope.userPolicy) : {}),
       })
       .where(eq(apiKey.id, id))
       .returning();
@@ -546,7 +753,11 @@ export async function setApiKeyScope(
         );
       }
     }
-    // Re-read both axes so the returned shape always reflects the persisted
+    // Only touch the ABAC bindings when the caller passed them (full replace).
+    if (scope.bindings !== undefined) {
+      await setApiKeyBindings(id, scope.bindings, tx);
+    }
+    // Re-read the axes so the returned shape always reflects the persisted
     // state (whether or not this call rewrote them).
     const collRows = await tx
       .select({ collectionId: apiKeyCollection.collectionId })
@@ -556,6 +767,14 @@ export async function setApiKeyScope(
       .select({ key: resourceTag.key, label: resourceTag.label, kind: resourceTag.kind })
       .from(resourceTag)
       .where(and(eq(resourceTag.resourceType, "api_key"), eq(resourceTag.resourceId, id)));
+    const bindingRows = await tx
+      .select({
+        claimType: apiKeyUserBinding.claimType,
+        claimValue: apiKeyUserBinding.claimValue,
+        tagKey: apiKeyUserBinding.tagKey,
+      })
+      .from(apiKeyUserBinding)
+      .where(eq(apiKeyUserBinding.apiKeyId, id));
     return {
       ...publicShape(updated),
       scopeKind: updated.scopeKind,
@@ -563,6 +782,8 @@ export async function setApiKeyScope(
       collectionIds: collRows.map((r) => r.collectionId),
       capabilities: updated.capabilityScope ?? null,
       tags: tagRows,
+      userPolicy: userPolicyFromColumns(updated),
+      bindings: bindingRows,
     };
   });
 }
@@ -746,6 +967,16 @@ export async function listApiKeysForMcpServer(mcpServerId: string): Promise<ApiK
       provisioning: apiKey.provisioning,
       origin: apiKey.origin,
       groupLabel: apiKey.groupLabel,
+      trustForwardedUser: apiKey.trustForwardedUser,
+      forwardedHeaderProfile: apiKey.forwardedHeaderProfile,
+      requireUser: apiKey.requireUser,
+      minAssurance: apiKey.minAssurance,
+      userAllowEmails: apiKey.userAllowEmails,
+      userAllowDomains: apiKey.userAllowDomains,
+      userDenyEmails: apiKey.userDenyEmails,
+      allowedTenants: apiKey.allowedTenants,
+      ipAllowCidrs: apiKey.ipAllowCidrs,
+      unmappedUserAccess: apiKey.unmappedUserAccess,
       createdAt: apiKey.createdAt,
       lastUsedAt: apiKey.lastUsedAt,
       revokedAt: apiKey.revokedAt,

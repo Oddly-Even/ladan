@@ -143,7 +143,7 @@ Best-practice integration capabilities Eneo lacks today. Each would let Ladan dr
 2. **First-class file-upload / ingest path.** Eneo leans on Ladan for durable document ingest. A native upload/ingest surface would make the data-management story symmetric.
 3. **Programmatic API-key creation.** `POST /api/v1/api-keys` is session-only, so Ladan can't self-provision the connection credential. _Workaround: operator pastes a service key created in Eneo._
 4. **Webhooks / event subscriptions.** No generic event mechanism (only a SharePoint-specific webhook), so Ladan cannot react to "file uploaded" / "message sent". That reaction is required for any future Eneo-to-Ladan knowledge mirroring.
-5. **Forward user/tenant identity headers to remote MCP servers** (OpenWebUI has `ENABLE_FORWARD_USER_INFO_HEADERS`). Needed for per-user scoping/audit and session continuity on Ladan's side.
+5. **Forward user/tenant identity headers to remote MCP servers.** Eneo [PR #464](https://github.com/eneo-ai/eneo/pull/464) adds this: per-server `forward_identity` sends `X-Eneo-User-*`, `X-Eneo-Role` (comma-separated), and `X-Eneo-Tenant-*`. Ladan already consumes them via the `eneo` header profile for per-user access and audit (see [End-user auth](end-user-auth.md)), and pairing sets `forward_identity` on every registered server. Identity headers only, no token passthrough, so the Ladan assurance tier is `asserted`. Pending an Eneo release that ships the PR.
 
 ## Not yet supported
 

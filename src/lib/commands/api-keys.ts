@@ -25,6 +25,7 @@ import {
 import { replaceResourceTags } from "@/lib/resource-tags";
 import { slugify } from "@/lib/text/slug";
 import { CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
+import { HEADER_PROFILES } from "@/lib/auth/identity/header-profiles";
 import { actorFields } from "./audit";
 
 const NameSchema = z.string().min(1).max(120);
@@ -84,6 +85,63 @@ const ToolExposureField = z
     "How MCP tools are exposed to this integration: 'flat' (default) lists every tool up front — the broadest client compatibility; 'discovery' exposes only search_tools/load_tools so the model loads tools on demand (good for large surfaces; needs a client that supports tools/list_changed); 'code' exposes search_docs/run_code so the model orchestrates the tools by writing sandboxed JS (most token-efficient for large tool sets). Omit for 'flat'.",
   );
 
+/**
+ * End-user (subject) policy + ABAC bindings — the second auth axis on top of the
+ * grant scope. Optional everywhere: a grant with no policy is all-permissive
+ * (legacy behaviour). Field names mirror `UserPolicyInput` so the command passes
+ * the parsed value straight through. See `src/lib/auth/identity/policy.ts`.
+ */
+const emailList = z.array(z.string().min(3).max(254)).nullable().optional();
+const stringList = z.array(z.string().min(1).max(200)).nullable().optional();
+const UserPolicyField = z
+  .object({
+    trustForwardedUser: z.boolean().optional(),
+    forwardedHeaderProfile: z.enum(HEADER_PROFILES).nullable().optional(),
+    requireUser: z.boolean().optional(),
+    minAssurance: z.enum(["none", "asserted", "verified"]).optional(),
+    userAllowEmails: emailList,
+    userAllowDomains: stringList,
+    userDenyEmails: emailList,
+    allowedTenants: stringList,
+    ipAllowCidrs: stringList,
+    unmappedUserAccess: z.enum(["none", "ceiling"]).optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    // A header profile only makes sense with forwarded-user trust enabled.
+    if (v.forwardedHeaderProfile != null && v.trustForwardedUser !== true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["forwardedHeaderProfile"],
+        message: "forwardedHeaderProfile requires trustForwardedUser: true",
+      });
+    }
+    // An api-key grant asserts identity via headers (max 'asserted'); it can
+    // never present a verified JWT, so 'verified' would lock everyone out.
+    if (v.minAssurance === "verified") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["minAssurance"],
+        message:
+          "minAssurance 'verified' is not reachable for an api-key grant (header identity is 'asserted'); use an OAuth-mode server instead",
+      });
+    }
+  })
+  .optional()
+  .describe("End-user access policy (forwarded-header trust, allow/deny, assurance, IP/tenant).");
+
+const BindingsField = z
+  .array(
+    z.object({
+      claimType: z.enum(["role", "group"]),
+      claimValue: z.string().min(1).max(200),
+      tagKey: z.string().min(1).max(120),
+    }),
+  )
+  .max(200)
+  .optional()
+  .describe("ABAC bindings: map an end-user role/group claim to a collection tag key.");
+
 export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
   z.object({
     name: NameSchema,
@@ -95,6 +153,8 @@ export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
     origin: OriginField,
     groupLabel: GroupLabelField,
     tags: TagsField,
+    userPolicy: UserPolicyField,
+    bindings: BindingsField,
   }),
   z.object({
     name: NameSchema,
@@ -107,6 +167,8 @@ export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
     origin: OriginField,
     groupLabel: GroupLabelField,
     tags: TagsField,
+    userPolicy: UserPolicyField,
+    bindings: BindingsField,
   }),
 ]);
 export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
@@ -126,6 +188,8 @@ export const ApiKeyCreateWireShape = {
   origin: OriginField,
   groupLabel: GroupLabelField,
   tags: TagsField,
+  userPolicy: UserPolicyField,
+  bindings: BindingsField,
 };
 
 /** Set a grant's grouping axis (origin and/or group bucket). */
@@ -165,6 +229,8 @@ export const ApiKeyScopeSchema = z.discriminatedUnion("scopeKind", [
     collections: CollectionsField,
     capabilities: CapabilitiesField,
     toolExposure: ToolExposureField,
+    userPolicy: UserPolicyField,
+    bindings: BindingsField,
   }),
   z.object({
     scopeKind: z.literal("restricted"),
@@ -173,6 +239,8 @@ export const ApiKeyScopeSchema = z.discriminatedUnion("scopeKind", [
     collections: CollectionsField,
     capabilities: CapabilitiesField,
     toolExposure: ToolExposureField,
+    userPolicy: UserPolicyField,
+    bindings: BindingsField,
   }),
 ]);
 export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
@@ -187,6 +255,8 @@ export const ApiKeyScopeWireShape = {
   collections: CollectionsField,
   capabilities: CapabilitiesField,
   toolExposure: ToolExposureField,
+  userPolicy: UserPolicyField,
+  bindings: BindingsField,
 };
 
 /**
@@ -281,6 +351,8 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         ...(input.origin ? { origin: input.origin } : {}),
         ...(input.groupLabel ? { groupLabel: input.groupLabel } : {}),
         ...(input.tags ? { tags: input.tags } : {}),
+        ...(input.userPolicy ? { userPolicy: input.userPolicy } : {}),
+        ...(input.bindings ? { bindings: input.bindings } : {}),
       },
     },
     async () => {
@@ -294,6 +366,10 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
         groupLabel: input.groupLabel ?? null,
         tags: input.tags ? toTagPairs(input.tags) : undefined,
       };
+      const subjectPlane = {
+        userPolicy: input.userPolicy,
+        bindings: input.bindings,
+      };
       return createApiKey(
         input.scopeKind === "restricted"
           ? {
@@ -305,6 +381,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
               capabilities: input.capabilities,
               toolExposure: input.toolExposure,
               ...grouping,
+              ...subjectPlane,
             }
           : {
               name: input.name,
@@ -314,6 +391,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
               capabilities: input.capabilities,
               toolExposure: input.toolExposure,
               ...grouping,
+              ...subjectPlane,
             },
       );
     },
@@ -406,6 +484,10 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
         capabilities: input.capabilities ?? null,
         // Full replace too: omitting resets to the default flat exposure.
         toolExposure: input.toolExposure ?? "flat",
+        // End-user plane: full replace when present. Editor always sends both so
+        // clearing a policy/binding set works; omit leaves them untouched.
+        userPolicy: input.userPolicy,
+        bindings: input.bindings,
       });
       if (!updated) throw new Error(`api_key ${id} not found`);
       return updated;

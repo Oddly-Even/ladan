@@ -158,6 +158,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Code mode (gateway tool orchestration in a sandbox)](docs/codemode.md)
 - [Audio transcription](docs/audio-transcription.md)
 - [OAuth setup](docs/oauth.md)
+- [End-user authentication and access policy](docs/end-user-auth.md)
 - [Observability and audit log](docs/observability.md)
 - [Storage metering (platform hosting cost)](docs/storage-metering.md)
 - [Integrations, authentication, and roles](docs/integrations.md)

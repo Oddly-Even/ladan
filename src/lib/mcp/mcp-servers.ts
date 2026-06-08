@@ -16,10 +16,15 @@ import { db } from "@/lib/db/client";
 import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import {
   apiKeyHasAccessToMcp,
+  loadApiKeyUserPolicy,
+  narrowCollectionCeilingForSubject,
   resolveApiKey,
   resolveApiKeyCeiling,
   type ApiKeyCeiling,
 } from "@/lib/auth/api-keys";
+import { resolveForwardedSubject } from "@/lib/auth/identity/resolve-subject";
+import { evaluateUserPolicy } from "@/lib/auth/identity/policy";
+import { clientIpFromRequest } from "@/lib/audit/source-ip";
 import { loadConfig } from "@/lib/config";
 import { getMcpTemplate } from "@/lib/mcp/templates/registry";
 import {
@@ -474,14 +479,41 @@ export async function resolveMcpServerForRequest(
       };
     }
     const keyCeiling = await resolveApiKeyCeiling(resolved.apiKeyId);
+    // End-user (subject) plane. The grant decides whether to trust a forwarded
+    // identity header; the policy then gates the call (allow/deny, assurance,
+    // tenant, source-IP). A grant with no end-user config evaluates as OPEN, so
+    // legacy keys are unaffected. The asserted identity (if any) flows into
+    // `ctx.caller` + audit exactly like the verified-JWT path.
+    const policy = await loadApiKeyUserPolicy(resolved.apiKeyId);
+    const identity =
+      policy.trustForwardedUser && policy.forwardedHeaderProfile
+        ? resolveForwardedSubject(request, policy.forwardedHeaderProfile)
+        : null;
+    const verdict = evaluateUserPolicy(identity, policy, clientIpFromRequest(request) ?? null);
+    if (!verdict.ok) {
+      return {
+        ok: false,
+        code: verdict.code,
+        message: verdict.message,
+        audience: null,
+        slug: row.slug,
+      };
+    }
+    // ABAC: narrow the collection ceiling per-user from the grant's role/group →
+    // collection-tag bindings (no-op when the grant has no bindings).
+    const narrowedCeiling = await narrowCollectionCeilingForSubject(
+      resolved.apiKeyId,
+      keyCeiling,
+      identity,
+    );
     return {
       ok: true,
       id: row.id,
       slug: row.slug,
       authMode: "api_key",
-      identity: null,
+      identity,
       apiKeyId: resolved.apiKeyId,
-      keyCeiling,
+      keyCeiling: narrowedCeiling,
       audience: null,
       effectiveScopes: [],
     };
@@ -508,6 +540,8 @@ export async function resolveMcpServerForRequest(
     audienceOverride: config.OAUTH_AUDIENCE ?? null,
     defaultScopes: config.OAUTH_DEFAULT_SCOPES,
     clockToleranceSeconds: config.OAUTH_CLOCK_TOLERANCE_SECONDS,
+    rolesClaim: config.OAUTH_ROLES_CLAIM,
+    groupsClaim: config.OAUTH_GROUPS_CLAIM,
   };
   const audience = deploymentOauth.audienceOverride ?? audienceFor(row.slug);
   const effectiveRequiredScopes = resolveEffectiveScopes(

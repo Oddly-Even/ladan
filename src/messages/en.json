@@ -2034,6 +2034,52 @@
         "eservices": "E-services"
       }
     },
+    "access": {
+      "title": "End-user identity & access",
+      "subtitle": "Enforce per-user access for the people behind this grant. The user need not have a Ladan account — policy is evaluated against the identity the integration forwards or proves.",
+      "trustLabel": "Trust forwarded user identity",
+      "trustHelp": "Read the end-user from headers the integration sends. Only as strong as the bearer's secrecy and the network path — keep it off unless the integration is trusted to strip inbound user headers.",
+      "profileLabel": "Header profile",
+      "profileHelp": "Which forwarded-header convention this integration uses.",
+      "profile": {
+        "openwebui": "OpenWebUI (X-OpenWebUI-User-*)",
+        "eneo": "Eneo (X-Eneo-User-*, role, tenant)",
+        "forward-auth": "Forward-auth proxy (X-Forwarded-*)"
+      },
+      "requireUserLabel": "Require an end-user",
+      "requireUserHelp": "Reject calls that carry no end-user identity.",
+      "assuranceLabel": "Minimum assurance",
+      "assuranceNone": "Any",
+      "assuranceNoneHelp": "No assurance requirement.",
+      "assuranceAsserted": "Asserted",
+      "assuranceAssertedHelp": "Require an identity asserted by the trusted integration (forwarded header).",
+      "allowDomainsLabel": "Allowed email domains",
+      "allowDomainsHelp": "One per line. If set, the user's email domain must match.",
+      "allowEmailsLabel": "Allowed emails",
+      "allowEmailsHelp": "One per line. If set, the user's email must match.",
+      "denyEmailsLabel": "Blocked emails",
+      "denyEmailsHelp": "One per line. Always denied, overrides allow rules.",
+      "ipAllowLabel": "Allowed source IPs",
+      "ipAllowHelp": "CIDR ranges, one per line (e.g. 10.0.0.0/8). Binds the grant to the proxy's network.",
+      "tenantsLabel": "Allowed tenants",
+      "tenantsHelp": "Eneo tenant id or name, one per line. If set, only these tenants are accepted.",
+      "bindingsLabel": "Role & group access",
+      "bindingsHelp": "Map an end-user role or group to the collections carrying a tag. The grant exposes the union of matched tags, intersected with its own scope.",
+      "bindingArrow": "→",
+      "claimType": {
+        "role": "Role",
+        "group": "Group"
+      },
+      "claimValuePlaceholder": "e.g. hr-admin",
+      "addBinding": "Add mapping",
+      "removeBinding": "Remove mapping",
+      "noTags": "No collection tags yet. Tag collections first to enable role- and group-based access.",
+      "unmappedLabel": "Users without a mapping",
+      "unmapped": {
+        "none": "Get no collections",
+        "ceiling": "Get the grant's collections"
+      }
+    },
     "wizard": {
       "sidebarDescription": "Create access for one MCP client — Claude Code, a chat platform, or a custom agent — and choose which collections it can search.",
       "stepIndicator": "Step {current} / {total}",

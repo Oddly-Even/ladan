@@ -92,6 +92,32 @@ export async function listResourceTagsById(
   return listResourceTags(resourceType, [resourceId]);
 }
 
+/**
+ * The distinct resource ids of `resourceType` bearing ANY of the given tag
+ * keys. Used by the end-user ABAC layer to turn a subject's bound collection
+ * tag keys into a collection-id set. Empty input ⇒ `[]`.
+ */
+export async function listResourceIdsByTagKeys(
+  resourceType: ResourceType,
+  tagKeys: string[],
+): Promise<string[]> {
+  if (tagKeys.length === 0) return [];
+  const rows = await db
+    .selectDistinct({ id: resourceTag.resourceId })
+    .from(resourceTag)
+    .where(and(eq(resourceTag.resourceType, resourceType), inArray(resourceTag.key, tagKeys)));
+  return rows.map((r) => r.id);
+}
+
+/** Distinct collection tag options (key + label) — for the ABAC binding editor. */
+export async function listCollectionTagOptions(): Promise<{ key: string; label: string }[]> {
+  return db
+    .selectDistinct({ key: resourceTag.key, label: resourceTag.label })
+    .from(resourceTag)
+    .where(eq(resourceTag.resourceType, "collection"))
+    .orderBy(resourceTag.label);
+}
+
 export function groupTagsByResourceId(tags: ResourceTagRow[]): Map<string, ResourceTagRow[]> {
   const grouped = new Map<string, ResourceTagRow[]>();
   for (const tag of tags) {

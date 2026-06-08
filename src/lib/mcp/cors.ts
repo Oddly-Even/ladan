@@ -9,17 +9,30 @@
  * would go here.
  */
 
+import { ALL_FORWARDED_USER_HEADERS } from "@/lib/auth/identity/header-profiles";
+
+// `X-Session-Id` is sent by OpenWebUI on every browser-side OpenAPI tool call
+// (the per-chat session key we derive file-workbench sessions from). Browser
+// preflight rejects the call unless it's allow-listed here — applies to the
+// stateless search projection too, not just file-workbench. `X-OpenWebUI-Chat-Id`
+// is the server-side equivalent (forwarded for global tool servers). The
+// forwarded-user identity headers (X-OpenWebUI-User-*, X-Eneo-*, X-Forwarded-*)
+// are allow-listed so a header-trusting grant works when called browser-side too.
+const ALLOWED_REQUEST_HEADERS = [
+  "Authorization",
+  "Content-Type",
+  "Mcp-Session-Id",
+  "X-Session-Id",
+  "X-OpenWebUI-Chat-Id",
+  "Last-Event-ID",
+  "Mcp-Protocol-Version",
+  ...ALL_FORWARDED_USER_HEADERS,
+];
+
 export const MCP_CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS, DELETE",
-  // `X-Session-Id` is sent by OpenWebUI on every browser-side OpenAPI tool call
-  // (the per-chat session key we derive file-workbench sessions from). Browser
-  // preflight rejects the call unless it's allow-listed here — applies to the
-  // stateless search projection too, not just file-workbench. `X-OpenWebUI-Chat-Id`
-  // is the server-side equivalent (forwarded for global tool servers); allow-listed
-  // too so the same projection works if such a server is ever called browser-side.
-  "Access-Control-Allow-Headers":
-    "Authorization, Content-Type, Mcp-Session-Id, X-Session-Id, X-OpenWebUI-Chat-Id, Last-Event-ID, Mcp-Protocol-Version",
+  "Access-Control-Allow-Headers": ALLOWED_REQUEST_HEADERS.join(", "),
   "Access-Control-Expose-Headers": "Mcp-Session-Id, Mcp-Protocol-Version",
   "Access-Control-Max-Age": "86400",
 };

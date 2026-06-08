@@ -841,6 +841,45 @@ export const apiKey = pgTable(
      * tags live separately in `resource_tag` (`resourceType='api_key'`).
      */
     groupLabel: text("group_label"),
+    // ---- End-user (subject) plane: per-grant policy ----
+    // A grant is the integration credential; these columns enforce WHICH human
+    // behind that integration may use it. Claim-based — the end-user need not
+    // exist as a Ladan row. All default to the all-permissive shape so existing
+    // grants behave exactly as before. See src/lib/auth/identity/policy.ts.
+    //
+    /** Read forwarded identity headers for `forwardedHeaderProfile` (the `asserted` tier). */
+    trustForwardedUser: boolean("trust_forwarded_user").notNull().default(false),
+    /** Which standardized header profile to read. NULL unless trust is on. */
+    forwardedHeaderProfile: text("forwarded_header_profile", {
+      enum: ["openwebui", "eneo", "forward-auth"],
+    }),
+    /** Reject calls that present no end-user. */
+    requireUser: boolean("require_user").notNull().default(false),
+    /** Minimum identity assurance the subject must meet. */
+    minAssurance: text("min_assurance", { enum: ["none", "asserted", "verified"] })
+      .notNull()
+      .default("none"),
+    /** Exact-email allowlist; NULL ⇒ no email-allow constraint. */
+    userAllowEmails: jsonb("user_allow_emails").$type<string[] | null>(),
+    /** Email-domain allowlist; NULL ⇒ none. */
+    userAllowDomains: jsonb("user_allow_domains").$type<string[] | null>(),
+    /** Exact-email denylist (always wins over allow rules). */
+    userDenyEmails: jsonb("user_deny_emails").$type<string[] | null>(),
+    /** Allowed Eneo tenant id/name; NULL ⇒ any tenant. */
+    allowedTenants: jsonb("allowed_tenants").$type<string[] | null>(),
+    /** Source-IP CIDR allowlist (IPv4/IPv6); NULL ⇒ any IP. */
+    ipAllowCidrs: jsonb("ip_allow_cidrs").$type<string[] | null>(),
+    /**
+     * What an end-user whose role/group matches NO `api_key_user_binding` row
+     * gets, when this grant has bindings at all (ABAC active):
+     *   - `none`    — no collections (least privilege; the default).
+     *   - `ceiling` — the grant's own collection ceiling (bindings only *add*
+     *     access for mapped users, never restrict the unmapped).
+     * Ignored when the grant has no bindings.
+     */
+    unmappedUserAccess: text("unmapped_user_access", { enum: ["none", "ceiling"] })
+      .notNull()
+      .default("none"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -850,6 +889,11 @@ export const apiKey = pgTable(
     index("api_key_origin_idx").on(t.origin),
     // Backs both the group GROUP BY and the in-group ORDER BY created_at DESC.
     index("api_key_group_label_created_idx").on(t.groupLabel, t.createdAt.desc()),
+    // A header profile only makes sense when forwarded-user trust is enabled.
+    check(
+      "api_key_forwarded_profile_requires_trust",
+      sql`${t.trustForwardedUser} OR ${t.forwardedHeaderProfile} IS NULL`,
+    ),
   ],
 );
 
@@ -872,6 +916,35 @@ export const apiKeyCollection = pgTable(
       .notNull(),
   },
   (t) => [primaryKey({ columns: [t.apiKeyId, t.collectionId] })],
+);
+
+/**
+ * ABAC bindings for a grant (the end-user plane): map a forwarded/verified
+ * end-user `role` or `group` claim value to a collection `tagKey`. At request
+ * time the subject's roles ∪ groups select the matching bindings; the union of
+ * their `tagKey`s resolves (via `resource_tag`, `resourceType='collection'`) to
+ * a collection set that is **intersected** with the grant's own ceiling. Pure
+ * narrowing — bindings can never widen a grant past its ceiling. Absent ⇒ ABAC
+ * inactive (every authorized end-user sees the full grant ceiling).
+ */
+export const apiKeyUserBinding = pgTable(
+  "api_key_user_binding",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    apiKeyId: uuid("api_key_id")
+      .references(() => apiKey.id, { onDelete: "cascade" })
+      .notNull(),
+    /** Which claim dimension this binding matches on. */
+    claimType: text("claim_type", { enum: ["role", "group"] }).notNull(),
+    /** The role/group value to match (exact, case-insensitive at eval time). */
+    claimValue: text("claim_value").notNull(),
+    /** The collection `resource_tag.key` this binding grants access to. */
+    tagKey: text("tag_key").notNull(),
+  },
+  (t) => [
+    uniqueIndex("api_key_user_binding_uq").on(t.apiKeyId, t.claimType, t.claimValue, t.tagKey),
+    index("api_key_user_binding_key_idx").on(t.apiKeyId),
+  ],
 );
 
 /**

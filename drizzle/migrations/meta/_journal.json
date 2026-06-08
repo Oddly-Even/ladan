@@ -603,6 +603,20 @@
       "when": 1780853232773,
       "tag": "0085_rapid_radioactive_man",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1780899256658,
+      "tag": "0086_dashing_albert_cleary",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1780900109226,
+      "tag": "0087_nebulous_drax",
+      "breakpoints": true
     }
   ]
 }

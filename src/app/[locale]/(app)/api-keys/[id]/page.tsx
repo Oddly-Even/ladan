@@ -13,6 +13,7 @@ import {
   listApiKeyGroupLabels,
   listApiKeyTagOptions,
 } from "@/lib/auth/api-keys";
+import { listCollectionTagOptions } from "@/lib/resource-tags";
 import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { resolveGrantConnections } from "@/lib/mcp/grant-connections";
 import { listCollections } from "@/lib/providers/collections";
@@ -45,15 +46,23 @@ export async function generateMetadata({
 export default async function ApiKeyDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await requireCan("manage", "ApiKey");
   const { id } = await params;
-  const [key, servers, collections, completionModelRows, tagOptions, groupLabels] =
-    await Promise.all([
-      loadApiKeyWithScope(id),
-      listMcpServers(),
-      listCollections(),
-      listCompletionModels(),
-      listApiKeyTagOptions(),
-      listApiKeyGroupLabels(),
-    ]);
+  const [
+    key,
+    servers,
+    collections,
+    completionModelRows,
+    tagOptions,
+    groupLabels,
+    collectionTagOptions,
+  ] = await Promise.all([
+    loadApiKeyWithScope(id),
+    listMcpServers(),
+    listCollections(),
+    listCompletionModels(),
+    listApiKeyTagOptions(),
+    listApiKeyGroupLabels(),
+    listCollectionTagOptions(),
+  ]);
   if (!key) notFound();
   const effectiveEndpoints = await apiKeyEffectiveToolsAction(id);
   const steeringPrompt = await apiKeySteeringPromptAction(id);
@@ -182,6 +191,10 @@ export default async function ApiKeyDetailPage({ params }: { params: Promise<{ i
           collectionIds={key.collectionIds}
           capabilities={key.capabilities}
           toolExposure={key.toolExposure}
+          userPolicy={key.userPolicy}
+          unmappedUserAccess={key.unmappedUserAccess}
+          bindings={key.bindings}
+          collectionTagOptions={collectionTagOptions}
           servers={apiKeyServers}
           collections={collectionOptions}
           revoked={key.revokedAt !== null}

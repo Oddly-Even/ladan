@@ -73,6 +73,15 @@ const ConfigSchema = z.object({
   // claims. Containerized deployments (especially Docker on macOS) are
   // prone to small drifts between the IdP and the app container.
   OAUTH_CLOCK_TOLERANCE_SECONDS: z.coerce.number().int().min(0).max(120).default(30),
+  // Dot-path of the JWT claim carrying the end-user's role names, used for
+  // per-user policy + role→resource bindings on oauth-mode servers. IdPs
+  // differ: Keycloak nests under `realm_access.roles`, others emit a flat
+  // `roles`. String values are comma/space split; arrays are taken as-is.
+  // Empty (default) disables role extraction from the token.
+  OAUTH_ROLES_CLAIM: z.string().default(""),
+  // Dot-path of the JWT claim carrying the end-user's group names (commonly
+  // `groups`). Empty (default) disables group extraction.
+  OAUTH_GROUPS_CLAIM: z.string().default(""),
 
   // ---- Operator-login OIDC client (optional) ----
   // When set, the /login page shows a "Sign in with IdP" button alongside

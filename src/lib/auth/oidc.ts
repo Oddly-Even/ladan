@@ -206,6 +206,13 @@ export async function verifyIdToken(input: {
     preferredUsername: stringClaim(payload, "preferred_username"),
     issuer: payload.iss,
     scopes,
+    // Operator login maps privilege via scopes (see roleFromScopes), not via
+    // role/group claims — those are the end-user plane. Leave them empty here.
+    roles: [],
+    groups: [],
+    tenant: null,
+    assurance: "verified",
+    source: "oauth",
     raw: payload,
   };
 }

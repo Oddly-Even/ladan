@@ -14,6 +14,7 @@ import {
   updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
 import type { ApiKeyWithScope } from "@/lib/auth/api-keys";
+import { OPEN_USER_POLICY } from "@/lib/auth/identity/policy";
 import { slugify } from "@/lib/text/slug";
 import type { ResourceAdapter } from "../resource-adapter";
 import type { SpecApiKey } from "../spec";
@@ -72,7 +73,8 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
       note: "store now — the token is not retrievable later",
     });
     // The declarative spec doesn't (yet) model the collection/capability
-    // ceilings, so config-managed keys are always unrestricted on those axes.
+    // ceilings or the end-user policy, so config-managed keys are always
+    // unrestricted on those axes.
     return {
       ...row,
       scopeKind: s.scopeKind,
@@ -84,6 +86,8 @@ export const apiKeysAdapter: ResourceAdapter<SpecApiKey, TActual> = {
         label,
         kind: "user" as const,
       })),
+      userPolicy: OPEN_USER_POLICY,
+      bindings: [],
     };
   },
 

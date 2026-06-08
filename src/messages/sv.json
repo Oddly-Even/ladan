@@ -2009,6 +2009,52 @@
         "eservices": "E-tjänster"
       }
     },
+    "access": {
+      "title": "Slutanvändarens identitet och åtkomst",
+      "subtitle": "Tillämpa åtkomst per användare för personerna bakom den här åtkomsten. Användaren behöver inte ha ett Ladan-konto — policyn utvärderas mot den identitet som integrationen skickar med eller styrker.",
+      "trustLabel": "Lita på vidarebefordrad användaridentitet",
+      "trustHelp": "Läs slutanvändaren från headers som integrationen skickar. Säkerheten är bara så stark som nyckelns sekretess och nätverksvägen — håll detta avstängt om inte integrationen kan rensa inkommande användarheaders.",
+      "profileLabel": "Headerprofil",
+      "profileHelp": "Vilken konvention för vidarebefordrade headers integrationen använder.",
+      "profile": {
+        "openwebui": "OpenWebUI (X-OpenWebUI-User-*)",
+        "eneo": "Eneo (X-Eneo-User-*, roll, tenant)",
+        "forward-auth": "Forward-auth-proxy (X-Forwarded-*)"
+      },
+      "requireUserLabel": "Kräv en slutanvändare",
+      "requireUserHelp": "Avvisa anrop som saknar slutanvändaridentitet.",
+      "assuranceLabel": "Lägsta tillförlitlighet",
+      "assuranceNone": "Valfri",
+      "assuranceNoneHelp": "Inget krav på tillförlitlighet.",
+      "assuranceAsserted": "Försäkrad",
+      "assuranceAssertedHelp": "Kräv en identitet som den betrodda integrationen försäkrar (vidarebefordrad header).",
+      "allowDomainsLabel": "Tillåtna e-postdomäner",
+      "allowDomainsHelp": "En per rad. Om angiven måste användarens e-postdomän matcha.",
+      "allowEmailsLabel": "Tillåtna e-postadresser",
+      "allowEmailsHelp": "En per rad. Om angiven måste användarens e-post matcha.",
+      "denyEmailsLabel": "Blockerade e-postadresser",
+      "denyEmailsHelp": "En per rad. Nekas alltid, har företräde framför tillåt-regler.",
+      "ipAllowLabel": "Tillåtna käll-IP",
+      "ipAllowHelp": "CIDR-intervall, ett per rad (t.ex. 10.0.0.0/8). Binder åtkomsten till proxyns nätverk.",
+      "tenantsLabel": "Tillåtna tenants",
+      "tenantsHelp": "Eneo tenant-id eller namn, ett per rad. Om angiven accepteras endast dessa tenants.",
+      "bindingsLabel": "Roll- och gruppåtkomst",
+      "bindingsHelp": "Koppla en slutanvändares roll eller grupp till de samlingar som har en viss tagg. Åtkomsten exponerar unionen av matchade taggar, snittad med sin egen omfattning.",
+      "bindingArrow": "→",
+      "claimType": {
+        "role": "Roll",
+        "group": "Grupp"
+      },
+      "claimValuePlaceholder": "t.ex. hr-admin",
+      "addBinding": "Lägg till koppling",
+      "removeBinding": "Ta bort koppling",
+      "noTags": "Inga samlingstaggar ännu. Tagga samlingar först för att aktivera roll- och gruppbaserad åtkomst.",
+      "unmappedLabel": "Användare utan koppling",
+      "unmapped": {
+        "none": "Får inga samlingar",
+        "ceiling": "Får åtkomstens samlingar"
+      }
+    },
     "wizard": {
       "sidebarDescription": "Skapa åtkomst för en MCP-klient — Claude Code, en chattplattform eller en egen agent — och välj vilka samlingar den får söka i.",
       "stepIndicator": "Steg {current} / {total}",

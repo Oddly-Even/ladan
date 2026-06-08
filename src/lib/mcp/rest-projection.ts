@@ -33,6 +33,7 @@ import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { ToolCallerActor } from "@/lib/auth/authz-context";
 import type { ActorKind } from "@/lib/audit/types";
+import { callerAuditParams } from "@/lib/audit/caller-params";
 
 /** Header OpenWebUI sends per chat on browser-side tool calls (verified v0.9.6). */
 export const SESSION_HEADER = "x-session-id";
@@ -197,11 +198,20 @@ export async function listProjectedTools(
   }
 }
 
-/** Audit actor fields for a REST projection call (api_key or none only). */
+/**
+ * Audit actor fields for a REST projection call (api_key or none only). The
+ * api_key is the accountable credential; any asserted/verified end-user behind
+ * it rides in `callerParams` (same shape as the native wire). `none` servers
+ * present no credential → anonymous.
+ */
 export function restProjectionAuditActor(resolved: ResolveMcpServerSuccess): {
   actorKind: ActorKind;
   actorRef: string;
+  callerParams: Record<string, unknown>;
 } {
-  if (resolved.apiKeyId) return { actorKind: "api-key", actorRef: resolved.apiKeyId };
-  return { actorKind: "anonymous", actorRef: resolved.id };
+  const callerParams = callerAuditParams(resolved.identity);
+  if (resolved.apiKeyId) {
+    return { actorKind: "api-key", actorRef: resolved.apiKeyId, callerParams };
+  }
+  return { actorKind: "anonymous", actorRef: resolved.id, callerParams };
 }

@@ -101,9 +101,11 @@ export async function POST(
     await conn.close();
   }
 
+  const auditActor = restProjectionAuditActor(resolution.ctx.resolved);
   await recordAudit({
     action: "mcp.tool.call",
-    ...restProjectionAuditActor(resolution.ctx.resolved),
+    actorKind: auditActor.actorKind,
+    actorRef: auditActor.actorRef,
     sessionRef: sessionId,
     targetType: "mcp_server",
     targetId: resolution.ctx.resolved.id,
@@ -112,6 +114,7 @@ export async function POST(
       arguments: args,
       transport: "openapi",
       mcpServerId: resolution.ctx.resolved.id,
+      ...auditActor.callerParams,
     },
     result: auditResult,
     latencyMs: Date.now() - startedAt,

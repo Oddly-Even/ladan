@@ -91,6 +91,7 @@
     "drizzle-zod": "^0.8.3",
     "exceljs": "^4.4.0",
     "ioredis": "^5.10.1",
+    "ipaddr.js": "^2.4.0",
     "jose": "^6.2.3",
     "js-tiktoken": "^1.0.21",
     "jsdom": "^29.1.1",

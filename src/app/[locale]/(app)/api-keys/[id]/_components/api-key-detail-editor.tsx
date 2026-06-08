@@ -10,14 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ConfirmDialog } from "@/components/ui/form-dialog";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
@@ -28,11 +21,19 @@ import {
   setApiKeyScopeAction,
 } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { UserPolicy } from "@/lib/auth/identity/policy";
 import {
   ScopeFields,
   type CollectionOption,
   type ToolExposure,
 } from "../../_components/scope-fields";
+import {
+  EndUserAccessCard,
+  joinList,
+  splitList,
+  type AccessBindingRow,
+  type AccessFormState,
+} from "../../_components/end-user-access-card";
 import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
 
 type ServerOption = { id: string; slug: string; name: string };
@@ -45,6 +46,10 @@ export function ApiKeyDetailEditor({
   collectionIds: initialCollectionIds,
   capabilities: initialCapabilities,
   toolExposure: initialToolExposure,
+  userPolicy: initialUserPolicy,
+  unmappedUserAccess: initialUnmappedUserAccess,
+  bindings: initialBindings,
+  collectionTagOptions,
   servers,
   collections,
   revoked,
@@ -56,6 +61,10 @@ export function ApiKeyDetailEditor({
   collectionIds: string[];
   capabilities: Capability[] | null;
   toolExposure: ToolExposure;
+  userPolicy: UserPolicy;
+  unmappedUserAccess: "none" | "ceiling";
+  bindings: AccessBindingRow[];
+  collectionTagOptions: { key: string; label: string }[];
   servers: ServerOption[];
   collections: CollectionOption[];
   revoked: boolean;
@@ -82,6 +91,21 @@ export function ApiKeyDetailEditor({
   );
   const [apiAccess, setApiAccess] = useState(initialApiAccess);
   const [toolExposure, setToolExposure] = useState<ToolExposure>(initialToolExposure);
+  const [access, setAccess] = useState<AccessFormState>({
+    trustForwardedUser: initialUserPolicy.trustForwardedUser,
+    forwardedHeaderProfile: initialUserPolicy.forwardedHeaderProfile,
+    requireUser: initialUserPolicy.requireUser,
+    // api-key grants can never reach 'verified'; clamp the seed to 'asserted'.
+    minAssurance:
+      initialUserPolicy.minAssurance === "verified" ? "asserted" : initialUserPolicy.minAssurance,
+    userAllowEmails: joinList(initialUserPolicy.allowEmails),
+    userAllowDomains: joinList(initialUserPolicy.allowDomains),
+    userDenyEmails: joinList(initialUserPolicy.denyEmails),
+    allowedTenants: joinList(initialUserPolicy.allowedTenants),
+    ipAllowCidrs: joinList(initialUserPolicy.ipAllowCidrs),
+    unmappedUserAccess: initialUnmappedUserAccess,
+    bindings: initialBindings,
+  });
   const [savingScope, setSavingScope] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [revoking, setRevoking] = useState(false);
@@ -131,6 +155,21 @@ export function ApiKeyDetailEditor({
     setSavingScope(true);
     const collections = selectedCollections.size > 0 ? [...selectedCollections] : undefined;
     const capabilities = selectedCapabilities.size > 0 ? [...selectedCapabilities] : undefined;
+    // End-user plane: serialize the form to the command's userPolicy + bindings
+    // shape. Sent on every save (full replace) so clearing a field works.
+    const userPolicy = {
+      trustForwardedUser: access.trustForwardedUser,
+      forwardedHeaderProfile: access.trustForwardedUser ? access.forwardedHeaderProfile : null,
+      requireUser: access.requireUser,
+      minAssurance: access.minAssurance,
+      userAllowEmails: splitList(access.userAllowEmails),
+      userAllowDomains: splitList(access.userAllowDomains),
+      userDenyEmails: splitList(access.userDenyEmails),
+      allowedTenants: splitList(access.allowedTenants),
+      ipAllowCidrs: splitList(access.ipAllowCidrs),
+      unmappedUserAccess: access.unmappedUserAccess,
+    };
+    const bindings = access.bindings.filter((b) => b.claimValue.trim().length > 0 && b.tagKey);
     try {
       await setApiKeyScopeAction(
         apiKeyId,
@@ -142,8 +181,18 @@ export function ApiKeyDetailEditor({
               collections,
               capabilities,
               toolExposure,
+              userPolicy,
+              bindings,
             }
-          : { scopeKind: "all", apiAccess, collections, capabilities, toolExposure },
+          : {
+              scopeKind: "all",
+              apiAccess,
+              collections,
+              capabilities,
+              toolExposure,
+              userPolicy,
+              bindings,
+            },
       );
       toast.success(tToast("scopeSaved"));
       router.refresh();
@@ -285,12 +334,20 @@ export function ApiKeyDetailEditor({
             </CollapsibleContent>
           </Collapsible>
         </CardContent>
-        <CardFooter className="justify-end">
-          <Button onClick={onSaveScope} disabled={savingScope}>
-            {savingScope ? t("savingScope") : t("saveScopeButton")}
-          </Button>
-        </CardFooter>
       </Card>
+
+      <EndUserAccessCard
+        value={access}
+        onChange={setAccess}
+        collectionTagOptions={collectionTagOptions}
+        disabled={revoked}
+      />
+
+      <div className="flex justify-end">
+        <Button onClick={onSaveScope} disabled={savingScope}>
+          {savingScope ? t("savingScope") : t("saveScopeButton")}
+        </Button>
+      </div>
 
       <Card>
         <CardHeader>

@@ -29,6 +29,8 @@ export type MockIdpClaims = {
   kidOverride?: string | null;
   /** Override the `alg` header (e.g. to test rejected algorithms). */
   algOverride?: string;
+  /** Arbitrary extra claims (e.g. `roles`, `groups`, `realm_access`) for claim-path tests. */
+  extraClaims?: Record<string, unknown>;
 };
 
 export type MockIdp = {
@@ -85,6 +87,7 @@ export async function startMockIdp(): Promise<MockIdp> {
     claims: MockIdpClaims,
   ): Promise<string> {
     const builder = new SignJWT({
+      ...(claims.extraClaims ?? {}),
       ...(claims.email !== undefined ? { email: claims.email } : {}),
       ...(claims.name !== undefined ? { name: claims.name } : {}),
       ...(claims.preferredUsername !== undefined

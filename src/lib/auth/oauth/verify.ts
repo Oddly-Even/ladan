@@ -10,6 +10,7 @@
  */
 import { decodeProtectedHeader, errors as joseErrors, jwtVerify, type JWTPayload } from "jose";
 import { logger } from "@/lib/logger";
+import { getClaimByPath, normalizeNameList } from "@/lib/auth/identity/normalize";
 import { getJwks } from "./discovery";
 import { OAuthVerificationError, type CallerIdentity, type DeploymentOAuthConfig } from "./types";
 
@@ -110,6 +111,13 @@ export async function verifyJwt(input: VerifyJwtInput): Promise<CallerIdentity> 
     preferredUsername: stringClaim(payload, "preferred_username"),
     issuer: payload.iss,
     scopes,
+    roles: config.rolesClaim ? normalizeNameList(getClaimByPath(payload, config.rolesClaim)) : [],
+    groups: config.groupsClaim
+      ? normalizeNameList(getClaimByPath(payload, config.groupsClaim))
+      : [],
+    tenant: null,
+    assurance: "verified",
+    source: "oauth",
     raw: payload,
   };
 

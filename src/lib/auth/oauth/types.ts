@@ -8,10 +8,29 @@ import type { JWTPayload } from "jose";
 export type AuthMode = "api_key" | "oauth";
 
 /**
- * Standard OIDC claims extracted from a verified JWT. `email`, `name`, and
- * `preferredUsername` are best-effort — the IdP may not include them. `sub`
- * and `issuer` are always present (the verifier rejects tokens without
- * them).
+ * How strongly the end-user identity behind a call is established:
+ *   - `none`     — no end-user (machine api_key, or trust not enabled).
+ *   - `asserted` — claimed by a trusted proxy/integration via forwarded
+ *     headers. Only as strong as the bearer's secrecy + network boundary;
+ *     spoofable by anyone holding the bearer. See docs/end-user-auth.md.
+ *   - `verified` — extracted from a cryptographically verified OAuth2 JWT.
+ *     The only spoof-proof tier.
+ */
+export type IdentityAssurance = "none" | "asserted" | "verified";
+
+/** Where a `CallerIdentity` came from. */
+export type IdentitySource = "oauth" | "forwarded_header";
+
+/**
+ * Normalized end-user identity, produced by BOTH auth paths:
+ *   - the OAuth2 JWT verifier (`assurance:"verified"`, `source:"oauth"`), and
+ *   - the forwarded-header resolver (`assurance:"asserted"`,
+ *     `source:"forwarded_header"`).
+ *
+ * `email`, `name`, and `preferredUsername` are best-effort — the IdP / proxy
+ * may not include them. `sub` and `issuer` are always present. `roles`,
+ * `groups`, and `tenant` drive per-user policy and attribute-based scoping;
+ * each defaults to `[]` / `null` when the source carries nothing.
  */
 export type CallerIdentity = {
   sub: string;
@@ -19,8 +38,18 @@ export type CallerIdentity = {
   name: string | null;
   preferredUsername: string | null;
   issuer: string;
-  /** Resolved scopes from the token's `scope` claim (string or array form). */
+  /** Resolved scopes from the token's `scope` claim (string or array form). Empty for headers. */
   scopes: string[];
+  /** Normalized role names (OIDC role claim; openwebui single role; eneo comma-split). */
+  roles: string[];
+  /** Normalized group names (forward-auth groups; OIDC groups claim). */
+  groups: string[];
+  /** Multi-tenant origin (eneo `X-Eneo-Tenant-*`); null when the source has no tenant. */
+  tenant: { id: string | null; name: string | null } | null;
+  /** Assurance level — `verified` for the JWT path, `asserted` for headers. */
+  assurance: IdentityAssurance;
+  /** Origin of this identity. */
+  source: IdentitySource;
   /** Full decoded payload for downstream tools that need a less-common claim. */
   raw: JWTPayload;
 };
@@ -41,6 +70,14 @@ export type DeploymentOAuthConfig = {
   defaultScopes: string[];
   /** Seconds of clock skew tolerated on `exp` / `nbf` validation. */
   clockToleranceSeconds: number;
+  /**
+   * Dot-path of the JWT claim carrying role names (IdPs differ: `roles`,
+   * `realm_access.roles`). Read with both string and array values; a string
+   * is comma/space split. Empty string disables role extraction.
+   */
+  rolesClaim: string;
+  /** Dot-path of the JWT claim carrying group names (e.g. `groups`). Empty disables. */
+  groupsClaim: string;
 };
 
 export type OAuthVerificationErrorCode =
@@ -50,7 +87,12 @@ export type OAuthVerificationErrorCode =
   | "expired"
   | "insufficient_scope"
   | "discovery_failed"
-  | "missing_bearer";
+  | "missing_bearer"
+  // End-user policy outcomes (shared resolver failure vocabulary):
+  //   - subject_required → no end-user presented when the grant requires one (401)
+  //   - subject_forbidden → end-user presented but denied / assurance too low (403)
+  | "subject_required"
+  | "subject_forbidden";
 
 export class OAuthVerificationError extends Error {
   readonly code: OAuthVerificationErrorCode;
@@ -79,6 +121,6 @@ export class OAuthVerificationError extends Error {
  * client retries (and the server log captures the upstream error).
  */
 export function httpStatusForCode(code: OAuthVerificationErrorCode): 401 | 403 {
-  if (code === "insufficient_scope") return 403;
+  if (code === "insufficient_scope" || code === "subject_forbidden") return 403;
   return 401;
 }

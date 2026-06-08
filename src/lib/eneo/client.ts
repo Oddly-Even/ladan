@@ -42,6 +42,12 @@ export type EneoMcpServerCreate = {
    * the persisted tenant credential is set separately via `setMcpServerSettings`.
    */
   http_auth_config_schema?: Record<string, unknown> | null;
+  /**
+   * Forward end-user identity headers (`X-Eneo-User-*` / `-Role` / `-Tenant-*`)
+   * to this remote server (Eneo PR #464). Older Eneo builds without the column
+   * ignore the field (pydantic drops unknown keys), so it is safe to always send.
+   */
+  forward_identity?: boolean;
 };
 
 /** Eneo's `MCPServerCreateResponse` — `{ server, connection }`. */
@@ -64,6 +70,8 @@ export type EneoMcpServerUpdate = {
   http_auth_type?: "none" | "bearer";
   description?: string;
   http_auth_config_schema?: Record<string, unknown> | null;
+  /** Forward end-user identity headers to this server (Eneo PR #464). See create body. */
+  forward_identity?: boolean;
 };
 
 /** Eneo's `MCPServerToolSyncResponse` — the pending changeset after a sync. */
