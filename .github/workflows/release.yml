@@ -26,6 +26,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Set up Buildx
+        id: buildx
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
@@ -58,6 +59,26 @@ jobs:
             org.opencontainers.image.vendor=Oddly Even AB
             org.opencontainers.image.licenses=Elastic-2.0
 
+      # Persist Next's compilation cache (the Dockerfile's .next/cache mount)
+      # across runs. A bare BuildKit cache mount is local to the (ephemeral)
+      # runner's builder, so it has to be saved/restored via actions/cache.
+      - name: Restore Next build cache
+        id: next-cache
+        uses: actions/cache@v4
+        with:
+          path: .next-cache
+          key: next-build-cache-${{ github.run_id }}
+          restore-keys: |
+            next-build-cache-
+
+      - name: Inject Next cache into Buildx
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          cache-map: |
+            { ".next-cache": "/app/.next/cache" }
+          skip-extraction: ${{ steps.next-cache.outputs.cache-hit }}
+
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
@@ -66,7 +87,10 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Registry layer cache (durable, unlike type=gha which evicts large
+          # node_modules layers) — restores the bun install layers when
+          # package.json/bun.lock are unchanged.
+          cache-from: type=registry,ref=ghcr.io/oddly-even/ladan:buildcache
+          cache-to: type=registry,ref=ghcr.io/oddly-even/ladan:buildcache,mode=max
           provenance: true
           sbom: true

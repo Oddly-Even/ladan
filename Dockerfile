@@ -35,7 +35,11 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN DATABASE_URL="postgres://build:build@localhost:5432/build" \
+# --mount caches Next's compilation cache across builds (persisted in CI via
+# buildkit-cache-dance). It also keeps .next/cache out of the copied .next layer,
+# since the cache is a mount, not part of the build stage's filesystem.
+RUN --mount=type=cache,target=/app/.next/cache \
+    DATABASE_URL="postgres://build:build@localhost:5432/build" \
     REDIS_URL="redis://localhost:6379" \
     APP_ENCRYPTION_KEY="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" \
     S3_ENDPOINT="http://localhost:9000" \
