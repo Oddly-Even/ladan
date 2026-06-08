@@ -30,6 +30,7 @@ import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
+import type { RetrievalCitation } from "@/lib/mcp/citations";
 import { extractImageRefs, type ImageRef } from "@/lib/files/image-rewrite";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
@@ -65,13 +66,12 @@ const QaState = Annotation.Root({
 
 export type QaGraphState = typeof QaState.State;
 
-export type Citation = {
-  n: number;
-  title: string | null;
-  source_url: string;
+/**
+ * The shared retrieval-citation core (see lib/mcp/citations.ts) plus qa-specific
+ * extras: the page range and the images referenced by the cited passage.
+ */
+export type Citation = RetrievalCitation & {
   page_range: string | null | undefined;
-  section: string | null | undefined;
-  score: number;
   /**
    * Images referenced by this cited passage (inline `![alt](url)` tokens from
    * the chunk text). Lets the answer surface figures from an uploaded document

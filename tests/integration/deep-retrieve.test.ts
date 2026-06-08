@@ -189,6 +189,19 @@ describe("deep_retrieve tool kind", () => {
     expect(first.resource.uri).toContain(sourceDomain);
     expect(first.resource._meta?.["ladan.sourceType"]).toBe("crawl-page");
     expect(Number.isFinite(first.resource._meta?.["ladan.score"] as number)).toBe(true);
+
+    // Uniform citation contract: the result also carries
+    // structuredContent.citations (same shape overview/deep_research/qa emit),
+    // so a host renders a sources list without parsing the resource blocks.
+    const sc = result.structuredContent as
+      | {
+          citations?: Array<{ n: number; title: string | null; source_url: string; score: number }>;
+        }
+      | undefined;
+    expect(sc?.citations?.length).toBe(resources.length);
+    expect(sc?.citations?.[0]).toMatchObject({ n: 1 });
+    expect(typeof sc?.citations?.[0]?.source_url).toBe("string");
+    expect(typeof sc?.citations?.[0]?.score).toBe("number");
   });
 
   it("emits progress notifications while the loop runs", async () => {

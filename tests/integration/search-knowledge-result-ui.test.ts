@@ -47,16 +47,38 @@ function hit(over: Partial<SearchHit> = {}): SearchHit {
   } as SearchHit;
 }
 
-describe("formatSearchKnowledgeResponse — structuredContent is opt-in", () => {
-  it("omits structuredContent by default; attribution rides in the resource text", () => {
+describe("formatSearchKnowledgeResponse — structuredContent.citations", () => {
+  it("always emits the uniform citations array; the app's hits/query stay opt-in", () => {
     const result = formatSearchKnowledgeResponse([hit()]);
-    expect(result.structuredContent).toBeUndefined();
+    const sc = result.structuredContent as {
+      citations: Array<{ n: number; title: string | null; source_url: string; score: number }>;
+      hits?: unknown;
+      query?: unknown;
+    };
+    // Uniform citation contract — same shape overview/deep_research/qa emit.
+    expect(sc.citations).toHaveLength(1);
+    expect(sc.citations[0]).toMatchObject({
+      n: 1,
+      title: "Öppettider",
+      source_url: "https://kommun.example/oppettider",
+    });
+    expect(typeof sc.citations[0]!.score).toBe("number");
+    // The search-results MCP App's cards stay gated behind resultUi.
+    expect(sc.hits).toBeUndefined();
+    expect(sc.query).toBeUndefined();
     // With hits there is no separate text/index block — every content block is
     // a resource, and the source title lives in the model-visible header.
     expect(result.content.every((b) => b.type === "resource")).toBe(true);
     const block = result.content[0] as { resource: { text: string } };
     expect(block.resource.text).toMatch(/^\*\*Öppettider\*\*/);
     expect(block.resource.text).toContain("Stadshuset har öppet");
+  });
+
+  it("emits an empty citations array on a zero-hits result", () => {
+    const result = formatSearchKnowledgeResponse([]);
+    const sc = result.structuredContent as { citations: unknown[] };
+    expect(sc.citations).toEqual([]);
+    expect(result.content).toEqual([{ type: "text", text: "No matches." }]);
   });
 
   it("mirrors each inline image as a typed resource_link (audience user, dedup-able by url)", () => {
@@ -97,8 +119,12 @@ describe("formatSearchKnowledgeResponse — structuredContent is opt-in", () => 
     const sc = result.structuredContent as {
       query: string;
       hits: Array<{ title: string; uri: string; score: number; snippet: string }>;
+      citations: Array<{ n: number; source_url: string }>;
     };
     expect(sc.query).toBe("öppettider");
+    // The uniform citations array rides alongside the app's hits cards.
+    expect(sc.citations).toHaveLength(2);
+    expect(sc.citations[1]).toMatchObject({ n: 2, source_url: "https://kommun.example/kontakt" });
     expect(sc.hits).toHaveLength(2);
     expect(sc.hits[0]).toMatchObject({
       title: "Öppettider",

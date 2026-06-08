@@ -32,6 +32,7 @@ import {
 } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
+import { hitsToCitations, type RetrievalCitation } from "@/lib/mcp/citations";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
@@ -47,13 +48,8 @@ const MAP_SOURCE_MAX_CHARS = 6_000;
 // Result shape
 // ---------------------------------------------------------------------------
 
-export type OverviewCitation = {
-  n: number;
-  title: string | null;
-  source_url: string;
-  section: string | null | undefined;
-  score: number;
-};
+/** Alias of the shared retrieval-citation contract (see lib/mcp/citations.ts). */
+export type OverviewCitation = RetrievalCitation;
 
 export type OverviewGraphResult = {
   answer: string;
@@ -206,13 +202,7 @@ async function reduceNode(
     };
   }
 
-  const citations: OverviewCitation[] = kept.map(({ hit }, i) => ({
-    n: i + 1,
-    title: hit.title,
-    source_url: hit.source_url,
-    section: hit.section,
-    score: hit.score,
-  }));
+  const citations = hitsToCitations(kept.map(({ hit }) => hit));
 
   const sourceBlock = kept
     .map(({ hit, summary }, i) => {

@@ -35,6 +35,7 @@ import {
 import { TOOL_KIND_METADATA } from "./tool-metadata";
 import { extractImageRefs } from "@/lib/files/image-rewrite";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
+import { hitsToCitations } from "@/lib/mcp/citations";
 import { loadConfig } from "@/lib/config";
 
 /** `ui://` resource for the opt-in interactive search-results MCP App. */
@@ -375,9 +376,13 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
  * to `true` on the CallToolResult itself when any resource was dropped.
  */
 export type FormatSearchKnowledgeOptions = {
-  /** The query, echoed into `structuredContent` for the UI. */
+  /** The query, echoed into `structuredContent` for the search-results UI. */
   query?: string;
-  /** Emit `structuredContent` (search-results MCP App). Off by default. */
+  /**
+   * Emit the search-results MCP App's `query` + `hits` cards alongside the
+   * always-present `structuredContent.citations`. Off by default; the uniform
+   * citations array is emitted regardless.
+   */
   resultUi?: boolean;
   /**
    * Wire-format byte ceiling. Defaults to the operator-configured
@@ -395,8 +400,9 @@ export function formatSearchKnowledgeResponse(
   let working = hits;
   let truncated = false;
   // Hits arrive sorted by score desc — popping from the tail drops the
-  // lowest-relevance result first. `structuredContent` (when enabled) is part
-  // of `result`, so it's measured by the cap loop and truncated in lockstep.
+  // lowest-relevance result first. `structuredContent` (incl. the citations
+  // array) is part of `result`, so the cap loop measures it and truncates it
+  // in lockstep.
   while (true) {
     const result = buildResult(working, truncated, capBytes, options);
     if (Buffer.byteLength(JSON.stringify(result), "utf8") <= capBytes) {
@@ -408,16 +414,26 @@ export function formatSearchKnowledgeResponse(
   }
 }
 
-function structuredContentFor(hits: SearchHit[], query: string): Record<string, unknown> {
-  return {
-    query,
-    hits: hits.map((hit) => ({
+function structuredContentFor(
+  hits: SearchHit[],
+  options: FormatSearchKnowledgeOptions | undefined,
+): Record<string, unknown> {
+  // Uniform citation contract — present on every result so any host (or AI SDK
+  // Elements' Sources view) renders a sources list without special-casing this
+  // tool, identical to overview/deep_research/qa (see lib/mcp/citations.ts).
+  const structured: Record<string, unknown> = { citations: hitsToCitations(hits) };
+  // The interactive search-results MCP App additionally reads `query` + `hits`
+  // (title/uri/score/snippet cards); emit those only when the UI is opted in.
+  if (options?.resultUi) {
+    structured.query = options.query ?? "";
+    structured.hits = hits.map((hit) => ({
       title: hit.title?.trim().length ? hit.title.trim() : hostnameOf(hit.source_url),
       uri: citationUriFor(hit),
       score: hit.score,
       snippet: truncateSnippet(hit.text, SEARCH_KNOWLEDGE_SNIPPET_MAX_CHARS),
-    })),
-  };
+    }));
+  }
+  return structured;
 }
 
 /**
@@ -439,14 +455,13 @@ function buildResult(
   // each resource's own text (model-visible without `_meta`), so there is no
   // separate index block to keep in sync with the resource list.
   if (hits.length === 0) {
-    const empty: CallToolResult = {
+    return {
       content: [{ type: "text", text: NO_MATCHES_TEXT }],
       isError: false,
+      // Empty-but-present citations array keeps the "every retrieval result
+      // carries structuredContent.citations" invariant for hosts.
+      structuredContent: structuredContentFor(hits, options),
     };
-    if (options?.resultUi) {
-      empty.structuredContent = structuredContentFor(hits, options.query ?? "");
-    }
-    return empty;
   }
   // Heuristic pre-trim only — the real ceiling is the drop-loop in
   // `formatSearchKnowledgeResponse`, which measures the whole serialized
@@ -464,9 +479,7 @@ function buildResult(
     ]),
     isError: false,
   };
-  if (options?.resultUi) {
-    result.structuredContent = structuredContentFor(hits, options.query ?? "");
-  }
+  result.structuredContent = structuredContentFor(hits, options);
   if (truncated) {
     result._meta = { "ladan.truncated": true };
   }

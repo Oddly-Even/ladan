@@ -84,6 +84,16 @@ The wire shape mirrors `overview`: the report prose is a `text` block, and `stru
 
 It is the **most expensive** tool per call (a multi-hop `deep_retrieve` loop per sub-question plus a planning and a synthesis call), so it is **opt-in per server**: enable it on the `knowledge` template (`Expose research`) and assign a **research model** (`research_model_id`, used for planning, every inner `deep_retrieve` judge, and the synthesis). The tool description steers the LLM to reserve it for genuine multi-angle research questions (use `search_knowledge` for a fact, `overview` for a single overall picture). It is a separate capability bundle (`deep_research`), so a grant exposes the cheaper tools without it. Like `deep_retrieve`/`overview` it is **excluded from the REST/OpenAPI projection** (long-running with progress). Ladan records cost under the `deep-research-plan` / `deep-research-synthesize` phases (plus the inner `deep-retrieve-*` phases). Source: `src/lib/mcp/tools/deep-research.ts`.
 
+## Citations (uniform structured contract)
+
+Every retrieval and synthesis tool exposes its cited sources as the same `structuredContent.citations` array, so a host renders a sources list (or maps it to a UI sources component) without special-casing each tool. The core shape is `{ n, title, source_url, section, score }`, numbered `1..n` in result order:
+
+- **`search_knowledge` / `deep_retrieve`**: the array rides alongside the per-hit `resource` blocks (which still carry the model-visible attribution header and `_meta.ladan.*`). It is always present, even on a zero-hits result (`citations: []`).
+- **`overview` / `deep_research`**: the array matches the inline `[n]` markers in the report prose.
+- **`file_workbench_qa`**: the same core fields plus `page_range` and `images` per citation.
+
+This is additive structured output. The model-visible grounding still lives in the resource text or the `[n]` prose; `citations` is the machine-readable mirror a UI consumes. Source: `src/lib/mcp/citations.ts` (`RetrievalCitation`, `hitsToCitations`), `src/lib/mcp/tools/search-knowledge.ts`, `src/lib/llm/graphs/overview.ts`, `src/lib/llm/graphs/qa.ts`.
+
 ## Reranking
 
 Reranking is a **post-retrieval** reorder, layered on top of a strategy rather than a strategy itself. When an operator sets a **rerank model**, retrieval over-fetches a larger candidate pool and a dedicated rerank model reorders it by relevance, trimmed back down to `top_k`:
