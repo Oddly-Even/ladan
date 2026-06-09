@@ -1,31 +1,21 @@
 /**
- * Extraction candidates for the fidelity harness.
+ * Extraction candidates for the fidelity harness. See README.md for what each
+ * candidate is and how to read the comparison.
  *
- * Three strategies behind one interface, so `run.ts` can diff their Markdown
- * output on identical input:
- *
- *   1. `current`            — the live production path: `extractContent()` from
- *                             src/lib/crawler/extract.ts (Readability on jsdom +
- *                             Turndown, with the cheerio noise-strip fallback).
- *   2. `readability-linkedom` — the cheap swap: the SAME algorithm and Turndown
- *                             config, but Readability runs on a linkedom document
- *                             instead of jsdom (~6x faster, ~6x less memory in
- *                             benchmarks). Kept byte-faithful to (1) so the diff
- *                             isolates the DOM-layer change, nothing else.
- *   3. `defuddle-linkedom`  — a different extractor (kepano/defuddle) that emits
- *                             Markdown directly (replaces Readability AND
- *                             Turndown), also on linkedom.
- *
- * This file is eval-only tooling — it does NOT change the production extractor.
- * It deliberately re-implements (2)'s glue here rather than touching extract.ts,
- * so adopting a winner is a separate, reviewable step.
+ * The non-production candidates reuse the production extractor's exported
+ * internals (`turndown`, `READABILITY_MIN_CHARS`, `cheerioFallback` from
+ * src/lib/crawler/extract.ts) so the comparison can never drift from what
+ * production actually does — only the DOM layer / extractor under test varies.
  */
-import * as cheerio from "cheerio";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
-import TurndownService from "turndown";
 import { Defuddle } from "defuddle/node";
-import { extractContent } from "@/lib/crawler/extract";
+import {
+  extractContent,
+  cheerioFallback,
+  turndown,
+  READABILITY_MIN_CHARS,
+} from "@/lib/crawler/extract";
 
 export type ExtractionResult = {
   title: string | null;
@@ -40,106 +30,66 @@ export type Candidate = {
   run: (html: string, url: string) => ExtractionResult | Promise<ExtractionResult>;
 };
 
-// Turndown configured identically to src/lib/crawler/extract.ts so any Markdown
-// difference comes from the extractor, not the HTML->Markdown step.
-function makeTurndown(): TurndownService {
-  const td = new TurndownService({
-    headingStyle: "atx",
-    bulletListMarker: "-",
-    codeBlockStyle: "fenced",
-    emDelimiter: "_",
-  });
-  td.remove(["script", "style", "noscript", "iframe"]);
-  return td;
-}
-
-const READABILITY_MIN_CHARS = 200;
-
-function toAbsoluteUrl(src: string | undefined, pageUrl: string): string | null {
-  if (!src || src.startsWith("data:")) return null;
-  try {
-    return new URL(src, pageUrl).href;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Mirror of extract.ts's cheerio fallback (noise strip + image absolutize +
- * Turndown). Shared by the linkedom candidate so its fallback is identical to
- * production — only the Readability DOM layer differs.
+ * Parse with linkedom such that URL resolution matches jsdom's `{ url }`
+ * option: `location` gives the document a base for relative hrefs (verified:
+ * Node.baseURI falls back to defaultView.location.href), and `documentURI`
+ * makes Readability's hash-anchor guard (`baseURI == documentURI`) hold so
+ * in-page `#anchor` links stay relative exactly as they do in production.
  */
-function cheerioFallback(html: string, url: string, td: TurndownService): ExtractionResult {
-  const $ = cheerio.load(html);
-  const title = $("title").first().text().trim() || null;
-  $("script, style, noscript, svg, iframe, link, meta, nav, footer, aside, header").remove();
-  $("img[src]").each((_, el) => {
-    const abs = toAbsoluteUrl($(el).attr("src"), url);
-    if (abs) $(el).attr("src", abs);
-  });
-  const bodyHtml = $("body").html() ?? "";
-  return { title, markdown: td.turndown(bodyHtml).trim(), note: "cheerio-fallback" };
+function parseWithLocation(html: string, url: string): Document {
+  const { document } = parseHTML(html, { location: new URL(url) });
+  (document as { documentURI?: string }).documentURI = url;
+  return document as unknown as Document;
 }
 
-/**
- * Readability on a linkedom document. linkedom's parseHTML does not take a base
- * URL, so we inject `<base href>` to match jsdom's `{ url }` behaviour — without
- * it Readability emits root-relative links (/path) instead of absolute ones,
- * which would be an unfair handicap rather than a real property of the swap.
- */
-function readabilityLinkedom(html: string, url: string, td: TurndownService): ExtractionResult {
+/** Readability on a linkedom document, with the production fallback. */
+function readabilityLinkedom(html: string, url: string): ExtractionResult {
   try {
-    const withBase = html.includes("<base ")
-      ? html
-      : html.replace(/<head([^>]*)>/i, `<head$1><base href="${url}">`);
-    const { document } = parseHTML(withBase);
-    const article = new Readability(document as unknown as Document).parse();
+    const article = new Readability(parseWithLocation(html, url)).parse();
     const text = article?.textContent?.trim() ?? "";
     if (article && article.content && text.length >= READABILITY_MIN_CHARS) {
       return {
         title: article.title?.trim() || null,
-        markdown: td.turndown(article.content).trim(),
+        markdown: turndown.turndown(article.content).trim(),
         note: "readability",
       };
     }
   } catch {
-    // fall through to the cheerio fallback, same as production
+    // fall through to the production fallback, same as extractContent
   }
-  return cheerioFallback(html, url, td);
+  const fb = cheerioFallback(html, url);
+  return { title: fb.title, markdown: fb.markdown, note: "cheerio-fallback" };
 }
 
-export function makeCandidates(): Candidate[] {
-  const td = makeTurndown();
-  return [
-    {
-      id: "current",
-      label: "Current (Readability + jsdom + Turndown)",
-      run: (html, url) => {
-        const r = extractContent(html, url);
-        return {
-          title: r.title,
-          markdown: r.markdown,
-          note: r.readabilityUsed ? "readability" : "cheerio-fallback",
-        };
-      },
+export const candidates: Candidate[] = [
+  {
+    id: "current",
+    label: "Current (Readability + jsdom + Turndown)",
+    run: (html, url) => {
+      const r = extractContent(html, url);
+      return {
+        title: r.title,
+        markdown: r.markdown,
+        note: r.readabilityUsed ? "readability" : "cheerio-fallback",
+      };
     },
-    {
-      id: "readability-linkedom",
-      label: "Readability + linkedom + Turndown (the cheap swap)",
-      run: (html, url) => readabilityLinkedom(html, url, td),
+  },
+  {
+    id: "readability-linkedom",
+    label: "Readability + linkedom + Turndown (the cheap swap)",
+    run: readabilityLinkedom,
+  },
+  {
+    id: "defuddle-linkedom",
+    label: "Defuddle + linkedom (Markdown output)",
+    run: async (html, url) => {
+      const r = await Defuddle(parseWithLocation(html, url), url, { markdown: true });
+      return {
+        title: r.title?.trim() || null,
+        markdown: (r.content ?? "").trim(),
+        note: `defuddle (${r.wordCount ?? 0} words)`,
+      };
     },
-    {
-      id: "defuddle-linkedom",
-      label: "Defuddle + linkedom (Markdown output)",
-      run: async (html, url) => {
-        const { document } = parseHTML(html);
-        const r = await Defuddle(document as unknown as Document, url, { markdown: true });
-        return {
-          title: r.title?.trim() || null,
-          markdown: (r.content ?? "").trim(),
-          note: `defuddle (${r.wordCount ?? 0} words)`,
-        };
-      },
-    },
-  ];
-}
+  },
+];

@@ -28,7 +28,9 @@ import { Readability } from "@mozilla/readability";
 import { JSDOM, VirtualConsole } from "jsdom";
 import TurndownService from "turndown";
 
-const turndown = new TurndownService({
+// Exported so eval tooling (scripts/extraction-fidelity) can run alternative
+// extractors through the exact production Turndown config without mirroring it.
+export const turndown = new TurndownService({
   headingStyle: "atx",
   bulletListMarker: "-",
   codeBlockStyle: "fenced",
@@ -54,8 +56,9 @@ export type ExtractedContent = {
  * Minimum text length Readability's output must have for us to trust it.
  * Below this, fallback to whole-body extraction — Readability heuristics
  * tend to over-prune on short pages, listing pages, sitemaps, etc.
+ * Exported for the extraction-fidelity harness (see `turndown` above).
  */
-const READABILITY_MIN_CHARS = 200;
+export const READABILITY_MIN_CHARS = 200;
 
 /**
  * Resolve a possibly-relative URL to absolute against the page URL. Leaves
@@ -69,6 +72,32 @@ function toAbsoluteUrl(src: string | undefined, pageUrl: string): string | null 
   } catch {
     return null;
   }
+}
+
+/**
+ * Fallback path: strip noise tags, markdown the rest. Used when Readability
+ * bails or returns too little text. Exported (like `turndown` above) so the
+ * extraction-fidelity harness can reuse the exact production fallback.
+ */
+export function cheerioFallback(html: string, url: string): ExtractedContent {
+  const $ = cheerio.load(html);
+  // Grab title before stripping <head>; we don't strip head itself, but
+  // some sites put scripts in head — just being explicit.
+  const title = $("title").first().text().trim() || null;
+  $("script, style, noscript, svg, iframe, link, meta, nav, footer, aside, header").remove();
+  // Absolutize image URLs so crawled content embeds full image URLs (we keep
+  // the origin's URL — no download). The Readability path already does this
+  // via its own relative-URI fixup; cheerio doesn't, so do it by hand.
+  $("img[src]").each((_, el) => {
+    const abs = toAbsoluteUrl($(el).attr("src"), url);
+    if (abs) $(el).attr("src", abs);
+  });
+  const bodyHtml = $("body").html() ?? "";
+  return {
+    title,
+    markdown: turndown.turndown(bodyHtml).trim(),
+    readabilityUsed: false,
+  };
 }
 
 export function extractContent(html: string, url: string): ExtractedContent {
@@ -98,23 +127,5 @@ export function extractContent(html: string, url: string): ExtractedContent {
     // jsdom can throw on extremely malformed input. Fall through.
   }
 
-  // ---- Fallback: strip noise, markdown the rest --------------------------
-  const $ = cheerio.load(html);
-  // Grab title before stripping <head>; we don't strip head itself, but
-  // some sites put scripts in head — just being explicit.
-  const title = $("title").first().text().trim() || null;
-  $("script, style, noscript, svg, iframe, link, meta, nav, footer, aside, header").remove();
-  // Absolutize image URLs so crawled content embeds full image URLs (we keep
-  // the origin's URL — no download). The Readability path above already does
-  // this via its own relative-URI fixup; cheerio doesn't, so do it by hand.
-  $("img[src]").each((_, el) => {
-    const abs = toAbsoluteUrl($(el).attr("src"), url);
-    if (abs) $(el).attr("src", abs);
-  });
-  const bodyHtml = $("body").html() ?? "";
-  return {
-    title,
-    markdown: turndown.turndown(bodyHtml).trim(),
-    readabilityUsed: false,
-  };
+  return cheerioFallback(html, url);
 }

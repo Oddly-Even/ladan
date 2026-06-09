@@ -1,43 +1,30 @@
 /**
- * Extraction fidelity harness.
- *
- * Runs every HTML fixture in ./fixtures through each extraction candidate
- * (see candidates.ts) and writes, into ./out:
- *
- *   - <fixture>.compare.md  — all candidates' Markdown side by side under
- *                             headings, for eyeballing extraction quality.
- *   - <fixture>.<id>.md     — each candidate's raw Markdown on its own, so you
- *                             can open two in a split pane / run a real `diff`.
- *   - SUMMARY.md            — one table: chars, lines, words, path taken, ms.
- *
- * It also prints the summary table to stdout. Output is regenerated each run;
- * ./out is gitignored. This is eval-only tooling and does not touch the
- * production extractor.
+ * Extraction fidelity harness — runs every fixture through each candidate and
+ * writes side-by-side Markdown to ./out. See README.md for the full story.
  *
  * Run: `bun run extraction:fidelity`
- * Add pages: drop a .html into ./fixtures (or list a URL in urls.txt and run
- * `bun run extraction:fidelity:fetch`), then re-run.
- *
- * Source: scripts/extraction-fidelity/candidates.ts, src/lib/crawler/extract.ts
  */
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeCandidates, type ExtractionResult } from "./candidates";
-import { fixtureUrl } from "./urls";
+import { candidates, type ExtractionResult } from "./candidates";
+import { FIXTURE_URLS } from "./urls";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(HERE, "fixtures");
 const OUT = join(HERE, "out");
 
-type Row = {
-  fixture: string;
-  candidate: string;
+const BASELINE_ID = "current";
+
+type CandidateRun = {
+  id: string;
+  label: string;
+  res: ExtractionResult;
   chars: number;
-  lines: number;
   words: number;
-  note: string;
   ms: number;
+  /** Line-level delta vs the baseline candidate; null for the baseline itself. */
+  diffLines: number | null;
 };
 
 function wordCount(s: string): number {
@@ -45,69 +32,108 @@ function wordCount(s: string): number {
   return m ? m.length : 0;
 }
 
+/**
+ * Symmetric line-multiset difference — a cheap "how far apart are these"
+ * signal, not a positional diff. 0 means line-identical output; small numbers
+ * mean a handful of changed lines; read the .compare.md to see which.
+ */
+function lineDelta(a: string, b: string): number {
+  if (a === b) return 0;
+  const counts = new Map<string, number>();
+  for (const line of a.split("\n")) counts.set(line, (counts.get(line) ?? 0) + 1);
+  for (const line of b.split("\n")) counts.set(line, (counts.get(line) ?? 0) - 1);
+  let delta = 0;
+  for (const n of counts.values()) delta += Math.abs(n);
+  return delta;
+}
+
+/** Make a title safe for a one-line Markdown table cell. */
+function tableCell(title: string | null): string {
+  return (title ?? "—")
+    .replace(/[\r\n]+/g, " ")
+    .slice(0, 60)
+    .replace(/\|/g, "\\|");
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const candidates = makeCandidates();
   const fixtures = readdirSync(FIXTURES)
     .filter((f) => f.endsWith(".html"))
     .sort();
 
   if (fixtures.length === 0) {
-    console.error(`No .html fixtures in ${FIXTURES}. Add some or run extraction:fidelity:fetch.`);
+    console.error(
+      `No .html fixtures in ${FIXTURES}. Add some via urls.ts + extraction:fidelity:fetch.`,
+    );
     process.exit(1);
   }
 
-  const rows: Row[] = [];
+  // Hard gate: a fixture without a URL mapping would have its relative links
+  // resolved against a bogus base, silently corrupting the very comparison
+  // this harness exists to make.
+  const unmapped = fixtures.filter((f) => !(f in FIXTURE_URLS));
+  if (unmapped.length > 0) {
+    console.error(
+      `Fixtures missing a FIXTURE_URLS entry in urls.ts (required — candidates resolve relative links against it):\n` +
+        unmapped.map((f) => `  - ${f}`).join("\n"),
+    );
+    process.exit(1);
+  }
+
+  const allRuns: { fixture: string; runs: CandidateRun[] }[] = [];
 
   for (const file of fixtures) {
     const name = file.replace(/\.html$/, "");
     const html = readFileSync(join(FIXTURES, file), "utf8");
-    const url = fixtureUrl(file);
+    const url = FIXTURE_URLS[file]!;
 
-    const results: { id: string; label: string; res: ExtractionResult; ms: number }[] = [];
+    const runs: CandidateRun[] = [];
     for (const c of candidates) {
       const t0 = performance.now();
       const res = await c.run(html, url);
-      const ms = performance.now() - t0;
-      results.push({ id: c.id, label: c.label, res, ms });
-      rows.push({
-        fixture: name,
-        candidate: c.id,
+      runs.push({
+        id: c.id,
+        label: c.label,
+        res,
         chars: res.markdown.length,
-        lines: res.markdown ? res.markdown.split("\n").length : 0,
         words: wordCount(res.markdown),
-        note: res.note,
-        ms: Math.round(ms),
+        ms: Math.round(performance.now() - t0),
+        diffLines: null,
       });
-
+    }
+    const baseline = runs.find((r) => r.id === BASELINE_ID);
+    for (const r of runs) {
+      if (baseline && r.id !== BASELINE_ID)
+        r.diffLines = lineDelta(baseline.res.markdown, r.res.markdown);
       writeFileSync(
-        join(OUT, `${name}.${c.id}.md`),
-        `<!-- ${c.label}\n     fixture: ${file}\n     url: ${url}\n     chars=${res.markdown.length} words=${wordCount(res.markdown)} path=${res.note} ms=${Math.round(ms)} -->\n\n${res.markdown}\n`,
+        join(OUT, `${name}.${r.id}.md`),
+        `<!-- ${r.label}\n     fixture: ${file}\n     url: ${url}\n     chars=${r.chars} words=${r.words} path=${r.res.note} ms=${r.ms} -->\n\n${r.res.markdown}\n`,
       );
     }
+    allRuns.push({ fixture: name, runs });
 
     // Side-by-side compare report for this fixture.
     const parts: string[] = [
       `# Extraction comparison: ${name}`,
       "",
       `Source: ${url}`,
-      `Input HTML: ${html.length.toLocaleString()} bytes`,
+      `Input HTML: ${html.length} chars`,
       "",
-      "| candidate | title | chars | words | path | ms |",
-      "| --- | --- | ---: | ---: | --- | ---: |",
-      ...results.map(
+      "| candidate | title | chars | words | Δlines vs current | path | ms |",
+      "| --- | --- | ---: | ---: | ---: | --- | ---: |",
+      ...runs.map(
         (r) =>
-          `| ${r.id} | ${(r.res.title ?? "—").replace(/\|/g, "\\|").slice(0, 60)} | ${r.res.markdown.length} | ${wordCount(r.res.markdown)} | ${r.res.note} | ${Math.round(r.ms)} |`,
+          `| ${r.id} | ${tableCell(r.res.title)} | ${r.chars} | ${r.words} | ${r.diffLines ?? "—"} | ${r.res.note} | ${r.ms} |`,
       ),
       "",
     ];
-    for (const r of results) {
+    for (const r of runs) {
       parts.push(
         "",
         "---",
         "",
         `## ${r.label}`,
-        `\`${r.id}\` · ${r.res.markdown.length} chars · ${wordCount(r.res.markdown)} words · ${r.res.note}`,
+        `\`${r.id}\` · ${r.chars} chars · ${r.words} words · ${r.res.note}`,
         "",
         r.res.markdown || "_(empty)_",
       );
@@ -116,43 +142,55 @@ async function main() {
   }
 
   // SUMMARY.md + console table.
-  const header = ["fixture", "candidate", "chars", "words", "lines", "path", "ms"];
+  const header = ["fixture", "candidate", "chars", "words", "Δlines vs current", "path", "ms"];
   const summaryLines = [
     "# Extraction fidelity summary",
     "",
     "Generated by `bun run extraction:fidelity`. Higher word count is not",
     "automatically better — open the `.compare.md` files and read the Markdown.",
-    "Watch for: dropped main content, retained nav/footer noise, relative vs",
-    "absolute links, and whether Readability fell back to the cheerio path.",
+    "Δlines is the line-level delta vs the `current` candidate (0 = identical",
+    "output). Watch for: dropped main content, retained nav/footer noise,",
+    "relative vs absolute links, and whether Readability fell back to the",
+    "cheerio path.",
     "",
     `| ${header.join(" | ")} |`,
     `| ${header.map(() => "---").join(" | ")} |`,
-    ...rows.map(
-      (r) =>
-        `| ${r.fixture} | ${r.candidate} | ${r.chars} | ${r.words} | ${r.lines} | ${r.note} | ${r.ms} |`,
+    ...allRuns.flatMap(({ fixture, runs }) =>
+      runs.map(
+        (r) =>
+          `| ${fixture} | ${r.id} | ${r.chars} | ${r.words} | ${r.diffLines ?? "—"} | ${r.res.note} | ${r.ms} |`,
+      ),
     ),
   ];
   writeFileSync(join(OUT, "SUMMARY.md"), summaryLines.join("\n") + "\n");
 
   // Console: grouped per fixture for quick scanning.
   const pad = (s: string, n: number) => s.padEnd(n);
-  const numr = (n: number, w: number) => String(n).padStart(w);
+  const numr = (v: number | null, w: number) => String(v ?? "—").padStart(w);
   console.log(
     `\nFixtures: ${fixtures.length}  ·  Candidates: ${candidates.length}  ·  Output: ${OUT}\n`,
   );
-  console.log(pad("fixture", 30), pad("candidate", 22), "chars", "  words", "  ms", "  path");
-  let last = "";
-  for (const r of rows) {
-    const fx = r.fixture === last ? "" : r.fixture;
-    last = r.fixture;
-    console.log(
-      pad(fx, 30),
-      pad(r.candidate, 22),
-      numr(r.chars, 5),
-      numr(r.words, 7),
-      numr(r.ms, 4),
-      "  " + r.note,
-    );
+  console.log(
+    pad("fixture", 30),
+    pad("candidate", 22),
+    "chars",
+    "  words",
+    " Δlines",
+    "  ms",
+    "  path",
+  );
+  for (const { fixture, runs } of allRuns) {
+    runs.forEach((r, i) => {
+      console.log(
+        pad(i === 0 ? fixture : "", 30),
+        pad(r.id, 22),
+        numr(r.chars, 5),
+        numr(r.words, 7),
+        numr(r.diffLines, 7),
+        numr(r.ms, 4),
+        "  " + r.res.note,
+      );
+    });
   }
   console.log(`\nRead side-by-side: ${join(OUT, "<fixture>.compare.md")}`);
   console.log(`Summary table:     ${join(OUT, "SUMMARY.md")}\n`);
