@@ -54,6 +54,17 @@ services:
       # LANGFUSE_SECRET_KEY: sk-lf-ladan-dev
       # LANGFUSE_HOST: http://localhost:3100
       # LANGFUSE_PROJECT_ID: ladan-dev
+    # Contain the Turbopack dev server. `next dev --turbo` on this app holds
+    # ~14 GB resident and peaks ~15 GB during the route-graph compile. Without a
+    # ceiling it fills the VM and pages to disk, swapping out Postgres/Redis and
+    # thrashing the whole machine. The ceiling sits above the observed peak (so
+    # it isn't a guillotine) and an equal memswap_limit forbids container-level
+    # swap — a compile spike OOM-restarts the dev server instead of dragging
+    # everything down. cpus caps it at 6 of the VM's 8 cores so warmup/HMR can't
+    # fully peg the VM and starve the sibling containers.
+    mem_limit: 22g
+    memswap_limit: 22g
+    cpus: 6
     # tini as PID 1 (instead of bare `sleep infinity`) reaps reparented
     # zombies — bun --watch reloads and esbuild/bash subprocesses otherwise
     # pile up as <defunct> forever — and forwards signals correctly.
