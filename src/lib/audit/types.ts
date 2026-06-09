@@ -87,6 +87,7 @@ export type AuditAction =
   | "admin.crawl_source.resume"
   | "admin.crawl_run.cancel"
   | "admin.index.reconcile"
+  | "admin.queue.retry_failed"
   | "admin.eval_set.create"
   | "admin.eval_set.update"
   | "admin.eval_set.delete"

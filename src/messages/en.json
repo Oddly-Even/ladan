@@ -319,6 +319,24 @@
       "database": "Database",
       "fileStorage": "File storage",
       "files": "Files"
+    },
+    "queues": {
+      "title": "Processing",
+      "idle": "No jobs in flight",
+      "names": {
+        "crawl": "Crawl",
+        "fileIngest": "File ingest",
+        "reconcile": "Search index (reconcile)",
+        "migrate": "Model migration",
+        "eval": "Evaluation"
+      },
+      "failed": "{count, number} failed · {rate}",
+      "counts": "{active, number} active · {waiting, number} waiting · {delayed, number} delayed",
+      "more": "+{count, number} more",
+      "rerun": "Re-run failed",
+      "rerunDone": "Re-queued",
+      "retried": "{count, plural, =0 {No jobs to re-run} one {# job re-queued} other {# jobs re-queued}}",
+      "retryFailed": "Could not re-run jobs"
     }
   },
   "McpServers": {

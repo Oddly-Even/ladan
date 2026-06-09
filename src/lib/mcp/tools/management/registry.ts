@@ -260,6 +260,10 @@ import {
   UpdateGapStatusSchema,
   UpdateGapStatusShape,
 } from "@/lib/commands/insights";
+import { loadQueueHealthCommand, retryFailedQueueJobsCommand } from "@/lib/commands/health";
+// Import the queue list from the leaf module (not `queue/health`) so the
+// eval-time `z.enum(SURFACED_QUEUES)` below can't hit the registry↔health cycle.
+import { SURFACED_QUEUES, type SurfacedQueue } from "@/lib/queue/surfaced";
 
 const uuid = (desc: string): z.ZodType<string> => z.string().uuid().describe(desc);
 const slug = (desc: string): z.ZodType<string> => z.string().describe(desc);
@@ -2118,6 +2122,32 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       return exportSpec(authz);
     },
     LadanConfigSpecSchema,
+  ),
+  listOp(
+    {
+      name: "list_queue_health",
+      resource: "health",
+      title: "List queue health",
+      description:
+        "Per job-type queue (crawl, file-ingest, reconcile, migrate, eval): active/waiting/delayed/failed counts, the failed-job error rate, and the collections/sources the failed jobs touch.",
+    },
+    (authz) => loadQueueHealthCommand(authz),
+  ),
+  argOp(
+    {
+      name: "retry_failed_queue_jobs",
+      resource: "health",
+      title: "Re-run failed queue jobs",
+      description:
+        "Move every failed job in a queue back to waiting so workers re-run it. Use after fixing the cause of the failures. Returns how many jobs were re-queued.",
+    },
+    "queue",
+    z
+      .enum(SURFACED_QUEUES as unknown as [string, ...string[]])
+      .describe("Queue (job type) whose failed jobs to re-run."),
+    {},
+    // The enum validates `queue` against SURFACED_QUEUES, so the cast is sound.
+    (authz, queue) => retryFailedQueueJobsCommand(authz, queue as SurfacedQueue),
   ),
 ];
 

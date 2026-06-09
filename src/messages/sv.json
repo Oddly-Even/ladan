@@ -319,6 +319,24 @@
       "database": "Databas",
       "fileStorage": "Fillagring",
       "files": "Filer"
+    },
+    "queues": {
+      "title": "Bearbetning",
+      "idle": "Inga jobb pågår",
+      "names": {
+        "crawl": "Genomsökning",
+        "fileIngest": "Filinläsning",
+        "reconcile": "Sökindex (reconcile)",
+        "migrate": "Modellmigrering",
+        "eval": "Utvärdering"
+      },
+      "failed": "{count, number} misslyckade · {rate}",
+      "counts": "{active, number} aktiva · {waiting, number} väntar · {delayed, number} fördröjda",
+      "more": "+{count, number} till",
+      "rerun": "Kör om misslyckade",
+      "rerunDone": "Köade om",
+      "retried": "{count, plural, =0 {Inga jobb att köra om} one {# jobb köades om} other {# jobb köades om}}",
+      "retryFailed": "Kunde inte köra om jobb"
     }
   },
   "McpServers": {

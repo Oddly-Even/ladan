@@ -29,6 +29,7 @@ import { collectionHealthSummaries, loadHealthAggregates } from "@/lib/health/ag
 import { loadEmbedCostSeries, loadPagesIndexedSeries } from "@/lib/health/timeseries";
 import { listMcpServers } from "@/lib/mcp/mcp-servers";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
+import { loadQueueHealth } from "@/lib/queue/health";
 import { auditLogStats } from "@/lib/audit/queries";
 import { langfuseExportStatus } from "@/lib/otel/langfuse-status";
 import { authorize } from "@/lib/auth/authz";
@@ -42,6 +43,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { NewCollectionDialog } from "./new-collection-dialog";
 import { Sparkline } from "./_components/sparkline";
+import { QueueHealthPanel } from "./_components/queue-health-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +89,11 @@ export default async function DashboardPage() {
   // The full storage breakdown lives on /usage (gated on `read` Usage); only
   // summarize it here for operators who can see that page.
   const storage = auth.ability.can("read", "Usage") ? await loadStorageSummary() : null;
+
+  // Processing health (per job-type queue counts + failed-job affected work).
+  const canReadHealth = auth.ability.can("read", "Health");
+  const queueHealth = canReadHealth ? await loadQueueHealth() : null;
+  const canManageHealth = auth.ability.can("manage", "Health");
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
@@ -310,6 +317,8 @@ export default async function DashboardPage() {
           </div>
         </Card>
       </section>
+
+      {queueHealth ? <QueueHealthPanel rows={queueHealth} canManage={canManageHealth} /> : null}
 
       {storage ? (
         <Card className="grid gap-4 p-5">
