@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
-import { CollectionCreateWithMcpSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
+import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
 import {
   createCollectionCommand,
   deleteCollectionCommand,
@@ -17,7 +17,7 @@ export async function listCollectionsAction() {
 export async function createCollectionAction(input: unknown) {
   const created = await createCollectionCommand(
     await authzFromSession(),
-    CollectionCreateWithMcpSchema.parse(input),
+    CollectionCreateSchema.parse(input),
   );
   revalidatePath("/");
   revalidatePath("/collections");

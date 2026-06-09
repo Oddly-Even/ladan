@@ -14,7 +14,7 @@ import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "
 // handlers, since it transitively imports this registry via the templates barrel.
 import { LadanConfigSpecSchema } from "@/lib/config-engine/spec";
 
-import { CollectionCreateWithMcpSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
+import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
 import {
   McpServerCreateSchema,
   McpServerToolAddSchema,
@@ -403,8 +403,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       title: "Create collection",
       description: "Create a collection. Omit embeddingModelId to use the deployment default.",
     },
-    CollectionCreateWithMcpSchema,
-    CollectionCreateWithMcpSchema.shape,
+    CollectionCreateSchema,
+    CollectionCreateSchema.shape,
     {},
     (authz, input) => createCollectionCommand(authz, input),
   ),

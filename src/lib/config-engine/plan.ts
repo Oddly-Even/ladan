@@ -12,9 +12,9 @@
  *
  * Engine-level concerns the adapters delegate here:
  *   - api_key.name is not DB-unique → duplicate live keys are flagged ambiguous.
- *   - a collection with `mcpExposure` owns a paired knowledge server (same slug);
- *     that server is created/deleted by the collection, so it is excluded from
- *     the mcpServers create/update and prune sets.
+ *   - universal endpoints are auto-provisioned infra (one per embedding model,
+ *     minted by collection creation), so they are never declared in a spec and
+ *     are excluded from the mcpServers prune set.
  *   - prune (delete of rows absent from the spec) only applies to resource types
  *     listed in `managed.prune`, and never to `externallyManaged` rows when
  *     `protectExternallyManaged` is set.
@@ -48,16 +48,6 @@ export type Plan = {
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** Slugs of paired knowledge servers a collection's `mcpExposure` owns. */
-function pairedServerSlugs(collections: Array<Record<string, unknown>>): Set<string> {
-  const out = new Set<string>();
-  for (const c of collections) {
-    const exposure = c.mcpExposure as { enabled?: boolean; slug?: string } | undefined;
-    if (exposure?.enabled === true) out.add(exposure.slug ?? (c.slug as string));
-  }
-  return out;
-}
-
 export async function plan(authz: AuthzContext, rawSpec: unknown): Promise<Plan> {
   const spec = expandSpec(rawSpec);
   const ctx = await buildResolveCtx();
@@ -70,20 +60,9 @@ export async function plan(authz: AuthzContext, rawSpec: unknown): Promise<Plan>
     actualsByType.set(adapter.type, await adapter.list(authz));
   }
 
-  const paired = pairedServerSlugs(
-    (actualsByType.get("collections") as Array<Record<string, unknown>>).concat(
-      spec.collections as Array<Record<string, unknown>>,
-    ),
-  );
-  const liveCollectionSlugs = new Set(
-    (actualsByType.get("collections") as Array<{ slug: string }>).map((c) => c.slug),
-  );
-
   for (const adapter of ENGINE_ADAPTERS) {
     const isMcp = adapter.type === "mcpServers";
-    const specEntries = ((spec[adapter.type] as unknown[]) ?? []).filter(
-      (s) => !(isMcp && paired.has(adapter.specKey(s))),
-    );
+    const specEntries = (spec[adapter.type] as unknown[]) ?? [];
     const actuals = actualsByType.get(adapter.type) ?? [];
 
     const specByKey = new Map<string, unknown>();
@@ -130,8 +109,8 @@ export async function plan(authz: AuthzContext, rawSpec: unknown): Promise<Plan>
       if (specByKey.has(key)) continue;
       if (!pruneThisType) continue;
       if (spec.managed.protectExternallyManaged && adapter.isExternallyManaged(a)) continue;
-      // A collection-paired knowledge server is deleted by its collection, not here.
-      if (isMcp && isCollectionPairedServer(a, liveCollectionSlugs)) continue;
+      // Universal endpoints are auto-provisioned infra, not declared in a spec.
+      if (isMcp && isUniversalEndpoint(a)) continue;
       actions.push({
         type: adapter.type,
         label: adapter.label,
@@ -183,12 +162,8 @@ function checkSingleFlag(
   }
 }
 
-function isCollectionPairedServer(a: unknown, liveCollectionSlugs: Set<string>): boolean {
-  const row = a as { slug?: string; templateId?: string | null; kind?: string };
-  // Universal endpoints are auto-provisioned infra (one per embedding model),
-  // owned by collection lifecycle — never pruned by the declarative engine.
-  if (row.kind === "universal") return true;
-  return (
-    row.templateId === "knowledge" && row.slug !== undefined && liveCollectionSlugs.has(row.slug)
-  );
+// Universal endpoints are auto-provisioned infra (one per embedding model),
+// owned by collection lifecycle — never pruned by the declarative engine.
+function isUniversalEndpoint(a: unknown): boolean {
+  return (a as { kind?: string }).kind === "universal";
 }
