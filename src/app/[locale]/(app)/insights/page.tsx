@@ -1,0 +1,186 @@
+import type { Metadata } from "next";
+import { Lightbulb } from "lucide-react";
+import { getTranslations } from "next-intl/server";
+
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { requireCan } from "@/lib/auth/authz";
+import { listGapClusters, type GapStatus } from "@/lib/analytics/gap-clusters";
+import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
+import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
+import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
+import { GapClustersTable, type GapClusterRowView } from "./gap-clusters-table";
+
+export const dynamic = "force-dynamic";
+
+const PAGE_SIZE = 25;
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+function firstParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
+function positiveInt(value: string, fallback = 1): number {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+const DEFAULT_SORT = "count";
+const SORT_VALUES = new Set(["count", "recent", "theme"]);
+const SORT_OPTIONS: SortOption<GapClusterRowView>[] = [
+  {
+    value: "count",
+    compare: thenBy(
+      byNumber((r) => r.queryCount, "desc"),
+      byString((r) => r.id),
+    ),
+  },
+  {
+    value: "recent",
+    compare: thenBy(
+      byDate((r) => r.lastSeen, "desc"),
+      byString((r) => r.id),
+    ),
+  },
+  {
+    value: "theme",
+    compare: thenBy(
+      byString((r) => r.themeLabel),
+      byString((r) => r.id),
+    ),
+  },
+];
+
+const STATUS_VALUES = new Set<GapStatus>(["open", "addressed", "dismissed"]);
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Insights.index");
+  return { title: t("metaTitle") };
+}
+
+export default async function InsightsPage({ searchParams }: { searchParams: SearchParams }) {
+  await requireCan("read", "Insights");
+  const params = await searchParams;
+
+  const statusParam = firstParam(params.status);
+  const status = STATUS_VALUES.has(statusParam as GapStatus)
+    ? (statusParam as GapStatus)
+    : undefined;
+
+  const [clusters, t, tSort, tCommon] = await Promise.all([
+    listGapClusters(status ? { status } : {}),
+    getTranslations("Insights.index"),
+    getTranslations("Sort"),
+    getTranslations("Common"),
+  ]);
+
+  const allRows: GapClusterRowView[] = clusters.map((c) => ({
+    id: c.id,
+    status: c.status,
+    themeLabel: c.themeLabel,
+    suggestedAction: c.suggestedAction,
+    collectionName: c.collectionName,
+    queryCount: c.queryCount,
+    signalKinds: c.signalKinds,
+    exampleQueries: c.exampleQueries,
+    lastSeen: c.lastSeen.toISOString(),
+  }));
+
+  const query = firstParam(params.q);
+  const sortValue = SORT_VALUES.has(firstParam(params.sort))
+    ? firstParam(params.sort)
+    : DEFAULT_SORT;
+  const normalizedQuery = query.trim().toLowerCase();
+  const rows = sortRows(
+    allRows.filter((r) => {
+      if (!normalizedQuery) return true;
+      return `${r.themeLabel} ${r.suggestedAction} ${r.exampleQueries.join(" ")}`
+        .toLowerCase()
+        .includes(normalizedQuery);
+    }),
+    SORT_OPTIONS,
+    sortValue,
+    DEFAULT_SORT,
+  );
+
+  const requestedPage = positiveInt(firstParam(params.page));
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(requestedPage, pageCount);
+  const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const paginationParams = new URLSearchParams();
+  for (const key of ["q", "sort", "status"] as const) {
+    const value = firstParam(params[key]);
+    if (value) paginationParams.set(key, value);
+  }
+
+  return (
+    <div>
+      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+
+      {clusters.length === 0 && !status && !normalizedQuery ? (
+        <EmptyState
+          icon={<Lightbulb className="size-5" strokeWidth={1.5} />}
+          title={t("emptyTitle")}
+          description={t("emptyDescription")}
+        />
+      ) : (
+        <>
+          <ListFilterControls
+            query={query}
+            searchLabel={t("filters.searchLabel")}
+            searchPlaceholder={t("filters.searchPlaceholder")}
+            resetLabel={t("filters.reset")}
+            emptyLabel={tCommon("noMatches")}
+            facetSearchPlaceholder={tCommon("filterSearchPlaceholder")}
+            resultSummary={t("filters.results", { count: rows.length, total: allRows.length })}
+            filters={[
+              {
+                name: "status",
+                label: t("filters.status"),
+                value: status ?? "all",
+                options: [
+                  { value: "all", label: t("status.all") },
+                  { value: "open", label: t("status.open") },
+                  { value: "addressed", label: t("status.addressed") },
+                  { value: "dismissed", label: t("status.dismissed") },
+                ],
+              },
+            ]}
+            sort={{
+              value: sortValue,
+              label: tSort("label"),
+              options: [
+                { value: "count", label: t("sort.count") },
+                { value: "recent", label: t("sort.recent") },
+                { value: "theme", label: t("sort.theme") },
+              ],
+            }}
+          />
+
+          {rows.length > 0 ? (
+            <GapClustersTable rows={pageRows} />
+          ) : (
+            <EmptyState
+              icon={<Lightbulb className="size-5" strokeWidth={1.5} />}
+              title={t("filters.emptyTitle")}
+              description={t("filters.emptyDescription")}
+            />
+          )}
+
+          <ListPagination
+            pathname="/insights"
+            searchParams={paginationParams}
+            currentPage={currentPage}
+            pageCount={pageCount}
+            labels={{
+              previous: t("pagination.previous"),
+              next: t("pagination.next"),
+              page: (page) => t("pagination.page", { page }),
+            }}
+          />
+        </>
+      )}
+    </div>
+  );
+}

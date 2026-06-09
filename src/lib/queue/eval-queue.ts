@@ -12,6 +12,10 @@ import { redisConnection } from "./connection";
 
 export const EVAL_QUEUE = "eval";
 export const EVAL_RUN_JOB = "eval-run" as const;
+/** Repeatable knowledge-gap mining job. Rides the eval worker (see start/eval.ts). */
+export const GAP_MINE_JOB = "gap-mine" as const;
+const GAP_MINE_SCHEDULER_ID = "gap-mine";
+const GAP_MINE_INTERVAL_MS = 24 * 60 * 60_000; // daily
 
 export type EvalRunJobData = { runId: string };
 
@@ -35,6 +39,19 @@ export function evalQueue(): Queue<EvalRunJobData> {
 
 export async function enqueueEvalRun(runId: string): Promise<void> {
   await evalQueue().add(EVAL_RUN_JOB, { runId }, { jobId: `eval-${runId}` });
+}
+
+/**
+ * Register (or upsert) the daily gap-mine scheduler. Idempotent — safe to call
+ * on every eval-worker startup. Data carries the dummy `runId: ""` to satisfy
+ * the queue's payload type (the worker dispatches on job name, see start/eval.ts).
+ */
+export async function registerGapMineSchedule(): Promise<void> {
+  await evalQueue().upsertJobScheduler(
+    GAP_MINE_SCHEDULER_ID,
+    { every: GAP_MINE_INTERVAL_MS, immediately: false },
+    { name: GAP_MINE_JOB, data: { runId: "" } },
+  );
 }
 
 /** Test/teardown helper. */

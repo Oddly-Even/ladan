@@ -36,6 +36,7 @@ import { TOOL_KIND_METADATA } from "./tool-metadata";
 import { extractImageRefs } from "@/lib/files/image-rewrite";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
 import { hitsToCitations } from "@/lib/mcp/citations";
+import { recordQuerySignal } from "@/lib/analytics/query-signal";
 import { loadConfig } from "@/lib/config";
 
 /** `ui://` resource for the opt-in interactive search-results MCP App. */
@@ -300,53 +301,83 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
           ...(args.resultUi ? { _meta: { ui: { resourceUri: SEARCH_RESULTS_RESOURCE_URI } } } : {}),
         },
         async ({ query, mode, top_k, sort, filters }, extra) => {
-          const {
-            topK,
-            expand,
-            types,
-            sort: resolvedSort,
-            dateFrom,
-            dateTo,
-          } = resolveSearchParams({ mode, top_k, sort, filters }, args.config);
-          const attribution = {
-            mcpServerId: args.ctx?.mcpServerId ?? null,
-            mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
-            toolName: args.toolName,
-          };
-          // Rerank only precise mode (chunk-level hits) when a model is set.
-          // A recency sort is the caller's explicit ordering, so skip the
-          // relevance rerank — it would undo the date ordering.
-          const reranking =
-            (mode ?? "broad") === "precise" &&
-            !!args.config.rerankModelId &&
-            resolvedSort !== "recency";
-          const fetchK = reranking
-            ? Math.min(Math.max(topK * RERANK_POOL_FACTOR, 20), RERANK_POOL_CEILING)
-            : topK;
-          const hits = await searchKnowledge(
-            {
-              collectionIds: args.config.collectionIds,
-              query,
-              topK: fetchK,
+          const mcpServerId = args.ctx?.mcpServerId ?? null;
+          const mcpSessionId = typeof extra?.sessionId === "string" ? extra.sessionId : null;
+          // Captured for the query_signal row recorded in `finally`. The audit
+          // log holds the query but not the retrieval outcome, so the gap miner
+          // reads these instead.
+          let hitCount = 0;
+          let topScore: number | null = null;
+          let outcome: "ok" | "error" = "ok";
+          try {
+            const {
+              topK,
               expand,
               types,
+              sort: resolvedSort,
               dateFrom,
               dateTo,
-              sort: resolvedSort,
-              attribution,
-            },
-            args.searchDeps,
-          );
-          const finalHits = reranking
-            ? await rerankHits(
-                { rerankModelId: args.config.rerankModelId!, query, hits, topN: topK, attribution },
-                args.rerankDeps,
-              )
-            : hits;
-          return formatSearchKnowledgeResponse(
-            finalHits,
-            args.resultUi ? { query, resultUi: true } : undefined,
-          );
+            } = resolveSearchParams({ mode, top_k, sort, filters }, args.config);
+            const attribution = { mcpServerId, mcpSessionId, toolName: args.toolName };
+            // Rerank only precise mode (chunk-level hits) when a model is set.
+            // A recency sort is the caller's explicit ordering, so skip the
+            // relevance rerank — it would undo the date ordering.
+            const reranking =
+              (mode ?? "broad") === "precise" &&
+              !!args.config.rerankModelId &&
+              resolvedSort !== "recency";
+            const fetchK = reranking
+              ? Math.min(Math.max(topK * RERANK_POOL_FACTOR, 20), RERANK_POOL_CEILING)
+              : topK;
+            const hits = await searchKnowledge(
+              {
+                collectionIds: args.config.collectionIds,
+                query,
+                topK: fetchK,
+                expand,
+                types,
+                dateFrom,
+                dateTo,
+                sort: resolvedSort,
+                attribution,
+              },
+              args.searchDeps,
+            );
+            const finalHits = reranking
+              ? await rerankHits(
+                  {
+                    rerankModelId: args.config.rerankModelId!,
+                    query,
+                    hits,
+                    topN: topK,
+                    attribution,
+                  },
+                  args.rerankDeps,
+                )
+              : hits;
+            hitCount = finalHits.length;
+            // Hits arrive sorted by score desc, so the first hit's score is the top.
+            topScore = finalHits[0]?.score ?? null;
+            return formatSearchKnowledgeResponse(
+              finalHits,
+              args.resultUi ? { query, resultUi: true } : undefined,
+            );
+          } catch (err) {
+            outcome = "error";
+            throw err;
+          } finally {
+            await recordQuerySignal({
+              toolKind: SEARCH_KNOWLEDGE_KIND,
+              toolName: args.toolName,
+              query,
+              mcpServerId,
+              mcpSessionId,
+              collectionId: args.config.collectionIds[0] ?? null,
+              hitCount,
+              topScore,
+              result: outcome,
+            });
+          }
         },
       );
     },

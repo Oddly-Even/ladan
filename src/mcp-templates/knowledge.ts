@@ -83,6 +83,14 @@ export default defineMcpTemplate({
       required: false,
       dependsOn: "enable_overview",
     },
+    overview_groundedness_model_id: {
+      type: "completion_model_single",
+      label: "Groundedness model",
+      description:
+        "Optional completion model that scores each overview answer 0..1 for how well its claims are supported by the cited sources, flagging unsupported claims and contradictions. Adds one LLM call per answer. Leave empty to skip the check.",
+      required: false,
+      dependsOn: "enable_overview",
+    },
     enable_deep_research: {
       type: "boolean",
       label: "Expose research",
@@ -95,6 +103,14 @@ export default defineMcpTemplate({
       label: "Research model",
       description:
         "Completion model used to plan sub-questions, judge relevance in each deep_retrieve loop, and write the final cited report. Required when research is enabled.",
+      required: false,
+      dependsOn: "enable_deep_research",
+    },
+    research_groundedness_model_id: {
+      type: "completion_model_single",
+      label: "Groundedness model",
+      description:
+        "Optional completion model that scores each research report 0..1 for how well its claims are supported by the cited sources, flagging unsupported claims and contradictions. Adds one LLM call per report. Leave empty to skip the check.",
       required: false,
       dependsOn: "enable_deep_research",
     },
@@ -138,6 +154,14 @@ export default defineMcpTemplate({
       required: false,
       dependsOn: "enable_file_upload",
     },
+    file_groundedness_model_id: {
+      type: "completion_model_single",
+      label: "Groundedness model",
+      description:
+        "Optional completion model that scores qa answers over uploaded files 0..1 for how well their claims are supported by the cited passages. Adds one LLM call per answer. Leave empty to skip the check.",
+      required: false,
+      dependsOn: "enable_file_upload",
+    },
     enable_feed_search: {
       type: "boolean",
       label: "Expose search_feeds",
@@ -173,6 +197,16 @@ export default defineMcpTemplate({
         "Add an ingest_documents tool that DURABLY adds files to this server's collection from (signed) HTTPS URLs — fetched server-side, stored, and indexed so they become searchable via search_knowledge. Unlike the ephemeral file uploads above (ingest_urls, session-scoped qa), these files are added to the knowledge base permanently. No model required.",
       defaultValue: false,
     },
+    groundedness_sample_percent: {
+      type: "number",
+      label: "Groundedness sampling (%)",
+      description:
+        "When a groundedness model is configured (overview, research, or uploaded-file qa), score only this percentage of answers, to cap the extra LLM cost. 100 scores every answer; 20 scores one in five. No effect unless a groundedness model is set.",
+      required: false,
+      defaultValue: 100,
+      min: 0,
+      max: 100,
+    },
   },
   setup: {
     kind: "parameter_form",
@@ -186,6 +220,16 @@ export default defineMcpTemplate({
     const searchRerankModelId = asModelId(params.rerank_model_id);
     const deepRerankModelId = asModelId(params.deep_retrieve_rerank_model_id);
     const overviewRerankModelId = asModelId(params.overview_rerank_model_id);
+    const overviewGroundednessModelId = asModelId(params.overview_groundedness_model_id);
+    const researchGroundednessModelId = asModelId(params.research_groundedness_model_id);
+    // Server-wide groundedness sampling. A percentage (operator-facing) becomes a
+    // 0..1 rate; only carried when below 100 (100 = score every answer = default).
+    const groundednessPct =
+      typeof params.groundedness_sample_percent === "number"
+        ? params.groundedness_sample_percent
+        : 100;
+    const groundednessSampleRate =
+      groundednessPct < 100 ? Math.max(0, groundednessPct) / 100 : undefined;
     const tools: TemplateToolDef[] = [
       {
         kind: "search_knowledge",
@@ -219,6 +263,10 @@ export default defineMcpTemplate({
         collections,
         completionModelId: overviewModelId,
         ...(overviewRerankModelId ? { rerankModelId: overviewRerankModelId } : {}),
+        ...(overviewGroundednessModelId
+          ? { groundednessModelId: overviewGroundednessModelId }
+          : {}),
+        ...(groundednessSampleRate !== undefined ? { groundednessSampleRate } : {}),
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }
@@ -232,6 +280,10 @@ export default defineMcpTemplate({
         kind: "deep_research",
         collections,
         completionModelId: researchModelId,
+        ...(researchGroundednessModelId
+          ? { groundednessModelId: researchGroundednessModelId }
+          : {}),
+        ...(groundednessSampleRate !== undefined ? { groundednessSampleRate } : {}),
         descriptionOverride: { enabled: true, helperGeneration: true },
       });
     }
@@ -253,6 +305,7 @@ export default defineMcpTemplate({
       // (`deriveFromCollections`); the operator only picks the chat model.
       const fileEmbeddingModelId = asModelId(params.file_embedding_model_id);
       const fileCompletionModelId = asModelId(params.file_completion_model_id);
+      const fileGroundednessModelId = asModelId(params.file_groundedness_model_id);
       if (!fileEmbeddingModelId || !fileCompletionModelId) {
         throw new Error(
           "enable_file_upload requires collections (for the embedding model) and a chat model (file_completion_model_id)",
@@ -264,6 +317,8 @@ export default defineMcpTemplate({
           consumers: ["ingest", "list", "delete", "qa", "summarize"],
           embeddingModelId: fileEmbeddingModelId,
           completionModelId: fileCompletionModelId,
+          ...(fileGroundednessModelId ? { groundednessModelId: fileGroundednessModelId } : {}),
+          ...(groundednessSampleRate !== undefined ? { groundednessSampleRate } : {}),
           pinnedCollectionIds: collections,
           descriptionOverride: { enabled: true, helperGeneration: true },
         }),

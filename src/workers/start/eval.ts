@@ -13,11 +13,22 @@
 import { Worker } from "bullmq";
 import { loadConfig } from "@/lib/config";
 import { redisConnection } from "@/lib/queue/connection";
-import { EVAL_QUEUE, EVAL_RUN_JOB, type EvalRunJobData } from "@/lib/queue/eval-queue";
+import {
+  EVAL_QUEUE,
+  EVAL_RUN_JOB,
+  GAP_MINE_JOB,
+  registerGapMineSchedule,
+  type EvalRunJobData,
+} from "@/lib/queue/eval-queue";
 import { runEval } from "@/lib/eval/run-eval";
+import { mineGaps } from "@/lib/analytics/gap-mine";
 import { logger } from "@/lib/logger";
 
-export function startEvalWorker(): Worker<EvalRunJobData> {
+export async function startEvalWorker(): Promise<Worker<EvalRunJobData>> {
+  // Register the daily knowledge-gap mining schedule (idempotent).
+  await registerGapMineSchedule();
+  logger.info({ schedulers: ["gap-mine"] }, "registered");
+
   const worker = new Worker<EvalRunJobData>(
     EVAL_QUEUE,
     async (job) => {
@@ -25,6 +36,11 @@ export function startEvalWorker(): Worker<EvalRunJobData> {
       if (job.name === EVAL_RUN_JOB) {
         log.info(job.data, "running eval");
         await runEval(job.data.runId);
+        return;
+      }
+      if (job.name === GAP_MINE_JOB) {
+        const result = await mineGaps();
+        log.info(result, "gap-mine tick complete");
         return;
       }
       log.warn({ jobName: job.name }, "unknown job kind; skipping");

@@ -38,6 +38,11 @@ import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { CallPhase, UsageAttribution } from "@/lib/usage/types";
+import {
+  safeScoreGroundedness,
+  type GroundednessResult,
+  type ScoreGroundednessFn,
+} from "@/lib/llm/groundedness";
 
 /** Bounded fan-out for the per-source map step (provider rate-limit guard). */
 const MAP_CONCURRENCY = 4;
@@ -56,6 +61,8 @@ export type OverviewGraphResult = {
   citations: OverviewCitation[];
   /** Number of distinct sources synthesized — surfaced so the client can show "across N sources". */
   sourceCount: number;
+  /** Set when a groundedness model is configured; null otherwise. */
+  groundedness: GroundednessResult | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -80,6 +87,7 @@ const OverviewState = Annotation.Root({
   sourceSummaries: Annotation<string[] | undefined>(),
   answer: Annotation<string | undefined>(),
   citations: Annotation<OverviewCitation[] | undefined>(),
+  groundedness: Annotation<GroundednessResult | null | undefined>(),
 });
 
 type OverviewStateT = typeof OverviewState.State;
@@ -100,6 +108,8 @@ type GraphClosures = {
    * rerank-service out of the graph module); omitted → broad ranking + slice.
    */
   rerank?: (hits: SearchHit[], topN: number) => Promise<SearchHit[]>;
+  /** Optional groundedness scorer, injected by the tool when a model is set. */
+  scoreGroundedness?: ScoreGroundednessFn;
   onProgress?: OverviewProgress;
 };
 
@@ -199,6 +209,7 @@ async function reduceNode(
     return {
       answer: `I could not find anything in this knowledge base to build an overview of "${state.query}".`,
       citations: [],
+      groundedness: null,
     };
   }
 
@@ -235,7 +246,18 @@ async function reduceNode(
       state.attribution,
       "overview-reduce",
     );
-    return { answer: result.text, citations };
+    // Ground the answer against the per-source summaries the reduce step saw
+    // (what the synthesizer could actually rely on). Fail-open.
+    const groundedness = await safeScoreGroundedness(c.scoreGroundedness, {
+      query: state.query,
+      answer: result.text,
+      sources: kept.map(({ hit, summary }, i) => ({
+        n: i + 1,
+        title: hit.title,
+        text: summary,
+      })),
+    });
+    return { answer: result.text, citations, groundedness };
   });
 }
 
@@ -294,6 +316,8 @@ export type OverviewGraphDeps = {
    * step. The graph module stays rerank-service-agnostic.
    */
   rerank?: (hits: SearchHit[], topN: number) => Promise<SearchHit[]>;
+  /** Optional groundedness scorer closure, wired by the tool when a model is set. */
+  scoreGroundedness?: ScoreGroundednessFn;
 };
 
 export type OverviewInput = {
@@ -343,6 +367,7 @@ export async function runOverview(
     resolved,
     chatModel,
     rerank: deps.rerank,
+    scoreGroundedness: deps.scoreGroundedness,
     onProgress,
   });
   const final = await graph.invoke({
@@ -361,5 +386,6 @@ export async function runOverview(
     answer: final.answer ?? "",
     citations: final.citations ?? [],
     sourceCount: final.citations?.length ?? 0,
+    groundedness: final.groundedness ?? null,
   };
 }

@@ -527,6 +527,12 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
           collectionIds: toolDef.collections,
           completionModelId: toolDef.completionModelId,
           ...(toolDef.rerankModelId ? { rerankModelId: toolDef.rerankModelId } : {}),
+          ...(toolDef.groundednessModelId
+            ? { groundednessModelId: toolDef.groundednessModelId }
+            : {}),
+          ...(toolDef.groundednessSampleRate !== undefined
+            ? { groundednessSampleRate: toolDef.groundednessSampleRate }
+            : {}),
         }),
         description: toolDef.description,
       };
@@ -539,6 +545,12 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         config: DeepResearchConfigSchema.parse({
           collectionIds: toolDef.collections,
           completionModelId: toolDef.completionModelId,
+          ...(toolDef.groundednessModelId
+            ? { groundednessModelId: toolDef.groundednessModelId }
+            : {}),
+          ...(toolDef.groundednessSampleRate !== undefined
+            ? { groundednessSampleRate: toolDef.groundednessSampleRate }
+            : {}),
         }),
         description: toolDef.description,
       };
@@ -565,6 +577,12 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
           pinnedCollectionIds: toolDef.pinnedCollectionIds,
           embeddingModelId: toolDef.embeddingModelId,
           completionModelId: toolDef.completionModelId,
+          ...(toolDef.groundednessModelId
+            ? { groundednessModelId: toolDef.groundednessModelId }
+            : {}),
+          ...(toolDef.groundednessSampleRate !== undefined
+            ? { groundednessSampleRate: toolDef.groundednessSampleRate }
+            : {}),
         }),
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,

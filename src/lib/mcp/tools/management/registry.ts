@@ -252,6 +252,14 @@ import {
   UpsertQuestionSchema,
   UpsertQuestionShape,
 } from "@/lib/commands/evaluations";
+import {
+  listGapClustersCommand,
+  ListGapClustersSchema,
+  ListGapClustersShape,
+  updateGapStatusCommand,
+  UpdateGapStatusSchema,
+  UpdateGapStatusShape,
+} from "@/lib/commands/insights";
 
 const uuid = (desc: string): z.ZodType<string> => z.string().uuid().describe(desc);
 const slug = (desc: string): z.ZodType<string> => z.string().describe(desc);
@@ -2020,6 +2028,40 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     CancelRunShape,
     {},
     (authz, input) => cancelEvalRunCommand(authz, input),
+  ),
+  // -------------------------------------------------------------------------
+  // Insights (knowledge-gap analytics)
+  // -------------------------------------------------------------------------
+  bodyOp(
+    {
+      name: "list_gaps",
+      resource: "insights",
+      title: "List knowledge gaps",
+      description:
+        "List mined knowledge-gap clusters — recurring questions the knowledge base answers " +
+        "poorly (zero hits, weak matches, errors, or low groundedness), each with a theme, a " +
+        "suggested fix, and example queries. Optionally filter by status or collection.",
+    },
+    ListGapClustersSchema,
+    ListGapClustersShape,
+    { readOnly: true },
+    (authz, input) => listGapClustersCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "update_gap_status",
+      resource: "insights",
+      title: "Update gap status",
+      description:
+        "Set a gap cluster's triage status: open, addressed (content was added/fixed), or " +
+        "dismissed (not actionable).",
+    },
+    "id",
+    uuid("Gap cluster id (UUID)."),
+    UpdateGapStatusSchema,
+    UpdateGapStatusShape,
+    {},
+    (authz, id, body) => updateGapStatusCommand(authz, id, body),
   ),
   // -------------------------------------------------------------------------
   // Declarative config (Terraform-style plan/apply/export)

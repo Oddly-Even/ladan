@@ -14,7 +14,7 @@ registerOtel();
 import { startEvalWorker } from "@/workers/start/eval";
 import { logger } from "@/lib/logger";
 
-const worker = startEvalWorker();
+const worker = await startEvalWorker();
 
 const shutdown = async () => {
   logger.info("eval worker: shutting down");

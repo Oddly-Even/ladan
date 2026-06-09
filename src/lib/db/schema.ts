@@ -1762,6 +1762,9 @@ export const usageEvent = pgTable(
         "overview-reduce",
         "deep-research-plan",
         "deep-research-synthesize",
+        "qa-groundedness",
+        "overview-groundedness",
+        "deep-research-groundedness",
         "eval-score-faithfulness",
         "eval-score-answer",
         "mcp-chat-plan",
@@ -1868,6 +1871,115 @@ export const auditLog = pgTable(
     index("audit_log_trace_idx").on(t.traceId),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// query_signal — per-call retrieval-quality signal for gap analytics.
+//
+// One row per knowledge-tool invocation (search_knowledge / overview /
+// deep_research / file_workbench_qa). It records the redacted query text and
+// the retrieval OUTCOME — hit count, top score, and (when the optional
+// groundedness check runs) the answer's groundedness — which the audit log
+// does not carry. The gap-mining job on the eval worker reads this table to
+// cluster low-quality queries into themes.
+//
+// Append-only and NOT hash-chained (it is analytics, not compliance). `seq`
+// (bigserial) is a monotone cursor so the miner scans "rows since the last
+// processed seq" without timestamp skew. `query_text` is run through the
+// audit redactor (src/lib/audit/redact.ts) before insert.
+// ---------------------------------------------------------------------------
+
+export const querySignal = pgTable(
+  "query_signal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: bigserial("seq", { mode: "bigint" }).notNull(),
+    ts: timestamp("ts", { withTimezone: true }).notNull().defaultNow(),
+    /** Which knowledge tool produced this signal. */
+    toolKind: text("tool_kind", {
+      enum: ["search_knowledge", "overview", "deep_research", "file_workbench_qa"],
+    }).notNull(),
+    /** Wire-format tool name the caller invoked. */
+    toolName: text("tool_name"),
+    /** The caller's query, redacted (see redact) before insert. The miner clusters on it. */
+    queryText: text("query_text").notNull(),
+    /** Soft ref to mcp_server.id. No FK so deleting a server keeps the history. */
+    mcpServerId: uuid("mcp_server_id"),
+    mcpSessionId: text("mcp_session_id"),
+    /** First collection the tool searched, a grouping hint. No FK. */
+    collectionId: uuid("collection_id"),
+    /** Results / sources retrieved. 0 means nothing was found. */
+    hitCount: integer("hit_count").notNull(),
+    /** Top dense-similarity score, when the tool exposes one (search_knowledge). */
+    topScore: real("top_score"),
+    /**
+     * Answer groundedness 0..1, filled by the optional per-tool groundedness
+     * check. NULL when the check is off or the tool returns passages, not prose.
+     */
+    groundedness: real("groundedness"),
+    result: text("result", { enum: ["ok", "error"] }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("query_signal_seq_uq").on(t.seq),
+    index("query_signal_ts_idx").on(t.ts),
+    index("query_signal_tool_ts_idx").on(t.toolKind, t.ts),
+    index("query_signal_server_ts_idx").on(t.mcpServerId, t.ts),
+    index("query_signal_coll_ts_idx").on(t.collectionId, t.ts),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// gap_cluster / gap_mine_state — knowledge-gap analytics.
+//
+// The gap-mine job (on the eval worker) reads low-quality `query_signal` rows
+// (zero hits, low score, errors, low groundedness), clusters them per
+// collection in that collection's embedding space, labels each cluster with a
+// theme + suggested action via the helper-default completion model, and upserts
+// `gap_cluster`. `gap_mine_state` is a singleton cursor (the max query_signal
+// `seq` already mined) so each run only processes new signals.
+// ---------------------------------------------------------------------------
+
+export const gapCluster = pgTable(
+  "gap_cluster",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Operator triage state. */
+    status: text("status", { enum: ["open", "addressed", "dismissed"] })
+      .notNull()
+      .default("open"),
+    /** Collection the gap belongs to. Soft ref (no FK) so history survives deletion. */
+    collectionId: uuid("collection_id"),
+    /** `embedding_model.seq` the centroid lives in — merges compare same-space centroids only. */
+    embeddingModelKey: integer("embedding_model_key").notNull(),
+    /** LLM-assigned theme label and the suggested action to close the gap. */
+    themeLabel: text("theme_label").notNull(),
+    suggestedAction: text("suggested_action").notNull(),
+    /** Representative (redacted) example queries from the cluster. */
+    exampleQueries: jsonb("example_queries").notNull(),
+    /** Which signal triggers contributed: zero_hit | low_score | error | low_groundedness. */
+    signalKinds: jsonb("signal_kinds").notNull(),
+    /** Number of signals folded into this cluster. */
+    queryCount: integer("query_count").notNull(),
+    /** Cluster centroid (mean of member query embeddings) for incremental merge. */
+    centroid: realArray("centroid").notNull(),
+    firstSeen: timestamp("first_seen", { withTimezone: true }).notNull().defaultNow(),
+    lastSeen: timestamp("last_seen", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("gap_cluster_status_idx").on(t.status, t.lastSeen),
+    index("gap_cluster_coll_idx").on(t.collectionId, t.status),
+  ],
+);
+
+/** Singleton cursor: the highest `query_signal.seq` the gap-mine job has processed. */
+export const gapMineState = pgTable("gap_mine_state", {
+  id: text("id").primaryKey().default("singleton"),
+  lastSeq: bigint("last_seq", { mode: "bigint" })
+    .notNull()
+    .default(sql`0`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // ---------------------------------------------------------------------------
 // Queue metric snapshots (recorded every sweep tick for historical charts)

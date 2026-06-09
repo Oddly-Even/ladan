@@ -36,9 +36,9 @@ import { startExecWorker } from "@/workers/start/exec";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 
-// One factory per queue. startCrawlWorker is async (one-time scheduler cleanup +
-// refresh-sweep registration); the others are sync. Promise.resolve normalizes
-// both so a single coordinated shutdown can close every started worker.
+// One factory per queue. startCrawlWorker and startEvalWorker are async (they
+// register repeatable schedulers on startup); the others are sync. Promise.resolve
+// normalizes both so a single coordinated shutdown can close every started worker.
 const FACTORIES = {
   crawl: startCrawlWorker,
   "file-ingest": startFileIngestWorker,

@@ -61,6 +61,25 @@ export default defineMcpTemplate({
       required: true,
       dependsOn: "enable_file_upload",
     },
+    groundedness_model_id: {
+      type: "completion_model_single",
+      label: "Groundedness model",
+      description:
+        "Optional completion model that scores qa answers 0..1 for how well their claims are supported by the cited passages, flagging unsupported claims and contradictions. Adds one LLM call per answer. Leave empty to skip the check.",
+      required: false,
+      dependsOn: "enable_file_upload",
+    },
+    groundedness_sample_percent: {
+      type: "number",
+      label: "Groundedness sampling (%)",
+      description:
+        "When a groundedness model is set, score only this percentage of qa answers, to cap the extra LLM cost. 100 scores every answer; 20 scores one in five.",
+      required: false,
+      defaultValue: 100,
+      min: 0,
+      max: 100,
+      dependsOn: "enable_file_upload",
+    },
     file_ttl_hours: {
       type: "number",
       label: "File TTL (hours)",
@@ -103,6 +122,16 @@ export default defineMcpTemplate({
       typeof params.embedding_model_id === "string" ? params.embedding_model_id : "";
     const completion_model_id =
       typeof params.completion_model_id === "string" ? params.completion_model_id : "";
+    const groundedness_model_id =
+      typeof params.groundedness_model_id === "string" && params.groundedness_model_id.length > 0
+        ? params.groundedness_model_id
+        : undefined;
+    const groundednessPct =
+      typeof params.groundedness_sample_percent === "number"
+        ? params.groundedness_sample_percent
+        : 100;
+    const groundednessSampleRate =
+      groundednessPct < 100 ? Math.max(0, groundednessPct) / 100 : undefined;
     const skipSessionCheck = params.skip_session_check === true;
     const fileTtlHours = typeof params.file_ttl_hours === "number" ? params.file_ttl_hours : 24;
     const maxFilesPerSession =
@@ -112,6 +141,8 @@ export default defineMcpTemplate({
       consumers: ["ingest", "list", "delete", "qa", "summarize", "tabular"],
       embeddingModelId: embedding_model_id,
       completionModelId: completion_model_id,
+      ...(groundedness_model_id ? { groundednessModelId: groundedness_model_id } : {}),
+      ...(groundednessSampleRate !== undefined ? { groundednessSampleRate } : {}),
       pinnedCollectionIds,
       fileTtlHours,
       maxFilesPerSession,

@@ -123,6 +123,7 @@
       "dashboard": "Översikt",
       "collections": "Kunskapsytor",
       "evaluations": "Utvärdering",
+      "insights": "Insikter",
       "sources": "Översikt",
       "pushSources": "Push-API",
       "web": "Webb",
@@ -957,6 +958,10 @@
               "label": "Rerank-modell",
               "description": "Valfri rerank-modell för den källpool som overview hämtar. När den är satt väljs de mest relevanta källorna ut före syntesen. Lämna tomt för vanlig tät rankning."
             },
+            "overview_groundedness_model_id": {
+              "label": "Källförankringsmodell",
+              "description": "Valfri chattmodell som poängsätter varje overview-svar 0..1 efter hur väl dess påståenden stöds av de citerade källorna, och flaggar ogrundade påståenden och motsägelser. Lägger till ett LLM-anrop per svar. Lämna tomt för att hoppa över kontrollen."
+            },
             "enable_deep_research": {
               "label": "Exponera research",
               "description": "Lägg till ett research-verktyg som skriver en strukturerad, källhänvisad rapport: det planerar delfrågor, kör en deep_retrieve-loop för varje och syntetiserar underlaget till sektionsindelad text med [n]-citat. Den djupaste och dyraste strategin (flera flerstegssökningar plus syntes), så den är frivillig. Kräver en modell nedan."
@@ -964,6 +969,10 @@
             "research_model_id": {
               "label": "Research-modell",
               "description": "Completion-modell som planerar delfrågor, bedömer relevans i varje deep_retrieve-loop och skriver den slutliga källhänvisade rapporten. Krävs när research är aktiverat."
+            },
+            "research_groundedness_model_id": {
+              "label": "Källförankringsmodell",
+              "description": "Valfri chattmodell som poängsätter varje research-rapport 0..1 efter hur väl dess påståenden stöds av de citerade källorna, och flaggar ogrundade påståenden och motsägelser. Lägger till ett LLM-anrop per rapport. Lämna tomt för att hoppa över kontrollen."
             },
             "enable_recent_changes": {
               "label": "Exponera list_recent_changes",
@@ -985,6 +994,10 @@
               "label": "Chattmodell för uppladdade filer",
               "description": "Chattmodell som används för qa och summarize över uppladdade filer."
             },
+            "file_groundedness_model_id": {
+              "label": "Källförankringsmodell",
+              "description": "Valfri chattmodell som poängsätter qa-svar om uppladdade filer 0..1 efter hur väl deras påståenden stöds av de citerade styckena. Lägger till ett LLM-anrop per svar. Lämna tomt för att hoppa över kontrollen."
+            },
             "enable_feed_search": {
               "label": "Exponera search_feeds",
               "description": "Lägg till ett search_feeds-verktyg för poster i RSS/Atom-flöden: ämnessökning plus en lista sorterad efter aktualitet (senaste först), med filter för publiceringsdatum och kategori samt strukturerade poster per inlägg. Använd när samlingen innehåller flödeskällor."
@@ -1004,6 +1017,10 @@
             "enable_file_ingest": {
               "label": "Exponera ingest_documents",
               "description": "Lägg till ett ingest_documents-verktyg som varaktigt lägger till filer i serverns samling från (signerade) HTTPS-URL:er — hämtas på serversidan, lagras och indexeras så att de blir sökbara via search_knowledge. Till skillnad från de tillfälliga filuppladdningarna ovan (ingest_urls, sessionsbunden qa) läggs dessa filer till i kunskapsbasen permanent. Ingen modell krävs."
+            },
+            "groundedness_sample_percent": {
+              "label": "Urval för källförankring (%)",
+              "description": "När en källförankringsmodell är konfigurerad (overview, research eller qa för uppladdade filer) poängsätts bara denna andel av svaren, för att begränsa den extra LLM-kostnaden. 100 poängsätter varje svar; 20 poängsätter ett av fem. Ingen effekt om ingen källförankringsmodell är satt."
             }
           }
         },
@@ -3184,6 +3201,60 @@
     "admin": "Administratör",
     "editor": "Redaktör",
     "viewer": "Läsare"
+  },
+  "Insights": {
+    "index": {
+      "metaTitle": "Insikter",
+      "title": "Insikter",
+      "subtitle": "Återkommande frågor som kunskapsbasen besvarar dåligt, grupperade i teman med förslag på åtgärd.",
+      "emptyTitle": "Inga luckor hittade ännu",
+      "emptyDescription": "När assistenter börjar söka i kunskapsbasen lyfter den dagliga luckanalysen fram de ämnen som besvaras dåligt här.",
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Sök teman och exempelfrågor...",
+        "reset": "Återställ",
+        "status": "Status",
+        "results": "{count} av {total}",
+        "emptyTitle": "Inga matchande luckor",
+        "emptyDescription": "Inga luckkluster matchar dina filter."
+      },
+      "status": {
+        "all": "Alla",
+        "open": "Öppen",
+        "addressed": "Åtgärdad",
+        "dismissed": "Avfärdad"
+      },
+      "sort": {
+        "count": "Flest frågor",
+        "recent": "Senaste",
+        "theme": "Tema A–Ö"
+      },
+      "columns": {
+        "theme": "Tema",
+        "collection": "Kunskapsyta",
+        "count": "Frågor",
+        "status": "Status"
+      },
+      "signalKind": {
+        "zero_hit": "inga träffar",
+        "low_score": "svag träff",
+        "error": "fel",
+        "low_groundedness": "låg källförankring"
+      },
+      "actions": {
+        "label": "Åtgärder",
+        "setTo": {
+          "open": "Återöppna",
+          "addressed": "Markera åtgärdad",
+          "dismissed": "Avfärda"
+        }
+      },
+      "pagination": {
+        "previous": "Föregående",
+        "next": "Nästa",
+        "page": "Sida {page}"
+      }
+    }
   },
   "Evaluations": {
     "index": {

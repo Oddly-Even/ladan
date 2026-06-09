@@ -31,6 +31,8 @@ import {
   type DeepResearchGraphDeps,
   type DeepResearchProgress,
 } from "@/lib/llm/graphs/deep-research";
+import { recordQuerySignal } from "@/lib/analytics/query-signal";
+import { createGroundednessScorer } from "@/lib/llm/groundedness";
 
 export const DEEP_RESEARCH_KIND = "deep_research" as const;
 
@@ -49,6 +51,18 @@ export const DeepResearchConfigSchema = z.object({
   completionModelId: z.uuid(),
   /** Operator-fixed page-type ceiling (caps the caller's `filters.types`). */
   types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
+  /**
+   * Optional groundedness model. When set, the synthesized report is scored 0..1
+   * for how well its claims are supported by the cited sources, and the score
+   * (plus unsupported claims / contradictions) rides in `structuredContent`.
+   */
+  groundednessModelId: z.uuid().optional(),
+  /**
+   * Fraction of reports to score for groundedness, 0..1 (default 1 = every
+   * report). Lets an operator cap the extra LLM cost by sampling. Ignored when
+   * `groundednessModelId` is unset.
+   */
+  groundednessSampleRate: z.number().min(0).max(1).optional(),
 });
 export type DeepResearchConfig = z.infer<typeof DeepResearchConfigSchema>;
 
@@ -173,36 +187,79 @@ export function buildDeepResearchTool(args: BuildDeepResearchArgs): ToolDefiniti
         args.toolName,
         { title, description, inputSchema, annotations: READ_ONLY_ANNOTATIONS },
         async ({ query, max_sub_questions, filters }, extra) => {
-          const attribution = {
-            mcpServerId: args.ctx.mcpServerId,
-            mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
-            toolName: args.toolName,
-          };
-          const result = await runDeepResearch(
-            {
+          const mcpSessionId = typeof extra?.sessionId === "string" ? extra.sessionId : null;
+          // Captured for the query_signal row recorded in `finally`.
+          let hitCount = 0;
+          let groundednessScore: number | null = null;
+          let outcome: "ok" | "error" = "ok";
+          try {
+            const attribution = {
+              mcpServerId: args.ctx.mcpServerId,
+              mcpSessionId,
+              toolName: args.toolName,
+            };
+            // Optional groundedness scorer, mirroring the rerank knob. Created
+            // only when a model is set AND this report is sampled (cost cap).
+            const shouldScore =
+              !!args.config.groundednessModelId &&
+              Math.random() < (args.config.groundednessSampleRate ?? 1);
+            const scorer = shouldScore
+              ? await createGroundednessScorer(
+                  args.config.groundednessModelId!,
+                  attribution,
+                  "deep-research-groundedness",
+                  args.graphDeps?.buildChatModel,
+                )
+              : undefined;
+            const graphDeps: DeepResearchGraphDeps = {
+              ...args.graphDeps,
+              ...(scorer ? { scoreGroundedness: (i) => scorer.score(i) } : {}),
+            };
+            const result = await runDeepResearch(
+              {
+                query,
+                collectionIds: args.config.collectionIds,
+                completionModelId: args.config.completionModelId,
+                maxSubQuestions: max_sub_questions ?? DEFAULT_MAX_SUB_QUESTIONS,
+                perQuestionTopK: DEFAULT_PER_QUESTION_TOP_K,
+                maxHopsPerQuestion: DEFAULT_MAX_HOPS_PER_QUESTION,
+                types: narrowTypes(args.config.types, filters?.types),
+                dateFrom: filters?.date_from,
+                dateTo: filters?.date_to,
+                attribution,
+              },
+              graphDeps,
+              progressEmitterFor(extra),
+            );
+            hitCount = result.sourceCount;
+            groundednessScore = result.groundedness?.score ?? null;
+            return {
+              content: [{ type: "text", text: result.answer }],
+              structuredContent: {
+                answer: result.answer,
+                citations: result.citations,
+                source_count: result.sourceCount,
+                sub_questions: result.subQuestions,
+                ...(result.groundedness ? { groundedness: result.groundedness } : {}),
+              },
+            };
+          } catch (err) {
+            outcome = "error";
+            throw err;
+          } finally {
+            // Synthesis tools have no single dense score; topScore stays null.
+            await recordQuerySignal({
+              toolKind: DEEP_RESEARCH_KIND,
+              toolName: args.toolName,
               query,
-              collectionIds: args.config.collectionIds,
-              completionModelId: args.config.completionModelId,
-              maxSubQuestions: max_sub_questions ?? DEFAULT_MAX_SUB_QUESTIONS,
-              perQuestionTopK: DEFAULT_PER_QUESTION_TOP_K,
-              maxHopsPerQuestion: DEFAULT_MAX_HOPS_PER_QUESTION,
-              types: narrowTypes(args.config.types, filters?.types),
-              dateFrom: filters?.date_from,
-              dateTo: filters?.date_to,
-              attribution,
-            },
-            args.graphDeps,
-            progressEmitterFor(extra),
-          );
-          return {
-            content: [{ type: "text", text: result.answer }],
-            structuredContent: {
-              answer: result.answer,
-              citations: result.citations,
-              source_count: result.sourceCount,
-              sub_questions: result.subQuestions,
-            },
-          };
+              mcpServerId: args.ctx.mcpServerId,
+              mcpSessionId,
+              collectionId: args.config.collectionIds[0] ?? null,
+              hitCount,
+              groundedness: groundednessScore,
+              result: outcome,
+            });
+          }
         },
       );
     },

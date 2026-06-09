@@ -32,6 +32,10 @@ export type FileToolDefsOpts = {
   embeddingModelId: string;
   /** Completion model for qa / summarize. Required iff `qa` or `summarize` is requested. */
   completionModelId?: string;
+  /** Optional completion model that scores qa answers for groundedness. */
+  groundednessModelId?: string;
+  /** Fraction of qa answers to score for groundedness, 0..1 (default 1). */
+  groundednessSampleRate?: number;
   /** Transcription model — set ONLY for audio servers; its presence is what lets the upload gate accept audio. */
   transcriptionModelId?: string;
   /** Collection ids blended into qa retrieval alongside uploaded files. */
@@ -59,6 +63,8 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
     consumers,
     embeddingModelId,
     completionModelId,
+    groundednessModelId,
+    groundednessSampleRate,
     transcriptionModelId,
     pinnedCollectionIds = [],
     fileTtlHours,
@@ -110,6 +116,8 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
           pinnedCollectionIds,
           embeddingModelId,
           completionModelId: completionModelId ?? "",
+          ...(groundednessModelId ? { groundednessModelId } : {}),
+          ...(groundednessSampleRate !== undefined ? { groundednessSampleRate } : {}),
           skipSessionCheck,
           descriptionOverride,
         });

@@ -107,6 +107,18 @@ Rerank models have a context window, and a candidate longer than it makes the pr
 
 Reranking needs an **`openai-compatible` provider** exposing a Cohere-style `POST {baseUrl}/rerank` endpoint (Berget, vLLM, GPUStack, Cohere-compatible gateways). `openai` and `anthropic` credentials have no rerank endpoint, so Ladan rejects them. Each tool carries its own reranker on the `knowledge` template: `Rerank model` under `search_knowledge` (`rerank_model_id`, applied to precise mode) and a separate `Rerank model` nested under deep_retrieve (`deep_retrieve_rerank_model_id`, applied to the deep_retrieve pool). Both are optional. Source: `src/lib/mcp/rerank-service.ts` and `src/lib/providers/reranker.ts`.
 
+## Groundedness scoring
+
+Groundedness scoring is a **post-synthesis** check, layered on the synthesis tools (`overview`, `deep_research`, `qa`) the same way reranking layers on retrieval. After a tool writes its cited answer, a dedicated completion model reads the answer against the same numbered sources the synthesizer saw, decomposes it into atomic claims, and returns a 0..1 score for how many claims the sources support. It also lists any unsupported claims and any contradictions between sources, preferring the source carrying the more recent date when they conflict.
+
+The result rides in `structuredContent.groundedness` (`{ score, unsupportedClaims, contradictions, reasoning }`) for clients that want to show a trust signal, and the score is written to the answer's `query_signal` row so the gap analytics can surface low-groundedness answers. See [Insights](./insights.md).
+
+It is **opt-in per tool** and **off by default**, because it adds one LLM call per answer. On the `knowledge` template, set a **Groundedness model** under `overview` (`overview_groundedness_model_id`) and under `research` (`research_groundedness_model_id`), plus one for uploaded-file `qa` (`file_groundedness_model_id`). The `file-workbench` template carries its own `groundedness_model_id`. Leave a field empty to skip the check for that tool.
+
+Each check is one extra completion call per answer, so the cost scales with answer volume. To cap it, set **Groundedness sampling (%)** on the template (`groundedness_sample_percent`, default 100). At 20, Ladan scores roughly one answer in five and skips the call for the rest, which return with no score. Point the groundedness model at a smaller, cheaper model than the synthesis model to lower the per-call cost further.
+
+It is best-effort quality: when the scoring call fails or times out, the answer returns unchanged with no score (null), never an error. Ladan records the scoring cost under the `overview-groundedness`, `deep-research-groundedness`, and `qa-groundedness` phases. Source: `src/lib/llm/groundedness.ts`, wired into `src/lib/llm/graphs/overview.ts`, `src/lib/llm/graphs/deep-research.ts`, and `src/lib/llm/graphs/qa.ts`.
+
 ## Specialized: search_eservices
 
 `search_eservices` is a narrow, structured variant for Open ePlatform e-service collections. It runs dense-only kNN scoped to `e_service` pages and returns **structured records** (name, description, category, login flag, service URL) instead of free-text passages, for clients that want to list or link services rather than synthesize prose. No hybrid, no reranking. Source: `src/lib/mcp/tools/search-eservices.ts`.
@@ -157,21 +169,22 @@ The two compose: `sort: "recency"` with a `date_from`/`date_to` window is the "w
 
 ## Choosing a strategy
 
-| You need…                                                  | Use                              |
-| ---------------------------------------------------------- | -------------------------------- |
-| A specific fact or short, exact answer                     | `search_knowledge` `precise`     |
-| Context to explain or synthesize                           | `search_knowledge` `broad`       |
-| A multi-part, comparison, or research-style answer         | `deep_retrieve`                  |
-| A finished, cited overview synthesized across many sources | `overview`                       |
-| A structured, cited report spanning several sub-questions  | `research` (`deep_research`)     |
-| A list of e-services to surface or link                    | `search_eservices`               |
-| To list, count, or page documents by metadata              | `browse_documents`               |
-| To read one specific document in full                      | `get_document`                   |
-| The chunks before/after a search hit (verify, expand)      | `expand_context`                 |
-| Sharper ordering on precise / deep results                 | enable a rerank model            |
-| To restrict a tool to certain source kinds                 | `types` config / `filters.types` |
-| The latest / most recent content on a topic                | `sort: recency`                  |
-| Results from a specific time window                        | `filters.date_from` / `date_to`  |
+| You need…                                                   | Use                              |
+| ----------------------------------------------------------- | -------------------------------- |
+| A specific fact or short, exact answer                      | `search_knowledge` `precise`     |
+| Context to explain or synthesize                            | `search_knowledge` `broad`       |
+| A multi-part, comparison, or research-style answer          | `deep_retrieve`                  |
+| A finished, cited overview synthesized across many sources  | `overview`                       |
+| A structured, cited report spanning several sub-questions   | `research` (`deep_research`)     |
+| A list of e-services to surface or link                     | `search_eservices`               |
+| To list, count, or page documents by metadata               | `browse_documents`               |
+| To read one specific document in full                       | `get_document`                   |
+| The chunks before/after a search hit (verify, expand)       | `expand_context`                 |
+| Sharper ordering on precise / deep results                  | enable a rerank model            |
+| A trust score on a synthesized answer (flag hallucinations) | enable a groundedness model      |
+| To restrict a tool to certain source kinds                  | `types` config / `filters.types` |
+| The latest / most recent content on a topic                 | `sort: recency`                  |
+| Results from a specific time window                         | `filters.date_from` / `date_to`  |
 
 ## Extending the retrieval set
 

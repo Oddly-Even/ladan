@@ -334,6 +334,10 @@ export type OverviewToolDef = {
   completionModelId: string;
   /** Optional rerank_model.id — when set, the retrieved pool is reranked before synthesis. */
   rerankModelId?: string;
+  /** Optional completion_model.id — when set, the answer is scored for groundedness. */
+  groundednessModelId?: string;
+  /** Fraction of answers to score for groundedness, 0..1 (default 1). */
+  groundednessSampleRate?: number;
 };
 
 /**
@@ -352,6 +356,10 @@ export type DeepResearchToolDef = {
   collections: string[];
   /** completion_model.id used for planning, each inner deep_retrieve judge, and synthesis. */
   completionModelId: string;
+  /** Optional completion_model.id — when set, the report is scored for groundedness. */
+  groundednessModelId?: string;
+  /** Fraction of reports to score for groundedness, 0..1 (default 1). */
+  groundednessSampleRate?: number;
 };
 
 /**
@@ -369,6 +377,10 @@ export type FileWorkbenchQaToolDef = {
   embeddingModelId: string;
   /** completion_model.id — resolved at call time to (provider credential, model name). */
   completionModelId: string;
+  /** Optional completion_model.id — when set, the answer is scored for groundedness. */
+  groundednessModelId?: string;
+  /** Fraction of answers to score for groundedness, 0..1 (default 1). */
+  groundednessSampleRate?: number;
   /** When true, session ID is not required and files are scoped to the server (host-scoped only). */
   skipSessionCheck?: boolean;
 };

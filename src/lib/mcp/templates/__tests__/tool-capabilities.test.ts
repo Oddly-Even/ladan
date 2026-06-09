@@ -70,6 +70,7 @@ describe("deriveTemplateToolCapabilities (knowledge)", () => {
     expect(toggle(caps, "enable_overview")?.dependents.map(([k]) => k)).toEqual([
       "overview_model_id",
       "overview_rerank_model_id",
+      "overview_groundedness_model_id",
     ]);
     expect(toggle(caps, "enable_deep_retrieve")?.dependents.map(([k]) => k)).toEqual([
       "judge_model_id",

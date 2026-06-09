@@ -37,6 +37,11 @@ import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { CallPhase, UsageAttribution } from "@/lib/usage/types";
 import {
+  safeScoreGroundedness,
+  type GroundednessResult,
+  type ScoreGroundednessFn,
+} from "@/lib/llm/groundedness";
+import {
   runDeepRetrieve,
   type DeepRetrieveGraphDeps,
   type DeepRetrieveJudge,
@@ -194,6 +199,8 @@ export type DeepResearchGraphResult = {
   sourceCount: number;
   /** The sub-questions the planner produced (surfaced for transparency). */
   subQuestions: string[];
+  /** Set when a groundedness model is configured; null otherwise. */
+  groundedness: GroundednessResult | null;
 };
 
 const DeepResearchState = Annotation.Root({
@@ -214,6 +221,7 @@ const DeepResearchState = Annotation.Root({
   sources: Annotation<SearchHit[] | undefined>(),
   answer: Annotation<string | undefined>(),
   citations: Annotation<OverviewCitation[] | undefined>(),
+  groundedness: Annotation<GroundednessResult | null | undefined>(),
 });
 
 type DeepResearchStateT = typeof DeepResearchState.State;
@@ -224,6 +232,8 @@ type GraphClosures = {
   planner: DeepResearchPlanner;
   /** Deps forwarded to each inner deep_retrieve run (searchDeps / judge / buildChatModel). */
   retrieveDeps: DeepRetrieveGraphDeps;
+  /** Optional groundedness scorer, injected by the tool when a model is set. */
+  scoreGroundedness?: ScoreGroundednessFn;
   onProgress?: DeepResearchProgress;
 };
 
@@ -310,6 +320,7 @@ async function synthesizeNode(
     return {
       answer: `I could not find anything in this knowledge base to build a report on "${state.query}".`,
       citations: [],
+      groundedness: null,
     };
   }
 
@@ -331,7 +342,13 @@ async function synthesizeNode(
   }));
 
   const answer = await c.planner.synthesize(state.query, subQuestions, synthSources);
-  return { answer, citations };
+  // Ground the report against the same numbered sources the synthesizer saw. Fail-open.
+  const groundedness = await safeScoreGroundedness(c.scoreGroundedness, {
+    query: state.query,
+    answer,
+    sources: synthSources.map((s) => ({ n: s.n, title: s.title, text: s.text })),
+  });
+  return { answer, citations, groundedness };
 }
 
 // ---------------------------------------------------------------------------
@@ -362,6 +379,8 @@ export type DeepResearchGraphDeps = {
     providerCredentialId: string,
     modelName: string,
   ) => Promise<LanguageModelV3> | LanguageModelV3;
+  /** Optional groundedness scorer closure, wired by the tool when a model is set. */
+  scoreGroundedness?: ScoreGroundednessFn;
 };
 
 export type DeepResearchInput = {
@@ -407,7 +426,12 @@ export async function runDeepResearch(
     buildChatModel: deps.buildChatModel,
   };
 
-  const graph = buildDeepResearchGraph({ planner, retrieveDeps, onProgress });
+  const graph = buildDeepResearchGraph({
+    planner,
+    retrieveDeps,
+    scoreGroundedness: deps.scoreGroundedness,
+    onProgress,
+  });
   const final = await graph.invoke({
     query: input.query,
     collectionIds: input.collectionIds,
@@ -427,5 +451,6 @@ export async function runDeepResearch(
     citations: final.citations ?? [],
     sourceCount: final.citations?.length ?? 0,
     subQuestions: final.subQuestions ?? [],
+    groundedness: final.groundedness ?? null,
   };
 }

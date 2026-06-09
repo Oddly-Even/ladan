@@ -32,6 +32,8 @@ import {
   type OverviewProgress,
 } from "@/lib/llm/graphs/overview";
 import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
+import { recordQuerySignal } from "@/lib/analytics/query-signal";
+import { createGroundednessScorer } from "@/lib/llm/groundedness";
 
 export const OVERVIEW_KIND = "overview" as const;
 
@@ -52,6 +54,18 @@ export const OverviewConfigSchema = z.object({
   types: z.array(z.enum(PAGE_TYPE_VALUES)).min(1).optional(),
   /** Optional rerank model. When set, the retrieved pool is reranked down to top_k before synthesis. */
   rerankModelId: z.uuid().optional(),
+  /**
+   * Optional groundedness model. When set, the synthesized answer is scored 0..1
+   * for how well its claims are supported by the cited sources, and the score
+   * (plus unsupported claims / contradictions) rides in `structuredContent`.
+   */
+  groundednessModelId: z.uuid().optional(),
+  /**
+   * Fraction of answers to score for groundedness, 0..1 (default 1 = every
+   * answer). Lets an operator cap the extra LLM cost by sampling, e.g. 0.2 to
+   * score one in five. Ignored when `groundednessModelId` is unset.
+   */
+  groundednessSampleRate: z.number().min(0).max(1).optional(),
 });
 export type OverviewConfig = z.infer<typeof OverviewConfigSchema>;
 
@@ -184,51 +198,100 @@ export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
         { title, description, inputSchema, annotations: READ_ONLY_ANNOTATIONS },
         async ({ query, top_k, filters }, extra) => {
           const topK = top_k ?? DEFAULT_TOP_K;
-          const attribution = {
-            mcpServerId: args.ctx.mcpServerId,
-            mcpSessionId: typeof extra?.sessionId === "string" ? extra.sessionId : null,
-            toolName: args.toolName,
-          };
-          const reranking = !!args.config.rerankModelId;
-          // When reranking, over-fetch a larger pool and narrow to top_k inside
-          // the graph (before the expensive per-source map). Otherwise the pool
-          // IS top_k.
-          const poolK = reranking ? Math.min(topK * RERANK_POOL_FACTOR, RERANK_POOL_CEILING) : topK;
-          const graphDeps: OverviewGraphDeps = {
-            ...args.graphDeps,
-            ...(reranking
-              ? {
-                  rerank: (hits, topN) =>
-                    rerankHits(
-                      { rerankModelId: args.config.rerankModelId!, query, hits, topN, attribution },
-                      args.rerankDeps,
-                    ),
-                }
-              : {}),
-          };
-          const result = await runOverview(
-            {
+          const mcpSessionId = typeof extra?.sessionId === "string" ? extra.sessionId : null;
+          // Captured for the query_signal row recorded in `finally`.
+          let hitCount = 0;
+          let groundednessScore: number | null = null;
+          let outcome: "ok" | "error" = "ok";
+          try {
+            const attribution = {
+              mcpServerId: args.ctx.mcpServerId,
+              mcpSessionId,
+              toolName: args.toolName,
+            };
+            // Optional groundedness scorer, mirroring the rerank knob: created
+            // only when the operator set a model AND this answer is sampled,
+            // injected as a graph closure. Sampling caps the extra LLM cost.
+            const shouldScore =
+              !!args.config.groundednessModelId &&
+              Math.random() < (args.config.groundednessSampleRate ?? 1);
+            const scorer = shouldScore
+              ? await createGroundednessScorer(
+                  args.config.groundednessModelId!,
+                  attribution,
+                  "overview-groundedness",
+                  args.graphDeps?.buildChatModel,
+                )
+              : undefined;
+            const reranking = !!args.config.rerankModelId;
+            // When reranking, over-fetch a larger pool and narrow to top_k inside
+            // the graph (before the expensive per-source map). Otherwise the pool
+            // IS top_k.
+            const poolK = reranking
+              ? Math.min(topK * RERANK_POOL_FACTOR, RERANK_POOL_CEILING)
+              : topK;
+            const graphDeps: OverviewGraphDeps = {
+              ...args.graphDeps,
+              ...(reranking
+                ? {
+                    rerank: (hits, topN) =>
+                      rerankHits(
+                        {
+                          rerankModelId: args.config.rerankModelId!,
+                          query,
+                          hits,
+                          topN,
+                          attribution,
+                        },
+                        args.rerankDeps,
+                      ),
+                  }
+                : {}),
+              ...(scorer ? { scoreGroundedness: (i) => scorer.score(i) } : {}),
+            };
+            const result = await runOverview(
+              {
+                query,
+                collectionIds: args.config.collectionIds,
+                completionModelId: args.config.completionModelId,
+                topK,
+                poolK,
+                types: narrowTypes(args.config.types, filters?.types),
+                dateFrom: filters?.date_from,
+                dateTo: filters?.date_to,
+                attribution,
+              },
+              graphDeps,
+              progressEmitterFor(extra),
+            );
+            hitCount = result.sourceCount;
+            groundednessScore = result.groundedness?.score ?? null;
+            return {
+              content: [{ type: "text", text: result.answer }],
+              structuredContent: {
+                answer: result.answer,
+                citations: result.citations,
+                source_count: result.sourceCount,
+                ...(result.groundedness ? { groundedness: result.groundedness } : {}),
+              },
+            };
+          } catch (err) {
+            outcome = "error";
+            throw err;
+          } finally {
+            // Synthesis tools have no single dense score; topScore stays null.
+            await recordQuerySignal({
+              toolKind: OVERVIEW_KIND,
+              toolName: args.toolName,
               query,
-              collectionIds: args.config.collectionIds,
-              completionModelId: args.config.completionModelId,
-              topK,
-              poolK,
-              types: narrowTypes(args.config.types, filters?.types),
-              dateFrom: filters?.date_from,
-              dateTo: filters?.date_to,
-              attribution,
-            },
-            graphDeps,
-            progressEmitterFor(extra),
-          );
-          return {
-            content: [{ type: "text", text: result.answer }],
-            structuredContent: {
-              answer: result.answer,
-              citations: result.citations,
-              source_count: result.sourceCount,
-            },
-          };
+              mcpServerId: args.ctx.mcpServerId,
+              mcpSessionId,
+              collectionId: args.config.collectionIds[0] ?? null,
+              hitCount,
+              groundedness: groundednessScore,
+              result: outcome,
+            });
+          }
         },
       );
     },

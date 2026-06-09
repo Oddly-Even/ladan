@@ -19,6 +19,7 @@ import {
   KeyRound,
   Library,
   LayoutDashboard,
+  Lightbulb,
   LogOut,
   MessagesSquare,
   Monitor,
@@ -89,6 +90,7 @@ const KNOWLEDGE: NavEntry[] = [
     icon: FlaskConical,
     can: ["manage", "Evaluation"],
   },
+  { href: "/insights", labelKey: "nav.insights", icon: Lightbulb, can: ["read", "Insights"] },
 ];
 
 const OPERATIONS: NavEntry[] = [

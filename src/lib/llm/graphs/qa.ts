@@ -37,6 +37,11 @@ import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
 import { llmTelemetry } from "@/lib/usage/telemetry";
 import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import type { UsageAttribution } from "@/lib/usage/types";
+import {
+  safeScoreGroundedness,
+  type GroundednessResult,
+  type ScoreGroundednessFn,
+} from "@/lib/llm/groundedness";
 
 // ---------------------------------------------------------------------------
 // State
@@ -62,6 +67,7 @@ const QaState = Annotation.Root({
   hits: Annotation<SearchHit[] | undefined>(),
   answer: Annotation<string | undefined>(),
   citations: Annotation<Citation[] | undefined>(),
+  groundedness: Annotation<GroundednessResult | null | undefined>(),
 });
 
 export type QaGraphState = typeof QaState.State;
@@ -84,6 +90,8 @@ export type Citation = RetrievalCitation & {
 export type QaGraphResult = {
   answer: string;
   citations: Citation[];
+  /** Set when a groundedness model is configured; null otherwise. */
+  groundedness: GroundednessResult | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -109,6 +117,8 @@ export type QaGraphDeps = {
    *  the underlying defaultEmbedQuery in searchKnowledge. Convenient for
    *  tests that already use `deterministicEmbedder` end-to-end. */
   searchDeps?: SearchDeps;
+  /** Optional groundedness scorer, injected by the tool when a model is set. */
+  scoreGroundedness?: ScoreGroundednessFn;
 };
 
 // ---------------------------------------------------------------------------
@@ -227,6 +237,7 @@ async function synthesizeNode(
       answer:
         "I could not find anything relevant to your question in the uploaded files or pinned collections.",
       citations: [],
+      groundedness: null,
     };
   }
 
@@ -293,7 +304,15 @@ async function synthesizeNode(
       attribution: { ...state.attribution, phase: "qa-synth" },
     });
 
-    return { answer: result.text, citations };
+    // Optional groundedness check against the same source texts the synthesizer
+    // saw. Fail-open: a scoring error leaves groundedness null, never loses the answer.
+    const groundedness = await safeScoreGroundedness(deps.scoreGroundedness, {
+      query: state.question,
+      answer: result.text,
+      sources: citations.map((c, i) => ({ n: c.n, title: c.title, text: hits[i]!.text })),
+    });
+
+    return { answer: result.text, citations, groundedness };
   });
 }
 
@@ -360,5 +379,6 @@ export async function runQa(input: QaGraphInput, deps?: QaGraphDeps): Promise<Qa
   return {
     answer: final.answer ?? "",
     citations: final.citations ?? [],
+    groundedness: final.groundedness ?? null,
   };
 }

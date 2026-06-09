@@ -53,6 +53,10 @@ export type Subject =
   // can trigger LLM-judge spend and exposes retrieval internals, so editors/
   // viewers get no access, like Provider and McpServer.
   | "Evaluation"
+  // Knowledge-gap analytics (the /insights surface + the gap mining output).
+  // Readable by every operator role (it surfaces what the knowledge base
+  // answers poorly), but only admins change a cluster's triage status.
+  | "Insights"
   | "Health"
   | "AuditLog"
   // Platform-storage / hosting-cost meter (the `/usage` page + the
@@ -82,10 +86,10 @@ export function defineAbilityFor(role: UserRole): AppAbility {
       break;
     case "editor":
       can(["read", "create", "update", "delete"], ["Collection", "Source"]);
-      can("read", ["Health", "AuditLog"]);
+      can("read", ["Health", "AuditLog", "Insights"]);
       break;
     case "viewer":
-      can("read", ["Collection", "Source", "Health", "AuditLog"]);
+      can("read", ["Collection", "Source", "Health", "AuditLog", "Insights"]);
       break;
   }
 

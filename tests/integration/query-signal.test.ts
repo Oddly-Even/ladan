@@ -1,0 +1,149 @@
+/**
+ * query_signal capture (Phase A of the gap-analytics track).
+ *
+ *  1. `recordQuerySignal` inserts a row, runs the query through the audit
+ *     redactor (personnummer / email stripped), and persists the retrieval
+ *     outcome columns (hitCount / topScore / groundedness / result).
+ *  2. The live `search_knowledge` tool handler writes exactly one signal row
+ *     per call. Driven in-process against a collection with no reconciled
+ *     Tier-2 table, so the search returns zero hits without an embedding
+ *     backend — enough to prove the handler records the signal and the
+ *     redaction runs on the real path.
+ */
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+
+import { db } from "@/lib/db/client";
+import { querySignal } from "@/lib/db/schema";
+import { recordQuerySignal } from "@/lib/analytics/query-signal";
+import { buildSearchKnowledgeTool } from "@/lib/mcp/tools/search-knowledge";
+import { createProviderCredential } from "@/lib/providers/credentials";
+import { createEmbeddingModel } from "@/lib/providers/embedding-models";
+import { createCollection } from "@/lib/providers/collections";
+import { closeQueueConnections } from "@/lib/queue/queues";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ToolContext } from "@/lib/mcp/templates/types";
+
+const DIM = 1536;
+// query_signal.mcp_server_id has no FK, so a synthetic but well-formed uuid
+// stands in for a provisioned server without one having to exist.
+const SERVER_ID = "11111111-1111-1111-1111-111111111111";
+
+afterAll(async () => {
+  await closeQueueConnections();
+});
+
+beforeEach(async () => {
+  await db.execute(
+    sql`TRUNCATE query_signal, mcp_server, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+  );
+});
+
+describe("recordQuerySignal", () => {
+  it("persists the outcome columns and redacts the query text", async () => {
+    await recordQuerySignal({
+      toolKind: "search_knowledge",
+      toolName: "search_knowledge",
+      // Personnummer + email must not survive into the stored row.
+      query: "bygglov 19850101-1234 ansok via anna.andersson@example.com",
+      mcpServerId: SERVER_ID,
+      mcpSessionId: "sess-1",
+      collectionId: null,
+      hitCount: 3,
+      topScore: 0.87,
+      result: "ok",
+    });
+
+    const rows = await db.select().from(querySignal);
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.toolKind).toBe("search_knowledge");
+    expect(row.hitCount).toBe(3);
+    expect(row.topScore).toBeCloseTo(0.87, 5);
+    expect(row.groundedness).toBeNull();
+    expect(row.result).toBe("ok");
+    expect(row.mcpSessionId).toBe("sess-1");
+    // Redaction ran: no raw personnummer / email remains, the topic word does.
+    expect(row.queryText).toContain("bygglov");
+    expect(row.queryText).not.toContain("19850101-1234");
+    expect(row.queryText).not.toContain("anna.andersson@example.com");
+    expect(row.queryText).toContain("[REDACTED]");
+  });
+
+  it("records an error outcome and a null topScore for a failed call", async () => {
+    await recordQuerySignal({
+      toolKind: "overview",
+      toolName: "overview",
+      query: "lägesbild trafik",
+      hitCount: 0,
+      result: "error",
+    });
+    const [row] = await db.select().from(querySignal);
+    expect(row?.result).toBe("error");
+    expect(row?.hitCount).toBe(0);
+    expect(row?.topScore).toBeNull();
+  });
+});
+
+describe("search_knowledge handler — signal capture", () => {
+  async function collectionFixture() {
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "qs-cred",
+      apiKey: "sk-test-qs-XXXX",
+    });
+    const model = await createEmbeddingModel({
+      name: "qs-model",
+      providerCredentialId: cred.id,
+      modelName: "fake-embed-1536",
+      dim: DIM,
+    });
+    return createCollection({ slug: "qs-col", name: "QS", embeddingModelId: model.id });
+  }
+
+  /** Build the tool and pull out its registered handler via a stub server. */
+  function captureHandler(collectionId: string) {
+    let handler: ((input: unknown, extra: unknown) => Promise<unknown>) | undefined;
+    const stub = {
+      registerTool: (_name: string, _cfg: unknown, h: typeof handler) => {
+        handler = h;
+      },
+    } as unknown as McpServer;
+    buildSearchKnowledgeTool({
+      toolName: "search_knowledge",
+      config: { collectionIds: [collectionId] },
+      ctx: { mcpServerId: SERVER_ID } as ToolContext,
+      // Deterministic embedder: a zero vector of the model's dim. With no
+      // reconciled Tier-2 table the search returns [] regardless of the vector.
+      searchDeps: { embedQuery: async () => new Array(DIM).fill(0) },
+    }).register(stub);
+    if (!handler) throw new Error("tool did not register a handler");
+    return handler;
+  }
+
+  it("writes one signal row per call with hitCount 0 and the redacted query", async () => {
+    const collection = await collectionFixture();
+    const handler = captureHandler(collection.id);
+
+    const result = (await handler(
+      { query: "öppettider stadshuset 19850101-1234", mode: "broad" },
+      { sessionId: "sess-x" },
+    )) as { content: Array<{ type: string; text?: string }> };
+    // No reconciled table → the zero-hits sentinel.
+    expect(result.content).toEqual([{ type: "text", text: "No matches." }]);
+
+    const rows = await db.select().from(querySignal);
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.toolKind).toBe("search_knowledge");
+    expect(row.toolName).toBe("search_knowledge");
+    expect(row.hitCount).toBe(0);
+    expect(row.topScore).toBeNull();
+    expect(row.result).toBe("ok");
+    expect(row.mcpServerId).toBe(SERVER_ID);
+    expect(row.mcpSessionId).toBe("sess-x");
+    expect(row.collectionId).toBe(collection.id);
+    expect(row.queryText).toContain("öppettider");
+    expect(row.queryText).not.toContain("19850101-1234");
+  });
+});

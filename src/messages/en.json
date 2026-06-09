@@ -123,6 +123,7 @@
       "dashboard": "Dashboard",
       "collections": "Knowledge spaces",
       "evaluations": "Evaluation",
+      "insights": "Insights",
       "sources": "Overview",
       "pushSources": "Push API",
       "web": "Web",
@@ -957,6 +958,10 @@
               "label": "Rerank model",
               "description": "Optional reranker for the overview's retrieved source pool. When set, the most relevant sources are selected before synthesis. Leave empty for plain dense ranking."
             },
+            "overview_groundedness_model_id": {
+              "label": "Groundedness model",
+              "description": "Optional completion model that scores each overview answer 0..1 for how well its claims are supported by the cited sources, flagging unsupported claims and contradictions. Adds one LLM call per answer. Leave empty to skip the check."
+            },
             "enable_deep_research": {
               "label": "Expose research",
               "description": "Add a research tool that writes a structured, cited report: it plans sub-questions, runs a deep_retrieve loop for each, and synthesizes the evidence into multi-section prose with [n] citations. The deepest and most costly strategy (several multi-hop retrievals plus synthesis), so it is opt-in. Requires a model below."
@@ -964,6 +969,10 @@
             "research_model_id": {
               "label": "Research model",
               "description": "Completion model used to plan sub-questions, judge relevance in each deep_retrieve loop, and write the final cited report. Required when research is enabled."
+            },
+            "research_groundedness_model_id": {
+              "label": "Groundedness model",
+              "description": "Optional completion model that scores each research report 0..1 for how well its claims are supported by the cited sources, flagging unsupported claims and contradictions. Adds one LLM call per report. Leave empty to skip the check."
             },
             "enable_recent_changes": {
               "label": "Expose list_recent_changes",
@@ -985,6 +994,10 @@
               "label": "Uploaded-file chat model",
               "description": "Completion model used for qa and summarize over uploaded files."
             },
+            "file_groundedness_model_id": {
+              "label": "Groundedness model",
+              "description": "Optional completion model that scores qa answers over uploaded files 0..1 for how well their claims are supported by the cited passages. Adds one LLM call per answer. Leave empty to skip the check."
+            },
             "enable_feed_search": {
               "label": "Expose search_feeds",
               "description": "Add a search_feeds tool for RSS/Atom feed entries: topical search plus a recency listing (latest first), with publish-date and category filters and structured per-entry records. Use when the Collection holds feed sources."
@@ -1004,6 +1017,10 @@
             "enable_file_ingest": {
               "label": "Expose ingest_documents",
               "description": "Add an ingest_documents tool that durably adds files to this server's collection from (signed) HTTPS URLs — fetched server-side, stored, and indexed so they become searchable via search_knowledge. Unlike the ephemeral file uploads above (ingest_urls, session-scoped qa), these files are added to the knowledge base permanently. No model required."
+            },
+            "groundedness_sample_percent": {
+              "label": "Groundedness sampling (%)",
+              "description": "When a groundedness model is configured (overview, research, or uploaded-file qa), score only this percentage of answers, to cap the extra LLM cost. 100 scores every answer; 20 scores one in five. No effect unless a groundedness model is set."
             }
           }
         },
@@ -3184,6 +3201,60 @@
     "admin": "Admin",
     "editor": "Editor",
     "viewer": "Viewer"
+  },
+  "Insights": {
+    "index": {
+      "metaTitle": "Insights",
+      "title": "Insights",
+      "subtitle": "Recurring questions the knowledge base answers poorly, clustered into themes with a suggested fix.",
+      "emptyTitle": "No gaps found yet",
+      "emptyDescription": "Once assistants query your knowledge base, the daily gap-mining job surfaces the topics it answers poorly here.",
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Search themes and example questions...",
+        "reset": "Reset",
+        "status": "Status",
+        "results": "{count} of {total}",
+        "emptyTitle": "No matching gaps",
+        "emptyDescription": "No gap clusters match your filters."
+      },
+      "status": {
+        "all": "All",
+        "open": "Open",
+        "addressed": "Addressed",
+        "dismissed": "Dismissed"
+      },
+      "sort": {
+        "count": "Most questions",
+        "recent": "Most recent",
+        "theme": "Theme A–Z"
+      },
+      "columns": {
+        "theme": "Theme",
+        "collection": "Knowledge space",
+        "count": "Questions",
+        "status": "Status"
+      },
+      "signalKind": {
+        "zero_hit": "no results",
+        "low_score": "weak match",
+        "error": "error",
+        "low_groundedness": "low groundedness"
+      },
+      "actions": {
+        "label": "Actions",
+        "setTo": {
+          "open": "Reopen",
+          "addressed": "Mark addressed",
+          "dismissed": "Dismiss"
+        }
+      },
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page}"
+      }
+    }
   },
   "Evaluations": {
     "index": {

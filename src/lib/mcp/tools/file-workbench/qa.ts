@@ -12,6 +12,8 @@ import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
+import { recordQuerySignal } from "@/lib/analytics/query-signal";
+import { createGroundednessScorer } from "@/lib/llm/groundedness";
 import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
 import { assertNoTabularFiles } from "./tabular-authorize";
 import { FileRefSchema, parseFileRef } from "./file-ref";
@@ -23,6 +25,18 @@ export const QaConfigSchema = z.object({
   pinnedCollectionIds: z.array(z.uuid()).default([]),
   embeddingModelId: z.uuid(),
   completionModelId: z.uuid(),
+  /**
+   * Optional groundedness model. When set, the answer is scored 0..1 for how
+   * well its claims are supported by the cited passages, and the score (plus
+   * unsupported claims / contradictions) rides in `structuredContent`.
+   */
+  groundednessModelId: z.uuid().optional(),
+  /**
+   * Fraction of answers to score for groundedness, 0..1 (default 1 = every
+   * answer). Lets an operator cap the extra LLM cost by sampling. Ignored when
+   * `groundednessModelId` is unset.
+   */
+  groundednessSampleRate: z.number().min(0).max(1).optional(),
 });
 export type QaConfig = z.infer<typeof QaConfigSchema>;
 
@@ -77,6 +91,11 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
         args.toolName,
         { title, description, inputSchema, annotations },
         async (input, extra) => {
+          const mcpSessionId = typeof extra?.sessionId === "string" ? extra.sessionId : null;
+          // Captured for the query_signal row recorded in `finally`.
+          let hitCount = 0;
+          let groundednessScore: number | null = null;
+          let outcome: "ok" | "error" = "ok";
           try {
             const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
             const refs = input.file_ids.map(parseFileRef);
@@ -87,6 +106,24 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
               args.ctx.mcpServerSlug,
             );
             await assertNoTabularFiles(refs, args.ctx.mcpServerId, sessionId);
+            const attribution = {
+              mcpServerId: args.ctx.mcpServerId,
+              mcpSessionId: sessionId,
+              toolName: args.toolName,
+            };
+            // Optional groundedness scorer, mirroring the rerank knob. Created
+            // only when a model is set AND this answer is sampled (cost cap).
+            const shouldScore =
+              !!args.config.groundednessModelId &&
+              Math.random() < (args.config.groundednessSampleRate ?? 1);
+            const scorer = shouldScore
+              ? await createGroundednessScorer(
+                  args.config.groundednessModelId!,
+                  attribution,
+                  "qa-groundedness",
+                  args.graphDeps?.buildChatModel,
+                )
+              : undefined;
             const result = await runQa(
               {
                 question: input.question,
@@ -95,14 +132,15 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
                 embeddingModelId: args.config.embeddingModelId,
                 completionModelId: args.config.completionModelId,
                 topK: input.top_k,
-                attribution: {
-                  mcpServerId: args.ctx.mcpServerId,
-                  mcpSessionId: sessionId,
-                  toolName: args.toolName,
-                },
+                attribution,
               },
-              args.graphDeps,
+              {
+                ...args.graphDeps,
+                ...(scorer ? { scoreGroundedness: (i) => scorer.score(i) } : {}),
+              },
             );
+            hitCount = result.citations.length;
+            groundednessScore = result.groundedness?.score ?? null;
             // Standard MCP shape: the answer prose is a `text` block; figures
             // from the cited passages follow as typed `resource_link` image
             // blocks (audience-gated, deduped by URL) — the reliable channel for
@@ -113,9 +151,14 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
                 { type: "text", text: result.answer },
                 ...imageRefsToResourceLinks(result.citations.flatMap((c) => c.images)),
               ],
-              structuredContent: { answer: result.answer, citations: result.citations },
+              structuredContent: {
+                answer: result.answer,
+                citations: result.citations,
+                ...(result.groundedness ? { groundedness: result.groundedness } : {}),
+              },
             };
           } catch (err) {
+            outcome = "error";
             if (err instanceof FileWorkbenchAuthError) {
               return {
                 content: [{ type: "text", text: err.message }],
@@ -123,6 +166,18 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
               };
             }
             throw err;
+          } finally {
+            await recordQuerySignal({
+              toolKind: FILE_WORKBENCH_QA_KIND,
+              toolName: args.toolName,
+              query: input.question,
+              mcpServerId: args.ctx.mcpServerId,
+              mcpSessionId,
+              collectionId: args.config.pinnedCollectionIds[0] ?? null,
+              hitCount,
+              groundedness: groundednessScore,
+              result: outcome,
+            });
           }
         },
       );

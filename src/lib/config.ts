@@ -125,6 +125,12 @@ const ConfigSchema = z.object({
    */
   STAGED_FILE_TTL_HOURS: z.coerce.number().int().min(1).default(24),
 
+  // Retention window for the `query_signal` analytics table. The gap-mine job
+  // prunes rows older than this after each run, capping the table at a fixed
+  // steady-state size (also a privacy control — redacted query text does not
+  // accumulate forever). The miner only needs recent rows.
+  QUERY_SIGNAL_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
+
   // ---- Worker concurrency (vertical scaling knobs) ----
   // Number of jobs each worker process handles in parallel. Horizontal
   // scaling — running multiple replicas of the same worker — is the
