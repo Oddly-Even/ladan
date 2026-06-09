@@ -27,10 +27,16 @@ export type UploadedFileStatus = UploadedFileRow["status"];
  *   - `extractedMarkdown` (large; loaded on demand if a UI wants it)
  *   - `transcriptionModelId` (internal ingest wiring; the UI never needs it)
  *   - `audioMetadata` (surfaced by the audio_metadata tool, not the file list)
+ *   - `dataSourceId` (internal push-source tag; the file list never needs it)
  */
 export type UploadedFilePublic = Omit<
   UploadedFileRow,
-  "contentHash" | "storageKey" | "extractedMarkdown" | "transcriptionModelId" | "audioMetadata"
+  | "contentHash"
+  | "storageKey"
+  | "extractedMarkdown"
+  | "transcriptionModelId"
+  | "audioMetadata"
+  | "dataSourceId"
 >;
 
 export type CreateUploadedFileInput = {
@@ -48,6 +54,12 @@ export type CreateUploadedFileInput = {
   embeddingModelId: string;
   storageKey: string;
   contentHash: Buffer;
+  /**
+   * Set ⇔ the file arrived via the binary push endpoint, tagging it to a push
+   * data source so it lives under the same source wrapper as that source's text
+   * documents. Only valid in the collection-owned mode.
+   */
+  dataSourceId?: string;
 };
 
 export async function createUploadedFile(input: CreateUploadedFileInput): Promise<UploadedFileRow> {
@@ -56,6 +68,7 @@ export async function createUploadedFile(input: CreateUploadedFileInput): Promis
     .values({
       ...(input.id ? { id: input.id } : {}),
       collectionId: input.collectionId,
+      dataSourceId: input.dataSourceId ?? null,
       name: input.name,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,

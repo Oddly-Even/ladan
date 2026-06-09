@@ -1923,6 +1923,14 @@
     }
   },
   "ApiKeys": {
+    "pushScope": {
+      "title": "Åtkomst till push-källor",
+      "description": "Välj vilka push-källor den här begränsade nyckeln får skicka dokument till. Lämna tomt för att neka alla. Nycklar med full åtkomst når alla push-källor och ignorerar listan.",
+      "empty": "Det finns inga push-källor ännu.",
+      "save": "Spara åtkomst",
+      "saved": "Åtkomst till push-källor uppdaterad",
+      "error": "Kunde inte uppdatera åtkomst till push-källor"
+    },
     "page": {
       "metaTitle": "Åtkomst",
       "title": "Åtkomst",
@@ -2558,10 +2566,86 @@
     "push": {
       "metaTitle": "Push-API",
       "title": "Push-API",
-      "subtitle": "En kommande översikt för källor där externa system uppdaterar dokument via REST.",
-      "emptyTitle": "Push-API-vyn är på väg",
-      "emptyDescription": "Push-källor kan redan skapas från Lägg till källa. Den här sidan kommer att samla status, endpoints och dokumentflöden för push-källor.",
-      "backToSources": "Till datakällor"
+      "subtitle": "Källor som externa system fyller på via dokument-API:et.",
+      "emptyTitle": "Inga push-källor ännu",
+      "emptyDescription": "Skapa en push-källa från Lägg till källa och låt sedan ett externt system skicka dokument till dess endpoint.",
+      "backToSources": "Till datakällor",
+      "summary": {
+        "sources": "Push-källor",
+        "sourcesDetail": "Fylls på av externa system",
+        "pending": "Väntar",
+        "pendingDetail": "I kö för indexering",
+        "ready": "Klara",
+        "readyDetail": "Sökbara dokument",
+        "failed": "Misslyckade",
+        "failedDetail": "Indexeringsfel"
+      },
+      "columns": {
+        "source": "Källa",
+        "collection": "Samling",
+        "documents": "Dokument",
+        "status": "Status",
+        "created": "Skapad"
+      },
+      "state": {
+        "paused": "Pausad",
+        "active": "Aktiv"
+      },
+      "docStatus": {
+        "pending": "Väntar",
+        "indexing": "Indexerar",
+        "ready": "Klar",
+        "failed": "Misslyckad"
+      },
+      "readyCount": "{count} klara",
+      "failedCount": "{count} misslyckade",
+      "rowActions": "Radåtgärder",
+      "open": "Öppna",
+      "filters": {
+        "searchLabel": "Sök",
+        "searchPlaceholder": "Sök på namn eller samling",
+        "reset": "Återställ",
+        "results": "{count} av {total}",
+        "emptyTitle": "Inga matchande källor",
+        "emptyDescription": "Justera sökningen för att se fler push-källor."
+      },
+      "pagination": {
+        "previous": "Föregående",
+        "next": "Nästa",
+        "page": "Sida {page}"
+      },
+      "detail": {
+        "backToList": "Till Push-API",
+        "notFound": "Push-källan hittades inte",
+        "notFoundDetail": "Den här push-källan finns inte eller är inte en push-källa.",
+        "endpointTitle": "Dokument-endpoint",
+        "endpointHelp": "Anropa denna endpoint med en API-nyckel som bearer och har API-åtkomst. Använd /bulk för batchar och /file för binära dokument.",
+        "copy": "Kopiera",
+        "copied": "Kopierad",
+        "pause": "Pausa",
+        "resume": "Återuppta",
+        "retryFailed": "Försök igen",
+        "delete": "Ta bort källa",
+        "deleteConfirmTitle": "Ta bort den här push-källan?",
+        "deleteConfirmBody": "Detta tar bort källan och alla dess dokument och delar. Externa system som skickar till dess endpoint får 404. Detta kan inte ångras.",
+        "cancel": "Avbryt",
+        "confirmDelete": "Ta bort",
+        "pausedToast": "Indexering pausad",
+        "resumedToast": "Indexering återupptagen",
+        "retriedToast": "{count} dokument köade på nytt",
+        "deletedToast": "Push-källa borttagen",
+        "errorToast": "Något gick fel",
+        "docsTitle": "Dokument",
+        "docsSearchPlaceholder": "Sök på externt id eller titel",
+        "statusAll": "Alla statusar",
+        "noDocuments": "Inga dokument ännu",
+        "noDocumentsDetail": "Dokument visas här när ett externt system skickar dem.",
+        "colExternalId": "Externt id",
+        "colTitle": "Titel",
+        "colStatus": "Status",
+        "colUpdated": "Uppdaterad",
+        "live": "Live"
+      }
     },
     "index": {
       "metaTitle": "Webbkällor",

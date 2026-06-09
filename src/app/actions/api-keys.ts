@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { authzFromSession } from "@/lib/auth/authz";
 import {
   ApiKeyCreateSchema,
@@ -10,10 +11,12 @@ import {
   ApiKeyUpdateSchema,
   createApiKeyCommand,
   deleteApiKeyCommand,
+  getApiKeyDataSourcesCommand,
   listApiKeysCommand,
   loadApiKeyCommand,
   revokeApiKeyCommand,
   rotateApiKeyCommand,
+  setApiKeyDataSourcesCommand,
   setApiKeyGroupingCommand,
   setApiKeyScopeCommand,
   setApiKeyTagsCommand,
@@ -26,6 +29,22 @@ export async function listApiKeysAction() {
 
 export async function loadApiKeyAction(id: string) {
   return loadApiKeyCommand(await authzFromSession(), id);
+}
+
+export async function getApiKeyDataSourcesAction(id: string) {
+  return getApiKeyDataSourcesCommand(await authzFromSession(), id);
+}
+
+const DataSourceIdsSchema = z.array(z.string().uuid());
+
+export async function setApiKeyDataSourcesAction(id: string, dataSourceIds: unknown) {
+  const updated = await setApiKeyDataSourcesCommand(
+    await authzFromSession(),
+    id,
+    DataSourceIdsSchema.parse(dataSourceIds),
+  );
+  revalidatePath(`/api-keys/${id}`);
+  return updated;
 }
 
 export async function createApiKeyAction(input: unknown) {

@@ -29,7 +29,10 @@ import {
   CrawlSourcePreviewSchema,
 } from "@/lib/schemas/crawl-source-preview";
 import {
+  ApiKeyDataSourcesUpdateSchema,
   CollectionSourceCreateSchema,
+  SourceDocumentBulkUpsertSchema,
+  SourceDocumentFileResponseSchema,
   SourceDocumentUpsertSchema,
 } from "@/lib/schemas/data-source";
 
@@ -626,10 +629,11 @@ registry.registerPath({
   method: "post",
   path: "/api/sources/{id}/documents",
   summary:
-    "Upsert one document into a push data source. The document is chunked, embedded, reconciled into the owning Collection, and becomes searchable through MCP tools that expose that Collection.",
+    "Upsert one document into a push data source. Accepted immediately (202) and indexed asynchronously: the document is chunked, embedded, and reconciled into the owning Collection out of band, then becomes searchable through MCP tools that expose that Collection.",
   description:
     "Auth: api_key bearer with API access. Global keys can call any push source; restricted keys need an explicit data-source grant.\n\n" +
-    "Body: send `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Reusing the same `externalId` updates the existing document and replaces its chunks.",
+    "Body: send `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Reusing the same `externalId` updates the existing document and replaces its chunks. An unchanged re-push (same content hash) is a no-op and returns `status: unchanged`.\n\n" +
+    "Returns 409 when the source is paused. Poll `GET /api/sources/{id}/documents/status` for indexing progress.",
   security: [{ [mcpBearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.uuid() }),
@@ -640,28 +644,137 @@ registry.registerPath({
   },
   responses: {
     202: {
-      description: "Document accepted and indexed.",
+      description: "Document accepted for asynchronous indexing.",
       content: {
         "application/json": {
           schema: z.object({
             id: z.uuid(),
-            dataSourceId: z.uuid(),
-            collectionId: z.uuid(),
             externalId: z.string(),
-            title: z.string().nullable(),
-            uri: z.string().nullable(),
-            mimeType: z.string(),
-            status: z.enum(["ready", "failed"]),
-            createdAt: z.iso.datetime(),
-            updatedAt: z.iso.datetime(),
-            indexedAt: z.iso.datetime().nullable(),
+            status: z.enum(["pending", "unchanged"]),
           }),
         },
       },
     },
-    400: { description: "Validation or indexing error." },
+    400: { description: "Validation error." },
     401: { description: "Missing, invalid, or out-of-scope bearer." },
     404: { description: "Push data source not found." },
+    409: { description: "Source is paused." },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sources/{id}/documents/bulk",
+  summary:
+    "Upsert a batch of documents into a push data source in one request. Each item is accepted cheaply and indexed asynchronously; per-item outcomes are reported in `results` without aborting the batch.",
+  description:
+    "Auth: api_key bearer with API access (same scoping as the single-document endpoint).\n\n" +
+    "Send `documents`, an array of the single-document payload. Duplicate `externalId`s within one batch are rejected per-item. Returns 413 when the batch exceeds the configured `PUSH_MAX_BATCH`, and 429 (with `Retry-After`) when the global pending backlog exceeds `PUSH_MAX_QUEUE_DEPTH` — a streaming client should honor it and back off.",
+  security: [{ [mcpBearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.uuid() }),
+    body: {
+      required: true,
+      content: { "application/json": { schema: SourceDocumentBulkUpsertSchema } },
+    },
+  },
+  responses: {
+    202: {
+      description: "Batch accepted; see per-item results.",
+      content: {
+        "application/json": {
+          schema: z.object({
+            counts: z.object({
+              accepted: z.number(),
+              unchanged: z.number(),
+              rejected: z.number(),
+              total: z.number(),
+            }),
+            results: z.array(
+              z.object({
+                externalId: z.string(),
+                status: z.enum(["accepted", "unchanged", "rejected"]),
+                id: z.uuid().optional(),
+                error: z.string().optional(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+    400: { description: "Validation error." },
+    401: { description: "Missing, invalid, or out-of-scope bearer." },
+    404: { description: "Push data source not found." },
+    409: { description: "Source is paused." },
+    413: { description: "Batch exceeds PUSH_MAX_BATCH." },
+    429: { description: "Pending backlog saturated; retry after the indicated delay." },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sources/{id}/documents/file",
+  summary:
+    "Push a binary document (PDF, DOCX, …) into a push data source. The bytes route through the file extractor and are indexed asynchronously as a `file`-typed document under the same source.",
+  description:
+    "Auth: api_key bearer with API access (same scoping as the JSON endpoints).\n\n" +
+    "Send `multipart/form-data` with a single `file` field. Returns 409 when the source is paused, 413/415 for oversize/unsupported files.",
+  security: [{ [mcpBearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.uuid() }),
+    body: {
+      required: true,
+      content: {
+        "multipart/form-data": {
+          schema: z.object({
+            file: z.string().describe("Binary file contents (multipart field).") as never,
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    202: {
+      description: "File accepted for asynchronous extraction + indexing.",
+      content: { "application/json": { schema: SourceDocumentFileResponseSchema } },
+    },
+    400: { description: "Missing or malformed multipart body." },
+    401: { description: "Missing, invalid, or out-of-scope bearer." },
+    404: { description: "Push data source not found." },
+    409: { description: "Source is paused." },
+    413: { description: "File too large." },
+    415: { description: "Unsupported file type." },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/sources/{id}/documents/status",
+  summary:
+    "Indexing progress for a push data source: per-status document counts for this source plus the global pending backlog.",
+  security: [{ [mcpBearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.uuid() }),
+  },
+  responses: {
+    200: {
+      description: "Progress snapshot.",
+      content: {
+        "application/json": {
+          schema: z.object({
+            dataSourceId: z.uuid(),
+            counts: z.object({
+              pending: z.number(),
+              indexing: z.number(),
+              ready: z.number(),
+              failed: z.number(),
+            }),
+            pendingTotal: z.number(),
+          }),
+        },
+      },
+    },
+    401: { description: "Missing, invalid, or out-of-scope bearer." },
   },
 });
 
@@ -678,6 +791,32 @@ registry.registerPath({
     204: { description: "Deleted." },
     401: { description: "Missing, invalid, or out-of-scope bearer." },
     404: { description: "Document not found." },
+  },
+});
+
+registry.registerPath({
+  method: "put",
+  path: "/api/api-keys/{id}/data-sources",
+  summary:
+    "Replace a restricted API key's push-source grants. Scopes which push data sources the key may write to. An `all`-scope key already reaches every source, so grants only apply to `restricted` keys.",
+  description:
+    "Auth: operator session (this is an admin route, not an api_key bearer call). Send the full grant set in `dataSourceIds` — it is a replace, not a merge, so an empty array clears all grants.",
+  security: [{ [sessionCookie.name]: [] }],
+  request: {
+    params: z.object({ id: z.uuid() }),
+    body: {
+      required: true,
+      content: { "application/json": { schema: ApiKeyDataSourcesUpdateSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Grants replaced; echoes the stored set.",
+      content: { "application/json": { schema: ApiKeyDataSourcesUpdateSchema } },
+    },
+    400: { description: "Invalid id or body." },
+    401: { description: "Missing or invalid operator session." },
+    404: { description: "API key not found." },
   },
 });
 

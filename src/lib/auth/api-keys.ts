@@ -938,6 +938,43 @@ export async function apiKeyHasAccessToDataSource(
   return !!join;
 }
 
+/** The data-source ids a restricted key is explicitly granted access to. */
+export async function getApiKeyDataSources(id: string): Promise<string[]> {
+  const rows = await db
+    .select({ dataSourceId: apiKeyDataSource.dataSourceId })
+    .from(apiKeyDataSource)
+    .where(eq(apiKeyDataSource.apiKeyId, id));
+  return rows.map((r) => r.dataSourceId);
+}
+
+/**
+ * Replace a key's data-source grants with the given set (idempotent). Returns
+ * the stored ids, or null when the key id is unknown. `scope_kind='all'` keys
+ * ignore these grants (they reach every source) — the grants only matter for
+ * `restricted` keys.
+ */
+export async function setApiKeyDataSources(
+  id: string,
+  dataSourceIds: string[],
+): Promise<string[] | null> {
+  const [exists] = await db
+    .select({ id: apiKey.id })
+    .from(apiKey)
+    .where(eq(apiKey.id, id))
+    .limit(1);
+  if (!exists) return null;
+  const unique = [...new Set(dataSourceIds)];
+  await db.transaction(async (tx) => {
+    await tx.delete(apiKeyDataSource).where(eq(apiKeyDataSource.apiKeyId, id));
+    if (unique.length > 0) {
+      await tx
+        .insert(apiKeyDataSource)
+        .values(unique.map((dataSourceId) => ({ apiKeyId: id, dataSourceId })));
+    }
+  });
+  return unique;
+}
+
 /**
  * List the api_keys that may authorize requests to the given mcp_server:
  * every `scope_kind='all'` key plus every key with an explicit join row.

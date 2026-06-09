@@ -31,22 +31,29 @@ import {
   createPushSourceCommand,
   createSourceCommand,
   createSubScopeCommand,
+  deletePushSourceCommand,
   deleteSourceStandaloneCommand,
   linkExistingSourceCommand,
   linkSourceToCollectionsCommand,
   listLinkableSourcesCommand,
+  listPushDocumentsCommand,
+  listPushSourcesCommand,
   listRunPagesCommand,
   listRunsCommand,
   listRunsWithCountsCommand,
   listSourcesCommand,
   liveRunsAggregateCommand,
+  loadPushSourceCommand,
   pauseSourceCommand,
   resumeSourceCommand,
+  retryFailedPushDocumentsCommand,
+  setPushSourcePausedCommand,
   syncRobotsCommand,
   triggerRunCommand,
   unlinkSourceCommand,
   updateSourceCommand,
 } from "@/lib/commands/sources";
+import type { ListPushDocumentsOptions } from "@/lib/data-sources/documents";
 
 export async function listSourcesAction(collectionSlug: string) {
   return listSourcesCommand(await authzFromSession(), collectionSlug);
@@ -172,6 +179,38 @@ export async function createPushSourceAction(collectionSlug: string, input: unkn
   );
   revalidatePath(`/collections/${collectionSlug}`);
   return source;
+}
+
+export async function listPushSourcesAction() {
+  return listPushSourcesCommand(await authzFromSession());
+}
+
+export async function loadPushSourceAction(id: string) {
+  return loadPushSourceCommand(await authzFromSession(), id);
+}
+
+export async function listPushDocumentsAction(id: string, opts: ListPushDocumentsOptions) {
+  return listPushDocumentsCommand(await authzFromSession(), id, opts);
+}
+
+export async function setPushSourcePausedAction(id: string, paused: boolean) {
+  const result = await setPushSourcePausedCommand(await authzFromSession(), id, paused);
+  revalidatePath(`/sources/push/${id}`);
+  revalidatePath("/sources/push");
+  return result;
+}
+
+export async function retryFailedPushDocumentsAction(id: string) {
+  const result = await retryFailedPushDocumentsCommand(await authzFromSession(), id);
+  revalidatePath(`/sources/push/${id}`);
+  return result;
+}
+
+export async function deletePushSourceAction(id: string) {
+  const result = await deletePushSourceCommand(await authzFromSession(), id);
+  revalidatePath("/sources/push");
+  revalidatePath("/sources");
+  return result;
 }
 
 /**

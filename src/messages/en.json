@@ -1948,6 +1948,14 @@
     }
   },
   "ApiKeys": {
+    "pushScope": {
+      "title": "Push source access",
+      "description": "Choose which push sources this restricted key may upsert documents to. Leave empty to deny all. Keys with full access reach every push source and ignore this list.",
+      "empty": "No push sources exist yet.",
+      "save": "Save access",
+      "saved": "Push source access updated",
+      "error": "Could not update push source access"
+    },
     "page": {
       "metaTitle": "Access",
       "title": "Access",
@@ -2583,10 +2591,86 @@
     "push": {
       "metaTitle": "Push API",
       "title": "Push API",
-      "subtitle": "A coming overview for sources where external systems update documents through REST.",
-      "emptyTitle": "The Push API view is on its way",
-      "emptyDescription": "Push sources can already be created from Add source. This page will collect status, endpoints, and document flow details for push sources.",
-      "backToSources": "Back to data sources"
+      "subtitle": "Sources that external systems feed through the document upsert API.",
+      "emptyTitle": "No push sources yet",
+      "emptyDescription": "Create a push source from Add source, then have an external system upsert documents to its endpoint.",
+      "backToSources": "Back to data sources",
+      "summary": {
+        "sources": "Push sources",
+        "sourcesDetail": "Fed by external systems",
+        "pending": "Pending",
+        "pendingDetail": "Queued for indexing",
+        "ready": "Ready",
+        "readyDetail": "Searchable documents",
+        "failed": "Failed",
+        "failedDetail": "Indexing errors"
+      },
+      "columns": {
+        "source": "Source",
+        "collection": "Collection",
+        "documents": "Documents",
+        "status": "Status",
+        "created": "Created"
+      },
+      "state": {
+        "paused": "Paused",
+        "active": "Active"
+      },
+      "docStatus": {
+        "pending": "Pending",
+        "indexing": "Indexing",
+        "ready": "Ready",
+        "failed": "Failed"
+      },
+      "readyCount": "{count} ready",
+      "failedCount": "{count} failed",
+      "rowActions": "Row actions",
+      "open": "Open",
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Search by name or collection",
+        "reset": "Reset",
+        "results": "{count} of {total}",
+        "emptyTitle": "No matching sources",
+        "emptyDescription": "Adjust the search to see more push sources."
+      },
+      "pagination": {
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page}"
+      },
+      "detail": {
+        "backToList": "Back to Push API",
+        "notFound": "Push source not found",
+        "notFoundDetail": "This push source does not exist or is not a push source.",
+        "endpointTitle": "Document endpoint",
+        "endpointHelp": "Call this endpoint with an API key bearer that has API access. Use /bulk for batches and /file for binary documents.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "pause": "Pause",
+        "resume": "Resume",
+        "retryFailed": "Retry failed",
+        "delete": "Delete source",
+        "deleteConfirmTitle": "Delete this push source?",
+        "deleteConfirmBody": "This removes the source and all its documents and chunks. External systems pushing to its endpoint will get 404. This cannot be undone.",
+        "cancel": "Cancel",
+        "confirmDelete": "Delete",
+        "pausedToast": "Ingestion paused",
+        "resumedToast": "Ingestion resumed",
+        "retriedToast": "{count} documents requeued",
+        "deletedToast": "Push source deleted",
+        "errorToast": "Something went wrong",
+        "docsTitle": "Documents",
+        "docsSearchPlaceholder": "Search by external id or title",
+        "statusAll": "All statuses",
+        "noDocuments": "No documents yet",
+        "noDocumentsDetail": "Documents appear here once an external system pushes them.",
+        "colExternalId": "External id",
+        "colTitle": "Title",
+        "colStatus": "Status",
+        "colUpdated": "Updated",
+        "live": "Live"
+      }
     },
     "index": {
       "metaTitle": "Web crawls",

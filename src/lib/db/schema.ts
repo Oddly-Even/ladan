@@ -1174,6 +1174,12 @@ export const dataSource = pgTable(
       onDelete: "cascade",
     }),
     config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    /**
+     * Push sources only: when true, the document upsert/bulk/file endpoints
+     * return 409 and the drain job leaves queued rows untouched until resume.
+     * Web/manual_upload sources ignore it.
+     */
+    paused: boolean("paused").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1217,9 +1223,14 @@ export const sourceDocument = pgTable(
     rawText: text("raw_text").notNull(),
     metadata: jsonb("metadata").$type<Record<string, unknown>>(),
     contentHash: bytea("content_hash").notNull(),
-    status: text("status", { enum: ["ready", "failed"] })
+    // `pending` → raw row written by the push HTTP request, awaiting the
+    // push drain job on the file-ingest worker. `indexing` → worker has claimed
+    // it. `ready` → chunks written + reconcile-visible. `failed` → embed/chunk
+    // threw. Crawl/file/manual_upload paths write `ready` directly and never
+    // pass through pending/indexing; the default below only governs push inserts.
+    status: text("status", { enum: ["pending", "indexing", "ready", "failed"] })
       .notNull()
-      .default("ready"),
+      .default("pending"),
     error: text("error"),
     embeddingModelId: uuid("embedding_model_id")
       .references(() => embeddingModel.id)
@@ -1248,6 +1259,12 @@ export const sourceDocument = pgTable(
     index("source_document_data_source_idx").on(t.dataSourceId),
     index("source_document_seen_run_idx").on(t.dataSourceId, t.lastSeenCrawlRunId),
     index("source_document_effective_date_idx").on(t.collectionId, t.effectiveDate),
+    // Hot path for the push drain job's claim query. Partial predicate keeps it
+    // tiny even with hundreds of thousands of `ready` rows; `createdAt` gives
+    // FIFO drain order.
+    index("source_document_pending_idx")
+      .on(t.dataSourceId, t.createdAt)
+      .where(sql`status = 'pending'`),
   ],
 );
 
@@ -1396,6 +1413,16 @@ export const uploadedFile = pgTable(
     collectionId: uuid("collection_id").references(() => collection.id, {
       onDelete: "cascade",
     }),
+    /**
+     * Set ⇔ this collection-owned file arrived via the binary push endpoint
+     * (`POST /api/sources/{id}/documents/file`), so the binary item lives under
+     * the same push data-source wrapper as that source's text documents. Null
+     * for operator/MCP uploads. Only valid in the collection-owned mode (see
+     * the `uploaded_file_data_source_requires_collection` check).
+     */
+    dataSourceId: uuid("data_source_id").references(() => dataSource.id, {
+      onDelete: "cascade",
+    }),
     /** Set ⇔ this row is MCP-owned (uploaded via /api/mcp/{slug}/files). */
     mcpServerId: uuid("mcp_server_id").references(() => mcpServer.id, {
       onDelete: "cascade",
@@ -1470,6 +1497,11 @@ export const uploadedFile = pgTable(
   (t) => [
     index("uploaded_file_mcp_session_idx").on(t.mcpServerId, t.mcpSessionId),
     index("uploaded_file_expires_at_idx").on(t.expiresAt),
+    index("uploaded_file_data_source_idx").on(t.dataSourceId),
+    check(
+      "uploaded_file_data_source_requires_collection",
+      sql`${t.dataSourceId} IS NULL OR ${t.collectionId} IS NOT NULL`,
+    ),
     check(
       "uploaded_file_ownership_xor",
       sql`(${t.collectionId} IS NOT NULL AND ${t.mcpServerId} IS NULL AND ${t.mcpSessionId} IS NULL AND ${t.expiresAt} IS NULL)

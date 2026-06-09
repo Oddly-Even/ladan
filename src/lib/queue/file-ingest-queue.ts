@@ -19,6 +19,21 @@ export const FILE_INGEST_JOB = "ingest" as const;
 export const CRAWL_FILE_JOB = "crawl-file" as const;
 export const MCP_CLEANUP_JOB = "cleanup-mcp-expired" as const;
 export const STAGED_CLEANUP_JOB = "cleanup-staged-expired" as const;
+/**
+ * Drain one push source's `pending` documents (chunk + embed + write chunks +
+ * flip `ready`). Carries `{ dataSourceId }`. Rides this queue rather than a
+ * dedicated worker: the file-ingest worker already owns the
+ * extract→chunk→embed→persist→reconcile spine, and binary push files already
+ * land here, so text push joins them instead of growing the worker count.
+ */
+export const PUSH_DRAIN_JOB = "push-drain" as const;
+/**
+ * Recurring safety net: re-enqueue any push source that still has `pending`
+ * docs. Closes the gap where a push lands while a source's drain job is
+ * *active* (BullMQ rejects the duplicate coalescing jobId), which would
+ * otherwise strand the new rows until the next push.
+ */
+export const PUSH_SWEEP_JOB = "push-sweep" as const;
 
 export type CrawlFileJobData = {
   fileUrl: string;
@@ -47,6 +62,8 @@ export type FileIngestJobData = {
   uploadedFileId?: string;
   /** Present for `crawl-file` jobs. */
   crawlFile?: CrawlFileJobData;
+  /** Present for `push-drain` jobs. */
+  dataSourceId?: string;
 };
 
 let cachedQueue: Queue<FileIngestJobData> | null = null;
@@ -76,6 +93,38 @@ export async function enqueueFileIngest(uploadedFileId: string): Promise<void> {
 export async function enqueueCrawlFileIngest(data: CrawlFileJobData): Promise<void> {
   const jobId = `crawl-file-${data.crawlRunId}-${encodeURIComponent(data.fileUrl)}`;
   await fileIngestQueue().add(CRAWL_FILE_JOB, { crawlFile: data }, { jobId });
+}
+
+/**
+ * Enqueue a drain job for one push source. The `jobId` coalesces a burst of
+ * pushes to one source onto a single queued job — the drain query claims ALL
+ * the source's `pending` rows regardless of how many push calls fired, keeping
+ * 100k single-doc pushes at O(active sources) jobs, not O(docs).
+ * `removeOnComplete` means the jobId only coalesces an in-flight burst, never
+ * silently swallows a later enqueue once the job has drained and been removed.
+ */
+export async function enqueuePushDrain(dataSourceId: string): Promise<void> {
+  await fileIngestQueue().add(
+    PUSH_DRAIN_JOB,
+    { dataSourceId },
+    { jobId: `push-drain-${dataSourceId}` },
+  );
+}
+
+/**
+ * Register the recurring push-pending sweep scheduler. Idempotent — safe to
+ * call on every worker boot; BullMQ keeps the latest cadence.
+ */
+export async function schedulePushSweep(everyMs: number = 30_000): Promise<void> {
+  await fileIngestQueue().upsertJobScheduler(
+    "push-sweep",
+    { every: everyMs },
+    {
+      name: PUSH_SWEEP_JOB,
+      data: {},
+      opts: { attempts: 1, removeOnComplete: true, removeOnFail: { count: 100 } },
+    },
+  );
 }
 
 /**

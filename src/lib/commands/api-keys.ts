@@ -12,11 +12,13 @@ import {
   assertCollectionsExist,
   createApiKey,
   deleteApiKey,
+  getApiKeyDataSources,
   listApiKeys,
   loadApiKeyWithScope,
   resolveApiKeyCeiling,
   revokeApiKey,
   rotateApiKey,
+  setApiKeyDataSources,
   setApiKeyGrouping,
   setApiKeyScope,
   updateApiKey,
@@ -468,6 +470,35 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
       });
       if (!updated) throw new Error(`api_key ${id} not found`);
       return updated;
+    },
+  );
+}
+
+/** The data-source ids a restricted key is explicitly granted, for the editor. */
+export function getApiKeyDataSourcesCommand(authz: AuthzContext, id: string): Promise<string[]> {
+  authz.require("read", "ApiKey");
+  return getApiKeyDataSources(id);
+}
+
+/** Replace a key's push-source grants (idempotent). Returns the stored ids. */
+export function setApiKeyDataSourcesCommand(
+  authz: AuthzContext,
+  id: string,
+  dataSourceIds: string[],
+) {
+  authz.require("manage", "ApiKey");
+  return withAudit(
+    {
+      action: "admin.api_key.set_data_sources",
+      ...actorFields(authz),
+      targetType: "api_key",
+      targetId: id,
+      params: { dataSourceIds },
+    },
+    async () => {
+      const result = await setApiKeyDataSources(id, dataSourceIds);
+      if (!result) throw new Error(`api_key ${id} not found`);
+      return result;
     },
   );
 }

@@ -40,7 +40,11 @@ export type UploadResult = Pick<
  * If the DB insert fails the S3 object is best-effort cleaned up; if cleanup
  * fails an orphan object remains (bounded, recoverable via bucket lifecycle).
  */
-export async function performUpload(collectionSlug: string, file: File): Promise<UploadResult> {
+export async function performUpload(
+  collectionSlug: string,
+  file: File,
+  opts: { dataSourceId?: string } = {},
+): Promise<UploadResult> {
   const [col] = await db
     .select({ id: collection.id, embeddingModelId: collection.embeddingModelId })
     .from(collection)
@@ -87,6 +91,7 @@ export async function performUpload(collectionSlug: string, file: File): Promise
     row = await createUploadedFile({
       id: fileId,
       collectionId: col.id,
+      dataSourceId: opts.dataSourceId,
       name: file.name,
       mimeType: mime,
       sizeBytes: file.size,

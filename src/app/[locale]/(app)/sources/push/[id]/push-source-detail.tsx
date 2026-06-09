@@ -1,0 +1,330 @@
+"use client";
+
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { Check, Copy, Loader2, Pause, Play, RefreshCw, Search, Trash2 } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
+import { toast } from "sonner";
+
+import { useRouter } from "@/i18n/navigation";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
+import { Input } from "@/components/ui/input";
+import {
+  deletePushSourceAction,
+  listPushDocumentsAction,
+  retryFailedPushDocumentsAction,
+  setPushSourcePausedAction,
+} from "@/app/actions/sources";
+import type { PushDocumentRow } from "@/lib/data-sources/documents";
+
+type Counts = { pending: number; indexing: number; ready: number; failed: number };
+type DocStatus = keyof Counts;
+
+const PAGE_SIZE = 25;
+const STATUS_FILTERS: Array<DocStatus | "all"> = ["all", "pending", "indexing", "ready", "failed"];
+
+function statusBadgeVariant(
+  status: DocStatus,
+): "secondary" | "outline" | "default" | "destructive" {
+  if (status === "ready") return "default";
+  if (status === "failed") return "destructive";
+  return "secondary";
+}
+
+export function PushSourceDetail({
+  id,
+  paused,
+  counts,
+  endpointPath,
+}: {
+  id: string;
+  paused: boolean;
+  counts: Counts;
+  endpointPath: string;
+}) {
+  const t = useTranslations("Sources.push");
+  const format = useFormatter();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const [statusFilter, setStatusFilter] = useState<DocStatus | "all">("all");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [docs, setDocs] = useState<{ items: PushDocumentRow[]; total: number }>({
+    items: [],
+    total: 0,
+  });
+
+  const inflight = counts.pending + counts.indexing > 0;
+
+  const loadDocs = useCallback(async () => {
+    return listPushDocumentsAction(id, {
+      status: statusFilter === "all" ? undefined : statusFilter,
+      search: search.trim() || undefined,
+      limit: PAGE_SIZE,
+      offset: page * PAGE_SIZE,
+    });
+  }, [id, statusFilter, search, page]);
+
+  useEffect(() => {
+    let active = true;
+    loadDocs().then((result) => {
+      if (active) setDocs(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadDocs]);
+
+  // Live refresh while documents are still indexing: re-pull the document page
+  // and re-render the server counts.
+  useEffect(() => {
+    if (!inflight) return;
+    const handle = setInterval(() => {
+      loadDocs().then(setDocs);
+      router.refresh();
+    }, 5000);
+    return () => clearInterval(handle);
+  }, [inflight, loadDocs, router]);
+
+  async function copyEndpoint() {
+    try {
+      await navigator.clipboard.writeText(endpointPath);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  function runAction(fn: () => Promise<unknown>, successMsg: string) {
+    startTransition(async () => {
+      try {
+        await fn();
+        toast.success(successMsg);
+        setDocs(await loadDocs());
+        router.refresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t("detail.errorToast"));
+      }
+    });
+  }
+
+  async function onConfirmDelete() {
+    setDeleting(true);
+    try {
+      await deletePushSourceAction(id);
+      toast.success(t("detail.deletedToast"));
+      router.replace("/sources/push");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("detail.errorToast"));
+    } finally {
+      setDeleting(false);
+      setConfirmingDelete(false);
+    }
+  }
+
+  const pageCount = Math.max(1, Math.ceil(docs.total / PAGE_SIZE));
+
+  return (
+    <div className="grid gap-6">
+      {/* Endpoint */}
+      <Card className="grid gap-3 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-foreground text-sm font-medium">{t("detail.endpointTitle")}</span>
+          <Button variant="outline" size="sm" onClick={copyEndpoint}>
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            {copied ? t("detail.copied") : t("detail.copy")}
+          </Button>
+        </div>
+        <code className="bg-muted text-foreground overflow-x-auto rounded px-2 py-1.5 font-mono text-[12px]">
+          POST {endpointPath}
+        </code>
+        <p className="text-muted-foreground text-[12px]">{t("detail.endpointHelp")}</p>
+      </Card>
+
+      {/* Status board */}
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {(["pending", "indexing", "ready", "failed"] as const).map((s) => (
+          <Card key={s} className="grid gap-2 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground text-[12px]">{t(`docStatus.${s}`)}</span>
+              {s === "indexing" && inflight ? (
+                <span className="text-muted-foreground flex items-center gap-1 text-[11px]">
+                  <Loader2 className="size-3 animate-spin" />
+                  {t("detail.live")}
+                </span>
+              ) : null}
+            </div>
+            <div className="text-foreground text-2xl font-medium tracking-tight">
+              {format.number(counts[s])}
+            </div>
+          </Card>
+        ))}
+      </section>
+
+      {/* Actions */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isPending}
+          onClick={() =>
+            runAction(
+              () => setPushSourcePausedAction(id, !paused),
+              paused ? t("detail.resumedToast") : t("detail.pausedToast"),
+            )
+          }
+        >
+          {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+          {paused ? t("detail.resume") : t("detail.pause")}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isPending || counts.failed === 0}
+          onClick={() =>
+            runAction(
+              () => retryFailedPushDocumentsAction(id),
+              t("detail.retriedToast", { count: counts.failed }),
+            )
+          }
+        >
+          <RefreshCw className="size-3.5" />
+          {t("detail.retryFailed")}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-destructive"
+          disabled={isPending}
+          onClick={() => setConfirmingDelete(true)}
+        >
+          <Trash2 className="size-3.5" />
+          {t("detail.delete")}
+        </Button>
+      </div>
+
+      {/* Documents */}
+      <Card className="grid gap-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-foreground text-sm font-medium">{t("detail.docsTitle")}</span>
+          <div className="relative">
+            <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+            <Input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+              placeholder={t("detail.docsSearchPlaceholder")}
+              className="h-8 w-64 pl-8 text-[13px]"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {STATUS_FILTERS.map((s) => (
+            <Button
+              key={s}
+              variant={statusFilter === s ? "secondary" : "ghost"}
+              size="sm"
+              className="h-7 text-[12px]"
+              onClick={() => {
+                setStatusFilter(s);
+                setPage(0);
+              }}
+            >
+              {s === "all" ? t("detail.statusAll") : t(`docStatus.${s}`)}
+            </Button>
+          ))}
+        </div>
+
+        {docs.items.length === 0 ? (
+          <div className="text-muted-foreground py-8 text-center text-[13px]">
+            <p className="text-foreground font-medium">{t("detail.noDocuments")}</p>
+            <p className="mt-1">{t("detail.noDocumentsDetail")}</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="text-muted-foreground border-border border-b text-left text-[12px]">
+                  <th className="py-2 pr-3 font-medium">{t("detail.colExternalId")}</th>
+                  <th className="py-2 pr-3 font-medium">{t("detail.colTitle")}</th>
+                  <th className="py-2 pr-3 font-medium">{t("detail.colStatus")}</th>
+                  <th className="py-2 font-medium">{t("detail.colUpdated")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {docs.items.map((doc) => (
+                  <tr key={doc.id} className="border-border/60 border-b last:border-0">
+                    <td className="max-w-[220px] truncate py-2 pr-3 font-mono text-[12px]">
+                      {doc.externalId}
+                    </td>
+                    <td className="max-w-[260px] truncate py-2 pr-3">{doc.title ?? "—"}</td>
+                    <td className="py-2 pr-3">
+                      <Badge
+                        variant={statusBadgeVariant(doc.status)}
+                        title={doc.error ?? undefined}
+                      >
+                        {t(`docStatus.${doc.status}`)}
+                      </Badge>
+                    </td>
+                    <td className="text-muted-foreground py-2 text-[12px]">
+                      {format.dateTime(new Date(doc.updatedAt), {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {pageCount > 1 ? (
+          <div className="flex items-center justify-between">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              {t("pagination.previous")}
+            </Button>
+            <span className="text-muted-foreground text-[12px]">
+              {t("pagination.page", { page: page + 1 })}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= pageCount - 1}
+              onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+            >
+              {t("pagination.next")}
+            </Button>
+          </div>
+        ) : null}
+      </Card>
+
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title={t("detail.deleteConfirmTitle")}
+        description={t("detail.deleteConfirmBody")}
+        destructive
+        pending={deleting}
+        confirmLabel={t("detail.confirmDelete")}
+        onConfirm={onConfirmDelete}
+      />
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
+import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { slugify } from "@/lib/text/slug";
 
 export type DataSourceRow = typeof dataSource.$inferSelect;
@@ -188,6 +189,38 @@ export async function ensureManualUploadDataSourceForCollection(input: {
     .returning();
   if (!row) throw new Error("data_source upsert returned no row");
   return publicShape(row);
+}
+
+/**
+ * Delete a push data source and cascade its documents + chunks (FK
+ * `on delete cascade`). Returns the owning collection so the caller can
+ * reconcile its derived tables, or null when the id is unknown / not a push
+ * source.
+ */
+export async function deletePushDataSource(
+  dataSourceId: string,
+): Promise<{ collectionId: string } | null> {
+  const deleted = await db
+    .delete(dataSource)
+    .where(and(eq(dataSource.id, dataSourceId), eq(dataSource.kind, "push")))
+    .returning({ collectionId: dataSource.collectionId });
+  const row = deleted[0];
+  if (!row) return null;
+  await enqueueReconcileForCollections([row.collectionId]);
+  return { collectionId: row.collectionId };
+}
+
+/** Pause or resume ingestion for a push source. Returns null for unknown ids. */
+export async function setDataSourcePaused(
+  dataSourceId: string,
+  paused: boolean,
+): Promise<DataSourcePublic | null> {
+  const [row] = await db
+    .update(dataSource)
+    .set({ paused })
+    .where(eq(dataSource.id, dataSourceId))
+    .returning();
+  return row ? publicShape(row) : null;
 }
 
 export async function loadPushDataSourceInCollection(

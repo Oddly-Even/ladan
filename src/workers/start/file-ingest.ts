@@ -18,12 +18,16 @@ import {
   CRAWL_FILE_JOB,
   MCP_CLEANUP_JOB,
   STAGED_CLEANUP_JOB,
+  PUSH_DRAIN_JOB,
+  PUSH_SWEEP_JOB,
   scheduleMcpCleanup,
   scheduleStagedCleanup,
+  schedulePushSweep,
   type FileIngestJobData,
 } from "@/lib/queue/file-ingest-queue";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { processCrawlFile } from "@/lib/indexer/process-crawl-file";
+import { processPushIngest, sweepPendingPushSources } from "@/lib/data-sources/process-push-ingest";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
 import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
 import { logger } from "@/lib/logger";
@@ -43,6 +47,20 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
         log.info("running staged cleanup pass");
         const r = await cleanupExpiredStagedFiles();
         log.info(r, "staged cleanup done");
+        return;
+      }
+      if (job.name === PUSH_SWEEP_JOB) {
+        const r = await sweepPendingPushSources();
+        if (r.sources > 0) log.info(r, "push sweep re-enqueued pending sources");
+        return;
+      }
+      if (job.name === PUSH_DRAIN_JOB) {
+        if (!job.data.dataSourceId) {
+          throw new Error("push-drain job missing dataSourceId");
+        }
+        log.info({ dataSourceId: job.data.dataSourceId }, "draining push source");
+        const r = await processPushIngest(job.data.dataSourceId);
+        log.info(r, "push drain done");
         return;
       }
       if (job.name === FILE_INGEST_JOB || job.name === "ingest") {
@@ -74,7 +92,8 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
     try {
       await scheduleMcpCleanup();
       await scheduleStagedCleanup();
-      logger.info("mcp + staged cleanup schedulers registered");
+      await schedulePushSweep();
+      logger.info("mcp + staged cleanup + push sweep schedulers registered");
     } catch (err) {
       logger.error(
         { err: err instanceof Error ? err.message : err },

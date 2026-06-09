@@ -1,0 +1,117 @@
+import { NextResponse } from "next/server";
+import { withAudit } from "@/lib/audit/audited";
+import { authorizeSourceBearer } from "@/lib/api/source-bearer";
+import { loadConfig } from "@/lib/config";
+import { SourceDocumentBulkUpsertSchema } from "@/lib/schemas/data-source";
+import {
+  pendingPushDocCount,
+  resolvePushCtx,
+  upsertPushDocumentRaw,
+} from "@/lib/data-sources/documents";
+import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
+
+export const dynamic = "force-dynamic";
+
+type Params = Promise<{ id: string }>;
+
+type ItemResult =
+  | { externalId: string; status: "accepted" | "unchanged"; id: string }
+  | { externalId: string; status: "rejected"; error: string };
+
+/**
+ * Bulk push: accept up to `PUSH_MAX_BATCH` documents in one request. Each item
+ * is a cheap raw upsert (no provider call); the drain job embeds them out of
+ * band. Per-item failures are reported in `results` without aborting the batch.
+ * One drain job is enqueued for the whole request.
+ */
+export async function POST(request: Request, ctx: { params: Params }) {
+  const { id } = await ctx.params;
+  const resolved = await authorizeSourceBearer(request, id);
+  if (!resolved) {
+    return NextResponse.json(
+      { error: "missing, invalid, or out-of-scope bearer" },
+      { status: 401 },
+    );
+  }
+
+  const parsed = SourceDocumentBulkUpsertSchema.safeParse(await request.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
+  }
+
+  const cfg = loadConfig();
+  const { documents } = parsed.data;
+  if (documents.length > cfg.PUSH_MAX_BATCH) {
+    return NextResponse.json(
+      { error: `batch too large: ${documents.length} > PUSH_MAX_BATCH (${cfg.PUSH_MAX_BATCH})` },
+      { status: 413 },
+    );
+  }
+
+  // Backpressure: let a client streaming an entire CMS self-throttle instead of
+  // growing the pending backlog unboundedly. Measures real outstanding work
+  // (pending rows), not BullMQ queue depth (the drain queue is coalesced).
+  if ((await pendingPushDocCount()) > cfg.PUSH_MAX_QUEUE_DEPTH) {
+    return NextResponse.json(
+      { error: "push backlog saturated, retry later" },
+      { status: 429, headers: { "Retry-After": "30" } },
+    );
+  }
+
+  try {
+    const pushCtx = await resolvePushCtx(id);
+    if (pushCtx.paused) {
+      return NextResponse.json({ error: "source paused" }, { status: 409 });
+    }
+    const result = await withAudit(
+      {
+        action: "data_source.document.bulk_upsert",
+        actorKind: "api-key",
+        actorRef: resolved.apiKeyId,
+        targetType: "data_source",
+        targetId: id,
+        // Counts only — never the document bodies (keeps the hash-chained audit
+        // log bounded).
+        params: { dataSourceId: id, count: documents.length },
+      },
+      async () => {
+        const results: ItemResult[] = [];
+        const counts = { accepted: 0, unchanged: 0, rejected: 0 };
+        const seen = new Set<string>();
+        let anyAccepted = false;
+
+        for (const doc of documents) {
+          if (seen.has(doc.externalId)) {
+            results.push({
+              externalId: doc.externalId,
+              status: "rejected",
+              error: "duplicate externalId in batch",
+            });
+            counts.rejected++;
+            continue;
+          }
+          seen.add(doc.externalId);
+          try {
+            const outcome = await upsertPushDocumentRaw(id, doc, pushCtx);
+            results.push({ externalId: doc.externalId, status: outcome.kind, id: outcome.id });
+            counts[outcome.kind]++;
+            if (outcome.kind === "accepted") anyAccepted = true;
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            results.push({ externalId: doc.externalId, status: "rejected", error: message });
+            counts.rejected++;
+          }
+        }
+
+        if (anyAccepted) await enqueuePushDrain(id);
+        return { counts: { ...counts, total: documents.length }, results };
+      },
+    );
+    return NextResponse.json(result, { status: 202 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("not found"))
+      return NextResponse.json({ error: message }, { status: 404 });
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}

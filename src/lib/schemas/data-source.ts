@@ -59,6 +59,46 @@ export const SourceDocumentUpsertSchema = z
   .openapi("SourceDocumentUpsert");
 
 /**
+ * Bulk push payload. The array length is hard-capped here for OpenAPI; the
+ * route enforces the configurable `PUSH_MAX_BATCH` ceiling (413 over it) on
+ * top, so this bound only guards against absurd request bodies.
+ */
+export const SourceDocumentBulkUpsertSchema = z
+  .object({
+    documents: z.array(SourceDocumentUpsertSchema).min(1).max(10_000),
+  })
+  .openapi("SourceDocumentBulkUpsert");
+
+export type SourceDocumentBulkUpsert = z.infer<typeof SourceDocumentBulkUpsertSchema>;
+
+/**
+ * 202 body of `POST /api/sources/{id}/documents/file`. The binary push routes
+ * through the shared upload pipeline (`performUpload`), so the response is the
+ * `uploaded_file` row projection (`UploadResult`), not the JSON-document shape.
+ */
+export const SourceDocumentFileResponseSchema = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    mimeType: z.string(),
+    sizeBytes: z.number().int().nonnegative(),
+    status: z.string(),
+    createdAt: z.iso.datetime(),
+  })
+  .openapi("SourceDocumentFileResponse");
+
+/**
+ * Body of `PUT /api/api-keys/{id}/data-sources` — full replace of a restricted
+ * key's push-source grants. The response echoes the same shape back.
+ */
+export const ApiKeyDataSourcesUpdateSchema = z
+  .object({
+    dataSourceIds: z.array(z.uuid()),
+  })
+  .openapi("ApiKeyDataSourcesUpdate");
+export type ApiKeyDataSourcesUpdate = z.infer<typeof ApiKeyDataSourcesUpdateSchema>;
+
+/**
  * One-call "save this document's text into the knowledge base" — the realistic
  * file-drop→ingest path for hosts (like Eneo) that inline a file's extracted
  * text into the model context but never expose a file id the model could pass to

@@ -1,19 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 
 vi.mock("@/lib/data-sources/documents", () => ({
-  upsertPushDocument: vi.fn(async (dataSourceId: string, input: { externalId: string }) => ({
+  resolvePushCtx: vi.fn(async () => ({
+    collectionId: "00000000-0000-0000-0000-000000000456",
+    embeddingModelId: "00000000-0000-0000-0000-000000000789",
+    paused: false,
+  })),
+  upsertPushDocumentRaw: vi.fn(async (_dataSourceId: string, input: { externalId: string }) => ({
+    kind: "accepted",
     id: "00000000-0000-0000-0000-000000000123",
-    dataSourceId,
     collectionId: "00000000-0000-0000-0000-000000000456",
     externalId: input.externalId,
-    title: null,
-    uri: null,
-    mimeType: "text/plain",
-    status: "ready",
-    createdAt: new Date("2026-01-01T00:00:00Z"),
-    updatedAt: new Date("2026-01-01T00:00:00Z"),
-    indexedAt: new Date("2026-01-01T00:00:00Z"),
+    status: "pending",
   })),
   deletePushDocument: vi.fn(async (_dataSourceId: string, externalId: string) =>
     externalId === "missing" ? { kind: "not-found" } : { kind: "deleted" },
@@ -30,8 +29,13 @@ import { createMcpServer } from "@/lib/mcp/mcp-servers";
 import { createCollection } from "@/lib/providers/collections";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
+import { closeFileIngestQueueConnections } from "@/lib/queue/file-ingest-queue";
 
 const DIM = 32;
+
+afterAll(async () => {
+  await closeFileIngestQueueConnections();
+});
 
 beforeEach(async () => {
   await db.execute(
@@ -57,7 +61,7 @@ async function seedScopedKey() {
     embeddingModelId: model.id,
   });
   const source = await createPushDataSourceForCollection(collection.slug, {
-    name: "Webhook source",
+    name: "Push source",
   });
   const server = await createMcpServer({ slug: "push-api-mcp", name: "Push API MCP" });
   const key = await createApiKey({
@@ -99,6 +103,7 @@ describe("push document REST API", () => {
       { params: Promise.resolve({ id: source.id }) },
     );
     expect(accepted.status).toBe(202);
+    expect((await accepted.json()).status).toBe("pending");
 
     const [row] = await db
       .select()

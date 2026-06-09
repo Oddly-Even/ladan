@@ -61,7 +61,11 @@ import {
   LinkExistingSourceSchema,
   SubScopeCreateSchema,
 } from "@/lib/schemas/crawl-source";
-import { CaptureDocumentSchema, PushSourceCreateSchema } from "@/lib/schemas/data-source";
+import {
+  ApiKeyDataSourcesUpdateSchema,
+  CaptureDocumentSchema,
+  PushSourceCreateSchema,
+} from "@/lib/schemas/data-source";
 import {
   OpenWebUiContentSchema,
   OpenWebUiContentShape,
@@ -107,6 +111,7 @@ import {
   loadApiKeyCommand,
   revokeApiKeyCommand,
   rotateApiKeyCommand,
+  setApiKeyDataSourcesCommand,
   setApiKeyGroupingCommand,
   setApiKeyScopeCommand,
   setApiKeyTagsCommand,
@@ -158,17 +163,23 @@ import {
   createPushSourceCommand,
   createSourceCommand,
   createSubScopeCommand,
+  deletePushSourceCommand,
   deleteSourceStandaloneCommand,
   linkExistingSourceCommand,
   linkSourceToCollectionsCommand,
   listLinkableSourcesCommand,
+  listPushDocumentsCommand,
+  listPushSourcesCommand,
   listRunPagesCommand,
   listRunsCommand,
   listRunsWithCountsCommand,
   listSourcesCommand,
   liveRunsAggregateCommand,
+  loadPushSourceCommand,
   pauseSourceCommand,
   resumeSourceCommand,
+  retryFailedPushDocumentsCommand,
+  setPushSourcePausedCommand,
   syncRobotsCommand,
   triggerRunCommand,
   unlinkSourceCommand,
@@ -764,6 +775,21 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     ApiKeyTagsShape,
     {},
     (authz, id, body) => setApiKeyTagsCommand(authz, id, body),
+  ),
+  pathBodyOp(
+    {
+      name: "set_api_key_data_sources",
+      resource: "api_keys",
+      title: "Set API key push-source access",
+      description:
+        "Replace which push data sources a restricted API key may upsert documents to (full replace — pass the complete desired set, empty to deny all). Only meaningful for restricted keys; keys with full access reach every push source and ignore this list.",
+    },
+    "id",
+    uuid("API key id (UUID)."),
+    ApiKeyDataSourcesUpdateSchema,
+    ApiKeyDataSourcesUpdateSchema.shape,
+    {},
+    (authz, id, body) => setApiKeyDataSourcesCommand(authz, id, body.dataSourceIds),
   ),
   argOp(
     {
@@ -1479,6 +1505,113 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     uuid(SOURCE_ID),
     {},
     (authz, id) => resumeSourceCommand(authz, id),
+  ),
+  listOp(
+    {
+      name: "list_push_sources",
+      resource: "sources",
+      title: "List push sources",
+      description:
+        "List every push data source across all collections, with per-source document counts (ready/failed) and paused state. Push sources are fed by external systems through the document upsert API.",
+    },
+    (authz) => listPushSourcesCommand(authz),
+  ),
+  argOp(
+    {
+      name: "get_push_source",
+      resource: "sources",
+      title: "Get push source",
+      description:
+        "Get one push data source plus its per-status document counts (pending/indexing/ready/failed). Returns null if the id is unknown or not a push source.",
+    },
+    "sourceId",
+    uuid("Push source id (UUID)."),
+    { readOnly: true },
+    (authz, id) => loadPushSourceCommand(authz, id),
+  ),
+  defineOp<{
+    sourceId: string;
+    status?: "pending" | "indexing" | "ready" | "failed";
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }>({
+    name: "list_push_documents",
+    resource: "sources",
+    title: "List push documents",
+    description:
+      "List the documents of a push source, newest-changed first. Optionally filter by status and a case-insensitive search over external id + title, and page with limit/offset.",
+    readOnly: true,
+    inputSchema: {
+      sourceId: uuid("Push source id (UUID)."),
+      status: z
+        .enum(["pending", "indexing", "ready", "failed"])
+        .optional()
+        .describe("Filter to one document status."),
+      search: z.string().optional().describe("Case-insensitive match over external id + title."),
+      limit: z.number().int().min(1).max(200).optional().describe("Page size (default 50)."),
+      offset: z.number().int().min(0).optional().describe("Page offset (default 0)."),
+    },
+    parse: (raw) =>
+      z
+        .object({
+          sourceId: z.string().uuid(),
+          status: z.enum(["pending", "indexing", "ready", "failed"]).optional(),
+          search: z.string().optional(),
+          limit: z.number().int().min(1).max(200).optional(),
+          offset: z.number().int().min(0).optional(),
+        })
+        .parse(raw),
+    run: (authz, a) =>
+      listPushDocumentsCommand(authz, a.sourceId, {
+        status: a.status,
+        search: a.search,
+        limit: a.limit,
+        offset: a.offset,
+      }),
+  }),
+  defineOp<{ sourceId: string; paused: boolean }>({
+    name: "set_push_source_paused",
+    resource: "sources",
+    title: "Pause or resume push source",
+    description:
+      "Pause or resume ingestion for a push source. While paused, the document upsert/bulk/file endpoints return 409 and queued documents are left untouched until resume.",
+    readOnly: false,
+    inputSchema: {
+      sourceId: uuid("Push source id (UUID)."),
+      paused: z.boolean().describe("true to pause ingestion, false to resume."),
+    },
+    parse: (raw) => z.object({ sourceId: z.string().uuid(), paused: z.boolean() }).parse(raw),
+    run: (authz, a) => setPushSourcePausedCommand(authz, a.sourceId, a.paused),
+  }),
+  argOp(
+    {
+      name: "retry_failed_push_documents",
+      resource: "sources",
+      title: "Retry failed push documents",
+      description:
+        "Requeue every failed document in a push source back to pending and kick the indexer. Returns how many were requeued.",
+    },
+    "sourceId",
+    uuid("Push source id (UUID)."),
+    {},
+    (authz, id) => retryFailedPushDocumentsCommand(authz, id),
+  ),
+  argOp(
+    {
+      name: "delete_push_source",
+      resource: "sources",
+      title: "Delete push source",
+      description:
+        "Delete a push data source and cascade its documents and chunks. External systems pushing to its endpoint will then get 404.",
+    },
+    "sourceId",
+    uuid("Push source id (UUID)."),
+    {
+      destructive: true,
+      confirmSummary: (id) => `Delete push source ${id} and all its documents.`,
+    },
+    (authz, id) => deletePushSourceCommand(authz, id),
   ),
   argOp(
     {

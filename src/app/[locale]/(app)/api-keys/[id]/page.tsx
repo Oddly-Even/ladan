@@ -31,6 +31,7 @@ import { ApiKeyManageActions } from "./_components/api-key-manage-actions";
 import { ApiKeyDetailTabs } from "./_components/api-key-detail-tabs";
 import { API_KEY_DETAIL_TABS, type ApiKeyDetailTab } from "./_components/api-key-detail-tabs-meta";
 import { ApiKeyGroupingCard } from "./_components/api-key-grouping-card";
+import { ApiKeyPushSourcesCard } from "./_components/api-key-push-sources-card";
 import { ApiKeyNameEditor } from "./_components/api-key-name-editor";
 
 export const dynamic = "force-dynamic";
@@ -216,6 +217,9 @@ export default async function ApiKeyDetailPage({
                 tagSuggestions={tagOptions.map((o) => o.label)}
                 groupSuggestions={groupLabels}
               />
+              {key.scopeKind === "restricted" && key.apiAccess ? (
+                <ApiKeyPushSourcesCard apiKeyId={key.id} />
+              ) : null}
               <ApiKeyManageActions apiKeyId={key.id} revoked={key.revokedAt !== null} />
             </div>
           }

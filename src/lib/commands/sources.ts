@@ -29,8 +29,21 @@ import {
   unlinkSourceFromCollection,
   updateCrawlSource,
 } from "@/lib/sources/crawl-sources";
-import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
-import { captureDocumentToCollection } from "@/lib/data-sources/documents";
+import {
+  createPushDataSourceForCollection,
+  deletePushDataSource,
+  listAllDataSources,
+  loadDataSource,
+  setDataSourcePaused,
+  type DataSourceOverviewItem,
+} from "@/lib/data-sources/data-sources";
+import {
+  captureDocumentToCollection,
+  listPushDocuments,
+  pushSourceProgress,
+  retryFailedPushDocuments,
+  type ListPushDocumentsOptions,
+} from "@/lib/data-sources/documents";
 import {
   cancelRun,
   enqueueRun,
@@ -151,6 +164,71 @@ export function createPushSourceCommand(
       params: { collectionSlug, ...input },
     },
     () => createPushDataSourceForCollection(collectionSlug, input),
+  );
+}
+
+/** All push sources across collections, for the `/sources/push` overview. */
+export function listPushSourcesCommand(authz: AuthzContext): Promise<DataSourceOverviewItem[]> {
+  authz.require("read", "Source");
+  return listAllDataSources().then((all) => all.filter((s) => s.kind === "push"));
+}
+
+export async function loadPushSourceCommand(authz: AuthzContext, id: string) {
+  authz.require("read", "Source");
+  const source = await loadDataSource(id);
+  if (!source || source.kind !== "push") return null;
+  const progress = await pushSourceProgress(id);
+  return { source, counts: progress.counts };
+}
+
+export function listPushDocumentsCommand(
+  authz: AuthzContext,
+  id: string,
+  opts: ListPushDocumentsOptions,
+) {
+  authz.require("read", "Source");
+  return listPushDocuments(id, opts);
+}
+
+export function setPushSourcePausedCommand(authz: AuthzContext, id: string, paused: boolean) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: paused ? "admin.data_source.pause" : "admin.data_source.resume",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: id,
+      params: { id, paused },
+    },
+    () => setDataSourcePaused(id, paused),
+  );
+}
+
+export function retryFailedPushDocumentsCommand(authz: AuthzContext, id: string) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.data_source.retry_failed",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: id,
+      params: { id },
+    },
+    () => retryFailedPushDocuments(id),
+  );
+}
+
+export function deletePushSourceCommand(authz: AuthzContext, id: string) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.data_source.delete",
+      ...actorFields(authz),
+      targetType: "data_source",
+      targetId: id,
+      params: { id },
+    },
+    () => deletePushDataSource(id),
   );
 }
 

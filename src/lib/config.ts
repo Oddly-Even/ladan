@@ -136,6 +136,20 @@ const ConfigSchema = z.object({
   // file-ingest is CPU+network-heavy (PDF extraction + embedding round-trips).
   CRAWL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
   FILE_INGEST_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+  // Push ingestion (async). The push drain job rides the file-ingest worker —
+  // there is deliberately no dedicated worker-concurrency knob. These bound the
+  // drain's work and the REST endpoints' batching/backpressure.
+  // Chunks embedded per provider call inside one drain run (cross-document
+  // saturation — fill the array ceiling instead of one tiny call per doc).
+  PUSH_EMBED_BATCH_SIZE: z.coerce.number().int().min(1).max(2048).default(64),
+  // Pending docs claimed per drain run; a full claim re-enqueues to keep
+  // draining in bounded jobs rather than one unbounded transaction.
+  PUSH_MAX_DOCS_PER_RUN: z.coerce.number().int().min(1).default(200),
+  // Max items accepted in one bulk push request (413 over cap).
+  PUSH_MAX_BATCH: z.coerce.number().int().min(1).default(500),
+  // Backpressure ceiling: bulk push returns 429 when the count of `pending`
+  // source documents exceeds this (real outstanding work, not queue depth).
+  PUSH_MAX_QUEUE_DEPTH: z.coerce.number().int().min(1).default(10_000),
   // Reconcile rebuilds per-(collection,type) HNSW-indexed derived tables.
   // Distinct tuples never contend (separate tables), so >1 is safe.
   RECONCILE_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),

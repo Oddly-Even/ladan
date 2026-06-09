@@ -111,6 +111,7 @@ async function seed() {
       collectionId: col.id,
       dataSourceId: ds!.id,
       kind: "web_page",
+      status: "ready",
       externalId: "https://example.test/a",
       uri: "https://example.test/a",
       title: "A",
