@@ -22,6 +22,7 @@ import {
   setApiKeyTagsCommand,
   updateApiKeyCommand,
 } from "@/lib/commands/api-keys";
+import { runBulk, type BulkResult } from "@/lib/commands/bulk";
 
 export async function listApiKeysAction() {
   return listApiKeysCommand(await authzFromSession());
@@ -118,4 +119,32 @@ export async function deleteApiKeyAction(id: string) {
   const res = await deleteApiKeyCommand(await authzFromSession(), id);
   revalidatePath("/api-keys");
   return res;
+}
+
+/* Bulk actions — fan out over the single-item commands via `runBulk`, so each
+   grant keeps its own RBAC check + audit row. */
+
+export async function bulkRevokeApiKeysAction(ids: string[]): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("manage", "ApiKey");
+  const result = await runBulk(ids, (id) => revokeApiKeyCommand(authz, id));
+  revalidatePath("/api-keys");
+  return result;
+}
+
+export async function bulkDeleteApiKeysAction(ids: string[]): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("manage", "ApiKey");
+  const result = await runBulk(ids, (id) => deleteApiKeyCommand(authz, id));
+  revalidatePath("/api-keys");
+  return result;
+}
+
+export async function bulkTagApiKeysAction(ids: string[], tagLabel: string): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("manage", "ApiKey");
+  const input = ApiKeyTagsSchema.parse({ tags: [tagLabel] });
+  const result = await runBulk(ids, (id) => setApiKeyTagsCommand(authz, id, input));
+  revalidatePath("/api-keys");
+  return result;
 }

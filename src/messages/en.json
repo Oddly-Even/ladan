@@ -69,7 +69,11 @@
     "toastFailed": "The action failed",
     "disable": "Disable",
     "enable": "Enable",
-    "confirmDeleteCollectionsBody": "The selected knowledge spaces and everything indexed in them are permanently deleted. This cannot be undone."
+    "confirmDeleteCollectionsBody": "The selected knowledge spaces and everything indexed in them are permanently deleted. This cannot be undone.",
+    "revoke": "Revoke",
+    "confirmRevokeTitle": "Revoke {count, plural, one {# grant} other {# grants}}?",
+    "confirmRevokeApiKeysBody": "Clients using the selected grants lose access immediately. A revoked grant cannot be re-enabled.",
+    "confirmDeleteApiKeysBody": "The selected grants are permanently deleted and clients using them lose access immediately. This cannot be undone."
   },
   "Sort": {
     "label": "Sort by",
@@ -2104,15 +2108,24 @@
       "title": "No access grants yet",
       "subtitle": "Create one to let an integration reach your endpoints."
     },
+    "columns": {
+      "name": "Name",
+      "token": "Token",
+      "scope": "Scope",
+      "status": "Status",
+      "created": "Created",
+      "lastUsed": "Last used"
+    },
     "list": {
       "scopeAll": "All endpoints",
       "scopeRestrictedCount": "{count, plural, one {# endpoint} other {# endpoints}}",
       "scopeApi": "API",
+      "scopeMore": "+{count}",
+      "scopeMoreAria": "Show {count} more",
       "preview": "token …{token}",
-      "created": "Created {date}",
       "lastUsedNever": "Never used",
-      "lastUsed": "Last used {date}",
       "revoked": "Revoked",
+      "statusActive": "Active",
       "manage": "Manage",
       "searchLabel": "Search",
       "searchPlaceholder": "Search by name or token…",

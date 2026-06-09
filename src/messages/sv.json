@@ -69,7 +69,11 @@
     "toastFailed": "Åtgärden misslyckades",
     "disable": "Inaktivera",
     "enable": "Aktivera",
-    "confirmDeleteCollectionsBody": "De markerade kunskapsytorna och allt som indexerats i dem tas bort permanent. Detta kan inte ångras."
+    "confirmDeleteCollectionsBody": "De markerade kunskapsytorna och allt som indexerats i dem tas bort permanent. Detta kan inte ångras.",
+    "revoke": "Spärra",
+    "confirmRevokeTitle": "Spärra {count, plural, one {# åtkomst} other {# åtkomster}}?",
+    "confirmRevokeApiKeysBody": "Klienter som använder de markerade åtkomsterna förlorar åtkomsten omedelbart. En spärrad åtkomst kan inte återaktiveras.",
+    "confirmDeleteApiKeysBody": "De markerade åtkomsterna raderas permanent och klienter som använder dem förlorar åtkomsten omedelbart. Detta kan inte ångras."
   },
   "Sort": {
     "label": "Sortera efter",
@@ -2079,15 +2083,24 @@
       "title": "Inga åtkomster ännu",
       "subtitle": "Skapa en för att låta en integration nå dina endpoints."
     },
+    "columns": {
+      "name": "Namn",
+      "token": "Token",
+      "scope": "Omfattning",
+      "status": "Status",
+      "created": "Skapad",
+      "lastUsed": "Senast använd"
+    },
     "list": {
       "scopeAll": "Alla endpoints",
       "scopeRestrictedCount": "{count, plural, one {# endpoint} other {# endpoints}}",
       "scopeApi": "API",
+      "scopeMore": "+{count}",
+      "scopeMoreAria": "Visa {count} till",
       "preview": "token …{token}",
-      "created": "Skapad {date}",
       "lastUsedNever": "Aldrig använd",
-      "lastUsed": "Senast använd {date}",
       "revoked": "Spärrad",
+      "statusActive": "Aktiv",
       "manage": "Hantera",
       "searchLabel": "Sök",
       "searchPlaceholder": "Sök på namn eller token…",
