@@ -46,7 +46,12 @@ export function startMigrateWorker(): Worker<MigrateJobData> {
     {
       connection: redisConnection().duplicate(),
       concurrency: loadConfig().MIGRATE_WORKER_CONCURRENCY,
-      lockDuration: 300_000,
+      // Match the crawl worker's restart-resilience: short auto-renewing lock so
+      // a SIGKILLed (deploy) job is reclaimed quickly, and several stalls allowed
+      // so a long backfill survives repeated deploys instead of failing after one.
+      lockDuration: 60_000,
+      stalledInterval: 30_000,
+      maxStalledCount: 5,
     },
   );
 
