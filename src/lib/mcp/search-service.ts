@@ -1158,6 +1158,53 @@ function idArrayLiteralFor(ids: string[]): string {
   return "ARRAY[" + ids.map((id) => `'${id}'`).join(",") + "]::uuid[]";
 }
 
+// ---------------------------------------------------------------------------
+// Scope coverage
+// ---------------------------------------------------------------------------
+
+/**
+ * Cached "how many indexed documents are in scope" counts, keyed by the sorted
+ * collection-id set. Backs the coverage line on search results; counts change
+ * slowly (crawls/uploads) while searches are frequent, so a short TTL trades
+ * staleness measured in seconds for one fewer query per search.
+ */
+const scopeCountCache = new Map<string, { count: number; expiresAt: number }>();
+const SCOPE_COUNT_TTL_MS = 60_000;
+
+/**
+ * Count the ready, indexed documents (source documents + collection-owned
+ * uploaded files) in a set of collections — the denominator a model needs to
+ * judge how exhaustive a top-k result is ("8 hits out of 12 documents" reads
+ * very differently from "8 hits out of 40 000"). TTL-cached per collection set.
+ */
+export async function countDocumentsInScope(collectionIds: string[]): Promise<number> {
+  if (collectionIds.length === 0) return 0;
+  const key = [...collectionIds].sort().join(",");
+  const cached = scopeCountCache.get(key);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) return cached.count;
+
+  const idArray = sql.raw(idArrayLiteralFor(collectionIds));
+  const result = await db.execute(sql`
+    SELECT
+      (SELECT COUNT(*) FROM source_document
+        WHERE collection_id = ANY(${idArray}) AND status = 'ready')
+      +
+      (SELECT COUNT(*) FROM uploaded_file
+        WHERE collection_id = ANY(${idArray}) AND status = 'ready')
+      AS n
+  `);
+  const raw = (result as unknown as Array<{ n: unknown }>)[0]?.n;
+  const count = typeof raw === "bigint" ? Number(raw) : Number(raw ?? 0);
+  scopeCountCache.set(key, { count, expiresAt: now + SCOPE_COUNT_TTL_MS });
+  return count;
+}
+
+/** Test seam: drop the scope-count cache so a test sees fresh counts. */
+export function invalidateScopeCountCache(): void {
+  scopeCountCache.clear();
+}
+
 /**
  * pg returns timestamptz as a parser-decoded `Date` through drizzle's typed
  * columns, but as the raw lexical form via `db.execute(sql\`…\`)` (the path

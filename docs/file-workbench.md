@@ -35,9 +35,15 @@ It is gated by the **`ingest`** capability bundle (distinct from `file_workbench
 
 Ad-hoc file Q&A and summarization for chat-style hosts. Each `file-workbench` MCP server is configured with an embedding model, an LLM credential + model, and (optionally) pinned Collections that blend into `qa` retrieval alongside the user's uploaded files.
 
-**Tools exposed:** `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`.
+**Tools exposed:** `ingest_urls`, `qa`, `summarize`, `list_files`, `delete_file`, `inspect_table`, `query_table`, `assert_table`.
 
-CSV and XLSX files are queryable via DuckDB, so you analyze structured data with natural language prompts without a separate warehouse.
+CSV and XLSX files are queryable via DuckDB, so you analyze structured data with natural language prompts without a separate warehouse. Three tools cover the tabular flow:
+
+- **`inspect_table`** returns the cached schema, row count, and sample rows (pure metadata read, no DuckDB roundtrip).
+- **`query_table`** runs a single SELECT against the file (exposed as alias `t`) in a hardened, throwaway DuckDB instance. The result carries a **coverage envelope**: `parsed_rows` (the table size the query ran over) and `rejected_rows` (CSV lines skipped as unparseable, recorded via DuckDB `store_rejects`). A malformed line no longer fails the whole scan. It is skipped and counted, so the model can qualify an answer as covering the parsed subset instead of silently treating it as the whole file. `inspect_table` mirrors the same `rejected_rows` from ingest. Passing `explain: true` is a **dry run**: the server validates the SQL and returns DuckDB's `EXPLAIN` plan (with estimated cardinalities) instead of executing, so the model can sanity-check an expensive query before paying for it. User-written `EXPLAIN` statements remain rejected. Only the server-constructed wrapper plans.
+- **`assert_table`** verifies declared invariants: each check is a SELECT whose first cell must evaluate to boolean `true` (e.g. `SELECT COUNT(*) = 0 FROM t WHERE salary IS NULL`, `SELECT COUNT(*) = COUNT(DISTINCT id) FROM t`). All checks run, and the result reports pass/fail per check with the failing value or error. It is the self-check oracle for quantitative claims: declare what must hold, assert it, then report. Same sandbox and limits as `query_table`.
+
+Source: `src/lib/files/tabular/duckdb.ts`, `src/lib/mcp/tools/file-workbench/query-table.ts`, `src/lib/mcp/tools/file-workbench/assert-table.ts`.
 
 These tools are not exclusive to this template. File intake is a **shared, opt-in capability**: any template emits the same tool set via the `fileToolDefs` bundle (`src/mcp-templates/shared/file-tools.ts`), and "accepts file uploads" is derived from whether a server exposes the `ingest_urls` intake tool, not from the template id. `audio-transcription` is the same bundle with a transcription model and audio-specific copy. `knowledge` opts in via `enable_file_upload`. The upload endpoint accepts audio only when the server's intake tool carries a transcription model. See [MCP servers: File intake is a capability](./mcp-servers.md).
 

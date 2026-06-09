@@ -32,6 +32,8 @@ const SV_TITLES: Record<string, string> = {
   ask_user: "Fråga användaren om mer information",
   apps_demo_greeting: "Hälsningskort (MCP App-demo)",
   get_document: "Hämta dokument",
+  get_lineage: "Spåra ursprung",
+  estimate_cost: "Uppskatta verktygskostnad",
   expand_context: "Utöka sammanhang",
   browse_documents: "Bläddra bland dokument",
   list_recent_changes: "Senaste ändringar",
@@ -45,6 +47,7 @@ const SV_TITLES: Record<string, string> = {
   file_workbench_delete_file: "Ta bort en fil",
   file_workbench_inspect_table: "Inspektera tabellschema",
   file_workbench_query_table: "Fråga tabell med SQL",
+  file_workbench_assert_table: "Verifiera tabellinvarianter",
   // Code-mode / discovery meta-tools (registered directly, outside the materialize dispatch —
   // see code-mode.ts / discovery.ts, which read these via defaultToolTitle).
   search_docs: "Sök i code-mode-API:t",

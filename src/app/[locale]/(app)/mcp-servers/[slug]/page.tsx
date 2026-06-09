@@ -4,6 +4,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { requireCan } from "@/lib/auth/authz";
 import { listToolsForMcpServer, loadMcpServerBySlug } from "@/lib/mcp/mcp-servers";
+import { materializeUniversalServerToolConfigs } from "@/lib/mcp/templates/universal";
 import {
   getMcpTemplate,
   resolveToolDescriptionOverridePolicy,
@@ -92,7 +93,9 @@ export default async function McpServerDetailPage({
 
   // Read-only preview of the full (unclamped) tool surface. Template-backed:
   // materialize against the raw parameter values (pure function, display only —
-  // the wire resolves slugs → ids). Freeform: the stored tool rows.
+  // the wire resolves slugs → ids). Universal: the dynamically-resolved defs
+  // over the endpoint's embedding model (same builder the wire uses). Freeform:
+  // the stored tool rows.
   const tools: ToolSpecItem[] = template
     ? template.materialize(server.parameterValues ?? {}).map((td) => {
         const meta = TOOL_KIND_METADATA[td.kind];
@@ -112,17 +115,29 @@ export default async function McpServerDetailPage({
           params: meta?.params ?? [],
         };
       })
-    : (await listToolsForMcpServer(server.id)).map((row) => {
-        const meta = TOOL_KIND_METADATA[row.toolKind];
-        return {
-          name: row.toolName,
-          kind: row.toolKind,
-          title: row.title ?? defaultToolTitle(row.toolKind, locale) ?? row.toolKind,
-          description: row.description ?? meta?.defaultDescription ?? null,
-          annotations: meta?.defaultAnnotations ?? null,
-          params: meta?.params ?? [],
-        };
-      });
+    : server.kind === "universal" && server.embeddingModelId
+      ? (await materializeUniversalServerToolConfigs(server.embeddingModelId)).map((mat) => {
+          const meta = TOOL_KIND_METADATA[mat.kind];
+          return {
+            name: mat.name,
+            kind: mat.kind,
+            title: mat.title ?? defaultToolTitle(mat.kind, locale) ?? mat.kind,
+            description: mat.description ?? meta?.defaultDescription ?? null,
+            annotations: meta?.defaultAnnotations ?? null,
+            params: meta?.params ?? [],
+          };
+        })
+      : (await listToolsForMcpServer(server.id)).map((row) => {
+          const meta = TOOL_KIND_METADATA[row.toolKind];
+          return {
+            name: row.toolName,
+            kind: row.toolKind,
+            title: row.title ?? defaultToolTitle(row.toolKind, locale) ?? row.toolKind,
+            description: row.description ?? meta?.defaultDescription ?? null,
+            annotations: meta?.defaultAnnotations ?? null,
+            params: meta?.params ?? [],
+          };
+        });
 
   const toolCards = tools.map((tool) => <ToolSpecDisclosure key={tool.name} tool={tool} />);
 

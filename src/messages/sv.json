@@ -625,6 +625,8 @@
           "grounding": "Sammanställ dagens datum och den operatörskonfigurerade organisationskontexten.",
           "browse_documents": "Filtrera och sidindela kunskapsytans dokument efter metadata; returnera en sida plus totalt antal.",
           "get_document": "Slå upp ett enskilt dokument via id eller URL och returnera hela innehållet.",
+          "get_lineage": "Följ dokumentets ursprungskedja — kunskapsyta, källa, crawl-körning och hämtningshistorik per URL — och returnera den.",
+          "estimate_cost": "Bygg verktygets anropsplan per fas och prissätt varje fas utifrån driftsättningens användningshistorik.",
           "expand_context": "Slå upp de intilliggande textstyckena till en sökträff via chunk-id eller citat-URI och returnera dem i dokumentordning.",
           "list_recent_changes": "Lista de dokument som ändrats inom det angivna intervallet, nyast först.",
           "search_feeds": "Sök i de konfigurerade flödena och returnera de matchande posterna.",
@@ -634,7 +636,8 @@
           "file_workbench_list_files": "Lista filerna som laddats upp i sessionen med id, typ, storlek och status.",
           "file_workbench_delete_file": "Ta bort en fil som laddats upp i sessionen.",
           "file_workbench_inspect_table": "Inspektera en tabellfils kolumner, radantal och några exempelrader.",
-          "file_workbench_query_table": "Kör en DuckDB-SQL-fråga mot tabellfilen (exponerad som tabellen `t`) och returnera raderna."
+          "file_workbench_query_table": "Kör en DuckDB-SQL-fråga mot tabellfilen (exponerad som tabellen `t`) och returnera raderna.",
+          "file_workbench_assert_table": "Kör varje deklarerad invariantkontroll (en SELECT vars första cell måste vara true) mot tabellfilen och returnera resultat per kontroll."
         },
         "dr": {
           "request": "Klienten anropar deep_retrieve med en fråga och valfritt top_k.",
@@ -1116,9 +1119,17 @@
               "label": "Exponera get_document",
               "description": "Lägg till ett get_document-verktyg som returnerar ett dokuments fulltext via exakt id eller URL. Kompletterar browse_documents (och search_knowledge) så att modellen kan läsa ett helt dokument efter att ha hittat det. Ingen modell krävs."
             },
+            "enable_get_lineage": {
+              "label": "Exponera get_lineage",
+              "description": "Lägg till ett get_lineage-verktyg som spårar en sökträff eller ett dokument tillbaka till sitt ursprung — dokumentet (med innehållshash och indexeringstidpunkter), kunskapsytan, källan, crawl-konfigurationen, den crawl-körning som senast såg det samt den senaste hämtningshistoriken per URL. Söktjänstens proveniens- och förtroendekomplement: 'varifrån kommer informationen och hur färsk är den?'. Exakt uppslagning, ingen modell krävs."
+            },
             "enable_expand_context": {
               "label": "Exponera expand_context",
               "description": "Lägg till ett expand_context-verktyg som returnerar textstyckena intill en sökträff (via chunk-id eller citat-URI), i dokumentordning — så att modellen kan verifiera ett citat och läsa det omgivande sammanhanget utan att söka igen. Kompletterar search_knowledges precisa läge. Ingen modell krävs."
+            },
+            "enable_estimate_cost": {
+              "label": "Exponera estimate_cost",
+              "description": "Lägg till ett estimate_cost-verktyg som prissätter ett anrop till ett sök- eller syntesverktyg (search_knowledge, deep_retrieve, overview, research, qa) utifrån driftsättningens egen användningshistorik — så att modellen kan välja den billigaste strategin som besvarar frågan i stället för att blint ta den dyraste. Endast läsning, ingen modell krävs."
             },
             "enable_file_ingest": {
               "label": "Exponera ingest_documents",
@@ -2146,7 +2157,8 @@
         "file_workbench": "Filverkstad",
         "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
-        "eservices": "E-tjänster"
+        "eservices": "E-tjänster",
+        "introspection": "Insyn (ursprung, kostnadsuppskattning)"
       }
     },
     "tabs": {
@@ -2294,6 +2306,7 @@
         "ingest": "Lägg till dokument",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
+        "introspection": "Insyn",
         "general": "Allmänt"
       }
     },

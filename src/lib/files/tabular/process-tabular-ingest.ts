@@ -116,6 +116,7 @@ async function ingestCsv(file: UploadedRow): Promise<TabularMetadata> {
         name: "Sheet1",
         columns: described.columns,
         rowCount: described.rowCount,
+        rejectedRows: described.rejectedRows,
         sheetStorageKey: file.storageKey,
         sampleRows: described.sampleRows,
       },
@@ -151,6 +152,7 @@ async function ingestXlsx(file: UploadedRow): Promise<TabularMetadata> {
       name,
       columns: described.columns,
       rowCount: described.rowCount,
+      rejectedRows: described.rejectedRows,
       sheetStorageKey,
       sampleRows: described.sampleRows,
     });

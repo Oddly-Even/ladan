@@ -37,6 +37,8 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return "inspect_table";
     case "file_workbench_query_table":
       return "query_table";
+    case "file_workbench_assert_table":
+      return "assert_table";
     case "deep_research":
       return "research";
     case "ingest_collection_file":
@@ -58,6 +60,8 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
     case "list_recent_changes":
     case "browse_documents":
     case "get_document":
+    case "get_lineage":
+    case "estimate_cost":
     case "expand_context":
     case "ask_user":
       return toolDef.kind;

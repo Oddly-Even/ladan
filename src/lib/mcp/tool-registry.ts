@@ -51,6 +51,8 @@ import {
   GetDocumentConfigSchema,
   buildGetDocumentTool,
 } from "./tools/get-document";
+import { GET_LINEAGE_KIND, GetLineageConfigSchema, buildGetLineageTool } from "./tools/get-lineage";
+import { ESTIMATE_COST_KIND, buildEstimateCostTool } from "./tools/estimate-cost";
 import {
   EXPAND_CONTEXT_KIND,
   ExpandContextConfigSchema,
@@ -130,6 +132,19 @@ const TOOL_KIND_BUILDERS: Record<string, ToolKindBuilder> = {
     buildGetDocumentTool({
       toolName,
       config: GetDocumentConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+    }),
+  [GET_LINEAGE_KIND]: (toolName, config, description, title) =>
+    buildGetLineageTool({
+      toolName,
+      config: GetLineageConfigSchema.parse(config),
+      title: title || undefined,
+      description: description || undefined,
+    }),
+  [ESTIMATE_COST_KIND]: (toolName, _config, description, title) =>
+    buildEstimateCostTool({
+      toolName,
       title: title || undefined,
       description: description || undefined,
     }),

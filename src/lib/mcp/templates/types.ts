@@ -492,6 +492,22 @@ export type FileWorkbenchQueryTableToolDef = {
 };
 
 /**
+ * file-workbench: verify declared invariants over a tabular (csv/xlsx) file —
+ * each check is a SELECT whose first cell must be boolean true. Runs in the
+ * same hardened DuckDB sandbox as query_table. See
+ * `tools/file-workbench/assert-table.ts`.
+ */
+export type FileWorkbenchAssertTableToolDef = {
+  kind: "file_workbench_assert_table";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** When true, operates on host-scoped files (no session required). */
+  skipSessionCheck?: boolean;
+};
+
+/**
  * grounding: returns today's date plus operator-configured org context
  * (organizationName, language, timezone, optional extraContext). One tool,
  * no arguments, no I/O — pure function of clock + config. The four config
@@ -564,6 +580,21 @@ export type BrowseDocumentsToolDef = {
  */
 export type GetDocumentToolDef = {
   kind: "get_document";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+  /** Collection slugs OR ids. The materialize step resolves to ids before dispatch. */
+  collections: string[];
+};
+
+/**
+ * get_lineage: trace a chunk / document / URL back to its provenance chain —
+ * owning document, collection, data source, crawl source, last crawl run, and
+ * per-URL fetch history. Exact lookup, no model. See `tools/get-lineage.ts`.
+ */
+export type GetLineageToolDef = {
+  kind: "get_lineage";
   name?: string;
   title?: string;
   description?: string;
@@ -647,6 +678,19 @@ export type AskUserToolDef = {
 };
 
 /**
+ * estimate_cost: dry-run price tag for one retrieval/synthesis tool call,
+ * computed from the deployment's `usage_event` history. No collections, no
+ * model — a read-only introspection tool. See `tools/estimate-cost.ts`.
+ */
+export type EstimateCostToolDef = {
+  kind: "estimate_cost";
+  name?: string;
+  title?: string;
+  description?: string;
+  descriptionOverride?: ToolDescriptionOverridePolicy;
+};
+
+/**
  * management_op: one focused operator-management tool (create/list/update/
  * delete a collection, MCP server, API key, model, user, …). The `op` field
  * is the registry key in `src/lib/mcp/tools/management/registry.ts`, which
@@ -697,12 +741,15 @@ export type TemplateToolDef =
   | FileWorkbenchDeleteFileToolDef
   | FileWorkbenchInspectTableToolDef
   | FileWorkbenchQueryTableToolDef
+  | FileWorkbenchAssertTableToolDef
   | GroundingToolDef
   | SearchEservicesToolDef
   | SearchFeedsToolDef
   | ListRecentChangesToolDef
   | BrowseDocumentsToolDef
   | GetDocumentToolDef
+  | GetLineageToolDef
+  | EstimateCostToolDef
   | IngestDocumentsToolDef
   | ExpandContextToolDef
   | AppsDemoGreetingToolDef

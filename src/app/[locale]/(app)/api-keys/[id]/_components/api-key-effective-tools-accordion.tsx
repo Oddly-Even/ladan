@@ -11,6 +11,7 @@ import {
   Rss,
   Landmark,
   Boxes,
+  SearchCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -39,6 +40,7 @@ const CAPABILITY_ICON: Record<ToolGroupKey, LucideIcon> = {
   ingest: FileInput,
   feeds: Rss,
   eservices: Landmark,
+  introspection: SearchCheck,
   general: Boxes,
 };
 

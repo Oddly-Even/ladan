@@ -173,6 +173,8 @@ function quoteSqlString(value: string): string {
 export type DescribeCsvResult = {
   columns: Array<{ name: string; type: string }>;
   rowCount: number;
+  /** CSV lines that failed to parse/cast and were skipped (coverage signal). */
+  rejectedRows: number;
   sampleRows: Array<Record<string, unknown>>;
 };
 
@@ -181,13 +183,20 @@ export type DescribeCsvResult = {
  * via DuckDB's native `read_csv_auto`. Used by the ingest path to cache
  * schema/sample into `uploaded_file.tabular_metadata` so `inspect_table`
  * never has to re-parse the file.
+ *
+ * Malformed lines do not fail the ingest: the count scan runs with
+ * `store_rejects = true` (which implies skipping faulty lines) and the number
+ * of rejected lines is returned so the envelope can report partial coverage
+ * instead of the file silently failing or silently passing.
  */
 export async function describeCsv(csvPath: string): Promise<DescribeCsvResult> {
   const conn = await openIngestConnection();
   try {
     const csvLit = quoteSqlString(csvPath);
 
-    const descReader = await conn.runAndReadAll(`DESCRIBE SELECT * FROM read_csv_auto(${csvLit})`);
+    const descReader = await conn.runAndReadAll(
+      `DESCRIBE SELECT * FROM read_csv_auto(${csvLit}, ignore_errors = true)`,
+    );
     const descRows = descReader.getRowObjectsJS();
     const columns = descRows.map((r) => ({
       name: String(r.column_name),
@@ -195,15 +204,23 @@ export async function describeCsv(csvPath: string): Promise<DescribeCsvResult> {
     }));
 
     const countReader = await conn.runAndReadAll(
-      `SELECT COUNT(*) AS n FROM read_csv_auto(${csvLit})`,
+      `SELECT COUNT(*) AS n FROM read_csv_auto(${csvLit}, store_rejects = true)`,
     );
     const countCell = countReader.getRowsJS()[0]?.[0];
     const rowCount = toFiniteNumber(countCell);
 
-    const sampleReader = await conn.runAndReadAll(`SELECT * FROM read_csv_auto(${csvLit}) LIMIT 5`);
+    // One row can carry several cast errors; DISTINCT line = skipped CSV lines.
+    const rejectReader = await conn.runAndReadAll(
+      `SELECT COUNT(DISTINCT line) AS n FROM reject_errors`,
+    );
+    const rejectedRows = toFiniteNumber(rejectReader.getRowsJS()[0]?.[0]);
+
+    const sampleReader = await conn.runAndReadAll(
+      `SELECT * FROM read_csv_auto(${csvLit}, ignore_errors = true) LIMIT 5`,
+    );
     const sampleRows = sampleReader.getRowObjectsJson() as Array<Record<string, unknown>>;
 
-    return { columns, rowCount, sampleRows };
+    return { columns, rowCount, rejectedRows, sampleRows };
   } finally {
     conn.closeSync();
   }
@@ -226,6 +243,13 @@ export type RunQueryInput = {
   tempMb?: number;
   /** Per-query DuckDB `threads`. Defaults to the configured value. */
   threads?: number;
+  /**
+   * Dry-run: validate the SQL, then return DuckDB's `EXPLAIN` plan (with its
+   * estimated cardinalities) instead of executing the query. The user SQL is
+   * still SELECT-gated; the EXPLAIN wrapper is server-constructed — user-
+   * written EXPLAIN remains rejected (it would break the row-limit wrapper).
+   */
+  explainOnly?: boolean;
 };
 
 export type RunQueryResult = {
@@ -235,6 +259,15 @@ export type RunQueryResult = {
   returnedRows: number;
   /** True when the query produced more than `rowLimit` rows. */
   truncated: boolean;
+  /** CSV rows that parsed into the table the query ran over. */
+  parsedRows: number;
+  /**
+   * CSV lines that failed to parse/cast and were skipped before the query ran.
+   * Non-zero means the query saw a partial view of the file — the coverage
+   * signal that lets a caller distinguish "the answer" from "the answer over
+   * the 87% that parsed".
+   */
+  rejectedRows: number;
 };
 
 /**
@@ -289,10 +322,21 @@ export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
     try {
       // 1. Materialize into memory. Must happen before lockdown (the CSV
       //    read needs the local filesystem) and before validation (so
-      //    `prepare()` can resolve `t`).
+      //    `prepare()` can resolve `t`). `store_rejects = true` skips
+      //    malformed lines instead of failing the whole scan and records
+      //    them in `reject_errors` — counted below for the coverage envelope.
       await conn.run(
-        `CREATE TEMPORARY TABLE t AS SELECT * FROM read_csv_auto(${quoteSqlString(input.csvPath)})`,
+        `CREATE TEMPORARY TABLE t AS SELECT * FROM read_csv_auto(${quoteSqlString(input.csvPath)}, store_rejects = true)`,
       );
+
+      // Coverage counts (server-trusted SQL, before lockdown). One CSV line
+      // can carry several cast errors; DISTINCT line = skipped lines.
+      const parsedReader = await conn.runAndReadAll(`SELECT COUNT(*) FROM t`);
+      const parsedRows = toFiniteNumber(parsedReader.getRowsJS()[0]?.[0]);
+      const rejectReader = await conn.runAndReadAll(
+        `SELECT COUNT(DISTINCT line) FROM reject_errors`,
+      );
+      const rejectedRows = toFiniteNumber(rejectReader.getRowsJS()[0]?.[0]);
 
       // 2. Structural validation — single SELECT. prepare() plans but does
       //    not execute, so a malicious `read_csv_auto('/etc/passwd')` is
@@ -309,14 +353,29 @@ export async function runQuery(input: RunQueryInput): Promise<RunQueryResult> {
       await conn.run(`SET threads = ${threads}`);
       await conn.run(`SET lock_configuration = true`);
 
-      // 4. Run the wrapped user query under a timeout race.
+      // 4. Run the wrapped user query under a timeout race. In explain-only
+      //    mode, plan the same wrapped statement instead of executing it —
+      //    the plan text carries DuckDB's estimated cardinality per operator,
+      //    a price tag the caller can read before paying for the real run.
       const wrapped = `SELECT * FROM (${sql}) AS _user_q LIMIT ${rowLimit + 1}`;
+      if (input.explainOnly) {
+        const planReader = await runWithTimeout(conn, `EXPLAIN ${wrapped}`, timeoutMs);
+        const planRows = planReader.getRowsJson() as unknown[][];
+        return {
+          columns: planReader.columnNames(),
+          rows: planRows,
+          returnedRows: planRows.length,
+          truncated: false,
+          parsedRows,
+          rejectedRows,
+        };
+      }
       const reader = await runWithTimeout(conn, wrapped, timeoutMs);
       const columns = reader.columnNames();
       const allRows = reader.getRowsJson() as unknown[][];
       const truncated = allRows.length > rowLimit;
       const rows = truncated ? allRows.slice(0, rowLimit) : allRows;
-      return { columns, rows, returnedRows: rows.length, truncated };
+      return { columns, rows, returnedRows: rows.length, truncated, parsedRows, rejectedRows };
     } finally {
       conn.closeSync();
     }
@@ -340,6 +399,7 @@ export async function materializeAndRunQuery(input: {
   memoryMb?: number;
   tempMb?: number;
   threads?: number;
+  explainOnly?: boolean;
 }): Promise<RunQueryResult> {
   const csvPath = await materializeCsvFromS3(input.storageKey);
   return runQuery({
@@ -350,6 +410,7 @@ export async function materializeAndRunQuery(input: {
     memoryMb: input.memoryMb,
     tempMb: input.tempMb,
     threads: input.threads,
+    explainOnly: input.explainOnly,
   });
 }
 

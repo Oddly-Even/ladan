@@ -1496,6 +1496,8 @@ export const uploadedFile = pgTable(
         name: string;
         columns: Array<{ name: string; type: string }>;
         rowCount: number;
+        /** CSV lines skipped at ingest as unparseable (coverage signal). Absent on old rows. */
+        rejectedRows?: number;
         sheetStorageKey: string;
         sampleRows: Array<Record<string, unknown>>;
       }>;

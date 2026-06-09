@@ -97,7 +97,7 @@ async function uploadAndGetStorageKey(slug: string): Promise<string> {
 }
 
 function spec(storageKey: string, sqlText: string): ExecQueryJobData {
-  return { storageKey, sql: sqlText, ...tabularQueryLimits() };
+  return { storageKey, sql: sqlText, explainOnly: false, ...tabularQueryLimits() };
 }
 
 describe("exec worker (tabular query isolation)", () => {

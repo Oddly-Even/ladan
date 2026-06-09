@@ -84,6 +84,10 @@ import {
   buildQueryTableTool,
 } from "@/lib/mcp/tools/file-workbench/query-table";
 import {
+  FILE_WORKBENCH_ASSERT_TABLE_KIND,
+  buildAssertTableTool,
+} from "@/lib/mcp/tools/file-workbench/assert-table";
+import {
   GROUNDING_KIND,
   GroundingConfigSchema,
   buildGroundingTool,
@@ -120,6 +124,12 @@ import {
   type GetDocumentConfig,
 } from "@/lib/mcp/tools/get-document";
 import {
+  GET_LINEAGE_KIND,
+  GetLineageConfigSchema,
+  buildGetLineageTool,
+  type GetLineageConfig,
+} from "@/lib/mcp/tools/get-lineage";
+import {
   INGEST_COLLECTION_FILE_KIND,
   IngestDocumentsConfigSchema,
   buildIngestDocumentsTool,
@@ -133,6 +143,7 @@ import {
 } from "@/lib/mcp/tools/expand-context";
 import { APPS_DEMO_GREETING_KIND, buildAppsDemoGreetingTool } from "@/lib/mcp/tools/apps-demo";
 import { ASK_USER_KIND, buildAskUserTool } from "@/lib/mcp/tools/ask-user";
+import { ESTIMATE_COST_KIND, buildEstimateCostTool } from "@/lib/mcp/tools/estimate-cost";
 import { MANAGEMENT_OP_KIND } from "@/lib/mcp/tools/management/types";
 import { buildManagementTool } from "@/lib/mcp/tools/management/build";
 import { MANAGEMENT_OPS_BY_NAME } from "@/lib/mcp/tools/management/registry";
@@ -397,6 +408,13 @@ export type MaterializedToolConfig =
       skipSessionCheck: boolean;
     }
   | {
+      kind: typeof FILE_WORKBENCH_ASSERT_TABLE_KIND;
+      name: string;
+      title: string | undefined;
+      description: string | undefined;
+      skipSessionCheck: boolean;
+    }
+  | {
       kind: typeof GROUNDING_KIND;
       name: string;
       title: string | undefined;
@@ -439,6 +457,13 @@ export type MaterializedToolConfig =
       description: string | undefined;
     }
   | {
+      kind: typeof GET_LINEAGE_KIND;
+      name: string;
+      title: string | undefined;
+      config: GetLineageConfig;
+      description: string | undefined;
+    }
+  | {
       kind: typeof INGEST_COLLECTION_FILE_KIND;
       name: string;
       title: string | undefined;
@@ -460,6 +485,12 @@ export type MaterializedToolConfig =
     }
   | {
       kind: typeof ASK_USER_KIND;
+      name: string;
+      title: string | undefined;
+      description: string | undefined;
+    }
+  | {
+      kind: typeof ESTIMATE_COST_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
@@ -654,6 +685,15 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
+    case "file_workbench_assert_table": {
+      return {
+        kind: FILE_WORKBENCH_ASSERT_TABLE_KIND,
+        name: toolDef.name ?? "assert_table",
+        title: toolDef.title,
+        description: toolDef.description,
+        skipSessionCheck: toolDef.skipSessionCheck ?? false,
+      };
+    }
     case "grounding": {
       return {
         kind: GROUNDING_KIND,
@@ -713,6 +753,15 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         description: toolDef.description,
       };
     }
+    case "get_lineage": {
+      return {
+        kind: GET_LINEAGE_KIND,
+        name: toolDef.name ?? GET_LINEAGE_KIND,
+        title: toolDef.title,
+        config: GetLineageConfigSchema.parse({ collectionIds: toolDef.collections }),
+        description: toolDef.description,
+      };
+    }
     case "ingest_collection_file": {
       return {
         kind: INGEST_COLLECTION_FILE_KIND,
@@ -743,6 +792,14 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
       return {
         kind: ASK_USER_KIND,
         name: toolDef.name ?? "ask_user",
+        title: toolDef.title,
+        description: toolDef.description,
+      };
+    }
+    case "estimate_cost": {
+      return {
+        kind: ESTIMATE_COST_KIND,
+        name: toolDef.name ?? ESTIMATE_COST_KIND,
         title: toolDef.title,
         description: toolDef.description,
       };
@@ -925,6 +982,14 @@ function toToolDefinition(
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
       });
+    case FILE_WORKBENCH_ASSERT_TABLE_KIND:
+      return buildAssertTableTool({
+        toolName: mat.name,
+        title: mat.title,
+        description: mat.description,
+        ctx,
+        skipSessionCheck: mat.skipSessionCheck,
+      });
     case GROUNDING_KIND:
       return buildGroundingTool({
         toolName: mat.name,
@@ -970,6 +1035,13 @@ function toToolDefinition(
         config: mat.config,
         description: mat.description,
       });
+    case GET_LINEAGE_KIND:
+      return buildGetLineageTool({
+        toolName: mat.name,
+        title: mat.title,
+        config: mat.config,
+        description: mat.description,
+      });
     case INGEST_COLLECTION_FILE_KIND:
       return buildIngestDocumentsTool({
         toolName: mat.name,
@@ -987,6 +1059,12 @@ function toToolDefinition(
       });
     case APPS_DEMO_GREETING_KIND:
       return buildAppsDemoGreetingTool({
+        toolName: mat.name,
+        title: mat.title,
+        description: mat.description,
+      });
+    case ESTIMATE_COST_KIND:
+      return buildEstimateCostTool({
         toolName: mat.name,
         title: mat.title,
         description: mat.description,
@@ -1052,6 +1130,7 @@ const COLLECTION_BEARING_KINDS: ReadonlySet<TemplateToolDef["kind"]> = new Set([
   "list_recent_changes",
   "browse_documents",
   "get_document",
+  "get_lineage",
   "ingest_collection_file",
   "expand_context",
 ]);

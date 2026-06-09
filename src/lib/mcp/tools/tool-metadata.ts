@@ -97,6 +97,76 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
+  get_lineage: {
+    defaultTitle: "Get lineage",
+    defaultDescription:
+      "Trace a search hit or document back to its origin — the provenance chain for verifying where retrieved content came from. Pass ONE of `chunk_id` (from a hit's `_meta.ladan.chunkId`), `document_id`, or `url` (exact document URL). Returns the owning document (content hash, index timestamps), its collection, the data source and crawl configuration that produced it, the crawl run that last saw it, and the recent per-URL fetch history. Exact read-only lookup, not a search.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "chunk_id",
+        type: "string",
+        required: false,
+        description:
+          "Chunk id from a search hit's `_meta.ladan.chunkId` (citation URI also works).",
+      },
+      {
+        name: "document_id",
+        type: "string",
+        required: false,
+        description: "Document id from browse_documents / search_knowledge.",
+      },
+      {
+        name: "url",
+        type: "string",
+        required: false,
+        description: "The document's canonical URL (exact match).",
+      },
+    ],
+  },
+  estimate_cost: {
+    defaultTitle: "Estimate tool cost",
+    defaultDescription:
+      "Estimate what one call to a retrieval/synthesis tool is likely to cost, priced from this deployment's own usage history. Returns the per-phase call plan, each phase's historical average cost, and the total with currency. Read-only and instant — no LLM call.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "tool",
+        type: "string",
+        required: true,
+        description:
+          "Tool to price: search_knowledge, deep_retrieve, overview, deep_research, or qa.",
+      },
+      {
+        name: "top_k",
+        type: "integer",
+        required: false,
+        description: "overview only: sources summarized in the map phase (default 8).",
+      },
+      {
+        name: "max_sub_questions",
+        type: "integer",
+        required: false,
+        description: "deep_research only: planned sub-questions (default 3).",
+      },
+      {
+        name: "max_hops",
+        type: "integer",
+        required: false,
+        description: "deep_retrieve / deep_research: retrieve→grade rounds (default 2).",
+      },
+    ],
+  },
   deep_research: {
     defaultTitle: "Deep research",
     defaultDescription:
@@ -300,6 +370,38 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
         type: "string",
         required: false,
         description: "Optional sheet name (xlsx only).",
+      },
+    ],
+  },
+  file_workbench_assert_table: {
+    defaultTitle: "Verify table invariants",
+    defaultDescription:
+      "Verify declared invariants over a tabular file (csv/xlsx). Each check is a DuckDB SELECT against the alias `t` whose first cell must be boolean true; all checks run and the result reports pass/fail per check with the failing value.",
+    defaultAnnotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    params: [
+      {
+        name: "file_id",
+        type: "string",
+        required: true,
+        description: "file_id from ingest_urls / list_files. Composite '{name}#{uuid}'.",
+      },
+      {
+        name: "checks",
+        type: "object[]",
+        required: true,
+        description:
+          "Invariants to verify (1-20): { name, sql } where sql's first cell must be boolean true.",
+      },
+      {
+        name: "sheet",
+        type: "string",
+        required: false,
+        description: "Optional sheet name (xlsx only). Defaults to the first sheet.",
       },
     ],
   },
