@@ -25,6 +25,7 @@ import {
   type ReactNode,
 } from "react";
 import type { StagedUploadPublic } from "@/lib/files/staged-files";
+import { randomUUID } from "@/lib/uuid";
 
 type PlaygroundSession = {
   sessionId: string;
@@ -60,7 +61,7 @@ export function PlaygroundSessionProvider({ children }: { children: ReactNode })
     // patterns (useRef + version-bump, useSyncExternalStore) are strictly
     // worse for this use case.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSessionId((current) => (current ? current : crypto.randomUUID()));
+    setSessionId((current) => (current ? current : randomUUID()));
   }, []);
 
   const [filesNonce, setFilesNonce] = useState(0);
@@ -76,7 +77,7 @@ export function PlaygroundSessionProvider({ children }: { children: ReactNode })
   // re-fetches on the new id (→ empty), and the chat clears its conversation
   // when it sees the id change. This is what both "Reset" buttons trigger.
   const regenerate = useCallback(() => {
-    setSessionId(crypto.randomUUID());
+    setSessionId(randomUUID());
     setStagedFiles([]);
   }, []);
 

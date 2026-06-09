@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { usePlaygroundSession } from "./playground-session-context";
 import { isSessionScopedToolKind as isSessionKind } from "@/lib/mcp/tools/playground-config";
+import { randomUUID } from "@/lib/uuid";
 import {
   Dialog,
   DialogContent,
@@ -217,7 +218,7 @@ export function ToolPlaygroundDialog({
   // dialog mints its own per-instance UUID.
   const sharedSession = usePlaygroundSession();
   const [localSessionId] = useState<string>(() =>
-    sessionScoped && !sharedSession ? crypto.randomUUID() : "",
+    sessionScoped && !sharedSession ? randomUUID() : "",
   );
   const sessionId = sharedSession?.sessionId ?? localSessionId;
 

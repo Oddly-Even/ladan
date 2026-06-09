@@ -8,6 +8,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { ChevronDown, MessagesSquare, Pencil, Play, Trash2 } from "lucide-react";
 
+import { randomUUID } from "@/lib/uuid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -484,7 +485,7 @@ function NumField({
 
 function EndpointTryPanel({ endpointId }: { endpointId: string }) {
   const t = useTranslations("CompletionEndpoints.tryPanel");
-  const [sessionId] = useState(() => crypto.randomUUID());
+  const [sessionId] = useState(() => randomUUID());
   const [transport] = useState(
     () => new DefaultChatTransport({ api: `/api/completion-endpoints/${endpointId}/preview-chat` }),
   );
