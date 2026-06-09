@@ -259,16 +259,6 @@ export async function upsertDerivedRows(
   }
 }
 
-export async function deleteDerivedRowsByChunk(key: DerivedKey, chunkIds: string[]): Promise<void> {
-  if (chunkIds.length === 0) return;
-  const name = derivedTableName(key);
-  for (const id of chunkIds) {
-    if (!UUID_RE.test(id)) throw new Error(`malformed chunkId: ${id}`);
-  }
-  const arr = "ARRAY[" + chunkIds.map((id) => `'${id}'`).join(",") + "]::uuid[]";
-  await db.execute(sql`DELETE FROM ${sql.raw(`"${name}"`)} WHERE chunk_id = ANY(${sql.raw(arr)})`);
-}
-
 export async function dropDerivedTable(key: DerivedKey): Promise<void> {
   const name = derivedTableName(key);
   await db.execute(sql.raw(`DROP TABLE IF EXISTS "${name}"`));
@@ -280,6 +270,27 @@ export async function tableExists(name: string): Promise<boolean> {
         WHERE table_schema = 'public' AND table_name = ${name} LIMIT 1`,
   );
   return (rows as unknown as unknown[]).length > 0;
+}
+
+/**
+ * Which of the given table names physically exist — one round trip for the
+ * whole candidate list. The search path probes (collections × page types)
+ * derived tables per request; checking them one `tableExists` at a time made
+ * that an N+1 against information_schema.
+ */
+export async function filterExistingTables(names: string[]): Promise<Set<string>> {
+  if (names.length === 0) return new Set();
+  // One bound parameter per name (a bare array param would be spread into a
+  // ROW tuple by the sql template, which ANY() rejects).
+  const list = sql.join(
+    names.map((n) => sql`${n}`),
+    sql`, `,
+  );
+  const rows = await db.execute(
+    sql`SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name IN (${list})`,
+  );
+  return new Set((rows as unknown as { table_name: string }[]).map((r) => r.table_name));
 }
 
 /** List derived table names (optionally by prefix) — used for drop-on-delete. */
@@ -295,7 +306,8 @@ export async function listDerivedTableNames(prefix = "ce_"): Promise<string[]> {
 export async function dropDerivedTablesForCollection(collectionId: string): Promise<void> {
   if (!UUID_RE.test(collectionId)) throw new Error(`malformed collectionId: ${collectionId}`);
   const names = await listDerivedTableNames(`ce_${collKey(collectionId)}_`);
-  for (const name of names) {
-    await db.execute(sql.raw(`DROP TABLE IF EXISTS "${name}"`));
-  }
+  if (names.length === 0) return;
+  // One statement — DROP TABLE takes a name list, so a collection with many
+  // (model × type) tables doesn't pay a round trip per table.
+  await db.execute(sql.raw(`DROP TABLE IF EXISTS ${names.map((n) => `"${n}"`).join(", ")}`));
 }

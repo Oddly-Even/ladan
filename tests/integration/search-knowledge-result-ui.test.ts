@@ -169,6 +169,21 @@ describe("formatSearchKnowledgeResponse — configurable response cap", () => {
     expect(Buffer.byteLength(JSON.stringify(result), "utf8")).toBeLessThanOrEqual(3_000);
   });
 
+  it("zero hits under a roomy cap: no resources, no truncation flag", () => {
+    const result = formatSearchKnowledgeResponse([], { capBytes: 64_000 });
+    expect(result.content.filter((b) => b.type === "resource")).toHaveLength(0);
+    expect(result._meta?.["ladan.truncated"]).toBeUndefined();
+  });
+
+  it("returns the zero-hit shape when no prefix fits a pathologically small cap", () => {
+    const result = formatSearchKnowledgeResponse(bigHits(), { capBytes: 16 });
+    // All hits dropped; the zero-hit sentinel shape (which carries no _meta —
+    // its builder returns before the truncated flag is attached) comes back
+    // even though it itself exceeds such a tiny cap.
+    expect(result.content.filter((b) => b.type === "resource")).toHaveLength(0);
+    expect(result.isError).toBe(false);
+  });
+
   it("defaults the cap from the SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES env var", () => {
     process.env.SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES = "3000";
     _resetConfigCache();

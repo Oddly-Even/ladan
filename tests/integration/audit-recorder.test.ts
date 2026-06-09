@@ -149,3 +149,43 @@ describe("recordAudit — fail-open", () => {
     expect(rows).toHaveLength(0);
   });
 });
+
+describe("recordAudit — concurrency + encoding", () => {
+  it("20 concurrent writers produce an intact chain with distinct prev_hashes", async () => {
+    // The test that would catch a snapshot race in the locked read+insert:
+    // without proper serialization two writers share a prev_hash and
+    // verifyChain reports prev_hash_mismatch.
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        recordAudit({
+          action: "mcp.tool.call",
+          actorKind: "api-key",
+          actorRef: `writer-${i}`,
+          toolName: "search_knowledge",
+          params: { i },
+          result: "ok",
+        }),
+      ),
+    );
+    const rows = await db.select().from(auditLog);
+    expect(rows).toHaveLength(20);
+    const prevHashes = new Set(rows.map((r) => Buffer.from(r.prevHash).toString("hex")));
+    expect(prevHashes.size).toBe(20);
+    expect(await verifyChain()).toEqual([]);
+  });
+
+  it("hashes non-ASCII params byte-identically to the JS verifier", async () => {
+    // Pins the UTF-8 bytea-param encoding of the canonical content: emoji
+    // (non-BMP, incl. ZWJ sequences), Swedish åäö, and curly quotes must hash
+    // the same server-side (digest) as client-side (createHash).
+    await recordAudit({
+      action: "mcp.tool.call",
+      actorKind: "api-key",
+      actorRef: "écho-åäö",
+      toolName: "search_knowledge",
+      params: { query: "öppettider 🎉  “quotes”", nested: { emoji: "👩‍👩‍👧‍👦" } },
+      result: "ok",
+    });
+    expect(await verifyChain()).toEqual([]);
+  });
+});

@@ -42,6 +42,14 @@ import {
 } from "@/lib/db/schema";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
 import {
+  bearerCacheKey,
+  getCachedBearer,
+  getCachedGrant,
+  invalidateApiKey,
+  putCachedBearer,
+  putCachedGrant,
+} from "@/lib/auth/api-key-auth-cache";
+import {
   addResourceTags,
   groupTagsByResourceId,
   listResourceIdsByTagKeys,
@@ -634,30 +642,106 @@ export async function loadApiKeyBindings(apiKeyId: string): Promise<ApiKeyUserBi
 }
 
 /**
+ * Everything the MCP request path needs to know about a (key, server) pair,
+ * loaded in one row read + three parallel join reads and cached for
+ * `AUTH_CACHE_TTL_MS` (see api-key-auth-cache.ts). The ceiling here is the
+ * grant's own, **un-narrowed** — ABAC narrowing happens per request via
+ * {@link narrowCollectionCeilingForSubject} because it depends on the
+ * forwarded end-user identity.
+ */
+export type ApiKeyMcpGrant = {
+  hasAccess: boolean;
+  ceiling: ApiKeyCeiling;
+  policy: UserPolicy;
+  bindings: ApiKeyUserBinding[];
+  unmappedUserAccess: "none" | "ceiling";
+};
+
+export async function resolveApiKeyMcpGrant(
+  apiKeyId: string,
+  mcpServerId: string,
+): Promise<ApiKeyMcpGrant | null> {
+  const cached = getCachedGrant(apiKeyId, mcpServerId);
+  if (cached) return cached;
+
+  const [row] = await db
+    .select({
+      scopeKind: apiKey.scopeKind,
+      capabilityScope: apiKey.capabilityScope,
+      toolExposure: apiKey.toolExposure,
+      unmappedUserAccess: apiKey.unmappedUserAccess,
+      trustForwardedUser: apiKey.trustForwardedUser,
+      forwardedHeaderProfile: apiKey.forwardedHeaderProfile,
+      requireUser: apiKey.requireUser,
+      minAssurance: apiKey.minAssurance,
+      userAllowEmails: apiKey.userAllowEmails,
+      userAllowDomains: apiKey.userAllowDomains,
+      userDenyEmails: apiKey.userDenyEmails,
+      allowedTenants: apiKey.allowedTenants,
+      ipAllowCidrs: apiKey.ipAllowCidrs,
+    })
+    .from(apiKey)
+    .where(eq(apiKey.id, apiKeyId))
+    .limit(1);
+  if (!row) return null;
+
+  const [serverJoin, collRows, bindingRows] = await Promise.all([
+    row.scopeKind === "all"
+      ? Promise.resolve(null)
+      : db
+          .select({ apiKeyId: apiKeyMcpServer.apiKeyId })
+          .from(apiKeyMcpServer)
+          .where(
+            and(
+              eq(apiKeyMcpServer.apiKeyId, apiKeyId),
+              eq(apiKeyMcpServer.mcpServerId, mcpServerId),
+            ),
+          )
+          .limit(1),
+    db
+      .select({ collectionId: apiKeyCollection.collectionId })
+      .from(apiKeyCollection)
+      .where(eq(apiKeyCollection.apiKeyId, apiKeyId)),
+    loadApiKeyBindings(apiKeyId),
+  ]);
+
+  const grant: ApiKeyMcpGrant = {
+    hasAccess: row.scopeKind === "all" || (serverJoin !== null && serverJoin.length > 0),
+    ceiling: {
+      collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
+      capabilities: row.capabilityScope ?? null,
+      toolExposure: row.toolExposure ?? "flat",
+    },
+    policy: userPolicyFromColumns(row),
+    bindings: bindingRows,
+    unmappedUserAccess: row.unmappedUserAccess,
+  };
+  putCachedGrant(apiKeyId, mcpServerId, grant);
+  return grant;
+}
+
+/**
  * Narrow a resolved key ceiling to what the end-user (subject) may reach via
  * ABAC bindings. No bindings ⇒ ABAC inactive, ceiling returned unchanged. When
  * bindings exist: the subject's role/group claims select collection tag keys →
  * collection ids, **intersected** with the grant ceiling (pure narrowing). A
  * subject matching no binding gets `unmappedUserAccess` (`none` ⇒ no
  * collections; `ceiling` ⇒ the grant's own ceiling). Called once per request
- * after the bearer + policy resolve.
+ * after the bearer + policy resolve. Takes the preloaded bindings/unmapped
+ * axes (from {@link resolveApiKeyMcpGrant}) — only the `resource_tag` lookup
+ * runs live, deliberately uncached: tag edits must narrow on the very next
+ * request.
  */
 export async function narrowCollectionCeilingForSubject(
-  apiKeyId: string,
+  grant: Pick<ApiKeyMcpGrant, "bindings" | "unmappedUserAccess">,
   ceiling: ApiKeyCeiling,
   subject: CallerIdentity | null,
 ): Promise<ApiKeyCeiling> {
-  const bindings = await loadApiKeyBindings(apiKeyId);
-  if (bindings.length === 0) return ceiling;
+  if (grant.bindings.length === 0) return ceiling;
 
-  const tagKeys = resolveBoundTagKeys(bindings, subject);
+  const tagKeys = resolveBoundTagKeys(grant.bindings, subject);
   if (tagKeys.length === 0) {
-    const [row] = await db
-      .select({ unmapped: apiKey.unmappedUserAccess })
-      .from(apiKey)
-      .where(eq(apiKey.id, apiKeyId))
-      .limit(1);
-    return row?.unmapped === "ceiling" ? ceiling : { ...ceiling, collectionIds: [] };
+    return grant.unmappedUserAccess === "ceiling" ? ceiling : { ...ceiling, collectionIds: [] };
   }
 
   const tagged = await listResourceIdsByTagKeys("collection", tagKeys);
@@ -685,6 +769,10 @@ export async function setApiKeyBindings(
       .values(bindings.map((b) => ({ apiKeyId, ...b })))
       .onConflictDoNothing();
   }
+  // When running inside setApiKeyScope's transaction this fires pre-commit
+  // (a concurrent request could refill stale state until the outer commit) —
+  // setApiKeyScope's own post-commit bust repairs that window.
+  invalidateApiKey(apiKeyId);
 }
 
 export type UpdateApiKeyInput = {
@@ -738,7 +826,7 @@ export async function setApiKeyScope(
   if (scope.scopeKind === "restricted" && scope.mcpServerIds.length === 0) {
     throw new Error("restricted scope requires at least one mcpServerId");
   }
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [updated] = await tx
       .update(apiKey)
       .set({
@@ -808,6 +896,10 @@ export async function setApiKeyScope(
       bindings: bindingRows,
     };
   });
+  // After commit, so a concurrent request can't refill the cache from
+  // pre-commit state between the bust and the commit.
+  invalidateApiKey(id);
+  return result;
 }
 
 /**
@@ -845,6 +937,7 @@ export async function rotateApiKey(id: string): Promise<ApiKeyWithCleartext | nu
     .where(eq(apiKey.id, id))
     .returning();
   if (!row) return null;
+  invalidateApiKey(id);
   return { ...publicShape(row), cleartext: bearer.cleartext };
 }
 
@@ -854,11 +947,13 @@ export async function revokeApiKey(id: string): Promise<ApiKeyPublic | null> {
     .set({ revokedAt: new Date() })
     .where(and(eq(apiKey.id, id), isNull(apiKey.revokedAt)))
     .returning();
+  if (row) invalidateApiKey(id);
   return row ? publicShape(row) : null;
 }
 
 export async function deleteApiKey(id: string): Promise<boolean> {
   const deleted = await db.delete(apiKey).where(eq(apiKey.id, id)).returning({ id: apiKey.id });
+  if (deleted.length > 0) invalidateApiKey(id);
   return deleted.length > 0;
 }
 
@@ -881,6 +976,17 @@ export type ResolvedApiKey = { apiKeyId: string; apiAccess: boolean; provisionin
 
 export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey | null> {
   if (candidate.length < TOKEN_LOOKUP_PREFIX_LEN) return null;
+
+  // Hot-path cache: skips the argon2 verify (the dominant per-call cost) for
+  // repeat presentations of the same cleartext. Rotate/revoke/delete bust the
+  // entry, so revocation stays immediate (see api-key-auth-cache.ts).
+  const cacheKey = bearerCacheKey(candidate);
+  const cached = getCachedBearer(cacheKey);
+  if (cached) {
+    if (cached.shouldTouchLastUsed) void touchLastUsed(cached.value.apiKeyId);
+    return cached.value;
+  }
+
   const prefix = prefixOf(candidate);
 
   const rows = await db
@@ -899,7 +1005,13 @@ export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey |
     if (row.revokedAt) continue;
     if (await verifyBearer(row.tokenHash, candidate)) {
       void touchLastUsed(row.id);
-      return { apiKeyId: row.id, apiAccess: row.apiAccess, provisioning: row.provisioning };
+      const resolved = {
+        apiKeyId: row.id,
+        apiAccess: row.apiAccess,
+        provisioning: row.provisioning,
+      };
+      putCachedBearer(cacheKey, resolved);
+      return resolved;
     }
   }
   return null;

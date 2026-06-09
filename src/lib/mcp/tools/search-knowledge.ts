@@ -428,21 +428,40 @@ export function formatSearchKnowledgeResponse(
   options?: FormatSearchKnowledgeOptions,
 ): CallToolResult {
   const capBytes = options?.capBytes ?? loadConfig().SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES;
-  let working = hits;
-  let truncated = false;
-  // Hits arrive sorted by score desc — popping from the tail drops the
-  // lowest-relevance result first. `structuredContent` (incl. the citations
-  // array) is part of `result`, so the cap loop measures it and truncates it
+  // Hits arrive sorted by score desc — truncating the tail drops the
+  // lowest-relevance results first. `structuredContent` (incl. the citations
+  // array) is part of `result`, so the cap check measures it and truncates it
   // in lockstep.
-  while (true) {
-    const result = buildResult(working, truncated, capBytes, options);
-    if (Buffer.byteLength(JSON.stringify(result), "utf8") <= capBytes) {
-      return result;
+  const buildIfFits = (count: number): CallToolResult | null => {
+    const result = buildResult(hits.slice(0, count), count < hits.length, capBytes, options);
+    return Buffer.byteLength(JSON.stringify(result), "utf8") <= capBytes ? result : null;
+  };
+
+  // Fast path — the whole result fits (the common case): one serialization.
+  const full = buildIfFits(hits.length);
+  if (full) return full;
+
+  // Over cap: bisect for the largest prefix that fits — O(log n) serializations
+  // of a near-cap-sized payload instead of one per dropped hit. Result size is
+  // treated as monotonic in the prefix length; the per-hit snippet budget grows
+  // as hits drop, but each block is capped at its natural length, so adding a
+  // hit never shrinks the total in practice.
+  let lo = 0;
+  let hi = hits.length - 1;
+  let best: CallToolResult | null = null;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const candidate = buildIfFits(mid);
+    if (candidate) {
+      best = candidate;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
     }
-    if (working.length === 0) return result;
-    working = working.slice(0, -1);
-    truncated = true;
   }
+  // `best === null` only when even the zero-hit sentinel exceeds the cap
+  // (pathologically small capBytes) — return it anyway, as before.
+  return best ?? buildResult([], true, capBytes, options);
 }
 
 function structuredContentFor(

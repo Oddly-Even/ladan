@@ -21,16 +21,13 @@
  * reconcile races ahead of the cache write) is skipped and the tuple is
  * re-enqueued with a delay rather than fabricating a vector.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collectionEmbeddingModel, embeddingModel, sourceDocument } from "@/lib/db/schema";
 import {
-  deleteDerivedRowsByChunk,
   dropDerivedTable,
   ensureDerivedTable,
   ensureDerivedIndex,
-  lookupCachedEmbeddings,
-  upsertDerivedRows,
   type DerivedKey,
   type PageType,
 } from "@/lib/db/chunk-embedding-tables";
@@ -43,8 +40,6 @@ export type ReconcileTuple = {
   modelKey: number;
   dim: number;
 };
-
-type DesiredRow = { chunk_id: string; content_hash: Buffer };
 
 export async function reconcileTuple(tuple: ReconcileTuple): Promise<void> {
   const log = logger.child({ reconcile: tuple });
@@ -86,47 +81,66 @@ export async function reconcileTuple(tuple: ReconcileTuple): Promise<void> {
     return;
   }
 
-  const desired = await loadDesired(tuple, model.embeddingModelId, model.passagePrefix);
+  // One shared desired-set fragment drives the emptiness check, the delete,
+  // the insert, and the miss count — all set-based in Postgres. The old path
+  // materialized every (chunk_id, content_hash) into a JS Set (O(table)
+  // memory per job) and round-tripped each vector through a multi-VALUES
+  // upsert (2 bind params per row → the 65 535-param ceiling around ~32k
+  // rows). Server-side, the diff costs no transfer and has no row ceiling.
+  const desiredSql = desiredSetSql(tuple, model.embeddingModelId, model.passagePrefix);
 
-  if (desired.length === 0) {
+  const [desiredCount] = (await db.execute(
+    sql`SELECT count(*)::int AS n FROM (${desiredSql}) d`,
+  )) as unknown as { n: number }[];
+  if (Number(desiredCount?.n ?? 0) === 0) {
     await dropDerivedTable(key);
     return;
   }
 
   const tableName = await ensureDerivedTable(key);
-  const currentRows = await db.execute(sql`SELECT chunk_id FROM ${sql.raw(`"${tableName}"`)}`);
-  const current = new Set(
-    (currentRows as unknown as { chunk_id: string }[]).map((r) => r.chunk_id),
-  );
+  const table = sql.raw(`"${tableName}"`);
 
-  const desiredById = new Map<string, Buffer>();
-  for (const r of desired) desiredById.set(r.chunk_id, r.content_hash);
+  // Rows whose chunk left the desired set. NOT EXISTS (not NOT IN): same
+  // semantics for non-null chunk_id, but plans as an anti-join.
+  await db.execute(sql`
+    DELETE FROM ${table} t
+    WHERE NOT EXISTS (SELECT 1 FROM (${desiredSql}) d WHERE d.chunk_id = t.chunk_id)
+  `);
 
-  const toDelete = [...current].filter((id) => !desiredById.has(id));
-  const toInsertIds = [...desiredById.keys()].filter((id) => !current.has(id));
+  // Copy missing vectors straight from Tier 1, sliced to the tuple's dim
+  // (`embedding_cache.embedding` is the model's NATIVE length; Matryoshka
+  // truncation needs no renormalization for cosine — and a cached vector
+  // SHORTER than dim fails the vector(dim) typmod check, matching the old
+  // code's throw). ON CONFLICT DO NOTHING despite the NOT EXISTS guard:
+  // a concurrent ingest (file-ingest worker writes the same ce_* tables via
+  // upsertDerivedRows) can race this insert. DO NOTHING is equivalent to the
+  // old DO UPDATE because (text, model) fully determines the vector.
+  await db.execute(sql`
+    INSERT INTO ${table} (chunk_id, embedding)
+    SELECT d.chunk_id, (ec.embedding)[1:${sql.raw(String(key.dim))}]::vector(${sql.raw(String(key.dim))})
+    FROM (${desiredSql}) d
+    JOIN embedding_cache ec
+      ON ec.model_key = ${tuple.modelKey} AND ec.content_hash = d.content_hash
+    WHERE NOT EXISTS (SELECT 1 FROM ${table} t WHERE t.chunk_id = d.chunk_id)
+    ON CONFLICT (chunk_id) DO NOTHING
+  `);
 
-  if (toDelete.length > 0) {
-    await deleteDerivedRowsByChunk(key, toDelete);
-  }
-
-  if (toInsertIds.length > 0) {
-    const hashes = toInsertIds.map((id) => desiredById.get(id)!);
-    const byHash = await lookupCachedEmbeddings(tuple.modelKey, hashes);
-
-    const rows: { chunkId: string; embedding: number[] }[] = [];
-    let missing = 0;
-    for (const id of toInsertIds) {
-      const vec = byHash.get(desiredById.get(id)!.toString("hex"));
-      if (vec) rows.push({ chunkId: id, embedding: vec });
-      else missing++;
-    }
-
-    if (rows.length > 0) await upsertDerivedRows(key, rows);
-
-    if (missing > 0) {
-      log.warn({ missing }, "reconcile: cache misses; re-enqueueing tuple");
-      await enqueueReconcileTuple(tuple, { delayMs: 30_000 });
-    }
+  // Cache misses = desired rows with no Tier-1 row AND no ce_* row. The
+  // second clause matters: rows already materialized by an earlier run whose
+  // cache entries were since pruned must not re-enqueue forever.
+  const [missCount] = (await db.execute(sql`
+    SELECT count(*)::int AS n
+    FROM (${desiredSql}) d
+    WHERE NOT EXISTS (
+        SELECT 1 FROM embedding_cache ec
+        WHERE ec.model_key = ${tuple.modelKey} AND ec.content_hash = d.content_hash
+      )
+      AND NOT EXISTS (SELECT 1 FROM ${table} t WHERE t.chunk_id = d.chunk_id)
+  `)) as unknown as { n: number }[];
+  const missing = Number(missCount?.n ?? 0);
+  if (missing > 0) {
+    log.warn({ missing }, "reconcile: cache misses; re-enqueueing tuple");
+    await enqueueReconcileTuple(tuple, { delayMs: 30_000 });
   }
 
   // Build the HNSW index AFTER the fill (no-op once it exists). On the first
@@ -135,11 +149,18 @@ export async function reconcileTuple(tuple: ReconcileTuple): Promise<void> {
   await ensureDerivedIndex(key);
 }
 
-async function loadDesired(
+/**
+ * The desired-set fragment: every ready `(chunk_id, content_hash)` of this
+ * tuple's type whose owner is a current member of the collection, hashed the
+ * same way the cache-aware embedder wrote Tier 1 (`embeddingInputHash`).
+ * Composed as a subquery into the count / delete / insert / miss statements —
+ * one definition so the four can't drift.
+ */
+function desiredSetSql(
   tuple: ReconcileTuple,
   embeddingModelId: string,
   passagePrefix: string,
-): Promise<DesiredRow[]> {
+): SQL {
   // Uploaded files are type `file` and own their chunks directly. Collection
   // uploads are still reconciled from `uploaded_file`; source-backed manual
   // uploads/crawled files come through `source_document`.
@@ -168,13 +189,7 @@ async function loadDesired(
       }
   `;
 
-  const query =
-    tuple.type === "file"
-      ? sql`${fileBound} UNION ${sourceDocumentBound}`
-      : tuple.type === "document"
-        ? sourceDocumentBound
-        : sourceDocumentBound;
-
-  const rows = await db.execute(query);
-  return rows as unknown as DesiredRow[];
+  return tuple.type === "file"
+    ? sql`${fileBound} UNION ${sourceDocumentBound}`
+    : sourceDocumentBound;
 }

@@ -15,11 +15,9 @@ import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import {
-  apiKeyHasAccessToMcp,
-  loadApiKeyUserPolicy,
   narrowCollectionCeilingForSubject,
   resolveApiKey,
-  resolveApiKeyCeiling,
+  resolveApiKeyMcpGrant,
   type ApiKeyCeiling,
 } from "@/lib/auth/api-keys";
 import { resolveForwardedSubject } from "@/lib/auth/identity/resolve-subject";
@@ -468,8 +466,11 @@ export async function resolveMcpServerForRequest(
         slug: row.slug,
       };
     }
-    const hasAccess = await apiKeyHasAccessToMcp(resolved.apiKeyId, row.id);
-    if (!hasAccess) {
+    // One combined (and TTL-cached) load of everything the grant decides:
+    // server access, collection/capability ceiling, end-user policy, ABAC
+    // bindings. See resolveApiKeyMcpGrant + api-key-auth-cache.ts.
+    const grant = await resolveApiKeyMcpGrant(resolved.apiKeyId, row.id);
+    if (!grant || !grant.hasAccess) {
       return {
         ok: false,
         code: "invalid_token",
@@ -478,13 +479,12 @@ export async function resolveMcpServerForRequest(
         slug: row.slug,
       };
     }
-    const keyCeiling = await resolveApiKeyCeiling(resolved.apiKeyId);
     // End-user (subject) plane. The grant decides whether to trust a forwarded
     // identity header; the policy then gates the call (allow/deny, assurance,
     // tenant, source-IP). A grant with no end-user config evaluates as OPEN, so
     // legacy keys are unaffected. The asserted identity (if any) flows into
     // `ctx.caller` + audit exactly like the verified-JWT path.
-    const policy = await loadApiKeyUserPolicy(resolved.apiKeyId);
+    const policy = grant.policy;
     const identity =
       policy.trustForwardedUser && policy.forwardedHeaderProfile
         ? resolveForwardedSubject(request, policy.forwardedHeaderProfile)
@@ -500,12 +500,10 @@ export async function resolveMcpServerForRequest(
       };
     }
     // ABAC: narrow the collection ceiling per-user from the grant's role/group →
-    // collection-tag bindings (no-op when the grant has no bindings).
-    const narrowedCeiling = await narrowCollectionCeilingForSubject(
-      resolved.apiKeyId,
-      keyCeiling,
-      identity,
-    );
+    // collection-tag bindings (no-op when the grant has no bindings). Runs
+    // live per request — never cached — because it depends on the forwarded
+    // identity and on collection tags that mutate outside the key mutators.
+    const narrowedCeiling = await narrowCollectionCeilingForSubject(grant, grant.ceiling, identity);
     return {
       ok: true,
       id: row.id,

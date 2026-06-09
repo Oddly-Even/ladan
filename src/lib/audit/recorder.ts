@@ -5,14 +5,22 @@
  *   1. Reads the current OTel trace context (NULL when no SDK is
  *      registered — fine; the linkage just stays empty until the SDK
  *      lights up).
- *   2. Redacts `params` via `redactAuditParams`.
- *   3. Inside a single transaction with a fixed advisory lock:
- *        - Reads the most recent row's `row_hash` as `prev_hash`
- *          (32 zero bytes for an empty table).
- *        - Computes `row_hash = sha256(prev_hash ‖ canonical(content))`.
- *        - INSERTs the row.
- *      The advisory lock serializes concurrent writers so two inserts
- *      can never share the same `prev_hash`.
+ *   2. Redacts `params` via `redactAuditParams` and canonicalizes the
+ *      content in JS (same bytes the verifier recomputes).
+ *   3. Inside a transaction with a fixed advisory lock, ONE statement
+ *      reads the most recent row's `row_hash` as `prev_hash` (32 zero
+ *      bytes for an empty table) and INSERTs the row, computing
+ *      `row_hash = sha256(prev_hash ‖ canonical_bytes)` server-side via
+ *      pgcrypto's digest() — byte-identical to the verifier's JS
+ *      createHash path. The advisory lock serializes concurrent writers
+ *      so two inserts can never share the same `prev_hash`; it MUST stay
+ *      a separate statement, because under READ COMMITTED a statement's
+ *      snapshot is taken when the statement begins — folding the lock
+ *      into the INSERT would let a writer blocked on the lock read the
+ *      pre-lock last row and duplicate its prev_hash. The prev-hash read
+ *      is a scalar subquery in VALUES (NOT a `WITH last ... SELECT FROM
+ *      last`, which inserts zero rows on an empty table and would
+ *      silently drop the first audit row under the fail-open catch).
  *   4. On any failure: logs at ERROR but does not throw — billing /
  *      tool-call paths must not fail because the audit table was
  *      unhappy. Failures still surface in logs, which feed OTel via
@@ -22,7 +30,7 @@
  * catch tampering. Useful from integration tests and compliance tools.
  */
 import { createHash } from "node:crypto";
-import { desc, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { trace } from "@opentelemetry/api";
 import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
@@ -51,38 +59,33 @@ export async function recordAudit(input: AuditInput): Promise<void> {
 
     const redactedParams = redactAuditParams(input.params);
 
+    const content = {
+      action: input.action,
+      actorKind: input.actorKind,
+      actorRef: input.actorRef ?? null,
+      sessionRef: input.sessionRef ?? null,
+      targetType: input.targetType ?? null,
+      targetId: input.targetId ?? null,
+      toolName: input.toolName ?? null,
+      params: redactedParams,
+      result: input.result,
+      errorMessage: input.errorMessage ?? null,
+      latencyMs: input.latencyMs ?? null,
+      traceId,
+      spanId,
+      // Omit-when-absent (`undefined`, dropped by canonicalize) — NOT `null`.
+      // This keeps the hashed content byte-identical to what pre-source_ip
+      // rows produced, so `verifyChain` still passes for the whole history.
+      sourceIp: input.sourceIp ?? undefined,
+    };
+    // A bytea param (not convert_to($text, 'UTF8'), which converts FROM the
+    // database encoding) so the server hashes exactly the UTF-8 bytes the JS
+    // verifier hashes.
+    const canonicalBytes = Buffer.from(canonicalize(content), "utf8");
+    const prevHashSql = sql`COALESCE((SELECT row_hash FROM audit_log ORDER BY seq DESC LIMIT 1), ${ZERO_HASH})`;
+
     await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(${CHAIN_LOCK_KEY})`);
-
-      const [last] = await tx
-        .select({ rowHash: auditLog.rowHash })
-        .from(auditLog)
-        .orderBy(desc(auditLog.seq))
-        .limit(1);
-
-      const prevHash = last?.rowHash ?? ZERO_HASH;
-
-      const content = {
-        action: input.action,
-        actorKind: input.actorKind,
-        actorRef: input.actorRef ?? null,
-        sessionRef: input.sessionRef ?? null,
-        targetType: input.targetType ?? null,
-        targetId: input.targetId ?? null,
-        toolName: input.toolName ?? null,
-        params: redactedParams,
-        result: input.result,
-        errorMessage: input.errorMessage ?? null,
-        latencyMs: input.latencyMs ?? null,
-        traceId,
-        spanId,
-        // Omit-when-absent (`undefined`, dropped by canonicalize) — NOT `null`.
-        // This keeps the hashed content byte-identical to what pre-source_ip
-        // rows produced, so `verifyChain` still passes for the whole history.
-        sourceIp: input.sourceIp ?? undefined,
-      };
-
-      const rowHash = createHash("sha256").update(prevHash).update(canonicalize(content)).digest();
 
       await tx.insert(auditLog).values({
         action: input.action,
@@ -99,8 +102,8 @@ export async function recordAudit(input: AuditInput): Promise<void> {
         traceId,
         spanId,
         sourceIp: input.sourceIp ?? null,
-        prevHash,
-        rowHash,
+        prevHash: prevHashSql,
+        rowHash: sql`digest(${prevHashSql} || ${canonicalBytes}, 'sha256')`,
       });
     });
   } catch (err) {

@@ -25,7 +25,9 @@ const testShared = {
   exclude: [...configDefaults.exclude, "**/.claude/**"],
   // Sets the env vars our modules read at import time. Harmless for the pure
   // `unit` project (it sets env but never connects); essential for `integration`.
-  setupFiles: ["./tests/setup-env.ts"],
+  // setup-auth-cache resets the in-process bearer-auth cache between tests —
+  // raw-SQL TRUNCATEs bypass the cache's invalidation hooks.
+  setupFiles: ["./tests/setup-env.ts", "./tests/setup-auth-cache.ts"],
   testTimeout: 60_000,
   hookTimeout: 60_000,
 };

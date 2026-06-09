@@ -867,21 +867,27 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           let anyChanged = false;
           let isNewPage = true;
           let sourceDocumentId: string | null = null;
-          for (const rm of resolvedModels) {
-            if (abortController.signal.aborted) break;
+          // Per-(collection, model) outcome — collected per target, folded in
+          // the original resolvedModels order below so the accumulator
+          // semantics match the old serial loop exactly.
+          type ModelOutcome = {
+            existingPageId: string | null;
+            changed: boolean;
+            resultIsNew: boolean;
+            resultSourceDocumentId: string | null;
+          };
+          const processModel = async (
+            rm: (typeof resolvedModels)[number],
+          ): Promise<ModelOutcome | null> => {
             // Sub-scope link: only ingest pages under its prefix into that
             // collection. Out-of-prefix pages still flow to whole-site links.
-            if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, p.url)) continue;
+            if (rm.pathPrefix && !isInSeedScope(rm.pathPrefix, p.url)) return null;
             const existingPage = await loadExistingPageState(rm.dataSourceId, p.url);
             const pageContentChanged =
               deps.force ||
               !existingPage ||
               !existingPage.contentHash.equals(contentHash) ||
               existingPage.title !== p.title;
-            if (existingPage) {
-              isNewPage = false;
-              sourceDocumentId ??= existingPage.id;
-            }
             if (
               !pageContentChanged &&
               (await sourceDocumentHasChunksForModel(rm.dataSourceId, p.url, rm.model.id))
@@ -917,7 +923,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
                   ...(refreshedContentDate ? { effectiveDate: refreshedContentDate } : {}),
                 })
                 .where(eq(sourceDocument.id, existingPage!.id));
-              continue;
+              return {
+                existingPageId: existingPage!.id,
+                changed: false,
+                resultIsNew: false,
+                resultSourceDocumentId: null,
+              };
             }
             const result = await embedPageForModel(
               p.url,
@@ -932,9 +943,44 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
               p.detectedPlatforms,
               p.extraChunks,
             );
-            if (result.contentChanged || result.chunksWritten > 0) anyChanged = true;
-            if (result.isNew) isNewPage = true;
-            sourceDocumentId ??= result.sourceDocumentId;
+            return {
+              existingPageId: existingPage?.id ?? null,
+              changed: result.contentChanged || result.chunksWritten > 0,
+              resultIsNew: result.isNew,
+              resultSourceDocumentId: result.sourceDocumentId,
+            };
+          };
+          // Distinct models embed concurrently; targets SHARING a model stay
+          // serial within their group so the second target hits the Tier-1
+          // embedding cache instead of racing a duplicate provider call.
+          const byModel = new Map<string, number[]>();
+          resolvedModels.forEach((rm, idx) => {
+            const group = byModel.get(rm.model.id);
+            if (group) group.push(idx);
+            else byModel.set(rm.model.id, [idx]);
+          });
+          const outcomes: (ModelOutcome | null)[] = new Array<ModelOutcome | null>(
+            resolvedModels.length,
+          ).fill(null);
+          const settled = await Promise.allSettled(
+            [...byModel.values()].map(async (indices) => {
+              for (const idx of indices) {
+                if (abortController.signal.aborted) break;
+                outcomes[idx] = await processModel(resolvedModels[idx]!);
+              }
+            }),
+          );
+          const firstFailure = settled.find((s) => s.status === "rejected");
+          if (firstFailure && firstFailure.status === "rejected") throw firstFailure.reason;
+          for (const outcome of outcomes) {
+            if (!outcome) continue;
+            if (outcome.existingPageId) {
+              isNewPage = false;
+              sourceDocumentId ??= outcome.existingPageId;
+            }
+            if (outcome.changed) anyChanged = true;
+            if (outcome.resultIsNew) isNewPage = true;
+            sourceDocumentId ??= outcome.resultSourceDocumentId;
           }
           await db
             .insert(crawlRunPage)

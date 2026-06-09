@@ -47,7 +47,7 @@ import { collection, embeddingModel, providerCredential } from "@/lib/db/schema"
 import {
   derivedTableName,
   cosineKnnDistance,
-  tableExists,
+  filterExistingTables,
   PAGE_TYPES,
   type PageType,
 } from "@/lib/db/chunk-embedding-tables";
@@ -391,7 +391,7 @@ export async function searchKnowledge(
   // join and no embedding_model_id filter. The same table list is reused for
   // both the dense and keyword passes (hybrid `precise` mode).
   const requestedTypes = options.types ?? PAGE_TYPES;
-  const derivedTables: { name: string; collectionId: string; type: PageType }[] = [];
+  const candidates: { name: string; collectionId: string; type: PageType }[] = [];
   for (const collectionId of collectionIds) {
     for (const type of requestedTypes) {
       const name = derivedTableName({
@@ -400,10 +400,11 @@ export async function searchKnowledge(
         dim: meta.dim,
         type,
       });
-      if (!(await tableExists(name))) continue;
-      derivedTables.push({ name, collectionId, type });
+      candidates.push({ name, collectionId, type });
     }
   }
+  const existing = await filterExistingTables(candidates.map((c) => c.name));
+  const derivedTables = candidates.filter((c) => existing.has(c.name));
 
   const derivedParts = (ranking: Ranking): SQL[] =>
     derivedTables.map(({ name, collectionId, type }) =>
@@ -878,25 +879,35 @@ async function expandSourceDocumentHits(
     }
   }
 
-  // Fetch full source-document text for all unique crawl documents in one query.
+  // Fetch the source-document text for all unique crawl documents in one
+  // query, truncated to the response ceiling IN SQL — `raw_text` is unbounded
+  // (a long page can be megabytes) and everything past the ceiling would be
+  // sliced off client-side anyway, so don't ship it.
   const sourceDocumentIds = [...byDocument.keys()];
   const documents = await db.execute(
-    sql`SELECT id, raw_text FROM source_document WHERE id = ANY(${sql.raw(idArrayLiteralFor(sourceDocumentIds))})`,
+    sql`SELECT id,
+               left(raw_text, ${SOURCE_DOCUMENT_TEXT_CEILING_CHARS}) AS raw_text,
+               length(raw_text) AS total_len
+        FROM source_document WHERE id = ANY(${sql.raw(idArrayLiteralFor(sourceDocumentIds))})`,
   );
-  const textByDocumentId = new Map<string, string>();
-  for (const row of documents as unknown as { id: string; raw_text: string }[]) {
-    textByDocumentId.set(row.id, row.raw_text);
+  const textByDocumentId = new Map<string, { text: string; truncated: boolean }>();
+  for (const row of documents as unknown as {
+    id: string;
+    raw_text: string;
+    total_len: number;
+  }[]) {
+    textByDocumentId.set(row.id, {
+      text: row.raw_text,
+      truncated: row.total_len > SOURCE_DOCUMENT_TEXT_CEILING_CHARS,
+    });
   }
 
   // Build expanded hits — replace chunk text with full document text.
   const expandedHits: SearchHit[] = [];
   for (const [sourceDocumentId, { best, count }] of byDocument) {
-    const rawText = textByDocumentId.get(sourceDocumentId);
-    if (rawText) {
-      const text =
-        rawText.length > SOURCE_DOCUMENT_TEXT_CEILING_CHARS
-          ? rawText.slice(0, SOURCE_DOCUMENT_TEXT_CEILING_CHARS).trimEnd() + "\n\n[...truncated]"
-          : rawText;
+    const doc = textByDocumentId.get(sourceDocumentId);
+    if (doc) {
+      const text = doc.truncated ? doc.text.trimEnd() + "\n\n[...truncated]" : doc.text;
       expandedHits.push({
         ...best,
         text,
@@ -1011,6 +1022,15 @@ export async function kNNOverCollections(
   // identity encodes collection + model + type, so the kNN needs no scoping
   // join. Source-document only (`page_metadata` is what callers project), so the
   // `file` type's uploaded-file rows are skipped via the INNER JOIN to source_document.
+  const candidates: string[] = [];
+  for (const collectionId of collectionIds) {
+    for (const type of types) {
+      candidates.push(
+        derivedTableName({ collectionId, modelKey: meta.modelKey, dim: meta.dim, type }),
+      );
+    }
+  }
+  const existing = await filterExistingTables(candidates);
   const parts: SQL[] = [];
   for (const collectionId of collectionIds) {
     for (const type of types) {
@@ -1020,7 +1040,7 @@ export async function kNNOverCollections(
         dim: meta.dim,
         type,
       });
-      if (!(await tableExists(name))) continue;
+      if (!existing.has(name)) continue;
       parts.push(sql`(
         SELECT
           c.text AS text,

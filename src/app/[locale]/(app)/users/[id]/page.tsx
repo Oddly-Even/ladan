@@ -29,14 +29,18 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const session = await requireSession();
   // Anyone may view their OWN page (self-service profile); viewing someone
-  // else's requires user-management rights.
-  if (session.userId !== id) await requireCan("manage", "User");
-  const user = await loadUserById(id);
+  // else's requires user-management rights. The authz check rides in the same
+  // batch as the (speculative) data reads — a denial rejects the whole batch
+  // before anything renders.
+  const [user, tDetail, tList, fmt] = await Promise.all([
+    loadUserById(id),
+    getTranslations("Users.detail"),
+    getTranslations("Users.list"),
+    getFormatter(),
+    session.userId !== id ? requireCan("manage", "User") : Promise.resolve(),
+  ]);
   if (!user) notFound();
   const isSelf = session.userId === user.id;
-  const tDetail = await getTranslations("Users.detail");
-  const tList = await getTranslations("Users.list");
-  const fmt = await getFormatter();
 
   return (
     <div>

@@ -185,35 +185,100 @@ async function copyChunkRows(
  * recall stays anchored; files are split flat from `extracted_markdown`, losing
  * page/section locators. Re-runs replace B's chunks for each document.
  */
+const RESPLIT_BATCH = 50;
+
 async function resplitChunkRows(collectionId: string, toModel: EmbeddingModelRow): Promise<void> {
   const opts = { chunkSize: toModel.chunkSize, chunkOverlap: toModel.chunkOverlap };
 
-  const docs = await db
-    .select({
-      id: sourceDocument.id,
-      title: sourceDocument.title,
-      uri: sourceDocument.uri,
-      rawText: sourceDocument.rawText,
-    })
-    .from(sourceDocument)
-    .where(and(eq(sourceDocument.collectionId, collectionId), eq(sourceDocument.status, "ready")));
+  // Keyset-paginate both owner types so a large collection's full text never
+  // sits in memory at once (the old SELECT pulled every raw_text up front),
+  // and overlap each batch's chunk writes with the NEXT batch's fetch + split
+  // — splitting is CPU-bound JS, the writes are DB I/O, so the two phases
+  // pipeline cleanly. `pendingWrites` is awaited before the next write phase
+  // starts (and at the end), so failures still propagate; the detached
+  // `.catch` only suppresses a spurious unhandledRejection during the overlap
+  // window.
+  let pendingWrites: Promise<void> | null = null;
+  const flushAfter = (writes: Promise<void>): void => {
+    writes.catch(() => {});
+    pendingWrites = writes;
+  };
 
-  for (const doc of docs) {
-    const header = `# ${chunkHeaderLabel(doc.title, doc.uri ?? "")}\n\n`;
-    const pieces = (await splitText(doc.rawText, opts)).map((p) => header + p);
-    await replaceChunksForOwner({ sourceDocumentId: doc.id }, toModel.id, pieces);
+  let lastDocId = "00000000-0000-0000-0000-000000000000";
+  for (;;) {
+    const docs = await db
+      .select({
+        id: sourceDocument.id,
+        title: sourceDocument.title,
+        uri: sourceDocument.uri,
+        rawText: sourceDocument.rawText,
+      })
+      .from(sourceDocument)
+      .where(
+        and(
+          eq(sourceDocument.collectionId, collectionId),
+          eq(sourceDocument.status, "ready"),
+          gt(sourceDocument.id, sql`${lastDocId}::uuid`),
+        ),
+      )
+      .orderBy(sourceDocument.id)
+      .limit(RESPLIT_BATCH);
+    if (docs.length === 0) break;
+    lastDocId = docs[docs.length - 1]!.id;
+
+    const split: { id: string; pieces: string[] }[] = [];
+    for (const doc of docs) {
+      const header = `# ${chunkHeaderLabel(doc.title, doc.uri ?? "")}\n\n`;
+      split.push({
+        id: doc.id,
+        pieces: (await splitText(doc.rawText, opts)).map((p) => header + p),
+      });
+    }
+
+    if (pendingWrites) await pendingWrites;
+    flushAfter(
+      (async () => {
+        for (const s of split) {
+          await replaceChunksForOwner({ sourceDocumentId: s.id }, toModel.id, s.pieces);
+        }
+      })(),
+    );
   }
 
-  const files = await db
-    .select({ id: uploadedFile.id, markdown: uploadedFile.extractedMarkdown })
-    .from(uploadedFile)
-    .where(and(eq(uploadedFile.collectionId, collectionId), eq(uploadedFile.status, "ready")));
+  let lastFileId = "00000000-0000-0000-0000-000000000000";
+  for (;;) {
+    const files = await db
+      .select({ id: uploadedFile.id, markdown: uploadedFile.extractedMarkdown })
+      .from(uploadedFile)
+      .where(
+        and(
+          eq(uploadedFile.collectionId, collectionId),
+          eq(uploadedFile.status, "ready"),
+          gt(uploadedFile.id, sql`${lastFileId}::uuid`),
+        ),
+      )
+      .orderBy(uploadedFile.id)
+      .limit(RESPLIT_BATCH);
+    if (files.length === 0) break;
+    lastFileId = files[files.length - 1]!.id;
 
-  for (const file of files) {
-    if (!file.markdown) continue; // tabular / no extractable text
-    const pieces = await splitText(file.markdown, opts);
-    await replaceChunksForOwner({ uploadedFileId: file.id }, toModel.id, pieces);
+    const split: { id: string; pieces: string[] }[] = [];
+    for (const file of files) {
+      if (!file.markdown) continue; // tabular / no extractable text
+      split.push({ id: file.id, pieces: await splitText(file.markdown, opts) });
+    }
+
+    if (pendingWrites) await pendingWrites;
+    flushAfter(
+      (async () => {
+        for (const s of split) {
+          await replaceChunksForOwner({ uploadedFileId: s.id }, toModel.id, s.pieces);
+        }
+      })(),
+    );
   }
+
+  if (pendingWrites) await pendingWrites;
 }
 
 async function replaceChunksForOwner(

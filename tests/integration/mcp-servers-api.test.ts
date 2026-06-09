@@ -27,7 +27,10 @@ import {
   apiKeyHasAccessToMcp,
   createApiKey,
   resolveApiKey,
+  resolveApiKeyMcpGrant,
+  revokeApiKey,
   rotateApiKey,
+  setApiKeyScope,
 } from "@/lib/auth/api-keys";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled templates.
@@ -212,5 +215,76 @@ describe("rotateApiKey", () => {
   it("returns null for an unknown id", async () => {
     const rotated = await rotateApiKey("00000000-0000-0000-0000-000000000000");
     expect(rotated).toBeNull();
+  });
+});
+
+/**
+ * The bearer-auth TTL cache (src/lib/auth/api-key-auth-cache.ts) must never
+ * outlive a mutation: each test below WARMS the cache first (a resolve that
+ * populates it), mutates, and asserts the very next call sees the new state.
+ */
+describe("bearer-auth cache invalidation", () => {
+  async function makeServerAndKey() {
+    const { embedding, completion } = await makeFileWorkbenchModels();
+    const server = await provisionMcpFromTemplate({
+      slug: "cache-test",
+      name: "Cache test",
+      templateId: "file-workbench",
+      parameterValues: {
+        embedding_model_id: embedding.id,
+        completion_model_id: completion.id,
+      },
+    });
+    const key = await createApiKey({
+      name: "cache target",
+      scopeKind: "restricted",
+      mcpServerIds: [server.id],
+    });
+    return { server, key, embedding, completion };
+  }
+
+  it("rotate busts a warm bearer entry — old cleartext 401s on the very next call", async () => {
+    const { key } = await makeServerAndKey();
+    // Warm: second resolve is served from the cache.
+    expect((await resolveApiKey(key.cleartext))?.apiKeyId).toBe(key.id);
+    expect((await resolveApiKey(key.cleartext))?.apiKeyId).toBe(key.id);
+
+    const rotated = await rotateApiKey(key.id);
+    expect(await resolveApiKey(key.cleartext)).toBeNull();
+    expect((await resolveApiKey(rotated!.cleartext))?.apiKeyId).toBe(key.id);
+  });
+
+  it("revoke busts a warm bearer entry — immediate rejection", async () => {
+    const { key } = await makeServerAndKey();
+    expect((await resolveApiKey(key.cleartext))?.apiKeyId).toBe(key.id);
+
+    await revokeApiKey(key.id);
+    expect(await resolveApiKey(key.cleartext)).toBeNull();
+  });
+
+  it("scope change busts a warm grant entry — access flips on the very next call", async () => {
+    const { server, key, embedding, completion } = await makeServerAndKey();
+    const other = await provisionMcpFromTemplate({
+      slug: "cache-test-other",
+      name: "Cache test other",
+      templateId: "file-workbench",
+      parameterValues: {
+        embedding_model_id: embedding.id,
+        completion_model_id: completion.id,
+      },
+    });
+
+    // Warm both grant entries.
+    expect((await resolveApiKeyMcpGrant(key.id, server.id))?.hasAccess).toBe(true);
+    expect((await resolveApiKeyMcpGrant(key.id, other.id))?.hasAccess).toBe(false);
+
+    await setApiKeyScope(key.id, {
+      scopeKind: "restricted",
+      mcpServerIds: [other.id],
+      apiAccess: false,
+    });
+
+    expect((await resolveApiKeyMcpGrant(key.id, server.id))?.hasAccess).toBe(false);
+    expect((await resolveApiKeyMcpGrant(key.id, other.id))?.hasAccess).toBe(true);
   });
 });

@@ -98,6 +98,14 @@ const ConfigSchema = z.object({
   // differently or requires extras.
   OAUTH_OPERATOR_SCOPES: z.string().default("openid email profile ladan:admin"),
 
+  // TTL for the in-process bearer-auth cache on the MCP hot path (skips the
+  // argon2id verify + grant-row reads on repeat calls with the same key).
+  // Bounds how long a revoked/rotated key could keep working if an
+  // invalidation path were ever missed (the service functions invalidate
+  // explicitly, so normally revocation is immediate). `0` disables caching.
+  // See src/lib/auth/api-key-auth-cache.ts.
+  AUTH_CACHE_TTL_MS: z.coerce.number().int().min(0).default(60_000),
+
   // ---- S3-compatible object storage for uploaded files ----
   // Endpoint of the S3-compatible service. Examples:
   //   AWS:        https://s3.us-east-1.amazonaws.com
@@ -301,7 +309,11 @@ const ConfigSchema = z.object({
   // Large-page visibility + provider backpressure. Oversized municipal
   // appendices are preserved, but embedding provider calls stay batched.
   CRAWL_LARGE_PAGE_TEXT_WARN_CHARS: z.coerce.number().int().min(10_000).default(300_000),
-  CRAWL_EMBED_BATCH_SIZE: z.coerce.number().int().min(1).default(4),
+  // Chunks embedded per provider call during a crawl. Matches the push path's
+  // PUSH_EMBED_BATCH_SIZE default — embedding APIs take 100+ inputs per
+  // request, so small batches just multiply round-trips. Lower it only for a
+  // provider that rejects large input arrays.
+  CRAWL_EMBED_BATCH_SIZE: z.coerce.number().int().min(1).max(2048).default(64),
 
   // ---- Health classification ----
   // Fallback ceiling (minutes) for the "stuck" detector when no p95 run

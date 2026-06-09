@@ -68,6 +68,12 @@ export default async function ApiKeyDetailPage({
     tagOptions,
     groupLabels,
     collectionTagOptions,
+    effectiveEndpoints,
+    steeringPrompt,
+    t,
+    tList,
+    tScope,
+    fmt,
   ] = await Promise.all([
     loadApiKeyWithScope(id),
     listMcpServers(),
@@ -76,14 +82,14 @@ export default async function ApiKeyDetailPage({
     listApiKeyTagOptions(),
     listApiKeyGroupLabels(),
     listCollectionTagOptions(),
+    apiKeyEffectiveToolsAction(id),
+    apiKeySteeringPromptAction(id),
+    getTranslations("ApiKeys.detail"),
+    getTranslations("ApiKeys.list"),
+    getTranslations("ApiKeys.scope"),
+    getFormatter(),
   ]);
   if (!key) notFound();
-  const effectiveEndpoints = await apiKeyEffectiveToolsAction(id);
-  const steeringPrompt = await apiKeySteeringPromptAction(id);
-  const t = await getTranslations("ApiKeys.detail");
-  const tList = await getTranslations("ApiKeys.list");
-  const tScope = await getTranslations("ApiKeys.scope");
-  const fmt = await getFormatter();
 
   // System endpoints (management, grounding) are deployment infrastructure, not
   // a grant's data endpoints — keep them out of every reachable-endpoint list.

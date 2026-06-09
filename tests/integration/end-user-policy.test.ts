@@ -16,6 +16,7 @@ import { createCollection } from "@/lib/providers/collections";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import {
   createApiKey,
+  loadApiKeyBindings,
   narrowCollectionCeilingForSubject,
   type ApiKeyCeiling,
   type UserPolicyInput,
@@ -216,6 +217,11 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
     );
   }
 
+  /** The bindings/unmapped axes narrowCollectionCeilingForSubject takes. */
+  async function grantAxes(apiKeyId: string, unmappedUserAccess: "none" | "ceiling" = "none") {
+    return { bindings: await loadApiKeyBindings(apiKeyId), unmappedUserAccess };
+  }
+
   it("maps a role to its tagged collections, intersected with the grant ceiling", async () => {
     const modelId = await makeModel();
     const hr = await createCollection({ slug: "hr", name: "HR", embeddingModelId: modelId });
@@ -241,14 +247,14 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
     });
 
     const hrAdmin = await narrowCollectionCeilingForSubject(
-      key.id,
+      await grantAxes(key.id),
       OPEN_CEILING,
       eneoSubject("hr-admin"),
     );
     expect(hrAdmin.collectionIds).toEqual([hr.id]);
 
     const employee = await narrowCollectionCeilingForSubject(
-      key.id,
+      await grantAxes(key.id),
       OPEN_CEILING,
       eneoSubject("employee"),
     );
@@ -269,7 +275,7 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
       bindings: [{ claimType: "role", claimValue: "hr-admin", tagKey: "hr" }],
     });
     const denied = await narrowCollectionCeilingForSubject(
-      denyKey.id,
+      await grantAxes(denyKey.id),
       OPEN_CEILING,
       eneoSubject("nobody"),
     );
@@ -283,7 +289,7 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
       bindings: [{ claimType: "role", claimValue: "hr-admin", tagKey: "hr" }],
     });
     const kept = await narrowCollectionCeilingForSubject(
-      ceilKey.id,
+      await grantAxes(ceilKey.id, "ceiling"),
       OPEN_CEILING,
       eneoSubject("nobody"),
     );
@@ -292,7 +298,60 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
 
   it("is a no-op when the grant has no bindings", async () => {
     const key = await createApiKey({ name: "g", scopeKind: "all", apiAccess: true });
-    const out = await narrowCollectionCeilingForSubject(key.id, OPEN_CEILING, eneoSubject("any"));
+    const out = await narrowCollectionCeilingForSubject(
+      await grantAxes(key.id),
+      OPEN_CEILING,
+      eneoSubject("any"),
+    );
     expect(out.collectionIds).toBeNull();
+  });
+
+  it("a collection-tag edit narrows on the very next request, with no key mutation", async () => {
+    // Pins the "ABAC narrowing is never cached" contract of the bearer-auth
+    // cache: tagging a new collection changes the narrowed ceiling between two
+    // back-to-back requests on a warm grant entry.
+    const modelId = await makeModel();
+    await createMcpServerFromTemplate({
+      slug: SLUG,
+      name: "Policy knowledge",
+      templateId: "knowledge",
+      parameterValues: { collections: [] },
+    });
+    const hr = await createCollection({ slug: "hr", name: "HR", embeddingModelId: modelId });
+    const hr2 = await createCollection({ slug: "hr2", name: "HR 2", embeddingModelId: modelId });
+    await addResourceTags([
+      { resourceType: "collection", resourceId: hr.id, key: "hr", label: "HR", kind: "user" },
+    ]);
+    const key = await createApiKey({
+      name: "g",
+      scopeKind: "all",
+      apiAccess: true,
+      userPolicy: { trustForwardedUser: true, forwardedHeaderProfile: "eneo" },
+      bindings: [{ claimType: "role", claimValue: "hr-admin", tagKey: "hr" }],
+    });
+    const req = () =>
+      new Request(`http://localhost/mcp/${SLUG}`, {
+        headers: {
+          authorization: `Bearer ${key.cleartext}`,
+          "X-Eneo-User-Email": "u@kommun.se",
+          "X-Eneo-Role": "hr-admin",
+        },
+      });
+
+    const first = await resolveMcpServerForRequest(SLUG, req());
+    expect(first.ok).toBe(true);
+    if (first.ok) expect(first.keyCeiling?.collectionIds).toEqual([hr.id]);
+
+    // Tag the second collection — no api_key mutation, so the grant cache
+    // entry stays warm; only the live resource_tag lookup may see this.
+    await addResourceTags([
+      { resourceType: "collection", resourceId: hr2.id, key: "hr", label: "HR", kind: "user" },
+    ]);
+
+    const second = await resolveMcpServerForRequest(SLUG, req());
+    expect(second.ok).toBe(true);
+    if (second.ok) {
+      expect(second.keyCeiling?.collectionIds?.toSorted()).toEqual([hr.id, hr2.id].toSorted());
+    }
   });
 });
