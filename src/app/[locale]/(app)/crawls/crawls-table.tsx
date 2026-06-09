@@ -98,7 +98,7 @@ export function CrawlsTable({ rows }: { rows: CrawlRow[] }) {
         ) : (
           <HealthBadge kind={row.original.healthKind} reason={row.original.healthReason} />
         ),
-      meta: { width: "w-16" },
+      meta: { width: "w-28" },
     },
     {
       id: "lastStatus",
