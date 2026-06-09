@@ -46,6 +46,7 @@ import { db } from "@/lib/db/client";
 import { collection, embeddingModel, providerCredential } from "@/lib/db/schema";
 import {
   derivedTableName,
+  cosineKnnDistance,
   tableExists,
   PAGE_TYPES,
   type PageType,
@@ -407,10 +408,10 @@ export async function searchKnowledge(
   const derivedParts = (ranking: Ranking): SQL[] =>
     derivedTables.map(({ name, collectionId, type }) =>
       type === "file"
-        ? fileTableSelect(name, collectionId, ranking, innerLimit, dateFilter)
+        ? fileTableSelect(name, collectionId, ranking, innerLimit, dateFilter, meta.dim)
         : type === "document"
-          ? documentTableSelect(name, collectionId, ranking, innerLimit, dateFilter)
-          : pageTableSelect(name, collectionId, ranking, innerLimit, dateFilter),
+          ? documentTableSelect(name, collectionId, ranking, innerLimit, dateFilter, meta.dim)
+          : pageTableSelect(name, collectionId, ranking, innerLimit, dateFilter, meta.dim),
     );
 
   const runUnion = async (parts: SQL[]): Promise<SearchRow[]> => {
@@ -541,11 +542,12 @@ function byRecency(a: SearchHit, b: SearchHit): number {
  */
 type Ranking = { mode: "dense"; literal: string } | { mode: "keyword"; query: string };
 
-function rankExprs(ranking: Ranking): { score: SQL; order: SQL; keywordFilter: SQL } {
+function rankExprs(ranking: Ranking, dim: number): { score: SQL; order: SQL; keywordFilter: SQL } {
   if (ranking.mode === "dense") {
+    const dist = cosineKnnDistance(sql`d.embedding`, ranking.literal, dim);
     return {
-      score: sql`(1 - (d.embedding <=> ${ranking.literal}::vector))::float8`,
-      order: sql`d.embedding <=> ${ranking.literal}::vector ASC`,
+      score: sql`(1 - (${dist}))::float8`,
+      order: sql`${dist} ASC`,
       keywordFilter: sql.empty(),
     };
   }
@@ -653,8 +655,9 @@ function pageTableSelect(
   ranking: Ranking,
   limit: number,
   dateFilter: SQL,
+  dim: number,
 ): SQL {
-  const r = rankExprs(ranking);
+  const r = rankExprs(ranking, dim);
   return sql`(
     SELECT
       c.text AS text,
@@ -691,8 +694,9 @@ function documentTableSelect(
   ranking: Ranking,
   limit: number,
   dateFilter: SQL,
+  dim: number,
 ): SQL {
-  const r = rankExprs(ranking);
+  const r = rankExprs(ranking, dim);
   return sql`(
     SELECT
       c.text AS text,
@@ -750,8 +754,9 @@ function fileTableSelect(
   ranking: Ranking,
   limit: number,
   dateFilter: SQL,
+  dim: number,
 ): SQL {
-  const r = rankExprs(ranking);
+  const r = rankExprs(ranking, dim);
   return sql`(
     SELECT
       c.text AS text,
@@ -1000,6 +1005,7 @@ export async function kNNOverCollections(
   }
 
   const literal = "[" + queryVec.join(",") + "]";
+  const dist = cosineKnnDistance(sql`d.embedding`, literal, meta.dim);
 
   // Select the existing (collection × type) derived tables. Each table's
   // identity encodes collection + model + type, so the kNN needs no scoping
@@ -1021,13 +1027,13 @@ export async function kNNOverCollections(
           COALESCE(sd.uri, sd.external_id) AS source_url,
           sd.title AS title,
           sd.metadata AS page_metadata,
-          (1 - (d.embedding <=> ${literal}::vector))::float8 AS score
+          (1 - (${dist}))::float8 AS score
         FROM ${sql.raw(`"${name}"`)} d
         INNER JOIN chunk c ON c.id = d.chunk_id
         INNER JOIN source_document sd ON sd.id = c.source_document_id
         WHERE sd.kind IN ('e_service', 'web_page', 'feed_entry')
           AND sd.status = 'ready'
-        ORDER BY d.embedding <=> ${literal}::vector ASC
+        ORDER BY ${dist} ASC
         LIMIT ${topK}
       )`);
     }

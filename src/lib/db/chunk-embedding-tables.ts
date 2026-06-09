@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "./client";
 import { embeddingCache } from "./schema";
 
@@ -24,12 +24,43 @@ import { embeddingCache } from "./schema";
  * type), never from untrusted free text.
  */
 
-const MAX_DIM = 4096;
+/**
+ * pgvector caps an HNSW index on `vector` at 2000 dims and on `halfvec` at 4000.
+ * Models above 2000 dims (e.g. 3072-dim OpenAI/Gemini "large" embeddings) are
+ * therefore indexed through a `halfvec` cast — see `ensureDerivedTable` and
+ * `cosineKnnDistance`. MAX_DIM tracks the halfvec ceiling so any dim we accept
+ * is actually indexable (a higher dim would create the table but fail the index
+ * build, leaving an unsearchable table).
+ */
+const HNSW_VECTOR_MAX_DIM = 2000;
+const MAX_DIM = 4000;
 
 function assertDim(dim: number): void {
   if (!Number.isInteger(dim) || dim < 1 || dim > MAX_DIM) {
     throw new Error(`Invalid embedding dimension: ${dim} (must be 1..${MAX_DIM})`);
   }
+}
+
+function indexUsesHalfvec(dim: number): boolean {
+  return dim > HNSW_VECTOR_MAX_DIM;
+}
+
+/**
+ * Cosine-distance expression `embedding <=> query` for a derived-table kNN.
+ * Above `HNSW_VECTOR_MAX_DIM` both operands are cast to `halfvec(dim)` so the
+ * query matches the halfvec HNSW index (a plain `vector` index can't exist at
+ * that dim); at or below it, plain `vector`. `column` is a trusted SQL fragment
+ * (the aliased `embedding` column); `literal` is the bracketed query-vector
+ * string, bound as a parameter. `<=>` is identical cosine distance for both
+ * operator classes, so callers compute similarity as `1 - distance` either way.
+ */
+export function cosineKnnDistance(column: SQL, literal: string, dim: number): SQL {
+  assertDim(dim);
+  if (indexUsesHalfvec(dim)) {
+    const half = sql.raw(`halfvec(${dim})`);
+    return sql`${column}::${half} <=> ${literal}::${half}`;
+  }
+  return sql`${column} <=> ${literal}::vector`;
 }
 
 // ---------------------------------------------------------------------------
@@ -153,10 +184,16 @@ export async function ensureDerivedTable(key: DerivedKey): Promise<string> {
     );
   `),
   );
+  // Above 2000 dims pgvector's `vector` HNSW is unavailable; index a `halfvec`
+  // cast instead (supported to 4000). The kNN query casts to match — see
+  // `cosineKnnDistance`.
+  const indexOps = indexUsesHalfvec(key.dim)
+    ? `(embedding::halfvec(${key.dim})) halfvec_cosine_ops`
+    : `embedding vector_cosine_ops`;
   await db.execute(
     sql.raw(`
     CREATE INDEX IF NOT EXISTS "${name}_hnsw"
-      ON "${name}" USING hnsw (embedding vector_cosine_ops);
+      ON "${name}" USING hnsw (${indexOps});
   `),
   );
   return name;
