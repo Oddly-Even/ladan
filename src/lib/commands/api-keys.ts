@@ -25,7 +25,11 @@ import {
 } from "@/lib/auth/api-keys";
 import { replaceResourceTags } from "@/lib/resource-tags";
 import { slugify } from "@/lib/text/slug";
-import { CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
+import {
+  CAPABILITIES,
+  isExplicitOnlyCapability,
+  type Capability,
+} from "@/lib/mcp/tools/capabilities";
 import { HEADER_PROFILES } from "@/lib/auth/identity/header-profiles";
 import { actorFields } from "./audit";
 
@@ -77,7 +81,7 @@ const CapabilitiesField = z
   .min(1)
   .optional()
   .describe(
-    "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices). Omit for all capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio).",
+    "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices). Omit for all retrieval capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio). 'management' and 'openwebui_admin' are explicit-only privileged control planes: omitting never grants them, and only a caller that itself carries them may mint them.",
   );
 const ToolExposureField = z
   .enum(["flat", "discovery", "code"])
@@ -298,6 +302,16 @@ async function assertWithinCallerCeiling(
     const outside = childCaps.filter((c) => !allowed.has(c));
     if (outside.length > 0) {
       throw new Error(`capabilit(ies) outside the minting key's ceiling: ${outside.join(", ")}`);
+    }
+  } else {
+    // A `null` parent scope means "all implicit capabilities" — it never
+    // confers the explicit-only control planes, so a key can't escalate by
+    // minting a management-capable child it couldn't use itself.
+    const explicit = (child.capabilities ?? []).filter(isExplicitOnlyCapability);
+    if (explicit.length > 0) {
+      throw new Error(
+        `explicit-only capabilit(ies) not carried by the minting key: ${explicit.join(", ")}`,
+      );
     }
   }
 }

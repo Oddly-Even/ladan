@@ -71,7 +71,10 @@ export function buildManagementTool(args: BuildManagementToolArgs): ToolDefiniti
         async (raw, extra) => {
           let authz;
           try {
-            authz = authzFromActor(ctx.actor);
+            // Explicit-only: an api-key actor must literally carry `management`
+            // (capability filtering already hides these tools from other grants;
+            // this is the defense-in-depth gate behind registration).
+            authz = authzFromActor(ctx.actor, { requireCapability: "management" });
           } catch (err) {
             if (err instanceof AuthzError) return textResult(`Forbidden: ${err.message}`, true);
             throw err;

@@ -11,6 +11,8 @@ import {
   Rss,
   Landmark,
   Boxes,
+  Wrench,
+  Bot,
   type LucideIcon,
 } from "lucide-react";
 
@@ -39,6 +41,8 @@ const CAPABILITY_ICON: Record<ToolGroupKey, LucideIcon> = {
   ingest: FileInput,
   feeds: Rss,
   eservices: Landmark,
+  management: Wrench,
+  openwebui_admin: Bot,
   general: Boxes,
 };
 

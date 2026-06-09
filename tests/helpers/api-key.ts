@@ -5,15 +5,18 @@
  * returns the cleartext.
  */
 import { createApiKey } from "@/lib/auth/api-keys";
+import type { Capability } from "@/lib/mcp/tools/capabilities";
 
 export async function mintApiKeyForServer(
   mcpServerId: string,
   name = `Test key ${mcpServerId.slice(0, 8)}`,
+  opts?: { capabilities?: Capability[] },
 ): Promise<string> {
   const created = await createApiKey({
     name,
     scopeKind: "restricted",
     mcpServerIds: [mcpServerId],
+    capabilities: opts?.capabilities,
   });
   return created.cleartext;
 }

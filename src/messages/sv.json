@@ -2108,7 +2108,15 @@
         "file_workbench": "Filverkstad",
         "ingest": "Lägg till dokument (varaktig filinläsning)",
         "feeds": "Flöden",
-        "eservices": "E-tjänster"
+        "eservices": "E-tjänster",
+        "management": "Administration",
+        "openwebui_admin": "OpenWebUI-administration"
+      },
+      "privilegedLabel": "Privilegierad åtkomst",
+      "privilegedHint": "Kontrollplanets funktioner ingår aldrig i ”Alla” — ett åtkomstbevis når dem bara när de uttryckligen bockas i här. De ger innehavaren administrativ makt över hela installationen.",
+      "privilegedSublabel": {
+        "management": "Full operatörsstyrning via MCP (samlingar, källor, åtkomstbevis, endpoints).",
+        "openwebui_admin": "Administrera den kopplade OpenWebUI-instansen (modeller, promptar, assistenter)."
       }
     },
     "tabs": {
@@ -2256,7 +2264,9 @@
         "ingest": "Lägg till dokument",
         "feeds": "Flöden",
         "eservices": "E-tjänster",
-        "general": "Allmänt"
+        "general": "Allmänt",
+        "management": "Administration",
+        "openwebui_admin": "OpenWebUI-administration"
       }
     },
     "playground": {

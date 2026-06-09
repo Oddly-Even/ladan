@@ -21,11 +21,40 @@ describe("authzFromActor", () => {
   });
 
   it("an api-key actor carries admin authority", () => {
-    const key = authzFromActor({ kind: "api-key", apiKeyId: "k1" });
+    const key = authzFromActor({ kind: "api-key", apiKeyId: "k1", capabilities: null });
     expect(key.actorKind).toBe("api-key");
     expect(key.actorRef).toBe("k1");
     expect(key.ability.can("manage", "User")).toBe(true);
     expect(key.ability.can("manage", "ApiKey")).toBe(true);
+  });
+
+  it("requireCapability is explicit-only for api-key actors", () => {
+    const carried = authzFromActor(
+      { kind: "api-key", apiKeyId: "k1", capabilities: ["management"] },
+      { requireCapability: "management" },
+    );
+    expect(carried.ability.can("manage", "ApiKey")).toBe(true);
+
+    // A null (all-implicit) scope never confers an explicit-only capability.
+    expect(() =>
+      authzFromActor(
+        { kind: "api-key", apiKeyId: "k1", capabilities: null },
+        { requireCapability: "management" },
+      ),
+    ).toThrow(AuthzError);
+    expect(() =>
+      authzFromActor(
+        { kind: "api-key", apiKeyId: "k1", capabilities: ["knowledge"] },
+        { requireCapability: "management" },
+      ),
+    ).toThrow(AuthzError);
+
+    // Operators are role-gated, not capability-gated.
+    const operator = authzFromActor(
+      { kind: "operator", userId: "u1", role: "admin" },
+      { requireCapability: "management" },
+    );
+    expect(operator.ability.can("manage", "ApiKey")).toBe(true);
   });
 
   it("rejects oauth callers (v1) and a missing actor — fail safe", () => {

@@ -84,9 +84,15 @@ export async function resolveRestProjection(
   return { ok: true, ctx: { server, resolved } };
 }
 
-/** The privileged actor threaded onto tools — api_key → admin; none → null. */
+/** The privileged actor threaded onto tools — api_key → admin (gated on the grant's explicit capabilities); none → null. */
 function actorFor(resolved: ResolveMcpServerSuccess): ToolCallerActor | null {
-  return resolved.apiKeyId ? { kind: "api-key", apiKeyId: resolved.apiKeyId } : null;
+  return resolved.apiKeyId
+    ? {
+        kind: "api-key",
+        apiKeyId: resolved.apiKeyId,
+        capabilities: resolved.keyCeiling?.capabilities ?? null,
+      }
+    : null;
 }
 
 function toolCtxFor(ctx: RestProjectionContext): ToolContext {

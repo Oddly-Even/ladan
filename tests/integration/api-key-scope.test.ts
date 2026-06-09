@@ -193,7 +193,11 @@ describe("creator-ceiling attenuation on create_api_key", () => {
       collectionIds: [a.id],
       capabilities: ["knowledge"],
     });
-    const callerAuthz = authzFromActor({ kind: "api-key", apiKeyId: minting.id });
+    const callerAuthz = authzFromActor({
+      kind: "api-key",
+      apiKeyId: minting.id,
+      capabilities: ["knowledge"],
+    });
     const operatorAuthz = authzFromActor({
       kind: "operator",
       userId: "00000000-0000-0000-0000-000000000001",

@@ -139,11 +139,20 @@ async function main(): Promise<void> {
       continue;
     }
 
+    // Privileged templates are gated by explicit-only capabilities — mint them,
+    // or the synced entry's tools resolve to an empty surface.
+    const capabilities =
+      server.templateId === "management"
+        ? (["management"] as const)
+        : server.templateId === "openwebui-models"
+          ? (["openwebui_admin"] as const)
+          : undefined;
     const key = await createApiKey({
       name: `mcp.json sync (${server.slug})`,
       scopeKind: "restricted",
       mcpServerIds: [server.id],
       apiAccess: false,
+      ...(capabilities ? { capabilities: [...capabilities] } : {}),
     });
     next[server.slug] = {
       type: "http",

@@ -2133,7 +2133,15 @@
         "file_workbench": "File workbench",
         "ingest": "Add documents (durable file ingest)",
         "feeds": "Feeds",
-        "eservices": "E-services"
+        "eservices": "E-services",
+        "management": "Management",
+        "openwebui_admin": "OpenWebUI admin"
+      },
+      "privilegedLabel": "Privileged access",
+      "privilegedHint": "Control-plane capabilities are never included in “All” — a grant reaches them only when explicitly checked here. They give the bearer administrative power over this deployment.",
+      "privilegedSublabel": {
+        "management": "Full operator control plane over MCP (collections, sources, grants, endpoints).",
+        "openwebui_admin": "Administer the paired OpenWebUI instance (models, prompts, assistants)."
       }
     },
     "tabs": {
@@ -2281,7 +2289,9 @@
         "ingest": "Add documents",
         "feeds": "Feeds",
         "eservices": "E-services",
-        "general": "General"
+        "general": "General",
+        "management": "Management",
+        "openwebui_admin": "OpenWebUI admin"
       }
     },
     "playground": {

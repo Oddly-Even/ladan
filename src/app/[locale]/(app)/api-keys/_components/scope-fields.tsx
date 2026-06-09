@@ -4,7 +4,11 @@ import { useTranslations } from "next-intl";
 
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
-import { CAPABILITIES, type Capability } from "@/lib/mcp/tools/capabilities";
+import {
+  CAPABILITIES,
+  isExplicitOnlyCapability,
+  type Capability,
+} from "@/lib/mcp/tools/capabilities";
 import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
 
 export type CollectionOption = { id: string; slug: string; name: string };
@@ -44,11 +48,23 @@ export function ScopeFields({
     label: c.name,
     sublabel: c.slug,
   }));
-  const capabilityItems: SelectableItem[] = CAPABILITIES.map((cap) => ({
+  // Retrieval bundles in the main picker; the explicit-only control planes
+  // (management, openwebui_admin) live in their own admin-warned section —
+  // leaving the main picker empty ("All") never grants them.
+  const capabilityItems: SelectableItem[] = CAPABILITIES.filter(
+    (cap) => !isExplicitOnlyCapability(cap),
+  ).map((cap) => ({
     id: cap,
     label: t(`capability.${cap}`),
     sublabel: cap === "file_workbench" ? t("fileWorkbenchHint") : undefined,
   }));
+  const privilegedItems: SelectableItem[] = CAPABILITIES.filter(isExplicitOnlyCapability).map(
+    (cap) => ({
+      id: cap,
+      label: t(`capability.${cap}`),
+      sublabel: t(`privilegedSublabel.${cap}`),
+    }),
+  );
 
   return (
     <>
@@ -81,6 +97,20 @@ export function ScopeFields({
           emptyText=""
           monoSublabel={false}
           // The bundle set is small + fixed — no search box.
+          searchThreshold={Number.POSITIVE_INFINITY}
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <Label>{t("privilegedLabel")}</Label>
+        <p className="text-warning text-[11px]">{t("privilegedHint")}</p>
+        <SelectableList
+          items={privilegedItems}
+          selected={selectedCapabilities as Set<string>}
+          onToggle={(id) => onToggleCapability(id as Capability)}
+          searchPlaceholder=""
+          emptyText=""
+          monoSublabel={false}
           searchThreshold={Number.POSITIVE_INFINITY}
         />
       </div>

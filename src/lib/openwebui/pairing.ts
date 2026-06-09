@@ -28,7 +28,7 @@ import {
 } from "@/lib/auth/api-keys";
 import { loadConfig } from "@/lib/config";
 import { mcpEndpointFor } from "@/lib/mcp/mcp-servers";
-import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
+import { IMPLICIT_CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 import {
   clearPairingState,
   getConnectionPublic,
@@ -178,7 +178,11 @@ export async function pairConnection(
     scopeKind: "restricted",
     mcpServerIds: input.exposedServerIds,
     apiAccess: bridgePresent,
-    capabilities: bridgePresent ? null : CAPABILITIES.filter((c) => c !== "file_workbench"),
+    // Implicit bundles only — the explicit-only control planes (management,
+    // openwebui_admin) must never ride along on a pairing key.
+    capabilities: bridgePresent
+      ? null
+      : IMPLICIT_CAPABILITIES.filter((c) => c !== "file_workbench"),
   });
 
   // f. Best-effort: enable forwarded user-info headers. Export → merge the flag →

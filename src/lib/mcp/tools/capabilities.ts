@@ -56,12 +56,16 @@ export function isSessionScopedToolKind(kind: string): boolean {
  * Kinds NOT mapped to a bundle are **always-on / not capability-gated**:
  *   - `grounding` — free context, granted unconditionally.
  *   - `ask_user` / `apps_demo_greeting` — content-free UI affordances.
- *   - `management_op` / `openwebui_op` — privileged control-plane surfaces,
- *     not part of a knowledge endpoint's capability set (a scoped key never
- *     reaches a management server in practice; if it did, the bundle filter must
- *     not silently strip these — that's the management server's own authz job).
  * So when a key carries a capability scope, an un-bundled kind passes the filter
  * unchanged; only bundled kinds are gated.
+ *
+ * The privileged control-plane surfaces (`management_op` / `openwebui_op`) are
+ * **explicit-only** capabilities: a grant reaches them only when its capability
+ * scope literally lists `management` / `openwebui_admin`. The all-permissive
+ * `null` scope covers every implicit (retrieval) bundle but never these — so an
+ * unscoped grant can search knowledge everywhere yet never administer the
+ * deployment. Endpoints carry no per-grant access of their own, so this is THE
+ * gate in front of the control plane.
  */
 export const CAPABILITIES = [
   "knowledge",
@@ -72,10 +76,30 @@ export const CAPABILITIES = [
   "ingest",
   "feeds",
   "eservices",
+  "management",
+  "openwebui_admin",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 const CAPABILITY_SET: ReadonlySet<string> = new Set(CAPABILITIES);
+
+/**
+ * Capabilities a `null` (all-permissive) scope does NOT confer — they must be
+ * literally present in the grant's capability array. Privileged control planes.
+ */
+export const EXPLICIT_ONLY_CAPABILITIES: ReadonlySet<Capability> = new Set([
+  "management",
+  "openwebui_admin",
+]);
+
+export function isExplicitOnlyCapability(value: Capability): boolean {
+  return EXPLICIT_ONLY_CAPABILITIES.has(value);
+}
+
+/** The retrieval bundles a `null` (all-permissive) scope covers — everything but the explicit-only control planes. */
+export const IMPLICIT_CAPABILITIES: readonly Capability[] = CAPABILITIES.filter(
+  (c) => !EXPLICIT_ONLY_CAPABILITIES.has(c),
+);
 
 export function isCapability(value: string): value is Capability {
   return CAPABILITY_SET.has(value);
@@ -95,12 +119,14 @@ const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
   deep_research: "deep_research",
   search_feeds: "feeds",
   search_eservices: "eservices",
+  management_op: "management",
+  openwebui_op: "openwebui_admin",
 };
 
 /**
  * The capability bundle a tool kind belongs to, or `null` for an always-on /
- * not-capability-gated kind (grounding, ask_user, the privileged op surfaces).
- * A `null` result means the kind is exempt from capability-scope filtering.
+ * not-capability-gated kind (grounding, ask_user). A `null` result means the
+ * kind is exempt from capability-scope filtering.
  */
 export function capabilityForToolKind(kind: string): Capability | null {
   if (SESSION_SCOPED_TOOL_KINDS.has(kind)) return "file_workbench";
@@ -109,15 +135,16 @@ export function capabilityForToolKind(kind: string): Capability | null {
 
 /**
  * Whether a key whose capability ceiling is `allowed` may expose a tool of this
- * kind. `allowed === null` ⇒ unrestricted (legacy/unscoped key) ⇒ always true.
+ * kind. `allowed === null` ⇒ every implicit bundle (legacy/unscoped key) — but
+ * NEVER an explicit-only capability, which requires literal membership.
  * Un-bundled kinds (capability `null`) are always allowed.
  */
 export function toolKindAllowedByCapabilities(
   kind: string,
   allowed: readonly Capability[] | null,
 ): boolean {
-  if (allowed === null) return true;
   const cap = capabilityForToolKind(kind);
   if (cap === null) return true;
+  if (allowed === null) return !EXPLICIT_ONLY_CAPABILITIES.has(cap);
   return allowed.includes(cap);
 }
