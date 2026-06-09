@@ -76,7 +76,6 @@ COPY --chown=bun:bun --from=build /app/.next ./.next
 COPY --chown=bun:bun --from=build /app/package.json /app/bun.lock ./
 COPY --chown=bun:bun --from=build /app/next.config.mjs ./next.config.mjs
 COPY --chown=bun:bun --from=build /app/tsconfig.json ./tsconfig.json
-COPY --chown=bun:bun --from=build /app/instrumentation.ts ./instrumentation.ts
 COPY --chown=bun:bun --from=build /app/postcss.config.mjs ./postcss.config.mjs
 COPY --chown=bun:bun --from=build /app/drizzle ./drizzle
 COPY --chown=bun:bun --from=build /app/src ./src
