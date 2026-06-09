@@ -28,9 +28,12 @@ keep the main content, drop the nav/footer noise, and preserve links/tables?
 | `readability-linkedom` | same algorithm + Turndown config, Readability on linkedom       |
 | `defuddle-linkedom`    | Defuddle (Markdown output) on linkedom                          |
 
-See `candidates.ts`. The linkedom candidate mirrors `extract.ts` exactly (same
-Turndown config, same 200-char Readability threshold, same cheerio fallback) so
-the diff isolates the DOM-layer change.
+See `candidates.ts`. The linkedom candidate imports the production internals
+(`turndown`, `READABILITY_MIN_CHARS`, `cheerioFallback` — exported from
+`extract.ts`) rather than mirroring them, so it can never drift from what
+production does; only the DOM layer differs. linkedom is given the page URL via
+`parseHTML(html, { location })` plus `documentURI`, which makes relative-link
+and in-page-anchor resolution match jsdom's `{ url }` behavior.
 
 ## Run
 
@@ -43,7 +46,7 @@ Outputs land in `./out` (gitignored):
 
 - `<fixture>.compare.md` — all candidates side by side under headings.
 - `<fixture>.<id>.md` — each candidate alone (for `diff` / split-pane).
-- `SUMMARY.md` — table of chars/words/path/ms per fixture×candidate.
+- `SUMMARY.md` — table of chars/words/Δlines/path/ms per fixture×candidate.
 
 ## Corpus
 
@@ -51,12 +54,23 @@ Fixtures (`./fixtures`, committed for offline/deterministic runs) span the real
 crawl targets: municipal homepages (nav-heavy listing pages), deeper municipal
 content/service pages (the RAG ingest target), and an article-shaped page. The
 two ~1MB stress pages used for the perf benchmark are intentionally left out —
-fidelity is about output quality, not throughput. Add pages via `urls.ts`.
+fidelity is about output quality, not throughput.
+
+Add pages via `urls.ts`: every fixture **must** have a `FIXTURE_URLS` entry
+holding the URL the HTML is actually served from (the final URL after
+redirects — candidates resolve relative links against it, so a stale mapping
+corrupts the comparison; `run.ts` hard-errors on unmapped fixtures and
+`fetch.ts` refuses to save a fixture whose URL now redirects elsewhere).
+`fetch.ts` decodes bodies charset-aware (legacy ISO-8859-1 municipal pages
+would be mojibake'd by plain `res.text()`) and uses the house
+`ladan/<component>` user-agent with a 12 s timeout.
 
 ## Reading the results
 
 Word count is **not** a quality score. A higher count can mean an alternative
-recovered real content Readability dropped — or that it kept boilerplate. Open
-the `.compare.md` files and look for: missing main content, retained
-nav/footer/cookie noise, relative vs absolute links, broken tables, and whether
-`current` fell back to the cheerio path (`path=cheerio-fallback`).
+recovered real content Readability dropped — or that it kept boilerplate. The
+**Δlines** column is the line-level delta vs `current` (0 = identical output) —
+use it to spot which fixtures actually diverge, then open the `.compare.md`
+files and look for: missing main content, retained nav/footer/cookie noise,
+relative vs absolute links, broken tables, and whether `current` fell back to
+the cheerio path (`path=cheerio-fallback`).
