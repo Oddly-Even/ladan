@@ -18,7 +18,8 @@ import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { resourceTagFilterOptions } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-source-dialog";
-import { CrawlsTable, type CrawlRow } from "./crawls-table";
+import { type CrawlRow } from "./crawls-table";
+import { CrawlsList } from "./crawls-list";
 import { LiveRunsSummary } from "./_components/live-runs-summary";
 
 export const dynamic = "force-dynamic";
@@ -376,7 +377,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
           />
 
           {pageRows.length > 0 ? (
-            <CrawlsTable rows={crawlRows} />
+            <CrawlsList rows={crawlRows} availableCollections={availableCollections} />
           ) : (
             <EmptyState
               icon={<Globe className="size-5" strokeWidth={1.5} />}

@@ -5,7 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
-import { DataTable } from "@/components/ui/data-table";
+import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { HealthBadge } from "@/components/health-badge";
 import { formatCost } from "@/lib/format";
 import type { SourceHealthKind } from "@/lib/health/source-health";
@@ -49,7 +49,13 @@ function formatCadence(minutes: number): string {
   return remainder === 0 ? `${hours} h` : `${hours} h ${remainder} min`;
 }
 
-export function CrawlsTable({ rows }: { rows: CrawlRow[] }) {
+export function CrawlsTable({
+  rows,
+  selection,
+}: {
+  rows: CrawlRow[];
+  selection?: DataTableSelection<CrawlRow>;
+}) {
   const t = useTranslations("Sources.index");
   const tTags = useTranslations("ResourceTags");
   const format = useFormatter();
@@ -190,5 +196,13 @@ export function CrawlsTable({ rows }: { rows: CrawlRow[] }) {
     },
   ];
 
-  return <DataTable columns={columns} data={rows} getRowId={(r) => r.id} aria-label={t("title")} />;
+  return (
+    <DataTable
+      columns={columns}
+      data={rows}
+      getRowId={(r) => r.id}
+      selection={selection}
+      aria-label={t("title")}
+    />
+  );
 }

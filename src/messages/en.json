@@ -45,6 +45,28 @@
     "noMatches": "No matches",
     "filterSearchPlaceholder": "Search…"
   },
+  "BulkActions": {
+    "selectedCount": "{count, plural, =0 {Nothing selected} one {# selected} other {# selected}}",
+    "selectAll": "Select all on this page",
+    "selectRow": "Select {label}",
+    "clearSelection": "Clear selection",
+    "delete": "Delete",
+    "pause": "Pause",
+    "resume": "Resume",
+    "rerun": "Run now",
+    "tag": "Tag",
+    "move": "Add to knowledge space",
+    "confirmDeleteTitle": "Delete {count, plural, one {# item} other {# items}}?",
+    "confirmDeleteBody": "The selected items are removed. This cannot be undone.",
+    "tagPickerTitle": "Tag {count, plural, one {# source} other {# sources}}",
+    "tagPickerPlaceholder": "Tag name",
+    "tagPickerConfirm": "Apply tag",
+    "movePickerTitle": "Add {count, plural, one {# source} other {# sources}} to a knowledge space",
+    "movePickerConfirm": "Add",
+    "toastSuccess": "{count, plural, one {# item updated} other {# items updated}}",
+    "toastPartial": "{succeeded} of {total} succeeded",
+    "toastFailed": "The action failed"
+  },
   "Sort": {
     "label": "Sort by",
     "options": {

@@ -45,6 +45,28 @@
     "noMatches": "Inga träffar",
     "filterSearchPlaceholder": "Sök…"
   },
+  "BulkActions": {
+    "selectedCount": "{count, plural, =0 {Inget valt} one {# vald} other {# valda}}",
+    "selectAll": "Markera alla på sidan",
+    "selectRow": "Markera {label}",
+    "clearSelection": "Avmarkera alla",
+    "delete": "Ta bort",
+    "pause": "Pausa",
+    "resume": "Återuppta",
+    "rerun": "Kör nu",
+    "tag": "Tagga",
+    "move": "Lägg till i kunskapsyta",
+    "confirmDeleteTitle": "Ta bort {count, plural, one {# objekt} other {# objekt}}?",
+    "confirmDeleteBody": "De markerade objekten tas bort. Detta kan inte ångras.",
+    "tagPickerTitle": "Tagga {count, plural, one {# källa} other {# källor}}",
+    "tagPickerPlaceholder": "Taggnamn",
+    "tagPickerConfirm": "Använd tagg",
+    "movePickerTitle": "Lägg till {count, plural, one {# källa} other {# källor}} i en kunskapsyta",
+    "movePickerConfirm": "Lägg till",
+    "toastSuccess": "{count, plural, one {# objekt uppdaterat} other {# objekt uppdaterade}}",
+    "toastPartial": "{succeeded} av {total} lyckades",
+    "toastFailed": "Åtgärden misslyckades"
+  },
   "Sort": {
     "label": "Sortera efter",
     "options": {

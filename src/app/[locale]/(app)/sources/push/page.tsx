@@ -13,7 +13,8 @@ import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { CreatePushSourceButton } from "./create-push-source-button";
-import { PushSourcesTable, type PushSourceRow } from "./push-sources-table";
+import { type PushSourceRow } from "./push-sources-table";
+import { PushSourcesList } from "./push-sources-list";
 
 export const dynamic = "force-dynamic";
 
@@ -196,7 +197,7 @@ export default async function PushSourcesPage({ searchParams }: { searchParams: 
           />
 
           {rows.length > 0 ? (
-            <PushSourcesTable rows={pageRows} />
+            <PushSourcesList rows={pageRows} />
           ) : (
             <EmptyState
               icon={<Webhook className="size-5" strokeWidth={1.5} />}

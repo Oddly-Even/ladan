@@ -48,11 +48,13 @@ import {
   resumeSourceCommand,
   retryFailedPushDocumentsCommand,
   setPushSourcePausedCommand,
+  setSourceTagsCommand,
   syncRobotsCommand,
   triggerRunCommand,
   unlinkSourceCommand,
   updateSourceCommand,
 } from "@/lib/commands/sources";
+import { runBulk, type BulkResult } from "@/lib/commands/bulk";
 import type { ListPushDocumentsOptions } from "@/lib/data-sources/documents";
 
 export async function listSourcesAction(collectionSlug: string) {
@@ -361,5 +363,140 @@ export async function pauseSourceAction(sourceId: string) {
 export async function resumeSourceAction(sourceId: string) {
   const result = await resumeSourceCommand(await authzFromSession(), sourceId);
   revalidatePath("/crawls");
+  return result;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Bulk actions                                                               */
+/*                                                                            */
+/* Each fans the page-scoped selection out over the matching single-item      */
+/* command via `runBulk`, so every item keeps its own RBAC check + audit row  */
+/* and partial failures surface as `{ succeeded, failed }`. The one upfront    */
+/* `authz.require(...)` fails the whole batch fast for a fully denied caller.  */
+/* -------------------------------------------------------------------------- */
+
+export async function bulkDeleteSourcesAction(ids: string[]): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const result = await runBulk(ids, (id) => deleteSourceStandaloneCommand(authz, id));
+  revalidatePath("/crawls");
+  return result;
+}
+
+export async function bulkPauseSourcesAction(ids: string[]): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const result = await runBulk(ids, (id) => pauseSourceCommand(authz, id));
+  revalidatePath("/crawls");
+  return result;
+}
+
+export async function bulkResumeSourcesAction(ids: string[]): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const result = await runBulk(ids, (id) => resumeSourceCommand(authz, id));
+  revalidatePath("/crawls");
+  return result;
+}
+
+/**
+ * Bulk re-run. Each source carries the collection to run it under (its first
+ * linked collection, resolved client-side from the row). Paused / already-
+ * running sources throw inside `triggerRunCommand` and land in `failed` — the
+ * partial toast is the normal outcome for a mixed selection.
+ */
+export async function bulkTriggerRunSourcesAction(
+  items: { sourceId: string; collectionSlug: string }[],
+): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const slugById = new Map(items.map((i) => [i.sourceId, i.collectionSlug]));
+  const result = await runBulk(
+    items.map((i) => i.sourceId),
+    (id) => {
+      const slug = slugById.get(id);
+      if (!slug) throw new Error("Source is not linked to a knowledge space");
+      return triggerRunCommand(authz, slug, id, { force: true });
+    },
+  );
+  revalidatePath("/crawls");
+  return result;
+}
+
+export async function bulkTagSourcesAction(
+  ids: string[],
+  tag: { key: string; label: string },
+): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const result = await runBulk(ids, (id) => setSourceTagsCommand(authz, id, [tag]));
+  revalidatePath("/crawls");
+  return result;
+}
+
+export async function bulkLinkSourcesToCollectionAction(
+  ids: string[],
+  collectionSlug: string,
+): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const result = await runBulk(ids, (id) =>
+    linkSourceToCollectionsCommand(authz, id, [collectionSlug]),
+  );
+  revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/crawls");
+  return result;
+}
+
+/* Push sources (`/sources/push`) are homogeneous — each row is a data-source
+   id — so delete, pause, and resume fan out directly. */
+
+export async function bulkDeletePushSourcesAction(ids: string[]): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const result = await runBulk(ids, (id) => deletePushSourceCommand(authz, id));
+  revalidatePath("/sources/push");
+  revalidatePath("/sources");
+  return result;
+}
+
+export async function bulkSetPushSourcesPausedAction(
+  ids: string[],
+  paused: boolean,
+): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const result = await runBulk(ids, (id) => setPushSourcePausedCommand(authz, id, paused));
+  revalidatePath("/sources/push");
+  return result;
+}
+
+/**
+ * Bulk delete from the heterogeneous `/sources` overview. The row id is the
+ * synthetic overview id; web rows delete their crawl source, push rows delete
+ * the data source, and manual-upload rows have no standalone delete (they are
+ * files inside a collection) so they fail with a clear message.
+ */
+export async function bulkDeleteSourceRowsAction(
+  items: { id: string; kind: "web" | "manual_upload" | "push"; crawlSourceId: string | null }[],
+): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("update", "Source");
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const result = await runBulk(
+    items.map((i) => i.id),
+    (id) => {
+      const item = byId.get(id);
+      if (!item) throw new Error("Unknown source");
+      if (item.kind === "push") return deletePushSourceCommand(authz, id);
+      if (item.kind === "web" && item.crawlSourceId) {
+        return deleteSourceStandaloneCommand(authz, item.crawlSourceId);
+      }
+      throw new Error("This source kind cannot be bulk-deleted here");
+    },
+  );
+  revalidatePath("/sources");
+  revalidatePath("/crawls");
+  revalidatePath("/sources/push");
   return result;
 }

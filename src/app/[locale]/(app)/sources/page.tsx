@@ -14,7 +14,8 @@ import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@
 import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
-import { SourcesTable, type SourceRow } from "./sources-table";
+import { type SourceRow } from "./sources-table";
+import { SourcesList } from "./sources-list";
 
 export const dynamic = "force-dynamic";
 
@@ -196,7 +197,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
           />
 
           {rows.length > 0 ? (
-            <SourcesTable rows={pageRows} />
+            <SourcesList rows={pageRows} />
           ) : (
             <EmptyState
               icon={<Database className="size-5" strokeWidth={1.5} />}

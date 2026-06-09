@@ -7,6 +7,7 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
+import { addResourceTags } from "@/lib/resource-tags";
 import type {
   CrawlSourceCreate,
   CrawlSourceUpdate,
@@ -412,6 +413,41 @@ export function pauseSourceCommand(authz: AuthzContext, sourceId: string) {
       const result = await pauseSource(sourceId);
       if (!result) throw new Error("Source not found");
       return result;
+    },
+  );
+}
+
+/**
+ * Add operator tags to a crawl source. Add-semantics (not replace) so a bulk
+ * "tag these N sources" never clobbers tags a source already carries — the
+ * unique `(resourceType, resourceId, key)` index makes a re-apply a no-op.
+ * Audited under the existing `admin.crawl_source.update` vocabulary with a
+ * `subtype` tag, mirroring `setApiKeyTagsCommand`.
+ */
+export function setSourceTagsCommand(
+  authz: AuthzContext,
+  sourceId: string,
+  tags: { key: string; label: string }[],
+) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.crawl_source.update",
+      ...actorFields(authz),
+      targetType: "crawl_source",
+      targetId: sourceId,
+      params: { subtype: "set-tags", sourceId, tags },
+    },
+    async () => {
+      await addResourceTags(
+        tags.map((tag) => ({
+          resourceType: "crawl_source" as const,
+          resourceId: sourceId,
+          key: tag.key,
+          label: tag.label,
+        })),
+      );
+      return { tagged: tags.length };
     },
   );
 }

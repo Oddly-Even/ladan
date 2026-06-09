@@ -155,6 +155,7 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [Evaluation harness](docs/evaluation.md)
 - [Insights (knowledge-gap analytics)](docs/insights.md)
 - [Web crawling and sources](docs/crawling.md)
+- [Bulk actions on list views](docs/bulk-actions.md)
 - [Push ingestion (the indexing API for arbitrary source systems)](docs/push-ingestion.md)
 - [File uploads and file-workbench](docs/file-workbench.md)
 - [Sandboxing server-side code & SQL execution](docs/sandboxing.md)

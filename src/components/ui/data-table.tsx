@@ -21,6 +21,7 @@ import {
   type Column,
   type ColumnDef,
   type RowData,
+  type RowSelectionState,
   type SortingState,
   flexRender,
   getCoreRowModel,
@@ -31,6 +32,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -39,6 +41,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+
+/**
+ * Opt-in row selection. When passed, `DataTable` injects a leading checkbox
+ * column (page-scoped select-all + indeterminate header) and reports the
+ * selected ids back through `onChange`. Selection is controlled and
+ * page-scoped — the ids are exactly the rows currently rendered. Requires the
+ * caller to pass `getRowId` (TanStack keys selection by it); without it the
+ * checkboxes can't map to stable ids.
+ */
+export type DataTableSelection<TData> = {
+  selectedIds: string[];
+  onChange: (ids: string[]) => void;
+  ariaLabel?: { header?: string; row?: (row: TData) => string };
+};
 
 type Align = "left" | "right" | "center";
 
@@ -68,6 +84,7 @@ export function DataTable<TData, TValue>({
   columns,
   data,
   getRowId,
+  selection,
   empty,
   emptyLabel,
   initialSorting,
@@ -79,6 +96,8 @@ export function DataTable<TData, TValue>({
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
   getRowId?: (row: TData, index: number) => string;
+  /** Opt-in page-scoped row selection (see `DataTableSelection`). */
+  selection?: DataTableSelection<TData>;
   /** Rendered instead of the table when there are zero rows (e.g. <EmptyState />). */
   empty?: React.ReactNode;
   /** Fallback in-card message when `empty` isn't provided and there are no rows. */
@@ -92,12 +111,34 @@ export function DataTable<TData, TValue>({
 }) {
   const [sorting, setSorting] = React.useState<SortingState>(initialSorting ?? []);
 
+  // Derive TanStack's RowSelectionState from the controlled `selectedIds` — no
+  // second source of truth. Keyed by `getRowId`, so selection only works when
+  // the caller passes one.
+  const rowSelection = React.useMemo<RowSelectionState>(
+    () => Object.fromEntries((selection?.selectedIds ?? []).map((id) => [id, true])),
+    [selection?.selectedIds],
+  );
+
+  // The select column is injected here so no list has to redefine it. It reuses
+  // the `meta.width` convention to fit the table-fixed layout.
+  const allColumns = React.useMemo<ColumnDef<TData, TValue>[]>(
+    () => (selection ? [selectionColumn<TData, TValue>(selection.ariaLabel), ...columns] : columns),
+    [columns, selection],
+  );
+
   const table = useReactTable({
     data,
-    columns,
+    columns: allColumns,
     getRowId,
-    state: { sorting },
+    enableRowSelection: !!selection,
+    state: { sorting, ...(selection ? { rowSelection } : {}) },
     onSortingChange: setSorting,
+    onRowSelectionChange: selection
+      ? (updater) => {
+          const next = typeof updater === "function" ? updater(rowSelection) : updater;
+          selection.onChange(Object.keys(next).filter((id) => next[id]));
+        }
+      : undefined,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
@@ -144,7 +185,7 @@ export function DataTable<TData, TValue>({
           {table.getRowModel().rows.length === 0 ? (
             <TableRow className="hover:bg-transparent">
               <TableCell
-                colSpan={columns.length}
+                colSpan={allColumns.length}
                 className="text-muted-foreground py-10 text-center text-sm"
               >
                 {emptyLabel}
@@ -173,6 +214,36 @@ export function DataTable<TData, TValue>({
       {footer}
     </Card>
   );
+}
+
+/**
+ * The injected leading checkbox column. `id: "__select"`, never sortable, fixed
+ * narrow width. Header drives page-scoped select-all with an indeterminate
+ * middle state; cells toggle their own row.
+ */
+function selectionColumn<TData, TValue>(
+  ariaLabel?: DataTableSelection<TData>["ariaLabel"],
+): ColumnDef<TData, TValue> {
+  return {
+    id: "__select",
+    enableSorting: false,
+    meta: { width: "w-10" },
+    header: ({ table }) => (
+      <Checkbox
+        checked={table.getIsAllPageRowsSelected()}
+        indeterminate={table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected()}
+        onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+        aria-label={ariaLabel?.header}
+      />
+    ),
+    cell: ({ row }) => (
+      <Checkbox
+        checked={row.getIsSelected()}
+        onCheckedChange={(value) => row.toggleSelected(!!value)}
+        aria-label={ariaLabel?.row?.(row.original)}
+      />
+    ),
+  };
 }
 
 /**

@@ -7,7 +7,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DataTable } from "@/components/ui/data-table";
+import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,7 +44,13 @@ function KindBadge({ kind, label }: { kind: SourceRow["kind"]; label: string }) 
   );
 }
 
-export function SourcesTable({ rows }: { rows: SourceRow[] }) {
+export function SourcesTable({
+  rows,
+  selection,
+}: {
+  rows: SourceRow[];
+  selection?: DataTableSelection<SourceRow>;
+}) {
   const t = useTranslations("Sources.overview");
   const format = useFormatter();
 
@@ -142,5 +148,13 @@ export function SourcesTable({ rows }: { rows: SourceRow[] }) {
     },
   ];
 
-  return <DataTable columns={columns} data={rows} getRowId={(r) => r.id} aria-label={t("title")} />;
+  return (
+    <DataTable
+      columns={columns}
+      data={rows}
+      getRowId={(r) => r.id}
+      selection={selection}
+      aria-label={t("title")}
+    />
+  );
 }

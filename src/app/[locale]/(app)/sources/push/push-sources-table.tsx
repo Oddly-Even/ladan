@@ -10,7 +10,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { deletePushSourceAction } from "@/app/actions/sources";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DataTable } from "@/components/ui/data-table";
+import { DataTable, type DataTableSelection } from "@/components/ui/data-table";
 import { ConfirmDialog } from "@/components/ui/form-dialog";
 import {
   DropdownMenu,
@@ -32,7 +32,13 @@ export type PushSourceRow = {
   createdAt: string;
 };
 
-export function PushSourcesTable({ rows }: { rows: PushSourceRow[] }) {
+export function PushSourcesTable({
+  rows,
+  selection,
+}: {
+  rows: PushSourceRow[];
+  selection?: DataTableSelection<PushSourceRow>;
+}) {
   const t = useTranslations("Sources.push");
   const format = useFormatter();
 
@@ -118,7 +124,15 @@ export function PushSourcesTable({ rows }: { rows: PushSourceRow[] }) {
     },
   ];
 
-  return <DataTable columns={columns} data={rows} getRowId={(r) => r.id} aria-label={t("title")} />;
+  return (
+    <DataTable
+      columns={columns}
+      data={rows}
+      getRowId={(r) => r.id}
+      selection={selection}
+      aria-label={t("title")}
+    />
+  );
 }
 
 function PushSourceRowActions({ id }: { id: string }) {
