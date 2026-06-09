@@ -5,6 +5,8 @@ name: Release image
 
 on:
   push:
+    # main → build :latest and deploy it; tags → build the versioned image + :latest.
+    branches: [main]
     tags:
       - "v*.*.*"
   workflow_dispatch:
@@ -13,6 +15,12 @@ on:
         description: "Override tag (e.g. v0.0.1-rc.1). Leave blank to use the triggering tag."
         required: false
         type: string
+
+# A newer main push supersedes an in-flight one; tags have unique refs so never
+# cancel each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -94,3 +102,28 @@ jobs:
           cache-to: type=registry,ref=ghcr.io/oddly-even/ladan:buildcache,mode=max
           provenance: true
           sbom: true
+
+      # Deploy the image we just pushed. meta.outputs.version is the primary tag:
+      # `latest` on a main push / tagless dispatch, the semver (e.g. 0.3.1) on a tag.
+      # A short-lived token from the `ladan-infra` GitHub App scopes write to the
+      # ladan-infra repo only — no PAT.
+      # Only deploy on a push (main or tag) or a manual run on main — never a
+      # dispatch from a feature branch (which would ship that branch as :latest).
+      - name: Mint ladan-infra deploy token
+        id: deploy-token
+        if: ${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.LADAN_INFRA_APP_ID }}
+          private-key: ${{ secrets.LADAN_INFRA_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ladan-infra
+
+      - name: Trigger ladan-infra deploy
+        if: ${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ steps.deploy-token.outputs.token }}
+        run: |
+          gh api repos/${{ github.repository_owner }}/ladan-infra/dispatches \
+            -f event_type=ladan-image-pushed \
+            -f 'client_payload[image_tag]=${{ steps.meta.outputs.version }}'
