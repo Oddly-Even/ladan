@@ -482,7 +482,7 @@
       "hideSpec": "Dölj verktygsspecifikation"
     },
     "toolFlow": {
-      "viewFlow": "Visa flöde",
+      "learnMore": "Läs mer om verktygsanropen",
       "dialogTitle": "Verktygets anropsflöde",
       "dialogDescription": "En stegvis förhandsvisning av vad verktyget gör internt när det anropas.",
       "sidebarHeader": "Verktyg",
@@ -1539,9 +1539,11 @@
     },
     "mcpExposure": {
       "title": "MCP-exponering",
-      "serverCount": "{count, plural, one {# server} other {# servrar}}",
+      "createGrant": "Skapa API-nyckel",
+      "grantsTitle": "Åtkomst",
+      "grantsEmpty": "Inga API-nycklar exponerar den här samlingen än.",
       "emptyTitle": "Ingen endpoint än",
-      "emptyDescription": "Den här samlingen nås via inbäddningsmodellens universella endpoint så snart en finns — samlingar ansluts automatiskt, det finns inget att exponera manuellt.",
+      "emptyDescription": "Den här samlingen nås via inbäddningsmodellens universella endpoint. Skapa en API-nyckel för att ge en integration åtkomst till den.",
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"

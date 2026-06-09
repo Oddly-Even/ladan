@@ -12,47 +12,106 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import type { McpServerExposingCollection } from "@/lib/mcp/mcp-servers";
+import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
+
+type WizardOption = { id: string; slug: string; name: string };
+type ScopedKey = { id: string; name: string };
 
 /**
- * Side panel on the Collection detail page — a **read-only** view of the MCP
- * endpoint(s) this Collection is reachable through. Exposure is no longer a
- * manual per-collection step: a Collection automatically joins its embedding
- * model's **universal endpoint** at creation (see
- * `ensureUniversalEndpointForEmbeddingModel`), so there is nothing to "expose".
- * The "Manage →" link navigates to the endpoint's detail page.
+ * Panel on the Collection detail page's MCP tab. Two jobs:
+ *   1. List the MCP **endpoint(s)** this Collection is reachable through —
+ *      read-only, since a Collection auto-joins its embedding model's universal
+ *      endpoint at creation (see `ensureUniversalEndpointForEmbeddingModel`).
+ *   2. Let the operator **expose the Collection** by minting an API key (grant)
+ *      pre-scoped to it (the wizard is the same `/api-keys` flow, pre-checked),
+ *      and see which grants already scope to it.
  */
-export function McpExposurePanel({ servers }: { servers: McpServerExposingCollection[] }) {
+export function McpExposurePanel({
+  servers,
+  scopedKeys,
+  collectionId,
+  wizardServers,
+  wizardCollections,
+}: {
+  servers: McpServerExposingCollection[];
+  scopedKeys: ScopedKey[];
+  collectionId: string;
+  wizardServers: WizardOption[];
+  wizardCollections: WizardOption[];
+}) {
   const t = useTranslations("Collections.mcpExposure");
 
-  return (
-    <aside className="grid gap-3 lg:sticky lg:top-7 lg:self-start">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-foreground text-[13px] font-medium tracking-[-0.005em]">
-          {t("title")}
-        </h2>
-        {servers.length > 0 ? (
-          <span className="text-muted-foreground text-[11px]">
-            {t("serverCount", { count: servers.length })}
-          </span>
-        ) : null}
-      </div>
+  const createGrant = (
+    <NewApiKeyDialog
+      servers={wizardServers}
+      collections={wizardCollections}
+      initialCollectionIds={[collectionId]}
+      triggerLabel={t("createGrant")}
+      triggerSize="sm"
+      triggerVariant="outline"
+    />
+  );
 
-      {servers.length === 0 ? (
-        <Card className="px-4">
-          <EmptyState
-            size="sm"
-            icon={<Plug className="size-4" strokeWidth={1.5} />}
-            title={t("emptyTitle")}
-            description={t("emptyDescription")}
-          />
-        </Card>
-      ) : (
-        <div className="grid gap-2">
-          {servers.map((s) => (
-            <ServerCard key={s.id} server={s} />
-          ))}
+  return (
+    <aside className="grid gap-6 lg:sticky lg:top-7 lg:self-start">
+      <section className="grid gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-foreground text-[13px] font-medium tracking-[-0.005em]">
+            {t("title")}
+          </h2>
+          {servers.length > 0 ? createGrant : null}
         </div>
-      )}
+
+        {servers.length === 0 ? (
+          <Card className="px-4">
+            <EmptyState
+              size="sm"
+              icon={<Plug className="size-4" strokeWidth={1.5} />}
+              title={t("emptyTitle")}
+              description={t("emptyDescription")}
+              primaryAction={createGrant}
+            />
+          </Card>
+        ) : (
+          <div className="grid gap-2">
+            {servers.map((s) => (
+              <ServerCard key={s.id} server={s} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="grid gap-3">
+        <h2 className="text-foreground text-[13px] font-medium tracking-[-0.005em]">
+          {t("grantsTitle")}
+        </h2>
+        {scopedKeys.length === 0 ? (
+          <p className="text-muted-foreground text-[12px] leading-snug">{t("grantsEmpty")}</p>
+        ) : (
+          <div className="grid gap-2">
+            {scopedKeys.map((key) => (
+              <Card key={key.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span aria-hidden className="bg-brand size-1.5 shrink-0 rounded-full" />
+                  <span className="truncate text-[13px] font-medium tracking-[-0.005em]">
+                    {key.name}
+                  </span>
+                  <Badge variant="outline" className="font-mono">
+                    api-key
+                  </Badge>
+                </div>
+                <Link
+                  href={`/api-keys/${key.id}`}
+                  className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 text-[11px] transition-colors"
+                >
+                  {t("manageLink")}
+                  <ArrowUpRight className="size-3" aria-hidden />
+                </Link>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
     </aside>
   );
 }

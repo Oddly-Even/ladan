@@ -464,6 +464,37 @@ async function queryApiKeyPage(
   return { rows: await hydrateScope(rows), total: totals?.total ?? 0 };
 }
 
+/**
+ * Active grants whose collection ceiling explicitly includes `collectionId`,
+ * newest first — surfaced on the collection page's MCP tab so an operator can
+ * see what already exposes the collection. Note: `scopeKind:'all'` grants with
+ * no ceiling reach every collection globally and are intentionally NOT listed
+ * here (they belong on `/api-keys`, not pinned to one collection).
+ */
+export async function listApiKeysForCollection(collectionId: string): Promise<ApiKeyWithScope[]> {
+  const rows = await db
+    .select()
+    .from(apiKey)
+    .where(
+      and(
+        isNull(apiKey.revokedAt),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(apiKeyCollection)
+            .where(
+              and(
+                eq(apiKeyCollection.apiKeyId, apiKey.id),
+                eq(apiKeyCollection.collectionId, collectionId),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(desc(apiKey.createdAt), apiKey.id);
+  return hydrateScope(rows);
+}
+
 /** Distinct origins present, for the origin filter facet + group-by-origin view. */
 export async function listApiKeyOrigins(): Promise<string[]> {
   const rows = await db

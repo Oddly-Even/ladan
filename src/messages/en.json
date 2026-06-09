@@ -482,7 +482,7 @@
       "hideSpec": "Hide tool specification"
     },
     "toolFlow": {
-      "viewFlow": "View flow",
+      "learnMore": "Learn more about the tool calls",
       "dialogTitle": "Tool call flow",
       "dialogDescription": "A step-by-step preview of what this tool does internally when it is called.",
       "sidebarHeader": "Tools",
@@ -1564,9 +1564,11 @@
     },
     "mcpExposure": {
       "title": "MCP exposure",
-      "serverCount": "{count, plural, one {# server} other {# servers}}",
+      "createGrant": "Create API key",
+      "grantsTitle": "Access",
+      "grantsEmpty": "No API keys expose this collection yet.",
       "emptyTitle": "No endpoint yet",
-      "emptyDescription": "This Collection is reachable through its embedding model's universal endpoint once one exists — collections join automatically, there is nothing to expose manually.",
+      "emptyDescription": "This Collection is reachable through its embedding model's universal endpoint. Create an API key to give an integration access to it.",
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"

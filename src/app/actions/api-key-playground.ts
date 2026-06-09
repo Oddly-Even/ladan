@@ -15,6 +15,7 @@ import { loadApiKeyWithScope, resolveApiKeyCeiling } from "@/lib/auth/api-keys";
 import { isSystemEndpoint, listMcpServers } from "@/lib/mcp/mcp-servers";
 import { toolsForMcpServer } from "@/lib/mcp/tool-registry";
 import { toolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
+import { operatorToolDescription } from "@/lib/mcp/i18n/tool-descriptions";
 import { buildAssistantSteeringPrompt } from "@/lib/mcp/steering-prompt";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import type { AppLocale } from "@/i18n/routing";
@@ -85,7 +86,10 @@ export async function apiKeyEffectiveToolsAction(
       .map((t) => ({
         name: t.name,
         title: t.title,
-        description: t.description,
+        // Operator-facing localized blurb for the UI, falling back to the
+        // wire description (the LLM prompt) for kinds without one. The wire
+        // path keeps the engineered English `description` untouched.
+        description: operatorToolDescription(t.kind ?? "", locale) ?? t.description,
         kind: t.kind ?? null,
       }));
     out.push({ slug: server.slug, name: server.name, tools: effective });

@@ -34,6 +34,7 @@ export function NewApiKeyDialog({
   servers,
   collections,
   initialOpen = false,
+  initialCollectionIds,
   onCreated,
   triggerLabel,
   triggerSize,
@@ -43,6 +44,12 @@ export function NewApiKeyDialog({
   collections: CollectionOption[];
   /** Auto-open on mount — used by the Dashboard "Connect an integration" CTA (`?new=1`). */
   initialOpen?: boolean;
+  /**
+   * Pre-check these collections in step 2 — used when launching the wizard from a
+   * Collection's MCP tab so the new grant is scoped to that collection by default.
+   * Still editable: the operator can add or remove collections before creating.
+   */
+  initialCollectionIds?: string[];
   /**
    * When set, the dialog is embedded (e.g. the eval "New grant" flow): on create
    * it calls this with the new grant id instead of navigating to the key page,
@@ -64,7 +71,9 @@ export function NewApiKeyDialog({
   const [scopeKind, setScopeKind] = useState<"all" | "restricted">("all");
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selectedServers, setSelectedServers] = useState<Set<string>>(new Set());
-  const [selectedCollections, setSelectedCollections] = useState<Set<string>>(new Set());
+  const [selectedCollections, setSelectedCollections] = useState<Set<string>>(
+    () => new Set(initialCollectionIds ?? []),
+  );
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(new Set());
   const [toolExposure, setToolExposure] = useState<ToolExposure>("flat");
   const [apiAccess, setApiAccess] = useState(true);
@@ -76,7 +85,7 @@ export function NewApiKeyDialog({
     setScopeKind("all");
     setAdvancedOpen(false);
     setSelectedServers(new Set());
-    setSelectedCollections(new Set());
+    setSelectedCollections(new Set(initialCollectionIds ?? []));
     setSelectedCapabilities(new Set());
     setToolExposure("flat");
     setApiAccess(true);

@@ -9,7 +9,13 @@ import {
   sourceIdsWithEmbeddings,
 } from "@/lib/sources/crawl-sources";
 import { computeSourceHealth } from "@/lib/health/source-health";
-import { listMcpServersForCollection } from "@/lib/mcp/mcp-servers";
+import {
+  isSystemEndpoint,
+  listMcpServers,
+  listMcpServersForCollection,
+} from "@/lib/mcp/mcp-servers";
+import { listApiKeysForCollection } from "@/lib/auth/api-keys";
+import { listCollections } from "@/lib/providers/collections";
 import { listResourceTagsById } from "@/lib/resource-tags";
 import {
   countUploadedFilesForCollection,
@@ -54,7 +60,18 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   if (!row) notFound();
   const { collection: c, model } = row;
 
-  const [sources, dataSources, files, filesTotal, mcpServers, usage, tags] = await Promise.all([
+  const [
+    sources,
+    dataSources,
+    files,
+    filesTotal,
+    mcpServers,
+    usage,
+    tags,
+    scopedKeys,
+    allServers,
+    allCollections,
+  ] = await Promise.all([
     listCrawlSourcesForCollection(slug),
     listDataSourcesForCollection(slug),
     listUploadedFilesForCollection(slug, { limit: FILES_PAGE_SIZE }),
@@ -62,7 +79,22 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
     listMcpServersForCollection(c.id, c.slug),
     collectionUsageSummary(c.id),
     listResourceTagsById("collection", c.id),
+    listApiKeysForCollection(c.id),
+    listMcpServers(),
+    listCollections(),
   ]);
+
+  // Wizard inputs for "Skapa API-nyckel" from the MCP tab — mirrors the
+  // /api-keys page: a grant's data endpoints are the api_key-mode, non-system
+  // servers; the collection picker offers every collection (this one pre-checked).
+  const wizardServers = allServers
+    .filter((s) => s.authMode === "api_key" && !isSystemEndpoint(s))
+    .map((s) => ({ id: s.id, slug: s.slug, name: s.name }));
+  const wizardCollections = allCollections.map((col) => ({
+    id: col.id,
+    slug: col.slug,
+    name: col.name,
+  }));
 
   const lastFetchedRows =
     sources.length > 0
@@ -345,7 +377,13 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         </TabsContent>
 
         <TabsContent value="mcp">
-          <McpExposurePanel servers={mcpServers} />
+          <McpExposurePanel
+            servers={mcpServers}
+            scopedKeys={scopedKeys.map((k) => ({ id: k.id, name: k.name }))}
+            collectionId={c.id}
+            wizardServers={wizardServers}
+            wizardCollections={wizardCollections}
+          />
         </TabsContent>
       </Tabs>
     </div>
