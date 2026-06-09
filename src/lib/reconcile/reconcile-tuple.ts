@@ -28,6 +28,7 @@ import {
   deleteDerivedRowsByChunk,
   dropDerivedTable,
   ensureDerivedTable,
+  ensureDerivedIndex,
   lookupCachedEmbeddings,
   upsertDerivedRows,
   type DerivedKey,
@@ -127,6 +128,11 @@ export async function reconcileTuple(tuple: ReconcileTuple): Promise<void> {
       await enqueueReconcileTuple(tuple, { delayMs: 30_000 });
     }
   }
+
+  // Build the HNSW index AFTER the fill (no-op once it exists). On the first
+  // reconcile the table was just created index-less, so the bulk insert above
+  // skipped per-row graph maintenance; this builds it once over the full set.
+  await ensureDerivedIndex(key);
 }
 
 async function loadDesired(

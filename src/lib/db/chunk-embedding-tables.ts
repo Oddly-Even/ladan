@@ -35,6 +35,10 @@ import { embeddingCache } from "./schema";
 const HNSW_VECTOR_MAX_DIM = 2000;
 const MAX_DIM = 4000;
 
+/** Rows per INSERT when filling a derived table — bounds the SQL text size and
+ *  Postgres parse cost on a large (tens-of-thousands-of-rows) fill. */
+const DERIVED_INSERT_BATCH = 500;
+
 function assertDim(dim: number): void {
   if (!Number.isInteger(dim) || dim < 1 || dim > MAX_DIM) {
     throw new Error(`Invalid embedding dimension: ${dim} (must be 1..${MAX_DIM})`);
@@ -184,19 +188,38 @@ export async function ensureDerivedTable(key: DerivedKey): Promise<string> {
     );
   `),
   );
-  // Above 2000 dims pgvector's `vector` HNSW is unavailable; index a `halfvec`
-  // cast instead (supported to 4000). The kNN query casts to match — see
-  // `cosineKnnDistance`.
+  return name;
+}
+
+/**
+ * Build the table's HNSW index if missing. Kept SEPARATE from `ensureDerivedTable`
+ * and run AFTER the bulk fill: inserting many rows into an already-indexed table
+ * makes pgvector maintain the HNSW graph row-by-row (very CPU-heavy), whereas
+ * bulk-loading first then indexing once is far cheaper. Idempotent
+ * (`IF NOT EXISTS`), so incremental reconciles — where the index already exists
+ * and the few new rows just maintain it — skip straight past this.
+ *
+ * The build is pinned to a single backend (`max_parallel_maintenance_workers = 0`)
+ * so it can't saturate every core and wedge a small box, with enough
+ * `maintenance_work_mem` to build in memory instead of spilling to disk. Both are
+ * `SET LOCAL`, so they apply only to this build's transaction.
+ *
+ * Above 2000 dims pgvector's `vector` HNSW is unavailable; index a `halfvec`
+ * cast instead (supported to 4000). The kNN query casts to match — see
+ * `cosineKnnDistance`.
+ */
+export async function ensureDerivedIndex(key: DerivedKey): Promise<void> {
+  const name = derivedTableName(key);
   const indexOps = indexUsesHalfvec(key.dim)
     ? `(embedding::halfvec(${key.dim})) halfvec_cosine_ops`
     : `embedding vector_cosine_ops`;
-  await db.execute(
-    sql.raw(`
-    CREATE INDEX IF NOT EXISTS "${name}_hnsw"
-      ON "${name}" USING hnsw (${indexOps});
-  `),
-  );
-  return name;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql.raw("SET LOCAL max_parallel_maintenance_workers = 0"));
+    await tx.execute(sql.raw("SET LOCAL maintenance_work_mem = '256MB'"));
+    await tx.execute(
+      sql.raw(`CREATE INDEX IF NOT EXISTS "${name}_hnsw" ON "${name}" USING hnsw (${indexOps});`),
+    );
+  });
 }
 
 /**
@@ -211,21 +234,29 @@ export async function upsertDerivedRows(
 ): Promise<void> {
   if (rows.length === 0) return;
   const name = derivedTableName(key);
-  const values = rows.map((r) => {
-    if (!UUID_RE.test(r.chunkId)) throw new Error(`malformed chunkId: ${r.chunkId}`);
-    if (r.embedding.length < key.dim) {
-      throw new Error(
-        `embedding length ${r.embedding.length} < dim ${key.dim} for chunk ${r.chunkId}`,
-      );
-    }
-    const literal = "[" + r.embedding.slice(0, key.dim).join(",") + "]";
-    return sql`(${r.chunkId}::uuid, ${literal}::vector)`;
-  });
-  await db.execute(sql`
-    INSERT INTO ${sql.raw(`"${name}"`)} (chunk_id, embedding)
-    VALUES ${sql.join(values, sql`, `)}
-    ON CONFLICT (chunk_id) DO UPDATE SET embedding = excluded.embedding
-  `);
+  // Insert in batches rather than one statement: each vector is a multi-KB text
+  // literal, so a full universal-endpoint fill (tens of thousands of rows) would
+  // otherwise build a hundreds-of-MB SQL string in the worker and hand Postgres
+  // one giant parse. One statement per batch bounds both, and the `await`
+  // between batches yields the worker's event loop so the fill stays responsive
+  // and the BullMQ lock keeps renewing.
+  for (let i = 0; i < rows.length; i += DERIVED_INSERT_BATCH) {
+    const values = rows.slice(i, i + DERIVED_INSERT_BATCH).map((r) => {
+      if (!UUID_RE.test(r.chunkId)) throw new Error(`malformed chunkId: ${r.chunkId}`);
+      if (r.embedding.length < key.dim) {
+        throw new Error(
+          `embedding length ${r.embedding.length} < dim ${key.dim} for chunk ${r.chunkId}`,
+        );
+      }
+      const literal = "[" + r.embedding.slice(0, key.dim).join(",") + "]";
+      return sql`(${r.chunkId}::uuid, ${literal}::vector)`;
+    });
+    await db.execute(sql`
+      INSERT INTO ${sql.raw(`"${name}"`)} (chunk_id, embedding)
+      VALUES ${sql.join(values, sql`, `)}
+      ON CONFLICT (chunk_id) DO UPDATE SET embedding = excluded.embedding
+    `);
+  }
 }
 
 export async function deleteDerivedRowsByChunk(key: DerivedKey, chunkIds: string[]): Promise<void> {

@@ -157,8 +157,10 @@ const ConfigSchema = z.object({
   // source documents exceeds this (real outstanding work, not queue depth).
   PUSH_MAX_QUEUE_DEPTH: z.coerce.number().int().min(1).default(10_000),
   // Reconcile rebuilds per-(collection,type) HNSW-indexed derived tables.
-  // Distinct tuples never contend (separate tables), so >1 is safe.
-  RECONCILE_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
+  // Distinct tuples never contend for correctness (separate tables), but each
+  // does a bulk vector load + a CPU-heavy HNSW build, so the default is 1 to
+  // keep a small box responsive — bump it on a machine with cores to spare.
+  RECONCILE_WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   // Embedding-model migration backfill — re-embeds a collection's chunk texts
   // under the target model. Embedding-API-bound; default low so a bulk retire
   // doesn't saturate the provider rate limit across many collections at once.

@@ -13,6 +13,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   ensureDerivedTable,
+  ensureDerivedIndex,
   dropDerivedTable,
   cosineKnnDistance,
   type DerivedKey,
@@ -41,14 +42,16 @@ describe("derived-table HNSW index across the 2000-dim boundary", () => {
     const key = keyFor(1536);
     await dropDerivedTable(key);
     const name = await ensureDerivedTable(key);
+    await ensureDerivedIndex(key);
     expect(await indexDef(name)).toContain("hnsw (embedding vector_cosine_ops)");
   });
 
   it("indexes a >2000-dim table on a halfvec cast (would fail on plain vector)", async () => {
     const key = keyFor(3072);
     await dropDerivedTable(key);
-    // Throws on the old path: "column cannot have more than 2000 dimensions".
     const name = await ensureDerivedTable(key);
+    // Throws on the old path: "column cannot have more than 2000 dimensions".
+    await ensureDerivedIndex(key);
     const def = await indexDef(name);
     expect(def).toContain("halfvec(3072)");
     expect(def).toContain("halfvec_cosine_ops");
