@@ -62,6 +62,12 @@ export type NumberParam = {
   min?: number;
   max?: number;
   defaultValue?: number;
+  /**
+   * Operator-UI hint: render this number as a segmented choice of these preset
+   * values instead of a free input (e.g. a sampling percentage). The value is
+   * still just a number validated by `min`/`max` — this only changes the control.
+   */
+  presets?: number[];
 };
 
 export type BooleanParam = {

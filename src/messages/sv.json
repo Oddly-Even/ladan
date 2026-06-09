@@ -421,6 +421,49 @@
       "saved": "Inställningarna sparades",
       "saveFailed": "Kunde inte spara inställningarna"
     },
+    "config": {
+      "title": "Konfiguration",
+      "subtitle": "Vilka verktyg den här endpointen exponerar och vilka modeller de använder. Sparade värden börjar gälla vid nästa anrop.",
+      "save": "Spara konfiguration",
+      "saving": "Sparar…",
+      "saved": "Konfigurationen sparades",
+      "saveFailed": "Kunde inte spara konfigurationen",
+      "modelPlaceholder": "Välj en modell",
+      "modelClear": "Ingen",
+      "noCollections": "Inga kunskapsytor ännu",
+      "new": "Ny endpoint",
+      "createTitle": "Ny endpoint",
+      "createSubtitle": "Skapa en kunskaps- eller verktygsendpoint från en mall.",
+      "template": "Mall",
+      "pickTemplate": "Välj en mall",
+      "name": "Namn",
+      "slug": "Slug",
+      "authMode": "Autentisering",
+      "create": "Skapa endpoint",
+      "creating": "Skapar…",
+      "createFailed": "Kunde inte skapa endpointen",
+      "next": "Nästa",
+      "back": "Tillbaka",
+      "stepIndicator": "Steg {current} av {total}",
+      "step1Title": "Grunder",
+      "step1Short": "Namn, auth, samlingar",
+      "step1Description": "Namnge endpointen, välj hur den autentiserar och vilka samlingar den söker i.",
+      "step2Title": "Verktyg",
+      "step2Short": "Verktyg & modeller",
+      "step2Description": "Välj vilka verktyg endpointen exponerar och vilken modell var och en använder.",
+      "step3Title": "Granska",
+      "step3Short": "Bekräfta & skapa",
+      "step3Description": "Granska endpointen innan du skapar den.",
+      "templateStepTitle": "Typ",
+      "templateStepShort": "Välj en mall",
+      "templateStepDescription": "Välj vilken sorts endpoint du vill skapa. Det avgör vilka verktyg och vilken konfiguration som följer.",
+      "reviewCollections": "Samlingar",
+      "reviewTools": "Aktiverade verktyg",
+      "toolsHeading": "Verktyg",
+      "advancedHeading": "Avancerat",
+      "addRerank": "Lägg till rerank",
+      "samplingOff": "Av"
+    },
     "chat": {
       "widgetTitle": "Chattförhandsvisning",
       "launcherLabel": "Testa i chatten",
@@ -724,6 +767,10 @@
         "management": {
           "name": "Management",
           "description": "Operatörens kontrollpanel via MCP: hantera samlingar, källor, MCP-servrar, API-nycklar, leverantörer och modeller, användare, utvärderingar och filer — allt som admingränssnittet kan göra. Endast för administratörer, bakom verktygsupptäckt. Koppla bara till en server med API-nyckel."
+        },
+        "feeds": {
+          "name": "RSS/Atom feeds",
+          "description": "Följ RSS/Atom-flöden (t.ex. Riksdagens dokument, SKR) och exponera dem som search_feeds — ämnessökning plus en lista sorterad på senaste, med filter för publiceringsdatum och kategori, som returnerar strukturerade poster per inlägg."
         }
       },
       "setup": {
@@ -1027,8 +1074,8 @@
         "file-workbench": {
           "parameters": {
             "pinned_collections": {
-              "label": "Fästa samlingar",
-              "description": "Valfria samlingar att blanda in i frågor och svar tillsammans med uppladdade filer. Deras embedding-modell används även för uppladdade filer."
+              "label": "Extra samlingar",
+              "description": "Valfria stående samlingar som endpointen även söker i, utöver uppladdade filer. Deras embedding-modell används även för uppladdade filer. En API-nyckel kan ytterligare begränsa vilka av dem en viss integration når."
             },
             "enable_file_upload": {
               "label": "Ta emot filuppladdningar",
@@ -1059,8 +1106,8 @@
         "audio-transcription": {
           "parameters": {
             "pinned_collections": {
-              "label": "Fästa samlingar",
-              "description": "Valfria samlingar att blanda in i frågor och svar tillsammans med transkriptet. Deras embedding-modell används även för transkript."
+              "label": "Extra samlingar",
+              "description": "Valfria stående samlingar som endpointen även söker i, utöver transkriptet. Deras embedding-modell används även för transkript. En API-nyckel kan ytterligare begränsa vilka av dem en viss integration når."
             },
             "enable_file_upload": {
               "label": "Ta emot filuppladdningar",

@@ -421,6 +421,49 @@
       "saved": "Settings saved",
       "saveFailed": "Could not save settings"
     },
+    "config": {
+      "title": "Configuration",
+      "subtitle": "Which tools this endpoint exposes and the models they use. Saved values take effect on the next call.",
+      "save": "Save configuration",
+      "saving": "Saving…",
+      "saved": "Configuration saved",
+      "saveFailed": "Could not save configuration",
+      "modelPlaceholder": "Select a model",
+      "modelClear": "None",
+      "noCollections": "No collections yet",
+      "new": "New endpoint",
+      "createTitle": "New endpoint",
+      "createSubtitle": "Create a knowledge or tool endpoint from a template.",
+      "template": "Template",
+      "pickTemplate": "Select a template",
+      "name": "Name",
+      "slug": "Slug",
+      "authMode": "Authentication",
+      "create": "Create endpoint",
+      "creating": "Creating…",
+      "createFailed": "Could not create endpoint",
+      "next": "Next",
+      "back": "Back",
+      "stepIndicator": "Step {current} of {total}",
+      "step1Title": "Basics",
+      "step1Short": "Name, auth, collections",
+      "step1Description": "Name the endpoint, pick how it authenticates, and choose the collections it searches.",
+      "step2Title": "Tools",
+      "step2Short": "Tools & models",
+      "step2Description": "Choose which tools this endpoint exposes and the model each uses.",
+      "step3Title": "Review",
+      "step3Short": "Confirm & create",
+      "step3Description": "Review the endpoint before creating it.",
+      "templateStepTitle": "Type",
+      "templateStepShort": "Choose a template",
+      "templateStepDescription": "Choose the kind of endpoint to create. This decides which tools and configuration come next.",
+      "reviewCollections": "Collections",
+      "reviewTools": "Tools enabled",
+      "toolsHeading": "Tools",
+      "advancedHeading": "Advanced",
+      "addRerank": "Add reranking",
+      "samplingOff": "Off"
+    },
     "chat": {
       "widgetTitle": "Chat preview",
       "launcherLabel": "Try in chat",
@@ -724,6 +767,10 @@
         "management": {
           "name": "Management",
           "description": "The operator control plane over MCP: manage collections, sources, MCP servers, API keys, providers and models, users, evaluations, and files — everything the admin UI can do. Admin-only, behind tool discovery. Attach only to an API-key server."
+        },
+        "feeds": {
+          "name": "RSS/Atom feeds",
+          "description": "Track RSS/Atom feeds (e.g. Riksdagen documents, SKR) and expose them as search_feeds — topical search plus a recency listing with publish-date and category filters, returning structured per-entry records."
         }
       },
       "setup": {
@@ -1027,8 +1074,8 @@
         "file-workbench": {
           "parameters": {
             "pinned_collections": {
-              "label": "Pinned collections",
-              "description": "Optional collections to blend into Q&A alongside uploaded files. Their embedding model is used for uploaded files too."
+              "label": "Extra collections",
+              "description": "Optional standing collections this endpoint also searches, alongside uploaded files. Their embedding model is used for uploaded files too. An API-key grant can further narrow which of these a given integration reaches."
             },
             "enable_file_upload": {
               "label": "Accept file uploads",
@@ -1059,8 +1106,8 @@
         "audio-transcription": {
           "parameters": {
             "pinned_collections": {
-              "label": "Pinned collections",
-              "description": "Optional collections to blend into Q&A alongside the transcript. Their embedding model is used for transcripts too."
+              "label": "Extra collections",
+              "description": "Optional standing collections this endpoint also searches, alongside the transcript. Their embedding model is used for transcripts too. An API-key grant can further narrow which of these a given integration reaches."
             },
             "enable_file_upload": {
               "label": "Accept file uploads",

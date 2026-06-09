@@ -28,9 +28,9 @@ export default defineMcpTemplate({
   parameters: {
     pinned_collections: {
       type: "collection_list",
-      label: "Pinned collections",
+      label: "Extra collections",
       description:
-        "Optional collections to blend into Q&A alongside uploaded files. Their embedding model is used for uploaded files too.",
+        "Optional standing collections this endpoint also searches, alongside uploaded files. Their embedding model is used for uploaded files too. An API-key grant can further narrow which of these a given integration reaches.",
       required: false,
     },
     // Locked on: file upload IS this template. Declared as a parameter (not just
@@ -78,6 +78,7 @@ export default defineMcpTemplate({
       defaultValue: 100,
       min: 0,
       max: 100,
+      presets: [0, 20, 40, 60, 80, 100],
       dependsOn: "enable_file_upload",
     },
     file_ttl_hours: {

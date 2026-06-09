@@ -53,6 +53,12 @@ The consequence operators must know: a universal endpoint has **no per-collectio
 
 Source: `src/lib/mcp/templates/universal.ts` (materializer), `src/lib/mcp/provisioning.ts` (`ensureUniversalEndpointForEmbeddingModel`), `src/lib/providers/collections.ts` (ensure-on-create), `src/lib/providers/collections.ts` `listCollectionsByEmbeddingModel` (dynamic membership).
 
+### Template-backed endpoints
+
+Create one from **Endpoints → New endpoint**: pick a template, name it, choose an auth mode, and fill the template's parameters (which tools to expose and the model each uses, including the synthesis / judge / rerank / groundedness models and the groundedness sampling rate). Edit those same parameters later from the endpoint detail page's **Configuration** card. Both share one form and run through the resolve-defaults then validate pipeline, so a blank model falls back to its deployment default and a required-but-missing field fails the save with the exact path. The same parameters are also settable over the management MCP and declarative `/config` for scripted setup.
+
+Source: `src/app/[locale]/(app)/mcp-servers/_components/template-parameter-form.tsx` (the shared form), `src/app/[locale]/(app)/mcp-servers/_components/new-endpoint-dialog.tsx`, `src/app/[locale]/(app)/mcp-servers/[slug]/_components/endpoint-config-card.tsx`, `src/app/actions/mcp-templates.ts` (`createServerFromTemplateAction` / `updateServerParametersAction`).
+
 ## Templates
 
 A template defines a parameter form and the set of tools a server exposes. The built-ins:

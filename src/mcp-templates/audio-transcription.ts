@@ -37,9 +37,9 @@ export default defineMcpTemplate({
   parameters: {
     pinned_collections: {
       type: "collection_list",
-      label: "Pinned collections",
+      label: "Extra collections",
       description:
-        "Optional collections to blend into Q&A alongside the transcript. Their embedding model is used for transcripts too.",
+        "Optional standing collections this endpoint also searches, alongside the transcript. Their embedding model is used for transcripts too. An API-key grant can further narrow which of these a given integration reaches.",
       required: false,
     },
     // Locked on: audio intake IS this template. Declared as a parameter so it

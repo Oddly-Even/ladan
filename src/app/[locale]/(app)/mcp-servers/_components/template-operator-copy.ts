@@ -25,6 +25,7 @@ const TEMPLATE_OPERATOR_COPY_IDS = new Set([
   "open-eplatform",
   "apps-demo",
   "management",
+  "feeds",
 ]);
 
 export function getTemplateOperatorCopy(

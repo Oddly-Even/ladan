@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { Check, ChevronRight, KeyRound } from "lucide-react";
+import { ChevronRight, KeyRound } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
@@ -12,19 +12,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { cn } from "@/lib/utils";
 import { createApiKeyAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import { ScopeFields, type CollectionOption, type ToolExposure } from "./_components/scope-fields";
 import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
+import {
+  WizardRail,
+  WizardReviewRow,
+  WizardStepHeader,
+  type WizardStepItem,
+} from "../_components/wizard";
 
 type ServerOption = { id: string; slug: string; name: string };
 type WizardStep = 1 | 2 | 3;
@@ -170,6 +169,12 @@ export function NewApiKeyDialog({
     sublabel: s.slug,
   }));
 
+  const railSteps: WizardStepItem[] = [
+    { value: 1, title: tw("steps.basics"), description: tw("steps.basicsDescription") },
+    { value: 2, title: tw("steps.scope"), description: tw("steps.scopeDescription") },
+    { value: 3, title: tw("steps.review"), description: tw("steps.reviewDescription") },
+  ];
+
   return (
     <>
       <Button
@@ -198,7 +203,11 @@ export function NewApiKeyDialog({
                 </div>
               </div>
 
-              <WizardRail step={step} onStepSelect={setStep} />
+              <WizardRail
+                steps={railSteps}
+                current={step}
+                onStepSelect={(s) => setStep(s as WizardStep)}
+              />
 
               <div className="border-border bg-background/70 mt-auto hidden rounded-lg border p-3 md:grid md:gap-2">
                 <div className="text-muted-foreground font-mono text-[10px] tracking-wide uppercase">
@@ -233,10 +242,10 @@ export function NewApiKeyDialog({
               <div className="min-h-0 overflow-y-auto px-5 py-5 md:px-7 md:py-6">
                 {step === 1 ? (
                   <div className="grid gap-5">
-                    <StepHeader
+                    <WizardStepHeader
                       title={tw("step1Title")}
                       description={tw("step1Description")}
-                      current={1}
+                      indicator={tw("stepIndicator", { current: 1, total: TOTAL_STEPS })}
                     />
                     <div className="grid gap-2">
                       <Label htmlFor="api-key-name">{t("newDialog.nameLabel")}</Label>
@@ -330,10 +339,10 @@ export function NewApiKeyDialog({
 
                 {step === 2 ? (
                   <div className="grid gap-5">
-                    <StepHeader
+                    <WizardStepHeader
                       title={tw("step2Title")}
                       description={tw("step2Description")}
-                      current={2}
+                      indicator={tw("stepIndicator", { current: 2, total: TOTAL_STEPS })}
                     />
                     <ScopeFields
                       collections={collections}
@@ -349,14 +358,17 @@ export function NewApiKeyDialog({
 
                 {step === 3 ? (
                   <div className="grid gap-5">
-                    <StepHeader
+                    <WizardStepHeader
                       title={tw("step3Title")}
                       description={tw("step3Description")}
-                      current={3}
+                      indicator={tw("stepIndicator", { current: 3, total: TOTAL_STEPS })}
                     />
                     <div className="border-border bg-card grid gap-3 rounded-lg border p-4">
-                      <ReviewRow label={t("newDialog.nameLabel")} value={name.trim() || "—"} />
-                      <ReviewRow
+                      <WizardReviewRow
+                        label={t("newDialog.nameLabel")}
+                        value={name.trim() || "—"}
+                      />
+                      <WizardReviewRow
                         label={tw("reviewServerScope")}
                         value={
                           scopeKind === "all"
@@ -364,11 +376,11 @@ export function NewApiKeyDialog({
                             : t("list.scopeRestrictedCount", { count: selectedServers.size })
                         }
                       />
-                      <ReviewRow
+                      <WizardReviewRow
                         label={t("newDialog.apiAccessLabel")}
                         value={apiAccess ? tw("valueYes") : tw("valueNo")}
                       />
-                      <ReviewRow
+                      <WizardReviewRow
                         label={t("scope.capabilitiesLabel")}
                         value={
                           selectedCapabilities.size === 0
@@ -376,7 +388,7 @@ export function NewApiKeyDialog({
                             : t("scope.capabilitiesCount", { count: selectedCapabilities.size })
                         }
                       />
-                      <ReviewRow
+                      <WizardReviewRow
                         label={t("scope.collectionsLabel")}
                         value={
                           selectedCollections.size === 0
@@ -384,7 +396,7 @@ export function NewApiKeyDialog({
                             : t("scope.collectionsCount", { count: selectedCollections.size })
                         }
                       />
-                      <ReviewRow
+                      <WizardReviewRow
                         label={t("scope.exposureLabel")}
                         value={
                           toolExposure === "discovery"
@@ -426,105 +438,5 @@ export function NewApiKeyDialog({
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-function StepHeader({
-  title,
-  description,
-  current,
-}: {
-  title: string;
-  description: string;
-  current: number;
-}) {
-  const tw = useTranslations("ApiKeys.wizard");
-  return (
-    <DialogHeader className="pr-8 md:pr-0">
-      <div className="flex items-center justify-between gap-3">
-        <DialogTitle className="leading-tight">{title}</DialogTitle>
-        <span className="text-muted-foreground font-mono text-[10px] tracking-wide whitespace-nowrap uppercase">
-          {tw("stepIndicator", { current, total: TOTAL_STEPS })}
-        </span>
-      </div>
-      <DialogDescription>{description}</DialogDescription>
-    </DialogHeader>
-  );
-}
-
-function WizardRail({
-  step,
-  onStepSelect,
-}: {
-  step: WizardStep;
-  onStepSelect: (step: WizardStep) => void;
-}) {
-  const tw = useTranslations("ApiKeys.wizard.steps");
-  const items: Array<{ value: WizardStep; title: string; description: string }> = [
-    { value: 1, title: tw("basics"), description: tw("basicsDescription") },
-    { value: 2, title: tw("scope"), description: tw("scopeDescription") },
-    { value: 3, title: tw("review"), description: tw("reviewDescription") },
-  ];
-  return (
-    <ol className="grid gap-2">
-      {items.map((item) => {
-        const isActive = item.value === step;
-        const isComplete = item.value < step;
-        const content = (
-          <>
-            <span
-              className={cn(
-                "mt-0.5 flex size-6 items-center justify-center rounded-full border text-[11px] font-medium",
-                isComplete
-                  ? "border-brand bg-brand text-brand-foreground"
-                  : isActive
-                    ? "border-brand text-brand"
-                    : "border-border-strong text-muted-foreground",
-              )}
-            >
-              {isComplete ? <Check className="size-3.5" strokeWidth={3} /> : item.value}
-            </span>
-            <span className="grid min-w-0 gap-0.5">
-              <span className="text-sm font-medium">{item.title}</span>
-              <span className="text-muted-foreground text-[11px] leading-snug">
-                {item.description}
-              </span>
-            </span>
-          </>
-        );
-        return (
-          <li
-            key={item.value}
-            className={cn("rounded-lg", isActive && "bg-background ring-border ring-1")}
-          >
-            {isComplete ? (
-              <button
-                type="button"
-                onClick={() => onStepSelect(item.value)}
-                className="hover:bg-background/70 focus-visible:ring-brand-ring grid w-full grid-cols-[auto_1fr] gap-3 rounded-lg px-2 py-2 text-left transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
-              >
-                {content}
-              </button>
-            ) : (
-              <div
-                className="grid grid-cols-[auto_1fr] gap-3 px-2 py-2"
-                aria-current={isActive ? "step" : undefined}
-              >
-                {content}
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-function ReviewRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid min-w-0 gap-0.5">
-      <div className="text-muted-foreground text-[11px]">{label}</div>
-      <div className="min-w-0 truncate text-sm font-medium">{value}</div>
-    </div>
   );
 }

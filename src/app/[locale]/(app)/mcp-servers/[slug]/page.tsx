@@ -30,10 +30,9 @@ import type { AppLocale } from "@/i18n/routing";
 import { ToolSpecDisclosure, type ToolSpecItem } from "./_components/tool-spec-disclosure";
 import { ToolListReveal } from "./_components/tool-list-reveal";
 import { ServerDescriptionActions } from "./_components/server-description-actions";
-import {
-  EndpointSettingsCard,
-  type EndpointSettingsField,
-} from "./_components/endpoint-settings-card";
+import { EndpointConfigCard } from "./_components/endpoint-config-card";
+import { loadTemplateFormOptions } from "../_components/load-template-form-options";
+import { listTemplatesAction } from "@/app/actions/mcp-templates";
 import { ConnectPanel } from "./_components/connect-panel";
 // Side-effect: register templates so getMcpTemplate resolves them.
 import "@/mcp-templates";
@@ -127,20 +126,16 @@ export default async function McpServerDetailPage({
 
   const toolCards = tools.map((tool) => <ToolSpecDisclosure key={tool.name} tool={tool} />);
 
-  // The one editable surface on this read-only page: a template-backed server's
-  // string parameters (e.g. the seeded `grounding` org name / language / timezone,
-  // or `openwebui-models`' connection id). Parameter-less templates (management)
-  // and universal endpoints get no card.
-  const settingsFields: EndpointSettingsField[] = template
-    ? Object.entries(template.parameters)
-        .filter(([, decl]) => decl.type === "string" && !decl.hidden)
-        .map(([key, decl]) => ({
-          key,
-          label: decl.label,
-          description: decl.description,
-          value: String((server.parameterValues ?? {})[key] ?? ""),
-        }))
-    : [];
+  // The editable surface on this read-only page: a template-backed server's
+  // tool + model configuration (toggles, synthesis / judge / rerank /
+  // groundedness model pickers, sampling, strings). The `TemplateForUi` carries
+  // the capability grouping the config form lays out from. Hidden templates
+  // (management / openwebui-models) and universal endpoints aren't in the list,
+  // so they get no card — which is correct.
+  const templateForUi = server.templateId
+    ? ((await listTemplatesAction()).find((x) => x.id === server.templateId) ?? null)
+    : null;
+  const formOptions = templateForUi ? await loadTemplateFormOptions() : null;
 
   return (
     <div>
@@ -193,12 +188,13 @@ export default async function McpServerDetailPage({
         needsBridge={server.authMode === "api_key"}
       />
 
-      {settingsFields.length > 0 && server.templateId ? (
-        <EndpointSettingsCard
+      {templateForUi && formOptions ? (
+        <EndpointConfigCard
           serverSlug={server.slug}
-          templateId={server.templateId}
-          fields={settingsFields}
-          parameterValues={server.parameterValues ?? {}}
+          template={templateForUi}
+          initialValues={server.parameterValues ?? {}}
+          modelOptions={formOptions.modelOptions}
+          collectionOptions={formOptions.collectionOptions}
         />
       ) : null}
 

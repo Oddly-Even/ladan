@@ -41,25 +41,23 @@ export function AuthSection({
   const t = useTranslations("McpServers.authMode");
   return (
     <div className="border-border grid gap-3 rounded-lg border p-4">
-      <div className="grid gap-3 lg:grid-cols-[minmax(320px,0.7fr)_minmax(0,1fr)]">
-        <div className="grid content-start gap-2">
-          <Label htmlFor="t-auth-mode">{t("label")}</Label>
-          <Select value={mode} onValueChange={(v) => v && onModeChange(v as AuthMode)}>
-            <SelectTrigger id="t-auth-mode" className="w-full min-w-0">
-              <SelectValue>
-                {(v: unknown) =>
-                  v === "oauth" ? t("oauth") : v === "none" ? t("none") : t("apiKey")
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="api_key">{t("apiKey")}</SelectItem>
-              <SelectItem value="oauth">{t("oauth")}</SelectItem>
-              <SelectItem value="none">{t("none")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <p className="text-muted-foreground self-end text-[11px] leading-relaxed md:self-center">
+      <div className="grid gap-2">
+        <Label htmlFor="t-auth-mode">{t("label")}</Label>
+        <Select value={mode} onValueChange={(v) => v && onModeChange(v as AuthMode)}>
+          <SelectTrigger id="t-auth-mode" className="w-full min-w-0">
+            <SelectValue>
+              {(v: unknown) =>
+                v === "oauth" ? t("oauth") : v === "none" ? t("none") : t("apiKey")
+              }
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="api_key">{t("apiKey")}</SelectItem>
+            <SelectItem value="oauth">{t("oauth")}</SelectItem>
+            <SelectItem value="none">{t("none")}</SelectItem>
+          </SelectContent>
+        </Select>
+        <p className="text-muted-foreground text-[11px] leading-relaxed">
           {mode === "api_key" ? t("apiKeyHelp") : mode === "oauth" ? t("oauthHelp") : t("noneHelp")}
         </p>
       </div>

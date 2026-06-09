@@ -12,6 +12,8 @@ import { listCollections } from "@/lib/providers/collections";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
 import { byDate, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { listTemplatesAction } from "@/app/actions/mcp-templates";
+import { NewEndpointDialog } from "./_components/new-endpoint-dialog";
+import { loadTemplateFormOptions } from "./_components/load-template-form-options";
 import { loadConfig } from "@/lib/config";
 import { Item, ItemActions, ItemContent, ItemFooter, ItemTitle } from "@/components/ui/item";
 import { Badge } from "@/components/ui/badge";
@@ -82,15 +84,17 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function McpServersPage({ searchParams }: { searchParams: SearchParams }) {
   await requireCan("manage", "McpServer");
   const params = await searchParams;
-  const [servers, templates, collectionRows, t, tCard, tTags, tCommon] = await Promise.all([
-    listMcpServers(),
-    listTemplatesAction(),
-    listCollections(),
-    getTranslations("McpServers.list"),
-    getTranslations("McpServers.card"),
-    getTranslations("ResourceTags"),
-    getTranslations("Common"),
-  ]);
+  const [servers, templates, collectionRows, formOptions, t, tCard, tTags, tCommon] =
+    await Promise.all([
+      listMcpServers(),
+      listTemplatesAction(),
+      listCollections(),
+      loadTemplateFormOptions(),
+      getTranslations("McpServers.list"),
+      getTranslations("McpServers.card"),
+      getTranslations("ResourceTags"),
+      getTranslations("Common"),
+    ]);
   const tSort = await getTranslations("Sort");
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
 
@@ -213,7 +217,17 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
 
   return (
     <div>
-      <PageHeader title={t("header.title")} subtitle={t("header.subtitle")} />
+      <PageHeader
+        title={t("header.title")}
+        subtitle={t("header.subtitle")}
+        action={
+          <NewEndpointDialog
+            templates={templates}
+            modelOptions={formOptions.modelOptions}
+            collectionOptions={formOptions.collectionOptions}
+          />
+        }
+      />
 
       {servers.length === 0 ? (
         <EmptyState
