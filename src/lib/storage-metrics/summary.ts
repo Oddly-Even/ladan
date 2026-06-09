@@ -16,6 +16,8 @@ import { asc } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storageMetricSnapshot } from "@/lib/db/schema";
 import { databaseBytes } from "./db-size";
+import { heapCacheHitRatio } from "./db-health";
+import { loadStorageGrowth, type StorageGrowth } from "./growth";
 import { trackedStats } from "./tracked-bytes";
 
 export type StorageSummary = {
@@ -28,10 +30,14 @@ export type StorageSummary = {
   fileCount: number;
   /** Total footprint (db + tracked files) per snapshot, oldest→newest. */
   trend: number[];
+  /** Disk-headroom projection (capacity %, days-to-full) for the dashboard warning. */
+  growth: StorageGrowth;
+  /** Heap buffer cache-hit ratio 0..1 — retrieval-health glance. */
+  heapHitRatio: number | null;
 };
 
 export async function loadStorageSummary(): Promise<StorageSummary> {
-  const [dbBytes, tracked, history] = await Promise.all([
+  const [dbBytes, tracked, history, heapHitRatio] = await Promise.all([
     databaseBytes(),
     trackedStats(),
     db
@@ -41,13 +47,17 @@ export async function loadStorageSummary(): Promise<StorageSummary> {
       })
       .from(storageMetricSnapshot)
       .orderBy(asc(storageMetricSnapshot.ts)),
+    heapCacheHitRatio(),
   ]);
 
+  const totalBytes = dbBytes + tracked.trackedBytes;
   return {
-    totalBytes: dbBytes + tracked.trackedBytes,
+    totalBytes,
     dbBytes,
     fileBytes: tracked.trackedBytes,
     fileCount: tracked.fileCount,
     trend: history.map((r) => r.dbBytes + r.trackedBytes),
+    growth: await loadStorageGrowth(totalBytes),
+    heapHitRatio,
   };
 }

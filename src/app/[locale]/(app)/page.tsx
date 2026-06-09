@@ -358,6 +358,47 @@ export default async function DashboardPage() {
               trend="flat"
             />
           </div>
+          {storage.growth.pctUsed !== null || storage.heapHitRatio !== null ? (
+            <>
+              <Separator />
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+                {storage.growth.pctUsed !== null ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1",
+                      storage.growth.pctUsed >= 0.9 ||
+                        (storage.growth.daysToFull !== null && storage.growth.daysToFull < 14)
+                        ? "text-destructive"
+                        : storage.growth.pctUsed >= 0.75 ||
+                            (storage.growth.daysToFull !== null && storage.growth.daysToFull < 30)
+                          ? "text-warning"
+                          : "text-muted-foreground",
+                    )}
+                  >
+                    {t("storage.capacityUsed", {
+                      pct: format.number(storage.growth.pctUsed, {
+                        style: "percent",
+                        maximumFractionDigits: 0,
+                      }),
+                    })}
+                    {storage.growth.daysToFull !== null
+                      ? ` · ${t("storage.daysToFull", { days: Math.round(storage.growth.daysToFull) })}`
+                      : ""}
+                  </span>
+                ) : null}
+                {storage.heapHitRatio !== null ? (
+                  <span className="text-muted-foreground">
+                    {t("storage.cacheHit", {
+                      pct: format.number(storage.heapHitRatio, {
+                        style: "percent",
+                        maximumFractionDigits: 0,
+                      }),
+                    })}
+                  </span>
+                ) : null}
+              </div>
+            </>
+          ) : null}
         </Card>
       ) : null}
 

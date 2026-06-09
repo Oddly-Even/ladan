@@ -188,6 +188,13 @@ const ConfigSchema = z.object({
     .min(60_000)
     .default(6 * 60 * 60_000),
 
+  // Total local-disk capacity (bytes) of the host volume backing Postgres + the
+  // MinIO object store. The app can't read free disk (separate container
+  // volumes, no SQL for it), so the deploy sets this to the host filesystem size
+  // and the /usage page reports % used + projected days-to-full from the storage
+  // snapshot growth rate. Unset (0) → no capacity projection, growth rate only.
+  STORAGE_DISK_CAPACITY_BYTES: z.coerce.number().int().min(0).default(0),
+
   // Which queues the combined `worker-all` role consumes. Comma-separated subset
   // of crawl,file-ingest,reconcile,migrate,eval (default: all). Lets one slim
   // deployment split the combined worker across a few containers for independent

@@ -318,7 +318,10 @@
       "totalUsed": "Total used",
       "database": "Database",
       "fileStorage": "File storage",
-      "files": "Files"
+      "files": "Files",
+      "capacityUsed": "{pct} of disk",
+      "daysToFull": "~{days} d to full",
+      "cacheHit": "{pct} cache hit"
     },
     "queues": {
       "title": "Processing",
@@ -3612,11 +3615,31 @@
     },
     "measuredAt": "Measured {time}",
     "s3Pending": "Awaiting first sweep",
+    "capacity": {
+      "heading": "Disk capacity",
+      "unset": "No capacity configured — showing growth rate only.",
+      "ofTotal": "{used} of {total}",
+      "daysToFull": "~{days} days to full at current rate",
+      "nearFull": "Near capacity",
+      "growthPerDay": "Growing {bytes}/day",
+      "growthUnknown": "Growth rate pending (needs 2+ snapshots)"
+    },
+    "health": {
+      "heading": "Database health",
+      "heapCacheHit": "Heap cache hit",
+      "indexCacheHit": "Index cache hit",
+      "connections": "Connections",
+      "deadTuples": "Dead tuples",
+      "topIndexes": "Largest indexes",
+      "unused": "unused",
+      "scans": "{count, number} scans"
+    },
     "collections": {
       "heading": "By knowledge space",
       "colName": "Name",
       "colFiles": "Files",
       "colSources": "Sources",
+      "colVectors": "Vectors",
       "colBytes": "File bytes",
       "empty": "No file uploads yet."
     },

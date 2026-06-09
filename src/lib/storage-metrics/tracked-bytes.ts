@@ -35,7 +35,16 @@ export type CollectionStorage = {
   fileBytes: number;
   fileCount: number;
   sourceCount: number;
+  /** Total size of this collection's `ce_*` derived vector tables (heap + TOAST
+   *  + HNSW indexes) — the real storage driver, attributed by table-name prefix. */
+  vectorBytes: number;
 };
+
+/** `ce_<coll12hex>_…` prefix a collection's derived tables share — see
+ *  `derivedTableName` in `chunk-embedding-tables.ts`. */
+function derivedTablePrefix(collectionId: string): string {
+  return `ce_${collectionId.replace(/-/g, "").slice(0, 12)}_`;
+}
 
 async function sumBytes(table: PgTable, sizeBytes: PgColumn) {
   const [row] = await db
@@ -104,10 +113,24 @@ export async function perCollectionStorage(): Promise<CollectionStorage[]> {
     .select({ id: collection.id, name: collection.name })
     .from(collection);
 
+  // ce_* derived-table sizes, attributed to a collection by name prefix.
+  const ceRows = (await db.execute(sql`
+    SELECT c.relname AS table, pg_total_relation_size(c.oid)::bigint AS bytes
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE 'ce_%'
+  `)) as unknown as { table: string; bytes: string }[];
+
   const byId = new Map<string, CollectionStorage>(
     collections.map((c) => [
       c.id,
-      { collectionId: c.id, name: c.name, fileBytes: 0, fileCount: 0, sourceCount: 0 },
+      {
+        collectionId: c.id,
+        name: c.name,
+        fileBytes: 0,
+        fileCount: 0,
+        sourceCount: 0,
+        vectorBytes: 0,
+      },
     ]),
   );
   for (const r of fileRows) {
@@ -121,5 +144,13 @@ export async function perCollectionStorage(): Promise<CollectionStorage[]> {
     const entry = byId.get(r.collectionId);
     if (entry) entry.sourceCount = Number(r.n);
   }
-  return [...byId.values()].sort((a, b) => b.fileBytes - a.fileBytes);
+  for (const entry of byId.values()) {
+    const prefix = derivedTablePrefix(entry.collectionId);
+    for (const ce of ceRows) {
+      if (ce.table.startsWith(prefix)) entry.vectorBytes += Number(ce.bytes);
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) => b.vectorBytes + b.fileBytes - (a.vectorBytes + a.fileBytes),
+  );
 }

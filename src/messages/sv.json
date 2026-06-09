@@ -318,7 +318,10 @@
       "totalUsed": "Totalt använt",
       "database": "Databas",
       "fileStorage": "Fillagring",
-      "files": "Filer"
+      "files": "Filer",
+      "capacityUsed": "{pct} av disk",
+      "daysToFull": "~{days} d till fullt",
+      "cacheHit": "{pct} cacheträff"
     },
     "queues": {
       "title": "Bearbetning",
@@ -3612,11 +3615,31 @@
     },
     "measuredAt": "Mätt {time}",
     "s3Pending": "Inväntar första svepet",
+    "capacity": {
+      "heading": "Diskkapacitet",
+      "unset": "Ingen kapacitet konfigurerad — visar endast tillväxttakt.",
+      "ofTotal": "{used} av {total}",
+      "daysToFull": "~{days} dagar till fullt i nuvarande takt",
+      "nearFull": "Nära kapacitet",
+      "growthPerDay": "Växer {bytes}/dygn",
+      "growthUnknown": "Tillväxttakt inväntar data (kräver 2+ mätpunkter)"
+    },
+    "health": {
+      "heading": "Databashälsa",
+      "heapCacheHit": "Heap-cacheträff",
+      "indexCacheHit": "Index-cacheträff",
+      "connections": "Anslutningar",
+      "deadTuples": "Döda rader",
+      "topIndexes": "Största index",
+      "unused": "oanvänt",
+      "scans": "{count, number} sökningar"
+    },
     "collections": {
       "heading": "Per kunskapsyta",
       "colName": "Namn",
       "colFiles": "Filer",
       "colSources": "Källor",
+      "colVectors": "Vektorer",
       "colBytes": "Filstorlek",
       "empty": "Inga filer uppladdade ännu."
     },

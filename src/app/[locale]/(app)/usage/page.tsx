@@ -1,6 +1,19 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { Boxes, Database, FileText, HardDrive, Layers, Sigma } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  Boxes,
+  Database,
+  FileText,
+  Gauge,
+  HardDrive,
+  Layers,
+  Plug,
+  Sigma,
+} from "lucide-react";
+
+import { cn } from "@/lib/utils";
 
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -34,9 +47,22 @@ export default async function UsagePage() {
   ]);
 
   const num = (v: number) => format.number(v);
+  const pct = (v: number | null) =>
+    v === null ? "—" : format.number(v, { style: "percent", maximumFractionDigits: 1 });
   const measuredHint = stats.measuredAt
     ? t("measuredAt", { time: format.relativeTime(new Date(stats.measuredAt)) })
     : t("s3Pending");
+
+  const { growth, health } = stats;
+  // Warn early: amber past 75% of disk or under 30 days to full, red past 90%.
+  const capacityTone =
+    growth.pctUsed === null
+      ? "ok"
+      : growth.pctUsed >= 0.9 || (growth.daysToFull !== null && growth.daysToFull < 14)
+        ? "danger"
+        : growth.pctUsed >= 0.75 || (growth.daysToFull !== null && growth.daysToFull < 30)
+          ? "warn"
+          : "ok";
 
   return (
     <div>
@@ -79,6 +105,107 @@ export default async function UsagePage() {
       </section>
 
       <section className="mb-8 grid gap-6 lg:grid-cols-2">
+        <Card className="grid content-start gap-3 p-4">
+          <SectionHeading icon={<Gauge className="size-4" strokeWidth={1.5} />}>
+            {t("capacity.heading")}
+          </SectionHeading>
+          {growth.capacityBytes === null ? (
+            <p className="text-muted-foreground text-sm">{t("capacity.unset")}</p>
+          ) : (
+            <div className="grid gap-2">
+              <div className="flex items-baseline justify-between">
+                <span className="text-foreground text-[22px] font-semibold tabular-nums">
+                  {pct(growth.pctUsed)}
+                </span>
+                <span className="text-muted-foreground text-[12px] tabular-nums">
+                  {t("capacity.ofTotal", {
+                    used: formatBytes(stats.dbBytes + stats.trackedBytes),
+                    total: formatBytes(growth.capacityBytes),
+                  })}
+                </span>
+              </div>
+              <div className="bg-muted h-2 overflow-hidden rounded-full">
+                <div
+                  className={cn(
+                    "h-full rounded-full",
+                    capacityTone === "danger"
+                      ? "bg-destructive"
+                      : capacityTone === "warn"
+                        ? "bg-warning"
+                        : "bg-brand",
+                  )}
+                  style={{ width: `${Math.min(100, (growth.pctUsed ?? 0) * 100).toFixed(1)}%` }}
+                />
+              </div>
+              {capacityTone !== "ok" ? (
+                <div
+                  className={cn(
+                    "flex items-center gap-1.5 text-[12px]",
+                    capacityTone === "danger" ? "text-destructive" : "text-warning",
+                  )}
+                >
+                  <AlertTriangle className="size-3.5" strokeWidth={1.75} />
+                  {growth.daysToFull !== null
+                    ? t("capacity.daysToFull", { days: Math.round(growth.daysToFull) })
+                    : t("capacity.nearFull")}
+                </div>
+              ) : null}
+            </div>
+          )}
+          <div className="text-muted-foreground border-t pt-2 text-[12px]">
+            {growth.bytesPerDay === null
+              ? t("capacity.growthUnknown")
+              : t("capacity.growthPerDay", { bytes: formatBytes(growth.bytesPerDay) })}
+          </div>
+        </Card>
+
+        <Card className="grid content-start gap-3 p-4">
+          <SectionHeading icon={<Activity className="size-4" strokeWidth={1.5} />}>
+            {t("health.heading")}
+          </SectionHeading>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+            <HealthStat label={t("health.heapCacheHit")} value={pct(health.heapHitRatio)} />
+            <HealthStat label={t("health.indexCacheHit")} value={pct(health.indexHitRatio)} />
+            <HealthStat
+              label={t("health.connections")}
+              value={`${num(health.connections)} / ${num(health.maxConnections)}`}
+              icon={<Plug className="size-3.5" strokeWidth={1.5} />}
+            />
+            <HealthStat label={t("health.deadTuples")} value={num(health.deadTuples)} />
+          </div>
+          {health.topIndexes.length > 0 ? (
+            <div className="border-t pt-2">
+              <div className="text-muted-foreground mb-1 text-[11px] tracking-wide uppercase">
+                {t("health.topIndexes")}
+              </div>
+              <div className="grid gap-1">
+                {health.topIndexes.slice(0, 6).map((ix) => (
+                  <div
+                    key={ix.index}
+                    className="flex items-center justify-between gap-2 text-[12px]"
+                  >
+                    <span className="text-foreground min-w-0 flex-1 truncate font-mono">
+                      {ix.index}
+                    </span>
+                    {ix.scans === 0 ? (
+                      <span className="text-warning shrink-0">{t("health.unused")}</span>
+                    ) : (
+                      <span className="text-muted-foreground shrink-0 tabular-nums">
+                        {t("health.scans", { count: ix.scans })}
+                      </span>
+                    )}
+                    <span className="text-muted-foreground shrink-0 tabular-nums">
+                      {formatBytes(ix.bytes)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </Card>
+      </section>
+
+      <section className="mb-8 grid gap-6 lg:grid-cols-2">
         <Card className="overflow-hidden">
           <div className="text-muted-foreground border-b px-4 py-2 text-[11px] tracking-wide uppercase">
             {t("byType.heading")}
@@ -116,6 +243,7 @@ export default async function UsagePage() {
                   <TableHead className="pl-4">{t("collections.colName")}</TableHead>
                   <TableHead className="text-right">{t("collections.colFiles")}</TableHead>
                   <TableHead className="text-right">{t("collections.colSources")}</TableHead>
+                  <TableHead className="text-right">{t("collections.colVectors")}</TableHead>
                   <TableHead className="pr-4 text-right">{t("collections.colBytes")}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -129,6 +257,9 @@ export default async function UsagePage() {
                     <TableCell className="py-2 text-right tabular-nums">
                       {num(c.sourceCount)}
                     </TableCell>
+                    <TableCell className="py-2 text-right tabular-nums">
+                      {formatBytes(c.vectorBytes)}
+                    </TableCell>
                     <TableCell className="py-2 pr-4 text-right tabular-nums">
                       {formatBytes(c.fileBytes)}
                     </TableCell>
@@ -139,6 +270,35 @@ export default async function UsagePage() {
           )}
         </Card>
       </section>
+    </div>
+  );
+}
+
+function SectionHeading({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="text-foreground flex items-center gap-1.5 text-[13px] font-medium">
+      <span className="text-muted-foreground">{icon}</span>
+      {children}
+    </div>
+  );
+}
+
+function HealthStat({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <div className="grid gap-0.5">
+      <span className="text-muted-foreground flex items-center gap-1 text-[11px] tracking-wide uppercase">
+        {icon}
+        {label}
+      </span>
+      <span className="text-foreground text-[15px] font-semibold tabular-nums">{value}</span>
     </div>
   );
 }

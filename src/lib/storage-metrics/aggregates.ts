@@ -14,6 +14,8 @@ import { desc } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storageMetricSnapshot } from "@/lib/db/schema";
 import { databaseBytes, tableSizes, type TableSize } from "./db-size";
+import { databaseHealth, type DatabaseHealth } from "./db-health";
+import { loadStorageGrowth, type StorageGrowth } from "./growth";
 import { categorizeTables, type CategorySize } from "./categories";
 import { perCollectionStorage, trackedStats, type CollectionStorage } from "./tracked-bytes";
 
@@ -42,14 +44,19 @@ export type StorageStats = {
   s3ObjectCount: number | null;
   /** When the S3 numbers were last measured; null before the first sweep. */
   measuredAt: string | null;
+  /** Postgres runtime health: cache-hit, connections, dead tuples, top indexes. */
+  health: DatabaseHealth;
+  /** Local-disk growth rate + capacity projection (days-to-full). */
+  growth: StorageGrowth;
 };
 
 export async function loadStorageStats(): Promise<StorageStats> {
-  const [dbBytes, tables, tracked, perCollection, snapshot] = await Promise.all([
+  const [dbBytes, tables, tracked, perCollection, health, snapshot] = await Promise.all([
     databaseBytes(),
     tableSizes(),
     trackedStats(),
     perCollectionStorage(),
+    databaseHealth(),
     db
       .select({
         s3Bytes: storageMetricSnapshot.s3Bytes,
@@ -76,5 +83,7 @@ export async function loadStorageStats(): Promise<StorageStats> {
     s3Bytes: snapshot?.s3Bytes ?? null,
     s3ObjectCount: snapshot?.s3ObjectCount ?? null,
     measuredAt: snapshot?.ts ? snapshot.ts.toISOString() : null,
+    health,
+    growth: await loadStorageGrowth(dbBytes + tracked.trackedBytes),
   };
 }
