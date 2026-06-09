@@ -25,6 +25,7 @@ const DIM = 1536;
 
 afterAll(async () => {
   delete process.env.STORAGE_DISK_CAPACITY_BYTES;
+  delete process.env.STORAGE_DISK_STATFS_PATH;
   _resetConfigCache();
 });
 
@@ -63,10 +64,25 @@ describe("disk-capacity projection", () => {
 
   it("reports no capacity when unset", async () => {
     delete process.env.STORAGE_DISK_CAPACITY_BYTES;
+    delete process.env.STORAGE_DISK_STATFS_PATH;
     _resetConfigCache();
     const g = await loadStorageGrowth(250);
     expect(g.capacityBytes).toBeNull();
     expect(g.pctUsed).toBeNull();
+    expect(g.source).toBe("none");
+  });
+
+  it("uses real statfs of a mounted path when configured", async () => {
+    delete process.env.STORAGE_DISK_CAPACITY_BYTES;
+    process.env.STORAGE_DISK_STATFS_PATH = "/"; // any real path → its filesystem
+    _resetConfigCache();
+    const g = await loadStorageGrowth(250);
+    expect(g.source).toBe("disk");
+    expect(g.capacityBytes).toBeGreaterThan(0);
+    expect(g.freeBytes).toBeGreaterThan(0);
+    expect(g.usedBytes).toBeGreaterThanOrEqual(0);
+    expect(g.pctUsed).toBeGreaterThanOrEqual(0);
+    expect(g.pctUsed).toBeLessThanOrEqual(1);
   });
 });
 

@@ -119,7 +119,7 @@ export default async function UsagePage() {
                 </span>
                 <span className="text-muted-foreground text-[12px] tabular-nums">
                   {t("capacity.ofTotal", {
-                    used: formatBytes(stats.dbBytes + stats.trackedBytes),
+                    used: formatBytes(growth.usedBytes ?? stats.dbBytes + stats.trackedBytes),
                     total: formatBytes(growth.capacityBytes),
                   })}
                 </span>
