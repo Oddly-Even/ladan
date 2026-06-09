@@ -45,6 +45,7 @@ import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/stream
 import { runFeedAsStreaming } from "@/lib/crawler/feed/streaming";
 import { isFeedMetadata } from "@/lib/crawler/feed/types";
 import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
+import { describeIndexingError } from "@/lib/indexer/error-message";
 import { contentDateFromMetadata } from "@/lib/mcp/page-dates";
 import { replaceSitemapUrls } from "@/lib/sources/sitemap-urls";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -952,7 +953,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           }
         } catch (err) {
           if (abortController.signal.aborted || isAbortError(err)) return;
-          const message = err instanceof Error ? err.message : String(err);
+          const message = describeIndexingError(err);
           await db
             .insert(crawlRunPage)
             .values({
