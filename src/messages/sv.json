@@ -66,7 +66,10 @@
     "movePickerConfirm": "Lägg till",
     "toastSuccess": "{count, plural, one {# objekt uppdaterat} other {# objekt uppdaterade}}",
     "toastPartial": "{succeeded} av {total} lyckades",
-    "toastFailed": "Åtgärden misslyckades"
+    "toastFailed": "Åtgärden misslyckades",
+    "disable": "Inaktivera",
+    "enable": "Aktivera",
+    "confirmDeleteCollectionsBody": "De markerade kunskapsytorna och allt som indexerats i dem tas bort permanent. Detta kan inte ångras."
   },
   "Sort": {
     "label": "Sortera efter",
@@ -368,6 +371,12 @@
     }
   },
   "McpServers": {
+    "columns": {
+      "name": "Namn",
+      "auth": "Autentisering",
+      "collections": "Kunskapsytor",
+      "tools": "Verktyg"
+    },
     "list": {
       "metaTitle": "MCP-endpoints",
       "header": {
@@ -387,7 +396,7 @@
         "searchLabel": "Sök",
         "searchPlaceholder": "Namn, slug, verktyg eller kunskapsyta",
         "reset": "Rensa",
-        "results": "{count, plural, one {# MCP} other {# MCP:s}} visas av {total}",
+        "results": "{count, plural, one {# endpoint} other {# endpoints}} visas av {total}",
         "collectionLabel": "Kunskapsyta",
         "allCollections": "Alla kunskapsytor",
         "authLabel": "Autentisering",
@@ -404,8 +413,8 @@
         "externallyManaged": "Externt hanterad",
         "tagLabel": "Tagg",
         "allTags": "Alla taggar",
-        "emptyTitle": "Inga MCP:s matchar",
-        "emptyDescription": "Justera filtren eller rensa dem för att se alla MCP:s igen."
+        "emptyTitle": "Inga endpoints matchar",
+        "emptyDescription": "Justera filtren eller rensa dem för att se alla endpoints igen."
       },
       "pagination": {
         "previous": "Föregående",
@@ -1259,6 +1268,15 @@
   },
   "Collections": {
     "metaTitle": "Kunskapsytor",
+    "columns": {
+      "name": "Namn",
+      "model": "Modell",
+      "sources": "Källor",
+      "files": "Filer",
+      "endpoints": "Endpoints",
+      "lastCrawl": "Senast indexerad",
+      "created": "Skapad"
+    },
     "header": {
       "title": "Kunskapsytor",
       "subtitle": "Kunskapsytor är ytorna där indexerat innehåll, filer och MCP-exponering hålls ihop."
@@ -1644,6 +1662,13 @@
     }
   },
   "Users": {
+    "columns": {
+      "name": "Namn",
+      "role": "Roll",
+      "source": "Källa",
+      "status": "Status",
+      "lastLogin": "Senaste inloggning"
+    },
     "pagination": {
       "previous": "Föregående",
       "next": "Nästa",

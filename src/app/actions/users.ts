@@ -17,6 +17,7 @@ import {
   updateUserProfileCommand,
   UpdateUserProfileSchema,
 } from "@/lib/commands/users";
+import { runBulk, type BulkResult } from "@/lib/commands/bulk";
 
 export async function listUsersAction() {
   return listUsersCommand(await authzFromSession());
@@ -81,4 +82,29 @@ export async function deleteUserAction(id: string) {
   const res = await deleteUserCommand(await authzFromSession(), id);
   revalidatePath("/users");
   return res;
+}
+
+/* Bulk actions — fan out over the single-item commands. Per-item guards (e.g.
+   refusing to delete or disable the last admin / yourself) live in those
+   commands and surface per-item in `failed`. */
+
+export async function bulkDeleteUsersAction(ids: string[]): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("manage", "User");
+  const result = await runBulk(ids, (id) => deleteUserCommand(authz, id));
+  revalidatePath("/users");
+  return result;
+}
+
+export async function bulkSetUsersDisabledAction(
+  ids: string[],
+  disabled: boolean,
+): Promise<BulkResult> {
+  const authz = await authzFromSession();
+  authz.require("manage", "User");
+  const result = await runBulk(ids, (id) =>
+    disabled ? disableUserCommand(authz, id) : enableUserCommand(authz, id),
+  );
+  revalidatePath("/users");
+  return result;
 }

@@ -66,7 +66,10 @@
     "movePickerConfirm": "Add",
     "toastSuccess": "{count, plural, one {# item updated} other {# items updated}}",
     "toastPartial": "{succeeded} of {total} succeeded",
-    "toastFailed": "The action failed"
+    "toastFailed": "The action failed",
+    "disable": "Disable",
+    "enable": "Enable",
+    "confirmDeleteCollectionsBody": "The selected knowledge spaces and everything indexed in them are permanently deleted. This cannot be undone."
   },
   "Sort": {
     "label": "Sort by",
@@ -368,6 +371,12 @@
     }
   },
   "McpServers": {
+    "columns": {
+      "name": "Name",
+      "auth": "Auth",
+      "collections": "Knowledge spaces",
+      "tools": "Tools"
+    },
     "list": {
       "metaTitle": "MCP endpoints",
       "header": {
@@ -1284,6 +1293,15 @@
   },
   "Collections": {
     "metaTitle": "Knowledge spaces",
+    "columns": {
+      "name": "Name",
+      "model": "Model",
+      "sources": "Sources",
+      "files": "Files",
+      "endpoints": "Endpoints",
+      "lastCrawl": "Last indexed",
+      "created": "Created"
+    },
     "header": {
       "title": "Knowledge spaces",
       "subtitle": "Knowledge spaces are the operator-facing spaces where data sources, files, and MCP exposure come together."
@@ -1669,6 +1687,13 @@
     }
   },
   "Users": {
+    "columns": {
+      "name": "Name",
+      "role": "Role",
+      "source": "Source",
+      "status": "Status",
+      "lastLogin": "Last login"
+    },
     "pagination": {
       "previous": "Previous",
       "next": "Next",
