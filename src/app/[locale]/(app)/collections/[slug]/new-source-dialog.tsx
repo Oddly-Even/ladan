@@ -28,13 +28,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { CollectionSelect, NO_COLLECTION_VALUE } from "@/components/collection-select";
+import type {
+  CreatedCollection,
+  EmbeddingModelOption,
+} from "@/components/inline-collection-create";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -86,8 +84,6 @@ function muniKey(m: MunicipalityClient): string {
 
 export type AvailableCollection = { slug: string; name: string; embeddingModelName?: string };
 
-const NO_COLLECTION_VALUE = "__none__";
-
 type ScopeState =
   | { kind: "idle" }
   | { kind: "loading"; previous?: ScopeCheckResponse }
@@ -97,6 +93,8 @@ export function NewSourceDialog({
   collectionSlug,
   availableCollections,
   embeddingModelName,
+  embeddingModels = [],
+  defaultEmbeddingModelId,
   autoOpen = false,
   open: controlledOpen,
   onOpenChange,
@@ -107,6 +105,9 @@ export function NewSourceDialog({
   availableCollections?: AvailableCollection[];
   /** Model name when collectionSlug is fixed (from collection detail page). */
   embeddingModelName?: string;
+  /** Embedding models offered by the inline "create knowledge space" form. */
+  embeddingModels?: EmbeddingModelOption[];
+  defaultEmbeddingModelId?: string;
   autoOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -159,6 +160,11 @@ export function NewSourceDialog({
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState<string>(
     collectionSlug ? "" : NO_COLLECTION_VALUE,
   );
+  // Collections created inline via the picker, merged ahead of the
+  // server-provided list so a freshly-made one is immediately selectable
+  // (and feeds the embedding-model badge below) without a round-trip.
+  const [createdCollections, setCreatedCollections] = useState<AvailableCollection[]>([]);
+  const collectionOptions = [...createdCollections, ...(availableCollections ?? [])];
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -220,7 +226,7 @@ export function NewSourceDialog({
 
   const activeModelName =
     embeddingModelName ??
-    availableCollections?.find((c) => c.slug === effectiveSlug)?.embeddingModelName ??
+    collectionOptions.find((c) => c.slug === effectiveSlug)?.embeddingModelName ??
     null;
 
   const fullUrl = urlInput ? `https://${urlInput}` : "";
@@ -768,31 +774,18 @@ export function NewSourceDialog({
                     {!collectionSlug ? (
                       <div className="grid gap-2">
                         <Label htmlFor="collection">{t("collectionLabel")}</Label>
-                        <Select
+                        <CollectionSelect
+                          id="collection"
+                          allowNone
                           value={pickedCollectionSlug}
-                          onValueChange={(v) => v && setPickedCollectionSlug(v)}
-                          required
-                        >
-                          <SelectTrigger id="collection" className="w-full">
-                            <SelectValue placeholder={t("collectionPlaceholder")}>
-                              {(value: unknown) => {
-                                if (value === NO_COLLECTION_VALUE) return t("collectionNoneLabel");
-                                const match = availableCollections?.find((c) => c.slug === value);
-                                return match ? match.name : t("collectionPlaceholder");
-                              }}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {availableCollections?.map((c) => (
-                              <SelectItem key={c.slug} value={c.slug}>
-                                {c.name}
-                              </SelectItem>
-                            ))}
-                            <SelectItem value={NO_COLLECTION_VALUE}>
-                              {t("collectionNoneLabel")}
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
+                          onValueChange={setPickedCollectionSlug}
+                          collections={collectionOptions}
+                          onCollectionCreated={(c: CreatedCollection) =>
+                            setCreatedCollections((prev) => [c, ...prev])
+                          }
+                          embeddingModels={embeddingModels}
+                          defaultEmbeddingModelId={defaultEmbeddingModelId}
+                        />
                       </div>
                     ) : null}
                     {activeModelName ? (

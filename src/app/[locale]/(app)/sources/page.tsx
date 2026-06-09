@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { AddSourceTypePicker } from "@/app/[locale]/(app)/_components/add-source-type-picker";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
@@ -63,9 +64,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SourcesPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, t, tSort, tCommon, format] = await Promise.all([
+  const [sources, collections, modelOptions, t, tSort, tCommon, format] = await Promise.all([
     listAllDataSources(),
     listCollectionsWithStats(),
+    listEmbeddingModelOptions(),
     getTranslations("Sources.overview"),
     getTranslations("Sort"),
     getTranslations("Common"),
@@ -127,7 +129,13 @@ export default async function SourcesPage({ searchParams }: { searchParams: Sear
       <PageHeader
         title={t("title")}
         subtitle={t("subtitle")}
-        action={<AddSourceTypePicker availableCollections={availableCollections} />}
+        action={
+          <AddSourceTypePicker
+            availableCollections={availableCollections}
+            embeddingModels={modelOptions.models}
+            defaultEmbeddingModelId={modelOptions.defaultId}
+          />
+        }
       />
 
       <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">

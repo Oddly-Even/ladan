@@ -16,6 +16,7 @@ import {
   providerCredential,
   uploadedFile,
 } from "@/lib/db/schema";
+import { listProviderCredentials } from "./credentials";
 import type { EmbeddingModelRow } from "./types";
 
 export type CreateEmbeddingModelInput = {
@@ -68,6 +69,35 @@ export async function createEmbeddingModel(
 
 export async function listEmbeddingModels(): Promise<EmbeddingModelRow[]> {
   return db.select().from(embeddingModel);
+}
+
+export type EmbeddingModelOption = { id: string; name: string; providerLabel: string };
+
+/**
+ * Embedding models shaped for the operator UI's collection-create form: each
+ * model carries its provider-credential label (for grouping) and the id of the
+ * deployment default is returned alongside so the picker can pre-select it.
+ * Joins `listEmbeddingModels()` with `listProviderCredentials()` — the same
+ * shape every surface that offers inline collection creation needs, so it lives
+ * here instead of being re-derived per page.
+ */
+export async function listEmbeddingModelOptions(): Promise<{
+  models: EmbeddingModelOption[];
+  defaultId?: string;
+}> {
+  const [models, credentials] = await Promise.all([
+    listEmbeddingModels(),
+    listProviderCredentials(),
+  ]);
+  const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
+  return {
+    models: models.map((m) => ({
+      id: m.id,
+      name: m.name,
+      providerLabel: credentialLabels.get(m.providerCredentialId) ?? "Unknown",
+    })),
+    defaultId: models.find((m) => m.isDefault)?.id,
+  };
 }
 
 export async function loadEmbeddingModel(id: string): Promise<EmbeddingModelRow | null> {

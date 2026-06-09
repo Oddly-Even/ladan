@@ -1270,6 +1270,12 @@
       "toastSuccess": "Kunskapsyta skapad.",
       "toastErrorFallback": "Kunde inte skapa kunskapsyta"
     },
+    "inlineCreate": {
+      "createOption": "Skapa ny kunskapsyta…",
+      "heading": "Ny kunskapsyta",
+      "noModelsTitle": "Du behöver konfigurera en embedding-modell innan du kan skapa en kunskapsyta.",
+      "noModelsLink": "Konfigurera embedding-modell"
+    },
     "card": {
       "content": "{count, plural, one {# innehållsobjekt} other {# innehållsobjekt}}",
       "sources": "{count, plural, one {# källa} other {# källor}}",
@@ -1380,8 +1386,6 @@
         "pushNamePlaceholder": "Ärendehändelser",
         "pushSubmit": "Skapa push-källa",
         "pushToastSuccess": "Push-källa skapad",
-        "pushNoCollection": "En push-källa måste tillhöra en kunskapsyta. Skapa en kunskapsyta först, sedan kan du lägga till push-källan i den.",
-        "pushGoToCollections": "Gå till kunskapsytor",
         "pushCollectionRequired": "Push-källor måste tillhöra en kunskapsyta",
         "sectionSource": "Källa",
         "sectionSourceDetail": "URL och kunskapsyta",

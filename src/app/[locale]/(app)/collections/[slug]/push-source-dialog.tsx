@@ -6,25 +6,14 @@ import { toast } from "sonner";
 
 import { useRouter } from "@/i18n/navigation";
 import { createPushSourceAction } from "@/app/actions/sources";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { CollectionSelect } from "@/components/collection-select";
+import type {
+  CreatedCollection,
+  EmbeddingModelOption,
+} from "@/components/inline-collection-create";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { AvailableCollection } from "./new-source-dialog";
 
 export function PushSourceDialog({
@@ -32,19 +21,26 @@ export function PushSourceDialog({
   onOpenChange,
   collectionSlug,
   availableCollections,
+  embeddingModels = [],
+  defaultEmbeddingModelId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   collectionSlug?: string;
   availableCollections?: AvailableCollection[];
+  embeddingModels?: EmbeddingModelOption[];
+  defaultEmbeddingModelId?: string;
 }) {
   const t = useTranslations("Collections.sources.new");
-  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState(collectionSlug ?? "");
+  // Collections created inline via the picker, merged ahead of the
+  // server-provided list so a freshly-made one is immediately selectable.
+  const [createdCollections, setCreatedCollections] = useState<AvailableCollection[]>([]);
   const [pushName, setPushName] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const collectionOptions = [...createdCollections, ...(availableCollections ?? [])];
   const effectiveSlug = collectionSlug ?? pickedCollectionSlug;
 
   function close() {
@@ -81,36 +77,6 @@ export function PushSourceDialog({
     }
   }
 
-  // A push source must live in a collection. When the operator has none yet
-  // (and we're not already scoped to one), send them to the collections flow
-  // to create one first instead of dead-ending on an empty picker.
-  if (!collectionSlug && (availableCollections?.length ?? 0) === 0) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t("pushTitle")}</DialogTitle>
-            <DialogDescription>{t("pushNoCollection")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              {tCommon("cancel")}
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                onOpenChange(false);
-                router.push("/collections");
-              }}
-            >
-              {t("pushGoToCollections")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
   return (
     <FormDialog
       open={open}
@@ -126,27 +92,17 @@ export function PushSourceDialog({
       {!collectionSlug ? (
         <div className="grid gap-2">
           <Label htmlFor="pushCollection">{t("collectionLabel")}</Label>
-          <Select
+          <CollectionSelect
+            id="pushCollection"
             value={pickedCollectionSlug}
-            onValueChange={(v) => v && setPickedCollectionSlug(v)}
-            required
-          >
-            <SelectTrigger id="pushCollection" className="w-full">
-              <SelectValue placeholder={t("collectionPlaceholder")}>
-                {(value: unknown) => {
-                  const match = availableCollections?.find((c) => c.slug === value);
-                  return match ? match.name : t("collectionPlaceholder");
-                }}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {availableCollections?.map((c) => (
-                <SelectItem key={c.slug} value={c.slug}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onValueChange={setPickedCollectionSlug}
+            collections={collectionOptions}
+            onCollectionCreated={(c: CreatedCollection) =>
+              setCreatedCollections((prev) => [c, ...prev])
+            }
+            embeddingModels={embeddingModels}
+            defaultEmbeddingModelId={defaultEmbeddingModelId}
+          />
         </div>
       ) : null}
 

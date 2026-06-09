@@ -1295,6 +1295,12 @@
       "toastSuccess": "Knowledge space created.",
       "toastErrorFallback": "Failed to create knowledge space"
     },
+    "inlineCreate": {
+      "createOption": "Create knowledge space…",
+      "heading": "New knowledge space",
+      "noModelsTitle": "You need to configure an embedding model before you can create a knowledge space.",
+      "noModelsLink": "Configure embedding model"
+    },
     "card": {
       "content": "{count, plural, one {# content item} other {# content items}}",
       "sources": "{count, plural, one {# source} other {# sources}}",
@@ -1405,8 +1411,6 @@
         "pushNamePlaceholder": "Case management events",
         "pushSubmit": "Create push source",
         "pushToastSuccess": "Push source created",
-        "pushNoCollection": "A push source must belong to a knowledge space. Create a knowledge space first, then add the push source to it.",
-        "pushGoToCollections": "Go to knowledge spaces",
         "pushCollectionRequired": "Push sources must belong to a knowledge space",
         "sectionSource": "Source",
         "sectionSourceDetail": "URL and knowledge space",

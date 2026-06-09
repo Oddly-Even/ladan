@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { EmbeddingModelOption } from "@/components/inline-collection-create";
 import { NewSourceDialog, type AvailableCollection } from "../collections/[slug]/new-source-dialog";
 import { PushSourceDialog } from "../collections/[slug]/push-source-dialog";
 
@@ -19,10 +20,14 @@ export function AddSourceTypePicker({
   collectionSlug,
   embeddingModelName,
   availableCollections,
+  embeddingModels,
+  defaultEmbeddingModelId,
 }: {
   collectionSlug?: string;
   embeddingModelName?: string;
   availableCollections?: AvailableCollection[];
+  embeddingModels?: EmbeddingModelOption[];
+  defaultEmbeddingModelId?: string;
 }) {
   const t = useTranslations("Sources.create");
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -85,6 +90,8 @@ export function AddSourceTypePicker({
         collectionSlug={collectionSlug}
         embeddingModelName={embeddingModelName}
         availableCollections={availableCollections}
+        embeddingModels={embeddingModels}
+        defaultEmbeddingModelId={defaultEmbeddingModelId}
         open={webOpen}
         onOpenChange={setWebOpen}
         hideTrigger
@@ -92,6 +99,8 @@ export function AddSourceTypePicker({
       <PushSourceDialog
         collectionSlug={collectionSlug}
         availableCollections={availableCollections}
+        embeddingModels={embeddingModels}
+        defaultEmbeddingModelId={defaultEmbeddingModelId}
         open={pushOpen}
         onOpenChange={setPushOpen}
       />

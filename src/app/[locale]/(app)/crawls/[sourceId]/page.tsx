@@ -18,6 +18,7 @@ import {
 } from "@/lib/sources/crawl-sources";
 import { lastRunStatusByUrl, listRunsForSource } from "@/lib/sources/crawl-runs";
 import { listCollections } from "@/lib/providers/collections";
+import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { SourceStatsTiles } from "./_components/source-stats";
 import { LinkToCollectionDialog } from "./_components/link-to-collection-dialog";
 import { SourceSettings } from "./_components/source-settings";
@@ -63,6 +64,7 @@ export default async function SourceDetailPage({
     linkedFiles,
     pageStatuses,
     allCollections,
+    modelOptions,
     t,
     tSidebar,
     format,
@@ -79,6 +81,7 @@ export default async function SourceDetailPage({
     linkedFilesForSource(sourceId),
     lastRunStatusByUrl(sourceId),
     listCollections(),
+    listEmbeddingModelOptions(),
     getTranslations("Sources.detail"),
     getTranslations("Sidebar.nav"),
     getFormatter(),
@@ -174,7 +177,12 @@ export default async function SourceDetailPage({
             {c.name}
           </Badge>
         ))}
-        <LinkToCollectionDialog sourceId={sourceId} collections={linkableCollections} />
+        <LinkToCollectionDialog
+          sourceId={sourceId}
+          collections={linkableCollections}
+          embeddingModels={modelOptions.models}
+          defaultEmbeddingModelId={modelOptions.defaultId}
+        />
       </div>
 
       <CrawlDiagnosticsCard

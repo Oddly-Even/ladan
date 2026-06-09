@@ -12,6 +12,7 @@ import { crawlRun } from "@/lib/db/schema";
 import { computeSourceHealth, isAttentionKind } from "@/lib/health/source-health";
 import { listAllCrawlSources } from "@/lib/sources/crawl-sources";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
+import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
@@ -49,9 +50,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SourcesIndexPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, collections, t, tTags, format, tCommon] = await Promise.all([
+  const [sources, collections, modelOptions, t, tTags, format, tCommon] = await Promise.all([
     listAllCrawlSources(),
     listCollectionsWithStats(),
+    listEmbeddingModelOptions(),
     getTranslations("Sources.index"),
     getTranslations("ResourceTags"),
     getFormatter(),
@@ -251,6 +253,8 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
         action={
           <NewSourceDialog
             availableCollections={availableCollections}
+            embeddingModels={modelOptions.models}
+            defaultEmbeddingModelId={modelOptions.defaultId}
             autoOpen={openNewWebSource}
             openButtonLabel={t("addWebSource")}
           />

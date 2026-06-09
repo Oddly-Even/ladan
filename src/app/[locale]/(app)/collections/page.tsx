@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { Library } from "lucide-react";
 import { listCollectionsWithStats } from "@/lib/providers/collections";
-import { listProviderCredentials } from "@/lib/providers/credentials";
-import { listEmbeddingModels } from "@/lib/providers/embedding-models";
+import { listEmbeddingModelOptions } from "@/lib/providers/embedding-models";
 import { collectionHealthSummaries } from "@/lib/health/aggregates";
 import { countMcpServersForCollections } from "@/lib/mcp/mcp-servers";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
@@ -72,23 +71,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CollectionsPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [collections, models, credentials, t, tTags, tCommon] = await Promise.all([
+  const [collections, modelOptions, t, tTags, tCommon] = await Promise.all([
     listCollectionsWithStats(),
-    listEmbeddingModels(),
-    listProviderCredentials(),
+    listEmbeddingModelOptions(),
     getTranslations("Collections"),
     getTranslations("ResourceTags"),
     getTranslations("Common"),
   ]);
   const tSort = await getTranslations("Sort");
 
-  const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
-  const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
-  const modelsWithProvider = models.map((m) => ({
-    id: m.id,
-    name: m.name,
-    providerLabel: credentialLabels.get(m.providerCredentialId) ?? "Unknown",
-  }));
+  const models = modelOptions.models;
+  const defaultEmbeddingModelId = modelOptions.defaultId;
+  const modelsWithProvider = models;
   const healthByCollection = await collectionHealthSummaries(collections.map((c) => c.id));
   const mcpCountByCollection = await countMcpServersForCollections(collections);
   const modelIds = new Set(["all", ...models.map((model) => model.id)]);
