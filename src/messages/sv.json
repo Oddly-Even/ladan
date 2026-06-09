@@ -3693,11 +3693,14 @@
     "s3Pending": "Inväntar första svepet",
     "capacity": {
       "heading": "Diskkapacitet",
-      "unset": "Ingen kapacitet konfigurerad — visar endast tillväxttakt.",
-      "ofTotal": "{used} av {total}",
+      "unset": "Diskanvändning ej tillgänglig — ingen värdvolym monterad.",
+      "ofTotal": "{used} av {total} använt",
+      "appData": "Appdata",
+      "system": "System & övrigt",
+      "free": "Ledigt",
       "daysToFull": "~{days} dagar till fullt i nuvarande takt",
       "nearFull": "Nära kapacitet",
-      "growthPerDay": "Växer {bytes}/dygn",
+      "growthPerDay": "Appdata växer {bytes}/dygn",
       "growthUnknown": "Tillväxttakt inväntar data (kräver 2+ mätpunkter)"
     },
     "health": {

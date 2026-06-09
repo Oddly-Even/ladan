@@ -1,36 +1,36 @@
 /**
- * Disk-headroom projection for the operator surfaces.
- *
- * Primary source: a live `statfs` of the host volume bind-mounted into the
- * container (`./disk`) — real total/used/free. Fallback when no statfs path is
- * mounted: the configured `STORAGE_DISK_CAPACITY_BYTES` ceiling compared against
- * the app's *logical* footprint (db + tracked files), which ignores the OS/image
- * baseline and so reads optimistically. Either way the fill *rate* comes from
- * the `storage_metric_snapshot` growth of the app footprint.
+ * Disk-headroom projection from a live `statfs` of the host volume bind-mounted
+ * into the container (`./disk`). Reports real total/used/free, and splits the
+ * used space into the app's own data (Postgres + object store) vs everything
+ * else on the filesystem — OS, Docker images/layers, the swapfile, logs — so the
+ * operator can see how much headroom is actually theirs to grow into. Returns
+ * all-null disk fields when no statfs path is mounted (e.g. local dev); the fill
+ * *rate* still comes from the `storage_metric_snapshot` growth of the app data.
  */
 import { asc } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { storageMetricSnapshot } from "@/lib/db/schema";
-import { loadConfig } from "@/lib/config";
 import { diskStats } from "./disk";
 
 export type StorageGrowth = {
-  /** App-footprint growth, bytes/day, from oldest→newest snapshot. Null with <2. */
+  /** App-data growth, bytes/day, from oldest→newest snapshot. Null with <2. */
   bytesPerDay: number | null;
-  /** Filesystem total (statfs) or the configured ceiling; null when neither. */
+  /** Filesystem total; null when no statfs path is mounted. */
   capacityBytes: number | null;
-  /** Real disk used (statfs) or the app's logical footprint (configured fallback). */
+  /** Real disk used (whole filesystem). */
   usedBytes: number | null;
   freeBytes: number | null;
-  /** 0..1 of capacity used; null when no capacity source. */
+  /** The app's own footprint: Postgres database + tracked object-store bytes. */
+  appDataBytes: number | null;
+  /** Non-app filesystem usage (OS, Docker images, swapfile, logs) = used − appData. */
+  systemBytes: number | null;
+  /** 0..1 of the whole filesystem used. */
   pctUsed: number | null;
-  /** Projected days until the disk fills at the current footprint growth rate. */
+  /** Projected days until the disk fills at the current app-data growth rate. */
   daysToFull: number | null;
-  /** How capacity was determined, for the UI hint. */
-  source: "disk" | "configured" | "none";
 };
 
-export async function loadStorageGrowth(appFootprintBytes: number): Promise<StorageGrowth> {
+export async function loadStorageGrowth(appDataBytes: number): Promise<StorageGrowth> {
   const rows = await db
     .select({
       ts: storageMetricSnapshot.ts,
@@ -54,45 +54,31 @@ export async function loadStorageGrowth(appFootprintBytes: number): Promise<Stor
     }
   }
 
-  const daysToFull = (freeBytes: number): number | null =>
-    bytesPerDay && bytesPerDay > 0 ? Math.max(0, freeBytes / bytesPerDay) : null;
-
-  // Preferred: real filesystem stats from the mounted host path.
   const disk = diskStats();
-  if (disk) {
+  if (!disk) {
     return {
       bytesPerDay,
-      capacityBytes: disk.totalBytes,
-      usedBytes: disk.usedBytes,
-      freeBytes: disk.freeBytes,
-      pctUsed: disk.totalBytes > 0 ? disk.usedBytes / disk.totalBytes : null,
-      daysToFull: daysToFull(disk.freeBytes),
-      source: "disk",
-    };
-  }
-
-  // Fallback: configured ceiling vs the app's logical footprint.
-  const cap = loadConfig().STORAGE_DISK_CAPACITY_BYTES;
-  if (cap > 0) {
-    const free = Math.max(0, cap - appFootprintBytes);
-    return {
-      bytesPerDay,
-      capacityBytes: cap,
-      usedBytes: appFootprintBytes,
-      freeBytes: free,
-      pctUsed: appFootprintBytes / cap,
-      daysToFull: daysToFull(free),
-      source: "configured",
+      capacityBytes: null,
+      usedBytes: null,
+      freeBytes: null,
+      appDataBytes: null,
+      systemBytes: null,
+      pctUsed: null,
+      daysToFull: null,
     };
   }
 
   return {
     bytesPerDay,
-    capacityBytes: null,
-    usedBytes: null,
-    freeBytes: null,
-    pctUsed: null,
-    daysToFull: null,
-    source: "none",
+    capacityBytes: disk.totalBytes,
+    usedBytes: disk.usedBytes,
+    freeBytes: disk.freeBytes,
+    appDataBytes,
+    // used − app data ≈ the OS/Docker/swap baseline. Clamped: pg_database_size
+    // and tracked bytes are logical estimates that can slightly exceed the real
+    // on-disk footprint, which would otherwise drive this negative.
+    systemBytes: Math.max(0, disk.usedBytes - appDataBytes),
+    pctUsed: disk.totalBytes > 0 ? disk.usedBytes / disk.totalBytes : null,
+    daysToFull: bytesPerDay && bytesPerDay > 0 ? Math.max(0, disk.freeBytes / bytesPerDay) : null,
   };
 }

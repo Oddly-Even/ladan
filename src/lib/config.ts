@@ -191,13 +191,9 @@ const ConfigSchema = z.object({
   // Path to a host directory bind-mounted read-only into the app/worker, on the
   // filesystem backing Postgres + MinIO data. When set, the /usage disk-headroom
   // panel `statfs`-es it for REAL total/used/free, live — no deploy-time
-  // measurement, no staleness. The deploy mounts the host volume and sets this.
+  // measurement, no staleness. Unset (e.g. local dev) → no disk projection. The
+  // deploy mounts the host volume and sets this.
   STORAGE_DISK_STATFS_PATH: z.string().optional(),
-  // Fallback when no statfs path is mounted (e.g. local dev): total local-disk
-  // capacity in bytes. The projection then compares the app's *logical* footprint
-  // (db + tracked files) against it — coarser than statfs (ignores the OS/image
-  // baseline). Unset (0) → no capacity projection, growth rate only.
-  STORAGE_DISK_CAPACITY_BYTES: z.coerce.number().int().min(0).default(0),
 
   // Which queues the combined `worker-all` role consumes. Comma-separated subset
   // of crawl,file-ingest,reconcile,migrate,eval (default: all). Lets one slim

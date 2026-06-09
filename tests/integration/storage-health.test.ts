@@ -52,37 +52,29 @@ describe("database health", () => {
 });
 
 describe("disk-capacity projection", () => {
-  it("computes pctUsed against the configured capacity (no snapshots → no rate)", async () => {
-    process.env.STORAGE_DISK_CAPACITY_BYTES = "1000";
-    _resetConfigCache();
-    const g = await loadStorageGrowth(250);
-    expect(g.capacityBytes).toBe(1000);
-    expect(g.pctUsed).toBeCloseTo(0.25, 5);
-    expect(g.bytesPerDay).toBeNull(); // <2 snapshots
-    expect(g.daysToFull).toBeNull();
-  });
-
-  it("reports no capacity when unset", async () => {
-    delete process.env.STORAGE_DISK_CAPACITY_BYTES;
+  it("reports no disk stats when no statfs path is mounted", async () => {
     delete process.env.STORAGE_DISK_STATFS_PATH;
     _resetConfigCache();
     const g = await loadStorageGrowth(250);
     expect(g.capacityBytes).toBeNull();
     expect(g.pctUsed).toBeNull();
-    expect(g.source).toBe("none");
+    expect(g.appDataBytes).toBeNull();
   });
 
-  it("uses real statfs of a mounted path when configured", async () => {
-    delete process.env.STORAGE_DISK_CAPACITY_BYTES;
+  it("uses real statfs and splits used into app data vs system", async () => {
     process.env.STORAGE_DISK_STATFS_PATH = "/"; // any real path → its filesystem
     _resetConfigCache();
-    const g = await loadStorageGrowth(250);
-    expect(g.source).toBe("disk");
+    const appData = 250;
+    const g = await loadStorageGrowth(appData);
     expect(g.capacityBytes).toBeGreaterThan(0);
     expect(g.freeBytes).toBeGreaterThan(0);
     expect(g.usedBytes).toBeGreaterThanOrEqual(0);
     expect(g.pctUsed).toBeGreaterThanOrEqual(0);
     expect(g.pctUsed).toBeLessThanOrEqual(1);
+    expect(g.appDataBytes).toBe(appData);
+    // system = used − appData (clamped ≥ 0), and the three add up to total.
+    expect(g.systemBytes).toBe(Math.max(0, (g.usedBytes ?? 0) - appData));
+    expect((g.usedBytes ?? 0) + (g.freeBytes ?? 0)).toBe(g.capacityBytes);
   });
 });
 

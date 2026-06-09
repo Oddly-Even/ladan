@@ -63,6 +63,9 @@ export default async function UsagePage() {
         : growth.pctUsed >= 0.75 || (growth.daysToFull !== null && growth.daysToFull < 30)
           ? "warn"
           : "ok";
+  // Width % of one stacked-bar segment relative to total disk capacity.
+  const segWidth = (v: number | null): string =>
+    growth.capacityBytes && v ? Math.min(100, (v / growth.capacityBytes) * 100).toFixed(1) : "0";
 
   return (
     <div>
@@ -119,22 +122,37 @@ export default async function UsagePage() {
                 </span>
                 <span className="text-muted-foreground text-[12px] tabular-nums">
                   {t("capacity.ofTotal", {
-                    used: formatBytes(growth.usedBytes ?? stats.dbBytes + stats.trackedBytes),
+                    used: formatBytes(growth.usedBytes ?? 0),
                     total: formatBytes(growth.capacityBytes),
                   })}
                 </span>
               </div>
-              <div className="bg-muted h-2 overflow-hidden rounded-full">
+              {/* Stacked: app data (Postgres + objects) · system baseline · free. */}
+              <div className="bg-muted flex h-2 overflow-hidden rounded-full">
                 <div
-                  className={cn(
-                    "h-full rounded-full",
-                    capacityTone === "danger"
-                      ? "bg-destructive"
-                      : capacityTone === "warn"
-                        ? "bg-warning"
-                        : "bg-brand",
-                  )}
-                  style={{ width: `${Math.min(100, (growth.pctUsed ?? 0) * 100).toFixed(1)}%` }}
+                  className="bg-brand h-full"
+                  style={{ width: `${segWidth(growth.appDataBytes)}%` }}
+                />
+                <div
+                  className="bg-muted-foreground/40 h-full"
+                  style={{ width: `${segWidth(growth.systemBytes)}%` }}
+                />
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                <Legend
+                  dotClass="bg-brand"
+                  label={t("capacity.appData")}
+                  value={formatBytes(growth.appDataBytes ?? 0)}
+                />
+                <Legend
+                  dotClass="bg-muted-foreground/40"
+                  label={t("capacity.system")}
+                  value={formatBytes(growth.systemBytes ?? 0)}
+                />
+                <Legend
+                  dotClass="bg-muted"
+                  label={t("capacity.free")}
+                  value={formatBytes(growth.freeBytes ?? 0)}
                 />
               </div>
               {capacityTone !== "ok" ? (
@@ -271,6 +289,16 @@ export default async function UsagePage() {
         </Card>
       </section>
     </div>
+  );
+}
+
+function Legend({ dotClass, label, value }: { dotClass: string; label: string; value: string }) {
+  return (
+    <span className="text-muted-foreground inline-flex items-center gap-1.5">
+      <span className={cn("size-2 rounded-[2px]", dotClass)} />
+      {label}
+      <span className="text-foreground tabular-nums">{value}</span>
+    </span>
   );
 }
 

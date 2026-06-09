@@ -3693,11 +3693,14 @@
     "s3Pending": "Awaiting first sweep",
     "capacity": {
       "heading": "Disk capacity",
-      "unset": "No capacity configured — showing growth rate only.",
-      "ofTotal": "{used} of {total}",
+      "unset": "Disk usage unavailable — no host volume mounted.",
+      "ofTotal": "{used} of {total} used",
+      "appData": "App data",
+      "system": "System & other",
+      "free": "Free",
       "daysToFull": "~{days} days to full at current rate",
       "nearFull": "Near capacity",
-      "growthPerDay": "Growing {bytes}/day",
+      "growthPerDay": "App data growing {bytes}/day",
       "growthUnknown": "Growth rate pending (needs 2+ snapshots)"
     },
     "health": {
