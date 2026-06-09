@@ -8,15 +8,9 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { Card } from "@/components/ui/card";
 import { CodeBlock } from "@/components/ai-elements/code-block";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { InputGroupButton } from "@/components/ui/input-group";
 import { McpIcon } from "@/components/mcp-icon";
-
-type IconComponent = React.ComponentType<{ className?: string; strokeWidth?: number }>;
+import { CopyRow } from "@/components/ui/copy-row";
 
 export type ConnectEndpoint = {
   slug: string;
@@ -217,53 +211,5 @@ export function ApiKeyConnectPanel({
         </div>
       ) : null}
     </Card>
-  );
-}
-
-function CopyRow({
-  icon: Icon,
-  label,
-  copyAria,
-  value,
-  hint,
-  onCopy,
-}: {
-  icon: IconComponent;
-  label: string;
-  copyAria: string;
-  value: string | null;
-  hint?: string;
-  onCopy: (value: string, label: string) => void;
-}) {
-  return (
-    <div className="grid gap-0.5">
-      <span className="text-muted-foreground flex items-center gap-1.5 text-[10px] font-medium tracking-wide uppercase">
-        <Icon aria-hidden className="size-4" strokeWidth={1.75} />
-        {label}
-      </span>
-      <InputGroup className="bg-muted/50">
-        <InputGroupInput
-          readOnly
-          value={value ?? "••••••••••••"}
-          title={value ?? undefined}
-          className="font-mono text-[12px]"
-        />
-        {/* No copy affordance when there's nothing to copy (e.g. the one-time
-            bearer after it's been revealed) — a disabled icon just reads as a
-            dead button. The hint below explains why it's gone. */}
-        {value !== null ? (
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              size="icon-xs"
-              onClick={() => onCopy(value, label)}
-              aria-label={copyAria}
-            >
-              <Copy />
-            </InputGroupButton>
-          </InputGroupAddon>
-        ) : null}
-      </InputGroup>
-      {hint ? <p className="text-muted-foreground text-[12px]">{hint}</p> : null}
-    </div>
   );
 }

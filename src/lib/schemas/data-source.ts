@@ -1,13 +1,15 @@
 import { z } from "@/lib/openapi/zod";
-import { CollectionSlugSchema } from "./collection";
 
 export const DataSourceKindSchema = z.enum(["web", "manual_upload", "push"]);
 
+// The push-source slug is an internal handle (storage path + lookup key), never
+// part of the ingest URL — that uses the source UUID. So the operator/client
+// does not set it; it is auto-derived from the name and made unique per
+// collection server-side (see createPushDataSourceForCollection).
 export const PushSourceCreateSchema = z
   .object({
     kind: z.literal("push"),
     name: z.string().min(1).max(200),
-    slug: CollectionSlugSchema.optional(),
   })
   .openapi("PushSourceCreate");
 

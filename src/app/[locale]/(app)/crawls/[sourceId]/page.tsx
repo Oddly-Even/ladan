@@ -26,6 +26,7 @@ import { IndexedPagesTable } from "./_components/indexed-pages-table";
 import { SourceRunActions, TriggerRunSection } from "./_components/trigger-run-button";
 import { RunPollProvider } from "./_components/run-poll-context";
 import { LiveRunProgress } from "./_components/live-run-progress";
+import { SourceKindBadge } from "../_components/source-kind-badge";
 
 export const dynamic = "force-dynamic";
 
@@ -84,7 +85,7 @@ export default async function SourceDetailPage({
   ]);
 
   // Collections this source is NOT yet a member of — the candidates for the
-  // "Koppla till samling" dialog. An empty list disables the trigger.
+  // "Koppla till kunskapsyta" dialog. An empty list disables the trigger.
   const linkableCollections = allCollections
     .filter((c) => !source.collections.some((l) => l.id === c.id))
     .map((c) => ({ slug: c.slug, name: c.name }));
@@ -137,6 +138,7 @@ export default async function SourceDetailPage({
         title={source.url}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
+            <SourceKindBadge crawlType={source.crawlType} />
             {source.paused || !headerRun ? (
               <HealthBadge kind={health.kind} reason={health.reason} />
             ) : (

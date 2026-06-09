@@ -1,19 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Copy, KeyRound, Link2, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Link2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { CopyRow } from "@/components/ui/copy-row";
 import { mintEneoProvisioningKeyAction, revokeEneoProvisioningKeyAction } from "@/app/actions/eneo";
 
 type ProvisioningKey = {
@@ -103,6 +98,7 @@ export function ProvisioningKeyCard({
           value={revealed}
           copyAria={t("copyAria", { label: t("keyLabel") })}
           hint={revealed ? t("keyRevealHint") : t("keyGoneHint")}
+          mask="••••••••••••••••••••••••"
           onCopy={copy}
         />
         <p className="text-muted-foreground text-[12px] leading-snug">{t("instructions")}</p>
@@ -150,52 +146,5 @@ export function ProvisioningKeyCard({
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-type IconComponent = React.ComponentType<{ className?: string; strokeWidth?: number }>;
-
-function CopyRow({
-  icon: Icon,
-  label,
-  value,
-  copyAria,
-  hint,
-  onCopy,
-}: {
-  icon: IconComponent;
-  label: string;
-  value: string | null;
-  copyAria: string;
-  hint?: string;
-  onCopy: (value: string, label: string) => void;
-}) {
-  return (
-    <div className="grid gap-0.5">
-      <span className="text-muted-foreground flex items-center gap-1.5 font-mono text-[10px] font-medium tracking-wide uppercase">
-        <Icon aria-hidden className="size-4" strokeWidth={1.75} />
-        {label}
-      </span>
-      <InputGroup className="bg-muted/50">
-        <InputGroupInput
-          readOnly
-          value={value ?? "••••••••••••••••••••••••"}
-          title={value ?? undefined}
-          className="font-mono text-[12px]"
-        />
-        {value !== null ? (
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              size="icon-xs"
-              onClick={() => onCopy(value, label)}
-              aria-label={copyAria}
-            >
-              <Copy />
-            </InputGroupButton>
-          </InputGroupAddon>
-        ) : null}
-      </InputGroup>
-      {hint ? <p className="text-muted-foreground text-[12px]">{hint}</p> : null}
-    </div>
   );
 }

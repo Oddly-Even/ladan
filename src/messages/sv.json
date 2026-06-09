@@ -78,7 +78,7 @@
   "Auth": {
     "metaTitle": "Logga in",
     "title": "Logga in",
-    "description": "Logga in med ditt operatörskonto för att hantera referenser, samlingar och MCP-servrar.",
+    "description": "Logga in med ditt operatörskonto för att hantera referenser, kunskapsytor och MCP-servrar.",
     "usernameLabel": "Användarnamn",
     "passwordLabel": "Lösenord",
     "signIn": "Logga in",
@@ -276,7 +276,7 @@
       "successRate": "Körningar ok",
       "successRateDetail": "{count, plural, one {# avslutad körning} other {# avslutade körningar}} på 24 h",
       "mcpEndpoints": "MCP:s",
-      "mcpEndpointsDetail": "Exponeringslager över samlingar"
+      "mcpEndpointsDetail": "Exponeringslager över kunskapsytor"
     },
     "banner": {
       "allClear": "Allt fungerar",
@@ -394,7 +394,7 @@
       "delete": {
         "title": "Ta bort denna MCP-server?",
         "body": "MCP-servern <code>{slug}</code> kommer att tas bort, tillsammans med dess <strong>{toolCount}</strong> kopplade verktyg (FK-kaskad). Bearer-token slutar fungera omedelbart — alla externa klienter som fortfarande pekar på URL:en kommer att få 401 vid nästa anrop.",
-        "note": "Samlingar som refereras av de borttagna verktygen påverkas <em>inte</em>.",
+        "note": "Kunskapsytor som refereras av de borttagna verktygen påverkas <em>inte</em>.",
         "deleting": "Tar bort…"
       }
     },
@@ -404,7 +404,7 @@
       "templateLabel": "mall: {templateId}",
       "managementBadge": "Management",
       "toolSurfaceTitle": "Verktygsyta",
-      "toolSurfaceReadonlyHint": "Hela verktygsytan som den här endpointen exponerar. En åtkomst avgränsar den per integration (funktioner + samlingar) och är där du testar den.",
+      "toolSurfaceReadonlyHint": "Hela verktygsytan som den här endpointen exponerar. En åtkomst avgränsar den per integration (funktioner + kunskapsytor) och är där du testar den.",
       "noTools": "Inga verktyg — kontrollera att konfigurationen är giltig.",
       "revealMoreTools": "Visa {count} till verktyg",
       "collapseTools": "Visa färre",
@@ -446,8 +446,8 @@
       "back": "Tillbaka",
       "stepIndicator": "Steg {current} av {total}",
       "step1Title": "Grunder",
-      "step1Short": "Namn, auth, samlingar",
-      "step1Description": "Namnge endpointen, välj hur den autentiserar och vilka samlingar den söker i.",
+      "step1Short": "Namn, auth, kunskapsytor",
+      "step1Description": "Namnge endpointen, välj hur den autentiserar och vilka kunskapsytor den söker i.",
       "step2Title": "Verktyg",
       "step2Short": "Verktyg & modeller",
       "step2Description": "Välj vilka verktyg endpointen exponerar och vilken modell var och en använder.",
@@ -457,7 +457,7 @@
       "templateStepTitle": "Typ",
       "templateStepShort": "Välj en mall",
       "templateStepDescription": "Välj vilken sorts endpoint du vill skapa. Det avgör vilka verktyg och vilken konfiguration som följer.",
-      "reviewCollections": "Samlingar",
+      "reviewCollections": "Kunskapsytor",
       "reviewTools": "Aktiverade verktyg",
       "toolsHeading": "Verktyg",
       "advancedHeading": "Avancerat",
@@ -561,10 +561,10 @@
         },
         "execute": {
           "generic": "Kör verktygets operation och ta fram ett resultat.",
-          "search_knowledge": "Vektorisera frågan och gör en vektorsökning över de konfigurerade samlingarna; returnera de top_k mest relevanta sidorna.",
+          "search_knowledge": "Vektorisera frågan och gör en vektorsökning över de konfigurerade kunskapsytorna; returnera de top_k mest relevanta sidorna.",
           "search_eservices": "Vektorisera frågan och gör en vektorsökning över e-tjänstsidorna; returnera de top_k bästa träffarna.",
           "grounding": "Sammanställ dagens datum och den operatörskonfigurerade organisationskontexten.",
-          "browse_documents": "Filtrera och sidindela samlingens dokument efter metadata; returnera en sida plus totalt antal.",
+          "browse_documents": "Filtrera och sidindela kunskapsytans dokument efter metadata; returnera en sida plus totalt antal.",
           "get_document": "Slå upp ett enskilt dokument via id eller URL och returnera hela innehållet.",
           "expand_context": "Slå upp de intilliggande textstyckena till en sökträff via chunk-id eller citat-URI och returnera dem i dokumentordning.",
           "list_recent_changes": "Lista de dokument som ändrats inom det angivna intervallet, nyast först.",
@@ -601,8 +601,8 @@
         },
         "qa": {
           "request": "Klienten anropar qa med en fråga och de relevanta file_ids.",
-          "embed": "Vektorisera frågan med den fastnålade samlingens inbäddningsmodell.",
-          "retrieve": "Sök i de uppladdade filerna och serverns fastnålade samlingar efter relevanta stycken.",
+          "embed": "Vektorisera frågan med den fastnålade kunskapsytans inbäddningsmodell.",
+          "retrieve": "Sök i de uppladdade filerna och serverns fastnålade kunskapsytor efter relevanta stycken.",
           "synthesize": "En LLM skriver ett grundat svar som citerar de hämtade källorna med nummer.",
           "response": "Returnera svaret med dess numrerade citat."
         },
@@ -709,8 +709,8 @@
       "reviewTemplate": "Mall",
       "reviewAuth": "Autentisering",
       "reviewDataTitle": "Datastöd",
-      "reviewCollection": "Samling",
-      "reviewParameterOnly": "Den här mallen behöver bara de konfigurerade parametrarna. Ingen samling eller crawl-källa skapas.",
+      "reviewCollection": "Kunskapsyta",
+      "reviewParameterOnly": "Den här mallen behöver bara de konfigurerade parametrarna. Ingen kunskapsyta eller crawl-källa skapas.",
       "reviewParametersTitle": "Mallparametrar",
       "toolsExposed": {
         "title": "Verktyg som servern exponerar"
@@ -742,7 +742,7 @@
       "templates": {
         "knowledge": {
           "name": "Kunskapssökning",
-          "description": "Exponera semantisk sökning över en eller flera samlingar. Använd när en MCP-klient ska svara utifrån redan indexerade webbplatser, filer eller andra kunskapskällor."
+          "description": "Exponera semantisk sökning över en eller flera kunskapsytor. Använd när en MCP-klient ska svara utifrån redan indexerade webbplatser, filer eller andra kunskapskällor."
         },
         "file-workbench": {
           "name": "Fil- och dokumentverktyg",
@@ -758,15 +758,15 @@
         },
         "open-eplatform": {
           "name": "Kommunala e-tjänster",
-          "description": "Skapa en sökbar MCP-endpoint för en kommuns e-tjänstekatalog i Open ePlatform. Guiden kan förbereda samling, källa och första crawlning."
+          "description": "Skapa en sökbar MCP-endpoint för en kommuns e-tjänstekatalog i Open ePlatform. Guiden kan förbereda kunskapsyta, källa och första crawlning."
         },
         "apps-demo": {
           "name": "MCP Apps-demo",
-          "description": "Utvecklingsmall för att testa MCP Apps och UI-resurser med ett enkelt hälsningsverktyg. Den behöver inga samlingar eller indexerad data."
+          "description": "Utvecklingsmall för att testa MCP Apps och UI-resurser med ett enkelt hälsningsverktyg. Den behöver inga kunskapsytor eller indexerad data."
         },
         "management": {
           "name": "Management",
-          "description": "Operatörens kontrollpanel via MCP: hantera samlingar, källor, MCP-servrar, API-nycklar, leverantörer och modeller, användare, utvärderingar och filer — allt som admingränssnittet kan göra. Endast för administratörer, bakom verktygsupptäckt. Koppla bara till en server med API-nyckel."
+          "description": "Operatörens kontrollpanel via MCP: hantera kunskapsytor, källor, MCP-servrar, API-nycklar, leverantörer och modeller, användare, utvärderingar och filer — allt som admingränssnittet kan göra. Endast för administratörer, bakom verktygsupptäckt. Koppla bara till en server med API-nyckel."
         },
         "feeds": {
           "name": "RSS/Atom feeds",
@@ -778,33 +778,33 @@
         "description": "Den här mallen behöver en dedikerad {crawlType}-källa innan MCP-verktygen är användbara.",
         "sourceUrlLabel": "Käll-URL",
         "sourceUrlPlaceholder": "https://example.com",
-        "sourceUrlReuseHint": "Valfritt — lämna tomt för att använda samlingens befintliga källor, eller ange en URL för att lägga till en till.",
-        "collectionModeLabel": "Samling",
-        "createCollection": "Skapa ny samling",
+        "sourceUrlReuseHint": "Valfritt — lämna tomt för att använda kunskapsytans befintliga källor, eller ange en URL för att lägga till en till.",
+        "collectionModeLabel": "Kunskapsyta",
+        "createCollection": "Skapa ny kunskapsyta",
         "createCollectionHelp": "Bäst för en ny MCP-server.",
-        "reuseCollection": "Återanvänd samling",
-        "reuseCollectionHelp": "Endast dedikerade samlingar visas.",
-        "collectionNameLabel": "Samlingsnamn",
+        "reuseCollection": "Återanvänd kunskapsyta",
+        "reuseCollectionHelp": "Endast dedikerade kunskapsytor visas.",
+        "collectionNameLabel": "Kunskapsytans namn",
         "collectionNamePlaceholder": "Kommunala e-tjänster",
-        "collectionSlugLabel": "Samlings-slug",
+        "collectionSlugLabel": "Kunskapsytans slug",
         "collectionSlugPlaceholder": "kommunala-e-tjanster",
-        "collectionSlugTaken": "Det finns redan en samling med den här sluggen. Välj en annan slug eller återanvänd den befintliga samlingen.",
+        "collectionSlugTaken": "Det finns redan en kunskapsyta med den här sluggen. Välj en annan slug eller återanvänd den befintliga kunskapsytan.",
         "embeddingModelLabel": "Embedding-modell",
         "embeddingModelPlaceholder": "Välj en embedding-modell…",
-        "existingCollectionLabel": "Befintlig samling",
-        "existingCollectionPlaceholder": "Välj en dedikerad samling…",
-        "dedicatedHelp": "Återanvända samlingar måste vara tomma eller bara innehålla {crawlType}-källor."
+        "existingCollectionLabel": "Befintlig kunskapsyta",
+        "existingCollectionPlaceholder": "Välj en dedikerad kunskapsyta…",
+        "dedicatedHelp": "Återanvända kunskapsytor måste vara tomma eller bara innehålla {crawlType}-källor."
       }
     },
     "toolsPanel": {
       "confirmRemove": "Ta bort detta verktyg? MCP-servern slutar exponera det.",
       "toastRemoveFailed": "Kunde inte ta bort verktyg",
-      "empty": "Inga verktyg än. Lägg till ett ovan för att exponera samlingar via MCP.",
+      "empty": "Inga verktyg än. Lägg till ett ovan för att exponera kunskapsytor via MCP.",
       "noCustomDescription": "(ingen anpassad beskrivning — standardbeskrivning för typen används)",
       "rowActionsAriaLabel": "Verktygsåtgärder",
       "remove": "Ta bort",
       "searchesLabel": "Söker i",
-      "noCollectionsInScope": "Inga samlingar i omfång."
+      "noCollectionsInScope": "Inga kunskapsytor i omfång."
     },
     "bearerBanner": {
       "title": "Server skapad — kopiera bearer-token nu",
@@ -905,11 +905,11 @@
       "addButton": "+ Lägg till verktyg",
       "titleEdit": "Redigera verktyg",
       "titleAdd": "Lägg till sökverktyg",
-      "description": "Välj de samlingar verktyget ska söka över. Alla samlingar i ett verktyg måste dela embedding-modell — inkompatibla alternativ är inaktiverade nedan.",
-      "collectionsLabel": "Samlingar",
+      "description": "Välj de kunskapsytor verktyget ska söka över. Alla kunskapsytor i ett verktyg måste dela embedding-modell — inkompatibla alternativ är inaktiverade nedan.",
+      "collectionsLabel": "Kunskapsytor",
       "pinnedTo": "Fastlåst till:",
-      "noCollectionsHint": "Inga samlingar finns än. Skapa en först under <slash></slash> (Samlingar).",
-      "incompatibleTitle": "Annan embedding-modell — skapa ett separat verktyg för att söka denna samling",
+      "noCollectionsHint": "Inga kunskapsytor finns än. Skapa en först under <slash></slash> (Kunskapsytor).",
+      "incompatibleTitle": "Annan embedding-modell — skapa ett separat verktyg för att söka denna kunskapsyta",
       "selectedCount": "{count} valda",
       "toolNameLabel": "Verktygsnamn",
       "optional": "(valfri)",
@@ -922,11 +922,11 @@
       "createButton": "Skapa verktyg",
       "toastUpdated": "Verktyg uppdaterat",
       "toastCreated": "Verktyg skapat",
-      "toastSelectAtLeastOne": "Välj minst en samling",
+      "toastSelectAtLeastOne": "Välj minst en kunskapsyta",
       "toastSaveFailed": "Kunde inte spara verktyg"
     },
     "paramFields": {
-      "noCollections": "Inga samlingar finns än.",
+      "noCollections": "Inga kunskapsytor finns än.",
       "incompatibleCollectionTitle": "Annan embedding-modell — skapa en separat server",
       "pinnedTo": "Fastlåst till:",
       "selectedCount": "{count} valda",
@@ -957,7 +957,7 @@
       "dialogTitle": "Redigera konfiguration",
       "dialogDescription": "Uppdatera parametervärdena för denna mallbaserade server. Verktygsytan härleds på nytt vid nästa anrop.",
       "dialogSectionsAriaLabel": "Konfigurationssektioner",
-      "collectionsNavTitle": "Samlingar",
+      "collectionsNavTitle": "Kunskapsytor",
       "collectionsNavDescription": "{count} valda",
       "settingsNavTitle": "Inställningar",
       "settingsNavDescription": "Modeller, livslängder och sessionsbeteende.",
@@ -970,8 +970,8 @@
         "knowledge": {
           "parameters": {
             "collections": {
-              "label": "Samlingar",
-              "description": "Samlingar som servern söker i. De måste dela embedding-modell."
+              "label": "Kunskapsytor",
+              "description": "Kunskapsytor som servern söker i. De måste dela embedding-modell."
             },
             "result_ui": {
               "label": "Interaktiva resultatkort",
@@ -1023,7 +1023,7 @@
             },
             "enable_recent_changes": {
               "label": "Exponera list_recent_changes",
-              "description": "Lägg till ett list_recent_changes-verktyg — omvärldsbevakningens \"vad är nytt\"-flöde. Listar dokument som nyligen lagts till eller ändrats i serverns samlingar, ordnade efter ändringstid (ingen fråga, ingen modell). Användbart för att bevaka crawlade källor efter nytt eller uppdaterat innehåll."
+              "description": "Lägg till ett list_recent_changes-verktyg — omvärldsbevakningens \"vad är nytt\"-flöde. Listar dokument som nyligen lagts till eller ändrats i serverns kunskapsytor, ordnade efter ändringstid (ingen fråga, ingen modell). Användbart för att bevaka crawlade källor efter nytt eller uppdaterat innehåll."
             },
             "enable_ask_user": {
               "label": "Aktivera \"Fråga användaren\"",
@@ -1031,11 +1031,11 @@
             },
             "enable_file_upload": {
               "label": "Ta emot filuppladdningar",
-              "description": "Låt anropare ladda upp tillfälliga filer i en chattsession (ingest_urls) och ställa frågor om dem med qa/summarize, sammanvävt med serverns samlingar. Uppladdade filer använder samlingarnas embedding-modell; välj en chattmodell nedan."
+              "description": "Låt anropare ladda upp tillfälliga filer i en chattsession (ingest_urls) och ställa frågor om dem med qa/summarize, sammanvävt med serverns kunskapsytor. Uppladdade filer använder kunskapsytornas embedding-modell; välj en chattmodell nedan."
             },
             "file_embedding_model_id": {
               "label": "Embedding-modell för uppladdade filer",
-              "description": "Härleds från serverns samlingar."
+              "description": "Härleds från serverns kunskapsytor."
             },
             "file_completion_model_id": {
               "label": "Chattmodell för uppladdade filer",
@@ -1047,7 +1047,7 @@
             },
             "enable_feed_search": {
               "label": "Exponera search_feeds",
-              "description": "Lägg till ett search_feeds-verktyg för poster i RSS/Atom-flöden: ämnessökning plus en lista sorterad efter aktualitet (senaste först), med filter för publiceringsdatum och kategori samt strukturerade poster per inlägg. Använd när samlingen innehåller flödeskällor."
+              "description": "Lägg till ett search_feeds-verktyg för poster i RSS/Atom-flöden: ämnessökning plus en lista sorterad efter aktualitet (senaste först), med filter för publiceringsdatum och kategori samt strukturerade poster per inlägg. Använd när kunskapsytan innehåller flödeskällor."
             },
             "enable_browse_documents": {
               "label": "Exponera browse_documents",
@@ -1063,7 +1063,7 @@
             },
             "enable_file_ingest": {
               "label": "Exponera ingest_documents",
-              "description": "Lägg till ett ingest_documents-verktyg som varaktigt lägger till filer i serverns samling från (signerade) HTTPS-URL:er — hämtas på serversidan, lagras och indexeras så att de blir sökbara via search_knowledge. Till skillnad från de tillfälliga filuppladdningarna ovan (ingest_urls, sessionsbunden qa) läggs dessa filer till i kunskapsbasen permanent. Ingen modell krävs."
+              "description": "Lägg till ett ingest_documents-verktyg som varaktigt lägger till filer i serverns kunskapsyta från (signerade) HTTPS-URL:er — hämtas på serversidan, lagras och indexeras så att de blir sökbara via search_knowledge. Till skillnad från de tillfälliga filuppladdningarna ovan (ingest_urls, sessionsbunden qa) läggs dessa filer till i kunskapsbasen permanent. Ingen modell krävs."
             },
             "groundedness_sample_percent": {
               "label": "Urval för källförankring (%)",
@@ -1074,8 +1074,8 @@
         "file-workbench": {
           "parameters": {
             "pinned_collections": {
-              "label": "Extra samlingar",
-              "description": "Valfria stående samlingar som endpointen även söker i, utöver uppladdade filer. Deras embedding-modell används även för uppladdade filer. En API-nyckel kan ytterligare begränsa vilka av dem en viss integration når."
+              "label": "Extra kunskapsytor",
+              "description": "Valfria stående kunskapsytor som endpointen även söker i, utöver uppladdade filer. Deras embedding-modell används även för uppladdade filer. En API-nyckel kan ytterligare begränsa vilka av dem en viss integration når."
             },
             "enable_file_upload": {
               "label": "Ta emot filuppladdningar",
@@ -1083,7 +1083,7 @@
             },
             "embedding_model_id": {
               "label": "Embedding-modell",
-              "description": "Registrerad embedding-modell som används för uppladdade filer. När du fäster samlingar tas den från dem automatiskt."
+              "description": "Registrerad embedding-modell som används för uppladdade filer. När du fäster kunskapsytor tas den från dem automatiskt."
             },
             "completion_model_id": {
               "label": "Chattmodell",
@@ -1106,8 +1106,8 @@
         "audio-transcription": {
           "parameters": {
             "pinned_collections": {
-              "label": "Extra samlingar",
-              "description": "Valfria stående samlingar som endpointen även söker i, utöver transkriptet. Deras embedding-modell används även för transkript. En API-nyckel kan ytterligare begränsa vilka av dem en viss integration når."
+              "label": "Extra kunskapsytor",
+              "description": "Valfria stående kunskapsytor som endpointen även söker i, utöver transkriptet. Deras embedding-modell används även för transkript. En API-nyckel kan ytterligare begränsa vilka av dem en viss integration når."
             },
             "enable_file_upload": {
               "label": "Ta emot filuppladdningar",
@@ -1115,7 +1115,7 @@
             },
             "embedding_model_id": {
               "label": "Embedding-modell",
-              "description": "Registrerad embedding-modell som används för att indexera transkript (så att frågor och svar fungerar). När du fäster samlingar tas den från dem automatiskt."
+              "description": "Registrerad embedding-modell som används för att indexera transkript (så att frågor och svar fungerar). När du fäster kunskapsytor tas den från dem automatiskt."
             },
             "completion_model_id": {
               "label": "Chattmodell",
@@ -1166,8 +1166,8 @@
               "description": "Kommunen som den här Open ePlatform MCP-servern representerar."
             },
             "collection": {
-              "label": "Samling",
-              "description": "Samling som innehåller Open ePlatform-crawlningen för den här kommunen. Samlingens källor måste alla använda crawlType=open_eplatform."
+              "label": "Kunskapsyta",
+              "description": "Kunskapsyta som innehåller Open ePlatform-crawlningen för den här kommunen. Kunskapsytans källor måste alla använda crawlType=open_eplatform."
             }
           }
         }
@@ -1179,7 +1179,7 @@
       "title": "Datastatus",
       "readyHint": "Indexerad data är klar. MCP-verktyget kan returnera riktiga resultat.",
       "pendingHint": "MCP-servern finns, men första crawlningen behöver bli klar innan resultat visas.",
-      "collectionLabel": "Samling",
+      "collectionLabel": "Kunskapsyta",
       "sourceLabel": "Källa",
       "indexedLabel": "Indexerade",
       "indexedCount": "{count} poster",
@@ -1215,16 +1215,16 @@
     "metaTitle": "Kunskapsytor",
     "header": {
       "title": "Kunskapsytor",
-      "subtitle": "Samlingar är ytorna där indexerat innehåll, filer och MCP-exponering hålls ihop."
+      "subtitle": "Kunskapsytor är ytorna där indexerat innehåll, filer och MCP-exponering hålls ihop."
     },
     "empty": {
-      "title": "Inga samlingar än",
-      "description": "Samlingar grupperar indexerade källor under en gemensam embedding-modell. Skapa en för att börja indexera.",
+      "title": "Inga kunskapsytor än",
+      "description": "Kunskapsytor grupperar indexerade källor under en gemensam embedding-modell. Skapa en för att börja indexera.",
       "setUpEmbeddingModel": "Konfigurera en embedding-modell"
     },
     "externallyManaged": {
-      "header": "{count, plural, one {# externt hanterad samling} other {# externt hanterade samlingar}}",
-      "ariaLabel": "Visa {count, plural, one {# externt hanterad samling} other {# externt hanterade samlingar}}"
+      "header": "{count, plural, one {# externt hanterad kunskapsyta} other {# externt hanterade kunskapsytor}}",
+      "ariaLabel": "Visa {count, plural, one {# externt hanterad kunskapsyta} other {# externt hanterade kunskapsytor}}"
     },
     "filters": {
       "searchLabel": "Sök",
@@ -1258,7 +1258,7 @@
     "newDialog": {
       "openButton": "+ Ny kunskapsyta",
       "title": "Skapa kunskapsyta",
-      "description": "Välj stabil identitet och embedding-modell för samlingen. Lägg till källor och exponera via MCP efteråt.",
+      "description": "Välj stabil identitet och embedding-modell för kunskapsytan. Lägg till källor och exponera via MCP efteråt.",
       "slugLabel": "Slug",
       "slugPlaceholder": "min-kunskapsyta",
       "nameLabel": "Namn",
@@ -1268,7 +1268,7 @@
       "create": "Skapa",
       "creating": "Skapar…",
       "toastSuccess": "Kunskapsyta skapad.",
-      "toastErrorFallback": "Kunde inte skapa samling"
+      "toastErrorFallback": "Kunde inte skapa kunskapsyta"
     },
     "card": {
       "content": "{count, plural, one {# innehållsobjekt} other {# innehållsobjekt}}",
@@ -1281,7 +1281,7 @@
       "attention": "{count, plural, one {# källa behöver uppmärksamhet} other {# källor behöver uppmärksamhet}}"
     },
     "detail": {
-      "metaTitle": "Samling",
+      "metaTitle": "Kunskapsyta",
       "backLabel": "Kunskapsytor",
       "modelTooltip": "Fastlåst embedding-modell — chunks lagras i chunk_embedding_{dim}",
       "dim": "{dim}d",
@@ -1314,20 +1314,20 @@
       "noSourcesTitle": "Inga källor än",
       "noSourcesDescription": "Lägg till en URL ovan för att börja indexera. Varje källa kan schemaläggas för återkommande indexering.",
       "uploadedFilesHeading": "Uppladdade filer ({count})",
-      "editNameAria": "Byt namn på samling",
+      "editNameAria": "Byt namn på kunskapsyta",
       "saveNameButton": "Spara namn",
-      "nameRenamed": "Samlingen har bytt namn",
-      "renameFailed": "Kunde inte byta namn på samlingen"
+      "nameRenamed": "Kunskapsytan har bytt namn",
+      "renameFailed": "Kunde inte byta namn på kunskapsytan"
     },
     "actions": {
-      "ariaLabel": "Samlingsåtgärder",
+      "ariaLabel": "Åtgärder för kunskapsyta",
       "delete": "Ta bort",
-      "toastAlreadyGone": "Samlingen var redan borttagen.",
-      "toastDeleted": "Samling borttagen.",
-      "toastDeleteFailed": "Kunde inte ta bort samling",
+      "toastAlreadyGone": "Kunskapsytan var redan borttagen.",
+      "toastDeleted": "Kunskapsyta borttagen.",
+      "toastDeleteFailed": "Kunde inte ta bort kunskapsyta",
       "deleteDialog": {
-        "title": "Ta bort denna samling?",
-        "body": "Samlingen <code>{slug}</code> kommer att tas bort. Källor som är kopplade till den raderas inte — de finns kvar för andra samlingar som refererar till dem.",
+        "title": "Ta bort denna kunskapsyta?",
+        "body": "Kunskapsytan <code>{slug}</code> kommer att tas bort. Källor som är kopplade till den raderas inte — de finns kvar för andra kunskapsytor som refererar till dem.",
         "warning": "MCP-serververktyg vars <code>config.collectionId</code> pekar hit kommer att börja returnera tomma resultat vid nästa anrop. Uppdatera dessa verktyg (eller ta bort dem) för att hålla MCP:n användbar.",
         "deleting": "Tar bort…"
       }
@@ -1337,13 +1337,13 @@
         "tabNew": "Ny URL",
         "tabExisting": "Befintlig källa",
         "pickerPlaceholder": "Sök på URL…",
-        "inCollections": "i {count, plural, one {# samling} other {# samlingar}}",
+        "inCollections": "i {count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
         "loading": "Hämtar källor…",
         "noMatches": "Inga träffar.",
-        "noneAvailable": "Alla webbkällor finns redan i den här samlingen.",
+        "noneAvailable": "Alla webbkällor finns redan i den här kunskapsytan.",
         "submit": "Koppla",
         "submitting": "Kopplar…",
-        "toastSuccess": "Källan kopplades till samlingen.",
+        "toastSuccess": "Källan kopplades till kunskapsytan.",
         "toastError": "Kunde inte koppla källan."
       },
       "new": {
@@ -1378,22 +1378,17 @@
         "pushKind": "Push-API",
         "pushNameLabel": "Källnamn",
         "pushNamePlaceholder": "Ärendehändelser",
-        "pushSlugLabel": "Käll-slug",
-        "pushSlugPlaceholder": "arendehantering",
-        "pushSlugHelp": "Valfri stabil etikett inom den här samlingen.",
         "pushSubmit": "Skapa push-källa",
         "pushToastSuccess": "Push-källa skapad",
-        "pushNoCollection": "En push-källa måste tillhöra en samling. Skapa en samling först, sedan kan du lägga till push-källan i den.",
-        "pushGoToCollections": "Gå till samlingar",
-        "pushCollectionRequired": "Push-källor måste tillhöra en samling",
-        "pushCreated": "{name} är redo för dokument-upserts.",
-        "pushApiKeyHelp": "Anropa endpointen med en API-nyckel som har API-åtkomst.",
+        "pushNoCollection": "En push-källa måste tillhöra en kunskapsyta. Skapa en kunskapsyta först, sedan kan du lägga till push-källan i den.",
+        "pushGoToCollections": "Gå till kunskapsytor",
+        "pushCollectionRequired": "Push-källor måste tillhöra en kunskapsyta",
         "sectionSource": "Källa",
-        "sectionSourceDetail": "URL och samling",
+        "sectionSourceDetail": "URL och kunskapsyta",
         "sectionIndexing": "Indexering",
         "sectionOptions": "Alternativ",
         "separateCrawlToggle": "Skapa istället en separat crawl med egna inställningar",
-        "separateCrawlMatch": "De här inställningarna är samma som rotcrawlen ({rootType}). Det skapas ändå en separat crawl som hämtar samma sidor igen och överlappar roten — vill du återanvända dem istället, koppla en samling och skapa en avgränsad vy.",
+        "separateCrawlMatch": "De här inställningarna är samma som rotcrawlen ({rootType}). Det skapas ändå en separat crawl som hämtar samma sidor igen och överlappar roten — vill du återanvända dem istället, koppla en kunskapsyta och skapa en avgränsad vy.",
         "separateCrawlDivergence": "De här inställningarna skiljer sig från rotcrawlen ({rootType}). En separat crawl hämtar sidorna igen, med andra inställningar, och överlappar roten.",
         "previewButton": "Förhandsgranska",
         "previewing": "Undersöker…",
@@ -1411,18 +1406,18 @@
         "eplatformPortalPlaceholder": "sjalvservice.[kommun].se",
         "eplatformPortalManualHelp": "Manuell override — låt stå eller välj en kommun ovan för att återställa.",
         "eplatformPortalDefaultHelp": "Förvalt värde är den vanligaste portal-subdomänen (sjalvservice.[kommun].se). Ändra om er portal använder ett annat värdnamn.",
-        "collectionLabel": "Samling",
-        "collectionPlaceholder": "Välj en samling",
-        "collectionNoneLabel": "Ingen samling",
-        "noCollectionSelected": "Välj en samling först",
-        "orphanHelp": "Källan skapas men indexeras inte. Koppla den till en samling senare för att starta indexeringen.",
+        "collectionLabel": "Kunskapsyta",
+        "collectionPlaceholder": "Välj en kunskapsyta",
+        "collectionNoneLabel": "Ingen kunskapsyta",
+        "noCollectionSelected": "Välj en kunskapsyta först",
+        "orphanHelp": "Källan skapas men indexeras inte. Koppla den till en kunskapsyta senare för att starta indexeringen.",
         "runNowLabel": "Indexera omedelbart efter tillägg",
         "submit": "Lägg till källa",
         "submitAddExisting": "Lägg till befintlig källa",
         "submitting": "Lägger till…",
         "toastSuccess": "Källa tillagd",
         "toastSuccessWithRun": "Källa tillagd — indexering köad",
-        "toastSuccessOrphan": "Källa skapad (okopplad) — koppla den till en samling för att starta indexeringen",
+        "toastSuccessOrphan": "Källa skapad (okopplad) — koppla den till en kunskapsyta för att starta indexeringen",
         "toastRunFailed": "Källan tillagd, men indexeringen kunde inte köas",
         "toastErrorFallback": "Kunde inte lägga till källa",
         "preview": {
@@ -1449,14 +1444,14 @@
           "pagesExist": "{count, plural, one {# sida redan indexerad} other {# sidor redan indexerade}} under detta prefix.",
           "exact": {
             "title": "En befintlig källa med samma URL är redan registrerad.",
-            "alreadyLinked": "Denna källa är redan kopplad till den här samlingen.",
+            "alreadyLinked": "Denna källa är redan kopplad till den här kunskapsytan.",
             "cta": "Använd befintlig källa"
           },
           "ancestor": {
             "title": "Täcks redan av {url} — {pages, plural, one {# sida indexerad} other {# sidor indexerade}} under ditt prefix.",
             "cta": "Skapa avgränsad vy (återanvänd sidor)",
             "created": "Avgränsad vy skapad — {count, plural, one {# sida återanvänd} other {# sidor återanvända}}.",
-            "alreadyLinkedHere": "Den här crawlen finns redan i samlingen, så URL:en täcks redan. Lägg bara till en separat crawl nedan om du behöver andra hämtningsinställningar.",
+            "alreadyLinkedHere": "Den här crawlen finns redan i kunskapsytan, så URL:en täcks redan. Lägg bara till en separat crawl nedan om du behöver andra hämtningsinställningar.",
             "sitemapCounting": "Räknar sitemap-täckning…",
             "sitemapCoverage": "{count, plural, one {# sida} other {# sidor}} i sitemap under ditt prefix · {indexed} redan indexerade; övriga hämtas vid nästa körning.",
             "openSource": "Öppna befintlig källa"
@@ -1465,7 +1460,7 @@
             "title": "{count, plural, one {# befintlig källa är en delsökväg} other {# befintliga källor är delsökvägar}} till denna URL. Att lägga till den skapar ett bredare omfång som överlappar dem."
           },
           "otherModel": {
-            "title": "Denna URL är redan indexerad med inbäddningsmodellen {models}. Din samling använder {targetModel}.",
+            "title": "Denna URL är redan indexerad med inbäddningsmodellen {models}. Din kunskapsyta använder {targetModel}.",
             "body": "Det indexerade innehållet återanvänds, men nya embeddings kommer att genereras för din modell."
           }
         }
@@ -1493,13 +1488,13 @@
         "toastPaused": "Källa pausad",
         "toastResumed": "Källa återaktiverad",
         "toastPauseToggleFailed": "Kunde inte uppdatera källans läge",
-        "toastUnlinked": "Borttagen från denna samling. Källan används fortfarande av {count} annan/andra samling(ar).",
+        "toastUnlinked": "Borttagen från denna kunskapsyta. Källan används fortfarande av {count} annan/andra kunskapsyta(ar).",
         "toastUnlinkedAndDeleted": "Källa borttagen (användes endast här; sidor + körningar togs bort i kaskad).",
         "toastNotLinked": "Källan var redan frikopplad.",
         "toastRemoveFailed": "Kunde inte ta bort källa",
         "removeDialog": {
-          "title": "Ta bort källa från denna samling?",
-          "body": "Kopplingen mellan källan och <code>{slug}</code> kommer att tas bort. Om källan inte refereras av någon annan samling tas den bort helt tillsammans med sina sidor, chunks och embeddings.",
+          "title": "Ta bort källa från denna kunskapsyta?",
+          "body": "Kopplingen mellan källan och <code>{slug}</code> kommer att tas bort. Om källan inte refereras av någon annan kunskapsyta tas den bort helt tillsammans med sina sidor, chunks och embeddings.",
           "removing": "Tar bort…",
           "remove": "Ta bort"
         }
@@ -1525,7 +1520,7 @@
         "toastReingestFailed": "Omindexering misslyckades",
         "deleteDialog": {
           "title": "Ta bort denna fil?",
-          "body": "<code>{name}</code> kommer att tas bort från samlingen. Dess chunks och embeddings tas bort i kaskad, och den lagrade filen raderas från objektlagringen. Detta kan inte ångras.",
+          "body": "<code>{name}</code> kommer att tas bort från kunskapsytan. Dess chunks och embeddings tas bort i kaskad, och den lagrade filen raderas från objektlagringen. Detta kan inte ångras.",
           "deleting": "Tar bort…"
         },
         "status": {
@@ -1556,12 +1551,12 @@
       },
       "bulk": {
         "selectAll": "Markera alla",
-        "selectAllMatching": "Markera alla {count} filer i samlingen",
+        "selectAllMatching": "Markera alla {count} filer i kunskapsytan",
         "clearSelection": "Avmarkera alla",
         "selectedCount": "{count} markerade",
         "deleteSelected": "Ta bort markerade ({count})",
         "confirmTitle": "Ta bort {count, plural, =1 {# fil} other {# filer}}?",
-        "confirmBody": "De markerade filerna tas bort från samlingen. Deras chunks och embeddings tas bort i kaskad, och de lagrade filerna raderas från objektlagringen. Detta kan inte ångras.",
+        "confirmBody": "De markerade filerna tas bort från kunskapsytan. Deras chunks och embeddings tas bort i kaskad, och de lagrade filerna raderas från objektlagringen. Detta kan inte ångras.",
         "confirm": "Ta bort",
         "deleting": "Tar bort…",
         "toastDeleted": "Tog bort {count, plural, =1 {# fil} other {# filer}}",
@@ -1590,9 +1585,9 @@
       "title": "Endpoints",
       "createGrant": "Skapa åtkomst",
       "grantsTitle": "Åtkomst",
-      "grantsEmpty": "Inga åtkomster exponerar den här samlingen än.",
+      "grantsEmpty": "Inga åtkomster exponerar den här kunskapsytan än.",
       "emptyTitle": "Ingen endpoint än",
-      "emptyDescription": "Den här samlingen nås via inbäddningsmodellens universella endpoint. Skapa en åtkomst för att låta en integration nå den.",
+      "emptyDescription": "Den här kunskapsytan nås via inbäddningsmodellens universella endpoint. Skapa en åtkomst för att låta en integration nå den.",
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
@@ -1763,7 +1758,7 @@
       "updateButton": "Uppdatera",
       "toastUpdated": "Registrerade servrar uppdaterade",
       "serversLabel": "MCP-servrar att registrera",
-      "serversHelp": "Välj de kunskapsservrar som Eneos assistenter ska söka i, och ange hur var och en visas i Eneo. Inkludera kontrollplansservern för att hantera Ladan-data (samlingar, källor, sparade dokument) från Eneo.",
+      "serversHelp": "Välj de kunskapsservrar som Eneos assistenter ska söka i, och ange hur var och en visas i Eneo. Inkludera kontrollplansservern för att hantera Ladan-data (kunskapsytor, källor, sparade dokument) från Eneo.",
       "serverNameLabel": "Namn i Eneo",
       "serverNamePlaceholder": "{default}",
       "controlPlaneBadge": "Kontrollplan",
@@ -1778,7 +1773,7 @@
     },
     "provider": {
       "title": "Använd Ladan som extern kunskapsleverantör",
-      "subtitle": "Låt Eneo skapa samlingar i Ladan vid behov och söka i dem som inbyggda kunskapskällor.",
+      "subtitle": "Låt Eneo skapa kunskapsytor i Ladan vid behov och söka i dem som inbyggda kunskapskällor.",
       "generate": "Skapa nyckel",
       "generated": "Provisioneringsnyckel skapad",
       "generateFailed": "Kunde inte skapa nyckeln",
@@ -1788,12 +1783,12 @@
       "keyLabel": "provisioneringsnyckel",
       "keyRevealHint": "Kopiera den nu — den visas bara en gång. Klistra in den i Eneos EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY.",
       "keyGoneHint": "Skapa en nyckel för att visa den en gång, klistra sedan in båda värdena i Eneos miljö.",
-      "instructions": "Ange båda värdena i Eneos miljö och skapa sedan en kunskapskälla som backas av Ladan. Eneo skapar automatiskt en samling och en MCP-slutpunkt per samling.",
+      "instructions": "Ange båda värdena i Eneos miljö och skapa sedan en kunskapskälla som backas av Ladan. Eneo skapar automatiskt en kunskapsyta och en MCP-slutpunkt per kunskapsyta.",
       "activeKeysTitle": "Aktiva provisioneringsnycklar",
       "noKeys": "Inga provisioneringsnycklar än.",
       "keyPreview": "nyckel …{preview}",
       "revoke": "Återkalla nyckel",
-      "revokeConfirm": "Återkalla provisioneringsnyckeln ”{name}”? Eneo kan då inte längre skapa samlingar med den.",
+      "revokeConfirm": "Återkalla provisioneringsnyckeln ”{name}”? Eneo kan då inte längre skapa kunskapsytor med den.",
       "revoked": "Nyckel återkallad",
       "revokeFailed": "Kunde inte återkalla nyckeln"
     }
@@ -2034,13 +2029,13 @@
       "totalCount": "{count, plural, one {# åtkomst} other {# åtkomster}}"
     },
     "scope": {
-      "collectionsLabel": "Samlingar",
-      "collectionsAllHint": "Alla samlingar. Välj för att begränsa åtkomsten till specifika samlingar.",
-      "collectionsSomeHint": "Åtkomsten kan bara hämta från de valda samlingarna.",
-      "collectionsSearchPlaceholder": "Sök samlingar…",
-      "noCollections": "Det finns inga samlingar ännu.",
-      "noCollectionMatch": "Inga samlingar matchar din sökning.",
-      "collectionsCount": "{count, plural, one {# samling} other {# samlingar}}",
+      "collectionsLabel": "Kunskapsytor",
+      "collectionsAllHint": "Alla kunskapsytor. Välj för att begränsa åtkomsten till specifika kunskapsytor.",
+      "collectionsSomeHint": "Åtkomsten kan bara hämta från de valda kunskapsytorna.",
+      "collectionsSearchPlaceholder": "Sök kunskapsytor…",
+      "noCollections": "Det finns inga kunskapsytor ännu.",
+      "noCollectionMatch": "Inga kunskapsytor matchar din sökning.",
+      "collectionsCount": "{count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
       "collectionsSelected": "{count} valda",
       "capabilitiesLabel": "Funktioner",
       "capabilitiesAllHint": "Alla funktioner. Välj för att begränsa åtkomsten till specifika verktygspaket.",
@@ -2102,7 +2097,7 @@
       "tenantsLabel": "Tillåtna tenants",
       "tenantsHelp": "Eneo tenant-id eller namn, ett per rad. Om angiven accepteras endast dessa tenants.",
       "bindingsLabel": "Roll- och gruppåtkomst",
-      "bindingsHelp": "Koppla en slutanvändares roll eller grupp till de samlingar som har en viss tagg. Åtkomsten exponerar unionen av matchade taggar, snittad med sin egen omfattning.",
+      "bindingsHelp": "Koppla en slutanvändares roll eller grupp till de kunskapsytor som har en viss tagg. Åtkomsten exponerar unionen av matchade taggar, snittad med sin egen omfattning.",
       "bindingArrow": "→",
       "claimType": {
         "role": "Roll",
@@ -2111,19 +2106,19 @@
       "claimValuePlaceholder": "t.ex. hr-admin",
       "addBinding": "Lägg till koppling",
       "removeBinding": "Ta bort koppling",
-      "noTags": "Inga samlingstaggar ännu. Tagga samlingar först för att aktivera roll- och gruppbaserad åtkomst.",
+      "noTags": "Inga taggar på kunskapsytor ännu. Tagga kunskapsytor först för att aktivera roll- och gruppbaserad åtkomst.",
       "unmappedLabel": "Användare utan koppling",
       "unmapped": {
-        "none": "Får inga samlingar",
-        "ceiling": "Får åtkomstens samlingar"
+        "none": "Får inga kunskapsytor",
+        "ceiling": "Får åtkomstens kunskapsytor"
       }
     },
     "wizard": {
-      "sidebarDescription": "Skapa åtkomst för en MCP-klient — Claude Code, en chattplattform eller en egen agent — och välj vilka samlingar den får söka i.",
+      "sidebarDescription": "Skapa åtkomst för en MCP-klient — Claude Code, en chattplattform eller en egen agent — och välj vilka kunskapsytor den får söka i.",
       "stepIndicator": "Steg {current} / {total}",
       "summaryLabel": "Sammanfattning",
       "summaryUnnamed": "Namnlös åtkomst",
-      "allCollections": "Alla samlingar",
+      "allCollections": "Alla kunskapsytor",
       "allCapabilities": "Alla funktioner",
       "next": "Nästa",
       "back": "Tillbaka",
@@ -2134,19 +2129,19 @@
       "noServerMatch": "Inga endpoints matchar din sökning.",
       "serversSelected": "{count} valda",
       "advanced": "Avancerat",
-      "advancedHint": "Som standard når den här åtkomsten alla endpoints i api_key-läge, och endpointen att ansluta till härleds från de samlingar du väljer i nästa steg. Begränsa till specifika endpoints bara om du behöver en hård låsning.",
+      "advancedHint": "Som standard når den här åtkomsten alla endpoints i api_key-läge, och endpointen att ansluta till härleds från de kunskapsytor du väljer i nästa steg. Begränsa till specifika endpoints bara om du behöver en hård låsning.",
       "steps": {
         "basics": "Grundläggande",
         "basicsDescription": "Namn och API-åtkomst.",
         "scope": "Räckvidd",
-        "scopeDescription": "Samlingar och funktioner.",
+        "scopeDescription": "Kunskapsytor och funktioner.",
         "review": "Granska",
         "reviewDescription": "Bekräfta och skapa."
       },
       "step1Title": "Namn och åtkomst",
       "step1Description": "Ge åtkomsten ett namn. Den når alla endpoints som standard — begränsa det under Avancerat bara om du behöver.",
       "step2Title": "Vad klienten når",
-      "step2Description": "Välj vilka samlingar klienten får söka i och vad den får göra, eller lämna båda som Alla. Samma åtkomst fungerar från valfri MCP-klient.",
+      "step2Description": "Välj vilka kunskapsytor klienten får söka i och vad den får göra, eller lämna båda som Alla. Samma åtkomst fungerar från valfri MCP-klient.",
       "step3Title": "Granska",
       "step3Description": "Token visas en gång efter skapandet — du får den, tillsammans med en färdig klientkonfiguration att klistra in, på nästa skärm.",
       "reviewNextHint": "När du har skapat åtkomsten visar nästa skärm en färdig MCP-klientkonfiguration att klistra in och engångstoken att lämna till klienten."
@@ -2198,7 +2193,7 @@
     },
     "effectiveTools": {
       "title": "Tillgängliga verktyg",
-      "subtitle": "Vad den här åtkomsten faktiskt exponerar — dess funktioner över dess samlingar, per endpoint den når. Testa ett verktyg för att se dess faktiska, avgränsade resultat.",
+      "subtitle": "Vad den här åtkomsten faktiskt exponerar — dess funktioner över dess kunskapsytor, per endpoint den når. Testa ett verktyg för att se dess faktiska, avgränsade resultat.",
       "noEndpoints": "Den här åtkomsten når inga endpoints än.",
       "endpointEmpty": "Inga verktyg — dess funktionsbehörighet utesluter allt den här endpointen erbjuder.",
       "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
@@ -2216,7 +2211,7 @@
     },
     "playground": {
       "title": "Sandlåda",
-      "subtitle": "Chatta mot en endpoint som den här åtkomsten — modellen ser bara åtkomstens verktyg och samlingar, precis som integrationen gör på riktigt.",
+      "subtitle": "Chatta mot en endpoint som den här åtkomsten — modellen ser bara åtkomstens verktyg och kunskapsytor, precis som integrationen gör på riktigt.",
       "endpointPlaceholder": "Välj en endpoint"
     },
     "detail": {
@@ -2305,7 +2300,7 @@
     "page": {
       "metaTitle": "Leverantörer",
       "title": "Leverantörer, embedding- & chattmodeller",
-      "subtitle": "API-nycklar krypteras i vila med AES-256-GCM. Varje leverantör kan ha ett valfritt antal embedding-modeller (används av samlingar) och chattmodeller (används av file-workbench's qa & summarize).",
+      "subtitle": "API-nycklar krypteras i vila med AES-256-GCM. Varje leverantör kan ha ett valfritt antal embedding-modeller (används av kunskapsytor) och chattmodeller (används av file-workbench's qa & summarize).",
       "emptyTitle": "Inga leverantörsuppgifter än",
       "emptyDescription": "Lägg till en OpenAI-kompatibel endpoint (vLLM, Ollama, OpenAI själv, …). Modeller registreras under en uppgift.",
       "keyPreview": "nyckel …{preview}",
@@ -2356,7 +2351,7 @@
     "model": {
       "addButton": "+ Lägg till modell",
       "addTitle": "Lägg till modell",
-      "addDescription": "Registrera en embedding-modell (används av samlingar + filimport) eller en chattmodell (används av file-workbench's qa & summarize) under denna leverantör.",
+      "addDescription": "Registrera en embedding-modell (används av kunskapsytor + filimport) eller en chattmodell (används av file-workbench's qa & summarize) under denna leverantör.",
       "tabEmbedding": "Embedding",
       "tabChat": "Chatt",
       "tabRerank": "Rerank",
@@ -2401,8 +2396,8 @@
       "toastUpdateFailed": "Kunde inte uppdatera modell",
       "row": {
         "defaultBadge": "Standard",
-        "defaultActive": "Standard för nya samlingar",
-        "setDefault": "Sätt som standard för nya samlingar",
+        "defaultActive": "Standard för nya kunskapsytor",
+        "setDefault": "Sätt som standard för nya kunskapsytor",
         "ariaIsDefault": "{name} är standardmodell för embeddings",
         "ariaSetDefault": "Sätt {name} som standardmodell för embeddings",
         "toastSetDefault": "Standard embedding-modell: {name}",
@@ -2412,34 +2407,34 @@
         "deleteConfirm": "Ta bort embedding-modellen \"{name}\"? Detta kan inte ångras.",
         "toastDeleted": "Embedding-modell borttagen",
         "toastDeleteFailed": "Kunde inte ta bort",
-        "collectionCount": "{count, plural, one {# samling} other {# samlingar}}",
+        "collectionCount": "{count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
         "uploadedFileCount": "{count, plural, one {# uppladdad fil} other {# uppladdade filer}}",
         "toolCount": "{count, plural, one {# MCP-verktyg} other {# MCP-verktyg}}",
         "prefixedBadge": "prefixad",
         "noPrefixes": "inga",
-        "migrate": "Migrera samlingar till en annan modell och avveckla",
+        "migrate": "Migrera kunskapsytor till en annan modell och avveckla",
         "actions": "Åtgärder",
         "migrateAction": "Migrera modell"
       }
     },
     "migrate": {
       "title": "Migrera från {name}",
-      "description": "Embedda om alla samlingar som använder den här modellen ({count, plural, one {# samling} other {# samlingar}}) med en ny modell. Varje samling växlar över utan avbrott i sökningen så snart dess vektorer byggts om; den här modellen behålls för återställning tills du kör städningen.",
+      "description": "Embedda om alla kunskapsytor som använder den här modellen ({count, plural, one {# kunskapsyta} other {# kunskapsytor}}) med en ny modell. Varje kunskapsyta växlar över utan avbrott i sökningen så snart dess vektorer byggts om; den här modellen behålls för återställning tills du kör städningen.",
       "targetLabel": "Målmodell",
       "targetPlaceholder": "Välj en modell att migrera till",
       "dim": "dim {dim}",
-      "note": "Omembeddningen körs i bakgrunden och kan medföra kostnad för embedding-API för innehåll som inte redan är cachat. Nya samlingar använder fortfarande den modell som är markerad som standard – sätt den nya modellen som standard separat om du avvecklar den här.",
+      "note": "Omembeddningen körs i bakgrunden och kan medföra kostnad för embedding-API för innehåll som inte redan är cachat. Nya kunskapsytor använder fortfarande den modell som är markerad som standard – sätt den nya modellen som standard separat om du avvecklar den här.",
       "cancel": "Avbryt",
       "start": "Starta migrering",
       "starting": "Startar…",
-      "toastStarted": "Migrering startad för {count, plural, one {# samling} other {# samlingar}}",
+      "toastStarted": "Migrering startad för {count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
       "toastFailed": "Kunde inte starta migrering",
       "panel": {
         "title": "Migreringar av embedding-modell",
-        "progress": "{cutover}/{collections} samlingar överväxlade · {done}/{total} delar",
+        "progress": "{cutover}/{collections} kunskapsytor överväxlade · {done}/{total} delar",
         "rollback": "Återställ",
         "cleanup": "Slutför städning",
-        "cleanupConfirm": "Ta bort den gamla modellens vektorer för alla migrerade samlingar? Det frigör lagring och låter dig ta bort den gamla modellen, men återställning blir då inte längre möjlig.",
+        "cleanupConfirm": "Ta bort den gamla modellens vektorer för alla migrerade kunskapsytor? Det frigör lagring och låter dig ta bort den gamla modellen, men återställning blir då inte längre möjlig.",
         "toastRolledBack": "Migrering återställd",
         "toastCleaned": "Gammal modelldata uppstädad",
         "actionFailed": "Åtgärden misslyckades",
@@ -2588,6 +2583,12 @@
     }
   },
   "Sources": {
+    "crawlKind": {
+      "crawl": "Webbcrawl",
+      "sitemap": "Sitemap",
+      "feed": "RSS",
+      "open_eplatform": "Open ePlatform"
+    },
     "create": {
       "openButton": "+ Lägg till källa",
       "title": "Lägg till källa",
@@ -2605,9 +2606,9 @@
       },
       "metaTitle": "Datakällor",
       "title": "Datakällor",
-      "subtitle": "En samlad vy för alla konfigurerade källtyper. Webbcrawls, manuella uppladdningar och push-flöden blir alla källdokument i samlingar.",
+      "subtitle": "En samlad vy för alla konfigurerade källtyper. Webbcrawls, manuella uppladdningar och push-flöden blir alla källdokument i kunskapsytor.",
       "emptyTitle": "Inga datakällor än",
-      "emptyDescription": "Lägg till en källa i en kunskapsyta för att börja mata in dokument i samlingar.",
+      "emptyDescription": "Lägg till en källa i en kunskapsyta för att börja mata in dokument i kunskapsytor.",
       "filters": {
         "searchLabel": "Sök",
         "searchPlaceholder": "Sök på namn eller kunskapsyta…",
@@ -2661,7 +2662,7 @@
       },
       "columns": {
         "source": "Källa",
-        "collection": "Samling",
+        "collection": "Kunskapsyta",
         "documents": "Dokument",
         "status": "Status",
         "created": "Skapad"
@@ -2682,7 +2683,7 @@
       "open": "Öppna",
       "filters": {
         "searchLabel": "Sök",
-        "searchPlaceholder": "Sök på namn eller samling",
+        "searchPlaceholder": "Sök på namn eller kunskapsyta",
         "reset": "Återställ",
         "results": "{count} av {total}",
         "emptyTitle": "Inga matchande källor",
@@ -2700,7 +2701,6 @@
         "endpointTitle": "Dokument-endpoint",
         "endpointHelp": "Anropa denna endpoint med en API-nyckel som bearer och har API-åtkomst. Använd /bulk för batchar och /file för binära dokument.",
         "copy": "Kopiera",
-        "copied": "Kopierad",
         "pause": "Pausa",
         "resume": "Återuppta",
         "retryFailed": "Försök igen",
@@ -2757,22 +2757,23 @@
       "deleteDialog": {
         "title": "Ta bort denna källa?",
         "bodyOrphan": "Källan {url} och alla dess indexerade sidor, körningar och embeddings kommer att tas bort permanent.",
-        "bodyLinked": "Källan {url} är fortfarande kopplad till {count, plural, one {# samling} other {# samlingar}}. Den och alla dess indexerade sidor, körningar och embeddings kommer att tas bort permanent från dessa samlingar.",
+        "bodyLinked": "Källan {url} är fortfarande kopplad till {count, plural, one {# kunskapsyta} other {# kunskapsytor}}. Den och alla dess indexerade sidor, körningar och embeddings kommer att tas bort permanent från dessa kunskapsytor.",
         "confirm": "Ta bort",
         "deleting": "Tar bort…",
         "toastDeleted": "Källa borttagen",
-        "toastStillLinked": "Källan är fortfarande kopplad till {count, plural, one {# samling} other {# samlingar}} — koppla bort först",
+        "toastStillLinked": "Källan är fortfarande kopplad till {count, plural, one {# kunskapsyta} other {# kunskapsytor}} — koppla bort först",
         "toastNotFound": "Källan hittades inte",
         "toastFailed": "Kunde inte ta bort källa"
       },
       "columns": {
         "url": "URL",
+        "kind": "Typ",
         "cadence": "Intervall",
         "health": "Hälsa",
         "lastStatus": "Senaste status",
         "lastRun": "Senaste körning",
         "cost30d": "Kostnad (30d)",
-        "collections": "Samlingar"
+        "collections": "Kunskapsytor"
       },
       "filters": {
         "searchLabel": "Sök",
@@ -2808,16 +2809,16 @@
     },
     "detail": {
       "metaTitle": "Källa",
-      "notLinked": "ej kopplad till någon samling",
-      "inCollections": "i {count, plural, one {# samling} other {# samlingar}}",
+      "notLinked": "ej kopplad till någon kunskapsyta",
+      "inCollections": "i {count, plural, one {# kunskapsyta} other {# kunskapsytor}}",
       "linkToCollection": {
-        "trigger": "Koppla till samling",
-        "title": "Koppla källan till en samling",
-        "description": "Sidorna som redan hämtats blir sökbara i de valda samlingarna.",
+        "trigger": "Koppla till kunskapsyta",
+        "title": "Koppla källan till en kunskapsyta",
+        "description": "Sidorna som redan hämtats blir sökbara i de valda kunskapsytorna.",
         "submit": "Koppla",
         "submitting": "Kopplar…",
-        "noneAvailable": "Källan finns redan i alla samlingar.",
-        "toastSuccess": "Kopplad till {count, plural, one {# samling} other {# samlingar}}.",
+        "noneAvailable": "Källan finns redan i alla kunskapsytor.",
+        "toastSuccess": "Kopplad till {count, plural, one {# kunskapsyta} other {# kunskapsytor}}.",
         "toastError": "Kunde inte koppla källan."
       },
       "embeddedWith": "Embeddad med",
@@ -2831,7 +2832,7 @@
       "toastRunQueued": "Indexering köad",
       "toastForceQueued": "Tvingad omindexering köad",
       "toastRunFailed": "Kunde inte köa indexering",
-      "noCollectionForRun": "Källan måste vara kopplad till en samling för att kunna indexeras",
+      "noCollectionForRun": "Källan måste vara kopplad till en kunskapsyta för att kunna indexeras",
       "cancelRun": "Avbryt",
       "toastRunCancelled": "Indexering avbruten",
       "toastCancelFailed": "Kunde inte avbryta",
@@ -2934,7 +2935,7 @@
         "saving": "Sparar…",
         "saved": "Inställningar sparade",
         "saveFailed": "Kunde inte spara inställningar",
-        "noCollection": "Den här källan är inte kopplad till en samling",
+        "noCollection": "Den här källan är inte kopplad till en kunskapsyta",
         "savedHint": "Ändringarna gäller från nästa körning.",
         "recrawlNow": "Kör om nu",
         "recrawlQueued": "Ny körning köad",
@@ -2951,7 +2952,7 @@
       "runsTotal": "Körningar totalt",
       "runsFailed": "{count, plural, one {# misslyckad} other {# misslyckade}}",
       "allHealthy": "alla lyckade",
-      "collections": "Samlingar",
+      "collections": "Kunskapsytor",
       "collectionsShared": "kopplad här",
       "collectionsNone": "okopplad",
       "embedCost": "Embedding-kostnad (30d)",
@@ -3016,7 +3017,7 @@
       }
     },
     "runHistory": {
-      "empty": "Inga körningar än. Starta en från samlingssidan eller vänta på nästa schemalagda körning.",
+      "empty": "Inga körningar än. Starta en från kunskapsytans sida eller vänta på nästa schemalagda körning.",
       "counts": {
         "indexed": "indexerade",
         "unchanged": "oförändrade",
@@ -3169,10 +3170,10 @@
   "Errors": {
     "templateNotFound": "Mallen hittades inte.",
     "templateSetupUnsupported": "Den här mallen stöder inte guidat upplägg.",
-    "templateSetupCollectionRequired": "Välj eller skapa en samling för den här mallen.",
+    "templateSetupCollectionRequired": "Välj eller skapa en kunskapsyta för den här mallen.",
     "templateSetupSourceRequired": "Ange käll-URL för den här mallen.",
-    "templateSetupCollectionNotFound": "Samlingen hittades inte.",
-    "templateSetupCollectionMixedSources": "Välj en tom samling eller en samling som är dedikerad till mallens källtyp.",
+    "templateSetupCollectionNotFound": "Kunskapsytan hittades inte.",
+    "templateSetupCollectionMixedSources": "Välj en tom kunskapsyta eller en kunskapsyta som är dedikerad till mallens källtyp.",
     "templateSetupSourceTypeConflict": "En källa med den här URL:en finns redan med en annan indexeringstyp. Skapa en ny käll-URL eller ta bort den befintliga källan först.",
     "embeddingModelNotFound": "Embedding-modellen hittades inte.",
     "helperModelNotConfigured": "Välj en hjälpmodell under Leverantörer först.",
@@ -3243,7 +3244,7 @@
     "targetType": {
       "mcp_server": "MCP-server",
       "mcp_server_tool": "MCP-verktyg",
-      "collection": "Samling",
+      "collection": "Kunskapsyta",
       "crawl_source": "Webbkälla",
       "crawl_run": "Genomsökning",
       "data_source": "Källa",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { Check, Copy, Loader2, Pause, Play, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Loader2, Pause, Play, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/form-dialog";
+import { CopyRow } from "@/components/ui/copy-row";
 import { Input } from "@/components/ui/input";
 import {
   deletePushSourceAction,
@@ -50,7 +51,6 @@ export function PushSourceDetail({
   const [isPending, startTransition] = useTransition();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState<DocStatus | "all">("all");
   const [search, setSearch] = useState("");
@@ -92,16 +92,6 @@ export function PushSourceDetail({
     return () => clearInterval(handle);
   }, [inflight, loadDocs, router]);
 
-  async function copyEndpoint() {
-    try {
-      await navigator.clipboard.writeText(endpointPath);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard unavailable */
-    }
-  }
-
   function runAction(fn: () => Promise<unknown>, successMsg: string) {
     startTransition(async () => {
       try {
@@ -136,17 +126,13 @@ export function PushSourceDetail({
     <div className="grid gap-6">
       {/* Endpoint */}
       <Card className="grid gap-3 p-4">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-foreground text-sm font-medium">{t("detail.endpointTitle")}</span>
-          <Button variant="outline" size="sm" onClick={copyEndpoint}>
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-            {copied ? t("detail.copied") : t("detail.copy")}
-          </Button>
-        </div>
-        <code className="bg-muted text-foreground overflow-x-auto rounded px-2 py-1.5 font-mono text-[12px]">
-          POST {endpointPath}
-        </code>
-        <p className="text-muted-foreground text-[12px]">{t("detail.endpointHelp")}</p>
+        <span className="text-foreground text-sm font-medium">{t("detail.endpointTitle")}</span>
+        <CopyRow
+          label="POST"
+          value={endpointPath}
+          copyAria={t("detail.copy")}
+          hint={t("detail.endpointHelp")}
+        />
       </Card>
 
       {/* Status board */}

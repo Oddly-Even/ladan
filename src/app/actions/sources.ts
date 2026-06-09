@@ -178,6 +178,8 @@ export async function createPushSourceAction(collectionSlug: string, input: unkn
     PushSourceCreateSchema.parse(input),
   );
   revalidatePath(`/collections/${collectionSlug}`);
+  revalidatePath("/sources/push");
+  revalidatePath("/sources");
   return source;
 }
 
@@ -216,7 +218,7 @@ export async function deletePushSourceAction(id: string) {
 /**
  * Create a CrawlSource without a collection link — inert until linked.
  * Used from the "Add source" dialog on `/crawls` when the operator picks
- * "Ingen samling" / "No collection" to set up a crawl for future use.
+ * "Ingen kunskapsyta" / "No knowledge space" to set up a crawl for future use.
  */
 export async function createOrphanSourceAction(input: unknown) {
   const source = await createOrphanSourceCommand(

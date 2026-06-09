@@ -1,13 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { useRouter } from "@/i18n/navigation";
 import { createPushSourceAction } from "@/app/actions/sources";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -45,11 +43,7 @@ export function PushSourceDialog({
   const router = useRouter();
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState(collectionSlug ?? "");
   const [pushName, setPushName] = useState("");
-  const [pushSlug, setPushSlug] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [createdPushSource, setCreatedPushSource] = useState<{ id: string; name: string } | null>(
-    null,
-  );
 
   const effectiveSlug = collectionSlug ?? pickedCollectionSlug;
 
@@ -58,8 +52,6 @@ export function PushSourceDialog({
     setTimeout(() => {
       if (!collectionSlug) setPickedCollectionSlug("");
       setPushName("");
-      setPushSlug("");
-      setCreatedPushSource(null);
       setSubmitting(false);
     }, 200);
   }
@@ -75,10 +67,12 @@ export function PushSourceDialog({
       const source = await createPushSourceAction(effectiveSlug, {
         kind: "push",
         name: pushName,
-        ...(pushSlug.trim() ? { slug: pushSlug.trim() } : {}),
       });
-      setCreatedPushSource({ id: source.id, name: source.name });
       toast.success(t("pushToastSuccess"));
+      // The source's detail page is where the ingest endpoint + copy button
+      // live, so land the operator there instead of re-rendering the form.
+      close();
+      router.push(`/sources/push/${source.id}`);
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("toastErrorFallback"));
@@ -156,20 +150,6 @@ export function PushSourceDialog({
         </div>
       ) : null}
 
-      {createdPushSource ? (
-        <Alert>
-          <Info className="size-4" />
-          <AlertDescription className="grid gap-2 text-xs">
-            <span>{t("pushCreated", { name: createdPushSource.name })}</span>
-            <code className="bg-muted overflow-x-auto rounded px-2 py-1 font-mono">
-              {typeof window === "undefined" ? "" : window.location.origin}
-              /api/sources/{createdPushSource.id}/documents
-            </code>
-            <span className="text-muted-foreground">{t("pushApiKeyHelp")}</span>
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
       <div className="grid gap-2">
         <Label htmlFor="pushName">{t("pushNameLabel")}</Label>
         <InputGroup>
@@ -181,18 +161,6 @@ export function PushSourceDialog({
             placeholder={t("pushNamePlaceholder")}
           />
         </InputGroup>
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="pushSlug">{t("pushSlugLabel")}</Label>
-        <InputGroup>
-          <InputGroupInput
-            id="pushSlug"
-            value={pushSlug}
-            onChange={(e) => setPushSlug(e.target.value)}
-            placeholder={t("pushSlugPlaceholder")}
-          />
-        </InputGroup>
-        <p className="text-muted-foreground text-[11px]">{t("pushSlugHelp")}</p>
       </div>
     </FormDialog>
   );

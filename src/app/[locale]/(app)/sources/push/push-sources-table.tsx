@@ -1,17 +1,22 @@
 "use client";
 
-import { ArrowUpRight, MoreHorizontal, Webhook } from "lucide-react";
+import { useState } from "react";
+import { ArrowUpRight, MoreHorizontal, Trash2, Webhook } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
+import { deletePushSourceAction } from "@/app/actions/sources";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -108,26 +113,68 @@ export function PushSourcesTable({ rows }: { rows: PushSourceRow[] }) {
     {
       id: "actions",
       header: "",
-      cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="ghost" size="icon-sm" aria-label={t("rowActions")}>
-                <MoreHorizontal />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem render={<Link href={`/sources/push/${row.original.id}`} />}>
-              <ArrowUpRight />
-              {t("open")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
+      cell: ({ row }) => <PushSourceRowActions id={row.original.id} />,
       meta: { width: "w-10", align: "right" },
     },
   ];
 
   return <DataTable columns={columns} data={rows} getRowId={(r) => r.id} aria-label={t("title")} />;
+}
+
+function PushSourceRowActions({ id }: { id: string }) {
+  const t = useTranslations("Sources.push");
+  const router = useRouter();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function onConfirmDelete() {
+    setDeleting(true);
+    try {
+      await deletePushSourceAction(id);
+      toast.success(t("detail.deletedToast"));
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("detail.errorToast"));
+    } finally {
+      setDeleting(false);
+      setConfirmOpen(false);
+    }
+  }
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button variant="ghost" size="icon-sm" aria-label={t("rowActions")}>
+              <MoreHorizontal />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem render={<Link href={`/sources/push/${id}`} />}>
+            <ArrowUpRight />
+            {t("open")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
+            <Trash2 />
+            {t("detail.delete")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        contentClassName="sm:max-w-sm"
+        title={t("detail.deleteConfirmTitle")}
+        description={t("detail.deleteConfirmBody")}
+        destructive
+        pending={deleting}
+        confirmLabel={t("detail.confirmDelete")}
+        onConfirm={onConfirmDelete}
+      />
+    </>
+  );
 }

@@ -21,15 +21,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   }
 
   try {
-    if (!("url" in parsed.data)) {
-      const pushInput = { name: parsed.data.name, slug: parsed.data.slug };
+    if (parsed.data.kind === "push") {
+      const { name } = parsed.data;
       const source = await withAudit(
         {
           action: "admin.data_source.create",
           targetType: "data_source",
           params: { collectionSlug: slug, ...parsed.data },
         },
-        async () => createPushDataSourceForCollection(slug, pushInput),
+        async () => createPushDataSourceForCollection(slug, { name }),
       );
       return NextResponse.json(source, { status: 201 });
     }

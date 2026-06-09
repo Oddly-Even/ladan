@@ -78,7 +78,7 @@
   "Auth": {
     "metaTitle": "Sign in",
     "title": "Sign in",
-    "description": "Sign in with your operator account to manage credentials, collections, and MCP servers.",
+    "description": "Sign in with your operator account to manage credentials, knowledge spaces, and MCP servers.",
     "usernameLabel": "Username",
     "passwordLabel": "Password",
     "signIn": "Sign in",
@@ -276,7 +276,7 @@
       "successRate": "Run success",
       "successRateDetail": "{count, plural, one {# terminal run} other {# terminal runs}} in 24 h",
       "mcpEndpoints": "MCP endpoints",
-      "mcpEndpointsDetail": "Exposure layer over collections"
+      "mcpEndpointsDetail": "Exposure layer over knowledge spaces"
     },
     "banner": {
       "allClear": "All systems operational",
@@ -339,7 +339,7 @@
       },
       "filters": {
         "searchLabel": "Search",
-        "searchPlaceholder": "Name, slug, tool, or collection",
+        "searchPlaceholder": "Name, slug, tool, or knowledge space",
         "reset": "Reset",
         "results": "{count, plural, one {# endpoint} other {# endpoints}} shown of {total}",
         "collectionLabel": "Knowledge space",
@@ -394,7 +394,7 @@
       "delete": {
         "title": "Delete this MCP server?",
         "body": "The MCP server <code>{slug}</code> will be removed, along with its <strong>{toolCount}</strong> attached tool(s) (FK cascade). The bearer token stops working immediately — any external client still pointed at this URL will see 401s on its next call.",
-        "note": "Collections referenced by the deleted tools are <em>not</em> touched.",
+        "note": "Knowledge spaces referenced by the deleted tools are <em>not</em> touched.",
         "deleting": "Deleting…"
       }
     },
@@ -404,7 +404,7 @@
       "templateLabel": "template: {templateId}",
       "managementBadge": "Management",
       "toolSurfaceTitle": "Tool surface",
-      "toolSurfaceReadonlyHint": "The full tool surface this endpoint exposes. A grant narrows it per integration (capabilities + collections) and is where you test it.",
+      "toolSurfaceReadonlyHint": "The full tool surface this endpoint exposes. A grant narrows it per integration (capabilities + knowledge spaces) and is where you test it.",
       "noTools": "No tools — check configuration is valid.",
       "revealMoreTools": "Show {count} more tools",
       "collapseTools": "Show fewer",
@@ -430,7 +430,7 @@
       "saveFailed": "Could not save configuration",
       "modelPlaceholder": "Select a model",
       "modelClear": "None",
-      "noCollections": "No collections yet",
+      "noCollections": "No knowledge spaces yet",
       "new": "New endpoint",
       "createTitle": "New endpoint",
       "createSubtitle": "Create a knowledge or tool endpoint from a template.",
@@ -446,8 +446,8 @@
       "back": "Back",
       "stepIndicator": "Step {current} of {total}",
       "step1Title": "Basics",
-      "step1Short": "Name, auth, collections",
-      "step1Description": "Name the endpoint, pick how it authenticates, and choose the collections it searches.",
+      "step1Short": "Name, auth, knowledge spaces",
+      "step1Description": "Name the endpoint, pick how it authenticates, and choose the knowledge spaces it searches.",
       "step2Title": "Tools",
       "step2Short": "Tools & models",
       "step2Description": "Choose which tools this endpoint exposes and the model each uses.",
@@ -457,7 +457,7 @@
       "templateStepTitle": "Type",
       "templateStepShort": "Choose a template",
       "templateStepDescription": "Choose the kind of endpoint to create. This decides which tools and configuration come next.",
-      "reviewCollections": "Collections",
+      "reviewCollections": "Knowledge spaces",
       "reviewTools": "Tools enabled",
       "toolsHeading": "Tools",
       "advancedHeading": "Advanced",
@@ -561,10 +561,10 @@
         },
         "execute": {
           "generic": "Run the tool's operation and produce a result.",
-          "search_knowledge": "Embed the query and run a vector search over the configured collection(s); return the top_k pages.",
+          "search_knowledge": "Embed the query and run a vector search over the configured knowledge space(s); return the top_k pages.",
           "search_eservices": "Embed the query and run a vector search over the e-service pages; return the top_k matches.",
           "grounding": "Assemble today's date and the operator-configured organization grounding context.",
-          "browse_documents": "Filter and paginate the collection's documents by metadata; return a page plus the total count.",
+          "browse_documents": "Filter and paginate the knowledge space's documents by metadata; return a page plus the total count.",
           "get_document": "Look up a single document by id or URL and return its full content.",
           "expand_context": "Look up the chunks neighboring a search hit by chunk id or citation URI; return them in document order.",
           "list_recent_changes": "List the documents that changed in the requested window, newest first.",
@@ -601,8 +601,8 @@
         },
         "qa": {
           "request": "The client calls qa with a question and the relevant file_ids.",
-          "embed": "Embed the question with the pinned collection's embedding model.",
-          "retrieve": "Search the uploaded files and the server's pinned collections for relevant passages.",
+          "embed": "Embed the question with the pinned knowledge space's embedding model.",
+          "retrieve": "Search the uploaded files and the server's pinned knowledge spaces for relevant passages.",
           "synthesize": "An LLM writes a grounded answer that cites the retrieved sources by number.",
           "response": "Return the answer with its numbered citations."
         },
@@ -709,8 +709,8 @@
       "reviewTemplate": "Template",
       "reviewAuth": "Authentication",
       "reviewDataTitle": "Data setup",
-      "reviewCollection": "Collection",
-      "reviewParameterOnly": "This template only needs the configured parameters. No collection or crawl source will be provisioned.",
+      "reviewCollection": "Knowledge space",
+      "reviewParameterOnly": "This template only needs the configured parameters. No knowledge space or crawl source will be provisioned.",
       "reviewParametersTitle": "Template parameters",
       "toolsExposed": {
         "title": "Tools this server exposes"
@@ -742,7 +742,7 @@
       "templates": {
         "knowledge": {
           "name": "Knowledge search",
-          "description": "Expose semantic search over one or more collections. Use this when a client should answer from already indexed data sources, files, or other knowledge sources."
+          "description": "Expose semantic search over one or more knowledge spaces. Use this when a client should answer from already indexed data sources, files, or other knowledge sources."
         },
         "file-workbench": {
           "name": "File workbench",
@@ -758,15 +758,15 @@
         },
         "open-eplatform": {
           "name": "Municipal e-services",
-          "description": "Create a searchable MCP endpoint for a municipality's Open ePlatform e-service catalog. The wizard can prepare the collection, source, and first crawl."
+          "description": "Create a searchable MCP endpoint for a municipality's Open ePlatform e-service catalog. The wizard can prepare the knowledge space, source, and first crawl."
         },
         "apps-demo": {
           "name": "MCP Apps demo",
-          "description": "Development-only template for testing MCP Apps UI resources with a simple greeting tool. It does not need collections or indexed data."
+          "description": "Development-only template for testing MCP Apps UI resources with a simple greeting tool. It does not need knowledge spaces or indexed data."
         },
         "management": {
           "name": "Management",
-          "description": "The operator control plane over MCP: manage collections, sources, MCP servers, API keys, providers and models, users, evaluations, and files — everything the admin UI can do. Admin-only, behind tool discovery. Attach only to an API-key server."
+          "description": "The operator control plane over MCP: manage knowledge spaces, sources, MCP servers, API keys, providers and models, users, evaluations, and files — everything the admin UI can do. Admin-only, behind tool discovery. Attach only to an API-key server."
         },
         "feeds": {
           "name": "RSS/Atom feeds",
@@ -778,33 +778,33 @@
         "description": "This template needs a dedicated {crawlType} source before its MCP tools are useful.",
         "sourceUrlLabel": "Source URL",
         "sourceUrlPlaceholder": "https://example.com",
-        "sourceUrlReuseHint": "Optional — leave blank to use the collection's existing sources, or enter a URL to add another.",
-        "collectionModeLabel": "Collection",
-        "createCollection": "Create new collection",
+        "sourceUrlReuseHint": "Optional — leave blank to use the knowledge space's existing sources, or enter a URL to add another.",
+        "collectionModeLabel": "Knowledge space",
+        "createCollection": "Create new knowledge space",
         "createCollectionHelp": "Best for a fresh MCP server.",
-        "reuseCollection": "Reuse collection",
-        "reuseCollectionHelp": "Only dedicated collections are available.",
-        "collectionNameLabel": "Collection name",
+        "reuseCollection": "Reuse knowledge space",
+        "reuseCollectionHelp": "Only dedicated knowledge spaces are available.",
+        "collectionNameLabel": "Knowledge space name",
         "collectionNamePlaceholder": "Municipal e-services",
-        "collectionSlugLabel": "Collection slug",
+        "collectionSlugLabel": "Knowledge space slug",
         "collectionSlugPlaceholder": "municipal-e-services",
-        "collectionSlugTaken": "A collection with this slug already exists. Choose another slug or reuse the existing collection.",
+        "collectionSlugTaken": "A knowledge space with this slug already exists. Choose another slug or reuse the existing knowledge space.",
         "embeddingModelLabel": "Embedding model",
         "embeddingModelPlaceholder": "Select an embedding model…",
-        "existingCollectionLabel": "Existing collection",
-        "existingCollectionPlaceholder": "Select a dedicated collection…",
-        "dedicatedHelp": "Reusable collections must be empty or contain only {crawlType} sources."
+        "existingCollectionLabel": "Existing knowledge space",
+        "existingCollectionPlaceholder": "Select a dedicated knowledge space…",
+        "dedicatedHelp": "Reusable knowledge spaces must be empty or contain only {crawlType} sources."
       }
     },
     "toolsPanel": {
       "confirmRemove": "Remove this tool? The MCP server will stop exposing it.",
       "toastRemoveFailed": "Failed to remove tool",
-      "empty": "No tools yet. Add one above to expose Collections over MCP.",
+      "empty": "No tools yet. Add one above to expose Knowledge spaces over MCP.",
       "noCustomDescription": "(no custom description — kind default in use)",
       "rowActionsAriaLabel": "Tool actions",
       "remove": "Remove",
       "searchesLabel": "Searches",
-      "noCollectionsInScope": "No Collections in scope."
+      "noCollectionsInScope": "No Knowledge spaces in scope."
     },
     "bearerBanner": {
       "title": "Server created — copy the bearer now",
@@ -905,11 +905,11 @@
       "addButton": "+ Add tool",
       "titleEdit": "Edit tool",
       "titleAdd": "Add search tool",
-      "description": "Pick the Collections this tool searches across. All Collections in one tool must share an embedding model — incompatible options are disabled below.",
-      "collectionsLabel": "Collections",
+      "description": "Pick the Knowledge spaces this tool searches across. All Knowledge spaces in one tool must share an embedding model — incompatible options are disabled below.",
+      "collectionsLabel": "Knowledge spaces",
       "pinnedTo": "Pinned to:",
-      "noCollectionsHint": "No Collections exist yet. Create one first under <slash></slash> (Collections).",
-      "incompatibleTitle": "Different embedding model — create a separate tool to search this Collection",
+      "noCollectionsHint": "No Knowledge spaces exist yet. Create one first under <slash></slash> (Knowledge spaces).",
+      "incompatibleTitle": "Different embedding model — create a separate tool to search this Knowledge space",
       "selectedCount": "{count} selected",
       "toolNameLabel": "Tool name",
       "optional": "(optional)",
@@ -922,11 +922,11 @@
       "createButton": "Create tool",
       "toastUpdated": "Tool updated",
       "toastCreated": "Tool created",
-      "toastSelectAtLeastOne": "Select at least one Collection",
+      "toastSelectAtLeastOne": "Select at least one Knowledge space",
       "toastSaveFailed": "Failed to save tool"
     },
     "paramFields": {
-      "noCollections": "No Collections exist yet.",
+      "noCollections": "No Knowledge spaces exist yet.",
       "incompatibleCollectionTitle": "Different embedding model — create a separate server",
       "pinnedTo": "Pinned to:",
       "selectedCount": "{count} selected",
@@ -957,7 +957,7 @@
       "dialogTitle": "Edit configuration",
       "dialogDescription": "Update the parameter values for this template-backed server. The tool surface re-derives on the next request.",
       "dialogSectionsAriaLabel": "Configuration sections",
-      "collectionsNavTitle": "Collections",
+      "collectionsNavTitle": "Knowledge spaces",
       "collectionsNavDescription": "{count} selected",
       "settingsNavTitle": "Settings",
       "settingsNavDescription": "Models, lifetimes, and session behavior.",
@@ -970,8 +970,8 @@
         "knowledge": {
           "parameters": {
             "collections": {
-              "label": "Collections",
-              "description": "Collections this server searches over. Must share an embedding model."
+              "label": "Knowledge spaces",
+              "description": "Knowledge spaces this server searches over. Must share an embedding model."
             },
             "result_ui": {
               "label": "Interactive result cards",
@@ -1023,7 +1023,7 @@
             },
             "enable_recent_changes": {
               "label": "Expose list_recent_changes",
-              "description": "Add a list_recent_changes tool — the omvärldsbevakning 'what's new' feed. Lists documents recently added or changed across this server's collections, ordered by change time (no query, no model). Useful for monitoring crawled sources for new or updated content."
+              "description": "Add a list_recent_changes tool — the omvärldsbevakning 'what's new' feed. Lists documents recently added or changed across this server's knowledge spaces, ordered by change time (no query, no model). Useful for monitoring crawled sources for new or updated content."
             },
             "enable_ask_user": {
               "label": "Enable \"Ask the user\"",
@@ -1031,11 +1031,11 @@
             },
             "enable_file_upload": {
               "label": "Accept file uploads",
-              "description": "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's collections. Uploaded files use the collections' embedding model; pick a chat model below."
+              "description": "Let callers upload ad-hoc files into a chat session (ingest_urls) and ask about them with qa/summarize, blended with this server's knowledge spaces. Uploaded files use the knowledge spaces' embedding model; pick a chat model below."
             },
             "file_embedding_model_id": {
               "label": "Uploaded-file embedding model",
-              "description": "Derived from the server's collections."
+              "description": "Derived from the server's knowledge spaces."
             },
             "file_completion_model_id": {
               "label": "Uploaded-file chat model",
@@ -1047,7 +1047,7 @@
             },
             "enable_feed_search": {
               "label": "Expose search_feeds",
-              "description": "Add a search_feeds tool for RSS/Atom feed entries: topical search plus a recency listing (latest first), with publish-date and category filters and structured per-entry records. Use when the Collection holds feed sources."
+              "description": "Add a search_feeds tool for RSS/Atom feed entries: topical search plus a recency listing (latest first), with publish-date and category filters and structured per-entry records. Use when the Knowledge space holds feed sources."
             },
             "enable_browse_documents": {
               "label": "Expose browse_documents",
@@ -1063,7 +1063,7 @@
             },
             "enable_file_ingest": {
               "label": "Expose ingest_documents",
-              "description": "Add an ingest_documents tool that durably adds files to this server's collection from (signed) HTTPS URLs — fetched server-side, stored, and indexed so they become searchable via search_knowledge. Unlike the ephemeral file uploads above (ingest_urls, session-scoped qa), these files are added to the knowledge base permanently. No model required."
+              "description": "Add an ingest_documents tool that durably adds files to this server's knowledge space from (signed) HTTPS URLs — fetched server-side, stored, and indexed so they become searchable via search_knowledge. Unlike the ephemeral file uploads above (ingest_urls, session-scoped qa), these files are added to the knowledge base permanently. No model required."
             },
             "groundedness_sample_percent": {
               "label": "Groundedness sampling (%)",
@@ -1074,8 +1074,8 @@
         "file-workbench": {
           "parameters": {
             "pinned_collections": {
-              "label": "Extra collections",
-              "description": "Optional standing collections this endpoint also searches, alongside uploaded files. Their embedding model is used for uploaded files too. An API-key grant can further narrow which of these a given integration reaches."
+              "label": "Extra knowledge spaces",
+              "description": "Optional standing knowledge spaces this endpoint also searches, alongside uploaded files. Their embedding model is used for uploaded files too. An API-key grant can further narrow which of these a given integration reaches."
             },
             "enable_file_upload": {
               "label": "Accept file uploads",
@@ -1083,7 +1083,7 @@
             },
             "embedding_model_id": {
               "label": "Embedding model",
-              "description": "Registered embedding model used for uploaded files. When you pin collections it is taken from them automatically."
+              "description": "Registered embedding model used for uploaded files. When you pin knowledge spaces it is taken from them automatically."
             },
             "completion_model_id": {
               "label": "Chat model",
@@ -1106,8 +1106,8 @@
         "audio-transcription": {
           "parameters": {
             "pinned_collections": {
-              "label": "Extra collections",
-              "description": "Optional standing collections this endpoint also searches, alongside the transcript. Their embedding model is used for transcripts too. An API-key grant can further narrow which of these a given integration reaches."
+              "label": "Extra knowledge spaces",
+              "description": "Optional standing knowledge spaces this endpoint also searches, alongside the transcript. Their embedding model is used for transcripts too. An API-key grant can further narrow which of these a given integration reaches."
             },
             "enable_file_upload": {
               "label": "Accept file uploads",
@@ -1115,7 +1115,7 @@
             },
             "embedding_model_id": {
               "label": "Embedding model",
-              "description": "Registered embedding model used to index transcripts (so qa works). When you pin collections it is taken from them automatically."
+              "description": "Registered embedding model used to index transcripts (so qa works). When you pin knowledge spaces it is taken from them automatically."
             },
             "completion_model_id": {
               "label": "Chat model",
@@ -1166,8 +1166,8 @@
               "description": "Municipality this Open ePlatform MCP server represents."
             },
             "collection": {
-              "label": "Collection",
-              "description": "Collection that holds the Open ePlatform crawl for this municipality. The collection's sources must all use crawlType=open_eplatform."
+              "label": "Knowledge space",
+              "description": "Knowledge space that holds the Open ePlatform crawl for this municipality. The knowledge space's sources must all use crawlType=open_eplatform."
             }
           }
         }
@@ -1179,7 +1179,7 @@
       "title": "Data readiness",
       "readyHint": "Indexed data is ready. The MCP tool can return real results.",
       "pendingHint": "The MCP server exists, but the first crawl still needs to finish before results appear.",
-      "collectionLabel": "Collection",
+      "collectionLabel": "Knowledge space",
       "sourceLabel": "Source",
       "indexedLabel": "Indexed",
       "indexedCount": "{count} records",
@@ -1240,16 +1240,16 @@
     "metaTitle": "Knowledge spaces",
     "header": {
       "title": "Knowledge spaces",
-      "subtitle": "Collections are the operator-facing spaces where data sources, files, and MCP exposure come together."
+      "subtitle": "Knowledge spaces are the operator-facing spaces where data sources, files, and MCP exposure come together."
     },
     "empty": {
-      "title": "No collections yet",
-      "description": "Collections group data sources and files under a single embedding model. Create one to start ingesting.",
+      "title": "No knowledge spaces yet",
+      "description": "Knowledge spaces group data sources and files under a single embedding model. Create one to start ingesting.",
       "setUpEmbeddingModel": "Set up an embedding model"
     },
     "externallyManaged": {
-      "header": "{count, plural, one {# externally-managed collection} other {# externally-managed collections}}",
-      "ariaLabel": "Show {count, plural, one {# externally-managed collection} other {# externally-managed collections}}"
+      "header": "{count, plural, one {# externally-managed knowledge space} other {# externally-managed knowledge spaces}}",
+      "ariaLabel": "Show {count, plural, one {# externally-managed knowledge space} other {# externally-managed knowledge spaces}}"
     },
     "filters": {
       "searchLabel": "Search",
@@ -1283,7 +1283,7 @@
     "newDialog": {
       "openButton": "+ New knowledge space",
       "title": "Create knowledge space",
-      "description": "Pick the stable identity and embedding model for this collection. Add sources and expose it through MCP afterward.",
+      "description": "Pick the stable identity and embedding model for this knowledge space. Add sources and expose it through MCP afterward.",
       "slugLabel": "Slug",
       "slugPlaceholder": "my-knowledge-space",
       "nameLabel": "Name",
@@ -1293,7 +1293,7 @@
       "create": "Create",
       "creating": "Creating…",
       "toastSuccess": "Knowledge space created.",
-      "toastErrorFallback": "Failed to create collection"
+      "toastErrorFallback": "Failed to create knowledge space"
     },
     "card": {
       "content": "{count, plural, one {# content item} other {# content items}}",
@@ -1306,7 +1306,7 @@
       "attention": "{count, plural, one {# source needs attention} other {# sources need attention}}"
     },
     "detail": {
-      "metaTitle": "Collection",
+      "metaTitle": "Knowledge space",
       "backLabel": "Knowledge spaces",
       "modelTooltip": "Pinned embedding model — chunks live in chunk_embedding_{dim}",
       "dim": "{dim}d",
@@ -1339,20 +1339,20 @@
       "noSourcesTitle": "No sources yet",
       "noSourcesDescription": "Add a URL above to start indexing. Each source can be scheduled for periodic updates.",
       "uploadedFilesHeading": "Uploaded files ({count})",
-      "editNameAria": "Rename collection",
+      "editNameAria": "Rename knowledge space",
       "saveNameButton": "Save name",
-      "nameRenamed": "Collection renamed",
-      "renameFailed": "Failed to rename collection"
+      "nameRenamed": "Knowledge space renamed",
+      "renameFailed": "Failed to rename knowledge space"
     },
     "actions": {
-      "ariaLabel": "Collection actions",
+      "ariaLabel": "Knowledge space actions",
       "delete": "Delete",
-      "toastAlreadyGone": "Collection was already gone.",
-      "toastDeleted": "Collection deleted.",
-      "toastDeleteFailed": "Failed to delete collection",
+      "toastAlreadyGone": "Knowledge space was already gone.",
+      "toastDeleted": "Knowledge space deleted.",
+      "toastDeleteFailed": "Failed to delete knowledge space",
       "deleteDialog": {
-        "title": "Delete this collection?",
-        "body": "The Collection <code>{slug}</code> will be removed. Sources linked to it are not deleted — they stay alive for any other Collection that references them.",
+        "title": "Delete this knowledge space?",
+        "body": "The Knowledge space <code>{slug}</code> will be removed. Sources linked to it are not deleted — they stay alive for any other Knowledge space that references them.",
         "warning": "Any MCP-server tools whose <code>config.collectionId</code> points here will start returning empty results on their next call. Update those tools (or remove them) to keep the MCP endpoint useful.",
         "deleting": "Deleting…"
       }
@@ -1362,13 +1362,13 @@
         "tabNew": "New URL",
         "tabExisting": "Existing source",
         "pickerPlaceholder": "Search by URL…",
-        "inCollections": "in {count, plural, one {# collection} other {# collections}}",
+        "inCollections": "in {count, plural, one {# knowledge space} other {# knowledge spaces}}",
         "loading": "Loading sources…",
         "noMatches": "No matches.",
-        "noneAvailable": "Every web source is already in this collection.",
+        "noneAvailable": "Every web source is already in this knowledge space.",
         "submit": "Link",
         "submitting": "Linking…",
-        "toastSuccess": "Source linked to the collection.",
+        "toastSuccess": "Source linked to the knowledge space.",
         "toastError": "Could not link the source."
       },
       "new": {
@@ -1403,22 +1403,17 @@
         "pushKind": "Push API",
         "pushNameLabel": "Source name",
         "pushNamePlaceholder": "Case management events",
-        "pushSlugLabel": "Source slug",
-        "pushSlugPlaceholder": "case-management",
-        "pushSlugHelp": "Optional stable label within this collection.",
         "pushSubmit": "Create push source",
         "pushToastSuccess": "Push source created",
-        "pushNoCollection": "A push source must belong to a collection. Create a collection first, then add the push source to it.",
-        "pushGoToCollections": "Go to collections",
-        "pushCollectionRequired": "Push sources must belong to a collection",
-        "pushCreated": "{name} is ready for document upserts.",
-        "pushApiKeyHelp": "Call this endpoint with an API key bearer that has API access.",
+        "pushNoCollection": "A push source must belong to a knowledge space. Create a knowledge space first, then add the push source to it.",
+        "pushGoToCollections": "Go to knowledge spaces",
+        "pushCollectionRequired": "Push sources must belong to a knowledge space",
         "sectionSource": "Source",
-        "sectionSourceDetail": "URL and collection",
+        "sectionSourceDetail": "URL and knowledge space",
         "sectionIndexing": "Indexing",
         "sectionOptions": "Options",
         "separateCrawlToggle": "Create a separate crawl with its own settings instead",
-        "separateCrawlMatch": "These settings match the root crawl ({rootType}). This still creates a separate crawl that re-fetches the same pages and overlaps the root — to reuse them instead, link a collection and create a scoped view.",
+        "separateCrawlMatch": "These settings match the root crawl ({rootType}). This still creates a separate crawl that re-fetches the same pages and overlaps the root — to reuse them instead, link a knowledge space and create a scoped view.",
         "separateCrawlDivergence": "These settings differ from the root crawl ({rootType}). A separate crawl fetches the pages again, with different settings, and overlaps the root.",
         "previewButton": "Preview",
         "previewing": "Probing…",
@@ -1436,18 +1431,18 @@
         "eplatformPortalPlaceholder": "sjalvservice.[muni].se",
         "eplatformPortalManualHelp": "Manual override — leave as-is or pick a municipality above to reset.",
         "eplatformPortalDefaultHelp": "Defaults to the most common portal subdomain (sjalvservice.[muni].se). Edit if your portal uses a different host.",
-        "collectionLabel": "Collection",
-        "collectionPlaceholder": "Select a collection",
-        "collectionNoneLabel": "No collection",
-        "noCollectionSelected": "Pick a collection first",
-        "orphanHelp": "Source will be created but not indexed. Link it to a collection later to start indexing.",
+        "collectionLabel": "Knowledge space",
+        "collectionPlaceholder": "Select a knowledge space",
+        "collectionNoneLabel": "No knowledge space",
+        "noCollectionSelected": "Pick a knowledge space first",
+        "orphanHelp": "Source will be created but not indexed. Link it to a knowledge space later to start indexing.",
         "runNowLabel": "Index immediately after adding",
         "submit": "Add source",
         "submitAddExisting": "Add existing source",
         "submitting": "Adding…",
         "toastSuccess": "Source added",
         "toastSuccessWithRun": "Source added — indexing queued",
-        "toastSuccessOrphan": "Source created (unlinked) — link it to a collection to start indexing",
+        "toastSuccessOrphan": "Source created (unlinked) — link it to a knowledge space to start indexing",
         "toastRunFailed": "Source added, but could not queue indexing",
         "toastErrorFallback": "Failed to add source",
         "preview": {
@@ -1474,14 +1469,14 @@
           "pagesExist": "{count, plural, one {# page already indexed} other {# pages already indexed}} under this prefix.",
           "exact": {
             "title": "An existing source with the same URL is already registered.",
-            "alreadyLinked": "This source is already linked to this collection.",
+            "alreadyLinked": "This source is already linked to this knowledge space.",
             "cta": "Use existing source"
           },
           "ancestor": {
             "title": "Already covered by {url} — {pages, plural, one {# page indexed} other {# pages indexed}} under your prefix.",
             "cta": "Create scoped view (reuse pages)",
             "created": "Scoped view created — {count, plural, one {# page reused} other {# pages reused}}.",
-            "alreadyLinkedHere": "This crawl is already in this collection, so this URL is already covered. Add a separate crawl below only if you need different fetch settings.",
+            "alreadyLinkedHere": "This crawl is already in this knowledge space, so this URL is already covered. Add a separate crawl below only if you need different fetch settings.",
             "sitemapCounting": "Counting sitemap coverage…",
             "sitemapCoverage": "{count, plural, one {# page} other {# pages}} in the sitemap under your prefix · {indexed} already indexed; the rest are fetched on the next run.",
             "openSource": "Open existing source"
@@ -1490,7 +1485,7 @@
             "title": "{count, plural, one {# existing source is a subpath} other {# existing sources are subpaths}} of this URL. Adding it creates a broader scope that overlaps them."
           },
           "otherModel": {
-            "title": "This URL is already indexed with embedding model {models}. Your collection uses {targetModel}.",
+            "title": "This URL is already indexed with embedding model {models}. Your knowledge space uses {targetModel}.",
             "body": "Indexed content will be reused, but new embeddings will be generated for your model."
           }
         }
@@ -1518,13 +1513,13 @@
         "toastPaused": "Source paused",
         "toastResumed": "Source resumed",
         "toastPauseToggleFailed": "Failed to update source state",
-        "toastUnlinked": "Removed from this collection. Source is still used by {count} other collection(s).",
+        "toastUnlinked": "Removed from this knowledge space. Source is still used by {count} other knowledge space(s).",
         "toastUnlinkedAndDeleted": "Source removed (was only used here; pages + runs cascaded out).",
         "toastNotLinked": "Source was already unlinked.",
         "toastRemoveFailed": "Failed to remove source",
         "removeDialog": {
-          "title": "Remove source from this collection?",
-          "body": "The source link to <code>{slug}</code> will be deleted. If this source is not referenced by any other Collection, it will be fully removed along with its pages, chunks, and embeddings.",
+          "title": "Remove source from this knowledge space?",
+          "body": "The source link to <code>{slug}</code> will be deleted. If this source is not referenced by any other Knowledge space, it will be fully removed along with its pages, chunks, and embeddings.",
           "removing": "Removing…",
           "remove": "Remove"
         }
@@ -1550,7 +1545,7 @@
         "toastReingestFailed": "Re-ingest failed",
         "deleteDialog": {
           "title": "Delete this file?",
-          "body": "<code>{name}</code> will be removed from the Collection. Its chunks and embeddings cascade out, and the stored file is deleted from object storage. This cannot be undone.",
+          "body": "<code>{name}</code> will be removed from the Knowledge space. Its chunks and embeddings cascade out, and the stored file is deleted from object storage. This cannot be undone.",
           "deleting": "Deleting…"
         },
         "status": {
@@ -1581,12 +1576,12 @@
       },
       "bulk": {
         "selectAll": "Select all",
-        "selectAllMatching": "Select all {count} files in the collection",
+        "selectAllMatching": "Select all {count} files in the knowledge space",
         "clearSelection": "Clear selection",
         "selectedCount": "{count} selected",
         "deleteSelected": "Delete selected ({count})",
         "confirmTitle": "Delete {count, plural, =1 {# file} other {# files}}?",
-        "confirmBody": "The selected files will be removed from the Collection. Their chunks and embeddings cascade out, and the stored files are deleted from object storage. This cannot be undone.",
+        "confirmBody": "The selected files will be removed from the Knowledge space. Their chunks and embeddings cascade out, and the stored files are deleted from object storage. This cannot be undone.",
         "confirm": "Delete",
         "deleting": "Deleting…",
         "toastDeleted": "Removed {count, plural, =1 {# file} other {# files}}",
@@ -1615,9 +1610,9 @@
       "title": "Endpoints",
       "createGrant": "Create grant",
       "grantsTitle": "Access",
-      "grantsEmpty": "No grants expose this collection yet.",
+      "grantsEmpty": "No grants expose this knowledge space yet.",
       "emptyTitle": "No endpoint yet",
-      "emptyDescription": "This Collection is reachable through its embedding model's universal endpoint. Create a grant to let an integration reach it.",
+      "emptyDescription": "This Knowledge space is reachable through its embedding model's universal endpoint. Create a grant to let an integration reach it.",
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
@@ -1788,7 +1783,7 @@
       "updateButton": "Update",
       "toastUpdated": "Registered servers updated",
       "serversLabel": "MCP servers to register",
-      "serversHelp": "Select the knowledge servers Eneo assistants should search, and set how each appears in Eneo. Include the control-plane server to manage Ladan data (collections, sources, captured documents) from Eneo.",
+      "serversHelp": "Select the knowledge servers Eneo assistants should search, and set how each appears in Eneo. Include the control-plane server to manage Ladan data (knowledge spaces, sources, captured documents) from Eneo.",
       "serverNameLabel": "Name in Eneo",
       "serverNamePlaceholder": "{default}",
       "controlPlaneBadge": "Control plane",
@@ -1803,7 +1798,7 @@
     },
     "provider": {
       "title": "Use Ladan as an external knowledge provider",
-      "subtitle": "Let Eneo provision collections in Ladan on demand and search them as native knowledge sources.",
+      "subtitle": "Let Eneo provision knowledge spaces in Ladan on demand and search them as native knowledge sources.",
       "generate": "Generate key",
       "generated": "Provisioning key generated",
       "generateFailed": "Could not generate the key",
@@ -1813,12 +1808,12 @@
       "keyLabel": "provisioning key",
       "keyRevealHint": "Copy this now — it is shown only once. Paste it into Eneo's EXTERNAL_KNOWLEDGE_PROVIDER_API_KEY.",
       "keyGoneHint": "Generate a key to reveal it once, then paste both values into Eneo's environment.",
-      "instructions": "Set both values in Eneo's environment, then create a knowledge source backed by Ladan. Eneo creates a collection and a per-collection MCP endpoint automatically.",
+      "instructions": "Set both values in Eneo's environment, then create a knowledge source backed by Ladan. Eneo creates a knowledge space and a per-knowledge space MCP endpoint automatically.",
       "activeKeysTitle": "Active provisioning keys",
       "noKeys": "No provisioning keys yet.",
       "keyPreview": "key …{preview}",
       "revoke": "Revoke key",
-      "revokeConfirm": "Revoke the provisioning key “{name}”? Eneo can no longer provision collections with it.",
+      "revokeConfirm": "Revoke the provisioning key “{name}”? Eneo can no longer provision knowledge spaces with it.",
       "revoked": "Key revoked",
       "revokeFailed": "Could not revoke the key"
     }
@@ -2059,13 +2054,13 @@
       "totalCount": "{count, plural, one {# grant} other {# grants}}"
     },
     "scope": {
-      "collectionsLabel": "Collections",
-      "collectionsAllHint": "All collections. Select to limit this grant to specific collections.",
-      "collectionsSomeHint": "This grant can only retrieve from the selected collections.",
-      "collectionsSearchPlaceholder": "Search collections…",
-      "noCollections": "No collections exist yet.",
-      "noCollectionMatch": "No collections match your search.",
-      "collectionsCount": "{count, plural, one {# collection} other {# collections}}",
+      "collectionsLabel": "Knowledge spaces",
+      "collectionsAllHint": "All knowledge spaces. Select to limit this grant to specific knowledge spaces.",
+      "collectionsSomeHint": "This grant can only retrieve from the selected knowledge spaces.",
+      "collectionsSearchPlaceholder": "Search knowledge spaces…",
+      "noCollections": "No knowledge spaces exist yet.",
+      "noCollectionMatch": "No knowledge spaces match your search.",
+      "collectionsCount": "{count, plural, one {# knowledge space} other {# knowledge spaces}}",
       "collectionsSelected": "{count} selected",
       "capabilitiesLabel": "Capabilities",
       "capabilitiesAllHint": "All capabilities. Select to limit this grant to specific tool bundles.",
@@ -2127,7 +2122,7 @@
       "tenantsLabel": "Allowed tenants",
       "tenantsHelp": "Eneo tenant id or name, one per line. If set, only these tenants are accepted.",
       "bindingsLabel": "Role & group access",
-      "bindingsHelp": "Map an end-user role or group to the collections carrying a tag. The grant exposes the union of matched tags, intersected with its own scope.",
+      "bindingsHelp": "Map an end-user role or group to the knowledge spaces carrying a tag. The grant exposes the union of matched tags, intersected with its own scope.",
       "bindingArrow": "→",
       "claimType": {
         "role": "Role",
@@ -2136,19 +2131,19 @@
       "claimValuePlaceholder": "e.g. hr-admin",
       "addBinding": "Add mapping",
       "removeBinding": "Remove mapping",
-      "noTags": "No collection tags yet. Tag collections first to enable role- and group-based access.",
+      "noTags": "No knowledge space tags yet. Tag knowledge spaces first to enable role- and group-based access.",
       "unmappedLabel": "Users without a mapping",
       "unmapped": {
-        "none": "Get no collections",
-        "ceiling": "Get the grant's collections"
+        "none": "Get no knowledge spaces",
+        "ceiling": "Get the grant's knowledge spaces"
       }
     },
     "wizard": {
-      "sidebarDescription": "Create access for one MCP client — Claude Code, a chat platform, or a custom agent — and choose which collections it can search.",
+      "sidebarDescription": "Create access for one MCP client — Claude Code, a chat platform, or a custom agent — and choose which knowledge spaces it can search.",
       "stepIndicator": "Step {current} / {total}",
       "summaryLabel": "Summary",
       "summaryUnnamed": "Unnamed grant",
-      "allCollections": "All collections",
+      "allCollections": "All knowledge spaces",
       "allCapabilities": "All capabilities",
       "next": "Next",
       "back": "Back",
@@ -2159,19 +2154,19 @@
       "noServerMatch": "No endpoints match your search.",
       "serversSelected": "{count} selected",
       "advanced": "Advanced",
-      "advancedHint": "By default this access reaches all api_key-mode endpoints, and the endpoint to connect to is derived from the collections you pick in the next step. Restrict it to specific endpoints only if you need a hard lockdown.",
+      "advancedHint": "By default this access reaches all api_key-mode endpoints, and the endpoint to connect to is derived from the knowledge spaces you pick in the next step. Restrict it to specific endpoints only if you need a hard lockdown.",
       "steps": {
         "basics": "Basics",
         "basicsDescription": "Name and API access.",
         "scope": "Scope",
-        "scopeDescription": "Collections and capabilities.",
+        "scopeDescription": "Knowledge spaces and capabilities.",
         "review": "Review",
         "reviewDescription": "Confirm and create."
       },
       "step1Title": "Name and access",
       "step1Description": "Name the access. It reaches all endpoints by default — restrict that under Advanced only if you need to.",
       "step2Title": "What this client can reach",
-      "step2Description": "Choose which collections this client can search and what it's allowed to do, or leave both as All. The same access works from any MCP client.",
+      "step2Description": "Choose which knowledge spaces this client can search and what it's allowed to do, or leave both as All. The same access works from any MCP client.",
       "step3Title": "Review",
       "step3Description": "The token is shown once after creation — you'll get it, plus a ready-to-paste client config, on the next screen.",
       "reviewNextHint": "After you create the access, the next screen shows a paste-ready MCP client config and the one-time token to hand to the client."
@@ -2223,7 +2218,7 @@
     },
     "effectiveTools": {
       "title": "Effective tools",
-      "subtitle": "What this grant actually exposes — its capabilities over its collections, per endpoint it reaches. Test any tool to see its real, scoped result.",
+      "subtitle": "What this grant actually exposes — its capabilities over its knowledge spaces, per endpoint it reaches. Test any tool to see its real, scoped result.",
       "noEndpoints": "This grant reaches no endpoints yet.",
       "endpointEmpty": "No tools — its capability scope excludes everything this endpoint offers.",
       "toolCount": "{count, plural, one {# tool} other {# tools}}",
@@ -2241,7 +2236,7 @@
     },
     "playground": {
       "title": "Playground",
-      "subtitle": "Chat against an endpoint as this grant — the model only sees the grant's tools and collections, exactly as the integration would on the wire.",
+      "subtitle": "Chat against an endpoint as this grant — the model only sees the grant's tools and knowledge spaces, exactly as the integration would on the wire.",
       "endpointPlaceholder": "Pick an endpoint"
     },
     "detail": {
@@ -2330,7 +2325,7 @@
     "page": {
       "metaTitle": "Providers",
       "title": "Providers, embedding & chat models",
-      "subtitle": "API keys are encrypted at rest with AES-256-GCM. Each provider can host any number of embedding models (used by Collections) and chat models (used by file-workbench's qa & summarize).",
+      "subtitle": "API keys are encrypted at rest with AES-256-GCM. Each provider can host any number of embedding models (used by Knowledge spaces) and chat models (used by file-workbench's qa & summarize).",
       "emptyTitle": "No provider credentials yet",
       "emptyDescription": "Add an OpenAI-compatible endpoint (vLLM, Ollama, OpenAI itself, …). Models are registered under a credential.",
       "keyPreview": "key …{preview}",
@@ -2381,7 +2376,7 @@
     "model": {
       "addButton": "+ Add model",
       "addTitle": "Add model",
-      "addDescription": "Register an embedding model (used by Collections + file ingestion) or a chat model (used by file-workbench's qa & summarize) under this provider.",
+      "addDescription": "Register an embedding model (used by Knowledge spaces + file ingestion) or a chat model (used by file-workbench's qa & summarize) under this provider.",
       "tabEmbedding": "Embedding",
       "tabChat": "Chat",
       "tabRerank": "Rerank",
@@ -2426,8 +2421,8 @@
       "toastUpdateFailed": "Failed to update model",
       "row": {
         "defaultBadge": "Default",
-        "defaultActive": "Default for new collections",
-        "setDefault": "Set as default for new collections",
+        "defaultActive": "Default for new knowledge spaces",
+        "setDefault": "Set as default for new knowledge spaces",
         "ariaIsDefault": "{name} is the default embedding model",
         "ariaSetDefault": "Set {name} as the default embedding model",
         "toastSetDefault": "Default embedding model: {name}",
@@ -2437,34 +2432,34 @@
         "deleteConfirm": "Delete embedding model \"{name}\"? This cannot be undone.",
         "toastDeleted": "Embedding model removed",
         "toastDeleteFailed": "Failed to delete",
-        "collectionCount": "{count, plural, one {# collection} other {# collections}}",
+        "collectionCount": "{count, plural, one {# knowledge space} other {# knowledge spaces}}",
         "uploadedFileCount": "{count, plural, one {# uploaded file} other {# uploaded files}}",
         "toolCount": "{count, plural, one {# MCP tool} other {# MCP tools}}",
         "prefixedBadge": "prefixed",
         "noPrefixes": "none",
-        "migrate": "Migrate collections to another model & retire",
+        "migrate": "Migrate knowledge spaces to another model & retire",
         "actions": "Actions",
         "migrateAction": "Migrate model"
       }
     },
     "migrate": {
       "title": "Migrate from {name}",
-      "description": "Re-embed every collection using this model ({count, plural, one {# collection} other {# collections}}) under a new model. Each collection cuts over with no search downtime once its vectors are rebuilt; this model is kept for rollback until you finish cleanup.",
+      "description": "Re-embed every knowledge space using this model ({count, plural, one {# knowledge space} other {# knowledge spaces}}) under a new model. Each knowledge space cuts over with no search downtime once its vectors are rebuilt; this model is kept for rollback until you finish cleanup.",
       "targetLabel": "Target model",
       "targetPlaceholder": "Choose a model to migrate to",
       "dim": "dim {dim}",
-      "note": "Re-embedding runs in the background and may incur embedding-API cost for content not already cached. New collections still use whichever model is marked default — set the new model as default separately if you are retiring this one.",
+      "note": "Re-embedding runs in the background and may incur embedding-API cost for content not already cached. New knowledge spaces still use whichever model is marked default — set the new model as default separately if you are retiring this one.",
       "cancel": "Cancel",
       "start": "Start migration",
       "starting": "Starting…",
-      "toastStarted": "Migration started for {count, plural, one {# collection} other {# collections}}",
+      "toastStarted": "Migration started for {count, plural, one {# knowledge space} other {# knowledge spaces}}",
       "toastFailed": "Failed to start migration",
       "panel": {
         "title": "Embedding-model migrations",
-        "progress": "{cutover}/{collections} collections cut over · {done}/{total} chunks",
+        "progress": "{cutover}/{knowledge spaces} knowledge spaces cut over · {done}/{total} chunks",
         "rollback": "Roll back",
         "cleanup": "Finish cleanup",
-        "cleanupConfirm": "Drop the old model's vectors for every migrated collection? This frees storage and lets you delete the old model, but rollback will no longer be possible.",
+        "cleanupConfirm": "Drop the old model's vectors for every migrated knowledge space? This frees storage and lets you delete the old model, but rollback will no longer be possible.",
         "toastRolledBack": "Migration rolled back",
         "toastCleaned": "Old model data cleaned up",
         "actionFailed": "Action failed",
@@ -2613,6 +2608,12 @@
     }
   },
   "Sources": {
+    "crawlKind": {
+      "crawl": "Web crawl",
+      "sitemap": "Sitemap",
+      "feed": "RSS",
+      "open_eplatform": "Open ePlatform"
+    },
     "create": {
       "openButton": "+ Add source",
       "title": "Add source",
@@ -2630,9 +2631,9 @@
       },
       "metaTitle": "Data sources",
       "title": "Data sources",
-      "subtitle": "One place for every configured source type. Web crawls, manual uploads, and push feeds all end up as source documents for collections.",
+      "subtitle": "One place for every configured source type. Web crawls, manual uploads, and push feeds all end up as source documents for knowledge spaces.",
       "emptyTitle": "No data sources yet",
-      "emptyDescription": "Add a source to a knowledge space to start feeding documents into collections.",
+      "emptyDescription": "Add a source to a knowledge space to start feeding documents into knowledge spaces.",
       "filters": {
         "searchLabel": "Search",
         "searchPlaceholder": "Search by name or knowledge space…",
@@ -2686,7 +2687,7 @@
       },
       "columns": {
         "source": "Source",
-        "collection": "Collection",
+        "collection": "Knowledge space",
         "documents": "Documents",
         "status": "Status",
         "created": "Created"
@@ -2707,7 +2708,7 @@
       "open": "Open",
       "filters": {
         "searchLabel": "Search",
-        "searchPlaceholder": "Search by name or collection",
+        "searchPlaceholder": "Search by name or knowledge space",
         "reset": "Reset",
         "results": "{count} of {total}",
         "emptyTitle": "No matching sources",
@@ -2725,7 +2726,6 @@
         "endpointTitle": "Document endpoint",
         "endpointHelp": "Call this endpoint with an API key bearer that has API access. Use /bulk for batches and /file for binary documents.",
         "copy": "Copy",
-        "copied": "Copied",
         "pause": "Pause",
         "resume": "Resume",
         "retryFailed": "Retry failed",
@@ -2782,22 +2782,23 @@
       "deleteDialog": {
         "title": "Delete this source?",
         "bodyOrphan": "The source {url} and all its indexed pages, runs, and embeddings will be permanently removed.",
-        "bodyLinked": "The source {url} is still linked to {count, plural, one {# collection} other {# collections}}. It and all its indexed pages, runs, and embeddings will be permanently removed from those collections.",
+        "bodyLinked": "The source {url} is still linked to {count, plural, one {# knowledge space} other {# knowledge spaces}}. It and all its indexed pages, runs, and embeddings will be permanently removed from those knowledge spaces.",
         "confirm": "Delete",
         "deleting": "Deleting…",
         "toastDeleted": "Source deleted",
-        "toastStillLinked": "Source is still linked to {count, plural, one {# collection} other {# collections}} — unlink first",
+        "toastStillLinked": "Source is still linked to {count, plural, one {# knowledge space} other {# knowledge spaces}} — unlink first",
         "toastNotFound": "Source not found",
         "toastFailed": "Failed to delete source"
       },
       "columns": {
         "url": "URL",
+        "kind": "Kind",
         "cadence": "Cadence",
         "health": "Health",
         "lastStatus": "Last status",
         "lastRun": "Last run",
         "cost30d": "Cost (30d)",
-        "collections": "Collections"
+        "collections": "Knowledge spaces"
       },
       "filters": {
         "searchLabel": "Search",
@@ -2833,16 +2834,16 @@
     },
     "detail": {
       "metaTitle": "Source",
-      "notLinked": "not linked to any collection",
-      "inCollections": "in {count, plural, one {# collection} other {# collections}}",
+      "notLinked": "not linked to any knowledge space",
+      "inCollections": "in {count, plural, one {# knowledge space} other {# knowledge spaces}}",
       "linkToCollection": {
-        "trigger": "Link to collection",
-        "title": "Link source to a collection",
-        "description": "The already-fetched pages become searchable in the selected collections.",
+        "trigger": "Link to knowledge space",
+        "title": "Link source to a knowledge space",
+        "description": "The already-fetched pages become searchable in the selected knowledge spaces.",
         "submit": "Link",
         "submitting": "Linking…",
-        "noneAvailable": "This source is already in every collection.",
-        "toastSuccess": "Linked to {count, plural, one {# collection} other {# collections}}.",
+        "noneAvailable": "This source is already in every knowledge space.",
+        "toastSuccess": "Linked to {count, plural, one {# knowledge space} other {# knowledge spaces}}.",
         "toastError": "Could not link the source."
       },
       "embeddedWith": "Embedded with",
@@ -2856,7 +2857,7 @@
       "toastRunQueued": "Indexing queued",
       "toastForceQueued": "Forced re-index queued",
       "toastRunFailed": "Failed to queue indexing",
-      "noCollectionForRun": "Source must be linked to a collection to index",
+      "noCollectionForRun": "Source must be linked to a knowledge space to index",
       "cancelRun": "Cancel",
       "toastRunCancelled": "Run cancelled",
       "toastCancelFailed": "Could not cancel run",
@@ -2959,7 +2960,7 @@
         "saving": "Saving…",
         "saved": "Settings saved",
         "saveFailed": "Could not save settings",
-        "noCollection": "This source is not linked to a collection",
+        "noCollection": "This source is not linked to a knowledge space",
         "savedHint": "Changes take effect on the next indexing run.",
         "recrawlNow": "Re-index now",
         "recrawlQueued": "New indexing run queued",
@@ -2976,7 +2977,7 @@
       "runsTotal": "Runs total",
       "runsFailed": "{count, plural, one {# failed} other {# failed}}",
       "allHealthy": "all healthy",
-      "collections": "Collections",
+      "collections": "Knowledge spaces",
       "collectionsShared": "linked here",
       "collectionsNone": "unlinked",
       "embedCost": "Embedding cost (30d)",
@@ -3041,7 +3042,7 @@
       }
     },
     "runHistory": {
-      "empty": "No runs yet. Trigger one from the Collection page or wait for the next scheduled tick.",
+      "empty": "No runs yet. Trigger one from the Knowledge space page or wait for the next scheduled tick.",
       "counts": {
         "indexed": "indexed",
         "unchanged": "unchanged",
@@ -3169,10 +3170,10 @@
   "Errors": {
     "templateNotFound": "Template not found.",
     "templateSetupUnsupported": "This template does not support guided setup.",
-    "templateSetupCollectionRequired": "Choose or create a collection for this template.",
+    "templateSetupCollectionRequired": "Choose or create a knowledge space for this template.",
     "templateSetupSourceRequired": "Enter the source URL for this template.",
-    "templateSetupCollectionNotFound": "Collection not found.",
-    "templateSetupCollectionMixedSources": "Choose an empty collection or a collection dedicated to this template's source type.",
+    "templateSetupCollectionNotFound": "Knowledge space not found.",
+    "templateSetupCollectionMixedSources": "Choose an empty knowledge space or a knowledge space dedicated to this template's source type.",
     "templateSetupSourceTypeConflict": "A source with this URL already exists with another indexing type. Create a new source URL or remove the existing source first.",
     "embeddingModelNotFound": "Embedding model not found.",
     "helperModelNotConfigured": "Choose a helper chat model under Providers first.",
@@ -3243,7 +3244,7 @@
     "targetType": {
       "mcp_server": "MCP server",
       "mcp_server_tool": "MCP tool",
-      "collection": "Collection",
+      "collection": "Knowledge space",
       "crawl_source": "Web source",
       "crawl_run": "Crawl run",
       "data_source": "Source",
@@ -3330,10 +3331,10 @@
       "subtitle": "Golden Q&A sets that score what a grant or endpoint actually returns — ranked-hit metrics for search tools, answer quality for synthesis tools.",
       "newSet": "New eval set",
       "emptyTitle": "No eval sets yet",
-      "emptyDescription": "Create an eval set to author golden questions and measure quality for the collections you choose.",
+      "emptyDescription": "Create an eval set to author golden questions and measure quality for the knowledge spaces you choose.",
       "filters": {
         "searchLabel": "Search",
-        "searchPlaceholder": "Search by name or collection…",
+        "searchPlaceholder": "Search by name or knowledge space…",
         "reset": "Clear",
         "results": "Showing {count} of {total}",
         "emptyTitle": "No eval sets match",
@@ -3341,7 +3342,7 @@
       },
       "columns": {
         "name": "Name",
-        "collections": "Collections",
+        "collections": "Knowledge spaces",
         "grain": "Match grain",
         "questions": "Questions",
         "runs": "Runs"
@@ -3359,22 +3360,22 @@
     },
     "newSetDialog": {
       "title": "New eval set",
-      "description": "Name the set, pick the collections it scores over, and choose how expected sources are matched.",
+      "description": "Name the set, pick the knowledge spaces it scores over, and choose how expected sources are matched.",
       "create": "Create",
       "toastSuccess": "Eval set created",
       "toastError": "Could not create the eval set",
       "nameLabel": "Name",
       "namePlaceholder": "e.g. Citizen FAQ retrieval",
       "grantLabel": "Test a grant",
-      "grantManual": "Choose collections manually",
-      "grantHint": "Pick the grant (integration) you want to test — it fills the collections it can reach below, and runs default to it. Or choose collections manually.",
+      "grantManual": "Choose knowledge spaces manually",
+      "grantHint": "Pick the grant (integration) you want to test — it fills the knowledge spaces it can reach below, and runs default to it. Or choose knowledge spaces manually.",
       "newGrant": "New grant",
-      "collectionsLabel": "Collections",
-      "collectionsFromGrantLabel": "Collections (from grant — editable)",
-      "collectionsSearchPlaceholder": "Filter collections…",
+      "collectionsLabel": "Knowledge spaces",
+      "collectionsFromGrantLabel": "Knowledge spaces (from grant — editable)",
+      "collectionsSearchPlaceholder": "Filter knowledge spaces…",
       "collectionsSelected": "{count} selected",
-      "noCollections": "No collections yet — create one first.",
-      "collectionsHint": "The questions score over exactly these collections. They must share one embedding model, so picking one greys out collections on other models.",
+      "noCollections": "No knowledge spaces yet — create one first.",
+      "collectionsHint": "The questions score over exactly these knowledge spaces. They must share one embedding model, so picking one greys out knowledge spaces on other models.",
       "collectionsFromGrantHint": "Snapshotted from the grant. Narrow it if you want to test a smaller scope — the run still defaults to the grant.",
       "grainLabel": "Match grain",
       "grain": {
@@ -3395,12 +3396,12 @@
         "runs": "Runs ({count})"
       },
       "config": {
-        "collections": "Collections",
+        "collections": "Knowledge spaces",
         "model": "Embedding model",
         "grant": "Grant",
         "grain": "Match grain",
-        "noGrant": "None (manual collections)",
-        "noCollections": "No collections — this set can't be scored.",
+        "noGrant": "None (manual knowledge spaces)",
+        "noCollections": "No knowledge spaces — this set can't be scored.",
         "grainValue": {
           "document": "Document",
           "chunk": "Chunk"

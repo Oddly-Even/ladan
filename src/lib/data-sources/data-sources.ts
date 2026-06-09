@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, crawlSource, dataSource, sourceDocument } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -34,22 +34,39 @@ async function loadCollectionBySlug(slug: string): Promise<{ id: string } | null
 
 export async function createPushDataSourceForCollection(
   collectionSlug: string,
-  input: { name: string; slug?: string },
+  input: { name: string },
 ): Promise<DataSourcePublic> {
   const col = await loadCollectionBySlug(collectionSlug);
   if (!col) throw new Error(`collection ${collectionSlug} not found`);
 
+  const slug = await uniquePushSlug(col.id, input.name);
   const [row] = await db
     .insert(dataSource)
-    .values({
-      collectionId: col.id,
-      kind: "push",
-      name: input.name,
-      slug: input.slug ?? slugFromName(input.name),
-    })
+    .values({ collectionId: col.id, kind: "push", name: input.name, slug })
     .returning();
   if (!row) throw new Error("insert returned no row");
   return publicShape(row);
+}
+
+/**
+ * Derive a slug from the name and make it unique within the collection by
+ * appending a numeric suffix (`base`, `base-2`, `base-3`, …). The slug is an
+ * internal handle, so readability-then-suffix keeps it greppable in logs and
+ * storage paths. The `(collection_id, slug)` unique index is the final backstop
+ * against a concurrent-create race.
+ */
+async function uniquePushSlug(collectionId: string, name: string): Promise<string> {
+  const base = slugFromName(name);
+  const rows = await db
+    .select({ slug: dataSource.slug })
+    .from(dataSource)
+    .where(and(eq(dataSource.collectionId, collectionId), like(dataSource.slug, `${base}%`)));
+  const taken = new Set(rows.map((r) => r.slug).filter((s): s is string => s != null));
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base}-${n}`;
+    if (!taken.has(candidate)) return candidate;
+  }
 }
 
 /**

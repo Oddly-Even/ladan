@@ -23,7 +23,7 @@ import { linkSourceToCollectionsAction } from "@/app/actions/sources";
 type LinkableCollection = { slug: string; name: string };
 
 /**
- * "Koppla till samling" — links this crawl source into one or more
+ * "Koppla till kunskapsyta" — links this crawl source into one or more
  * collections at once. The candidate list is computed server-side (the
  * source's not-yet-linked collections), so an empty list means the source is
  * already in every collection and the trigger is disabled.

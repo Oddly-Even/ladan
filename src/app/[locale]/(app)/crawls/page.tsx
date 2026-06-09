@@ -222,6 +222,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
   const crawlRows: CrawlRow[] = pageRows.map(({ source: s, last, running, statusRun, health }) => ({
     id: s.id,
     url: s.url,
+    crawlType: s.crawlType,
     tags: s.tags,
     cadenceMinutes: s.refreshIntervalMinutes,
     healthKind: health.kind,

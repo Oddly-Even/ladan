@@ -13,10 +13,12 @@ import type { ResourceTagRow } from "@/lib/resource-tags";
 import { RunStatusPill, type RunStatus } from "@/app/[locale]/(app)/_components/run-status-pill";
 import { resourceTagLabel } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { SourceRowActions } from "./source-row-actions";
+import { SourceKindBadge, type CrawlKind } from "./_components/source-kind-badge";
 
 export type CrawlRow = {
   id: string;
   url: string;
+  crawlType: CrawlKind;
   tags: ResourceTagRow[];
   cadenceMinutes: number;
   healthKind: SourceHealthKind;
@@ -80,6 +82,12 @@ export function CrawlsTable({ rows }: { rows: CrawlRow[] }) {
         </div>
       ),
       meta: { truncate: true },
+    },
+    {
+      id: "kind",
+      header: t("columns.kind"),
+      cell: ({ row }) => <SourceKindBadge crawlType={row.original.crawlType} />,
+      meta: { width: "w-28" },
     },
     {
       id: "cadence",
