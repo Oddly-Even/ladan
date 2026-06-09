@@ -14,6 +14,8 @@ The query text runs through the audit redactor before storage, so personnummer, 
 
 A daily `gap-mine` job on the `worker-eval` worker reads the new low-quality signals: zero hits, a weak top score, an error, or low groundedness. It clusters them PER knowledge space, in that space's embedding model, so questions from different collections never share a theme. Clustering is greedy by cosine similarity and merges into existing open clusters, so a recurring topic accumulates rather than fragmenting.
 
+Run a pass on demand (for testing, or a refresh after a burst of activity) with `bun run gaps:mine`.
+
 Each fresh cluster is labeled by the helper-default completion model (set one on the **Providers** page): a short theme and a one-sentence suggested action. With no helper model configured, the cluster still records, labeled by its most common question.
 
 After mining, the job prunes `query_signal` rows past `QUERY_SIGNAL_RETENTION_DAYS` (default 90). The miner only needs recent rows, so the table holds a fixed steady-state size regardless of traffic. This is also a privacy control: redacted query text does not accumulate forever.

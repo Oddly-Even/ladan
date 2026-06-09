@@ -47,7 +47,8 @@
     "mcp:sync": "bun scripts/sync-mcp-json.ts",
     "mcp:inspect": "bun scripts/mcp-inspect.ts",
     "owui:clean": "bun scripts/clean-owui.ts",
-    "eneo:clean": "bun scripts/clean-eneo.ts"
+    "eneo:clean": "bun scripts/clean-eneo.ts",
+    "gaps:mine": "bun scripts/gaps-mine.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.77",
