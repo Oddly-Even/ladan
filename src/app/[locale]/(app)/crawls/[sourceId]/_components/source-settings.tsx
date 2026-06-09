@@ -47,6 +47,7 @@ type Props = {
     depth: number;
     crawlScope: "depth_limited" | "path_prefix";
     refreshIntervalMinutes: number;
+    autoRefresh: boolean;
     httpAuthUser: string | null;
     indexLinkedFiles: boolean;
     excludeUrlPatterns: string[];
@@ -81,6 +82,7 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
   const [refreshIntervalText, setRefreshIntervalText] = useState(
     String(initial.refreshIntervalMinutes),
   );
+  const [autoRefresh, setAutoRefresh] = useState(initial.autoRefresh);
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(initial.indexLinkedFiles);
   const initialExcludeText = initial.excludeUrlPatterns.join("\n");
   const [excludePatternsText, setExcludePatternsText] = useState(initialExcludeText);
@@ -104,7 +106,8 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     crawlType !== initial.crawlType ||
     depth !== initial.depth ||
     crawlScope !== initial.crawlScope ||
-    nextCadence !== initial.refreshIntervalMinutes ||
+    autoRefresh !== initial.autoRefresh ||
+    (autoRefresh && nextCadence !== initial.refreshIntervalMinutes) ||
     indexLinkedFiles !== initial.indexLinkedFiles ||
     excludePatternsText !== initialExcludeText ||
     nextMaxRpm !== initial.maxRequestsPerMinute ||
@@ -118,10 +121,12 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
       return;
     }
     if (!dirty) return;
+    // Cadence only matters for scheduled sources; a manual source ignores it.
     if (
-      !Number.isFinite(nextCadence) ||
-      nextCadence < MIN_REFRESH_MINUTES ||
-      nextCadence > MAX_REFRESH_MINUTES
+      autoRefresh &&
+      (!Number.isFinite(nextCadence) ||
+        nextCadence < MIN_REFRESH_MINUTES ||
+        nextCadence > MAX_REFRESH_MINUTES)
     ) {
       toast.error(t("cadenceOutOfRange", { min: MIN_REFRESH_MINUTES, max: MAX_REFRESH_MINUTES }));
       return;
@@ -130,7 +135,8 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
     if (crawlType !== initial.crawlType) patch.crawlType = crawlType;
     if (depth !== initial.depth) patch.depth = depth;
     if (crawlScope !== initial.crawlScope) patch.crawlScope = crawlScope;
-    if (nextCadence !== initial.refreshIntervalMinutes) {
+    if (autoRefresh !== initial.autoRefresh) patch.autoRefresh = autoRefresh;
+    if (autoRefresh && nextCadence !== initial.refreshIntervalMinutes) {
       patch.refreshIntervalMinutes = nextCadence;
     }
     if (indexLinkedFiles !== initial.indexLinkedFiles) patch.indexLinkedFiles = indexLinkedFiles;
@@ -207,6 +213,8 @@ export function SourceSettings({ sourceId, collectionSlug, initial }: Props) {
           crawlType={crawlType}
           excludePatternsText={excludePatternsText}
           onExcludePatternsChange={setExcludePatternsText}
+          autoRefresh={autoRefresh}
+          onAutoRefreshChange={setAutoRefresh}
           refreshIntervalText={refreshIntervalText}
           onRefreshIntervalChange={setRefreshIntervalText}
           maxRpmText={maxRpmText}

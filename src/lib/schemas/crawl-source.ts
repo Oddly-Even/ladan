@@ -44,8 +44,13 @@ const RefreshIntervalSchema = z
   .max(REFRESH_INTERVAL_MAX)
   .openapi("RefreshIntervalMinutes", {
     description:
-      "How often the sweep re-runs this source, in minutes. Five minutes to thirty days; defaults to 1440 (one day) on insert.",
+      "How often the sweep re-runs this source, in minutes. Five minutes to thirty days; defaults to 1440 (one day) on insert. Ignored when `autoRefresh` is false.",
   });
+
+const AutoRefreshSchema = z.boolean().openapi("AutoRefresh", {
+  description:
+    "When true (the default) the refresh sweep re-crawls this source on its `refreshIntervalMinutes` cadence. When false the source is manual — crawled only on demand, and `refreshIntervalMinutes` is ignored.",
+});
 
 /** Rate-limit bounds. Mirrors the values the crawl runner accepts. */
 const MAX_REQUESTS_PER_MINUTE_MAX = 600;
@@ -81,6 +86,7 @@ export const CrawlSourceCreateSchema = z
     depth: z.number().int().min(0).max(10).default(0),
     crawlScope: CrawlScopeSchema.optional(),
     refreshIntervalMinutes: RefreshIntervalSchema.optional(),
+    autoRefresh: AutoRefreshSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
     indexLinkedFiles: z.boolean().optional(),
     excludeUrlPatterns: ExcludeUrlPatternsSchema.optional(),
@@ -97,6 +103,7 @@ export const CrawlSourcePublicSchema = z
     depth: z.number().int(),
     crawlScope: CrawlScopeSchema,
     refreshIntervalMinutes: z.number().int(),
+    autoRefresh: z.boolean(),
     httpAuthUser: z.string().nullable(),
     indexLinkedFiles: z.boolean(),
     excludeUrlPatterns: ExcludeUrlPatternsSchema,
@@ -118,6 +125,7 @@ export const CrawlSourceUpdateSchema = z
     depth: z.number().int().min(0).max(10).optional(),
     crawlScope: CrawlScopeSchema.optional(),
     refreshIntervalMinutes: RefreshIntervalSchema.optional(),
+    autoRefresh: AutoRefreshSchema.optional(),
     httpAuth: HttpAuthSchema.nullish(),
     indexLinkedFiles: z.boolean().optional(),
     excludeUrlPatterns: ExcludeUrlPatternsSchema.optional(),

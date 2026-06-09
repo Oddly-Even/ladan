@@ -267,6 +267,8 @@ export function IndexingSettingsFields({
   crawlType,
   excludePatternsText,
   onExcludePatternsChange,
+  autoRefresh,
+  onAutoRefreshChange,
   refreshIntervalText,
   onRefreshIntervalChange,
   maxRpmText,
@@ -278,6 +280,9 @@ export function IndexingSettingsFields({
   crawlType: CrawlType;
   excludePatternsText: string;
   onExcludePatternsChange: (next: string) => void;
+  /** True = re-crawl on a schedule; false = manual (interval hidden). */
+  autoRefresh: boolean;
+  onAutoRefreshChange: (next: boolean) => void;
   refreshIntervalText: string;
   onRefreshIntervalChange: (next: string) => void;
   maxRpmText: string;
@@ -312,19 +317,39 @@ export function IndexingSettingsFields({
       ) : null}
 
       <div className="grid gap-2">
-        <Label htmlFor="refreshInterval">{t("refreshIntervalLabel")}</Label>
-        <Input
-          id="refreshInterval"
-          type="number"
-          min={MIN_REFRESH_MINUTES}
-          max={MAX_REFRESH_MINUTES}
-          step={1}
-          value={refreshIntervalText}
-          onChange={(e) => onRefreshIntervalChange(e.target.value)}
-          className="sm:w-48"
-          disabled={disabled}
-        />
-        <p className="text-muted-foreground max-w-2xl text-[11px]">{t("refreshIntervalHelp")}</p>
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id="autoRefresh"
+            checked={autoRefresh}
+            onCheckedChange={(c) => onAutoRefreshChange(c === true)}
+            disabled={disabled}
+          />
+          <div className="grid gap-0.5">
+            <Label htmlFor="autoRefresh" className="cursor-pointer text-sm">
+              {t("autoRefreshLabel")}
+            </Label>
+            <p className="text-muted-foreground text-[11px]">{t("autoRefreshHelp")}</p>
+          </div>
+        </div>
+        {autoRefresh ? (
+          <div className="grid gap-2">
+            <Label htmlFor="refreshInterval">{t("refreshIntervalLabel")}</Label>
+            <Input
+              id="refreshInterval"
+              type="number"
+              min={MIN_REFRESH_MINUTES}
+              max={MAX_REFRESH_MINUTES}
+              step={1}
+              value={refreshIntervalText}
+              onChange={(e) => onRefreshIntervalChange(e.target.value)}
+              className="sm:w-48"
+              disabled={disabled}
+            />
+            <p className="text-muted-foreground max-w-2xl text-[11px]">
+              {t("refreshIntervalHelp")}
+            </p>
+          </div>
+        ) : null}
       </div>
 
       {!hideRateLimit ? (

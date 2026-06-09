@@ -17,6 +17,14 @@ A source has one `crawl_type`:
 
 The web-source forms share one set of crawl-config fields across all types (`crawl-config-fields`), so depth, scope, refresh cadence, and auth behave identically wherever you create or edit a source. `feed` and `open_eplatform` ignore `depth`/`crawlScope`. They don't walk a link graph.
 
+## Refresh schedule (scheduled vs manual)
+
+Every source is **scheduled** by default: a deployment-wide sweep ticks once a minute and re-enqueues any source whose `next_refresh_at` has passed, then sets the next due time to `refresh_interval_minutes` ahead (plus jitter). Lower the interval for fresher data at higher embedding cost; the floor is 5 minutes and the default is 1440 (one day).
+
+Turn the **"Re-crawl automatically on a schedule"** toggle off to make a source **manual** (`auto_refresh = false`). A manual source is skipped by the sweep and is only crawled on demand via **"Index now"** (or "Force re-index"). Its `refresh_interval_minutes` is retained but ignored, the cadence column shows "Manual", and the source is never flagged "overdue". For a one-time crawl, add the source with the toggle off and leave the dialog's "Run now" checkbox on: it crawls once and never repeats. Re-enabling the toggle resumes scheduled crawls (the next sweep picks it up promptly).
+
+Source: `src/lib/queue/refresh-sweep.ts` (sweep gate), `src/lib/sources/crawl-sources.ts` (`auto_refresh` persistence), `src/lib/indexer/process-run.ts` (`bumpNextRefreshAt`), `src/lib/health/source-health.ts` (manual sources are never overdue).
+
 ## Feeds (RSS/Atom)
 
 A `feed` source points Ladan at an RSS 2.0, RSS 1.0, or Atom feed, **or at a normal page that links to one**. The feed runner fetches the URL with native `fetch` (the same reason as the sitemap loader: `got-scraping`'s HTTP/2 layer breaks on CDN-fronted `.se` hosts). When the response is an HTML page rather than a feed it follows the page's `<link rel="alternate" type="application/rss+xml">` autodiscovery one hop, then parses with `rss-parser` and emits one page per entry. Each entry becomes a `source_document` of kind `feed_entry`, partitioned into its own Tier-2 search table like every other page type. Retrieve it through `search_knowledge` (use the `feed_entry` type filter) or the date-aware `search_feeds` tool, which offers topical search plus a recency listing with publish-date/category filters (see [retrieval modes](./rag-retrieval-modes.md)).

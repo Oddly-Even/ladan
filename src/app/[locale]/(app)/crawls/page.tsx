@@ -105,6 +105,7 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
           source: {
             refreshIntervalMinutes: source.refreshIntervalMinutes,
             nextRefreshAt: source.nextRefreshAt,
+            autoRefresh: source.autoRefresh,
           },
           lastRun: last,
           runningRun: running,
@@ -163,7 +164,8 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     {
       value: "cadence",
       compare: thenBy(
-        byNumber((r) => r.source.refreshIntervalMinutes, "asc"),
+        // Manual sources have no cadence — sort them after every scheduled one.
+        byNumber((r) => (r.source.autoRefresh ? r.source.refreshIntervalMinutes : Infinity), "asc"),
         byString((r) => r.source.id),
       ),
     },
@@ -211,9 +213,13 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
       return false;
     }
     if (statusFilter === "unlinked" && s.collections.length > 0) return false;
-    if (cadenceFilter === "frequent" && s.refreshIntervalMinutes >= 24 * 60) return false;
-    if (cadenceFilter === "daily" && s.refreshIntervalMinutes !== 24 * 60) return false;
-    if (cadenceFilter === "slow" && s.refreshIntervalMinutes <= 24 * 60) return false;
+    // Manual sources have no cadence, so they never match a cadence bucket.
+    if (cadenceFilter === "frequent" && (!s.autoRefresh || s.refreshIntervalMinutes >= 24 * 60))
+      return false;
+    if (cadenceFilter === "daily" && (!s.autoRefresh || s.refreshIntervalMinutes !== 24 * 60))
+      return false;
+    if (cadenceFilter === "slow" && (!s.autoRefresh || s.refreshIntervalMinutes <= 24 * 60))
+      return false;
     if (tagFilter !== "all" && !s.tags.some((tag) => tag.key === tagFilter)) return false;
     return true;
   });
@@ -227,12 +233,14 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     crawlType: s.crawlType,
     tags: s.tags,
     cadenceMinutes: s.refreshIntervalMinutes,
+    autoRefresh: s.autoRefresh,
     healthKind: health.kind,
     healthReason: health.reason,
     runStatus: statusRun?.status ?? null,
     runTerminationReason: statusRun?.terminationReason ?? null,
     lastFinishedAt: last?.finishedAt ? new Date(last.finishedAt).toISOString() : null,
     running: Boolean(running),
+    runningRunId: running?.id ?? null,
     embedCost30d: s.embedCost30d,
     embedCostCurrency: s.embedCostCurrency,
     collectionCount: s.collections.length,

@@ -199,7 +199,14 @@ export async function runRefreshSweep(): Promise<{ enqueued: number }> {
   const stale = await db
     .select({ id: crawlSource.id })
     .from(crawlSource)
-    .where(and(lte(crawlSource.nextRefreshAt, new Date()), eq(crawlSource.paused, false)));
+    .where(
+      and(
+        lte(crawlSource.nextRefreshAt, new Date()),
+        eq(crawlSource.paused, false),
+        // Manual sources are crawled only on demand — never by the sweep.
+        eq(crawlSource.autoRefresh, true),
+      ),
+    );
 
   for (const s of stale) {
     await enqueueRun(s.id);

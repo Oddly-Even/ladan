@@ -226,6 +226,7 @@ export async function collectionHealthSummaries(
       sourceId: crawlSource.id,
       refreshIntervalMinutes: crawlSource.refreshIntervalMinutes,
       nextRefreshAt: crawlSource.nextRefreshAt,
+      autoRefresh: crawlSource.autoRefresh,
     })
     .from(collectionSource)
     .innerJoin(crawlSource, eq(crawlSource.id, collectionSource.crawlSourceId))
@@ -314,6 +315,7 @@ export async function collectionHealthSummaries(
       source: {
         refreshIntervalMinutes: link.refreshIntervalMinutes,
         nextRefreshAt: link.nextRefreshAt,
+        autoRefresh: link.autoRefresh,
       },
       lastRun: lastFull,
       runningRun: running,

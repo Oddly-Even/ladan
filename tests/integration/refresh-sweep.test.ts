@@ -197,6 +197,32 @@ describe("refresh sweep handler", () => {
     expect(enqueuedSourceIds.has(fresh.id)).toBe(false);
   });
 
+  it("never enqueues manual (auto_refresh=false) sources even when overdue", async () => {
+    const { collectionSlug } = await bootstrap();
+    const { source: scheduled } = await createCrawlSourceForCollection(collectionSlug, {
+      url: "https://example.com/scheduled",
+      crawlType: "crawl",
+      depth: 0,
+    });
+    const { source: manual } = await createCrawlSourceForCollection(collectionSlug, {
+      url: "https://example.com/manual",
+      crawlType: "crawl",
+      depth: 0,
+      autoRefresh: false,
+    });
+
+    // Both due in the past; only the scheduled one should be swept.
+    await db.execute(sql`UPDATE crawl_source SET next_refresh_at = NOW() - interval '1 hour'`);
+
+    const { enqueued } = await runRefreshSweep();
+    expect(enqueued).toBe(1);
+
+    const runs = await db.select().from(crawlRun);
+    const enqueuedSourceIds = new Set(runs.map((r) => r.crawlSourceId));
+    expect(enqueuedSourceIds.has(scheduled.id)).toBe(true);
+    expect(enqueuedSourceIds.has(manual.id)).toBe(false);
+  });
+
   it("does nothing when no source is overdue", async () => {
     const { collectionSlug } = await bootstrap();
     await createCrawlSourceForCollection(collectionSlug, {

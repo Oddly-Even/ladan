@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "@/i18n/navigation";
 import { toast } from "sonner";
-import { MoreHorizontal, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pause, Play, RefreshCw, Square, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  cancelRunAction,
   deleteSourceStandaloneAction,
   pauseSourceAction,
   resumeSourceAction,
@@ -26,11 +27,14 @@ export function SourceRowActions({
   sourceId,
   sourceUrl,
   paused,
+  runningRunId,
   linkedCollections,
 }: {
   sourceId: string;
   sourceUrl: string;
   paused: boolean;
+  /** Id of the in-flight (queued/running) run, or null when none is active. */
+  runningRunId: string | null;
   linkedCollections: { slug: string; name: string }[];
 }) {
   const t = useTranslations("Sources.index");
@@ -51,6 +55,17 @@ export function SourceRowActions({
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : tDetail("toastRunFailed"));
+    }
+  }
+
+  async function cancel() {
+    if (!runningRunId) return;
+    try {
+      await cancelRunAction(runningRunId);
+      toast.success(tDetail("toastRunCancelled"));
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : tDetail("toastCancelFailed"));
     }
   }
 
@@ -114,6 +129,12 @@ export function SourceRowActions({
             <RefreshCw />
             {tDetail("runForce")}
           </DropdownMenuItem>
+          {runningRunId ? (
+            <DropdownMenuItem onClick={cancel}>
+              <Square />
+              {tDetail("cancelRun")}
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem onClick={togglePaused}>
             {paused ? <Play /> : <Pause />}
             {paused ? tDetail("resumeSource") : tDetail("pauseSource")}

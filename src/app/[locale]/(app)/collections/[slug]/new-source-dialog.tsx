@@ -171,6 +171,7 @@ export function NewSourceDialog({
   const [indexLinkedFiles, setIndexLinkedFiles] = useState(false);
   const [excludePatternsText, setExcludePatternsText] = useState("");
   const [refreshIntervalText, setRefreshIntervalText] = useState(String(DEFAULT_REFRESH_MINUTES));
+  const [autoRefresh, setAutoRefresh] = useState(true);
   const [maxRpmText, setMaxRpmText] = useState("");
   const [requestDelayText, setRequestDelayText] = useState("");
   const [scopeState, setScopeState] = useState<ScopeState>({ kind: "idle" });
@@ -257,6 +258,7 @@ export function NewSourceDialog({
       setIndexLinkedFiles(false);
       setExcludePatternsText("");
       setRefreshIntervalText(String(DEFAULT_REFRESH_MINUTES));
+      setAutoRefresh(true);
       setSeparateCrawl(false);
       manualCrawlTypeEditRef.current = false;
       setPreview(null);
@@ -608,6 +610,7 @@ export function NewSourceDialog({
         depth: isEplatform || isFeed ? 0 : depth,
         crawlScope: crawlType === "crawl" ? crawlScope : "depth_limited",
         refreshIntervalMinutes: parseInterval(refreshIntervalText),
+        autoRefresh,
         indexLinkedFiles,
         excludeUrlPatterns: crawlType === "crawl" ? parsePatternLines(excludePatternsText) : [],
         maxRequestsPerMinute: isEplatform || isFeed ? null : parseOptionalRate(maxRpmText, 1, 600),
@@ -1053,6 +1056,8 @@ export function NewSourceDialog({
                           crawlType={crawlType}
                           excludePatternsText={excludePatternsText}
                           onExcludePatternsChange={setExcludePatternsText}
+                          autoRefresh={autoRefresh}
+                          onAutoRefreshChange={setAutoRefresh}
                           refreshIntervalText={refreshIntervalText}
                           onRefreshIntervalChange={setRefreshIntervalText}
                           maxRpmText={maxRpmText}

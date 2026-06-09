@@ -10,7 +10,7 @@
  * sources get `next_refresh_at = NOW() + jitter(0, 30min)` so the first
  * sweep tick after insert refreshes them promptly.
  */
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
 import { db } from "@/lib/db/client";
 import {
@@ -72,6 +72,8 @@ export type CreateCrawlSourceInput = {
   depth: number;
   crawlScope?: "depth_limited" | "path_prefix";
   refreshIntervalMinutes?: number;
+  /** False makes the source manual — crawled only on demand. Defaults to true. */
+  autoRefresh?: boolean;
   httpAuth?: { user: string; password: string } | null;
   indexLinkedFiles?: boolean;
   excludeUrlPatterns?: string[];
@@ -158,6 +160,7 @@ export async function createCrawlSourceForCollection(
         ...(input.refreshIntervalMinutes !== undefined
           ? { refreshIntervalMinutes: clampRefreshInterval(input.refreshIntervalMinutes) }
           : {}),
+        ...(input.autoRefresh !== undefined ? { autoRefresh: input.autoRefresh } : {}),
         httpAuthUser,
         httpAuthPassEncrypted,
         indexLinkedFiles: input.indexLinkedFiles ?? false,
@@ -225,6 +228,7 @@ export async function createOrphanCrawlSource(
         ...(input.refreshIntervalMinutes !== undefined
           ? { refreshIntervalMinutes: clampRefreshInterval(input.refreshIntervalMinutes) }
           : {}),
+        ...(input.autoRefresh !== undefined ? { autoRefresh: input.autoRefresh } : {}),
         httpAuthUser,
         httpAuthPassEncrypted,
         indexLinkedFiles: input.indexLinkedFiles ?? false,
@@ -595,6 +599,8 @@ export type UpdateCrawlSourceInput = {
   depth?: number;
   crawlScope?: "depth_limited" | "path_prefix";
   refreshIntervalMinutes?: number;
+  /** False makes the source manual; true restores scheduled re-crawls. */
+  autoRefresh?: boolean;
   /** undefined = don't touch; null = clear basic auth; object = replace. */
   httpAuth?: { user: string; password: string } | null;
   indexLinkedFiles?: boolean;
@@ -616,13 +622,25 @@ export async function updateCrawlSource(
   const [existing] = await db.select().from(crawlSource).where(eq(crawlSource.id, id)).limit(1);
   if (!existing) return null;
 
-  const patch: Partial<typeof crawlSource.$inferInsert> = {};
+  // nextRefreshAt is widened to accept a SQL expression (the re-enable bump).
+  const patch: Partial<Omit<typeof crawlSource.$inferInsert, "nextRefreshAt">> & {
+    nextRefreshAt?: Date | SQL;
+  } = {};
   if (input.url !== undefined) patch.url = input.url;
   if (input.crawlType !== undefined) patch.crawlType = input.crawlType;
   if (input.depth !== undefined) patch.depth = input.depth;
   if (input.crawlScope !== undefined) patch.crawlScope = input.crawlScope;
   if (input.refreshIntervalMinutes !== undefined) {
     patch.refreshIntervalMinutes = clampRefreshInterval(input.refreshIntervalMinutes);
+  }
+  if (input.autoRefresh !== undefined) {
+    patch.autoRefresh = input.autoRefresh;
+    // Re-enabling the schedule on a source whose nextRefreshAt drifted while
+    // manual: pull it forward so the next sweep tick re-crawls it promptly
+    // instead of waiting out a stale far-future timestamp.
+    if (input.autoRefresh && existing.nextRefreshAt.getTime() > Date.now()) {
+      patch.nextRefreshAt = sql`NOW() + (random() * interval '30 minutes')`;
+    }
   }
   if (input.httpAuth !== undefined) {
     if (input.httpAuth === null) {

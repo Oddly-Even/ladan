@@ -204,7 +204,11 @@ async function hasSourceDocumentCoverageForUrls(
 async function bumpNextRefreshAt(
   crawlSourceId: string,
   refreshIntervalMinutes: number,
+  autoRefresh: boolean,
 ): Promise<void> {
+  // Manual sources are never swept, so their nextRefreshAt is meaningless —
+  // leave it untouched rather than pushing it forward on each on-demand run.
+  if (!autoRefresh) return;
   await db
     .update(crawlSource)
     .set({
@@ -1300,7 +1304,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           terminationReason: "cancelled",
         })
         .where(eq(crawlRun.id, run.id));
-      await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+      await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes, source.autoRefresh);
       if (newSitemapState) {
         await db
           .update(crawlSource)
@@ -1362,7 +1366,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
           terminationReason,
         })
         .where(and(eq(crawlRun.id, run.id), eq(crawlRun.status, "running")));
-      await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+      await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes, source.autoRefresh);
       if (newSitemapState) {
         await db
           .update(crawlSource)
@@ -1413,7 +1417,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         error: message.slice(0, 4000),
       })
       .where(and(eq(crawlRun.id, run.id), eq(crawlRun.status, "running")));
-    await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes);
+    await bumpNextRefreshAt(source.id, source.refreshIntervalMinutes, source.autoRefresh);
     if (newSitemapState) {
       await db
         .update(crawlSource)

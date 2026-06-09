@@ -301,6 +301,46 @@ describe("PATCH /api/collections/[slug]/sources/[sourceId]", () => {
     expect(afterClear?.maxRequestsPerMinute).toBe(12);
   });
 
+  it("toggles autoRefresh off (manual) and back on, defaulting to true on create", async () => {
+    const { slug } = await bootstrapCollection("patch-autorefresh");
+    const { source } = await createCrawlSourceForCollection(slug, {
+      url: "https://example.com/autorefresh",
+      crawlType: "crawl",
+      depth: 0,
+    });
+
+    // Create default: scheduled.
+    const [created] = await db
+      .select()
+      .from(crawlSource)
+      .where(sql`id = ${source.id}`);
+    expect(created?.autoRefresh).toBe(true);
+
+    // Flip to manual.
+    const offRes = await routePatch(patchRequest(slug, source.id, { autoRefresh: false }), {
+      params: Promise.resolve({ slug, sourceId: source.id }),
+    });
+    expect(offRes.status).toBe(200);
+    const offBody = (await offRes.json()) as { autoRefresh: boolean };
+    expect(offBody.autoRefresh).toBe(false);
+    const [afterOff] = await db
+      .select()
+      .from(crawlSource)
+      .where(sql`id = ${source.id}`);
+    expect(afterOff?.autoRefresh).toBe(false);
+
+    // Flip back to scheduled.
+    const onRes = await routePatch(patchRequest(slug, source.id, { autoRefresh: true }), {
+      params: Promise.resolve({ slug, sourceId: source.id }),
+    });
+    expect(onRes.status).toBe(200);
+    const [afterOn] = await db
+      .select()
+      .from(crawlSource)
+      .where(sql`id = ${source.id}`);
+    expect(afterOn?.autoRefresh).toBe(true);
+  });
+
   it("returns 404 when the source is not linked to the named collection", async () => {
     const { slug: slugA } = await bootstrapCollection("patch-a");
     const { slug: slugB } = await bootstrapCollection("patch-b");

@@ -25,7 +25,7 @@ export type SourceHealth = {
 };
 
 export type ComputeSourceHealthInput = {
-  source: Pick<CrawlSourceRow, "refreshIntervalMinutes" | "nextRefreshAt">;
+  source: Pick<CrawlSourceRow, "refreshIntervalMinutes" | "nextRefreshAt" | "autoRefresh">;
   /** Most recent terminal (completed | failed) run, or null if none exists. */
   lastRun: CrawlRunRow | null;
   /** A `queued` or `running` row for this source, if any. */
@@ -61,8 +61,10 @@ export function computeSourceHealth(input: ComputeSourceHealthInput): SourceHeal
     }
   }
 
-  // Overdue: sweep failed to re-enqueue. Skip when a run is in flight.
-  if (!runningRun) {
+  // Overdue: sweep failed to re-enqueue. Skip when a run is in flight, and
+  // skip entirely for manual sources — they are crawled only on demand, so a
+  // long-past nextRefreshAt is expected, not a missed sweep.
+  if (!runningRun && source.autoRefresh) {
     const intervalMs = source.refreshIntervalMinutes * 60_000;
     const graceMs = Math.max(MIN_OVERDUE_GRACE_MS, Math.floor(intervalMs * 0.5));
     if (source.nextRefreshAt.getTime() + graceMs < now) {

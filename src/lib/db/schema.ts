@@ -1054,6 +1054,13 @@ export const crawlSource = pgTable(
     excludeUrlPatterns: jsonb("exclude_url_patterns").$type<string[]>().notNull().default([]),
     paused: boolean("paused").notNull().default(false),
     /**
+     * Whether the refresh sweep auto-re-crawls this source on its
+     * `refreshIntervalMinutes` cadence. `false` makes the source manual: it is
+     * only ever crawled on demand via "Index now" (`refreshIntervalMinutes` and
+     * `nextRefreshAt` are retained but ignored). The sweep filters on this.
+     */
+    autoRefresh: boolean("auto_refresh").notNull().default(true),
+    /**
      * Cached state from the most recent sitemap fetch — null before the
      * first run, present after. Carries the whole-index hash (used for the
      * "no changes since last refresh" short-circuit), per-sub-sitemap

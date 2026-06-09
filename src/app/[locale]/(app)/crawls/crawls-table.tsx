@@ -21,12 +21,14 @@ export type CrawlRow = {
   crawlType: CrawlKind;
   tags: ResourceTagRow[];
   cadenceMinutes: number;
+  autoRefresh: boolean;
   healthKind: SourceHealthKind;
   healthReason: string;
   runStatus: RunStatus | null;
   runTerminationReason: string | null;
   lastFinishedAt: string | null;
   running: boolean;
+  runningRunId: string | null;
   embedCost30d: number;
   embedCostCurrency: string | null;
   collectionCount: number;
@@ -93,7 +95,11 @@ export function CrawlsTable({ rows }: { rows: CrawlRow[] }) {
       id: "cadence",
       header: t("columns.cadence"),
       cell: ({ row }) => (
-        <span className="font-mono text-[12px]">{formatCadence(row.original.cadenceMinutes)}</span>
+        <span className="font-mono text-[12px]">
+          {row.original.autoRefresh
+            ? formatCadence(row.original.cadenceMinutes)
+            : t("manualCadence")}
+        </span>
       ),
       meta: { width: "w-20" },
     },
@@ -176,6 +182,7 @@ export function CrawlsTable({ rows }: { rows: CrawlRow[] }) {
           sourceId={row.original.id}
           sourceUrl={row.original.url}
           paused={row.original.paused}
+          runningRunId={row.original.runningRunId}
           linkedCollections={row.original.linkedCollections}
         />
       ),

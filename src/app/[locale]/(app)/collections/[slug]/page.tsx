@@ -334,6 +334,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
                               source: {
                                 refreshIntervalMinutes: s.refreshIntervalMinutes,
                                 nextRefreshAt: s.nextRefreshAt,
+                                autoRefresh: s.autoRefresh,
                               },
                               lastRun,
                               runningRun: inflightRun,

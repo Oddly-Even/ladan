@@ -1,0 +1,1 @@
+ALTER TABLE "crawl_source" ADD COLUMN "auto_refresh" boolean DEFAULT true NOT NULL;

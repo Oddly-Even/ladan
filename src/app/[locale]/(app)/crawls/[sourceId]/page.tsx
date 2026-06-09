@@ -107,6 +107,7 @@ export default async function SourceDetailPage({
         source: {
           refreshIntervalMinutes: source.refreshIntervalMinutes,
           nextRefreshAt: source.nextRefreshAt,
+          autoRefresh: source.autoRefresh,
         },
         lastRun: lastTerminalRun,
         runningRun: inflightRun,
@@ -228,6 +229,7 @@ export default async function SourceDetailPage({
           depth: source.depth,
           crawlScope: source.crawlScope,
           refreshIntervalMinutes: source.refreshIntervalMinutes,
+          autoRefresh: source.autoRefresh,
           httpAuthUser: source.httpAuthUser,
           indexLinkedFiles: source.indexLinkedFiles,
           excludeUrlPatterns: source.excludeUrlPatterns,
