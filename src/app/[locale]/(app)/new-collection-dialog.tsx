@@ -77,8 +77,8 @@ export function NewCollectionDialog({
     e.preventDefault();
     setSubmitting(true);
     try {
-      // No `mcpExposure`: creating a collection never provisions an MCP.
-      // Operators expose afterward from the collection's own MCP tab.
+      // Creating a collection ensures its embedding model's universal MCP
+      // endpoint server-side (idempotent, shared across the model's collections).
       const result = await createCollectionAction({
         slug,
         name,

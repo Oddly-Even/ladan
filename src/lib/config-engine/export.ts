@@ -7,9 +7,9 @@
  * no-op (the existing rows match; placeholder secret refs are never resolved
  * because no create runs).
  *
- * A collection's paired knowledge server (created via `mcpExposure`) round-trips
- * as a standalone template mcp server, not as `mcpExposure` — see the module note
- * in docs/declarative-config.md.
+ * A collection's universal endpoint is auto-provisioned infra (one per embedding
+ * model), not a spec resource, so export never emits it — it reappears on the
+ * next apply when the collection is created.
  *
  * Source: src/lib/config-engine/{plan,apply}.ts (the import side).
  */

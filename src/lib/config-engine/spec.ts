@@ -17,7 +17,7 @@
  */
 import { z } from "@/lib/openapi/zod";
 import { SecretRefSchema } from "./secret-ref";
-import { CollectionSlugSchema, CollectionMcpExposureSchema } from "@/lib/schemas/collection";
+import { CollectionSlugSchema } from "@/lib/schemas/collection";
 import { ProviderKindSchema } from "@/lib/schemas/provider-credential";
 import { EmbeddingModelCreateShape } from "@/lib/schemas/embedding-model";
 import { CompletionModelCreateShape } from "@/lib/schemas/completion-model";
@@ -96,7 +96,6 @@ export const SpecCollectionSchema = z.object({
   name: z.string().min(1).max(200),
   /** "default" (or omitted) ⇒ deployment default embedding model. */
   embeddingModel: z.union([z.literal("default"), ModelRefSchema]).optional(),
-  mcpExposure: CollectionMcpExposureSchema.optional(),
 });
 
 export const SpecCrawlSourceSchema = z.object({

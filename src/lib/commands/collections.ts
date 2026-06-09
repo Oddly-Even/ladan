@@ -6,9 +6,9 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import type { CollectionCreateWithMcp, CollectionUpdate } from "@/lib/schemas/collection";
+import type { CollectionCreate, CollectionUpdate } from "@/lib/schemas/collection";
 import {
-  createCollectionWithOptionalMcp,
+  createCollectionWithPairedMcp,
   deleteCollectionBySlug,
   listCollections,
   updateCollection,
@@ -20,7 +20,7 @@ export function listCollectionsCommand(authz: AuthzContext) {
   return listCollections();
 }
 
-export function createCollectionCommand(authz: AuthzContext, input: CollectionCreateWithMcp) {
+export function createCollectionCommand(authz: AuthzContext, input: CollectionCreate) {
   authz.require("create", "Collection");
   return withAudit(
     {
@@ -30,7 +30,7 @@ export function createCollectionCommand(authz: AuthzContext, input: CollectionCr
       resolveTargetId: (c) => c.collection.id,
       params: input,
     },
-    () => createCollectionWithOptionalMcp(input),
+    () => createCollectionWithPairedMcp(input),
   );
 }
 

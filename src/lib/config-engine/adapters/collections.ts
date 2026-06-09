@@ -1,10 +1,9 @@
 /**
  * Collections adapter — the reference implementation the other adapters mirror.
  * Natural key = slug. Only `name` is updatable; `embeddingModel` is immutable
- * (changing it is a plan error, matching `CollectionUpdateSchema`). A collection
- * with `mcpExposure` provisions a paired knowledge server inside the create
- * command (atomic); export does not reconstruct `mcpExposure`, so the paired
- * server round-trips as a standalone template mcp server instead.
+ * (changing it is a plan error, matching `CollectionUpdateSchema`). Creating a
+ * collection ensures its embedding model's universal endpoint inside the create
+ * command (atomic); that endpoint is auto-provisioned infra, not a spec resource.
  */
 import {
   createCollectionCommand,
@@ -53,7 +52,6 @@ export const collectionsAdapter: ResourceAdapter<SpecCollection, CollectionPubli
       slug: s.slug,
       name: s.name,
       ...(embeddingModelId ? { embeddingModelId } : {}),
-      ...(s.mcpExposure ? { mcpExposure: s.mcpExposure } : {}),
     });
     return result.collection;
   },

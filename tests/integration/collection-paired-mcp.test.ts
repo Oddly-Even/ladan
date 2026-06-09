@@ -9,9 +9,7 @@
  *   2. The endpoint's `/mcp` surface exposes `search_knowledge` over the model's
  *      collections, and a restricted api_key granting it works on the wire.
  *   3. Collections sharing a model reuse the *same* endpoint (idempotent upsert).
- *   4. `createCollectionWithOptionalMcp({enabled:false})` ensures no endpoint;
- *      `{enabled:true, auth:'none'}` carries the auth mode onto the endpoint.
- *   5. Deleting a collection leaves the shared endpoint intact (no per-collection
+ *   4. Deleting a collection leaves the shared endpoint intact (no per-collection
  *      server to cascade — membership is dynamic).
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -23,11 +21,7 @@ import { db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
-import {
-  createCollectionWithOptionalMcp,
-  createCollectionWithPairedMcp,
-  deleteCollectionBySlug,
-} from "@/lib/providers/collections";
+import { createCollectionWithPairedMcp, deleteCollectionBySlug } from "@/lib/providers/collections";
 import { apiKeyHasAccessToMcp, createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -146,29 +140,6 @@ describe("collection create → universal MCP endpoint", () => {
       .from(mcpServer)
       .where(and(eq(mcpServer.kind, "universal"), eq(mcpServer.embeddingModelId, model.id)));
     expect(rows.length).toBe(1);
-  });
-
-  it("optional create can skip the endpoint, or carry a non-api_key auth mode onto it", async () => {
-    const model = await makeEmbeddingModel();
-
-    const priv = await createCollectionWithOptionalMcp({
-      slug: "private-space",
-      name: "Private space",
-      embeddingModelId: model.id,
-      mcpExposure: { enabled: false },
-    });
-    expect(priv.mcpServer).toBeNull();
-    const none = await db.select().from(mcpServer).where(eq(mcpServer.embeddingModelId, model.id));
-    expect(none.length).toBe(0);
-
-    const exposed = await createCollectionWithOptionalMcp({
-      slug: "permits",
-      name: "Permits",
-      embeddingModelId: model.id,
-      mcpExposure: { enabled: true, auth: { mode: "none" } },
-    });
-    expect(exposed.mcpServer?.kind).toBe("universal");
-    expect(exposed.mcpServer?.authMode).toBe("none");
   });
 
   it("deleting a collection leaves the shared endpoint intact", async () => {

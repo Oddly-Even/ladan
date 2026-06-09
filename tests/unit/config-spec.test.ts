@@ -46,7 +46,6 @@ describe("LadanConfigSpecSchema", () => {
             provider: { kind: "openai", label: "main" },
             modelName: "text-embedding-3-small",
           },
-          mcpExposure: { enabled: true },
         },
       ],
       crawlSources: [{ url: "https://example.com", crawlType: "crawl", collections: ["docs"] }],

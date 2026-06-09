@@ -1,10 +1,10 @@
 /**
  * Service layer for `collection` rows. A Collection is a logical grouping of
- * CrawlSources with a pinned embedding model. Each Collection has a 1:1
- * paired `knowledge` MCP server (minted in the same transaction as the
- * collection insert) addressable at `/mcp/{collection.slug}`. The pairing is
- * by slug — there is no FK from `mcp_server` to `collection`. See
- * `src/lib/mcp/provisioning.ts`.
+ * CrawlSources with a pinned embedding model. Creating a Collection ensures the
+ * **universal MCP endpoint** for its embedding model (one per model × auth-mode,
+ * minted in the same transaction as the collection insert); the collection joins
+ * it implicitly by sharing the model — there is no per-collection server and no
+ * FK from `mcp_server` to `collection`. See `src/lib/mcp/provisioning.ts`.
  */
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -21,7 +21,7 @@ import {
 import { dropDerivedTablesForCollection } from "@/lib/db/chunk-embedding-tables";
 import { type Executor, ensureUniversalEndpointForEmbeddingModel } from "@/lib/mcp/provisioning";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
-import type { McpServerAuthInput, McpServerPublic } from "@/lib/mcp/mcp-servers";
+import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { CollectionRow } from "./types";
 
 export type CreateCollectionInput = {
@@ -112,23 +112,11 @@ export type CollectionWithPairedMcp = {
   mcpServer: McpServerPublic;
 };
 
-export type CollectionMcpExposureInput =
-  | { enabled: false }
-  | {
-      enabled: true;
-      slug?: string;
-      name?: string;
-      auth?: McpServerAuthInput;
-    };
-
-export type CollectionWithOptionalMcp = {
-  collection: CollectionPublic;
-  mcpServer: McpServerPublic | null;
-};
-
 /**
  * Atomic create: collection row + the **universal MCP endpoint** for its
- * embedding model. Used by `POST /api/collections`. The collection joins the
+ * embedding model. Used by `POST /api/collections` and the operator create flow
+ * (every collection joins its model's endpoint — there is no opt-out). The
+ * collection joins the
  * endpoint implicitly by sharing the model — `ensureUniversalEndpointForEmbeddingModel`
  * is an idempotent upsert (one endpoint per model × auth-mode), so a new
  * collection on an already-served model reuses the existing endpoint. The
@@ -152,48 +140,6 @@ export async function createCollectionWithPairedMcp(
     await insertActiveMembership(tx, row.id, embeddingModelId);
 
     const mcp = await ensureUniversalEndpointForEmbeddingModel(embeddingModelId, "api_key", tx);
-
-    return { collection: row, mcpServer: mcp };
-  });
-}
-
-/**
- * Operator-facing create flow: a Collection can be born private or with a
- * paired knowledge MCP endpoint. When exposure is enabled the two rows are
- * inserted in one transaction so the UI never observes half-created state.
- */
-export async function createCollectionWithOptionalMcp(
-  input: CreateCollectionInput & { mcpExposure?: CollectionMcpExposureInput },
-): Promise<CollectionWithOptionalMcp> {
-  const exposure = input.mcpExposure;
-  if (exposure?.enabled !== true) {
-    const { mcpExposure: _mcpExposure, ...collectionInput } = input;
-    return { collection: await createCollection(collectionInput), mcpServer: null };
-  }
-
-  return db.transaction(async (tx) => {
-    const embeddingModelId = await resolveEmbeddingModelId(tx, input.embeddingModelId);
-
-    const [row] = await tx
-      .insert(collection)
-      .values({
-        slug: input.slug,
-        name: input.name,
-        embeddingModelId,
-        externallyManaged: input.externallyManaged,
-      })
-      .returning();
-    if (!row) throw new Error("insert returned no row");
-    await insertActiveMembership(tx, row.id, embeddingModelId);
-
-    // The universal endpoint owns its own identity (slug/name) and is shared
-    // across the model's collections, so the per-collection `exposure.slug`/
-    // `exposure.name` no longer apply; only the auth mode carries through.
-    const mcp = await ensureUniversalEndpointForEmbeddingModel(
-      embeddingModelId,
-      exposure.auth?.mode ?? "api_key",
-      tx,
-    );
 
     return { collection: row, mcpServer: mcp };
   });

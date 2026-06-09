@@ -14,8 +14,8 @@
  *   - `kind` is IMMUTABLE on apply (a different server type can't be reshaped in
  *     place, and a delete+recreate would orphan references) — it's a plan error.
  *
- * Collection-paired de-dupe (a slug owned by a collection's `mcpExposure`) is
- * handled by the engine, not here.
+ * Universal endpoints (`kind='universal'`) are auto-provisioned by collection
+ * creation, never declared in a spec; the engine excludes them from prune.
  */
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import {
