@@ -2131,7 +2131,7 @@
         "overview": "Overview",
         "deep_research": "Deep research",
         "file_workbench": "File workbench",
-        "ingest": "Add documents (durable file ingest)",
+        "ingest": "Add documents to the collection (durable)",
         "feeds": "Feeds",
         "eservices": "E-services"
       }
@@ -2809,6 +2809,8 @@
         "notFoundDetail": "This push source does not exist or is not a push source.",
         "endpointTitle": "Document endpoint",
         "endpointHelp": "Call this endpoint with an API key bearer that has API access. Use /bulk for batches and /file for binary documents.",
+        "createGrant": "Create push access",
+        "grantNameDefault": "Push to {source}",
         "copy": "Copy",
         "pause": "Pause",
         "resume": "Resume",

@@ -2106,7 +2106,7 @@
         "overview": "Översikt",
         "deep_research": "Djupresearch",
         "file_workbench": "Filverkstad",
-        "ingest": "Lägg till dokument (varaktig filinläsning)",
+        "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
         "feeds": "Flöden",
         "eservices": "E-tjänster"
       }
@@ -2784,6 +2784,8 @@
         "notFoundDetail": "Den här push-källan finns inte eller är inte en push-källa.",
         "endpointTitle": "Dokument-endpoint",
         "endpointHelp": "Anropa denna endpoint med en API-nyckel som bearer och har API-åtkomst. Använd /bulk för batchar och /file för binära dokument.",
+        "createGrant": "Skapa push-åtkomst",
+        "grantNameDefault": "Push till {source}",
         "copy": "Kopiera",
         "pause": "Pausa",
         "resume": "Återuppta",

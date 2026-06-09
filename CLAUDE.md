@@ -181,6 +181,7 @@ The operator UI ships in **Swedish (default) and English** via [`next-intl`](htt
 ### Translation register
 
 - Swedish in Ladan targets municipal operators — formal but plain. Use _du_, not _ni_.
+- **Collections are "kunskapsytor" (sing. "kunskapsyta") in Swedish UI, never "samlingar"/"samling".** The English domain term stays `collection`; only the `sv.json` label uses kunskapsyta. (Same spirit as the "Rerank" rule below.)
 - Do not Google-translate verbatim; rephrase if the literal translation would be unidiomatic.
 - When you add a string you can't translate confidently, ship the English in both files and add a `TODO(i18n)` comment on the call site so it surfaces in review.
 

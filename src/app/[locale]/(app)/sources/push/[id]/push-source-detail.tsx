@@ -19,6 +19,10 @@ import {
   setPushSourcePausedAction,
 } from "@/app/actions/sources";
 import type { PushDocumentRow } from "@/lib/data-sources/documents";
+import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
+import type { CollectionOption } from "@/app/[locale]/(app)/api-keys/_components/scope-fields";
+
+type WizardServerOption = { id: string; slug: string; name: string };
 
 type Counts = { pending: number; indexing: number; ready: number; failed: number };
 type DocStatus = keyof Counts;
@@ -36,14 +40,22 @@ function statusBadgeVariant(
 
 export function PushSourceDetail({
   id,
+  name,
+  collectionId,
   paused,
   counts,
   endpointPath,
+  wizardServers,
+  wizardCollections,
 }: {
   id: string;
+  name: string;
+  collectionId: string;
   paused: boolean;
   counts: Counts;
   endpointPath: string;
+  wizardServers: WizardServerOption[];
+  wizardCollections: CollectionOption[];
 }) {
   const t = useTranslations("Sources.push");
   const format = useFormatter();
@@ -157,6 +169,20 @@ export function PushSourceDetail({
 
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2">
+        {/* Mint a grant pre-scoped to push to this source: name + this
+            collection + the `ingest` ability seeded; the default "all" server
+            scope already authorizes pushes here, so it works as soon as the
+            operator copies the revealed bearer. Still fully editable. */}
+        <NewApiKeyDialog
+          servers={wizardServers}
+          collections={wizardCollections}
+          initialName={t("detail.grantNameDefault", { source: name })}
+          initialCollectionIds={[collectionId]}
+          initialCapabilities={["ingest"]}
+          triggerLabel={t("detail.createGrant")}
+          triggerSize="sm"
+          triggerVariant="outline"
+        />
         <Button
           variant="outline"
           size="sm"
