@@ -7,33 +7,32 @@ beside it and writes their Markdown out for side-by-side reading.
 
 ## Why
 
-Benchmarks showed the crawler's per-page CPU and memory cost is dominated by
-`jsdom` (the DOM that `@mozilla/readability` runs on), not by Readability or
-Turndown. Two alternatives look promising:
+Benchmarks showed the crawler's per-page CPU and memory cost was dominated by
+`jsdom` (the DOM that `@mozilla/readability` ran on), not by Readability or
+Turndown. This harness proved the fix: **Readability on linkedom produced
+line-identical output to the jsdom path on every fixture (Δlines 0)** at ~6x
+less CPU and memory, so production `extract.ts` now runs on linkedom and the
+jsdom candidate was retired. Identical output also meant every existing
+`contentHash` survived the swap — no re-embedding.
 
-- **Readability + linkedom** — same algorithm, lighter DOM. ~6x faster and ~6x
-  less memory in benchmarks, output near-identical. The cheap swap.
-- **Defuddle** (`kepano/defuddle`) — a different extractor that emits Markdown
-  directly and handles short/listing pages better (where Readability bails to
-  our cheerio fallback), at higher CPU cost.
-
-Speed is settled; this harness is about **output quality** — does an alternative
-keep the main content, drop the nav/footer noise, and preserve links/tables?
+The remaining open question the harness tracks is **Defuddle**
+(`kepano/defuddle`): a different extractor that emits Markdown directly and
+handles short/listing pages better (where Readability bails to our cheerio
+fallback). Its output _differs_ per page, so adopting it would invalidate
+content hashes and re-embed the corpus — only worth it if retrieval evals show
+extraction-related misses.
 
 ## Candidates
 
-| id                     | what                                                            |
-| ---------------------- | --------------------------------------------------------------- |
-| `current`              | live path: `extractContent()` — Readability on jsdom + Turndown |
-| `readability-linkedom` | same algorithm + Turndown config, Readability on linkedom       |
-| `defuddle-linkedom`    | Defuddle (Markdown output) on linkedom                          |
+| id                  | what                                                               |
+| ------------------- | ------------------------------------------------------------------ |
+| `current`           | live path: `extractContent()` — Readability on linkedom + Turndown |
+| `defuddle-linkedom` | Defuddle (Markdown output) on linkedom                             |
 
-See `candidates.ts`. The linkedom candidate imports the production internals
-(`turndown`, `READABILITY_MIN_CHARS`, `cheerioFallback` — exported from
-`extract.ts`) rather than mirroring them, so it can never drift from what
-production does; only the DOM layer differs. linkedom is given the page URL via
-`parseHTML(html, { location })` plus `documentURI`, which makes relative-link
-and in-page-anchor resolution match jsdom's `{ url }` behavior.
+See `candidates.ts`. Non-production candidates are fed a document from the
+production `parseHtmlDocument` export (`extract.ts`), so URL/base handling is
+identical across candidates by construction and the comparison cannot drift
+from what production does.
 
 ## Run
 
