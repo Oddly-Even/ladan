@@ -65,6 +65,14 @@
   --color-success-muted: var(--success-muted);
   --color-warning: var(--warning);
   --color-warning-muted: var(--warning-muted);
+  --color-kind-web: var(--kind-web);
+  --color-kind-web-muted: var(--kind-web-muted);
+  --color-kind-sitemap: var(--kind-sitemap);
+  --color-kind-sitemap-muted: var(--kind-sitemap-muted);
+  --color-kind-feed: var(--kind-feed);
+  --color-kind-feed-muted: var(--kind-feed-muted);
+  --color-kind-eplatform: var(--kind-eplatform);
+  --color-kind-eplatform-muted: var(--kind-eplatform-muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -125,6 +133,17 @@
   --success-muted: oklch(0.62 0.14 150 / 0.12);
   --warning: oklch(0.74 0.15 75);
   --warning-muted: oklch(0.74 0.15 75 / 0.12);
+  /* Categorical crawl-kind tints (web/sitemap/feed/Open ePlatform). Deliberately
+   * outside the status palette above — blue/teal/violet/slate never collide with
+   * the green/amber/red status pill that sits beside the kind badge. */
+  --kind-web: oklch(0.52 0.12 255);
+  --kind-web-muted: oklch(0.52 0.12 255 / 0.12);
+  --kind-sitemap: oklch(0.5 0.1 200);
+  --kind-sitemap-muted: oklch(0.5 0.1 200 / 0.12);
+  --kind-feed: oklch(0.52 0.16 300);
+  --kind-feed-muted: oklch(0.52 0.16 300 / 0.12);
+  --kind-eplatform: oklch(0.5 0.03 255);
+  --kind-eplatform-muted: oklch(0.5 0.03 255 / 0.12);
   /* Bright alert red (#dc2626) — error/destructive only, kept distinct from oxide brand. */
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.9 0.011 85);
@@ -186,6 +205,15 @@
   --success-muted: oklch(0.68 0.13 150 / 0.18);
   --warning: oklch(0.78 0.14 75);
   --warning-muted: oklch(0.78 0.14 75 / 0.18);
+  /* Categorical crawl-kind tints — lifted for contrast on warm near-black. */
+  --kind-web: oklch(0.72 0.12 255);
+  --kind-web-muted: oklch(0.72 0.12 255 / 0.18);
+  --kind-sitemap: oklch(0.72 0.1 200);
+  --kind-sitemap-muted: oklch(0.72 0.1 200 / 0.18);
+  --kind-feed: oklch(0.72 0.15 300);
+  --kind-feed-muted: oklch(0.72 0.15 300 / 0.18);
+  --kind-eplatform: oklch(0.72 0.03 255);
+  --kind-eplatform-muted: oklch(0.72 0.03 255 / 0.18);
   /* Bright alert red (#f87171) — error/destructive only. */
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(0.95 0.01 85 / 10%);
