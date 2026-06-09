@@ -3354,6 +3354,21 @@
         "error": "fel",
         "low_groundedness": "låg källförankring"
       },
+      "detail": {
+        "viewDetail": "Visa detaljer",
+        "intro": "En grupp av liknande frågor som användare ställt och som kunskapsbasen svarade dåligt på.",
+        "suggestedAction": "Föreslagen åtgärd",
+        "suggestedActionHint": "Genererad av AI utifrån frågorna nedan.",
+        "signals": "Signaler",
+        "signalsHint": "Varför frågorna flaggades som en lucka.",
+        "exampleQueries": "Urval av frågor",
+        "exampleQueriesHint": "Riktiga frågor som användare ställt, hämtade från den här gruppen.",
+        "noQueries": "Inga exempelfrågor sparade.",
+        "lastSeen": "Senast sedd",
+        "lastSeenHint": "Senaste gången en fråga i gruppen ställdes.",
+        "triage": "Hantera",
+        "questionCount": "{count, plural, one {# fråga} other {# frågor}}"
+      },
       "actions": {
         "label": "Åtgärder",
         "setTo": {
