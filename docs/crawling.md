@@ -25,6 +25,24 @@ Turn the **"Re-crawl automatically on a schedule"** toggle off to make a source 
 
 Source: `src/lib/queue/refresh-sweep.ts` (sweep gate), `src/lib/sources/crawl-sources.ts` (`auto_refresh` persistence), `src/lib/indexer/process-run.ts` (`bumpNextRefreshAt`), `src/lib/health/source-health.ts` (manual sources are never overdue).
 
+## Importing sources in bulk
+
+Migrating from another platform (or seeding a fresh deployment from an existing crawl list) is a bulk job, not hundreds of trips through the add-source dialog. The **Import** button on **/crawls** and **/sources** opens a dialog that bulk-adds web sources from a **CSV file** or a **pasted list of URLs**.
+
+The import is **URL-only by design**. Deriving crawl type, depth, or cadence from a CSV is unreliable (sitemap-vs-crawl needs a live probe), so every imported source lands as a plain **manual crawl** (`crawl_type = crawl`, `auto_refresh = false`, `depth = 0`) and you set the real mode afterward on the source. Only a `url` column is read (plus an optional `name`); every other column in an export (base host, ids, timestamps, status, failure counters) is ignored. The paste tab is the zero-setup path: one URL per line. A bare host gets `https://` prepended, and `&amp;` in exported URLs is decoded.
+
+Unlike the single add-source flow, the import **does not run the redirect probe** (`canonicalizeSourceUrl`) per row: one live fetch per URL would block a 200-row import for minutes. The URL is stored exactly as given, and any apex-vs-www redirect resolves when the source is first crawled. The import itself is just fast DB inserts, so it returns immediately and drops you back on the sources list (with live progress when you chose "start crawling now").
+
+The target **knowledge space is optional**, and the default is **none**: rows are staged as unlinked (orphan) crawl sources in the registry, which is the usual intent (a 200-URL import rarely belongs in one collection). Link them to knowledge spaces afterward from the sources list, or via [bulk actions](bulk-actions.md). Choosing a knowledge space instead links every imported source into it directly.
+
+Each row goes through the same create path as the dialog, so **URL dedup applies**: a URL that already has a source is reused (and, for a collection import, linked) rather than duplicated. The result summary reports created, reused, and failed counts, with the per-row error for any failure (one bad row never aborts the batch).
+
+When a knowledge space is selected, a single batch-level choice controls crawling **after** import (not a per-row checkbox): **Import only** (default) just adds the sources, while **Start crawling now** queues a first run for every newly created source. Because the crawl runner is rate-limited, a large import is worked through gradually in the background, so the dialog warns that the first pass can take a while. An orphan import (no knowledge space) can't crawl until linked, so this choice is hidden.
+
+The whole import lands one `admin.crawl_source.import` audit row (each enqueued run still records its own `crawl.run.start`).
+
+Source: `src/lib/commands/imports.ts` (batch command + audit), `src/lib/schemas/import-source.ts` (row schema), `src/app/[locale]/(app)/crawls/import-sources-dialog.tsx` and `src/app/[locale]/(app)/crawls/_components/parse-import-csv.ts` (UI + client CSV parsing), reusing `createCrawlSourceForCollection` / `createOrphanCrawlSource` in `src/lib/sources/crawl-sources.ts`.
+
 ## Feeds (RSS/Atom)
 
 A `feed` source points Ladan at an RSS 2.0, RSS 1.0, or Atom feed, **or at a normal page that links to one**. The feed runner fetches the URL with native `fetch` (the same reason as the sitemap loader: `got-scraping`'s HTTP/2 layer breaks on CDN-fronted `.se` hosts). When the response is an HTML page rather than a feed it follows the page's `<link rel="alternate" type="application/rss+xml">` autodiscovery one hop, then parses with `rss-parser` and emits one page per entry. Each entry becomes a `source_document` of kind `feed_entry`, partitioned into its own Tier-2 search table like every other page type. Retrieve it through `search_knowledge` (use the `feed_entry` type filter) or the date-aware `search_feeds` tool, which offers topical search plus a recency listing with publish-date/category filters (see [retrieval modes](./rag-retrieval-modes.md)).

@@ -18,6 +18,7 @@ import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
 import { resourceTagFilterOptions } from "@/app/[locale]/(app)/_components/resource-tag-badges";
 import { NewSourceDialog } from "@/app/[locale]/(app)/collections/[slug]/new-source-dialog";
+import { ImportSourcesDialog } from "./import-sources-dialog";
 import { type CrawlRow } from "./crawls-table";
 import { CrawlsList } from "./crawls-list";
 import { LiveRunsSummary } from "./_components/live-runs-summary";
@@ -228,7 +229,13 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
   const pageCount = Math.max(1, Math.ceil(sortedRows.length / PAGE_SIZE));
   const currentPage = Math.min(requestedPage, pageCount);
   const pageRows = sortedRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const crawlRows: CrawlRow[] = pageRows.map(({ source: s, last, running, statusRun, health }) => ({
+  const toCrawlRow = ({
+    source: s,
+    last,
+    running,
+    statusRun,
+    health,
+  }: (typeof sortedRows)[number]): CrawlRow => ({
     id: s.id,
     url: s.url,
     crawlType: s.crawlType,
@@ -247,7 +254,11 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
     collectionCount: s.collections.length,
     paused: s.paused,
     linkedCollections: s.collections.map((c) => ({ slug: c.slug, name: c.name })),
-  }));
+  });
+  const crawlRows: CrawlRow[] = pageRows.map(toCrawlRow);
+  // All rows matching the current filter (across pages) so the bulk bar can
+  // offer "select all N", not just the visible page.
+  const allCrawlRows: CrawlRow[] = sortedRows.map(toCrawlRow);
   const paginationParams = new URLSearchParams();
   for (const key of ["q", "collection", "status", "cadence", "tag", "sort"] as const) {
     const value = firstParam(params[key]);
@@ -260,13 +271,19 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
         title={t("title")}
         subtitle={t("subtitle")}
         action={
-          <NewSourceDialog
-            availableCollections={availableCollections}
-            embeddingModels={modelOptions.models}
-            defaultEmbeddingModelId={modelOptions.defaultId}
-            autoOpen={openNewWebSource}
-            openButtonLabel={t("addWebSource")}
-          />
+          <div className="flex items-center gap-2">
+            <ImportSourcesDialog
+              availableCollections={availableCollections}
+              openButtonLabel={t("importSources")}
+            />
+            <NewSourceDialog
+              availableCollections={availableCollections}
+              embeddingModels={modelOptions.models}
+              defaultEmbeddingModelId={modelOptions.defaultId}
+              autoOpen={openNewWebSource}
+              openButtonLabel={t("addWebSource")}
+            />
+          </div>
         }
       />
 
@@ -377,7 +394,11 @@ export default async function SourcesIndexPage({ searchParams }: { searchParams:
           />
 
           {pageRows.length > 0 ? (
-            <CrawlsList rows={crawlRows} availableCollections={availableCollections} />
+            <CrawlsList
+              rows={crawlRows}
+              allRows={allCrawlRows}
+              availableCollections={availableCollections}
+            />
           ) : (
             <EmptyState
               icon={<Globe className="size-5" strokeWidth={1.5} />}

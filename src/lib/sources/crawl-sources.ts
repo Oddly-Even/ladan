@@ -81,6 +81,14 @@ export type CreateCrawlSourceInput = {
   requestDelaySeconds?: number | null;
 };
 
+/**
+ * Behaviour flags for source creation (not stored data).
+ * `canonicalize: false` skips the live redirect probe (`canonicalizeSourceUrl`)
+ * and stores the URL exactly as given — used by the bulk import, where probing
+ * every row would block the request for minutes.
+ */
+export type CreateCrawlSourceOptions = { canonicalize?: boolean };
+
 export type CrawlSourcePublic = Omit<CrawlSourceRow, "httpAuthPassEncrypted">;
 
 /**
@@ -112,10 +120,14 @@ async function loadCollectionBySlug(slug: string) {
 export async function createCrawlSourceForCollection(
   collectionSlug: string,
   input: CreateCrawlSourceInput,
+  opts: CreateCrawlSourceOptions = {},
 ): Promise<CreateCrawlSourceResult> {
   const httpAuthUser = input.httpAuth?.user ?? null;
   const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
-  const canonicalUrl = await canonicalizeSourceUrl(input.url);
+  // The redirect probe is a live fetch — skipped for bulk imports where N probes
+  // would block the request for minutes (the URL is stored as given instead).
+  const canonicalUrl =
+    opts.canonicalize === false ? input.url : await canonicalizeSourceUrl(input.url);
 
   const { row, reused, collectionId } = await db.transaction(async (tx) => {
     const [c] = await tx
@@ -205,10 +217,12 @@ export async function createCrawlSourceForCollection(
  */
 export async function createOrphanCrawlSource(
   input: CreateCrawlSourceInput,
+  opts: CreateCrawlSourceOptions = {},
 ): Promise<CreateCrawlSourceResult> {
   const httpAuthUser = input.httpAuth?.user ?? null;
   const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
-  const canonicalUrl = await canonicalizeSourceUrl(input.url);
+  const canonicalUrl =
+    opts.canonicalize === false ? input.url : await canonicalizeSourceUrl(input.url);
 
   const { row, reused } = await db.transaction(async (tx) => {
     const [existing] = await tx

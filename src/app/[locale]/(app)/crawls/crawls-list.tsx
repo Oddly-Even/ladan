@@ -46,9 +46,18 @@ function slugifyTagKey(label: string): string {
 
 export function CrawlsList({
   rows,
+  allRows,
   availableCollections,
 }: {
+  /** The current page's rows — what the table renders. */
   rows: CrawlRow[];
+  /**
+   * Every row matching the current filter across all pages. Backs the bulk
+   * bar's "select all N" (the header checkbox only covers the visible page) and
+   * gives the actions context (collection slug, tags) for off-page selections.
+   * Defaults to the page rows when omitted.
+   */
+  allRows?: CrawlRow[];
   availableCollections: { slug: string; name: string }[];
 }) {
   const t = useTranslations("BulkActions");
@@ -56,13 +65,15 @@ export function CrawlsList({
   const router = useRouter();
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
 
-  const byId = React.useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
+  const selectableRows = allRows ?? rows;
+  const allIds = React.useMemo(() => selectableRows.map((r) => r.id), [selectableRows]);
+  const byId = React.useMemo(() => new Map(selectableRows.map((r) => [r.id, r])), [selectableRows]);
   const count = selectedIds.length;
 
-  // Distinct user tags already present on the page, offered as quick picks.
+  // Distinct user tags across all matching rows, offered as quick picks.
   const existingTags = React.useMemo(() => {
     const seen = new Map<string, { key: string; label: string }>();
-    for (const row of rows) {
+    for (const row of selectableRows) {
       for (const tag of row.tags) {
         if (tag.kind === "user" && !seen.has(tag.key)) {
           seen.set(tag.key, { key: tag.key, label: resourceTagLabel(tag, tTags) });
@@ -70,7 +81,7 @@ export function CrawlsList({
       }
     }
     return [...seen.values()];
-  }, [rows, tTags]);
+  }, [selectableRows, tTags]);
 
   const actions: BulkAction[] = [
     {
@@ -161,6 +172,8 @@ export function CrawlsList({
         actions={actions}
         onClear={() => setSelectedIds([])}
         onDone={() => router.refresh()}
+        totalCount={allIds.length}
+        onSelectAll={() => setSelectedIds(allIds)}
       />
     </>
   );

@@ -49,6 +49,8 @@ export function BulkActionBar({
   onClear,
   onDone,
   className,
+  totalCount,
+  onSelectAll,
 }: {
   selectedIds: string[];
   actions: BulkAction[];
@@ -56,6 +58,13 @@ export function BulkActionBar({
   /** Called after any run that produced at least one success (e.g. router.refresh()). */
   onDone?: () => void;
   className?: string;
+  /**
+   * Total rows that match the current filter across all pages. When given
+   * (with `onSelectAll`) and it exceeds the current selection, the bar offers a
+   * "select all N" affordance — the header checkbox only covers the visible page.
+   */
+  totalCount?: number;
+  onSelectAll?: () => void;
 }) {
   const t = useTranslations("BulkActions");
   const [active, setActive] = React.useState<Active | null>(null);
@@ -111,6 +120,11 @@ export function BulkActionBar({
           <span className="text-muted-foreground px-1 text-xs tabular-nums">
             {t("selectedCount", { count })}
           </span>
+          {onSelectAll && totalCount !== undefined && count < totalCount ? (
+            <Button variant="ghost" size="sm" onClick={onSelectAll} disabled={pending}>
+              {t("selectAllMatching", { count: totalCount })}
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="icon-sm"

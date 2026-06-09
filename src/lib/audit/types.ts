@@ -81,6 +81,7 @@ export type AuditAction =
   | "data_source.document.bulk_upsert"
   | "data_source.document.delete"
   | "admin.crawl_source.create"
+  | "admin.crawl_source.import"
   | "admin.crawl_source.update"
   | "admin.crawl_source.delete"
   | "admin.crawl_source.pause"

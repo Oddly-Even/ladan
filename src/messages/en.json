@@ -48,6 +48,7 @@
   "BulkActions": {
     "selectedCount": "{count, plural, =0 {Nothing selected} one {# selected} other {# selected}}",
     "selectAll": "Select all on this page",
+    "selectAllMatching": "Select all {count}",
     "selectRow": "Select {label}",
     "clearSelection": "Clear selection",
     "delete": "Delete",
@@ -2656,6 +2657,39 @@
       }
     }
   },
+  "ImportSources": {
+    "openButton": "Import",
+    "title": "Import web sources",
+    "description": "Bulk-add web sources from a CSV file or a pasted list of URLs. Each is imported as a plain crawl; set its mode afterward.",
+    "tabCsv": "CSV file",
+    "tabPaste": "Paste URLs",
+    "csvHelp": "Upload a CSV with a url column (an optional name column is used too). Every other column is ignored.",
+    "fileSelected": "Loaded {name}",
+    "pasteHelp": "One URL per line.",
+    "pastePlaceholder": "https://example.com\nhttps://example.org/news",
+    "parseFailed": "Could not read the file.",
+    "importFailed": "Import failed.",
+    "parsedSummary": "{valid} of {total} rows ready to import",
+    "invalidSummary": "{count} skipped",
+    "previewUrl": "URL",
+    "previewNoUrl": "(no URL)",
+    "previewTruncated": "Showing {shown} of {total} rows. All valid rows will be imported.",
+    "modeHint": "Imported as plain manual crawls. Set crawl type (sitemap vs crawl) and cadence per source afterward.",
+    "collectionLabel": "Knowledge space (optional)",
+    "collectionNone": "None — add to the source registry",
+    "collectionHelp": "Imported sources are linked to this knowledge space.",
+    "collectionNoneHelp": "Sources are staged unlinked. Link them to knowledge spaces afterward from the sources list.",
+    "startLabel": "After import",
+    "startLaterTitle": "Import only",
+    "startLaterDesc": "Add the sources without crawling. Trigger a crawl from the source later.",
+    "startNowTitle": "Start crawling now",
+    "startNowDesc": "Queue a first crawl for every imported source right away.",
+    "firstCrawlNotice": "Crawling {count, plural, one {# source} other {# sources}} runs gradually in the background, so the first pass can take a while.",
+    "submit": "Import {count, plural, one {# source} other {# sources}}",
+    "submitting": "Importing…",
+    "toastDone": "Imported {created, plural, one {# source} other {# sources}}{reused, plural, =0 {} other { (# reused)}}.",
+    "toastDoneWithFailures": "Imported {created, plural, one {# source} other {# sources}}, {reused} reused, {failed} failed."
+  },
   "Sources": {
     "crawlKind": {
       "crawl": "Web crawl",
@@ -2715,7 +2749,8 @@
       },
       "failedCount": "{count} failed",
       "goToSource": "Go to source",
-      "rowActions": "Row actions"
+      "rowActions": "Row actions",
+      "importSources": "Import"
     },
     "push": {
       "metaTitle": "Push API",
@@ -2805,6 +2840,7 @@
       "title": "Web crawls",
       "subtitle": "Monitor web crawl sources, start or pause indexing, and drill into failed or stale updates.",
       "addWebSource": "+ Add web source",
+      "importSources": "Import",
       "emptyTitle": "No web sources yet",
       "emptyDescription": "Add a web source to a knowledge space and its indexing state will appear here.",
       "ok": "ok",
