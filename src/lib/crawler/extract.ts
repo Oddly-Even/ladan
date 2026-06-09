@@ -19,13 +19,15 @@
  *   - Link anchor text + URL are both preserved, which matters for RAG
  *     ("Visit [Stadshuset](/about)" vs bare "Visit Stadshuset").
  *
- * Performance note: jsdom + cheerio both parse HTML separately on
- * fallback. Cheap enough for our crawl-time pipeline (parse is microsec
- * per KB).
+ * DOM layer: Readability runs on linkedom, not jsdom. Same algorithm, same
+ * output (verified line-identical across the extraction-fidelity corpus —
+ * see scripts/extraction-fidelity), at ~6x less CPU and memory per page;
+ * jsdom built a full browser-grade DOM per crawled page and dominated the
+ * crawl worker's footprint on multi-MB pages.
  */
 import * as cheerio from "cheerio";
 import { Readability } from "@mozilla/readability";
-import { JSDOM, VirtualConsole } from "jsdom";
+import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
 
 // Exported so eval tooling (scripts/extraction-fidelity) can run alternative
@@ -59,6 +61,23 @@ export type ExtractedContent = {
  * Exported for the extraction-fidelity harness (see `turndown` above).
  */
 export const READABILITY_MIN_CHARS = 200;
+
+/**
+ * Parse HTML with linkedom such that URL resolution matches what jsdom's
+ * `{ url }` option provided: `location` gives the document a base for
+ * resolving relative hrefs (Node.baseURI falls back to
+ * defaultView.location.href), and `documentURI` makes Readability's
+ * hash-anchor guard (`baseURI == documentURI`) hold so in-page `#anchor`
+ * links stay relative instead of being absolutized.
+ *
+ * Exported for the extraction-fidelity harness so alternative extractors
+ * are fed an identically-configured document.
+ */
+export function parseHtmlDocument(html: string, url: string): Document {
+  const { document } = parseHTML(html, { location: new URL(url) });
+  (document as { documentURI?: string }).documentURI = url;
+  return document as unknown as Document;
+}
 
 /**
  * Resolve a possibly-relative URL to absolute against the page URL. Leaves
@@ -103,17 +122,9 @@ export function cheerioFallback(html: string, url: string): ExtractedContent {
 export function extractContent(html: string, url: string): ExtractedContent {
   // ---- Readability path ---------------------------------------------------
   try {
-    // Silence jsdom's CSS / resource warnings — they're useless for crawling.
-    const virtualConsole = new VirtualConsole();
-    virtualConsole.on("error", () => {});
-    virtualConsole.on("warn", () => {});
-    virtualConsole.on("jsdomError", () => {});
-
-    const dom = new JSDOM(html, { url, virtualConsole });
-    // Readability mutates the document — clone first so we can still fall
-    // back to cheerio on the original HTML if needed.
-    const docClone = dom.window.document.cloneNode(true) as unknown as Document;
-    const reader = new Readability(docClone);
+    // Readability mutates the document, but the fallback below re-parses the
+    // original `html` string, so no defensive clone is needed.
+    const reader = new Readability(parseHtmlDocument(html, url));
     const article = reader.parse();
     const text = article?.textContent?.trim() ?? "";
     if (article && article.content && text.length >= READABILITY_MIN_CHARS) {
@@ -124,7 +135,7 @@ export function extractContent(html: string, url: string): ExtractedContent {
       };
     }
   } catch {
-    // jsdom can throw on extremely malformed input. Fall through.
+    // Readability/linkedom can throw on extremely malformed input. Fall through.
   }
 
   return cheerioFallback(html, url);
