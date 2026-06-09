@@ -1242,15 +1242,15 @@
         "overview": "Översikt",
         "content": "Filer",
         "crawls": "Källor",
-        "mcp": "MCP"
+        "mcp": "Endpoints"
       },
       "overview": {
         "sources": "Källor",
         "sourcesHint": "Datakällor kopplade till den här ytan.",
         "lastCrawl": "Senast indexerad",
         "lastCrawlHint": "Senaste siduppdatering över alla källor.",
-        "mcp": "MCP:s",
-        "mcpHint": "MCP:s som exponerar den här ytan.",
+        "mcp": "Endpoints",
+        "mcpHint": "Endpoints som exponerar den här ytan.",
         "never": "Aldrig"
       },
       "crawlSourcesHeading": "Källor ({count})",
@@ -1538,12 +1538,12 @@
       }
     },
     "mcpExposure": {
-      "title": "MCP-exponering",
-      "createGrant": "Skapa API-nyckel",
+      "title": "Endpoints",
+      "createGrant": "Skapa åtkomst",
       "grantsTitle": "Åtkomst",
-      "grantsEmpty": "Inga API-nycklar exponerar den här samlingen än.",
+      "grantsEmpty": "Inga åtkomster exponerar den här samlingen än.",
       "emptyTitle": "Ingen endpoint än",
-      "emptyDescription": "Den här samlingen nås via inbäddningsmodellens universella endpoint. Skapa en API-nyckel för att ge en integration åtkomst till den.",
+      "emptyDescription": "Den här samlingen nås via inbäddningsmodellens universella endpoint. Skapa en åtkomst för att låta en integration nå den.",
       "manageLink": "Hantera",
       "toastCopied": "Endpoint kopierad",
       "toastCopyFailed": "Kopiering misslyckades"
@@ -2152,7 +2152,18 @@
       "subtitle": "Vad den här åtkomsten faktiskt exponerar — dess funktioner över dess samlingar, per endpoint den når. Testa ett verktyg för att se dess faktiska, avgränsade resultat.",
       "noEndpoints": "Den här åtkomsten når inga endpoints än.",
       "endpointEmpty": "Inga verktyg — dess funktionsbehörighet utesluter allt den här endpointen erbjuder.",
-      "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}"
+      "toolCount": "{count, plural, one {# verktyg} other {# verktyg}}",
+      "capability": {
+        "knowledge": "Kunskap",
+        "deep_retrieve": "Fördjupad sökning",
+        "overview": "Översikt",
+        "deep_research": "Djupresearch",
+        "file_workbench": "Filverkstad",
+        "ingest": "Lägg till dokument",
+        "feeds": "Flöden",
+        "eservices": "E-tjänster",
+        "general": "Allmänt"
+      }
     },
     "playground": {
       "title": "Sandlåda",

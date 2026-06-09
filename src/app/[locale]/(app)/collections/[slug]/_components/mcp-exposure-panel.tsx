@@ -90,7 +90,10 @@ export function McpExposurePanel({
         ) : (
           <div className="grid gap-2">
             {scopedKeys.map((key) => (
-              <Card key={key.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+              <Card
+                key={key.id}
+                className="flex-row items-center justify-between gap-3 px-4 py-2.5"
+              >
                 <div className="flex min-w-0 items-center gap-2">
                   <span aria-hidden className="bg-brand size-1.5 shrink-0 rounded-full" />
                   <span className="truncate text-[13px] font-medium tracking-[-0.005em]">

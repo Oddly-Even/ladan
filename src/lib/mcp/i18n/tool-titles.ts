@@ -35,6 +35,7 @@ const SV_TITLES: Record<string, string> = {
   expand_context: "Utöka sammanhang",
   browse_documents: "Bläddra bland dokument",
   list_recent_changes: "Senaste ändringar",
+  ingest_collection_file: "Lägg till dokument i kunskapsbanken",
   file_workbench_ingest_url: "Läs in filer från URL:er",
   file_workbench_qa: "Fråga om dokument",
   file_workbench_summarize: "Sammanfatta ett dokument",
@@ -56,7 +57,7 @@ const SV_TITLES: Record<string, string> = {
  * English titles for kinds that have no `TOOL_KIND_METADATA` entry (their builders
  * carry the default inline). Keep in sync with those builders' fallbacks:
  * ask-user.ts / apps-demo.ts `DEFAULT_TITLE`, get-document.ts / browse-documents.ts /
- * list-recent-changes.ts. `search_eservices` / `search_feeds` previously fell back to
+ * list-recent-changes.ts / ingest-documents.ts. `search_eservices` / `search_feeds` previously fell back to
  * the bare wire name when their template set no title — they now get a proper label.
  */
 const EN_TITLES_EXTRA: Record<string, string> = {
@@ -65,6 +66,7 @@ const EN_TITLES_EXTRA: Record<string, string> = {
   get_document: "Get document",
   browse_documents: "Browse documents",
   list_recent_changes: "Recent changes",
+  ingest_collection_file: "Add documents to the knowledge base",
   overview: "Topic overview",
   search_eservices: "Search e-services",
   search_feeds: "Search feeds",

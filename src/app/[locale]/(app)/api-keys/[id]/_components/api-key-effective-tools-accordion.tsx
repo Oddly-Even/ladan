@@ -1,6 +1,18 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import {
+  BookOpen,
+  Telescope,
+  ScrollText,
+  Microscope,
+  Files,
+  FileInput,
+  Rss,
+  Landmark,
+  Boxes,
+  type LucideIcon,
+} from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +23,45 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { TestToolButton } from "@/app/[locale]/(app)/_components/test-tool-button";
+import { CAPABILITIES, capabilityForToolKind, type Capability } from "@/lib/mcp/tools/capabilities";
 import type { GrantEffectiveEndpoint, GrantEffectiveTool } from "@/app/actions/api-key-playground";
+
+/** The bucket a tool falls into: its capability, or "general" for un-gated kinds. */
+type ToolGroupKey = Capability | "general";
+
+/** A glyph per capability so each collapsible group is scannable at a glance. */
+const CAPABILITY_ICON: Record<ToolGroupKey, LucideIcon> = {
+  knowledge: BookOpen,
+  deep_retrieve: Telescope,
+  overview: ScrollText,
+  deep_research: Microscope,
+  file_workbench: Files,
+  ingest: FileInput,
+  feeds: Rss,
+  eservices: Landmark,
+  general: Boxes,
+};
+
+/**
+ * Bucket an endpoint's tools by the capability ("funktion") that gates them, so
+ * the list reads as the grant's feature set rather than a flat dump. Un-bundled
+ * kinds (grounding, ask_user) have no capability and fall into "general". Groups
+ * follow the canonical `CAPABILITIES` order, with "general" last; empty buckets
+ * are dropped.
+ */
+function groupByCapability(
+  tools: GrantEffectiveTool[],
+): { key: ToolGroupKey; tools: GrantEffectiveTool[] }[] {
+  const buckets = new Map<ToolGroupKey, GrantEffectiveTool[]>();
+  for (const tool of tools) {
+    const key: ToolGroupKey = (tool.kind ? capabilityForToolKind(tool.kind) : null) ?? "general";
+    const list = buckets.get(key);
+    if (list) list.push(tool);
+    else buckets.set(key, [tool]);
+  }
+  const order: ToolGroupKey[] = [...CAPABILITIES, "general"];
+  return order.filter((k) => buckets.has(k)).map((k) => ({ key: k, tools: buckets.get(k)! }));
+}
 
 /**
  * The per-endpoint tool list. A grant reaching a single endpoint (the common
@@ -65,7 +115,11 @@ export function ApiKeyEffectiveToolsAccordion({
   );
 }
 
-/** The tool rows for one endpoint, shared by the flat and accordion layouts. */
+/**
+ * The tools for one endpoint, grouped by capability ("funktion") with a labeled
+ * subheader per group. Shared by the flat (single-endpoint) and accordion
+ * (multi-endpoint) layouts.
+ */
 function ToolList({
   endpoint,
   apiKeyId,
@@ -75,15 +129,44 @@ function ToolList({
   apiKeyId: string;
   emptyLabel: string;
 }) {
+  const t = useTranslations("ApiKeys.effectiveTools");
   if (endpoint.tools.length === 0) {
     return <p className="text-muted-foreground text-[12px] italic">{emptyLabel}</p>;
   }
+  const groups = groupByCapability(endpoint.tools);
   return (
-    <ul className="divide-border-subtle grid divide-y">
-      {endpoint.tools.map((tool) => (
-        <ToolRow key={tool.name} tool={tool} serverSlug={endpoint.slug} apiKeyId={apiKeyId} />
-      ))}
-    </ul>
+    <Accordion multiple defaultValue={[]}>
+      {groups.map((group) => {
+        const Icon = CAPABILITY_ICON[group.key];
+        return (
+          <AccordionItem key={group.key} value={group.key}>
+            <AccordionTrigger className="items-center py-2.5 hover:no-underline">
+              <span className="flex flex-1 items-center gap-2 pr-2">
+                <Icon className="text-muted-foreground size-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="text-foreground text-[12px] font-semibold tracking-[-0.005em]">
+                  {t(`capability.${group.key}`)}
+                </span>
+                <Badge variant="soft" className="font-mono text-[10px]">
+                  {t("toolCount", { count: group.tools.length })}
+                </Badge>
+              </span>
+            </AccordionTrigger>
+            <AccordionContent>
+              <ul className="divide-border-subtle grid divide-y">
+                {group.tools.map((tool) => (
+                  <ToolRow
+                    key={tool.name}
+                    tool={tool}
+                    serverSlug={endpoint.slug}
+                    apiKeyId={apiKeyId}
+                  />
+                ))}
+              </ul>
+            </AccordionContent>
+          </AccordionItem>
+        );
+      })}
+    </Accordion>
   );
 }
 

@@ -1267,14 +1267,14 @@
         "overview": "Overview",
         "content": "Files",
         "crawls": "Sources",
-        "mcp": "MCP"
+        "mcp": "Endpoints"
       },
       "overview": {
         "sources": "Sources",
         "sourcesHint": "Data sources linked to this space.",
         "lastCrawl": "Last indexed",
         "lastCrawlHint": "Most recent page update across all sources.",
-        "mcp": "MCP endpoints",
+        "mcp": "Endpoints",
         "mcpHint": "Endpoints currently exposing this space.",
         "never": "Never"
       },
@@ -1563,12 +1563,12 @@
       }
     },
     "mcpExposure": {
-      "title": "MCP exposure",
-      "createGrant": "Create API key",
+      "title": "Endpoints",
+      "createGrant": "Create grant",
       "grantsTitle": "Access",
-      "grantsEmpty": "No API keys expose this collection yet.",
+      "grantsEmpty": "No grants expose this collection yet.",
       "emptyTitle": "No endpoint yet",
-      "emptyDescription": "This Collection is reachable through its embedding model's universal endpoint. Create an API key to give an integration access to it.",
+      "emptyDescription": "This Collection is reachable through its embedding model's universal endpoint. Create a grant to let an integration reach it.",
       "manageLink": "Manage",
       "toastCopied": "Endpoint copied",
       "toastCopyFailed": "Copy failed"
@@ -2177,7 +2177,18 @@
       "subtitle": "What this grant actually exposes — its capabilities over its collections, per endpoint it reaches. Test any tool to see its real, scoped result.",
       "noEndpoints": "This grant reaches no endpoints yet.",
       "endpointEmpty": "No tools — its capability scope excludes everything this endpoint offers.",
-      "toolCount": "{count, plural, one {# tool} other {# tools}}"
+      "toolCount": "{count, plural, one {# tool} other {# tools}}",
+      "capability": {
+        "knowledge": "Knowledge",
+        "deep_retrieve": "Deep retrieve",
+        "overview": "Overview",
+        "deep_research": "Deep research",
+        "file_workbench": "File workbench",
+        "ingest": "Add documents",
+        "feeds": "Feeds",
+        "eservices": "E-services",
+        "general": "General"
+      }
     },
     "playground": {
       "title": "Playground",
