@@ -1408,6 +1408,8 @@
         "pushSlugHelp": "Optional stable label within this collection.",
         "pushSubmit": "Create push source",
         "pushToastSuccess": "Push source created",
+        "pushNoCollection": "A push source must belong to a collection. Create a collection first, then add the push source to it.",
+        "pushGoToCollections": "Go to collections",
         "pushCollectionRequired": "Push sources must belong to a collection",
         "pushCreated": "{name} is ready for document upserts.",
         "pushApiKeyHelp": "Call this endpoint with an API key bearer that has API access.",
@@ -2670,7 +2672,7 @@
       "title": "Push API",
       "subtitle": "Sources that external systems feed through the document upsert API.",
       "emptyTitle": "No push sources yet",
-      "emptyDescription": "Create a push source from Add source, then have an external system upsert documents to its endpoint.",
+      "emptyDescription": "Create a push source, then have an external system upsert documents to its endpoint.",
       "backToSources": "Back to data sources",
       "summary": {
         "sources": "Push sources",

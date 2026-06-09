@@ -8,6 +8,15 @@ import { toast } from "sonner";
 import { useRouter } from "@/i18n/navigation";
 import { createPushSourceAction } from "@/app/actions/sources";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
@@ -32,6 +41,7 @@ export function PushSourceDialog({
   availableCollections?: AvailableCollection[];
 }) {
   const t = useTranslations("Collections.sources.new");
+  const tCommon = useTranslations("Common");
   const router = useRouter();
   const [pickedCollectionSlug, setPickedCollectionSlug] = useState(collectionSlug ?? "");
   const [pushName, setPushName] = useState("");
@@ -75,6 +85,36 @@ export function PushSourceDialog({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  // A push source must live in a collection. When the operator has none yet
+  // (and we're not already scoped to one), send them to the collections flow
+  // to create one first instead of dead-ending on an empty picker.
+  if (!collectionSlug && (availableCollections?.length ?? 0) === 0) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("pushTitle")}</DialogTitle>
+            <DialogDescription>{t("pushNoCollection")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              {tCommon("cancel")}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                onOpenChange(false);
+                router.push("/collections");
+              }}
+            >
+              {t("pushGoToCollections")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
   }
 
   return (

@@ -7,9 +7,11 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { listAllDataSources } from "@/lib/data-sources/data-sources";
+import { listCollectionsWithStats } from "@/lib/providers/collections";
 import { byDate, byNumber, byString, sortRows, thenBy, type SortOption } from "@/lib/sort";
 import { ListFilterControls } from "@/app/[locale]/(app)/_components/list-filter-controls";
 import { ListPagination } from "@/app/[locale]/(app)/_components/list-pagination";
+import { CreatePushSourceButton } from "./create-push-source-button";
 import { PushSourcesTable, type PushSourceRow } from "./push-sources-table";
 
 export const dynamic = "force-dynamic";
@@ -60,13 +62,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PushSourcesPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const [sources, t, tSort, tCommon, format] = await Promise.all([
+  const [sources, collections, t, tSort, tCommon, format] = await Promise.all([
     listAllDataSources(),
+    listCollectionsWithStats(),
     getTranslations("Sources.push"),
     getTranslations("Sort"),
     getTranslations("Common"),
     getFormatter(),
   ]);
+  const availableCollections = collections
+    .filter((c) => !c.externallyManaged)
+    .map((c) => ({ slug: c.slug, name: c.name, embeddingModelName: c.modelName }));
 
   const pushSources = sources.filter((s) => s.kind === "push");
   const totals = pushSources.reduce(
@@ -120,7 +126,11 @@ export default async function PushSourcesPage({ searchParams }: { searchParams: 
 
   return (
     <div className="grid gap-6">
-      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+      <PageHeader
+        title={t("title")}
+        subtitle={t("subtitle")}
+        action={<CreatePushSourceButton availableCollections={availableCollections} />}
+      />
 
       <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <SummaryCard

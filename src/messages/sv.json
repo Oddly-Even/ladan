@@ -1383,6 +1383,8 @@
         "pushSlugHelp": "Valfri stabil etikett inom den här samlingen.",
         "pushSubmit": "Skapa push-källa",
         "pushToastSuccess": "Push-källa skapad",
+        "pushNoCollection": "En push-källa måste tillhöra en samling. Skapa en samling först, sedan kan du lägga till push-källan i den.",
+        "pushGoToCollections": "Gå till samlingar",
         "pushCollectionRequired": "Push-källor måste tillhöra en samling",
         "pushCreated": "{name} är redo för dokument-upserts.",
         "pushApiKeyHelp": "Anropa endpointen med en API-nyckel som har API-åtkomst.",
@@ -2645,7 +2647,7 @@
       "title": "Push-API",
       "subtitle": "Källor som externa system fyller på via dokument-API:et.",
       "emptyTitle": "Inga push-källor ännu",
-      "emptyDescription": "Skapa en push-källa från Lägg till källa och låt sedan ett externt system skicka dokument till dess endpoint.",
+      "emptyDescription": "Skapa en push-källa och låt sedan ett externt system skicka dokument till dess endpoint.",
       "backToSources": "Till datakällor",
       "summary": {
         "sources": "Push-källor",
