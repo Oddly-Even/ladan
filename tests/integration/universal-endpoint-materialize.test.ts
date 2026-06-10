@@ -169,6 +169,7 @@ describe("universal endpoint materializer", () => {
         "inspect_table",
         "query_table",
         "transcribe",
+        "transcription_status",
         "audio_metadata",
       ]),
     );
