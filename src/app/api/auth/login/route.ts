@@ -10,7 +10,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureBootstrapUser, touchLastLogin, verifyLocalLogin } from "@/lib/auth/users";
-import { SESSION_COOKIE, makeSession } from "@/lib/auth/session";
+import { SESSION_COOKIE, cookieSecure, makeSession } from "@/lib/auth/session";
+import { clientIpFromRequest } from "@/lib/audit/source-ip";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
 
 const BodySchema = z.object({
@@ -18,12 +20,31 @@ const BodySchema = z.object({
   password: z.string().min(1),
 });
 
+// Brute-force throttle: attempts per (client IP, username) inside the fixed
+// window. With no resolvable IP (TRUSTED_PROXY_HOPS=0) the key degrades to
+// per-username — coarser, but a credential-stuffing run still locks out.
+const LOGIN_ATTEMPT_LIMIT = 10;
+const LOGIN_WINDOW_SECONDS = 15 * 60;
+
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const parsed = BodySchema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) {
     return NextResponse.json({ error: "missing_fields" }, { status: 400 });
+  }
+
+  const ip = clientIpFromRequest(request) ?? "noip";
+  const limit = await checkRateLimit(`login:${ip}:${parsed.data.username.toLowerCase()}`, {
+    limit: LOGIN_ATTEMPT_LIMIT,
+    windowSeconds: LOGIN_WINDOW_SECONDS,
+  });
+  if (!limit.ok) {
+    logger.warn({ ip, username: parsed.data.username }, "login rate limit hit");
+    return NextResponse.json(
+      { error: "too_many_attempts" },
+      { status: 429, headers: { "Retry-After": String(LOGIN_WINDOW_SECONDS) } },
+    );
   }
 
   // Self-heal: if someone deleted every user row the deployment would be
@@ -54,7 +75,7 @@ export async function POST(request: Request) {
     value: session.value,
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
     path: "/",
     maxAge: session.maxAgeSeconds,
   });

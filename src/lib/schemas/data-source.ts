@@ -40,13 +40,31 @@ export const CollectionSourceCreateSchema = z
   .union([PushSourceCreateSchema, WebSourceCreateSchema])
   .openapi("CollectionSourceCreate");
 
+/**
+ * Per-document content ceiling for the push API (chars of `text`/`markdown`,
+ * serialized chars of `json`). ~0.5M chars ≈ a few hundred pages of prose —
+ * past that the document should arrive as a binary via /documents/file.
+ */
+export const MAX_DOCUMENT_CHARS = 500_000;
+
 export const SourceDocumentUpsertSchema = z
   .object({
     externalId: z.string().min(1).max(500),
     title: z.string().min(1).max(500).nullable().optional(),
     uri: z.string().min(1).max(2000).nullable().optional(),
     path: z
-      .array(z.string().min(1).max(400))
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(400)
+          // \x1f is PATH_SEP in the derived path_text column — a segment
+          // containing it would forge phantom folder boundaries in browse +
+          // path_prefix scoping. Reject all C0 controls while we're at it.
+          .refine((s) => !/[\x00-\x1f]/.test(s), {
+            message: "path segments must not contain control characters",
+          }),
+      )
       .max(64)
       .nullable()
       .optional()
@@ -54,9 +72,17 @@ export const SourceDocumentUpsertSchema = z
         'Ancestor folder chain (breadcrumb), root-first, EXCLUDING the document\'s own title, e.g. ["Shared Documents","HR","Benefits"]. Lets a hierarchical source (SharePoint, a file share) be browsed and searched as a tree without nesting collections. This is NOT the document URL — use `uri` for that. Omit or pass null/[] for root. Changing only the path moves the document without re-embedding it.',
       ),
     mimeType: z.string().min(1).max(200).optional(),
-    text: z.string().optional(),
-    markdown: z.string().optional(),
-    json: z.unknown().optional(),
+    // Content caps keep a single pushed document bounded (chunking, embedding,
+    // and worker memory all scale with it). Push larger artifacts as binaries
+    // via /documents/file, which routes through the extractor pipeline.
+    text: z.string().max(MAX_DOCUMENT_CHARS).optional(),
+    markdown: z.string().max(MAX_DOCUMENT_CHARS).optional(),
+    json: z
+      .unknown()
+      .optional()
+      .refine((v) => v === undefined || JSON.stringify(v).length <= MAX_DOCUMENT_CHARS, {
+        message: `json content exceeds ${MAX_DOCUMENT_CHARS} serialized characters`,
+      }),
     metadata: z.record(z.string(), z.unknown()).optional(),
   })
   .refine(

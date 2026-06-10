@@ -15,6 +15,7 @@ import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { createApiKeyAction } from "@/app/actions/api-keys";
+import { stashBearer } from "./_components/bearer-handoff";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import { ScopeFields, type CollectionOption, type ToolExposure } from "./_components/scope-fields";
 import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
@@ -65,7 +66,8 @@ export function NewApiKeyDialog({
   /**
    * When set, the dialog is embedded (e.g. the eval "New grant" flow): on create
    * it calls this with the new grant id instead of navigating to the key page,
-   * so the host flow keeps control. The bearer is still in sessionStorage.
+   * so the host flow keeps control. The bearer is parked in the in-memory
+   * handoff (see bearer-handoff.ts) for the connect panel to consume.
    */
   onCreated?: (id: string) => void;
   triggerLabel?: string;
@@ -154,13 +156,11 @@ export function NewApiKeyDialog({
               capabilities: caps,
               toolExposure,
             });
-      if (typeof window !== "undefined") {
-        window.sessionStorage.setItem(`api-key-bearer:${created.id}`, created.cleartext);
-      }
+      stashBearer(created.id, created.cleartext);
       toast.success(t("toast.created"));
       close();
       // Embedded: hand the new grant back to the host flow instead of navigating
-      // away to the key page (the bearer remains in sessionStorage for later).
+      // away to the key page (the bearer stays parked in the in-memory handoff).
       if (onCreated) onCreated(created.id);
       else router.push(`/api-keys/${created.id}`);
     } catch (err) {

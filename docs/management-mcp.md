@@ -38,7 +38,7 @@ The surface is large (~80 tools), so the management server runs with **progressi
 A management tool builds an `AuthzContext` from the caller and **denies when there is none**, so a server misconfigured as `auth_mode: none` fails safe.
 
 - **Operator playground** (in-memory): the chat / per-tool-test routes are admin-gated (`requireCanApi("manage", "McpServer")`) and thread the operator's id + RBAC role onto `ctx.actor`. Tools authorize against that role.
-- **Over the wire** (`/mcp/{slug}`): the server uses `auth_mode: api_key`. An API key granted access to the management server carries **admin authority** over the management commands. Granting that access is itself an admin-only action, so the grant _is_ the admin grant. Treat such a key like a root credential.
+- **Over the wire** (`/mcp/{slug}`): the server uses `auth_mode: api_key`. An API key granted access to the management server carries **admin authority** over the management commands. Granting that access is itself an admin-only action, so the grant _is_ the admin grant. Treat such a key like a root credential. Reaching a management endpoint always requires an **explicit** `api_key_mcp_server` row: a `scopeKind: all` key does not implicitly cover system endpoints (`management`, `grounding`), so a broad data grant can never drift into the control plane.
 - **OAuth** is carried as the caller's `sub` but rejected by the management authz path in this version.
 
 Every mutation is audited twice over the wire: the route's `mcp.tool.call` envelope plus the command's domain entry (`admin.collection.create`, etc.). Both are intended.

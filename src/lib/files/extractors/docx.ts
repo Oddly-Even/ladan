@@ -15,6 +15,7 @@
  */
 import mammoth from "mammoth";
 import TurndownService from "turndown";
+import { assertZipWithinBounds } from "../zip-guard";
 import type { ExtractionResult, ExtractedSegment, FileExtractor } from "../extract";
 
 // One shared TurndownService — config is stateless; safe to reuse.
@@ -26,6 +27,8 @@ const turndown = new TurndownService({
 });
 
 export const docxExtractor: FileExtractor = async ({ bytes, imageSink }) => {
+  // DOCX is a zip; refuse decompression bombs before mammoth inflates it.
+  assertZipWithinBounds(bytes);
   // Custom image handler: upload each embedded image to S3 via the sink and
   // emit a signed asset URL as the `<img src>`. mammoth's DEFAULT inlines images
   // as base64 data URIs, which turndown would then bloat into giant

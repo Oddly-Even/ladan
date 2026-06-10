@@ -50,6 +50,12 @@ const RETRY_BACKOFF_MS = [400, 1000];
 // Max bytes read when body-sniffing a probe response. Enough to clear any
 // XML prolog/BOM and reach the root element.
 const PROBE_SNIFF_BYTES = 4096;
+// Ceilings for one sitemap document — a crawled host is attacker-controlled
+// input, so both the wire read and the gunzip output are hard-bounded
+// (a multi-GB decompression bomb would otherwise OOM the crawl worker).
+// 50 MB decoded comfortably fits the sitemap-spec limit per file.
+const SITEMAP_MAX_FETCH_BYTES = 16 * 1024 * 1024;
+const SITEMAP_MAX_XML_BYTES = 50 * 1024 * 1024;
 // De-facto sitemap locations, probed (in order) only when robots.txt
 // declares none. The list mirrors the strategy validated against 122 real
 // hosts. Order matters for `sitemapExists` / `probeSitemapStatus`, which
@@ -339,7 +345,7 @@ async function fetchSitemapBytes(url: string): Promise<{ xml: string; finalUrl: 
     throw new Error(`HTTP ${res.status} for ${url}`);
   }
   const finalUrl = res.url || url;
-  const buf = Buffer.from(await res.arrayBuffer());
+  const buf = await readUpTo(res, SITEMAP_MAX_FETCH_BYTES);
   // Gzip if the URL says so OR the response is encoded that way. Some
   // CDNs strip `content-encoding` after transparent decode and serve
   // the gzipped body anyway; the `.gz` suffix is the signal.
@@ -347,8 +353,19 @@ async function fetchSitemapBytes(url: string): Promise<{ xml: string; finalUrl: 
   const looksGzipped = finalUrl.toLowerCase().endsWith(".gz") || ce === "gzip";
   if (looksGzipped) {
     try {
-      return { xml: gunzipSync(buf).toString("utf8"), finalUrl };
-    } catch {
+      // maxOutputLength makes zlib throw (ERR_BUFFER_TOO_LARGE) instead of
+      // expanding a decompression bomb into worker memory.
+      return {
+        xml: gunzipSync(buf, { maxOutputLength: SITEMAP_MAX_XML_BYTES }).toString("utf8"),
+        finalUrl,
+      };
+    } catch (err) {
+      if (
+        err instanceof RangeError ||
+        (err as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE"
+      ) {
+        throw new Error(`sitemap at ${finalUrl} exceeds ${SITEMAP_MAX_XML_BYTES} bytes decoded`);
+      }
       // Not actually gzipped (maybe already decoded by the runtime).
       // Fall through to treating it as plain text.
     }

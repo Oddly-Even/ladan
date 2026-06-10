@@ -138,9 +138,10 @@ export type AuditInput = {
   errorMessage?: string | null;
   latencyMs?: number | null;
   /**
-   * Caller IP (X-Forwarded-For first hop), already `/24`-masked by the call
-   * site when `AUDIT_MASK_IP`. Omitted for internal/worker calls. Folded into
-   * the hash chain omit-when-absent so it never invalidates existing rows.
+   * Caller IP (trusted-proxy hop of X-Forwarded-For, see TRUSTED_PROXY_HOPS),
+   * already `/24`-masked by the call site when `AUDIT_MASK_IP`. Omitted for
+   * internal/worker calls. Folded into the hash chain omit-when-absent so it
+   * never invalidates existing rows.
    */
   sourceIp?: string | null;
 };

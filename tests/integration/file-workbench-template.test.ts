@@ -34,6 +34,8 @@ import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
 import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
 import { performStagedUpload } from "@/lib/files/staged-files";
 import { s3Storage } from "@/lib/files/storage";
+import { createApiKey } from "@/lib/auth/api-keys";
+import { GET as STAGED_GET } from "@/app/api/uploads/[id]/route";
 import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled file-workbench template.
 import "@/mcp-templates";
@@ -964,6 +966,27 @@ describe("file-workbench Phase 1", () => {
       status: 400,
       name: "StagedUploadError",
     });
+  });
+
+  it("GET /api/uploads/[id]: download is scoped to the staging key", async () => {
+    const minter = await createApiKey({ name: "stage minter", scopeKind: "all" });
+    const other = await createApiKey({ name: "other integration", scopeKind: "all" });
+    const file = new File(["scoped bytes"], "scoped.txt", { type: "text/plain" });
+    const staged = await performStagedUpload(file, { mintedByApiKeyId: minter.id });
+
+    const get = (bearer: string) =>
+      STAGED_GET(
+        new Request(`http://localhost:3001/api/uploads/${staged.id}`, {
+          headers: { authorization: `Bearer ${bearer}` },
+        }),
+        { params: Promise.resolve({ id: staged.id }) },
+      );
+
+    // Foreign key → 404 (no existence oracle), minting key → the bytes.
+    expect((await get(other.cleartext)).status).toBe(404);
+    const ok = await get(minter.cleartext);
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toBe("scoped bytes");
   });
 
   it("ingest_urls: ingests a staged file non-destructively (staged row survives for re-ingest)", async () => {

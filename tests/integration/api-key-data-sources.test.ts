@@ -11,6 +11,8 @@ import { PUT } from "@/app/api/api-keys/[id]/data-sources/route";
 import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
 import { apiKeyHasAccessToDataSource, createApiKey } from "@/lib/auth/api-keys";
+import { authzFromActor } from "@/lib/auth/authz-context";
+import { setApiKeyDataSourcesCommand } from "@/lib/commands/api-keys";
 import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { createMcpServer } from "@/lib/mcp/mcp-servers";
 import { createCollection } from "@/lib/providers/collections";
@@ -98,5 +100,33 @@ describe("api key data-source scoping endpoint", () => {
       params: Promise.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("data-source ceiling for api-key actors", () => {
+  it("a restricted minting key cannot grant sources outside its own reach", async () => {
+    const { a, b, key } = await seed();
+    // Parent reaches source A only.
+    await PUT(putRequest(key.id, [a.id]), { params: Promise.resolve({ id: key.id }) });
+    const child = await createApiKey({
+      name: "child key",
+      scopeKind: "restricted",
+      apiAccess: true,
+    });
+    const authz = authzFromActor({ kind: "api-key", apiKeyId: key.id });
+    await expect(setApiKeyDataSourcesCommand(authz, child.id, [b.id])).rejects.toThrow(
+      /outside the minting key's scope/i,
+    );
+    await setApiKeyDataSourcesCommand(authz, child.id, [a.id]);
+    expect(await apiKeyHasAccessToDataSource(child.id, a.id)).toBe(true);
+    expect(await apiKeyHasAccessToDataSource(child.id, b.id)).toBe(false);
+  });
+
+  it("a global minting key may grant any source", async () => {
+    const { b, key } = await seed();
+    const globalParent = await createApiKey({ name: "global parent", scopeKind: "all" });
+    const authz = authzFromActor({ kind: "api-key", apiKeyId: globalParent.id });
+    await setApiKeyDataSourcesCommand(authz, key.id, [b.id]);
+    expect(await apiKeyHasAccessToDataSource(key.id, b.id)).toBe(true);
   });
 });

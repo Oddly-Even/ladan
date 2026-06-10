@@ -15,7 +15,6 @@ import {
   getApiKeyDataSources,
   listApiKeys,
   loadApiKeyWithScope,
-  resolveApiKeyCeiling,
   revokeApiKey,
   rotateApiKey,
   setApiKeyDataSources,
@@ -262,19 +261,29 @@ export const ApiKeyScopeWireShape = {
 
 /**
  * Creator-ceiling attenuation ("Anna can't grant salaries"): when the *calling*
- * credential is itself a scoped api-key, a newly minted/edited child scope must
- * be ⊆ the caller's own collection + capability ceiling. Operators (UI) and
- * unscoped/admin keys are unrestricted. This is the server-side gate behind the
- * UI's picker narrowing — defense-in-depth so a scoped key can never mint a
- * broader one (which would also be a privilege-escalation hole).
+ * credential is itself an api-key, a newly minted/edited child scope must be
+ * ⊆ the caller's own grant on EVERY axis — collections, capabilities, server
+ * reach (`scopeKind` + `mcpServerIds`), and REST `apiAccess`. Operators (UI)
+ * are unrestricted. This is the server-side gate behind the UI's picker
+ * narrowing — defense-in-depth so a scoped key can never mint a broader one
+ * (which would be a privilege-escalation hole). `provisioning` is not an input
+ * on these commands at all — it is mintable only via the dedicated
+ * operator-session command in `commands/eneo.ts`.
  */
 async function assertWithinCallerCeiling(
   authz: AuthzContext,
-  child: { collections?: string[]; capabilities?: Capability[] },
+  child: {
+    collections?: string[];
+    capabilities?: Capability[];
+    scopeKind?: "all" | "restricted";
+    mcpServerIds?: string[];
+    apiAccess?: boolean;
+  },
 ): Promise<void> {
   if (authz.actorKind !== "api-key" || !authz.actorRef) return;
-  const parent = await resolveApiKeyCeiling(authz.actorRef);
-  if (parent.collectionIds !== null) {
+  const parent = await loadApiKeyWithScope(authz.actorRef);
+  if (!parent) throw new Error("minting api key not found");
+  if (parent.collectionIds.length > 0) {
     const childCols = child.collections ?? [];
     if (childCols.length === 0) {
       throw new Error(
@@ -299,6 +308,19 @@ async function assertWithinCallerCeiling(
     if (outside.length > 0) {
       throw new Error(`capabilit(ies) outside the minting key's ceiling: ${outside.join(", ")}`);
     }
+  }
+  if (parent.scopeKind === "restricted") {
+    if (child.scopeKind !== "restricted") {
+      throw new Error("a server-restricted api key cannot mint a key with global server scope");
+    }
+    const allowed = new Set(parent.mcpServerIds);
+    const outside = (child.mcpServerIds ?? []).filter((id) => !allowed.has(id));
+    if (outside.length > 0) {
+      throw new Error(`mcp server(s) outside the minting key's scope: ${outside.join(", ")}`);
+    }
+  }
+  if (child.apiAccess && !parent.apiAccess) {
+    throw new Error("an api key without REST api access cannot mint a key that has it");
   }
 }
 
@@ -339,6 +361,9 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
       await assertWithinCallerCeiling(authz, {
         collections: input.collections,
         capabilities: input.capabilities,
+        scopeKind: input.scopeKind,
+        mcpServerIds: input.scopeKind === "restricted" ? input.mcpServerIds : undefined,
+        apiAccess: input.apiAccess,
       });
       const grouping = {
         origin: input.origin,
@@ -451,6 +476,9 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
       await assertWithinCallerCeiling(authz, {
         collections: input.collections,
         capabilities: input.capabilities,
+        scopeKind: input.scopeKind,
+        mcpServerIds: input.scopeKind === "restricted" ? input.mcpServerIds : undefined,
+        apiAccess: input.apiAccess,
       });
       const updated = await setApiKeyScope(id, {
         scopeKind: input.scopeKind,
@@ -496,6 +524,22 @@ export function setApiKeyDataSourcesCommand(
       params: { dataSourceIds },
     },
     async () => {
+      // Same attenuation as assertWithinCallerCeiling, on the data-source
+      // axis: a server-restricted minting key can only grant push sources it
+      // itself reaches (scopeKind='all' reaches every source — no clamp).
+      if (authz.actorKind === "api-key" && authz.actorRef) {
+        const parent = await loadApiKeyWithScope(authz.actorRef);
+        if (!parent) throw new Error("minting api key not found");
+        if (parent.scopeKind === "restricted") {
+          const allowed = new Set(await getApiKeyDataSources(authz.actorRef));
+          const outside = dataSourceIds.filter((dsId) => !allowed.has(dsId));
+          if (outside.length > 0) {
+            throw new Error(
+              `data source(s) outside the minting key's scope: ${outside.join(", ")}`,
+            );
+          }
+        }
+      }
       const result = await setApiKeyDataSources(id, dataSourceIds);
       if (!result) throw new Error(`api_key ${id} not found`);
       return result;

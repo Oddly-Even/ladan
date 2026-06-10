@@ -1,13 +1,12 @@
 /**
- * Fixed-window rate limit for the public completion endpoints, backed by the
- * shared Redis (`redisConnection()`), so it holds across app replicas.
+ * Fixed-window rate limit backed by the shared Redis (`redisConnection()`),
+ * so it holds across app replicas. Keyed by an arbitrary string:
+ * per-IP on public-chat session mint (`pubchat:mint:<slug>:<ip>`), per-token
+ * on public chat (`pubchat:turn:<sessionId>`), per-IP+username on operator
+ * login (`login:<ip>:<username>`).
  *
- * Keyed by an arbitrary string: per-IP on session mint
- * (`pubchat:mint:<slug>:<ip>`) and per-token on chat (`pubchat:turn:<sessionId>`).
- *
- * NOTE: `X-Forwarded-For` (the IP source) is client-controlled, so the per-IP
- * mint limit is best-effort. Turnstile is the real bot gate; the per-token chat
- * cap is what actually bounds cost once a token exists.
+ * NOTE: per-IP keys use `clientIpFromRequest`, which is trust-anchored by
+ * `TRUSTED_PROXY_HOPS` — spoofable only when traffic can bypass the proxy.
  */
 import { redisConnection } from "@/lib/queue/connection";
 

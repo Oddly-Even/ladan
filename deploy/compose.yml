@@ -29,7 +29,9 @@ name: ladan
 
 x-ladan-image: &ladan-image
   image: ghcr.io/oddly-even/ladan:${IMAGE_TAG:-latest}
-  env_file: .env
+  # Resolved relative to this file's directory (deploy/), so this points at the
+  # repo-root .env the quick start creates.
+  env_file: ../.env
   restart: unless-stopped
 
 services:
@@ -51,12 +53,24 @@ services:
     #   resources:
     #     limits: { cpus: "1.0", memory: 1G }
     #     reservations: { cpus: "0.25", memory: 256M }
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.ladan.rule=Host(`ladan.sundsvall.dev`)"
-      - "traefik.http.routers.ladan.entrypoints=websecure"
-      - "traefik.http.routers.ladan.tls.certresolver=letsencrypt"
-      - "traefik.http.services.ladan.loadbalancer.server.port=3001"
+    environment:
+      # Forwarded-IP trust (feeds grant ipAllowCidrs gates, per-IP rate limits,
+      # audit rows). 0 = the direct-exposure quick start below: X-Forwarded-For
+      # is client-spoofable with no proxy in front, so it is ignored entirely.
+      # Behind a reverse proxy, set TRUSTED_PROXY_HOPS=1 in .env AND remove the
+      # `ports:` mapping — if callers can still reach :3001 directly they
+      # bypass the proxy and can forge the trusted hop.
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+    # Reverse-proxy example (Traefik): enable the labels, set LADAN_HOST and
+    # TRUSTED_PROXY_HOPS=1 in .env, and DELETE the `ports:` block so the app is
+    # reachable only through the proxy. Terminate TLS at the proxy and send
+    # HSTS there (Traefik: headers middleware with stsSeconds).
+    # labels:
+    #   - "traefik.enable=true"
+    #   - "traefik.http.routers.ladan.rule=Host(`${LADAN_HOST}`)"
+    #   - "traefik.http.routers.ladan.entrypoints=websecure"
+    #   - "traefik.http.routers.ladan.tls.certresolver=letsencrypt"
+    #   - "traefik.http.services.ladan.loadbalancer.server.port=3001"
     ports:
       - "3001:3001"
     depends_on:
@@ -66,6 +80,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      minio-bootstrap:
+        condition: service_completed_successfully
 
   worker-crawl:
     <<: *ladan-image
@@ -143,10 +159,13 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
+    # Defaults match the `postgres://ladan:ladan@postgres:5432/ladan` template
+    # in .env.example. Network-internal only (no host port). Override all three
+    # in .env — and DATABASE_URL with them — to change credentials.
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-ladan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ladan}
+      POSTGRES_DB: ${POSTGRES_DB:-ladan}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     # deploy:
@@ -154,7 +173,7 @@ services:
     #     limits: { cpus: "2.0", memory: 4G }
     #     reservations: { cpus: "0.5", memory: 1G }
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ladan} -d ${POSTGRES_DB:-ladan}"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -163,6 +182,9 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     # AOF persistence so in-flight BullMQ jobs survive a Redis restart.
+    # Network-internal only (no host port). On a shared Docker host, add AUTH:
+    #   command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    # and set REDIS_URL=redis://default:${REDIS_PASSWORD}@redis:6379 in .env.
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data
@@ -175,6 +197,43 @@ services:
       timeout: 3s
       retries: 20
 
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    # Root credentials double as the app's S3 credentials (.env.example points
+    # S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY here). The secret has no default:
+    # the stack refuses to boot until it is set in .env.
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-ladan}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
+    # Admin console only, bound to loopback — the S3 API (:9000) stays
+    # network-internal. Use an SSH tunnel to reach the console remotely.
+    ports:
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ─── One-shot bucket bootstrap: creates S3_BUCKET if absent, then exits.
+  minio-bootstrap:
+    image: minio/mc:latest
+    restart: "no"
+    env_file: ../.env
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        mc alias set local http://minio:9000 "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY" &&
+        mc mb --ignore-existing "local/$$S3_BUCKET"
+
 volumes:
   postgres-data:
   redis-data:
+  minio-data:

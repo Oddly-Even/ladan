@@ -20,10 +20,15 @@
  * sufficient.
  */
 import { performStagedUpload, StagedUploadError } from "@/lib/files/staged-files";
+import { readFormDataBounded } from "@/lib/api/body-limit";
 import { resolveApiKey, type ResolvedApiKey } from "@/lib/auth/api-keys";
+import { loadConfig } from "@/lib/config";
 import { mcpJsonError, mcpOptionsResponse, withMcpCors } from "@/lib/mcp/cors";
 import { logger } from "@/lib/logger";
 import { recordAudit } from "@/lib/audit/recorder";
+
+// Multipart envelope headroom on top of the file-byte cap.
+const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 
 export const dynamic = "force-dynamic";
 
@@ -67,15 +72,19 @@ export async function POST(request: Request): Promise<Response> {
     return mcpJsonError(403, { error: "api key does not have API access" });
   }
 
-  // ---- Multipart parse ----
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    log.warn({ stage: "multipart-parse", err: message }, "/api/uploads multipart parse failed");
-    return mcpJsonError(400, { error: `invalid multipart/form-data: ${message}` });
+  // ---- Multipart parse (bounded BEFORE buffering — see body-limit.ts) ----
+  const formResult = await readFormDataBounded(
+    request,
+    loadConfig().MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES,
+  );
+  if (!formResult.ok) {
+    log.warn(
+      { stage: "multipart-parse", status: formResult.status, err: formResult.error },
+      "/api/uploads multipart read failed",
+    );
+    return mcpJsonError(formResult.status, { error: formResult.error });
   }
+  const form = formResult.value;
   const fileField = form.get("file");
   if (!(fileField instanceof File)) {
     log.warn(
@@ -88,7 +97,9 @@ export async function POST(request: Request): Promise<Response> {
   // ---- Stage ----
   const startedAt = Date.now();
   try {
-    const result = await performStagedUpload(fileField);
+    const result = await performStagedUpload(fileField, {
+      mintedByApiKeyId: resolved.apiKeyId,
+    });
     log.info(
       { stage: "complete", id: result.id, sizeBytes: result.size_bytes },
       "/api/uploads accepted",

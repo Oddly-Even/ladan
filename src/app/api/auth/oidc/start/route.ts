@@ -8,6 +8,7 @@
  */
 import { NextResponse } from "next/server";
 import { encryptString } from "@/lib/crypto/encryption";
+import { cookieSecure } from "@/lib/auth/session";
 import {
   buildAuthorizeUrl,
   buildPkceMaterial,
@@ -42,7 +43,7 @@ export async function GET() {
     value: stateBlob.toString("base64url"),
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
     path: "/",
     maxAge: STATE_COOKIE_MAX_AGE_SECONDS,
   });

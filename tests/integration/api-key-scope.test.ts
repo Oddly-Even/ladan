@@ -24,7 +24,12 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createMcpServerFromTemplate, type McpServerPublic } from "@/lib/mcp/mcp-servers";
-import { createApiKey, type ApiKeyCeiling } from "@/lib/auth/api-keys";
+import {
+  apiKeyHasAccessToMcp,
+  createApiKey,
+  resolveApiKeyMcpGrant,
+  type ApiKeyCeiling,
+} from "@/lib/auth/api-keys";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { authzFromActor } from "@/lib/auth/authz-context";
 import { createApiKeyCommand } from "@/lib/commands/api-keys";
@@ -186,10 +191,12 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     const model = await makeEmbeddingModel();
     const a = await createCollection({ slug: "a", name: "A", embeddingModelId: model.id });
     const b = await createCollection({ slug: "b", name: "B", embeddingModelId: model.id });
-    // A minting key itself scoped to {collections:[A], capabilities:[knowledge]}.
+    // A minting key itself scoped to {collections:[A], capabilities:[knowledge]},
+    // holding REST apiAccess so a within-ceiling child may carry it too.
     const minting = await createApiKey({
       name: "minting",
       scopeKind: "all",
+      apiAccess: true,
       collectionIds: [a.id],
       capabilities: ["knowledge"],
     });
@@ -263,5 +270,120 @@ describe("creator-ceiling attenuation on create_api_key", () => {
       capabilities: ["file_workbench"],
     });
     expect(child.id).toBeTruthy();
+  });
+
+  it("rejects a child with REST api access when the minting key lacks it", async () => {
+    const { a } = await setup();
+    const noRest = await createApiKey({
+      name: "minting-no-rest",
+      scopeKind: "all",
+      apiAccess: false,
+      collectionIds: [a.id],
+      capabilities: ["knowledge"],
+    });
+    const authz = authzFromActor({ kind: "api-key", apiKeyId: noRest.id });
+    await expect(
+      createApiKeyCommand(authz, {
+        name: "child",
+        scopeKind: "all",
+        apiAccess: true,
+        collections: [a.id],
+        capabilities: ["knowledge"],
+      }),
+    ).rejects.toThrow(/without REST api access/i);
+  });
+
+  it("a server-restricted minting key cannot widen the server axis", async () => {
+    const { a } = await setup();
+    const s1 = await knowledgeServerOver([a.slug]);
+    const s2 = await createMcpServerFromTemplate({
+      slug: "scoped-knowledge-2",
+      name: "Scoped knowledge 2",
+      templateId: "knowledge",
+      parameterValues: { collections: [a.slug] },
+      auth: { mode: "api_key" },
+    });
+    const parent = await createApiKey({
+      name: "restricted-parent",
+      scopeKind: "restricted",
+      mcpServerIds: [s1.id],
+      apiAccess: true,
+      collectionIds: [a.id],
+      capabilities: ["knowledge"],
+    });
+    const authz = authzFromActor({ kind: "api-key", apiKeyId: parent.id });
+    // Global child scope ⇒ wider than the parent's single server.
+    await expect(
+      createApiKeyCommand(authz, {
+        name: "child-global",
+        scopeKind: "all",
+        apiAccess: false,
+        collections: [a.id],
+        capabilities: ["knowledge"],
+      }),
+    ).rejects.toThrow(/global server scope/i);
+    // Restricted child naming a server the parent does not reach.
+    await expect(
+      createApiKeyCommand(authz, {
+        name: "child-outside",
+        scopeKind: "restricted",
+        mcpServerIds: [s2.id],
+        apiAccess: false,
+        collections: [a.id],
+        capabilities: ["knowledge"],
+      }),
+    ).rejects.toThrow(/outside the minting key's scope/i);
+    // A subset of the parent's servers is fine.
+    const ok = await createApiKeyCommand(authz, {
+      name: "child-subset",
+      scopeKind: "restricted",
+      mcpServerIds: [s1.id],
+      apiAccess: false,
+      collections: [a.id],
+      capabilities: ["knowledge"],
+    });
+    expect(ok.id).toBeTruthy();
+  });
+});
+
+describe("system endpoints are excluded from implicit global scope", () => {
+  async function managementServer() {
+    return createMcpServerFromTemplate({
+      slug: "mgmt-sys-gate",
+      name: "Management",
+      templateId: "management",
+      parameterValues: {},
+      auth: { mode: "api_key" },
+    });
+  }
+
+  it("a global key does not implicitly reach a management endpoint", async () => {
+    const mgmt = await managementServer();
+    const key = await createApiKey({ name: "global", scopeKind: "all" });
+    const grant = await resolveApiKeyMcpGrant(key.id, mgmt.id);
+    expect(grant?.hasAccess).toBe(false);
+    expect(await apiKeyHasAccessToMcp(key.id, mgmt.id)).toBe(false);
+  });
+
+  it("an explicit api_key_mcp_server row still grants management access", async () => {
+    const mgmt = await managementServer();
+    const key = await createApiKey({
+      name: "joined",
+      scopeKind: "restricted",
+      mcpServerIds: [mgmt.id],
+    });
+    const grant = await resolveApiKeyMcpGrant(key.id, mgmt.id);
+    expect(grant?.hasAccess).toBe(true);
+    expect(await apiKeyHasAccessToMcp(key.id, mgmt.id)).toBe(true);
+  });
+
+  it("a global key still implicitly reaches data endpoints", async () => {
+    const model = await makeEmbeddingModel();
+    const a = await createCollection({ slug: "sys-a", name: "A", embeddingModelId: model.id });
+    const server = await knowledgeServerOver([a.slug]);
+    const key = await createApiKey({ name: "global-data", scopeKind: "all" });
+    const grant = await resolveApiKeyMcpGrant(key.id, server.id);
+    expect(grant?.hasAccess).toBe(true);
+    expect(await apiKeyHasAccessToMcp(key.id, server.id)).toBe(true);
   });
 });

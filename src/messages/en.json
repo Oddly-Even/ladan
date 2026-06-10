@@ -132,6 +132,7 @@
     "errors": {
       "invalidCredentials": "Username or password is incorrect.",
       "missingFields": "Username and password are required.",
+      "tooManyAttempts": "Too many sign-in attempts. Wait a moment and try again.",
       "signInFailed": "Sign-in failed ({status})",
       "network": "Network error",
       "idpNotConfigured": "Identity provider sign-in is not configured on this deployment.",
@@ -2199,6 +2200,8 @@
       "trustHelp": "Read the end-user from headers the integration sends. Only as strong as the bearer's secrecy and the network path — keep it off unless the integration is trusted to strip inbound user headers.",
       "profileLabel": "Header profile",
       "profileHelp": "Which forwarded-header convention this integration uses.",
+      "trustWarningTitle": "No network binding — identity headers can be forged",
+      "trustWarningBody": "Anyone holding this grant's bearer can set the identity headers themselves and impersonate any end-user. Add the integration server's IP under Allowed source IPs below so forwarded identity is only accepted from there.",
       "profile": {
         "openwebui": "OpenWebUI (X-OpenWebUI-User-*)",
         "eneo": "Eneo (X-Eneo-User-*, role, tenant)",

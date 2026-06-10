@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ConfirmDialog } from "@/components/ui/form-dialog";
 import { DangerZone, DangerZoneRow } from "@/components/danger-zone";
 import { deleteApiKeyAction, revokeApiKeyAction, rotateApiKeyAction } from "@/app/actions/api-keys";
+import { stashBearer } from "../../_components/bearer-handoff";
 
 /**
  * Lifecycle actions for a grant — rotate the secret, revoke, delete. Lives in
@@ -33,7 +34,7 @@ export function ApiKeyManageActions({ apiKeyId, revoked }: { apiKeyId: string; r
     setRotating(true);
     try {
       const rotated = await rotateApiKeyAction(apiKeyId);
-      window.sessionStorage.setItem(`api-key-bearer:${apiKeyId}`, rotated.cleartext);
+      stashBearer(apiKeyId, rotated.cleartext);
       toast.success(tToast("rotated"));
       router.refresh();
     } catch (err) {

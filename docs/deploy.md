@@ -38,6 +38,8 @@ cp .env.example .env
 
 # Generate the encryption key (required, not rotatable):
 echo "APP_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> .env
+# Generate the MinIO/S3 secret (the stack refuses to boot without it):
+echo "S3_SECRET_ACCESS_KEY=$(openssl rand -hex 24)" >> .env
 
 # Boot the stack: app + workers + postgres + redis + minio
 docker compose --env-file .env -f deploy/compose.yml up -d
@@ -45,7 +47,17 @@ docker compose --env-file .env -f deploy/compose.yml up -d
 
 That's it. Browse to <http://localhost:3001>, log in as `admin` / `admin`, and you'll be redirected to `/login/change-credentials` to rotate the bootstrap account.
 
-The MinIO admin UI runs at <http://localhost:9001> (credentials come from `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` in `.env`). The bucket named in `S3_BUCKET` is created automatically by the `minio-bootstrap` one-shot.
+The MinIO admin console runs at <http://localhost:9001>, bound to loopback only — use an SSH tunnel to reach it remotely (credentials come from `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` in `.env`). The bucket named in `S3_BUCKET` is created automatically by the `minio-bootstrap` one-shot.
+
+### Putting it behind a reverse proxy
+
+The quick start exposes the app directly on `:3001` over plain HTTP, fine for a trial on a private network. For anything internet-facing, front it with a TLS-terminating reverse proxy and tighten three things:
+
+1. **Enable the proxy.** The `app` service in `deploy/compose.yml` carries a commented Traefik label block as a template — set `LADAN_HOST` in `.env` and uncomment it (or use your own proxy).
+2. **Remove the `ports: "3001:3001"` mapping** from the `app` service. If callers can still reach the app directly, they bypass the proxy — and can forge the forwarded client IP.
+3. **Set `TRUSTED_PROXY_HOPS=1` in `.env`** (see [Configuration](./configuration.md)). This makes the proxy-appended `X-Forwarded-For` hop the trusted client IP for grant IP allowlists, per-IP rate limits, and audit rows. Leave it at the compose default `0` only while the app is directly exposed.
+
+Send HSTS from the proxy (Traefik: a `headers` middleware with `stsSeconds`; Caddy and nginx have equivalents) — the app does not set it itself, since it never knows whether TLS terminated upstream. The app sets the other baseline security headers on every response (`X-Frame-Options`, `nosniff`, `Referrer-Policy`, a report-only CSP — see `next.config.mjs`), and operator login is brute-force throttled per client IP + username.
 
 **Tail logs:**
 
@@ -313,7 +325,7 @@ Setting both lower than the number of replicas gives finer-grained backpressure 
 
 ### Horizontal: more app replicas
 
-The `app` role is stateless (sessions ride a signed encrypted cookie). Run N replicas behind a load balancer, no sticky sessions required. The MCP transport keeps its session state in-memory keyed by `Mcp-Session-Id`. The streaming HTTP transport reconstitutes from disk-persisted session rows on cross-replica requests, so you don't need to pin clients to one replica.
+The `app` role is stateless (sessions ride a signed encrypted cookie). Run N replicas behind a load balancer, no sticky sessions required. The flip side of statelessness: an individual session cookie cannot be revoked server-side — logout clears the browser's copy, and the cookie expires after 7 days. The revocation lever for a compromised operator account is **disabling the user** (Administration → Users): RBAC re-reads the user row on every gated call, so a disabled user's existing cookies stop working immediately. The MCP transport keeps its session state in-memory keyed by `Mcp-Session-Id`. The streaming HTTP transport reconstitutes from disk-persisted session rows on cross-replica requests, so you don't need to pin clients to one replica.
 
 ### Database connections
 

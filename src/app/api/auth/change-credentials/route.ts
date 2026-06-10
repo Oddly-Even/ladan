@@ -11,7 +11,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { user } from "@/lib/db/schema";
-import { getSession, SESSION_COOKIE, makeSession } from "@/lib/auth/session";
+import { getSession, SESSION_COOKIE, cookieSecure, makeSession } from "@/lib/auth/session";
 import {
   clearMustChangeCredentials,
   loadUserById,
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
     value: session2.value,
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
     path: "/",
     maxAge: session2.maxAgeSeconds,
   });

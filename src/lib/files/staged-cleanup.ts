@@ -10,6 +10,7 @@
  */
 import { lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import { uuidArrayLiteral } from "@/lib/db/uuid-array";
 import { stagedFile } from "@/lib/db/schema";
 import { s3Storage } from "./storage";
 import { logger } from "@/lib/logger";
@@ -53,7 +54,7 @@ export async function cleanupExpiredStagedFiles(
 
     const ids = rows.map((r) => r.id);
     await db.execute(
-      sql`DELETE FROM ${stagedFile} WHERE id = ANY(${sql.raw(`ARRAY[${ids.map((id) => `'${id}'`).join(",")}]::uuid[]`)})`,
+      sql`DELETE FROM ${stagedFile} WHERE id = ANY(${sql.raw(uuidArrayLiteral(ids))})`,
     );
     result.purged += rows.length;
 

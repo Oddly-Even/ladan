@@ -18,7 +18,7 @@ import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { connectPlaygroundMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
 import { MANAGEMENT_OPS } from "@/lib/mcp/tools/management/registry";
 import { closeQueueConnections } from "@/lib/queue/queues";
-import { mintApiKeyForServer } from "../helpers/api-key";
+import { mintApiKeyForServer, mintGlobalApiKey } from "../helpers/api-key";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
 import { runInspector, type ToolsListResult } from "../helpers/mcp-inspector";
 import "@/mcp-templates";
@@ -71,6 +71,40 @@ describe("management registry invariants", () => {
     for (const op of MANAGEMENT_OPS) {
       if (op.destructive) expect(typeof op.confirmSummary).toBe("function");
     }
+  });
+});
+
+describe("management bearer gate (HTTP)", () => {
+  function initializeRequest(endpoint: string, bearer: string) {
+    return fetch(endpoint, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "gate-test", version: "1.0.0" },
+        },
+      }),
+    });
+  }
+
+  it("rejects a scopeKind='all' key — system endpoints need an explicit grant", async () => {
+    const server = await managementServer("mgmt-global-gate");
+    const globalBearer = await mintGlobalApiKey();
+    const denied = await initializeRequest(httpServer.endpoint("mgmt-global-gate"), globalBearer);
+    expect(denied.status).toBe(401);
+
+    const joinedBearer = await mintApiKeyForServer(server.id);
+    const allowed = await initializeRequest(httpServer.endpoint("mgmt-global-gate"), joinedBearer);
+    expect(allowed.status).toBe(200);
   });
 });
 

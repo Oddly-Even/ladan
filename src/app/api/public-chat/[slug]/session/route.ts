@@ -7,7 +7,7 @@
  */
 import { resolveCompletionEndpointBySlug } from "@/lib/completion-endpoints/store";
 import { clientIpFromRequest } from "@/lib/audit/source-ip";
-import { checkRateLimit } from "@/lib/completion-endpoints/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { verifyTurnstile } from "@/lib/completion-endpoints/turnstile";
 import { mintPublicChatToken } from "@/lib/completion-endpoints/token";
 import { withMcpCors, mcpJsonError, mcpOptionsResponse } from "@/lib/mcp/cors";

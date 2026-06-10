@@ -13,7 +13,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { decryptString } from "@/lib/crypto/encryption";
-import { SESSION_COOKIE, makeSession } from "@/lib/auth/session";
+import { SESSION_COOKIE, cookieSecure, makeSession } from "@/lib/auth/session";
 import {
   exchangeCodeForTokens,
   loadOperatorIdpConfig,
@@ -105,7 +105,7 @@ export async function GET(request: Request) {
     value: session.value,
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
     path: "/",
     maxAge: session.maxAgeSeconds,
   });

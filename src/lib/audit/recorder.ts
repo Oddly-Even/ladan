@@ -47,6 +47,8 @@ const log = logger.child({ component: "audit-recorder" });
  * inserts across processes.
  */
 const CHAIN_LOCK_KEY = 7234119283740125n;
+/** Anchor the chain head to the structured log every Nth append. */
+const ANCHOR_EVERY = 100n;
 
 const ZERO_HASH: Buffer = Buffer.alloc(32, 0);
 
@@ -84,28 +86,45 @@ export async function recordAudit(input: AuditInput): Promise<void> {
     const canonicalBytes = Buffer.from(canonicalize(content), "utf8");
     const prevHashSql = sql`COALESCE((SELECT row_hash FROM audit_log ORDER BY seq DESC LIMIT 1), ${ZERO_HASH})`;
 
-    await db.transaction(async (tx) => {
+    const inserted = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(${CHAIN_LOCK_KEY})`);
 
-      await tx.insert(auditLog).values({
-        action: input.action,
-        actorKind: input.actorKind,
-        actorRef: input.actorRef ?? null,
-        sessionRef: input.sessionRef ?? null,
-        targetType: input.targetType ?? null,
-        targetId: input.targetId ?? null,
-        toolName: input.toolName ?? null,
-        params: redactedParams as Record<string, unknown>,
-        result: input.result,
-        errorMessage: input.errorMessage ?? null,
-        latencyMs: input.latencyMs ?? null,
-        traceId,
-        spanId,
-        sourceIp: input.sourceIp ?? null,
-        prevHash: prevHashSql,
-        rowHash: sql`digest(${prevHashSql} || ${canonicalBytes}, 'sha256')`,
-      });
+      const [row] = await tx
+        .insert(auditLog)
+        .values({
+          action: input.action,
+          actorKind: input.actorKind,
+          actorRef: input.actorRef ?? null,
+          sessionRef: input.sessionRef ?? null,
+          targetType: input.targetType ?? null,
+          targetId: input.targetId ?? null,
+          toolName: input.toolName ?? null,
+          params: redactedParams as Record<string, unknown>,
+          result: input.result,
+          errorMessage: input.errorMessage ?? null,
+          latencyMs: input.latencyMs ?? null,
+          traceId,
+          spanId,
+          sourceIp: input.sourceIp ?? null,
+          prevHash: prevHashSql,
+          rowHash: sql`digest(${prevHashSql} || ${canonicalBytes}, 'sha256')`,
+        })
+        .returning({ seq: auditLog.seq, rowHash: auditLog.rowHash });
+      return row ?? null;
     });
+
+    // External anchor: the hash chain detects in-place edits, but an attacker
+    // with DB write access could truncate the tail or rewrite the whole chain
+    // self-consistently. Emitting the head (seq, row_hash) to the structured
+    // log — which flows to the log backend, outside the database — makes that
+    // detectable: an anchored head that no longer appears in the table is
+    // proof of truncation. Every Nth append keeps the log volume trivial.
+    if (inserted && inserted.seq % ANCHOR_EVERY === 0n) {
+      log.info(
+        { seq: inserted.seq.toString(), headHash: inserted.rowHash?.toString("hex") },
+        "audit chain head anchor",
+      );
+    }
   } catch (err) {
     log.error(
       {

@@ -47,7 +47,7 @@ import {
   type DeploymentOAuthConfig,
   type OAuthVerificationErrorCode,
 } from "@/lib/auth/oauth/types";
-import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/provisioning";
+import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/system-endpoints";
 import "@/mcp-templates";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;

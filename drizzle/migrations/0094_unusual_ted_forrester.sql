@@ -1,0 +1,2 @@
+ALTER TABLE "staged_file" ADD COLUMN "minted_by_api_key_id" uuid;--> statement-breakpoint
+ALTER TABLE "staged_file" ADD CONSTRAINT "staged_file_minted_by_api_key_id_api_key_id_fk" FOREIGN KEY ("minted_by_api_key_id") REFERENCES "public"."api_key"("id") ON DELETE set null ON UPDATE no action;

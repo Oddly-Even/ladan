@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { withAudit } from "@/lib/audit/audited";
 import { authorizeSourceBearer } from "@/lib/api/source-bearer";
+import { readJsonBounded } from "@/lib/api/body-limit";
+import { publicErrorMessage } from "@/lib/api/errors";
 import { SyncCompleteSchema } from "@/lib/schemas/data-source";
 import { resolvePushCtx, sweepUnseenPushDocuments } from "@/lib/data-sources/documents";
 
@@ -18,15 +20,18 @@ type Params = Promise<{ id: string }>;
  */
 export async function POST(request: Request, ctx: { params: Params }) {
   const { id } = await ctx.params;
-  const resolved = await authorizeSourceBearer(request, id);
-  if (!resolved) {
-    return NextResponse.json(
-      { error: "missing, invalid, or out-of-scope bearer" },
-      { status: 401 },
-    );
+  const auth = await authorizeSourceBearer(request, id);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const resolved = auth.key;
 
-  const parsed = SyncCompleteSchema.safeParse(await request.json());
+  // Tiny payload ({ since, dryRun }) — bound accordingly.
+  const body = await readJsonBounded(request, 64 * 1024);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+  const parsed = SyncCompleteSchema.safeParse(body.value);
   if (!parsed.success) {
     return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
@@ -53,7 +58,7 @@ export async function POST(request: Request, ctx: { params: Params }) {
       { status: 202 },
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = publicErrorMessage(err);
     if (message.includes("not found"))
       return NextResponse.json({ error: message }, { status: 404 });
     return NextResponse.json({ error: message }, { status: 400 });

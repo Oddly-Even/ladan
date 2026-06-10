@@ -2,14 +2,14 @@
  * Service layer for `api_key` + `api_key_mcp_server`. An API key is a
  * first-class bearer credential operators mint from `/api-keys`. Each key
  * is either **global** (`scopeKind='all'` — accepted by any `api_key`-mode
- * MCP server) or **restricted** (`scopeKind='restricted'` — accepted only
- * by the MCP servers listed in `api_key_mcp_server`).
+ * *data* MCP server; system endpoints like `management` always require an
+ * explicit `api_key_mcp_server` row) or **restricted** (`scopeKind='restricted'`
+ * — accepted only by the MCP servers listed in `api_key_mcp_server`).
  *
  * Lookup is two-stage: `tokenLookupPrefix` (first 12 chars of cleartext)
  * is an indexed equality probe, then the surviving row's argon2 hash is
- * verified. Rows migrated from the legacy per-MCP scheme store an empty
- * prefix (we can't recover plaintext from argon2); resolution falls back
- * to scanning only the empty-prefix bucket when the indexed probe misses.
+ * verified. A candidate that matches no prefix is rejected without any
+ * argon2 work, which keeps failed-bearer floods cheap.
  *
  * `lastUsedAt` is touched fire-and-forget on every successful resolve,
  * debounced to ≥60s via a `WHERE last_used_at IS NULL OR last_used_at < now() - interval '1 minute'`
@@ -38,8 +38,10 @@ import {
   apiKeyMcpServer,
   apiKeyUserBinding,
   collection,
+  mcpServer,
   resourceTag,
 } from "@/lib/db/schema";
+import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/system-endpoints";
 import { mintBearer, verifyBearer } from "@/lib/auth/bearer";
 import {
   bearerCacheKey,
@@ -685,19 +687,19 @@ export async function resolveApiKeyMcpGrant(
     .limit(1);
   if (!row) return null;
 
-  const [serverJoin, collRows, bindingRows] = await Promise.all([
-    row.scopeKind === "all"
-      ? Promise.resolve(null)
-      : db
-          .select({ apiKeyId: apiKeyMcpServer.apiKeyId })
-          .from(apiKeyMcpServer)
-          .where(
-            and(
-              eq(apiKeyMcpServer.apiKeyId, apiKeyId),
-              eq(apiKeyMcpServer.mcpServerId, mcpServerId),
-            ),
-          )
-          .limit(1),
+  const [serverJoin, serverRows, collRows, bindingRows] = await Promise.all([
+    db
+      .select({ apiKeyId: apiKeyMcpServer.apiKeyId })
+      .from(apiKeyMcpServer)
+      .where(
+        and(eq(apiKeyMcpServer.apiKeyId, apiKeyId), eq(apiKeyMcpServer.mcpServerId, mcpServerId)),
+      )
+      .limit(1),
+    db
+      .select({ templateId: mcpServer.templateId })
+      .from(mcpServer)
+      .where(eq(mcpServer.id, mcpServerId))
+      .limit(1),
     db
       .select({ collectionId: apiKeyCollection.collectionId })
       .from(apiKeyCollection)
@@ -705,8 +707,13 @@ export async function resolveApiKeyMcpGrant(
     loadApiKeyBindings(apiKeyId),
   ]);
 
+  // System endpoints (management, grounding) are never implicitly reachable:
+  // a global key gets data endpoints only, matching what the grant UI shows.
+  // Reaching a system endpoint requires an explicit api_key_mcp_server row.
+  const templateId = serverRows[0]?.templateId ?? null;
+  const isSystem = templateId != null && SYSTEM_TEMPLATE_IDS.has(templateId);
   const grant: ApiKeyMcpGrant = {
-    hasAccess: row.scopeKind === "all" || (serverJoin !== null && serverJoin.length > 0),
+    hasAccess: (row.scopeKind === "all" && !isSystem) || serverJoin.length > 0,
     ceiling: {
       collectionIds: collRows.length > 0 ? collRows.map((r) => r.collectionId) : null,
       capabilities: row.capabilityScope ?? null,
@@ -989,6 +996,11 @@ export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey |
 
   const prefix = prefixOf(candidate);
 
+  // Indexed equality probe only: an invalid random token misses the prefix
+  // index and costs no argon2 verify at all, so failed-bearer floods can't
+  // burn CPU. (The former empty-prefix fallback bucket for keys migrated from
+  // the legacy per-MCP scheme verified EVERY such row per miss — removed,
+  // pre-production there are no migrated rows.)
   const rows = await db
     .select({
       id: apiKey.id,
@@ -999,7 +1011,7 @@ export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey |
       provisioning: apiKey.provisioning,
     })
     .from(apiKey)
-    .where(or(eq(apiKey.tokenLookupPrefix, prefix), eq(apiKey.tokenLookupPrefix, "")));
+    .where(eq(apiKey.tokenLookupPrefix, prefix));
 
   for (const row of rows) {
     if (row.revokedAt) continue;
@@ -1049,7 +1061,17 @@ export async function apiKeyHasAccessToMcp(
     .where(eq(apiKey.id, apiKeyId))
     .limit(1);
   if (!row) return false;
-  if (row.scopeKind === "all") return true;
+  if (row.scopeKind === "all") {
+    // Same system-endpoint carve-out as resolveApiKeyMcpGrant: global scope
+    // covers data endpoints only; management/grounding need an explicit join.
+    const [server] = await db
+      .select({ templateId: mcpServer.templateId })
+      .from(mcpServer)
+      .where(eq(mcpServer.id, mcpServerId))
+      .limit(1);
+    const isSystem = server?.templateId != null && SYSTEM_TEMPLATE_IDS.has(server.templateId);
+    if (!isSystem) return true;
+  }
   const [join] = await db
     .select({ apiKeyId: apiKeyMcpServer.apiKeyId })
     .from(apiKeyMcpServer)

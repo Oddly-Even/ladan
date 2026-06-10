@@ -82,13 +82,13 @@ atomically.
 A grant narrows access on several **independent** axes, all intersected at
 request-build time:
 
-| Axis              | Columns / tables                               | Meaning                                                                                                     |
-| ----------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **Server**        | `scopeKind` + `api_key_mcp_server`             | `all` ⇒ accepted by every `api_key`-mode endpoint. `restricted` ⇒ only the endpoints in the join table.     |
-| **Collection**    | `api_key_collection`                           | Rows present ⇒ retrieval is clamped to exactly these collections. **Absent ⇒ unrestricted.**                |
-| **Capability**    | `capabilityScope` (jsonb)                      | The tool bundles (`knowledge`, `file_workbench`, …) the grant may exercise. `null` ⇒ all.                   |
-| **Tool exposure** | `toolExposure`                                 | `flat` (list all), `discovery` (Tool Search handshake), or `code` (code-mode sandbox). Per-client property. |
-| **End-user**      | inline policy columns + `api_key_user_binding` | Which human behind the integration may call, and what they see. See below.                                  |
+| Axis              | Columns / tables                               | Meaning                                                                                                                                                                                                                                               |
+| ----------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Server**        | `scopeKind` + `api_key_mcp_server`             | `all` ⇒ accepted by every `api_key`-mode **data** endpoint. `restricted` ⇒ only the endpoints in the join table. System endpoints (`management`, `grounding`) are never implicit: they always require an explicit join row, whatever the `scopeKind`. |
+| **Collection**    | `api_key_collection`                           | Rows present ⇒ retrieval is clamped to exactly these collections. **Absent ⇒ unrestricted.**                                                                                                                                                          |
+| **Capability**    | `capabilityScope` (jsonb)                      | The tool bundles (`knowledge`, `file_workbench`, …) the grant may exercise. `null` ⇒ all.                                                                                                                                                             |
+| **Tool exposure** | `toolExposure`                                 | `flat` (list all), `discovery` (Tool Search handshake), or `code` (code-mode sandbox). Per-client property.                                                                                                                                           |
+| **End-user**      | inline policy columns + `api_key_user_binding` | Which human behind the integration may call, and what they see. See below.                                                                                                                                                                            |
 
 Two metadata columns drive the `/api-keys` list, never authz:
 
@@ -169,8 +169,9 @@ worker, model migrations) are a retrieval-internals concern documented in
 For an `api_key`-mode `/mcp/{slug}` call:
 
 1. **Authenticate** the bearer → an `api_key` row (prefix probe + argon2).
-2. **Server check** — `scopeKind='all'`, or this endpoint is in
-   `api_key_mcp_server`. Otherwise reject.
+2. **Server check** — `scopeKind='all'` (data endpoints only), or this endpoint
+   is in `api_key_mcp_server`. System endpoints (`management`, `grounding`)
+   reject global keys without an explicit join row. Otherwise reject.
 3. **Resolve the tool surface** for the endpoint (universal ⇒ all collections of
    its embedding model; template ⇒ materialized tools).
 4. **Narrow** by the grant's `capabilityScope` (bundles) and `api_key_collection`

@@ -10,13 +10,17 @@ Source: `src/app/api/sources/[id]/documents/**`, `src/lib/data-sources/documents
 
 A **push source** is a `data_source` of kind `push` inside a collection. Create one in the operator UI (Sources > Add source > Push API, or a collection's Sources tab) or over the [management MCP](./management-mcp.md). Creating it gives you the source id used in every endpoint path. Documents pushed to it become searchable through every MCP tool that exposes the owning collection.
 
-Authentication is an **API key bearer** with API access. A key with `scope_kind: all` reaches any push source. A `restricted` key needs an explicit data-source grant (operator UI: the key's detail page, or `PUT /api/api-keys/{id}/data-sources`).
+Authentication is an **API key bearer** with API access. A key with `scope_kind: all` reaches any push source. A `restricted` key needs an explicit data-source grant (operator UI: the key's detail page, or `PUT /api/api-keys/{id}/data-sources`). The mutating endpoints (upsert, bulk, file, delete, sync) also require the **`ingest` capability** in the key's capability ceiling: a capability-scoped key without `ingest` gets `403` on writes. A key with no capability scope (legacy/unscoped) passes. The status endpoint is read-only and needs no capability, so a monitoring-only grant can poll progress. The grant the push source page mints comes pre-seeded with `ingest`.
 
 ## Ingestion is asynchronous
 
 A push request does a cheap write only. It validates the payload, computes a content hash, upserts a `source_document` row as `pending`, and returns `202` immediately. The chunking and embedding happen out of band on the **file-ingest worker** (the same worker that ingests uploaded files, so there is no separate worker to run). A document is searchable once it reaches `ready`.
 
 Status lifecycle: `pending` to `indexing` to `ready`, or `failed` when chunk or embed throws. Poll `GET /api/sources/{id}/documents/status` to watch progress.
+
+## Size limits
+
+Every push request is bounded server-side. A document's `text` or `markdown` is capped at 500,000 characters (`json` at the same serialized size) — `413`/`400` over it; push bigger artifacts as binaries via `/documents/file`, which routes through the extractor pipeline and the `MAX_UPLOAD_BYTES` cap. Request bodies are rejected up front past the route ceiling (8 MB single document, 64 MB bulk), so an oversized body never buffers into server memory. Source: `src/lib/schemas/data-source.ts`, `src/lib/api/body-limit.ts`.
 
 This is what makes a large initial load practical. A 100k-document first sync does not block any request on an embedding call, the worker batches embeddings across documents to saturate the provider, and a re-sync of a mostly-unchanged corpus is nearly free (see dedup below).
 

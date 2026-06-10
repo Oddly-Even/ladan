@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import createMiddleware from "next-intl/middleware";
-import { SESSION_COOKIE, decodeSession } from "@/lib/auth/session";
+import { SESSION_COOKIE, cookieSecure, decodeSession } from "@/lib/auth/session";
 import { isBearerBypassPath } from "@/lib/api/bearer-bypass-paths";
 import { routing } from "@/i18n/routing";
 
@@ -86,7 +86,7 @@ function clearSessionCookie(response: NextResponse): void {
     value: "",
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: cookieSecure(),
     path: "/",
     maxAge: 0,
   });

@@ -10,13 +10,11 @@ type Params = Promise<{ id: string; externalId: string }>;
 
 export async function DELETE(request: Request, ctx: { params: Params }) {
   const { id, externalId } = await ctx.params;
-  const resolved = await authorizeSourceBearer(request, id);
-  if (!resolved) {
-    return NextResponse.json(
-      { error: "missing, invalid, or out-of-scope bearer" },
-      { status: 401 },
-    );
+  const auth = await authorizeSourceBearer(request, id);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const resolved = auth.key;
 
   const decodedExternalId = decodeURIComponent(externalId);
   const result = await withAudit(

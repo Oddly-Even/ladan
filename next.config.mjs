@@ -75,6 +75,44 @@ const nextConfig = {
     },
   },
 
+  // Baseline security headers for every response. The cookie-authenticated
+  // operator UI is what they protect; they're harmless on the bearer-token
+  // `/api` + `/mcp` surfaces (MCP App widgets are delivered as `ui://`
+  // resource content over MCP, never as framable HTTP pages, so the global
+  // anti-framing headers break nothing). HSTS is deliberately absent — TLS
+  // terminates at the reverse proxy, which is where HSTS must be sent (see
+  // docs/deploy.md). The CSP is Report-Only while the violation surface is
+  // mapped; enforcement is the follow-up once the console stays quiet.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          {
+            key: "Content-Security-Policy-Report-Only",
+            value: [
+              "default-src 'self'",
+              // Next.js hydration + dev runtime need inline/eval; tightening
+              // to nonces is part of the enforcement follow-up.
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              "style-src 'self' 'unsafe-inline'",
+              "img-src 'self' data: blob:",
+              "font-src 'self' data:",
+              "connect-src 'self'",
+              "frame-ancestors 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
+            ].join("; "),
+          },
+        ],
+      },
+    ];
+  },
+
   // Public `/.well-known/*` URLs that need to be reachable at the literal
   // path the spec/clients expect, even though Next.js skips dot-prefixed
   // directories during App-Router file discovery. We host the handlers

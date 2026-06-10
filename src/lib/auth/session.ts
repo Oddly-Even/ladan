@@ -17,6 +17,22 @@ import { decryptString, encryptString } from "@/lib/crypto/encryption";
 export const SESSION_COOKIE = "ladan_session";
 const DEFAULT_MAX_AGE_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
+/**
+ * Whether auth cookies carry the `Secure` attribute. `COOKIE_SECURE`
+ * (`true`/`false`) overrides; otherwise it follows `NODE_ENV === "production"`.
+ * The override exists for deployments where transport security and NODE_ENV
+ * disagree — e.g. a production build trialled over plain HTTP on a LAN
+ * (`COOKIE_SECURE=false`, or the session cookie never sticks), or a dev build
+ * exposed behind TLS (`COOKIE_SECURE=true`). Read straight off process.env —
+ * this also runs in the proxy middleware, outside the zod config loader.
+ */
+export function cookieSecure(): boolean {
+  const v = process.env.COOKIE_SECURE;
+  if (v === "true" || v === "1") return true;
+  if (v === "false" || v === "0") return false;
+  return process.env.NODE_ENV === "production";
+}
+
 export type SessionIssuer = "local" | "oidc";
 
 export type SessionData = {

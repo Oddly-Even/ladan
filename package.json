@@ -157,5 +157,9 @@
   "trustedDependencies": [
     "protobufjs",
     "unrs-resolver"
-  ]
+  ],
+  "overrides": {
+    "tmp": "^0.2.6",
+    "file-type": "^21.3.1"
+  }
 }

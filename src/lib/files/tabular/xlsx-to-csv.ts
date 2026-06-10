@@ -14,6 +14,7 @@
  * RFC 4180 quoting for us — newlines and commas inside cells survive.
  */
 import ExcelJS from "exceljs";
+import { assertZipWithinBounds } from "../zip-guard";
 
 export type SheetCsv = {
   /** User-visible sheet name as it appears in Excel. */
@@ -28,6 +29,8 @@ export type SheetCsv = {
  * confuse the LLM later).
  */
 export async function convertXlsxToCsvSheets(xlsxBytes: Buffer): Promise<SheetCsv[]> {
+  // XLSX is a zip; refuse decompression bombs before ExcelJS inflates it.
+  assertZipWithinBounds(xlsxBytes);
   const workbook = new ExcelJS.Workbook();
   // ExcelJS ships an older un-parameterized `Buffer` type that TS can't
   // reconcile with modern `Buffer<ArrayBufferLike>` — same runtime value,

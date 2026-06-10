@@ -134,6 +134,47 @@ describe("bulk push REST API", () => {
     expect(res.status).toBe(413);
   });
 
+  it("requires the ingest capability for writes but not for status reads", async () => {
+    const { source } = await seed();
+    // A capability-scoped key WITHOUT `ingest`: may poll status, may not write.
+    const knowledgeOnly = await createApiKey({
+      name: "knowledge-only key",
+      scopeKind: "all",
+      capabilities: ["knowledge"],
+    });
+    const denied = await BULK(
+      bulkRequest(source.id, knowledgeOnly.cleartext, {
+        documents: [{ externalId: "x", text: "X content." }],
+      }),
+      { params: Promise.resolve({ id: source.id }) },
+    );
+    expect(denied.status).toBe(403);
+    const deniedBody = (await denied.json()) as { error: string };
+    expect(deniedBody.error).toMatch(/ingest/);
+
+    const status = await STATUS(
+      new Request(`http://localhost:3001/api/sources/${source.id}/documents/status`, {
+        headers: { authorization: `Bearer ${knowledgeOnly.cleartext}` },
+      }),
+      { params: Promise.resolve({ id: source.id }) },
+    );
+    expect(status.status).toBe(200);
+
+    // An `ingest`-capable key writes fine.
+    const ingestKey = await createApiKey({
+      name: "ingest key",
+      scopeKind: "all",
+      capabilities: ["ingest"],
+    });
+    const accepted = await BULK(
+      bulkRequest(source.id, ingestKey.cleartext, {
+        documents: [{ externalId: "x", text: "X content." }],
+      }),
+      { params: Promise.resolve({ id: source.id }) },
+    );
+    expect(accepted.status).toBe(202);
+  });
+
   it("returns 429 with Retry-After when the pending backlog is saturated", async () => {
     const { source, key } = await seed();
     pendingRef.value = 1_000_000;

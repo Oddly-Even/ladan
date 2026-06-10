@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { withAudit } from "@/lib/audit/audited";
 import { authorizeSourceBearer } from "@/lib/api/source-bearer";
+import { readJsonBounded } from "@/lib/api/body-limit";
+import { publicErrorMessage } from "@/lib/api/errors";
 import { loadConfig } from "@/lib/config";
+
+// One bulk request buffers at most this much JSON. A full batch of maximal
+// documents exceeds it — the answer is more, smaller batches, which the
+// pusher needs for the 429 backpressure contract anyway.
+const BULK_MAX_BODY_BYTES = 64 * 1024 * 1024;
 import { SourceDocumentBulkUpsertSchema } from "@/lib/schemas/data-source";
 import {
   pendingPushDocCount,
@@ -26,15 +33,17 @@ type ItemResult =
  */
 export async function POST(request: Request, ctx: { params: Params }) {
   const { id } = await ctx.params;
-  const resolved = await authorizeSourceBearer(request, id);
-  if (!resolved) {
-    return NextResponse.json(
-      { error: "missing, invalid, or out-of-scope bearer" },
-      { status: 401 },
-    );
+  const auth = await authorizeSourceBearer(request, id);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const resolved = auth.key;
 
-  const parsed = SourceDocumentBulkUpsertSchema.safeParse(await request.json());
+  const body = await readJsonBounded(request, BULK_MAX_BODY_BYTES);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+  const parsed = SourceDocumentBulkUpsertSchema.safeParse(body.value);
   if (!parsed.success) {
     return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
@@ -111,7 +120,7 @@ export async function POST(request: Request, ctx: { params: Params }) {
     );
     return NextResponse.json(result, { status: 202 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = publicErrorMessage(err);
     if (message.includes("not found"))
       return NextResponse.json({ error: message }, { status: 404 });
     return NextResponse.json({ error: message }, { status: 400 });

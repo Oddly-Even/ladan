@@ -16,6 +16,7 @@ function translateApiError(
 ): string {
   if (code === "invalid_credentials") return t("errors.invalidCredentials");
   if (code === "missing_fields") return t("errors.missingFields");
+  if (code === "too_many_attempts") return t("errors.tooManyAttempts");
   return t("errors.signInFailed", { status });
 }
 
@@ -66,7 +67,14 @@ export function LoginForm({
       if (body.mustChangeCredentials) {
         router.replace("/login/change-credentials");
       } else {
-        router.replace(next && next.startsWith("/") ? next : "/");
+        // In-app paths only: a protocol-relative "//evil.com" (or "/\evil.com",
+        // which browsers normalize the same way) also passes startsWith("/"),
+        // and would turn ?next= into an open redirect off-origin.
+        const safeNext =
+          next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\")
+            ? next
+            : "/";
+        router.replace(safeNext);
       }
       router.refresh();
     } catch (err) {

@@ -132,6 +132,7 @@
     "errors": {
       "invalidCredentials": "Användarnamn eller lösenord är felaktigt.",
       "missingFields": "Användarnamn och lösenord krävs.",
+      "tooManyAttempts": "För många inloggningsförsök. Vänta en stund och försök igen.",
       "signInFailed": "Inloggning misslyckades ({status})",
       "network": "Nätverksfel",
       "idpNotConfigured": "IdP-inloggning är inte konfigurerad i den här installationen.",
@@ -2174,6 +2175,8 @@
       "trustHelp": "Läs slutanvändaren från headers som integrationen skickar. Säkerheten är bara så stark som nyckelns sekretess och nätverksvägen — håll detta avstängt om inte integrationen kan rensa inkommande användarheaders.",
       "profileLabel": "Headerprofil",
       "profileHelp": "Vilken konvention för vidarebefordrade headers integrationen använder.",
+      "trustWarningTitle": "Ingen nätverksbindning — identitetshuvuden kan förfalskas",
+      "trustWarningBody": "Den som har åtkomstens bearer kan själv sätta identitetshuvudena och utge sig för att vara vilken slutanvändare som helst. Lägg till integrationsserverns IP under Tillåtna käll-IP nedan så accepteras vidarebefordrad identitet bara därifrån.",
       "profile": {
         "openwebui": "OpenWebUI (X-OpenWebUI-User-*)",
         "eneo": "Eneo (X-Eneo-User-*, roll, tenant)",

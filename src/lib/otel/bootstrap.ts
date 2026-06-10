@@ -34,7 +34,11 @@ import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
 import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { BatchLogRecordProcessor } from "@opentelemetry/sdk-logs";
-import { BatchSpanProcessor, type SpanProcessor } from "@opentelemetry/sdk-trace-base";
+import {
+  BatchSpanProcessor,
+  type ReadableSpan,
+  type SpanProcessor,
+} from "@opentelemetry/sdk-trace-base";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import {
   ATTR_SERVICE_NAME,
@@ -78,8 +82,14 @@ export function register(): void {
   const spanProcessors: SpanProcessor[] = [];
   if (langfuse) spanProcessors.push(langfuse);
   if (exportFullTracesToOtlp) {
+    // Scrubbed: HTTP auto-instrumentation records full request URLs, and some
+    // of ours carry capabilities in query params (asset-URL `sig` HMACs are
+    // durable fetch authority). Anyone with trace-backend access must not be
+    // able to harvest them.
     spanProcessors.push(
-      new BatchSpanProcessor(new OTLPTraceExporter({ url: `${endpoint}/v1/traces`, headers })),
+      new UrlQuerySecretScrubProcessor(
+        new BatchSpanProcessor(new OTLPTraceExporter({ url: `${endpoint}/v1/traces`, headers })),
+      ),
     );
   }
 
@@ -124,6 +134,42 @@ export async function shutdown(): Promise<void> {
     // ignore — already shutting down
   }
   sdk = null;
+}
+
+// Query params whose values are credentials/capabilities. `sig` is the
+// asset-URL HMAC (non-expiring fetch authority); the rest are belt-and-braces
+// for future surfaces.
+const SECRET_QUERY_PARAMS = /([?&](?:sig|token|key|secret|bearer)=)[^&\s]*/gi;
+const URL_ATTRIBUTE_KEYS = ["url.full", "url.query", "http.url", "http.target"] as const;
+
+/**
+ * Wraps the full-fidelity OTLP processor and scrubs secret-bearing query
+ * params off URL span attributes before export. Mutation happens in `onEnd`
+ * (after instrumentation set the attributes, before the batcher serializes).
+ */
+class UrlQuerySecretScrubProcessor implements SpanProcessor {
+  constructor(private readonly inner: SpanProcessor) {}
+  onStart(...args: Parameters<SpanProcessor["onStart"]>): void {
+    this.inner.onStart(...args);
+  }
+  onEnd(span: ReadableSpan): void {
+    // ReadableSpan types attributes as readonly; at runtime it's the live
+    // attribute bag, which is exactly where the scrub has to happen.
+    const attrs = span.attributes as Record<string, unknown>;
+    for (const key of URL_ATTRIBUTE_KEYS) {
+      const value = attrs[key];
+      if (typeof value === "string" && value.includes("=")) {
+        attrs[key] = value.replace(SECRET_QUERY_PARAMS, "$1<redacted>");
+      }
+    }
+    this.inner.onEnd(span);
+  }
+  shutdown(): Promise<void> {
+    return this.inner.shutdown();
+  }
+  forceFlush(): Promise<void> {
+    return this.inner.forceFlush();
+  }
 }
 
 /**

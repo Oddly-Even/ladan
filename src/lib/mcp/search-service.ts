@@ -43,6 +43,7 @@
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import { embed } from "ai";
 import { db } from "@/lib/db/client";
+import { uuidArrayLiteral } from "@/lib/db/uuid-array";
 import { collection, embeddingModel, providerCredential } from "@/lib/db/schema";
 import {
   derivedTableName,
@@ -1196,10 +1197,8 @@ async function defaultEmbedQuery(
   };
 }
 
-function idArrayLiteralFor(ids: string[]): string {
-  if (ids.length === 0) return "ARRAY[]::uuid[]";
-  return "ARRAY[" + ids.map((id) => `'${id}'`).join(",") + "]::uuid[]";
-}
+// UUID-validated literal builder — see src/lib/db/uuid-array.ts.
+const idArrayLiteralFor = uuidArrayLiteral;
 
 // ---------------------------------------------------------------------------
 // Scope coverage

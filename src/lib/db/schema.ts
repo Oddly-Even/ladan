@@ -760,15 +760,15 @@ export const mcpServer = pgTable(
 /**
  * API key: a first-class bearer credential operators mint and manage from the
  * `/api-keys` page. Replaces the per-MCP `mcp_token_hash` model. A key is
- * either **global** (`scopeKind='all'` — accepted by any `api_key`-mode MCP
- * server) or **restricted** (`scopeKind='restricted'` — accepted only by MCP
- * servers listed in `api_key_mcp_server`).
+ * either **global** (`scopeKind='all'` — accepted by any `api_key`-mode *data*
+ * MCP server; system endpoints need an explicit `api_key_mcp_server` row) or
+ * **restricted** (`scopeKind='restricted'` — accepted only by MCP servers
+ * listed in `api_key_mcp_server`).
  *
  * Lookup is two-stage: `tokenLookupPrefix` (first 12 chars of cleartext) is
  * an indexed equality probe; the surviving candidate row is then argon2-
- * verified against `tokenHash`. Migrated rows from the old per-MCP scheme
- * store `tokenLookupPrefix=''` (the cleartext is unrecoverable from an
- * argon2 hash); resolution scans only the empty-prefix bucket as a fallback.
+ * verified against `tokenHash`. A candidate matching no prefix is rejected
+ * with no argon2 work.
  *
  * Revocation is soft (`revokedAt`) so audit history stays tied to a key
  * even after it stops working. Rotation overwrites `tokenHash` /
@@ -1592,6 +1592,16 @@ export const stagedFile = pgTable(
     sizeBytes: integer("size_bytes").notNull(),
     storageKey: text("storage_key").notNull(),
     contentHash: bytea("content_hash").notNull(),
+    /**
+     * The api_key that staged the bytes. `GET /api/uploads/[id]` only serves
+     * the row to this key, so one integration's staged bytes can't be fetched
+     * with another integration's bearer (the id alone is unguessable, but a
+     * leaked/logged URL shouldn't be enough). SET NULL on key deletion — the
+     * row is transient and the server-internal consume path doesn't need it.
+     */
+    mintedByApiKeyId: uuid("minted_by_api_key_id").references(() => apiKey.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** NOT NULL — staging is always transient. */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -1909,10 +1919,11 @@ export const auditLog = pgTable(
     traceId: text("trace_id"),
     spanId: text("span_id"),
     /**
-     * Client IP of the caller (X-Forwarded-For first hop), `/24`-masked when
-     * `AUDIT_MASK_IP`. Null for internal/worker calls with no request context.
-     * Folded into the hash chain **omit-when-absent** (see recordAudit), so
-     * rows written before this column existed still verify.
+     * Client IP of the caller (trusted-proxy hop of X-Forwarded-For, see
+     * `TRUSTED_PROXY_HOPS`), `/24`-masked when `AUDIT_MASK_IP`. Null for
+     * internal/worker calls with no request context. Folded into the hash
+     * chain **omit-when-absent** (see recordAudit), so rows written before
+     * this column existed still verify.
      */
     sourceIp: text("source_ip"),
     /** Previous row's row_hash. Genesis row uses 32 zero bytes. */
