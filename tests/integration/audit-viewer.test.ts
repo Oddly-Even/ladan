@@ -23,6 +23,7 @@ beforeEach(async () => {
 
 afterAll(() => {
   delete process.env.AUDIT_MASK_IP;
+  delete process.env.TRUSTED_PROXY_HOPS;
   delete process.env.LANGFUSE_HOST;
   delete process.env.LANGFUSE_PROJECT_ID;
   _resetConfigCache();
@@ -40,11 +41,37 @@ describe("maskIp", () => {
   });
 });
 
-describe("clientIpFromRequest", () => {
-  it("takes the first X-Forwarded-For hop (the original client)", () => {
-    expect(clientIpFromRequest(req({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" }))).toBe("1.2.3.4");
+describe("clientIpFromRequest — trusted-proxy anchored", () => {
+  it("takes the hop appended by the trusted proxy (last entry with the default 1 hop)", () => {
+    // "1.2.3.4" arrived from the wire (client-supplied, spoofable); the
+    // trusted proxy appended the real peer "5.6.7.8".
+    expect(clientIpFromRequest(req({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" }))).toBe("5.6.7.8");
   });
-  it("falls back to X-Real-IP", () => {
+  it("counts hops from the right when behind a 2-proxy chain", () => {
+    process.env.TRUSTED_PROXY_HOPS = "2";
+    _resetConfigCache();
+    expect(clientIpFromRequest(req({ "x-forwarded-for": "6.6.6.6, 1.2.3.4, 10.0.0.1" }))).toBe(
+      "1.2.3.4",
+    );
+    delete process.env.TRUSTED_PROXY_HOPS;
+    _resetConfigCache();
+  });
+  it("returns undefined when the chain is shorter than the trusted hop count", () => {
+    process.env.TRUSTED_PROXY_HOPS = "2";
+    _resetConfigCache();
+    expect(clientIpFromRequest(req({ "x-forwarded-for": "1.2.3.4" }))).toBeUndefined();
+    delete process.env.TRUSTED_PROXY_HOPS;
+    _resetConfigCache();
+  });
+  it("ignores forwarded headers entirely with TRUSTED_PROXY_HOPS=0 (no proxy)", () => {
+    process.env.TRUSTED_PROXY_HOPS = "0";
+    _resetConfigCache();
+    expect(clientIpFromRequest(req({ "x-forwarded-for": "1.2.3.4" }))).toBeUndefined();
+    expect(clientIpFromRequest(req({ "x-real-ip": "9.9.9.9" }))).toBeUndefined();
+    delete process.env.TRUSTED_PROXY_HOPS;
+    _resetConfigCache();
+  });
+  it("falls back to X-Real-IP when XFF is absent", () => {
     expect(clientIpFromRequest(req({ "x-real-ip": "9.9.9.9" }))).toBe("9.9.9.9");
   });
   it("returns undefined when no IP header is present", () => {

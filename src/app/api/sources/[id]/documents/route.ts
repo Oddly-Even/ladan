@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { withAudit } from "@/lib/audit/audited";
 import { authorizeSourceBearer } from "@/lib/api/source-bearer";
+import { readJsonBounded } from "@/lib/api/body-limit";
+import { publicErrorMessage } from "@/lib/api/errors";
 import { SourceDocumentUpsertSchema } from "@/lib/schemas/data-source";
+
+// Generous envelope over the schema's per-field caps (MAX_DOCUMENT_CHARS of
+// content + metadata + JSON escaping) — bounds what one request can buffer.
+const SINGLE_DOC_MAX_BODY_BYTES = 8 * 1024 * 1024;
 import { resolvePushCtx, upsertPushDocumentRaw } from "@/lib/data-sources/documents";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
 
@@ -17,15 +23,17 @@ type Params = Promise<{ id: string }>;
  */
 export async function POST(request: Request, ctx: { params: Params }) {
   const { id } = await ctx.params;
-  const resolved = await authorizeSourceBearer(request, id);
-  if (!resolved) {
-    return NextResponse.json(
-      { error: "missing, invalid, or out-of-scope bearer" },
-      { status: 401 },
-    );
+  const auth = await authorizeSourceBearer(request, id);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const resolved = auth.key;
 
-  const parsed = SourceDocumentUpsertSchema.safeParse(await request.json());
+  const body = await readJsonBounded(request, SINGLE_DOC_MAX_BODY_BYTES);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+  const parsed = SourceDocumentUpsertSchema.safeParse(body.value);
   if (!parsed.success) {
     return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
@@ -46,13 +54,16 @@ export async function POST(request: Request, ctx: { params: Params }) {
       },
       async () => upsertPushDocumentRaw(id, parsed.data, pushCtx),
     );
-    if (outcome.kind === "accepted") await enqueuePushDrain(id);
+    // Only wake the drain when (re)embedding is actually needed. A
+    // presentational-only re-push (e.g. a folder move) is `accepted` but
+    // `needsDrain: false` — the row updated in place and stays `ready`.
+    if (outcome.needsDrain) await enqueuePushDrain(id);
     return NextResponse.json(
       { id: outcome.id, externalId: outcome.externalId, status: outcome.status },
       { status: 202 },
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = publicErrorMessage(err);
     if (message.includes("not found"))
       return NextResponse.json({ error: message }, { status: 404 });
     return NextResponse.json({ error: message }, { status: 400 });

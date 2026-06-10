@@ -22,6 +22,8 @@ export type PairableServer = {
   defaultName: string;
   /** The deployment control-plane (management) server — labelled distinctly. */
   isManagement: boolean;
+  /** Carries session-scoped file tools, which a released Eneo can't drive yet. */
+  hasFileWorkbenchTools: boolean;
 };
 
 /** A currently-registered server, to pre-fill the Manage dialog. */
@@ -180,10 +182,20 @@ export function PairConnectionButton({
                         {t("controlPlaneBadge")}
                       </Badge>
                     ) : null}
+                    {s.hasFileWorkbenchTools ? (
+                      <Badge variant="warning" className="text-[10px]">
+                        {t("fileToolsBadge")}
+                      </Badge>
+                    ) : null}
                     <Badge variant="soft" className="ml-auto font-mono text-[10px]">
                       /mcp/{s.slug}
                     </Badge>
                   </label>
+                  {checked && s.hasFileWorkbenchTools ? (
+                    <p className="text-warning pl-7 text-[11px] leading-snug">
+                      {t("fileToolsWarning")}
+                    </p>
+                  ) : null}
                   {checked ? (
                     <div className="grid gap-1 pl-7">
                       <Label

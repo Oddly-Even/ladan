@@ -14,7 +14,6 @@ import {
   getApiKeyDataSources,
   listApiKeys,
   loadApiKeyWithScope,
-  resolveApiKeyCeiling,
   revokeApiKey,
   rotateApiKey,
   setApiKeyDataSources,
@@ -237,11 +236,13 @@ export const ApiKeyScopeWireShape = ApiKeyScopeObject.shape;
 
 /**
  * Creator-ceiling attenuation ("Anna can't grant salaries"): when the *calling*
- * credential is itself a scoped api-key, a newly minted/edited child scope must
- * be ⊆ the caller's own collection + capability ceiling. Operators (UI) and
- * unscoped/admin keys are unrestricted. This is the server-side gate behind the
- * UI's picker narrowing — defense-in-depth so a scoped key can never mint a
- * broader one (which would also be a privilege-escalation hole).
+ * credential is itself an api-key, a newly minted/edited child scope must be
+ * ⊆ the caller's own grant on EVERY axis — surfaces, collections, and
+ * capabilities. Operators (UI) are unrestricted. This is the server-side gate
+ * behind the UI's picker narrowing — defense-in-depth so a scoped key can
+ * never mint a broader one (which would be a privilege-escalation hole).
+ * `provisioning` is never key-mintable at all — it is created only via the
+ * dedicated operator-session command in `commands/eneo.ts`.
  */
 async function assertWithinCallerCeiling(
   authz: AuthzContext,
@@ -253,8 +254,17 @@ async function assertWithinCallerCeiling(
   if (child.surfaces?.includes("provisioning")) {
     throw new Error("an api key cannot mint or edit a provisioning grant");
   }
-  const parent = await resolveApiKeyCeiling(authz.actorRef);
-  if (parent.collectionIds !== null) {
+  const parent = await loadApiKeyWithScope(authz.actorRef);
+  if (!parent) throw new Error("minting api key not found");
+  // Surfaces: the child's set must be ⊆ the parent's (an mcp-only key can't
+  // mint a rest-capable one). The default (omitted) child set is mcp+rest.
+  const childSurfaces = child.surfaces ?? ["mcp", "rest"];
+  const parentSurfaces = new Set(parent.surfaces);
+  const outsideSurfaces = childSurfaces.filter((surface) => !parentSurfaces.has(surface));
+  if (outsideSurfaces.length > 0) {
+    throw new Error(`surface(s) outside the minting key's grant: ${outsideSurfaces.join(", ")}`);
+  }
+  if (parent.collectionIds.length > 0) {
     const childCols = child.collections ?? [];
     if (childCols.length === 0) {
       throw new Error(
@@ -463,6 +473,27 @@ export function setApiKeyDataSourcesCommand(
       params: { dataSourceIds },
     },
     async () => {
+      // Attenuation on the data-source axis: when the minting key is itself
+      // source-clamped (rows present), the child's set must be a non-empty
+      // subset — an empty set now means "every push source", which would
+      // widen past the parent.
+      if (authz.actorKind === "api-key" && authz.actorRef) {
+        const parentSources = await getApiKeyDataSources(authz.actorRef);
+        if (parentSources.length > 0) {
+          if (dataSourceIds.length === 0) {
+            throw new Error(
+              "a source-clamped api key cannot grant unrestricted push-source access",
+            );
+          }
+          const allowed = new Set(parentSources);
+          const outside = dataSourceIds.filter((dsId) => !allowed.has(dsId));
+          if (outside.length > 0) {
+            throw new Error(
+              `data source(s) outside the minting key's scope: ${outside.join(", ")}`,
+            );
+          }
+        }
+      }
       const result = await setApiKeyDataSources(id, dataSourceIds);
       if (!result) throw new Error(`api_key ${id} not found`);
       return result;

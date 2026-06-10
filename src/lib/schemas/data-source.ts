@@ -40,15 +40,49 @@ export const CollectionSourceCreateSchema = z
   .union([PushSourceCreateSchema, WebSourceCreateSchema])
   .openapi("CollectionSourceCreate");
 
+/**
+ * Per-document content ceiling for the push API (chars of `text`/`markdown`,
+ * serialized chars of `json`). ~0.5M chars ≈ a few hundred pages of prose —
+ * past that the document should arrive as a binary via /documents/file.
+ */
+export const MAX_DOCUMENT_CHARS = 500_000;
+
 export const SourceDocumentUpsertSchema = z
   .object({
     externalId: z.string().min(1).max(500),
     title: z.string().min(1).max(500).nullable().optional(),
     uri: z.string().min(1).max(2000).nullable().optional(),
+    path: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(400)
+          // \x1f is PATH_SEP in the derived path_text column — a segment
+          // containing it would forge phantom folder boundaries in browse +
+          // path_prefix scoping. Reject all C0 controls while we're at it.
+          .refine((s) => !/[\x00-\x1f]/.test(s), {
+            message: "path segments must not contain control characters",
+          }),
+      )
+      .max(64)
+      .nullable()
+      .optional()
+      .describe(
+        'Ancestor folder chain (breadcrumb), root-first, EXCLUDING the document\'s own title, e.g. ["Shared Documents","HR","Benefits"]. Lets a hierarchical source (SharePoint, a file share) be browsed and searched as a tree without nesting collections. This is NOT the document URL — use `uri` for that. Omit or pass null/[] for root. Changing only the path moves the document without re-embedding it.',
+      ),
     mimeType: z.string().min(1).max(200).optional(),
-    text: z.string().optional(),
-    markdown: z.string().optional(),
-    json: z.unknown().optional(),
+    // Content caps keep a single pushed document bounded (chunking, embedding,
+    // and worker memory all scale with it). Push larger artifacts as binaries
+    // via /documents/file, which routes through the extractor pipeline.
+    text: z.string().max(MAX_DOCUMENT_CHARS).optional(),
+    markdown: z.string().max(MAX_DOCUMENT_CHARS).optional(),
+    json: z
+      .unknown()
+      .optional()
+      .refine((v) => v === undefined || JSON.stringify(v).length <= MAX_DOCUMENT_CHARS, {
+        message: `json content exceeds ${MAX_DOCUMENT_CHARS} serialized characters`,
+      }),
     metadata: z.record(z.string(), z.unknown()).optional(),
   })
   .refine(
@@ -86,13 +120,32 @@ export const SourceDocumentFileResponseSchema = z
     sizeBytes: z.number().int().nonnegative(),
     status: z.string(),
     createdAt: z.iso.datetime(),
+    kind: z
+      .enum(["accepted", "unchanged"])
+      .describe(
+        "`unchanged` ⇔ the request re-sent identical bytes for an existing `externalId`: a true no-op, nothing was re-ingested.",
+      ),
+    externalId: z.string().nullable(),
   })
   .openapi("SourceDocumentFileResponse");
 
 /**
- * Body of `PUT /api/api-keys/{id}/data-sources` — full replace of a key's
- * push-source grants (empty ⇒ unrestricted). The response echoes the same
- * shape back.
+ * Body of `POST /api/sources/{id}/sync/complete` — close out a full re-sync.
+ * `since` is the timestamp the client recorded BEFORE it began pushing; every
+ * document not seen since then is treated as deleted upstream and removed.
+ * `dryRun` reports the count without deleting.
+ */
+export const SyncCompleteSchema = z
+  .object({
+    since: z.iso.datetime(),
+    dryRun: z.boolean().optional(),
+  })
+  .openapi("SyncComplete");
+export type SyncComplete = z.infer<typeof SyncCompleteSchema>;
+
+/**
+ * Body of `PUT /api/api-keys/{id}/data-sources` — full replace of a restricted
+ * key's push-source grants. The response echoes the same shape back.
  */
 export const ApiKeyDataSourcesUpdateSchema = z
   .object({

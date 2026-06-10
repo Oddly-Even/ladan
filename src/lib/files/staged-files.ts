@@ -32,6 +32,8 @@ export type CreateStagedFileInput = {
   storageKey: string;
   contentHash: Buffer;
   expiresAt: Date;
+  /** The staging api_key, when bearer-minted — scopes the HTTP download. */
+  mintedByApiKeyId?: string | null;
 };
 
 export class StagedUploadError extends Error {
@@ -61,7 +63,12 @@ export type StagedUploadPublic = {
  *
  * Throws `StagedUploadError` whose `status` maps to an HTTP response code.
  */
-export async function performStagedUpload(file: File): Promise<StagedUploadPublic> {
+export async function performStagedUpload(
+  file: File,
+  // Absent for the operator-session playground path (no api_key behind it);
+  // bearer-minted rows are scoped to their key on HTTP download.
+  opts: { mintedByApiKeyId?: string | null } = {},
+): Promise<StagedUploadPublic> {
   const cfg = loadConfig();
   const mime = (file.type || "application/octet-stream").toLowerCase();
   const baseMime = mime.split(";")[0]?.trim() ?? "";
@@ -102,6 +109,7 @@ export async function performStagedUpload(file: File): Promise<StagedUploadPubli
       storageKey,
       contentHash: fileContentHash(bytes),
       expiresAt,
+      mintedByApiKeyId: opts.mintedByApiKeyId ?? null,
     });
   } catch (err) {
     try {
@@ -135,6 +143,7 @@ export async function createStagedFile(input: CreateStagedFileInput): Promise<St
       storageKey: input.storageKey,
       contentHash: input.contentHash,
       expiresAt: input.expiresAt,
+      mintedByApiKeyId: input.mintedByApiKeyId ?? null,
     })
     .returning();
   if (!row) throw new Error("staged_file insert returned no row");

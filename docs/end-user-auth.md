@@ -121,6 +121,12 @@ order:
 2. The deployment's reverse proxy (and OpenWebUI) must strip inbound
    `X-OpenWebUI-User-*` / `X-Forwarded-*` from untrusted clients and re-add them
    itself. This is a deployment prerequisite for the asserted tier.
-3. Set a per-grant IP allowlist so only the proxy's egress can use the grant.
+3. Set a per-grant IP allowlist so only the integration server's egress can use
+   the grant. The grant editor shows a warning whenever forwarded trust is
+   enabled without one. The IP it matches is trust-anchored: it is taken from
+   the `X-Forwarded-For` hop appended by your own proxy (`TRUSTED_PROXY_HOPS`,
+   see [Configuration](configuration.md)), not from a client-suppliable header
+   — but that anchor only holds when callers cannot bypass the proxy, so do not
+   expose the app port directly alongside it.
 4. For the spoof-proof tier, use an `oauth`-mode server so the end-user presents
    a verified JWT.

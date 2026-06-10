@@ -48,7 +48,6 @@ jobs:
       S3_ENDPOINT: http://localhost:9000
       # Dev-only secrets for CI — generated per-run, never deployed.
       APP_ENCRYPTION_KEY: ${{ secrets.CI_APP_ENCRYPTION_KEY || 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=' }}
-      ADMIN_SECRET: ci-admin-secret-not-real-and-not-short-enough
     steps:
       - uses: actions/checkout@v5
 

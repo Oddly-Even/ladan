@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, TriangleAlert } from "lucide-react";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -145,6 +146,22 @@ export function EndUserAccessCard({
                 </SelectContent>
               </Select>
               <p className="text-muted-foreground text-[11px]">{t("profileHelp")}</p>
+              {value.forwardedHeaderProfile === "eneo" ? (
+                <p className="text-warning text-[11px] leading-snug">
+                  {t("profileEneoExperimentalHint")}
+                </p>
+              ) : null}
+              {value.ipAllowCidrs.trim().length === 0 ? (
+                // Forwarded identity without a network anchor: anyone holding
+                // the bearer can assert any end-user. Nudge toward the source-IP
+                // allowlist (the field below), which is the real mitigation for
+                // the asserted tier.
+                <Alert>
+                  <TriangleAlert />
+                  <AlertTitle>{t("trustWarningTitle")}</AlertTitle>
+                  <AlertDescription>{t("trustWarningBody")}</AlertDescription>
+                </Alert>
+              ) : null}
             </div>
           ) : null}
         </div>

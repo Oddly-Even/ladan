@@ -11,8 +11,14 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { collection, dataSource } from "@/lib/db/schema";
 import { authorizeSourceBearer } from "@/lib/api/source-bearer";
+import { readFormDataBounded } from "@/lib/api/body-limit";
 import { withAudit } from "@/lib/audit/audited";
 import { performUpload, UploadError } from "@/lib/files/upload";
+import { loadConfig } from "@/lib/config";
+
+// Multipart envelope headroom on top of the file-byte cap (boundaries,
+// part headers, the externalId field).
+const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 
 export const dynamic = "force-dynamic";
 
@@ -20,13 +26,11 @@ type Params = Promise<{ id: string }>;
 
 export async function POST(request: Request, ctx: { params: Params }) {
   const { id } = await ctx.params;
-  const resolved = await authorizeSourceBearer(request, id);
-  if (!resolved) {
-    return NextResponse.json(
-      { error: "missing, invalid, or out-of-scope bearer" },
-      { status: 401 },
-    );
+  const auth = await authorizeSourceBearer(request, id);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const resolved = auth.key;
 
   const [src] = await db
     .select({ slug: collection.slug, paused: dataSource.paused })
@@ -41,18 +45,16 @@ export async function POST(request: Request, ctx: { params: Params }) {
     return NextResponse.json({ error: "source paused" }, { status: 409 });
   }
 
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch (err) {
-    return NextResponse.json(
-      {
-        error: "invalid multipart/form-data",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 400 },
-    );
+  // Bounded read BEFORE parsing: without it the whole body is buffered into
+  // memory before performUpload's MAX_UPLOAD_BYTES check ever runs.
+  const formResult = await readFormDataBounded(
+    request,
+    loadConfig().MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES,
+  );
+  if (!formResult.ok) {
+    return NextResponse.json({ error: formResult.error }, { status: formResult.status });
   }
+  const form = formResult.value;
 
   const fileField = form.get("file");
   if (!(fileField instanceof File)) {
@@ -62,6 +64,23 @@ export async function POST(request: Request, ctx: { params: Params }) {
     );
   }
 
+  // Optional pusher-supplied identity — same bounds as the JSON path's
+  // SourceDocumentUpsertSchema.externalId. Enables upsert-in-place and
+  // DELETE /documents/{externalId} for binary documents.
+  const externalIdField = form.get("externalId");
+  if (
+    externalIdField !== null &&
+    (typeof externalIdField !== "string" ||
+      externalIdField.length < 1 ||
+      externalIdField.length > 500)
+  ) {
+    return NextResponse.json(
+      { error: "`externalId` must be a string of 1-500 characters" },
+      { status: 400 },
+    );
+  }
+  const externalId = externalIdField ?? undefined;
+
   try {
     const result = await withAudit(
       {
@@ -69,9 +88,9 @@ export async function POST(request: Request, ctx: { params: Params }) {
         actorKind: "api-key",
         actorRef: resolved.apiKeyId,
         targetType: "uploaded_file",
-        params: { dataSourceId: id, name: fileField.name, mimeType: fileField.type },
+        params: { dataSourceId: id, name: fileField.name, mimeType: fileField.type, externalId },
       },
-      async () => performUpload(src.slug, fileField, { dataSourceId: id }),
+      async () => performUpload(src.slug, fileField, { dataSourceId: id, externalId }),
     );
     return NextResponse.json(result, { status: 202 });
   } catch (err) {

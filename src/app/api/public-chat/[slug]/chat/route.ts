@@ -12,7 +12,7 @@ import { z } from "zod";
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 import { resolveCompletionEndpointBySlug } from "@/lib/completion-endpoints/store";
 import { verifyPublicChatToken } from "@/lib/completion-endpoints/token";
-import { checkRateLimit } from "@/lib/completion-endpoints/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { runEndpointChat } from "@/lib/completion-endpoints/chat-runner";
 import { resolveCompletionModel, chatModelForCredential } from "@/lib/llm/chat-model";
 import { loadProviderCredential } from "@/lib/providers/credentials";

@@ -13,7 +13,12 @@ import { db } from "@/lib/db/client";
 import { collection } from "@/lib/db/schema";
 import { loadConfig } from "@/lib/config";
 import { s3Storage, storageKeyForFile } from "./storage";
-import { createUploadedFile, type UploadedFileRow } from "./uploaded-files";
+import {
+  createUploadedFile,
+  deleteUploadedFile,
+  loadUploadedFileByExternalId,
+  type UploadedFileRow,
+} from "./uploaded-files";
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";
 import { SUPPORTED_MIME_TYPES, getExtractor } from "./extractors";
 import { fileContentHash } from "./process-file-ingest";
@@ -33,17 +38,30 @@ export class UploadError extends Error {
 export type UploadResult = Pick<
   UploadedFileRow,
   "id" | "name" | "mimeType" | "sizeBytes" | "status" | "createdAt"
->;
+> & {
+  /**
+   * `unchanged` ⇔ a push re-sent identical bytes for an existing
+   * `externalId` — nothing was written and no re-ingest was queued
+   * (the file counterpart of the JSON path's `status: unchanged`).
+   */
+  kind: "accepted" | "unchanged";
+  externalId: string | null;
+};
 
 /**
  * Side effects: PUT to S3 → INSERT `uploaded_file` → enqueue ingest job.
  * If the DB insert fails the S3 object is best-effort cleaned up; if cleanup
  * fails an orphan object remains (bounded, recoverable via bucket lifecycle).
+ *
+ * With `opts.externalId` (binary push path) the upload becomes an upsert on
+ * `(dataSourceId, externalId)`: identical bytes are a true no-op; changed
+ * bytes replace the previous file (delete first — the partial unique index
+ * forbids two rows with the same identity — then insert + re-ingest).
  */
 export async function performUpload(
   collectionSlug: string,
   file: File,
-  opts: { dataSourceId?: string } = {},
+  opts: { dataSourceId?: string; externalId?: string } = {},
 ): Promise<UploadResult> {
   const [col] = await db
     .select({ id: collection.id, embeddingModelId: collection.embeddingModelId })
@@ -70,6 +88,27 @@ export async function performUpload(
   }
 
   const bytes = Buffer.from(await file.arrayBuffer());
+  const contentHash = fileContentHash(bytes);
+
+  // Binary-push upsert: an externalId names an existing file in this source.
+  // Identical bytes → no-op (skip S3, skip insert, skip re-ingest); changed
+  // bytes → replace the old row before inserting the new one.
+  let replacing: UploadedFileRow | null = null;
+  if (opts.dataSourceId && opts.externalId) {
+    replacing = await loadUploadedFileByExternalId(opts.dataSourceId, opts.externalId);
+    if (replacing?.contentHash?.equals(contentHash)) {
+      return {
+        id: replacing.id,
+        name: replacing.name,
+        mimeType: replacing.mimeType,
+        sizeBytes: replacing.sizeBytes,
+        status: replacing.status,
+        createdAt: replacing.createdAt,
+        kind: "unchanged",
+        externalId: replacing.externalId,
+      };
+    }
+  }
 
   // Pre-mint the file id so the S3 storage key + the DB row stay aligned.
   const fileId = crypto.randomUUID();
@@ -84,7 +123,12 @@ export async function performUpload(
     });
   }
 
-  const contentHash = fileContentHash(bytes);
+  // Delete-then-insert (not update-in-place): the old row's chunks, S3 object,
+  // and manual_upload source_document must all go, and deleteUploadedFile
+  // already owns that teardown. The unique index forbids inserting first.
+  if (replacing) {
+    await deleteUploadedFile(replacing.id);
+  }
 
   let row: UploadedFileRow;
   try {
@@ -92,6 +136,7 @@ export async function performUpload(
       id: fileId,
       collectionId: col.id,
       dataSourceId: opts.dataSourceId,
+      externalId: opts.externalId,
       name: file.name,
       mimeType: mime,
       sizeBytes: file.size,
@@ -119,5 +164,7 @@ export async function performUpload(
     sizeBytes: row.sizeBytes,
     status: row.status,
     createdAt: row.createdAt,
+    kind: "accepted",
+    externalId: row.externalId,
   };
 }

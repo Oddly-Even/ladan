@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { useRouter } from "@/i18n/navigation";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { CopyRow } from "@/components/ui/copy-row";
@@ -33,6 +34,7 @@ export function ProvisioningKeyCard({
   keys: ProvisioningKey[];
 }) {
   const t = useTranslations("Eneo.provider");
+  const tCommon = useTranslations("Common");
   const format = useFormatter();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -76,8 +78,14 @@ export function ProvisioningKeyCard({
     <Card className="gap-0 py-0">
       <CardHeader className="border-border bg-surface-sunken flex flex-row items-center justify-between gap-3 rounded-t-xl border-b py-4">
         <div className="grid min-w-0 gap-1 pl-2">
-          <span className="text-[14px] font-medium tracking-[-0.005em]">{t("title")}</span>
+          <span className="flex items-center gap-2 text-[14px] font-medium tracking-[-0.005em]">
+            {t("title")}
+            <Badge variant="warning" className="text-[10px]">
+              {tCommon("experimental")}
+            </Badge>
+          </span>
           <span className="text-muted-foreground text-[12px]">{t("subtitle")}</span>
+          <span className="text-warning text-[12px] leading-snug">{t("experimentalNote")}</span>
         </div>
         <Button type="button" size="sm" onClick={onGenerate} disabled={pending}>
           <Plus className="size-4" />

@@ -196,6 +196,8 @@ export async function provisionMcpFromTemplate(
  * tune them afterwards; the ensure only *creates* when absent and never
  * overwrites, so those edits persist across restarts.
  */
+// Every templateId here must be listed in SYSTEM_TEMPLATE_IDS
+// (src/lib/mcp/system-endpoints.ts) — that leaf set drives the UI filtering.
 const SYSTEM_TEMPLATE_SERVERS: ReadonlyArray<{
   slug: string;
   name: string;
@@ -210,16 +212,6 @@ const SYSTEM_TEMPLATE_SERVERS: ReadonlyArray<{
     parameterValues: { organization_name: "", language: "sv-SE", timezone: "Europe/Stockholm" },
   },
 ];
-
-/**
- * The `templateId`s of the code-seeded system endpoints (the admin control plane
- * + chat grounding). These are deployment-wide infrastructure, not data
- * endpoints — surfaces that enumerate a grant's reachable endpoints (the Access
- * grant page) filter them out so they don't masquerade as the grant's own.
- */
-export const SYSTEM_TEMPLATE_IDS: ReadonlySet<string> = new Set(
-  SYSTEM_TEMPLATE_SERVERS.map((s) => s.templateId),
-);
 
 /**
  * Ensure the code-defined system template servers exist (idempotent — creates a

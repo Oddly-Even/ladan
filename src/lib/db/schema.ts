@@ -776,9 +776,8 @@ export const mcpServer = pgTable(
  *
  * Lookup is two-stage: `tokenLookupPrefix` (first 12 chars of cleartext) is
  * an indexed equality probe; the surviving candidate row is then argon2-
- * verified against `tokenHash`. Migrated rows from the old per-MCP scheme
- * store `tokenLookupPrefix=''` (the cleartext is unrecoverable from an
- * argon2 hash); resolution scans only the empty-prefix bucket as a fallback.
+ * verified against `tokenHash`. A candidate matching no prefix is rejected
+ * with no argon2 work.
  *
  * Revocation is soft (`revokedAt`) so audit history stays tied to a key
  * even after it stops working. Rotation overwrites `tokenHash` /
@@ -1176,10 +1175,43 @@ export const sourceDocument = pgTable(
     externalId: text("external_id").notNull(),
     title: text("title"),
     uri: text("uri"),
+    /**
+     * Ancestor folder chain for hierarchical sources (e.g. a SharePoint
+     * library), root-first, EXCLUDING the document's own title. `NULL`/`{}` =
+     * root. `uri` stays the document's real URL; this is the breadcrumb only.
+     * Stored flat and reconstructed into a tree at read time — Ladan never
+     * nests collections. Deliberately NOT part of `index_hash`, so a folder
+     * move/rename rewrites the row in place without re-chunking/re-embedding.
+     */
+    path: text("path").array(),
+    /**
+     * Query key for subtree-prefix scans and folder grouping: `path` segments
+     * joined by US (`\x1f`, unreachable in a folder name) and wrapped in
+     * leading + trailing sentinels, so `path_text LIKE E'\x1fA\x1fB\x1f%'` is
+     * an unambiguous "B and below" with no segment-boundary false positives.
+     * Written by the app at upsert time via `pathTextOf` (not a generated
+     * column — pg's `array_to_string` is only STABLE, which a generated column
+     * rejects). `NULL` on non-push rows that have no folder path. Read only
+     * through raw `sql`; `pathPrefixLike` builds matching patterns.
+     */
+    pathText: text("path_text"),
     mimeType: text("mime_type").notNull().default("text/plain"),
     rawText: text("raw_text").notNull(),
     metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    /**
+     * Full-row fingerprint over content AND presentational fields (title, uri,
+     * path, metadata). Drives the upsert no-op short-circuit: an identical
+     * re-push leaves the row untouched.
+     */
     contentHash: bytea("content_hash").notNull(),
+    /**
+     * Fingerprint over only the inputs that change chunks/embeddings
+     * (`mime_type` ‖ `raw_text`). When a re-push changes `content_hash` but not
+     * `index_hash` (a folder move/rename/metadata edit) the row is rewritten
+     * but keeps its `ready` status — no re-embed. `NULL` on legacy rows means
+     * "unknown", so the next push reindexes them (NULL IS DISTINCT FROM any).
+     */
+    indexHash: bytea("index_hash"),
     // `pending` → raw row written by the push HTTP request, awaiting the
     // push drain job on the file-ingest worker. `indexing` → worker has claimed
     // it. `ready` → chunks written + reconcile-visible. `failed` → embed/chunk
@@ -1222,6 +1254,10 @@ export const sourceDocument = pgTable(
     index("source_document_pending_idx")
       .on(t.dataSourceId, t.createdAt)
       .where(sql`status = 'pending'`),
+    // Subtree-prefix scans (`path_text LIKE E'\x1f…\x1f%'`) for folder-scoped
+    // search/browse. `text_pattern_ops` makes the btree usable for LIKE
+    // prefixes; scoped by data source so each source's tree stays tight.
+    index("source_document_path_prefix_idx").on(t.dataSourceId, t.pathText.op("text_pattern_ops")),
   ],
 );
 
@@ -1380,6 +1416,14 @@ export const uploadedFile = pgTable(
     dataSourceId: uuid("data_source_id").references(() => dataSource.id, {
       onDelete: "cascade",
     }),
+    /**
+     * Pusher-supplied stable identity within the push data source — the file
+     * counterpart of `source_document.external_id`, giving binary pushes the
+     * same upsert-in-place + delete-by-external-id contract as the JSON
+     * documents. Null for operator/MCP uploads and for push uploads that
+     * omit it. Unique per source via the partial index below.
+     */
+    externalId: text("external_id"),
     /** Set ⇔ this row is MCP-owned (uploaded via /api/mcp/{slug}/files). */
     mcpServerId: uuid("mcp_server_id").references(() => mcpServer.id, {
       onDelete: "cascade",
@@ -1457,6 +1501,9 @@ export const uploadedFile = pgTable(
     index("uploaded_file_mcp_session_idx").on(t.mcpServerId, t.mcpSessionId),
     index("uploaded_file_expires_at_idx").on(t.expiresAt),
     index("uploaded_file_data_source_idx").on(t.dataSourceId),
+    uniqueIndex("uploaded_file_source_external_uq")
+      .on(t.dataSourceId, t.externalId)
+      .where(sql`${t.externalId} IS NOT NULL`),
     check(
       "uploaded_file_data_source_requires_collection",
       sql`${t.dataSourceId} IS NULL OR ${t.collectionId} IS NOT NULL`,
@@ -1494,6 +1541,16 @@ export const stagedFile = pgTable(
     sizeBytes: integer("size_bytes").notNull(),
     storageKey: text("storage_key").notNull(),
     contentHash: bytea("content_hash").notNull(),
+    /**
+     * The api_key that staged the bytes. `GET /api/uploads/[id]` only serves
+     * the row to this key, so one integration's staged bytes can't be fetched
+     * with another integration's bearer (the id alone is unguessable, but a
+     * leaked/logged URL shouldn't be enough). SET NULL on key deletion — the
+     * row is transient and the server-internal consume path doesn't need it.
+     */
+    mintedByApiKeyId: uuid("minted_by_api_key_id").references(() => apiKey.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** NOT NULL — staging is always transient. */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -1811,10 +1868,11 @@ export const auditLog = pgTable(
     traceId: text("trace_id"),
     spanId: text("span_id"),
     /**
-     * Client IP of the caller (X-Forwarded-For first hop), `/24`-masked when
-     * `AUDIT_MASK_IP`. Null for internal/worker calls with no request context.
-     * Folded into the hash chain **omit-when-absent** (see recordAudit), so
-     * rows written before this column existed still verify.
+     * Client IP of the caller (trusted-proxy hop of X-Forwarded-For, see
+     * `TRUSTED_PROXY_HOPS`), `/24`-masked when `AUDIT_MASK_IP`. Null for
+     * internal/worker calls with no request context. Folded into the hash
+     * chain **omit-when-absent** (see recordAudit), so rows written before
+     * this column existed still verify.
      */
     sourceIp: text("source_ip"),
     /** Previous row's row_hash. Genesis row uses 32 zero bytes. */

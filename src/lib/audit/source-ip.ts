@@ -11,15 +11,30 @@
 import { loadConfig } from "@/lib/config";
 
 /**
- * First hop of `X-Forwarded-For` (the original client; later hops are the
- * proxies). Falls back to `X-Real-IP`. Returns `undefined` when neither is
- * present or the value is empty.
+ * Client IP from the proxy-appended forwarded headers, trust-anchored by
+ * `TRUSTED_PROXY_HOPS` (N): each trusted proxy appends exactly one entry to
+ * `X-Forwarded-For`, so the real client is the Nth entry from the RIGHT.
+ * Everything left of that point arrived from the wire and is attacker-
+ * controlled — taking the leftmost entry (the naive reading) would let any
+ * caller spoof the IP that feeds `ipAllowCidrs` policy gates, per-IP rate
+ * limits, and audit rows. With `TRUSTED_PROXY_HOPS=0` (no proxy) forwarded
+ * headers are ignored entirely and the IP is unknown. `X-Real-IP` is honored
+ * only when set by a trusted proxy (hops ≥ 1) and XFF is absent.
  */
 export function clientIpFromRequest(request: Request): string | undefined {
+  const hops = loadConfig().TRUSTED_PROXY_HOPS;
+  if (hops < 1) return undefined;
   const xff = request.headers.get("x-forwarded-for");
   if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return first;
+    const entries = xff
+      .split(",")
+      .map((e) => e.trim())
+      .filter(Boolean);
+    // Fewer entries than trusted hops ⇒ the chain is shorter than configured
+    // (e.g. a direct hit on a misconfigured port) — treat as unknown rather
+    // than trusting a client-supplied value.
+    const candidate = entries[entries.length - hops];
+    return candidate || undefined;
   }
   const real = request.headers.get("x-real-ip")?.trim();
   return real ? real : undefined;

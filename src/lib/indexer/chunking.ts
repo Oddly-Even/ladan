@@ -31,6 +31,17 @@
  * structure-awareness matters more for our content.
  */
 import { MarkdownTextSplitter } from "@langchain/textsplitters";
+import { logger } from "@/lib/logger";
+
+/**
+ * Hard ceiling on chunks per document. Every chunk costs an embedding call,
+ * a Tier-1 cache row, and Tier-2 vector rows per collection — an unbounded
+ * document (a giant PDF extraction, a pathological push) would otherwise
+ * monopolize the ingest worker and the embedding provider. At the default
+ * 512-token chunks this ceiling corresponds to ~7.5M chars of text; past it
+ * the tail is dropped and a warning logged.
+ */
+const MAX_CHUNKS_PER_DOCUMENT = 5_000;
 
 /**
  * Empirical cl100k chars-per-token ratio for Swedish-dominant content
@@ -54,5 +65,13 @@ export async function splitText(text: string, opts: ChunkingOptions): Promise<st
     chunkSize: opts.chunkSize * TOKENS_TO_CHARS_RATIO,
     chunkOverlap: opts.chunkOverlap * TOKENS_TO_CHARS_RATIO,
   });
-  return splitter.splitText(text);
+  const chunks = await splitter.splitText(text);
+  if (chunks.length > MAX_CHUNKS_PER_DOCUMENT) {
+    logger.warn(
+      { chunks: chunks.length, kept: MAX_CHUNKS_PER_DOCUMENT, textChars: text.length },
+      "document exceeds the per-document chunk ceiling — indexing the head, dropping the tail",
+    );
+    return chunks.slice(0, MAX_CHUNKS_PER_DOCUMENT);
+  }
+  return chunks;
 }

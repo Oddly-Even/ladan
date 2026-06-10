@@ -1,7 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
-import { Loader2, Pause, Play, RefreshCw, Search, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import {
+  ChevronRight,
+  Folder,
+  FolderTree,
+  List,
+  Loader2,
+  Pause,
+  Play,
+  RefreshCw,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -15,10 +26,12 @@ import { Input } from "@/components/ui/input";
 import {
   deletePushSourceAction,
   listPushDocumentsAction,
+  pushSourceProgressAction,
   retryFailedPushDocumentsAction,
   setPushSourcePausedAction,
 } from "@/app/actions/sources";
 import type { PushDocumentRow } from "@/lib/data-sources/documents";
+import { buildFolderTree, type FolderNode } from "@/lib/data-sources/folder-tree";
 import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
 import type { CollectionOption } from "@/app/[locale]/(app)/api-keys/_components/scope-fields";
 
@@ -26,6 +39,10 @@ type Counts = { pending: number; indexing: number; ready: number; failed: number
 type DocStatus = keyof Counts;
 
 const PAGE_SIZE = 25;
+// Tree view drops pagination and groups one fetched window into folders, so it
+// pulls a larger slice. Past this, the operator falls back to flat + search.
+const TREE_FETCH_LIMIT = 200;
+type DocView = "flat" | "tree";
 const STATUS_FILTERS: Array<DocStatus | "all"> = ["all", "pending", "indexing", "ready", "failed"];
 
 function statusBadgeVariant(
@@ -60,6 +77,7 @@ export function PushSourceDetail({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  const [view, setView] = useState<DocView>("flat");
   const [statusFilter, setStatusFilter] = useState<DocStatus | "all">("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -68,16 +86,28 @@ export function PushSourceDetail({
     total: 0,
   });
 
-  const inflight = counts.pending + counts.indexing > 0;
+  // Status board state. Seeded by the server render, kept fresh by the poll
+  // below, and re-adopted whenever a server re-render (router.refresh /
+  // revalidatePath) delivers a new counts prop. Adopting during render
+  // (guarded so it converges) is React's documented "store info from
+  // previous renders" pattern — see LiveEvalRun.
+  const [liveCounts, setLiveCounts] = useState(counts);
+  const [adoptedCounts, setAdoptedCounts] = useState(counts);
+  if (counts !== adoptedCounts) {
+    setAdoptedCounts(counts);
+    setLiveCounts(counts);
+  }
+
+  const inflight = liveCounts.pending + liveCounts.indexing > 0;
 
   const loadDocs = useCallback(async () => {
     return listPushDocumentsAction(id, {
       status: statusFilter === "all" ? undefined : statusFilter,
       search: search.trim() || undefined,
-      limit: PAGE_SIZE,
-      offset: page * PAGE_SIZE,
+      limit: view === "tree" ? TREE_FETCH_LIMIT : PAGE_SIZE,
+      offset: view === "tree" ? 0 : page * PAGE_SIZE,
     });
-  }, [id, statusFilter, search, page]);
+  }, [id, statusFilter, search, page, view]);
 
   useEffect(() => {
     let active = true;
@@ -89,16 +119,56 @@ export function PushSourceDetail({
     };
   }, [loadDocs]);
 
-  // Live refresh while documents are still indexing: re-pull the document page
-  // and re-render the server counts.
+  // Always-on status poll — 5 s while documents are inflight, 10 s idle,
+  // paused while the tab is hidden (mirrors LiveEvalRun). Always-on so a push
+  // run STARTING against an idle page becomes visible without a reload; the
+  // document list + server-rendered bits refresh while active and once more
+  // on the active→idle transition.
   useEffect(() => {
-    if (!inflight) return;
-    const handle = setInterval(() => {
-      loadDocs().then(setDocs);
-      router.refresh();
-    }, 5000);
-    return () => clearInterval(handle);
-  }, [inflight, loadDocs, router]);
+    let alive = true;
+    let wasActive = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    function schedule(ms: number) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(poll, ms);
+    }
+    async function poll() {
+      if (document.hidden) return; // resumed by the visibility handler
+      try {
+        const next = await pushSourceProgressAction(id);
+        if (!alive) return;
+        setLiveCounts(next);
+        const active = next.pending + next.indexing > 0;
+        if (active || (wasActive && !active)) {
+          loadDocs().then((result) => {
+            if (alive) setDocs(result);
+          });
+          router.refresh();
+        }
+        wasActive = active;
+        schedule(active ? 5_000 : 10_000);
+      } catch {
+        if (alive) schedule(10_000);
+      }
+    }
+    function onVisibility() {
+      if (document.hidden) {
+        if (timer) clearTimeout(timer);
+        timer = null;
+      } else {
+        poll();
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    // The server render just delivered fresh counts — start with a delay
+    // instead of an immediate duplicate fetch.
+    schedule(5_000);
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [id, loadDocs, router]);
 
   function runAction(fn: () => Promise<unknown>, successMsg: string) {
     startTransition(async () => {
@@ -129,6 +199,8 @@ export function PushSourceDetail({
   }
 
   const pageCount = Math.max(1, Math.ceil(docs.total / PAGE_SIZE));
+  const tree = useMemo(() => buildFolderTree(docs.items), [docs.items]);
+  const treeTruncated = view === "tree" && docs.total > docs.items.length;
 
   return (
     <div className="grid gap-6">
@@ -157,7 +229,7 @@ export function PushSourceDetail({
               ) : null}
             </div>
             <div className="text-foreground text-2xl font-medium tracking-tight">
-              {format.number(counts[s])}
+              {format.number(liveCounts[s])}
             </div>
           </Card>
         ))}
@@ -195,11 +267,11 @@ export function PushSourceDetail({
         <Button
           variant="outline"
           size="sm"
-          disabled={isPending || counts.failed === 0}
+          disabled={isPending || liveCounts.failed === 0}
           onClick={() =>
             runAction(
               () => retryFailedPushDocumentsAction(id),
-              t("detail.retriedToast", { count: counts.failed }),
+              t("detail.retriedToast", { count: liveCounts.failed }),
             )
           }
         >
@@ -222,17 +294,39 @@ export function PushSourceDetail({
       <Card className="grid gap-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-foreground text-sm font-medium">{t("detail.docsTitle")}</span>
-          <div className="relative">
-            <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
-            <Input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(0);
-              }}
-              placeholder={t("detail.docsSearchPlaceholder")}
-              className="h-8 w-64 pl-8 text-[13px]"
-            />
+          <div className="flex items-center gap-2">
+            <div className="border-border flex items-center gap-0.5 rounded-md border p-0.5">
+              <Button
+                variant={view === "flat" ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 gap-1.5 text-[12px]"
+                onClick={() => setView("flat")}
+              >
+                <List className="size-3.5" />
+                {t("detail.flatView")}
+              </Button>
+              <Button
+                variant={view === "tree" ? "secondary" : "ghost"}
+                size="sm"
+                className="h-7 gap-1.5 text-[12px]"
+                onClick={() => setView("tree")}
+              >
+                <FolderTree className="size-3.5" />
+                {t("detail.treeView")}
+              </Button>
+            </div>
+            <div className="relative">
+              <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+              <Input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(0);
+                }}
+                placeholder={t("detail.docsSearchPlaceholder")}
+                className="h-8 w-64 pl-8 text-[13px]"
+              />
+            </div>
           </div>
         </div>
 
@@ -257,6 +351,15 @@ export function PushSourceDetail({
           <div className="text-muted-foreground py-8 text-center text-[13px]">
             <p className="text-foreground font-medium">{t("detail.noDocuments")}</p>
             <p className="mt-1">{t("detail.noDocumentsDetail")}</p>
+          </div>
+        ) : view === "tree" ? (
+          <div className="grid gap-1">
+            {treeTruncated ? (
+              <p className="text-muted-foreground pb-1 text-[12px]">
+                {t("detail.treeTruncated", { shown: docs.items.length, total: docs.total })}
+              </p>
+            ) : null}
+            <FolderTreeView node={tree} depth={0} />
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -297,7 +400,7 @@ export function PushSourceDetail({
           </div>
         )}
 
-        {pageCount > 1 ? (
+        {view === "flat" && pageCount > 1 ? (
           <div className="flex items-center justify-between">
             <Button
               variant="outline"
@@ -332,6 +435,69 @@ export function PushSourceDetail({
         confirmLabel={t("detail.confirmDelete")}
         onConfirm={onConfirmDelete}
       />
+    </div>
+  );
+}
+
+const INDENT_PX = 16;
+
+/** Renders a folder node's direct documents, then its child folders. */
+function FolderTreeView({ node, depth }: { node: FolderNode; depth: number }) {
+  return (
+    <>
+      {node.documents.map((doc) => (
+        <DocLeaf key={doc.id} doc={doc} depth={depth} />
+      ))}
+      {node.childFolders.map((folder) => (
+        <FolderRow key={folder.path.join("/")} folder={folder} depth={depth} />
+      ))}
+    </>
+  );
+}
+
+/** A collapsible folder. Top-level folders start expanded. */
+function FolderRow({ folder, depth }: { folder: FolderNode; depth: number }) {
+  const t = useTranslations("Sources.push");
+  const [open, setOpen] = useState(depth === 0);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="hover:bg-muted/50 flex w-full items-center gap-1.5 rounded-sm py-1.5 text-left text-[13px]"
+        style={{ paddingLeft: depth * INDENT_PX }}
+      >
+        <ChevronRight
+          className={`text-muted-foreground size-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+        />
+        <Folder className="text-muted-foreground size-3.5 shrink-0" />
+        <span className="text-foreground truncate font-medium">{folder.name}</span>
+        <Badge variant="secondary" className="ml-1 shrink-0">
+          {t("detail.folderDocCount", { count: folder.docCount })}
+        </Badge>
+      </button>
+      {open ? <FolderTreeView node={folder} depth={depth + 1} /> : null}
+    </div>
+  );
+}
+
+/** A single document row inside the tree. */
+function DocLeaf({ doc, depth }: { doc: PushDocumentRow; depth: number }) {
+  const t = useTranslations("Sources.push");
+  const format = useFormatter();
+  return (
+    <div
+      className="flex items-center gap-2 py-1.5 text-[13px]"
+      // Align under folder labels (chevron + icon ≈ one indent) one level deeper.
+      style={{ paddingLeft: depth * INDENT_PX + INDENT_PX + 6 }}
+    >
+      <span className="text-foreground min-w-0 flex-1 truncate">{doc.title ?? doc.externalId}</span>
+      <Badge variant={statusBadgeVariant(doc.status)} title={doc.error ?? undefined}>
+        {t(`docStatus.${doc.status}`)}
+      </Badge>
+      <span className="text-muted-foreground hidden shrink-0 text-[12px] sm:inline">
+        {format.dateTime(new Date(doc.updatedAt), { dateStyle: "medium", timeStyle: "short" })}
+      </span>
     </div>
   );
 }

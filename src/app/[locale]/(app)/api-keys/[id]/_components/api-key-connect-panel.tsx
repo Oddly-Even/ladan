@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { Link } from "@/i18n/navigation";
+import { subscribeBearer, takeBearer } from "../../_components/bearer-handoff";
 import { Card } from "@/components/ui/card";
 import { CodeBlock } from "@/components/ai-elements/code-block";
 import { InputGroupButton } from "@/components/ui/input-group";
@@ -19,14 +20,13 @@ export type ConnectEndpoint = {
   openApiUrl: string;
 };
 
-const STORAGE_PREFIX = "api-key-bearer:";
-
 /**
  * The Access (grant) side of "Connect": the endpoint URL(s) this grant can reach
- * plus the one-time bearer, on one screen. The bearer is hydrated from
- * sessionStorage exactly once after create/rotate (same mechanism the old reveal
- * banner used); after that it's gone and the grant must be rotated to mint a new
- * one. Mirrors the server-side ConnectPanel so both surfaces read consistently.
+ * plus the one-time bearer, on one screen. The bearer arrives through the
+ * in-memory handoff (bearer-handoff.ts): consumed once on mount after create,
+ * and delivered live via subscription on rotate-in-place. Once shown it's gone
+ * — the grant must be rotated to mint a new one. Mirrors the server-side
+ * ConnectPanel so both surfaces read consistently.
  */
 /** Placeholder shown in the config snippet once the one-time bearer is gone. */
 const BEARER_PLACEHOLDER = "<your-bearer-token>";
@@ -91,25 +91,19 @@ export function ApiKeyConnectPanel({
   const isAll = !ceilinged;
   const [expanded, setExpanded] = useState(!isAll);
   const showEndpointBlocks = !isAll || expanded;
-  const storageKey = STORAGE_PREFIX + apiKeyId;
 
   useEffect(() => {
-    let alive = true;
-    // sessionStorage is client-only, so the one-time bearer is read after mount.
-    // Wrapped in an async reader (mirrors the deferred-setState pattern) so the
-    // update doesn't fire synchronously inside the effect body.
+    // Consume a bearer parked before this panel mounted (create → navigate),
+    // then stay subscribed for one stashed while mounted (rotate-in-place).
+    // Wrapped in an async reader (deferred-setState pattern) so the update
+    // doesn't fire synchronously inside the effect body.
     const read = async () => {
-      const value = window.sessionStorage.getItem(storageKey);
-      if (value && alive) {
-        setBearer(value);
-        window.sessionStorage.removeItem(storageKey);
-      }
+      const parked = takeBearer(apiKeyId);
+      if (parked) setBearer(parked);
     };
-    read();
-    return () => {
-      alive = false;
-    };
-  }, [storageKey]);
+    void read();
+    return subscribeBearer(apiKeyId, setBearer);
+  }, [apiKeyId]);
 
   function copy(value: string, label: string) {
     void navigator.clipboard.writeText(value);

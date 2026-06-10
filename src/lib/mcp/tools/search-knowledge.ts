@@ -196,6 +196,14 @@ export const SearchKnowledgeInputSchema = z.object({
       date_to: IsoDateString.optional().describe(
         "Only content dated on or before this ISO-8601 date (inclusive). Pair with `date_from` for a window.",
       ),
+      path_prefix: z
+        .array(z.string().min(1))
+        .min(1)
+        .max(64)
+        .optional()
+        .describe(
+          'Restrict to documents under this folder subtree (ancestor chain, root-first), e.g. ["Shared Documents","HR"] returns everything in HR and below. Only documents pushed with a folder path match; crawled pages and uploaded files are excluded when set.',
+        ),
     })
     .optional()
     .describe("Optional metadata filters applied before ranking."),
@@ -218,7 +226,12 @@ export function resolveSearchParams(
     mode?: SearchKnowledgeMode;
     top_k?: number;
     sort?: "relevance" | "recency";
-    filters?: { types?: PageType[]; date_from?: string; date_to?: string };
+    filters?: {
+      types?: PageType[];
+      date_from?: string;
+      date_to?: string;
+      path_prefix?: string[];
+    };
   },
   config: { types?: PageType[] },
 ): {
@@ -228,6 +241,7 @@ export function resolveSearchParams(
   sort: "relevance" | "recency";
   dateFrom: string | undefined;
   dateTo: string | undefined;
+  pathPrefix: string[] | undefined;
 } {
   const mode = params.mode ?? "broad";
   const topK = params.top_k ?? TOP_K_DEFAULT_BY_MODE[mode];
@@ -252,6 +266,7 @@ export function resolveSearchParams(
     sort,
     dateFrom: params.filters?.date_from,
     dateTo: params.filters?.date_to,
+    pathPrefix: params.filters?.path_prefix,
   };
 }
 
@@ -322,6 +337,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
               sort: resolvedSort,
               dateFrom,
               dateTo,
+              pathPrefix,
             } = resolveSearchParams({ mode, top_k, sort, filters }, args.config);
             const attribution = { mcpServerId, mcpSessionId, toolName: args.toolName };
             // Rerank only precise mode (chunk-level hits) when a model is set.
@@ -343,6 +359,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
                 types,
                 dateFrom,
                 dateTo,
+                pathPrefix,
                 sort: resolvedSort,
                 attribution,
               },
@@ -590,6 +607,9 @@ function attributionHeader(hit: SearchHit): string {
   if (hit.sourceType === "crawl-file" && hit.linkedFromTitle) {
     head += ` (via ${hit.linkedFromTitle})`;
   }
+  if (hit.folderPath && hit.folderPath.length > 0) {
+    head += ` [${hit.folderPath.join(" / ")}]`;
+  }
   return head;
 }
 
@@ -662,6 +682,7 @@ function toResourceBlock(hit: SearchHit, budgetChars: number): CallToolResult["c
   }
   const headings = headingsFor(hit);
   if (headings.length > 0) meta["ladan.section"] = headings.join(" / ");
+  if (hit.folderPath && hit.folderPath.length > 0) meta["ladan.folderPath"] = hit.folderPath;
 
   // The attribution header is model-visible text, so it counts against the
   // per-resource budget; reserve its length and give the remainder to the

@@ -17,6 +17,22 @@ const ConfigSchema = z.object({
         }
       },
       { message: "APP_ENCRYPTION_KEY must decode to exactly 32 bytes" },
+    )
+    .refine(
+      (v) => {
+        if (process.env.NODE_ENV !== "production") return true;
+        // The deterministic CI/dev key (bytes 0..31) is published in this
+        // repo's docs; the all-zero key is the other obvious placeholder.
+        // Either one in production would expose every encrypted credential.
+        const bytes = Buffer.from(v, "base64");
+        const isSequential = bytes.every((b, i) => b === i);
+        const isZero = bytes.every((b) => b === 0);
+        return !isSequential && !isZero;
+      },
+      {
+        message:
+          "APP_ENCRYPTION_KEY is the published dev/CI placeholder — generate a real key: openssl rand -base64 32",
+      },
     ),
   PUBLIC_BASE_URL: z.url().default("http://localhost:3001"),
 
@@ -358,6 +374,18 @@ const ConfigSchema = z.object({
   // on audit_log rows. Off by default — operators who need exact IPs for
   // incident response keep the full address.
   AUDIT_MASK_IP: z.coerce.boolean().default(false),
+
+  // ---- Client IP resolution ----
+  // How many trailing X-Forwarded-For hops were appended by proxies WE control
+  // (Traefik/nginx/ingress in front of the app). The client IP is taken that
+  // many entries from the RIGHT of the list, so a caller cannot spoof it by
+  // sending their own X-Forwarded-For — anything they send sits further left.
+  // Default 1 = the documented single-reverse-proxy topology. Set 2 behind a
+  // CDN + proxy chain. Set 0 when the app is exposed directly with no proxy:
+  // forwarded headers are then ignored entirely and the IP is unknown (the
+  // Next.js request surface carries no TCP peer address). This IP feeds the
+  // grant `ipAllowCidrs` policy gate, per-IP rate limits, and audit rows.
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
 
   // ---- MCP retrieval output ----
   // Wire-format byte ceiling for a `search_knowledge` / `deep_retrieve` tool

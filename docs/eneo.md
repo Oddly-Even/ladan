@@ -11,9 +11,29 @@ This integration is a self-contained module (`src/lib/eneo/**`) with its own adm
 > 1. **[Use Ladan as an external knowledge provider](#use-ladan-as-an-external-knowledge-provider)**: _Eneo_ is the MCP client. An Eneo operator points Eneo at Ladan once (a URL + a key). Eneo then provisions a collection per knowledge source on demand. Eneo-driven, needs no stored Eneo connection.
 > 2. **[Add Ladan's MCP servers to Eneo (pairing)](#prerequisites)**: _Ladan_ drives the setup, registering pre-existing Ladan MCP servers inside Eneo from a stored connection. The rest of this document.
 
+## Compatibility with released Eneo
+
+Parts of this integration target Eneo capabilities that exist only on unreleased Eneo branches. The matrix below states what runs against a released Eneo today. The same matrix is shown on Ladan ▸ Integrations ▸ Eneo, and the unreleased-dependent surfaces carry an **Experimental** label in the UI.
+
+| Surface                                         | Status       | Needs                                                                                     |
+| ----------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------- |
+| Pairing (register Ladan servers in Eneo)        | Works today  | Eneo's `/api/v1/mcp-servers` admin API (released)                                         |
+| Knowledge tools over paired servers             | Works today  | Plain `tools/call` (released)                                                             |
+| Steering prompt                                 | Works today  | Copy-paste always works. The MCP `instructions` route depends on the Eneo host.           |
+| Identity forwarding (per-user access)           | Experimental | Eneo [PR #464](https://github.com/eneo-ai/eneo/pull/464) (`forward_identity`), unreleased |
+| External knowledge provider                     | Experimental | The Eneo-side provider concept and `EXTERNAL_KNOWLEDGE_PROVIDER_*` env vars, unreleased   |
+| File workbench from Eneo                        | Experimental | Eneo staging files or handing file URLs to tools, unreleased                              |
+| File ingest from Eneo chat (`ingest_documents`) | Experimental | Eneo handing signed file URLs to the model, unreleased                                    |
+
+Pairing sends `forward_identity: true` for every registered server. A released Eneo ignores the unknown field, which is harmless. The flag becomes active once Eneo ships PR #464.
+
+`Source:` [`src/lib/eneo/compatibility.ts`](../src/lib/eneo/compatibility.ts).
+
 ## Use Ladan as an external knowledge provider
 
-Eneo's **external knowledge server** feature lets an Eneo operator back a knowledge source with Ladan. Here **Eneo is the MCP client and Ladan is the server**: Eneo calls Ladan to create a collection when an operator adds a source, and registers the per-collection MCP endpoint Ladan returns. No stored Eneo connection is involved. The configuration lives entirely on Eneo's side.
+> **Experimental.** No released Eneo version ships the external knowledge provider concept or reads the `EXTERNAL_KNOWLEDGE_PROVIDER_*` env vars. Ladan's side is complete and testable with `curl` against the provisioning contract below.
+
+Eneo's proposed **external knowledge server** concept lets an Eneo operator back a knowledge source with Ladan. Here **Eneo is the MCP client and Ladan is the server**: Eneo calls Ladan to create a collection when an operator adds a source, and registers the per-collection MCP endpoint Ladan returns. No stored Eneo connection is involved. The configuration lives entirely on Eneo's side.
 
 ### Setup
 
@@ -68,7 +88,9 @@ Both routes authenticate with `Authorization: Bearer <provisioning-key>`.
 
 To add operator-attached **files** to a collection, Ladan exposes a normal MCP tool. **No Eneo-side byte push, no custom ingest endpoint.** The provisioned per-collection endpoint includes `ingest_documents(urls)`. The per-collection token grants the `knowledge` + `ingest` capabilities. The flow:
 
-1. A user attaches files in Eneo chat. Eneo uploads them to its object storage and already surfaces a **signed download URL** per file to the model.
+> **Experimental.** Step 1 is the unreleased Eneo-side capability: a released Eneo does not hand signed file URLs to the model. See the [compatibility matrix](#compatibility-with-released-eneo).
+
+1. A user attaches files in Eneo chat. Eneo uploads them to its object storage and surfaces a **signed download URL** per file to the model.
 2. The model calls Ladan's `ingest_documents` with those URLs.
 3. Ladan **fetches the bytes itself** (SSRF-guarded), stores each as a collection-scoped file, and indexes it, so it becomes searchable via `search_knowledge`. Bytes never travel over MCP. Only URLs do.
 
@@ -117,6 +139,8 @@ Per selected Ladan server, Ladan drives Eneo's four-call registration flow:
 3. `POST /api/v1/mcp-servers/{id}/tools/sync/`: Eneo fetches the server's `tools/list`.
 4. `POST /api/v1/mcp-servers/{id}/tools/review/approve-all/`: approve the synced tools (mandatory, tools are inert until approved).
 
+**File tools on paired servers.** A server that carries session-scoped file-workbench tools (`ingest_urls`, `qa`, `query_table`, …) registers and syncs fine, but those tools fail when called from Eneo: the client must stage files or hand over file URLs, which a released Eneo cannot do (limitations 1 and 2 below). The pair dialog marks such servers with an **Experimental file tools** warning. Their other tools work normally.
+
 **Credential model.** The bearer Eneo presents to Ladan is a Ladan grant minted with `surfaces: ["mcp"]` and a **collection ceiling derived from the exposed endpoints' collections at pair time** (`derivePairingScope`). Exposing the Management endpoint additionally puts the explicit-only `management` capability on the grant. The ceiling is a snapshot, re-derived on every re-pair: a collection added to an embedding model after pairing is unreachable until you re-pair. Ladan never stores api_key cleartext (only a hash), and Eneo never hands a stored credential back, so **a re-pair re-mints the callback key** and re-pushes it to every registered server, revoking the prior key first. **Unpair** deletes the registered Eneo servers and revokes the key.
 
 **Resetting for tests (dev only).** `bun run eneo:clean` previews, `bun run eneo:clean --yes` tears down every stored connection (deletes the Ladan-registered Eneo servers, revokes the callback key, clears pairing state) so you exercise pairing from a clean slate. Remote calls are time-bounded, so an unreachable Eneo still clears the local state. `Source:` [`scripts/clean-eneo.ts`](../scripts/clean-eneo.ts).
@@ -147,7 +171,19 @@ Best-practice integration capabilities Eneo lacks today. Each would let Ladan dr
 4. **Webhooks / event subscriptions.** No generic event mechanism (only a SharePoint-specific webhook), so Ladan cannot react to "file uploaded" / "message sent". That reaction is required for any future Eneo-to-Ladan knowledge mirroring.
 5. **Forward user/tenant identity headers to remote MCP servers.** Eneo [PR #464](https://github.com/eneo-ai/eneo/pull/464) adds this: per-server `forward_identity` sends `X-Eneo-User-*`, `X-Eneo-Role` (comma-separated), and `X-Eneo-Tenant-*`. Ladan already consumes them via the `eneo` header profile for per-user access and audit (see [End-user auth](end-user-auth.md)), and pairing sets `forward_identity` on every registered server. Identity headers only, no token passthrough, so the Ladan assurance tier is `asserted`. Pending an Eneo release that ships the PR.
 
+## Pulling knowledge from Eneo (design note)
+
+Three candidate integration points exist for getting Eneo-held knowledge into Ladan. None of the code ships today. This section records the comparison.
+
+1. **External knowledge provider (Eneo-driven).** The provisioning contract above. Eneo decides when a source is backed by Ladan and adds documents through `ingest_documents`. Requires the unreleased Eneo provider concept.
+2. **Pull from Eneo (Ladan-driven).** A Ladan source type that polls Eneo's existing read APIs: `/api/v1/files/` plus `/api/v1/files/{id}/signed-url/` for original bytes, and `/api/v1/info-blobs/` (also listable per group and per space) for extracted text. These endpoints exist in released Eneo, and the stored connection's service key already authenticates them. Eneo stays the system of record and the operator curates knowledge in Eneo spaces. The gap: Eneo has no webhooks (limitation 4), so this polls on an interval.
+3. **Push into Ladan (Eneo-driven).** Eneo pushes documents into Ladan's generic [push ingestion API](./push-ingestion.md). The Ladan surface exists today, but the pusher is Eneo-side work.
+
+Option 2 is the only one that works against a released Eneo with no Eneo-side changes.
+
+`Source:` [`src/lib/eneo/client.ts`](../src/lib/eneo/client.ts), [`docs/push-ingestion.md`](./push-ingestion.md).
+
 ## Not yet supported
 
 - **Auto-provisioning an Eneo assistant.** Pairing registers servers. You attach them to assistants in Eneo yourself.
-- **Eneo-to-Ladan knowledge mirroring** (syncing Eneo's own collections/files into Ladan). Depends on Eneo webhooks (gap 4).
+- **Eneo-to-Ladan knowledge mirroring** (syncing Eneo's own collections/files into Ladan). See [Pulling knowledge from Eneo](#pulling-knowledge-from-eneo-design-note) for the candidate designs. Event-driven sync depends on Eneo webhooks (gap 4), polling does not.

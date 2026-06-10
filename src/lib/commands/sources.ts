@@ -182,6 +182,13 @@ export async function loadPushSourceCommand(authz: AuthzContext, id: string) {
   return { source, counts: progress.counts };
 }
 
+/** Counts only — the cheap poll target for the detail page's live status board. */
+export async function pushSourceProgressCommand(authz: AuthzContext, id: string) {
+  authz.require("read", "Source");
+  const progress = await pushSourceProgress(id);
+  return progress.counts;
+}
+
 export function listPushDocumentsCommand(
   authz: AuthzContext,
   id: string,

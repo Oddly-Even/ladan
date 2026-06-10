@@ -40,6 +40,16 @@
         "description": "Only documents with a content date on/before this ISO-8601 date or datetime.",
         "type": "string"
       },
+      "path_prefix": {
+        "description": "Navigate the folder tree (hierarchical push sources). Pass a folder path (ancestor chain, root-first), e.g. [\"Shared Documents\",\"HR\"], to scope to that subtree. `folders` then lists the immediate subfolders under it (with recursive document counts) and `documents` lists every matching document in the subtree. Omit to browse from the root: `folders` returns the top-level folders, `documents` enumerates all matches.",
+        "minItems": 1,
+        "maxItems": 64,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
       "limit": {
         "default": 20,
         "description": "Maximum number of records to return (1-50, default 20).",

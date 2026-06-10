@@ -18,6 +18,7 @@ import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { chunk, dataSource, sourceDocument } from "@/lib/db/schema";
+import { pathTextOf } from "@/lib/data-sources/documents";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import {
@@ -82,6 +83,7 @@ async function seedDoc(
     effectiveDate: Date;
     rawText?: string;
     chunks?: string[];
+    path?: string[];
   },
 ): Promise<string> {
   const url = `https://example.test/${opts.externalId}`;
@@ -94,6 +96,8 @@ async function seedDoc(
       externalId: opts.externalId,
       title: opts.title,
       uri: url,
+      path: opts.path ?? null,
+      pathText: opts.path ? pathTextOf(opts.path) : null,
       mimeType: "text/html",
       rawText: opts.rawText ?? opts.title,
       contentHash: Buffer.from(opts.externalId),
@@ -262,6 +266,76 @@ describe("browse_documents", () => {
     });
     expect(last.has_more).toBe(false);
     expect(last.documents.map((d) => d.title)).toEqual(["Doc 0"]);
+  });
+
+  it("navigates the folder tree: child folders with recursive counts + subtree docs", async () => {
+    const c = await seedCollection("browse-tree");
+    const d = (n: number) => new Date(Date.UTC(2026, 0, n));
+    await seedDoc(c, { externalId: "root", title: "Readme", effectiveDate: d(1) });
+    await seedDoc(c, {
+      externalId: "hr-a",
+      title: "HR onboarding",
+      kind: "push",
+      path: ["Shared", "HR"],
+      effectiveDate: d(2),
+    });
+    await seedDoc(c, {
+      externalId: "hr-b",
+      title: "HR benefits",
+      kind: "push",
+      path: ["Shared", "HR", "Benefits"],
+      effectiveDate: d(3),
+    });
+    await seedDoc(c, {
+      externalId: "fin-a",
+      title: "Finance budget",
+      kind: "push",
+      path: ["Shared", "Finance"],
+      effectiveDate: d(4),
+    });
+
+    // Root browse: top-level folder is "Shared" (recursive count = 3 placed docs),
+    // and the path-less "Readme" is listed as a document.
+    const root = await browseDocuments({
+      collectionIds: [c.collectionId],
+      types: undefined,
+      limit: 20,
+      offset: 0,
+    });
+    expect(root.folders).toEqual([{ name: "Shared", path: ["Shared"], doc_count: 3 }]);
+    expect(root.total_count).toBe(4);
+
+    // Drill into Shared → child folders Finance (1) and HR (2), sorted by name.
+    const shared = await browseDocuments({
+      collectionIds: [c.collectionId],
+      types: undefined,
+      pathPrefix: ["Shared"],
+      limit: 20,
+      offset: 0,
+    });
+    expect(shared.folders).toEqual([
+      { name: "Finance", path: ["Shared", "Finance"], doc_count: 1 },
+      { name: "HR", path: ["Shared", "HR"], doc_count: 2 },
+    ]);
+    expect(shared.total_count).toBe(3); // every doc in the Shared subtree
+
+    // Drill into Shared/HR → child folder Benefits (1); the HR-direct doc is listed.
+    const hr = await browseDocuments({
+      collectionIds: [c.collectionId],
+      types: undefined,
+      pathPrefix: ["Shared", "HR"],
+      limit: 20,
+      offset: 0,
+    });
+    expect(hr.folders).toEqual([
+      { name: "Benefits", path: ["Shared", "HR", "Benefits"], doc_count: 1 },
+    ]);
+    expect(hr.documents.map((doc) => doc.title).sort()).toEqual(["HR benefits", "HR onboarding"]);
+    expect(hr.documents.find((doc) => doc.title === "HR benefits")?.folder_path).toEqual([
+      "Shared",
+      "HR",
+      "Benefits",
+    ]);
   });
 
   it("intersectTypes narrows the caller request within the operator ceiling", () => {

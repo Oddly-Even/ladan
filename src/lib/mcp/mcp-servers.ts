@@ -46,7 +46,7 @@ import {
   type DeploymentOAuthConfig,
   type OAuthVerificationErrorCode,
 } from "@/lib/auth/oauth/types";
-import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/provisioning";
+import { SYSTEM_TEMPLATE_IDS } from "@/lib/mcp/system-endpoints";
 import "@/mcp-templates";
 
 export type McpServerRow = typeof mcpServer.$inferSelect;
@@ -698,6 +698,35 @@ export async function listToolNamesForMcpServer(server: {
     }
   }
   // Universal endpoints materialize dynamically; no static names to list here.
+  return [];
+}
+
+/**
+ * Display-only sibling of {@link listToolNamesForMcpServer} that returns the
+ * tool *kinds* a server materializes, for callers that classify a server by
+ * what its tools are (e.g. "does it carry session-scoped file tools") rather
+ * than what they're named.
+ */
+export async function listToolKindsForMcpServer(server: {
+  id: string;
+  templateId: string | null;
+  parameterValues: Record<string, unknown> | null;
+}): Promise<string[]> {
+  if (server.templateId) {
+    const { getMcpTemplate } = await import("./templates/registry");
+    await import("@/mcp-templates"); // side-effect: register built-ins
+    const template = getMcpTemplate(server.templateId);
+    if (!template) return [];
+    try {
+      return template.materialize(server.parameterValues ?? {}).map((d) => d.kind);
+    } catch {
+      // Template params may be invalid (operator hasn't finished setup);
+      // surface 0 tools rather than crashing the list view.
+      return [];
+    }
+  }
+  // Universal endpoints materialize dynamically; classify via their model
+  // elsewhere — no static kinds to list here.
   return [];
 }
 

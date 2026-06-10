@@ -27,6 +27,7 @@ import { db } from "@/lib/db/client";
 import { chunk, sourceDocument } from "@/lib/db/schema";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { PAGE_TYPE_VALUES, kindsForTypes, pageTypeForKind } from "@/lib/mcp/page-type-kinds";
+import { normalizePath, pathPrefixLike } from "@/lib/data-sources/documents";
 import type { ToolDefinition } from "@/lib/mcp/types";
 
 export const BROWSE_DOCUMENTS_KIND = "browse_documents";
@@ -79,6 +80,14 @@ export const BrowseDocumentsInputSchema = z.object({
     .string()
     .optional()
     .describe("Only documents with a content date on/before this ISO-8601 date or datetime."),
+  path_prefix: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(64)
+    .optional()
+    .describe(
+      'Navigate the folder tree (hierarchical push sources). Pass a folder path (ancestor chain, root-first), e.g. ["Shared Documents","HR"], to scope to that subtree. `folders` then lists the immediate subfolders under it (with recursive document counts) and `documents` lists every matching document in the subtree. Omit to browse from the root: `folders` returns the top-level folders, `documents` enumerates all matches.',
+    ),
   limit: z
     .number()
     .int()
@@ -104,6 +113,16 @@ export type BrowseDocumentRecord = {
   effective_date: string | null;
   /** When Ladan last (re)indexed the document's content (ISO-8601). */
   changed_at: string;
+  /** Ancestor folder chain (root-first) for hierarchical sources, or null for root. */
+  folder_path: string[] | null;
+};
+
+/** An immediate subfolder under the browsed path. `doc_count` is recursive. */
+export type BrowseFolderEntry = {
+  name: string;
+  /** Full path to this folder (browsed prefix + name). */
+  path: string[];
+  doc_count: number;
 };
 
 const READ_ONLY_ANNOTATIONS: ToolAnnotations = {
@@ -137,7 +156,16 @@ export function buildBrowseDocumentsTool(args: BuildBrowseDocumentsArgs): ToolDe
       server.registerTool(
         args.toolName,
         { title, description, inputSchema, annotations: READ_ONLY_ANNOTATIONS },
-        async ({ query, title_contains, types, date_from, date_to, limit, offset }) => {
+        async ({
+          query,
+          title_contains,
+          types,
+          date_from,
+          date_to,
+          path_prefix,
+          limit,
+          offset,
+        }) => {
           const result = await browseDocuments({
             collectionIds: args.config.collectionIds,
             // The caller's `types` can only narrow within the operator ceiling.
@@ -146,11 +174,13 @@ export function buildBrowseDocumentsTool(args: BuildBrowseDocumentsArgs): ToolDe
             titleContains: title_contains,
             dateFrom: date_from,
             dateTo: date_to,
+            pathPrefix: path_prefix,
             limit,
             offset,
           });
           const text = capJson(
             { total_count: result.total_count, has_more: result.has_more, limit, offset },
+            result.folders,
             result.documents,
             RESPONSE_CAP_BYTES,
           );
@@ -185,6 +215,8 @@ export type BrowseDocumentsQuery = {
   titleContains?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** Folder subtree to scope to (ancestor chain). Omit/empty = browse from root. */
+  pathPrefix?: string[];
   limit: number;
   offset: number;
 };
@@ -192,6 +224,8 @@ export type BrowseDocumentsQuery = {
 export type BrowseDocumentsResult = {
   total_count: number;
   has_more: boolean;
+  /** Immediate subfolders under the browsed path — empty when the level is flat. */
+  folders: BrowseFolderEntry[];
   documents: BrowseDocumentRecord[];
 };
 
@@ -202,7 +236,10 @@ export type BrowseDocumentsResult = {
  * than a join so the document count never fans out across matching passages.
  */
 export async function browseDocuments(q: BrowseDocumentsQuery): Promise<BrowseDocumentsResult> {
-  if (q.types === "none") return { total_count: 0, has_more: false, documents: [] };
+  if (q.types === "none") return { total_count: 0, has_more: false, folders: [], documents: [] };
+
+  const pathPrefix = normalizePath(q.pathPrefix);
+  const depth = pathPrefix.length;
 
   const conditions: SQL[] = [
     inArray(sourceDocument.collectionId, q.collectionIds),
@@ -218,6 +255,11 @@ export async function browseDocuments(q: BrowseDocumentsQuery): Promise<BrowseDo
   const dateTo = parseDateBound(q.dateTo, "date_to");
   if (dateFrom) conditions.push(gte(sourceDocument.effectiveDate, dateFrom));
   if (dateTo) conditions.push(lte(sourceDocument.effectiveDate, dateTo));
+  // Folder subtree scope — the folder itself and every descendant. Documents
+  // with no path (crawl pages, uploads) have a NULL path_text and never match.
+  if (depth > 0) {
+    conditions.push(sql`${sourceDocument.pathText} LIKE ${pathPrefixLike(pathPrefix)}`);
+  }
   if (q.query) {
     const tsq = sql`websearch_to_tsquery('swedish', ${q.query})`;
     conditions.push(
@@ -228,6 +270,23 @@ export async function browseDocuments(q: BrowseDocumentsQuery): Promise<BrowseDo
   const where = and(...conditions);
   const changedAt = sql<string>`COALESCE(${sourceDocument.indexedAt}, ${sourceDocument.updatedAt})`;
 
+  // Immediate subfolders under the browsed level: group every matching document
+  // that lives deeper than the prefix by its next path segment. `doc_count` is
+  // recursive (the whole subtree below each child folder). 1-based array index.
+  const childIdx = sql.raw(String(depth + 1));
+  const folderRows = (await db.execute(sql`
+    SELECT (${sourceDocument.path})[${childIdx}] AS name, count(*)::int AS doc_count
+    FROM ${sourceDocument}
+    WHERE ${where} AND array_length(${sourceDocument.path}, 1) > ${sql.raw(String(depth))}
+    GROUP BY (${sourceDocument.path})[${childIdx}]
+    ORDER BY name ASC
+  `)) as unknown as Array<{ name: string; doc_count: number }>;
+  const folders: BrowseFolderEntry[] = folderRows.map((r) => ({
+    name: r.name,
+    path: [...pathPrefix, r.name],
+    doc_count: Number(r.doc_count),
+  }));
+
   const totalRows = await db.select({ total: count() }).from(sourceDocument).where(where);
   const total = totalRows[0]?.total ?? 0;
 
@@ -236,6 +295,7 @@ export async function browseDocuments(q: BrowseDocumentsQuery): Promise<BrowseDo
       title: sourceDocument.title,
       uri: sourceDocument.uri,
       kind: sourceDocument.kind,
+      path: sourceDocument.path,
       effectiveDate: sourceDocument.effectiveDate,
       changedAt,
     })
@@ -252,11 +312,13 @@ export async function browseDocuments(q: BrowseDocumentsQuery): Promise<BrowseDo
     type: pageTypeForKind(r.kind),
     effective_date: r.effectiveDate ? r.effectiveDate.toISOString() : null,
     changed_at: toIso(r.changedAt),
+    folder_path: r.path ?? null,
   }));
 
   return {
     total_count: total,
     has_more: q.offset + documents.length < total,
+    folders,
     documents,
   };
 }
@@ -279,15 +341,24 @@ function toIso(value: string | Date): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-/** Drop trailing records until the serialized payload fits the cap. */
+/**
+ * Drop trailing documents until the serialized payload fits the cap. Folders are
+ * kept whole — they carry the navigation structure and a level rarely has many.
+ */
 function capJson(
   envelope: { total_count: number; has_more: boolean; limit: number; offset: number },
+  folders: BrowseFolderEntry[],
   documents: BrowseDocumentRecord[],
   cap: number,
 ): string {
   const working = [...documents];
   while (true) {
-    const candidate = JSON.stringify({ ...envelope, count: working.length, documents: working });
+    const candidate = JSON.stringify({
+      ...envelope,
+      folders,
+      count: working.length,
+      documents: working,
+    });
     if (Buffer.byteLength(candidate, "utf8") <= cap || working.length === 0) return candidate;
     working.pop();
   }

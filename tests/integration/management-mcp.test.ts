@@ -18,7 +18,7 @@ import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { connectPlaygroundMcpClient } from "@/lib/mcp/tools/playground-mcp-client";
 import { MANAGEMENT_OPS } from "@/lib/mcp/tools/management/registry";
 import { closeQueueConnections } from "@/lib/queue/queues";
-import { mintApiKeyForServer } from "../helpers/api-key";
+import { mintApiKeyForServer, mintGlobalApiKey } from "../helpers/api-key";
 import { startMcpRouteServer, type McpRouteServer } from "../helpers/mcp-route-server";
 import { runInspector, type ToolsListResult } from "../helpers/mcp-inspector";
 import "@/mcp-templates";
@@ -71,6 +71,51 @@ describe("management registry invariants", () => {
     for (const op of MANAGEMENT_OPS) {
       if (op.destructive) expect(typeof op.confirmSummary).toBe("function");
     }
+  });
+});
+
+describe("management bearer gate (HTTP)", () => {
+  function initializeRequest(endpoint: string, bearer: string) {
+    return fetch(endpoint, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "gate-test", version: "1.0.0" },
+        },
+      }),
+    });
+  }
+
+  it("any mcp-surface bearer authenticates — the control plane is gated by the capability, not auth", async () => {
+    const server = await managementServer("mgmt-global-gate");
+    // Auth succeeds for an unscoped grant (there is no server axis)…
+    const unscopedBearer = await mintGlobalApiKey();
+    const unscoped = await initializeRequest(
+      httpServer.endpoint("mgmt-global-gate"),
+      unscopedBearer,
+    );
+    expect(unscoped.status).toBe(200);
+    // …and for a capability-carrying one. What differs is the TOOL surface:
+    // see "a grant without the explicit management capability reaches no
+    // management tools" below.
+    const managementBearer = await mintApiKeyForServer(server.id, undefined, {
+      capabilities: ["management"],
+    });
+    const allowed = await initializeRequest(
+      httpServer.endpoint("mgmt-global-gate"),
+      managementBearer,
+    );
+    expect(allowed.status).toBe(200);
   });
 });
 

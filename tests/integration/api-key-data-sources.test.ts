@@ -11,6 +11,8 @@ import { PUT } from "@/app/api/api-keys/[id]/data-sources/route";
 import { db } from "@/lib/db/client";
 import { auditLog } from "@/lib/db/schema";
 import { apiKeyHasAccessToDataSource, createApiKey } from "@/lib/auth/api-keys";
+import { authzFromActor } from "@/lib/auth/authz-context";
+import { setApiKeyDataSourcesCommand } from "@/lib/commands/api-keys";
 import { createPushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { createCollection } from "@/lib/providers/collections";
 import { createProviderCredential } from "@/lib/providers/credentials";
@@ -95,5 +97,37 @@ describe("api key data-source scoping endpoint", () => {
       params: Promise.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("data-source ceiling for api-key actors", () => {
+  it("a source-clamped minting key cannot grant sources outside its own reach", async () => {
+    const { a, b, key } = await seed();
+    // Parent reaches source A only.
+    await PUT(putRequest(key.id, [a.id]), { params: Promise.resolve({ id: key.id }) });
+    const child = await createApiKey({ name: "child key" });
+    const authz = authzFromActor({ kind: "api-key", apiKeyId: key.id, capabilities: null });
+    await expect(setApiKeyDataSourcesCommand(authz, child.id, [b.id])).rejects.toThrow(
+      /outside the minting key's scope/i,
+    );
+    // An empty set now means "every source" — also wider than the parent.
+    await expect(setApiKeyDataSourcesCommand(authz, child.id, [])).rejects.toThrow(
+      /unrestricted push-source access/i,
+    );
+    await setApiKeyDataSourcesCommand(authz, child.id, [a.id]);
+    expect(await apiKeyHasAccessToDataSource(child.id, a.id)).toBe(true);
+    expect(await apiKeyHasAccessToDataSource(child.id, b.id)).toBe(false);
+  });
+
+  it("an unclamped minting key may grant any source", async () => {
+    const { b, key } = await seed();
+    const unclampedParent = await createApiKey({ name: "unclamped parent" });
+    const authz = authzFromActor({
+      kind: "api-key",
+      apiKeyId: unclampedParent.id,
+      capabilities: null,
+    });
+    await setApiKeyDataSourcesCommand(authz, key.id, [b.id]);
+    expect(await apiKeyHasAccessToDataSource(key.id, b.id)).toBe(true);
   });
 });

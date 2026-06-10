@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, dataSource, sourceDocument } from "@/lib/db/schema";
+import { collection, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import { ensurePushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -11,12 +11,56 @@ export type UpsertSourceDocumentInput = {
   externalId: string;
   title?: string | null;
   uri?: string | null;
+  /**
+   * Ancestor folder chain (breadcrumb), root-first, excluding the document's
+   * own title. `null`/`[]` = root. Not the document URL — that's `uri`.
+   */
+  path?: string[] | null;
   mimeType?: string;
   text?: string;
   markdown?: string;
   json?: unknown;
   metadata?: Record<string, unknown>;
 };
+
+/**
+ * ASCII unit separator. Joins folder path segments into the `path_text` query
+ * key. Unreachable in a real folder name, so it never collides. MUST stay in
+ * sync with the `source_document.path_text` generated column in schema.ts.
+ */
+const PATH_SEP = "\x1f";
+
+/** Trim segments and drop empties. `null`/`undefined`/all-empty → `[]` (root). */
+export function normalizePath(path?: string[] | null): string[] {
+  if (!path) return [];
+  return path.map((s) => s.trim()).filter((s) => s.length > 0);
+}
+
+/**
+ * The sentinel-wrapped, `\x1f`-joined string matching the generated `path_text`
+ * column for a normalized path. `[]` → `"\x1f\x1f"` (root). Used to build the
+ * row-hash input so a presentational path edit is captured.
+ */
+export function pathTextOf(path: string[]): string {
+  return PATH_SEP + path.join(PATH_SEP) + PATH_SEP;
+}
+
+/** Escape LIKE metacharacters so a folder name matches literally (default `\` escape). */
+function escapeLike(segment: string): string {
+  return segment.replace(/[\\%_]/g, "\\$&");
+}
+
+/**
+ * `LIKE` pattern selecting a folder subtree — the folder itself AND every
+ * descendant — for a non-empty path prefix. e.g. `["Docs","HR"]` →
+ * `"\x1fDocs\x1fHR\x1f%"`, which matches `\x1fDocs\x1fHR\x1f` (docs directly in
+ * HR, `%` = empty) and `\x1fDocs\x1fHR\x1fBenefits\x1f` (deeper). Left-anchored,
+ * so the `text_pattern_ops` index is usable. Caller must skip the filter for an
+ * empty prefix (that means "no scope", not "root only").
+ */
+export function pathPrefixLike(path: string[]): string {
+  return PATH_SEP + normalizePath(path).map(escapeLike).join(PATH_SEP) + PATH_SEP + "%";
+}
 
 export type SourceDocumentStatus = "pending" | "indexing" | "ready" | "failed";
 
@@ -32,6 +76,14 @@ export type UpsertRawOutcome = {
   collectionId: string;
   externalId: string;
   status: SourceDocumentStatus;
+  /**
+   * True only when the row now needs (re)embedding — i.e. it ended up
+   * `pending` because content (text/mimeType) changed or the row is new. A
+   * presentational-only change (path/title/uri/metadata) is `accepted` but
+   * `needsDrain: false`: the row was rewritten in place and stays `ready`, so
+   * the caller must NOT enqueue a drain. An `unchanged` no-op is also `false`.
+   */
+  needsDrain: boolean;
 };
 
 export function contentFromInput(input: UpsertSourceDocumentInput): {
@@ -50,10 +102,26 @@ export function contentFromInput(input: UpsertSourceDocumentInput): {
   };
 }
 
-function contentHash(input: {
+/**
+ * Fingerprint over only the inputs that change chunks/embeddings. A re-push
+ * whose `index_hash` is unchanged keeps its `ready` status and indexed chunks —
+ * no re-embed. (`externalId` is the row key, not content, so it's excluded: it
+ * never changes for a given row.)
+ */
+function indexHash(input: { mimeType: string; text: string }): Buffer {
+  return createHash("sha256").update(input.mimeType).update("\0").update(input.text).digest();
+}
+
+/**
+ * Full-row fingerprint over content AND presentational fields (title, uri,
+ * path, metadata). Drives the upsert no-op short-circuit: an identical re-push
+ * (everything equal) leaves the row — and its status — untouched.
+ */
+function rowHash(input: {
   externalId: string;
   title: string | null;
   uri: string | null;
+  pathText: string;
   mimeType: string;
   text: string;
   metadata?: Record<string, unknown>;
@@ -64,6 +132,8 @@ function contentHash(input: {
     .update(input.title ?? "")
     .update("\0")
     .update(input.uri ?? "")
+    .update("\0")
+    .update(input.pathText)
     .update("\0")
     .update(input.mimeType)
     .update("\0")
@@ -99,15 +169,20 @@ export async function resolvePushCtx(dataSourceId: string): Promise<PushCtx> {
 
 /**
  * Cheap, bounded write path for a single pushed document — NO provider call.
- * Validates, computes the content hash, and upserts the raw `source_document`
- * row as `pending`. A content-hash short-circuit (`setWhere`) makes an
- * unchanged re-push a true no-op: the update is suppressed, so a re-sync of a
- * mostly-unchanged CMS does no chunk/embed work at all. The actual
- * chunking + embedding happens later in the push drain job.
+ * Validates, computes the two fingerprints, and upserts the raw
+ * `source_document` row. Two short-circuits keep re-syncs cheap:
  *
- * Does NOT enqueue the drain job — the caller does, so a bulk batch enqueues
- * once for the whole request. Pass a pre-resolved `ctx` to skip the per-item
- * join when looping a batch.
+ * - `setWhere` on the row hash: an identical re-push (everything equal) is a
+ *   true no-op — the update is suppressed, the row and its status are untouched.
+ * - status `CASE` on the index hash: a re-push that changed only presentational
+ *   fields (path/title/uri/metadata) rewrites the row in place but KEEPS its
+ *   `ready` status and chunks — no re-embed. Only a content change (text or
+ *   mime type) flips it back to `pending`. Search reads title/uri/path live,
+ *   so a folder move/rename is visible immediately with no reconcile.
+ *
+ * Does NOT enqueue the drain job — the caller does (gated on `needsDrain`), so
+ * a bulk batch enqueues once for the whole request. Pass a pre-resolved `ctx`
+ * to skip the per-item join when looping a batch.
  */
 export async function upsertPushDocumentRaw(
   dataSourceId: string,
@@ -122,10 +197,15 @@ export async function upsertPushDocumentRaw(
 
   const title = input.title ?? null;
   const uri = input.uri ?? null;
-  const hash = contentHash({
+  const path = normalizePath(input.path);
+  const pathValue = path.length > 0 ? path : null;
+  const pathText = pathTextOf(path);
+  const iHash = indexHash({ mimeType: resolved.mimeType, text: rawText });
+  const rHash = rowHash({
     externalId: input.externalId,
     title,
     uri,
+    pathText,
     mimeType: resolved.mimeType,
     text: rawText,
     metadata: input.metadata,
@@ -136,6 +216,11 @@ export async function upsertPushDocumentRaw(
   const now = new Date();
   const effectiveDate = computeEffectiveDate(input.metadata ?? null, { updatedAt: now });
 
+  // In the conflict path `sourceDocument.indexHash` is the EXISTING row's value
+  // (pre-update); a content change reverts to `pending` and clears the
+  // index timestamp/error, a presentational-only change preserves them.
+  const contentChanged = sql`${sourceDocument.indexHash} IS DISTINCT FROM ${iHash}`;
+
   const [row] = await db
     .insert(sourceDocument)
     .values({
@@ -145,15 +230,22 @@ export async function upsertPushDocumentRaw(
       externalId: input.externalId,
       title,
       uri,
+      path: pathValue,
+      pathText,
       mimeType: resolved.mimeType,
       rawText,
       metadata: input.metadata ?? null,
-      contentHash: hash,
+      contentHash: rHash,
+      indexHash: iHash,
       status: "pending",
       error: null,
       embeddingModelId: resolvedCtx.embeddingModelId,
       updatedAt: now,
       indexedAt: null,
+      // Freshness watermark for the orphan sweep — bumped on EVERY push (incl.
+      // the unchanged no-op branch below), so a full re-sync marks every still-
+      // present document as seen and `sweepUnseenPushDocuments` deletes the rest.
+      lastSeenAt: now,
       effectiveDate,
     })
     .onConflictDoUpdate({
@@ -161,22 +253,26 @@ export async function upsertPushDocumentRaw(
       set: {
         title,
         uri,
+        path: pathValue,
+        pathText,
         mimeType: resolved.mimeType,
         rawText,
         metadata: input.metadata ?? null,
-        contentHash: hash,
-        status: "pending",
-        error: null,
+        contentHash: rHash,
+        indexHash: iHash,
+        status: sql`CASE WHEN ${contentChanged} THEN 'pending' ELSE ${sourceDocument.status} END`,
+        error: sql`CASE WHEN ${contentChanged} THEN NULL ELSE ${sourceDocument.error} END`,
         embeddingModelId: resolvedCtx.embeddingModelId,
         updatedAt: now,
-        indexedAt: null,
+        indexedAt: sql`CASE WHEN ${contentChanged} THEN NULL ELSE ${sourceDocument.indexedAt} END`,
+        lastSeenAt: now,
         effectiveDate,
       },
-      // Dedup short-circuit: only (re)write when the content actually changed.
-      // An identical re-push leaves the row — and its `ready` status — untouched.
-      setWhere: sql`${sourceDocument.contentHash} IS DISTINCT FROM ${hash}`,
+      // Dedup short-circuit: only (re)write when SOMETHING changed (content or
+      // presentation). An identical re-push leaves the row untouched.
+      setWhere: sql`${sourceDocument.contentHash} IS DISTINCT FROM ${rHash}`,
     })
-    .returning({ id: sourceDocument.id });
+    .returning({ id: sourceDocument.id, status: sourceDocument.status });
 
   if (row) {
     return {
@@ -184,22 +280,25 @@ export async function upsertPushDocumentRaw(
       id: row.id,
       collectionId: resolvedCtx.collectionId,
       externalId: input.externalId,
-      status: "pending",
+      status: row.status,
+      needsDrain: row.status === "pending",
     };
   }
 
-  // setWhere suppressed the update → content unchanged. Fetch the existing id
-  // + status so the caller can report it.
+  // setWhere suppressed the update → nothing changed. Still bump the freshness
+  // watermark (a no-op re-push during a sync must mark the doc as seen, or the
+  // orphan sweep would delete an unchanged document), and fetch the existing id
+  // + status so the caller can report it. RETURNING folds both into one query.
   const [existing] = await db
-    .select({ id: sourceDocument.id, status: sourceDocument.status })
-    .from(sourceDocument)
+    .update(sourceDocument)
+    .set({ lastSeenAt: now })
     .where(
       and(
         eq(sourceDocument.dataSourceId, dataSourceId),
         eq(sourceDocument.externalId, input.externalId),
       ),
     )
-    .limit(1);
+    .returning({ id: sourceDocument.id, status: sourceDocument.status });
   if (!existing) throw new Error("source_document upsert returned no row");
   return {
     kind: "unchanged",
@@ -207,6 +306,7 @@ export async function upsertPushDocumentRaw(
     collectionId: resolvedCtx.collectionId,
     externalId: input.externalId,
     status: existing.status,
+    needsDrain: false,
   };
 }
 
@@ -242,7 +342,7 @@ export async function captureDocumentToCollection(
     title: input.title,
     text: input.text,
   });
-  if (outcome.kind === "accepted") await enqueuePushDrain(source.id);
+  if (outcome.needsDrain) await enqueuePushDrain(source.id);
   return outcome;
 }
 
@@ -251,16 +351,36 @@ export type PushSourceProgress = {
   counts: { pending: number; indexing: number; ready: number; failed: number };
 };
 
-/** Per-status document counts for a push source — backs the status endpoint. */
+/**
+ * Per-status document counts for a push source — backs the status endpoint
+ * and the operator status board. Folds in the source's binary documents
+ * (`uploaded_file` rows pushed via /documents/file), whose lifecycle maps
+ * queued→pending and processing→indexing, so a file-only push run is just
+ * as observable as a JSON one.
+ */
 export async function pushSourceProgress(dataSourceId: string): Promise<PushSourceProgress> {
-  const rows = await db
-    .select({ status: sourceDocument.status, count: sql<number>`count(*)::int` })
-    .from(sourceDocument)
-    .where(eq(sourceDocument.dataSourceId, dataSourceId))
-    .groupBy(sourceDocument.status);
+  const [rows, fileRows] = await Promise.all([
+    db
+      .select({ status: sourceDocument.status, count: sql<number>`count(*)::int` })
+      .from(sourceDocument)
+      .where(eq(sourceDocument.dataSourceId, dataSourceId))
+      .groupBy(sourceDocument.status),
+    db
+      .select({ status: uploadedFile.status, count: sql<number>`count(*)::int` })
+      .from(uploadedFile)
+      .where(eq(uploadedFile.dataSourceId, dataSourceId))
+      .groupBy(uploadedFile.status),
+  ]);
 
   const counts = { pending: 0, indexing: 0, ready: 0, failed: 0 };
-  for (const r of rows) counts[r.status] = r.count;
+  for (const r of rows) counts[r.status] += r.count;
+  const fileStatusMap = {
+    queued: "pending",
+    processing: "indexing",
+    ready: "ready",
+    failed: "failed",
+  } as const;
+  for (const r of fileRows) counts[fileStatusMap[r.status]] += r.count;
   return { dataSourceId, counts };
 }
 
@@ -284,6 +404,8 @@ export type PushDocumentRow = {
   externalId: string;
   title: string | null;
   uri: string | null;
+  /** Ancestor folder chain (root-first), or `null` for root. */
+  path: string[] | null;
   mimeType: string;
   status: SourceDocumentStatus;
   error: string | null;
@@ -328,6 +450,7 @@ export async function listPushDocuments(
       externalId: sourceDocument.externalId,
       title: sourceDocument.title,
       uri: sourceDocument.uri,
+      path: sourceDocument.path,
       mimeType: sourceDocument.mimeType,
       status: sourceDocument.status,
       error: sourceDocument.error,
@@ -385,6 +508,49 @@ export async function pushDocCountsForDataSources(
   const out: Record<string, { ready: number; failed: number }> = {};
   for (const r of rows) out[r.dataSourceId] = { ready: r.ready, failed: r.failed };
   return out;
+}
+
+export type SweepResult = { deleted: number; collectionId: string | null; dryRun: boolean };
+
+/**
+ * Orphan sweep: delete every document in a push source NOT seen since `since` —
+ * the watermark a client records before a full re-sync. Each push bumps
+ * `last_seen_at`, so after the client re-pushes everything it still has, the
+ * leftovers (deleted upstream, never re-pushed) are exactly the rows with
+ * `last_seen_at < since` (or NULL, for rows predating the watermark column).
+ * Deleting them cascades their chunks; one coalesced reconcile then clears the
+ * derived search rows, mirroring `deletePushDocument`.
+ *
+ * `since` is REQUIRED and explicit — there is deliberately no "delete everything
+ * not in this request" mode, so a partial sync can never wipe the source. With
+ * `dryRun` the matching rows are counted but not deleted.
+ */
+export async function sweepUnseenPushDocuments(
+  dataSourceId: string,
+  since: Date,
+  opts: { dryRun?: boolean } = {},
+): Promise<SweepResult> {
+  const dryRun = opts.dryRun ?? false;
+  const unseen = and(
+    eq(sourceDocument.dataSourceId, dataSourceId),
+    or(isNull(sourceDocument.lastSeenAt), lt(sourceDocument.lastSeenAt, since)),
+  );
+
+  if (dryRun) {
+    const [{ total } = { total: 0 }] = await db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(sourceDocument)
+      .where(unseen);
+    return { deleted: total, collectionId: null, dryRun: true };
+  }
+
+  const deleted = await db
+    .delete(sourceDocument)
+    .where(unseen)
+    .returning({ collectionId: sourceDocument.collectionId });
+  const collectionId = deleted[0]?.collectionId ?? null;
+  if (collectionId) await enqueueReconcileForCollections([collectionId]);
+  return { deleted: deleted.length, collectionId, dryRun: false };
 }
 
 export type DeletePushDocumentResult = { kind: "deleted" } | { kind: "not-found" };

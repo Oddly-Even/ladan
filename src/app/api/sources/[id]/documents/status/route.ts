@@ -13,12 +13,11 @@ type Params = Promise<{ id: string }>;
  */
 export async function GET(request: Request, ctx: { params: Params }) {
   const { id } = await ctx.params;
-  const resolved = await authorizeSourceBearer(request, id);
-  if (!resolved) {
-    return NextResponse.json(
-      { error: "missing, invalid, or out-of-scope bearer" },
-      { status: 401 },
-    );
+  // Read-only: scope + apiAccess suffice; no `ingest` capability needed, so a
+  // monitoring-only grant can poll progress.
+  const auth = await authorizeSourceBearer(request, id, { mutating: false });
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const progress = await pushSourceProgress(id);

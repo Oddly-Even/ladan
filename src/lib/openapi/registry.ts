@@ -34,6 +34,7 @@ import {
   SourceDocumentBulkUpsertSchema,
   SourceDocumentFileResponseSchema,
   SourceDocumentUpsertSchema,
+  SyncCompleteSchema,
 } from "@/lib/schemas/data-source";
 
 export const registry = new OpenAPIRegistry();
@@ -631,7 +632,7 @@ registry.registerPath({
   summary:
     "Upsert one document into a push data source. Accepted immediately (202) and indexed asynchronously: the document is chunked, embedded, and reconciled into the owning Collection out of band, then becomes searchable through MCP tools that expose that Collection.",
   description:
-    "Auth: api_key bearer with API access. Global keys can call any push source; restricted keys need an explicit data-source grant.\n\n" +
+    "Auth: api_key bearer with API access and the `ingest` capability (keys without a capability scope pass; a capability-scoped key missing `ingest` gets 403). Global keys can call any push source; restricted keys need an explicit data-source grant.\n\n" +
     "Body: send `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Reusing the same `externalId` updates the existing document and replaces its chunks. An unchanged re-push (same content hash) is a no-op and returns `status: unchanged`.\n\n" +
     "Returns 409 when the source is paused. Poll `GET /api/sources/{id}/documents/status` for indexing progress.",
   security: [{ [mcpBearerAuth.name]: [] }],
@@ -657,8 +658,10 @@ registry.registerPath({
     },
     400: { description: "Validation error." },
     401: { description: "Missing, invalid, or out-of-scope bearer." },
+    403: { description: "Bearer lacks the `ingest` capability." },
     404: { description: "Push data source not found." },
     409: { description: "Source is paused." },
+    413: { description: "Request body too large." },
   },
 });
 
@@ -704,9 +707,10 @@ registry.registerPath({
     },
     400: { description: "Validation error." },
     401: { description: "Missing, invalid, or out-of-scope bearer." },
+    403: { description: "Bearer lacks the `ingest` capability." },
     404: { description: "Push data source not found." },
     409: { description: "Source is paused." },
-    413: { description: "Batch exceeds PUSH_MAX_BATCH." },
+    413: { description: "Batch exceeds PUSH_MAX_BATCH, or the request body is too large." },
     429: { description: "Pending backlog saturated; retry after the indicated delay." },
   },
 });
@@ -718,7 +722,7 @@ registry.registerPath({
     "Push a binary document (PDF, DOCX, …) into a push data source. The bytes route through the file extractor and are indexed asynchronously as a `file`-typed document under the same source.",
   description:
     "Auth: api_key bearer with API access (same scoping as the JSON endpoints).\n\n" +
-    "Send `multipart/form-data` with a single `file` field. Returns 409 when the source is paused, 413/415 for oversize/unsupported files.",
+    "Send `multipart/form-data` with a single `file` field, plus an optional `externalId` field (1-500 chars) — the binary counterpart of the JSON documents' stable identity. With an `externalId`, re-sending identical bytes is a no-op (`kind: unchanged`), changed bytes replace the previous document and its chunks, and `DELETE /documents/{externalId}` removes it. Returns 409 when the source is paused, 413/415 for oversize/unsupported files.",
   security: [{ [mcpBearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.uuid() }),
@@ -728,6 +732,14 @@ registry.registerPath({
         "multipart/form-data": {
           schema: z.object({
             file: z.string().describe("Binary file contents (multipart field).") as never,
+            externalId: z
+              .string()
+              .min(1)
+              .max(500)
+              .optional()
+              .describe(
+                "Stable document identity within the source — enables upsert-in-place and delete.",
+              ),
           }),
         },
       },
@@ -740,6 +752,7 @@ registry.registerPath({
     },
     400: { description: "Missing or malformed multipart body." },
     401: { description: "Missing, invalid, or out-of-scope bearer." },
+    403: { description: "Bearer lacks the `ingest` capability." },
     404: { description: "Push data source not found." },
     409: { description: "Source is paused." },
     413: { description: "File too large." },
@@ -782,7 +795,7 @@ registry.registerPath({
   method: "delete",
   path: "/api/sources/{id}/documents/{externalId}",
   summary:
-    "Delete one document from a push data source by external id. Chunks and derived search rows are removed through cascade + reconcile.",
+    "Delete one document from a push data source by external id — JSON documents and binary files (pushed via /documents/file with that `externalId`) alike. Chunks and derived search rows are removed through cascade + reconcile.",
   security: [{ [mcpBearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.uuid(), externalId: z.string() }),
@@ -790,7 +803,44 @@ registry.registerPath({
   responses: {
     204: { description: "Deleted." },
     401: { description: "Missing, invalid, or out-of-scope bearer." },
+    403: { description: "Bearer lacks the `ingest` capability." },
     404: { description: "Document not found." },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sources/{id}/sync/complete",
+  summary:
+    "Close out a full re-sync of a push data source: delete every document not seen since `since`. Use this to reconcile deletions a pusher can't detect incrementally — record a timestamp before the sync, re-push everything that still exists, then call this with that timestamp.",
+  description:
+    "Auth: api_key bearer with API access (same scoping as the document endpoints).\n\n" +
+    "Every push (including an unchanged no-op) bumps the document's `last_seen_at`, so after a full re-sync the documents with `last_seen_at < since` are exactly the ones removed upstream. They are deleted and their chunks reconciled out of band. `since` is required — there is no 'delete everything' mode. Pass `dryRun: true` to get the count without deleting.",
+  security: [{ [mcpBearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.uuid() }),
+    body: {
+      required: true,
+      content: { "application/json": { schema: SyncCompleteSchema } },
+    },
+  },
+  responses: {
+    202: {
+      description: "Sweep accepted; reports how many documents were deleted (or would be).",
+      content: {
+        "application/json": {
+          schema: z.object({
+            dataSourceId: z.uuid(),
+            deleted: z.number(),
+            dryRun: z.boolean(),
+          }),
+        },
+      },
+    },
+    400: { description: "Validation error (e.g. missing or malformed `since`)." },
+    401: { description: "Missing, invalid, or out-of-scope bearer." },
+    403: { description: "Bearer lacks the `ingest` capability." },
+    404: { description: "Push data source not found." },
   },
 });
 

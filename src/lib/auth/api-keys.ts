@@ -9,9 +9,8 @@
  *
  * Lookup is two-stage: `tokenLookupPrefix` (first 12 chars of cleartext)
  * is an indexed equality probe, then the surviving row's argon2 hash is
- * verified. Rows migrated from the legacy per-MCP scheme store an empty
- * prefix (we can't recover plaintext from argon2); resolution falls back
- * to scanning only the empty-prefix bucket when the indexed probe misses.
+ * verified. A candidate that matches no prefix is rejected without any
+ * argon2 work, which keeps failed-bearer floods cheap.
  *
  * `lastUsedAt` is touched fire-and-forget on every successful resolve,
  * debounced to ≥60s via a `WHERE last_used_at IS NULL OR last_used_at < now() - interval '1 minute'`
@@ -880,8 +879,10 @@ export async function deleteApiKey(id: string): Promise<boolean> {
  * Resolve an inbound bearer string to an api_key id. Two-stage lookup:
  *   1. Indexed equality on `token_lookup_prefix = first 12 chars`.
  *   2. Argon2-verify each candidate's stored hash against the full candidate.
- * Falls back to scanning rows with `token_lookup_prefix = ''` for migrated
- * legacy keys whose plaintext we never recorded.
+ * A candidate matching no prefix costs no argon2 work, so failed-bearer
+ * floods stay cheap. (The former empty-prefix fallback bucket for keys
+ * migrated from the legacy per-MCP scheme is gone — pre-production there
+ * are no migrated rows.)
  *
  * Returns `null` when no row matches, the matching row is revoked, or the
  * argon2 verify fails on every candidate.
@@ -917,7 +918,7 @@ export async function resolveApiKey(candidate: string): Promise<ResolvedApiKey |
       surfaces: apiKey.surfaces,
     })
     .from(apiKey)
-    .where(or(eq(apiKey.tokenLookupPrefix, prefix), eq(apiKey.tokenLookupPrefix, "")));
+    .where(eq(apiKey.tokenLookupPrefix, prefix));
 
   for (const row of rows) {
     if (row.revokedAt) continue;

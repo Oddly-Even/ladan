@@ -43,6 +43,7 @@
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import { embed } from "ai";
 import { db } from "@/lib/db/client";
+import { uuidArrayLiteral } from "@/lib/db/uuid-array";
 import { collection, embeddingModel, providerCredential } from "@/lib/db/schema";
 import {
   derivedTableName,
@@ -62,6 +63,7 @@ import { withSpan } from "@/lib/otel";
 import type { ProviderKind } from "@/lib/providers/types";
 import type { ModelPricing, UsageAttribution } from "@/lib/usage/types";
 import { extractPageDates } from "./page-dates";
+import { normalizePath, pathPrefixLike } from "@/lib/data-sources/documents";
 
 export type SearchHit = {
   text: string;
@@ -116,6 +118,13 @@ export type SearchHit = {
   expanded?: boolean;
   /** Number of individual chunks that matched this page (set when expanded). */
   matchedChunks?: number;
+  /**
+   * `source_document.path` — the document's ancestor folder chain (root-first)
+   * for hierarchical push sources. Null for documents with no folder path
+   * (crawl pages, uploaded files). NOT used for ranking — surfaced so the
+   * citation can read "in HR / Benefits" and clients can group by folder.
+   */
+  folderPath?: string[] | null;
 };
 
 /**
@@ -174,6 +183,14 @@ export type SearchKnowledgeOptions = {
    * gates *what* is retrieved, recency reorders it.
    */
   sort?: "relevance" | "recency";
+  /**
+   * Restrict results to documents under this folder subtree (ancestor chain,
+   * root-first), e.g. `["Shared Documents","HR"]` returns everything in HR and
+   * below. Matches against `source_document.path_text`; documents with no
+   * folder path (crawl pages, uploaded files) never match, so a path-scoped
+   * query is implicitly push-document only. Empty/omitted = no scope.
+   */
+  pathPrefix?: string[];
   /**
    * Collapse crawl-document hits to their full source page (the `broad`
    * strategy). Default `true` — the long-standing behavior. Set `false`
@@ -383,6 +400,10 @@ export async function searchKnowledge(
   // per-table SELECT (they all alias source_document as `sd`). Empty when no
   // bound is set, so nothing is filtered. Threaded like `keywordFilter`.
   const dateFilter = effectiveDateFilter(options.dateFrom, options.dateTo);
+  // Folder-subtree predicate on `sd.path_text`, concatenated with the date
+  // predicate into one fragment the per-table SELECTs splice after their WHERE.
+  const pathFilter = pathPrefixFilter(options.pathPrefix);
+  const sdFilter = sql`${dateFilter}${pathFilter}`;
   const sort = options.sort ?? "relevance";
 
   // Resolve which Tier-2 derived tables exist for (collection × type), keeping
@@ -409,10 +430,10 @@ export async function searchKnowledge(
   const derivedParts = (ranking: Ranking): SQL[] =>
     derivedTables.map(({ name, collectionId, type }) =>
       type === "file"
-        ? fileTableSelect(name, collectionId, ranking, innerLimit, dateFilter, meta.dim)
+        ? fileTableSelect(name, collectionId, ranking, innerLimit, sdFilter, meta.dim)
         : type === "document"
-          ? documentTableSelect(name, collectionId, ranking, innerLimit, dateFilter, meta.dim)
-          : pageTableSelect(name, collectionId, ranking, innerLimit, dateFilter, meta.dim),
+          ? documentTableSelect(name, collectionId, ranking, innerLimit, sdFilter, meta.dim)
+          : pageTableSelect(name, collectionId, ranking, innerLimit, sdFilter, meta.dim),
     );
 
   const runUnion = async (parts: SQL[]): Promise<SearchRow[]> => {
@@ -432,10 +453,11 @@ export async function searchKnowledge(
   // only; the keyword pass is derived-table scoped.
   const denseParts = derivedParts({ mode: "dense", literal });
   // Session/host cache files have no source_document and thus no
-  // effective_date; a date filter is a content-recency query that can't apply
-  // to them, so drop them from the union when either bound is set.
+  // effective_date or path; a date or folder filter is a source-document query
+  // that can't apply to them, so drop them from the union when either is set.
   const dateFilterActive = !!(options.dateFrom || options.dateTo);
-  if (uploadedFileIds.length > 0 && !dateFilterActive) {
+  const pathFilterActive = normalizePath(options.pathPrefix).length > 0;
+  if (uploadedFileIds.length > 0 && !dateFilterActive && !pathFilterActive) {
     denseParts.push(
       cacheFileSelect(
         uploadedFileIds,
@@ -521,6 +543,21 @@ function effectiveDateFilter(dateFrom?: string, dateTo?: string): SQL {
 }
 
 /**
+ * Subtree predicate on `source_document.path_text`, shared by every per-table
+ * SELECT (all alias source_document as `sd`). Threaded like `dateFilter`. Empty
+ * when no/empty prefix, so nothing is filtered. The LIKE pattern is built by the
+ * same `pathPrefixLike` helper that mirrors the column's separator, and bound as
+ * a parameter so folder names with LIKE metacharacters are matched literally. A
+ * NULL `sd.path_text` (crawl pages, uploaded files) fails the LIKE and drops out
+ * — the intended behaviour for a folder-scoped query.
+ */
+function pathPrefixFilter(pathPrefix?: string[]): SQL {
+  const path = normalizePath(pathPrefix);
+  if (path.length === 0) return sql.empty();
+  return sql` AND sd.path_text LIKE ${pathPrefixLike(path)}`;
+}
+
+/**
  * Comparator for `sort: "recency"` — newest `effectiveDate` first, rows without
  * a date sorted last, ties broken by the existing relevance score. Used to
  * reorder the retrieved candidate set before trimming to topK.
@@ -582,6 +619,7 @@ function rowToHit(r: SearchRow, scoreOverride?: number): SearchHit {
     collectionSlug: r.collection_slug,
     linkedFromUrl: r.linked_from_url,
     linkedFromTitle: r.linked_from_title,
+    folderPath: r.folder_path ?? null,
   };
 }
 
@@ -643,6 +681,8 @@ type SearchRow = {
   collection_slug: string | null;
   linked_from_url: string | null;
   linked_from_title: string | null;
+  /** `array_to_json(sd.path)` — a JS string[] (or null) via the pg driver. */
+  folder_path: string[] | null;
 };
 
 /**
@@ -655,7 +695,7 @@ function pageTableSelect(
   collectionId: string,
   ranking: Ranking,
   limit: number,
-  dateFilter: SQL,
+  sdFilter: SQL,
   dim: number,
 ): SQL {
   const r = rankExprs(ranking, dim);
@@ -677,13 +717,14 @@ function pageTableSelect(
       sd.metadata AS page_metadata,
       NULL::text AS collection_slug,
       NULL::text AS linked_from_url,
-      NULL::text AS linked_from_title
+      NULL::text AS linked_from_title,
+      array_to_json(sd.path) AS folder_path
     FROM ${sql.raw(`"${name}"`)} d
     INNER JOIN chunk c ON c.id = d.chunk_id
     INNER JOIN source_document sd ON sd.id = c.source_document_id
     LEFT JOIN data_source ds ON ds.id = sd.data_source_id
     WHERE sd.collection_id = ${collectionId}::uuid
-      AND sd.status = 'ready'${r.keywordFilter}${dateFilter}
+      AND sd.status = 'ready'${r.keywordFilter}${sdFilter}
     ORDER BY ${r.order}
     LIMIT ${limit}
   )`;
@@ -694,7 +735,7 @@ function documentTableSelect(
   collectionId: string,
   ranking: Ranking,
   limit: number,
-  dateFilter: SQL,
+  sdFilter: SQL,
   dim: number,
 ): SQL {
   const r = rankExprs(ranking, dim);
@@ -729,7 +770,8 @@ function documentTableSelect(
       sd.metadata AS page_metadata,
       col.slug AS collection_slug,
       sd.metadata->>'linkedFromUrl' AS linked_from_url,
-      sd.metadata->>'linkedFromTitle' AS linked_from_title
+      sd.metadata->>'linkedFromTitle' AS linked_from_title,
+      array_to_json(sd.path) AS folder_path
     FROM ${sql.raw(`"${name}"`)} d
     INNER JOIN chunk c ON c.id = d.chunk_id
     INNER JOIN source_document sd ON sd.id = c.source_document_id
@@ -737,7 +779,7 @@ function documentTableSelect(
     LEFT JOIN uploaded_file uf ON uf.id = NULLIF(sd.metadata #>> '{legacy,uploadedFileId}', '')::uuid
     LEFT JOIN data_source ds ON ds.id = sd.data_source_id
     WHERE sd.collection_id = ${collectionId}::uuid
-      AND sd.status = 'ready'${r.keywordFilter}${dateFilter}
+      AND sd.status = 'ready'${r.keywordFilter}${sdFilter}
     ORDER BY ${r.order}
     LIMIT ${limit}
   )`;
@@ -754,7 +796,7 @@ function fileTableSelect(
   collectionId: string,
   ranking: Ranking,
   limit: number,
-  dateFilter: SQL,
+  sdFilter: SQL,
   dim: number,
 ): SQL {
   const r = rankExprs(ranking, dim);
@@ -780,14 +822,15 @@ function fileTableSelect(
       sd.metadata AS page_metadata,
       col.slug AS collection_slug,
       sd.metadata->>'linkedFromUrl' AS linked_from_url,
-      sd.metadata->>'linkedFromTitle' AS linked_from_title
+      sd.metadata->>'linkedFromTitle' AS linked_from_title,
+      array_to_json(sd.path) AS folder_path
     FROM ${sql.raw(`"${name}"`)} d
     INNER JOIN chunk c ON c.id = d.chunk_id
     LEFT JOIN source_document sd ON sd.id = c.source_document_id
     LEFT JOIN uploaded_file uf ON uf.id = COALESCE(c.uploaded_file_id, NULLIF(sd.metadata #>> '{legacy,uploadedFileId}', '')::uuid)
     LEFT JOIN collection col ON col.id = COALESCE(uf.collection_id, sd.collection_id)
     LEFT JOIN data_source ds ON ds.id = sd.data_source_id
-    WHERE true${r.keywordFilter}${dateFilter}
+    WHERE true${r.keywordFilter}${sdFilter}
     ORDER BY ${r.order}
     LIMIT ${limit}
   )`;
@@ -829,7 +872,8 @@ function cacheFileSelect(
       NULL::jsonb AS page_metadata,
       col.slug AS collection_slug,
       NULL::text AS linked_from_url,
-      NULL::text AS linked_from_title
+      NULL::text AS linked_from_title,
+      NULL::json AS folder_path
     FROM chunk c
     INNER JOIN uploaded_file uf ON uf.id = c.uploaded_file_id
     LEFT JOIN collection col ON col.id = uf.collection_id
@@ -1153,10 +1197,8 @@ async function defaultEmbedQuery(
   };
 }
 
-function idArrayLiteralFor(ids: string[]): string {
-  if (ids.length === 0) return "ARRAY[]::uuid[]";
-  return "ARRAY[" + ids.map((id) => `'${id}'`).join(",") + "]::uuid[]";
-}
+// UUID-validated literal builder — see src/lib/db/uuid-array.ts.
+const idArrayLiteralFor = uuidArrayLiteral;
 
 // ---------------------------------------------------------------------------
 // Scope coverage

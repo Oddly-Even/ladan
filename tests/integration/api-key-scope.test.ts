@@ -238,6 +238,29 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     ).rejects.toThrow(/unrestricted capabilities/i);
   });
 
+  it("rejects a child surface the minting key doesn't carry", async () => {
+    const { a } = await setup();
+    const mcpOnly = await createApiKey({
+      name: "minting-mcp-only",
+      surfaces: ["mcp"],
+      collectionIds: [a.id],
+      capabilities: ["knowledge"],
+    });
+    const authz = authzFromActor({
+      kind: "api-key",
+      apiKeyId: mcpOnly.id,
+      capabilities: ["knowledge"],
+    });
+    await expect(
+      createApiKeyCommand(authz, {
+        name: "child-rest",
+        surfaces: ["mcp", "rest"],
+        collections: [a.id],
+        capabilities: ["knowledge"],
+      }),
+    ).rejects.toThrow(/surface/i);
+  });
+
   it("accepts a child fully within the minting key's ceiling", async () => {
     const { a, callerAuthz } = await setup();
     const child = await createApiKeyCommand(callerAuthz, {

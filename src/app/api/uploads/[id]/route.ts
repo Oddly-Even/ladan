@@ -51,6 +51,13 @@ export async function GET(request: Request, ctx: { params: Params }): Promise<Re
   if (!row) {
     return mcpJsonError(404, { error: "staged file not found" });
   }
+  // Scope the download to the key that staged the bytes — an unguessable id
+  // alone shouldn't be fetch authority for every apiAccess bearer (URLs end
+  // up in host logs). 404, not 403: no existence oracle for foreign ids.
+  // Rows without a minting key (operator-playground staging) stay open.
+  if (row.mintedByApiKeyId && row.mintedByApiKeyId !== resolved.apiKeyId) {
+    return mcpJsonError(404, { error: "staged file not found" });
+  }
 
   let stream: Readable;
   try {

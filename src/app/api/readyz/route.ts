@@ -2,12 +2,18 @@ import { NextResponse } from "next/server";
 import { Redis } from "ioredis";
 import postgres from "postgres";
 import { loadConfig } from "@/lib/config";
+import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Unauthenticated readiness probe — per-check booleans only. The underlying
+ * error (which can carry internal hostnames or connection-string fragments)
+ * goes to the server log, never the response body.
+ */
 export async function GET() {
   const config = loadConfig();
-  const checks: Record<string, "ok" | { error: string }> = {};
+  const checks: Record<string, "ok" | "failed"> = {};
 
   // Postgres
   const sql = postgres(config.DATABASE_URL, { max: 1, idle_timeout: 1 });
@@ -15,7 +21,8 @@ export async function GET() {
     await sql`SELECT 1`;
     checks.postgres = "ok";
   } catch (err) {
-    checks.postgres = { error: err instanceof Error ? err.message : String(err) };
+    logger.warn({ err }, "readyz: postgres check failed");
+    checks.postgres = "failed";
   } finally {
     await sql.end({ timeout: 1 });
   }
@@ -27,7 +34,8 @@ export async function GET() {
     await redis.ping();
     checks.redis = "ok";
   } catch (err) {
-    checks.redis = { error: err instanceof Error ? err.message : String(err) };
+    logger.warn({ err }, "readyz: redis check failed");
+    checks.redis = "failed";
   } finally {
     redis.disconnect();
   }

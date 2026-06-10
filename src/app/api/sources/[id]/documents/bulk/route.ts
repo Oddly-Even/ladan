@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { withAudit } from "@/lib/audit/audited";
 import { authorizeSourceBearer } from "@/lib/api/source-bearer";
+import { readJsonBounded } from "@/lib/api/body-limit";
+import { publicErrorMessage } from "@/lib/api/errors";
 import { loadConfig } from "@/lib/config";
+
+// One bulk request buffers at most this much JSON. A full batch of maximal
+// documents exceeds it — the answer is more, smaller batches, which the
+// pusher needs for the 429 backpressure contract anyway.
+const BULK_MAX_BODY_BYTES = 64 * 1024 * 1024;
 import { SourceDocumentBulkUpsertSchema } from "@/lib/schemas/data-source";
 import {
   pendingPushDocCount,
@@ -26,15 +33,17 @@ type ItemResult =
  */
 export async function POST(request: Request, ctx: { params: Params }) {
   const { id } = await ctx.params;
-  const resolved = await authorizeSourceBearer(request, id);
-  if (!resolved) {
-    return NextResponse.json(
-      { error: "missing, invalid, or out-of-scope bearer" },
-      { status: 401 },
-    );
+  const auth = await authorizeSourceBearer(request, id);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  const resolved = auth.key;
 
-  const parsed = SourceDocumentBulkUpsertSchema.safeParse(await request.json());
+  const body = await readJsonBounded(request, BULK_MAX_BODY_BYTES);
+  if (!body.ok) {
+    return NextResponse.json({ error: body.error }, { status: body.status });
+  }
+  const parsed = SourceDocumentBulkUpsertSchema.safeParse(body.value);
   if (!parsed.success) {
     return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
@@ -78,7 +87,7 @@ export async function POST(request: Request, ctx: { params: Params }) {
         const results: ItemResult[] = [];
         const counts = { accepted: 0, unchanged: 0, rejected: 0 };
         const seen = new Set<string>();
-        let anyAccepted = false;
+        let anyNeedsDrain = false;
 
         for (const doc of documents) {
           if (seen.has(doc.externalId)) {
@@ -95,7 +104,7 @@ export async function POST(request: Request, ctx: { params: Params }) {
             const outcome = await upsertPushDocumentRaw(id, doc, pushCtx);
             results.push({ externalId: doc.externalId, status: outcome.kind, id: outcome.id });
             counts[outcome.kind]++;
-            if (outcome.kind === "accepted") anyAccepted = true;
+            if (outcome.needsDrain) anyNeedsDrain = true;
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             results.push({ externalId: doc.externalId, status: "rejected", error: message });
@@ -103,13 +112,15 @@ export async function POST(request: Request, ctx: { params: Params }) {
           }
         }
 
-        if (anyAccepted) await enqueuePushDrain(id);
+        // Wake the drain only if at least one row actually needs (re)embedding —
+        // a pure folder-reorg batch (all presentational changes) enqueues nothing.
+        if (anyNeedsDrain) await enqueuePushDrain(id);
         return { counts: { ...counts, total: documents.length }, results };
       },
     );
     return NextResponse.json(result, { status: 202 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = publicErrorMessage(err);
     if (message.includes("not found"))
       return NextResponse.json({ error: message }, { status: 404 });
     return NextResponse.json({ error: message }, { status: 400 });
