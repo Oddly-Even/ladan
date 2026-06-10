@@ -13,8 +13,11 @@ import { CodeBlock } from "@/components/ai-elements/code-block";
  * context (e.g. tighter type inside a chat bubble).
  */
 export function Markdown({ children, className }: { children: string; className?: string }) {
+  // `wrap-anywhere` (overflow-wrap: anywhere) lets unbroken tokens — long URLs,
+  // composite file_ids, single-line JSON a tool returns as text — wrap instead
+  // of blowing out the min-content width of ancestor grid tracks.
   return (
-    <div className={cn("text-foreground text-sm leading-relaxed", className)}>
+    <div className={cn("text-foreground text-sm leading-relaxed wrap-anywhere", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
