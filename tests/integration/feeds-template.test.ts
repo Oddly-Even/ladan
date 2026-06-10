@@ -22,8 +22,6 @@ import { enqueueRunOrThrow } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
-import { createTemplateBackedMcpSetup } from "@/lib/mcp/template-setup";
-import { authzFromActor } from "@/lib/auth/authz-context";
 import { FEED_PROVIDER } from "@oddly-even/kravla";
 import type { CrawlPage } from "@oddly-even/kravla";
 import { closeQueueConnections } from "@/lib/queue/queues";
@@ -33,7 +31,6 @@ import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { reconcileCollection } from "../helpers/reconcile";
 
 const DIM = 1536;
-const adminAuthz = authzFromActor({ kind: "operator", userId: "u1", role: "admin" });
 
 type CallToolText = { content: Array<{ type: string; text?: string }> };
 function textPayload(result: unknown): string {
@@ -234,17 +231,15 @@ describe("template-backed MCP server (feeds template)", () => {
     });
     await reconcileCollection(col.id);
 
-    // No `source` provided — reuse the already-populated collection.
-    const result = await createTemplateBackedMcpSetup(adminAuthz, {
+    // Point the template at the already-populated collection.
+    const mcp = await createMcpServerFromTemplate({
+      slug: "existing-feeds-mcp",
+      name: "Existing feeds MCP",
       templateId: "feeds",
-      parameterValues: {},
-      collection: { mode: "reuse", slug: col.slug },
-      mcp: { slug: "existing-feeds-mcp", name: "Existing feeds MCP" },
+      parameterValues: { collection: col.slug },
     });
-    expect(result.source).toBeNull();
-    expect(result.runState).toBe("not-applicable");
 
-    const { client } = await connectedClient(result.mcpServer.id);
+    const { client } = await connectedClient(mcp.id);
     const recent = await client.callTool({ name: "search_feeds", arguments: { top_k: 10 } });
     const payload = JSON.parse(textPayload(recent)) as { results: Array<{ link: string }> };
     expect(payload.results.map((r) => r.link)).toEqual(["https://example.se/e1"]);

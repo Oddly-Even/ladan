@@ -227,7 +227,7 @@ A chatting operator re-runs the install/teardown mid-conversation with `provisio
 
 All of the above content (the slash-command recipes, the assistant name + system prompt, the starter chips, and the banner text + style) has a built-in default but is **operator-editable**, deployment-wide, under **Edit content** on the integration page (`/integrations/openwebui/content`). The model is **override-with-default**: a single `openwebui_content` row holds per-field overrides, and any field left unset resolves to the coded default (generated in the org's language/name). The editor's per-section **Customize / Use default** toggle stores `null` to reset a field. `resolveOpenWebUiContent()` is the single source pairing, the MCP ops, and the UI read, so an edit applies the next time you pair or save provisioning. A chatting operator does the same via the `get_openwebui_content` / `update_openwebui_content` management tools (audited as `admin.openwebui_content.update`). `Source:` [`src/lib/openwebui/content.ts`](../src/lib/openwebui/content.ts), [`src/lib/db/schema.ts`](../src/lib/db/schema.ts) (`openwebui_content`).
 
-> **Config-as-code.** `openwebui_content` is a deployment **singleton**. Like the `grounding` org config and the OpenWebUI/Eneo connections, it is deliberately **not** part of `export_config` / `apply_config` (that engine models arrays of natural-key resources, not singletons). Move it between environments by editing it per deployment.
+> **Per-deployment.** `openwebui_content` is a deployment **singleton**, like the `grounding` org config and the OpenWebUI/Eneo connections. Move it between environments by editing it per deployment.
 
 ### Turnkey Knowledge Assistant
 

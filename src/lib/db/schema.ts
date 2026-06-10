@@ -833,8 +833,8 @@ export const apiKey = pgTable(
      * Free text owned by the minting path, never branched on by core
      * `api_keys`: `manual` (operator UI/REST/MCP, the default), `eneo`,
      * `openwebui`, `external-knowledge` (a generic provider that didn't name a
-     * vendor), `config` (declarative `.mcp.json`). New integrations introduce
-     * their own constant. Backs the origin facet + a `groupBy=origin` view.
+     * vendor). New integrations introduce their own constant. Backs the
+     * origin facet + a `groupBy=origin` view.
      */
     origin: text("origin").notNull().default("manual"),
     /**

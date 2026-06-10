@@ -80,7 +80,7 @@ async function fillModelDefaults(
 
 /**
  * The single parameter-resolution pipeline shared by every provisioning entry
- * path (REST, template-setup, and both operator-UI actions): fill deployment
+ * path (REST and both operator-UI actions): fill deployment
  * defaults for omitted model params, THEN derive collection-bound models.
  *
  * Order matters — defaults fill first so collection-derivation can override the

@@ -171,7 +171,6 @@
       "apiKeys": "Åtkomst",
       "providers": "Leverantörer & modeller",
       "completionEndpoints": "Chatt-endpoints",
-      "config": "Konfiguration (plan/apply)",
       "integrations": "Integrationer",
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
@@ -228,7 +227,6 @@
       "runs": "Körningar",
       "prompts": "Prompts",
       "completionEndpoints": "Chatt-endpoints",
-      "config": "Konfiguration (plan/apply)",
       "usage": "Lagring & drift",
       "observability": "Telemetri",
       "audit": "Loggar",
@@ -1797,25 +1795,6 @@
       "roleSaved": "Roll uppdaterad"
     }
   },
-  "Config": {
-    "page": {
-      "metaTitle": "Konfiguration",
-      "title": "Deklarativ konfiguration",
-      "subtitle": "Beskriv önskade resurser i en spec; planera ändringen och tillämpa den. Exportera den nuvarande driften till en spec."
-    },
-    "specPlaceholder": "Klistra in en LadanConfigSpec (JSON) här, eller klicka på Exportera för att läsa in den nuvarande driften.",
-    "actions": {
-      "plan": "Planera",
-      "apply": "Tillämpa",
-      "export": "Exportera"
-    },
-    "prune": "Rensa (ta bort resurser som saknas i specen)",
-    "newSecrets": "Nya hemligheter — spara dessa nu, de kan inte hämtas igen senare",
-    "applied": "Tillämpad.",
-    "exported": "Exporterade den nuvarande driften till redigeraren.",
-    "invalidJson": "Specen är inte giltig JSON.",
-    "needsPrune": "Detta skulle ta bort resurser. Aktivera Rensa för att bekräfta."
-  },
   "Eneo": {
     "page": {
       "metaTitle": "Eneo",
@@ -2462,8 +2441,7 @@
       "manual": "Manuell",
       "eneo": "Eneo",
       "openwebui": "OpenWebUI",
-      "externalKnowledge": "Extern kunskap",
-      "config": "Konfiguration"
+      "externalKnowledge": "Extern kunskap"
     },
     "pagination": {
       "previous": "Föregående",

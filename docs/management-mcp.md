@@ -27,10 +27,6 @@ A few ops surface reference data rather than wrap a command, each mirroring a pi
 - `list_feed_templates` returns the curated RSS/Atom feed catalog (Riksdagen document feeds, SKR, …) the "Add source" feed picker offers. Use a row's `feedUrl` as the source `url` + `crawlType: "feed"`.
 - `list_mcp_templates` returns the built-in MCP server templates the `/mcp-servers` UI provisions from, each with its declared parameters (key, type, required).
 
-Three ops drive the declarative config engine (Terraform-style desired state over the whole deployment): `plan_config` (preview the delta for a `LadanConfigSpec`, read-only), `apply_config` (converge to the spec, destructive, with prune gated by the elicitation confirm), and `export_config` (dump live state as a spec, secrets as placeholder refs). See [Declarative configuration](declarative-config.md).
-
-**Prefer the declarative flow for structural or multi-resource changes.** The per-resource `create_*`/`update_*` tools are best for a single targeted edit. For anything structural (changing a server's auth mode, connecting a server to collections, or editing several resources together), the flow `export_config`, edit the spec, `apply_config` is far less error-prone than chaining imperative calls. Some of those changes, e.g. connecting collections, aren't expressible imperatively at all.
-
 The surface is large (~80 tools), so the management server runs with **progressive tool discovery** (the standard `search_tools` / `load_tools` flow, here forced by the template). `tools/list` starts with the two meta-tools plus two pinned orientation tools (`list_collections`, `list_mcp_servers`). The model calls `search_tools` to find what it needs, then `load_tools` to activate them. Source: `src/lib/mcp/discovery.ts` (the management template declares `discoveryConfig.enabled`).
 
 ## Authorization

@@ -12,7 +12,6 @@ import {
   ChevronsUpDown,
   Cpu,
   Database,
-  FileCog,
   FlaskConical,
   Globe,
   HardDrive,
@@ -121,7 +120,6 @@ const ADMIN: NavEntry[] = [
     icon: MessagesSquare,
     can: ["manage", "CompletionEndpoint"],
   },
-  { href: "/config", labelKey: "nav.config", icon: FileCog, can: ["manage", "McpServer"] },
   { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
   {
     href: "/observability",

@@ -52,9 +52,9 @@ CSV and XLSX files are queryable through DuckDB, so structured files can be anal
 
 Sources re-crawl on a per-source cadence with SHA-256 change detection, so unchanged pages skip re-indexing. A `list_recent_changes` feed answers "what's new" without a query, and recency-ranked search surfaces freshly added or updated documents. This is environmental scanning (_omvärldsbevakning_) over your own corpus. See [Omvärldsbevakning](docs/omvarldsbevakning.md).
 
-### Operates over MCP, configures as code
+### Operates over MCP
 
-Everything an operator does in the UI is also a [management MCP server](docs/management-mcp.md) (collections, sources, servers, keys, models, users), so an agent runs Ladan itself. The same surface reconciles [declaratively](docs/declarative-config.md), Terraform-style, with `plan` / `apply` / `export`. Curated [prompt recipes](docs/mcp-prompts.md) are authored once and projected to every client. Ladan plugs into AI platforms as a standard MCP/OpenAPI provider. [Eneo](docs/eneo.md) and [OpenWebUI](docs/openwebui.md) are wired up out of the box.
+Everything an operator does in the UI is also a [management MCP server](docs/management-mcp.md) (collections, sources, servers, keys, models, users), so an agent runs Ladan itself. Curated [prompt recipes](docs/mcp-prompts.md) are authored once and projected to every client. Ladan plugs into AI platforms as a standard MCP/OpenAPI provider. [Eneo](docs/eneo.md) and [OpenWebUI](docs/openwebui.md) are wired up out of the box.
 
 ### Keeps operators in control
 
@@ -70,7 +70,7 @@ Bring your own embedding and completion models from any OpenAI-compatible provid
 | **Search & Retrieval**  | Precise & broad retrieval modes · Hybrid search (dense + Swedish keyword via RRF) · Multi-hop `deep_retrieve` · Cited `overview` synthesis · Multi-source `research` reports · `expand_context` + `browse_documents` / `get_document` navigation · `list_recent_changes` what's-new feed · Optional reranking · Citation metadata on every result ([details](docs/rag-retrieval-modes.md))      |
 | **Evaluation**          | Golden Q&A sets per collection · A/B retrieval runs scored on P@1 / MRR / nDCG · Optional LLM-judge faithfulness · Per-run cost tracking · Cancellation & orphan recovery ([details](docs/evaluation.md))                                                                                                                                                                                       |
 | **MCP Server**          | Standards-compliant Streamable HTTP · OAuth 2.1 + API key auth · Templates (knowledge, file-workbench, audio-transcription, grounding, e-services, feeds, management) · MCP prompts primitive + recipe catalog · Interactive MCP Apps (`ui://` widgets) · Gateway servers with progressive discovery or [code mode](docs/codemode.md) · Tool spec transparency ([details](docs/mcp-servers.md)) |
-| **Operate & integrate** | Run Ladan over MCP (management server) · Declarative `plan` / `apply` / `export` config · Vendor-neutral prompt recipes projected to every client · [Eneo](docs/eneo.md) external-knowledge-provider + native pairing · [OpenWebUI](docs/openwebui.md) OpenAPI tool servers + model-admin from chat                                                                                             |
+| **Operate & integrate** | Run Ladan over MCP (management server) · Vendor-neutral prompt recipes projected to every client · [Eneo](docs/eneo.md) external-knowledge-provider + native pairing · [OpenWebUI](docs/openwebui.md) OpenAPI tool servers + model-admin from chat                                                                                                                                              |
 | **Operator UI**         | Collection & source management · Sitemap auto-discovery & sub-scope crawl reuse · Admin/editor/viewer RBAC · Access grants (API-key-first) with built-in playground · Public completion endpoints (rate-limit + Turnstile) · Health & usage dashboards · Provider & model config · Embedding-model migration · Sortable, paginated lists                                                        |
 | **Observability**       | Hash-chained audit log with PII redaction · Per-call LLM cost tracking · Platform [storage metering](docs/storage-metering.md) (DB + object-storage footprint) · OpenTelemetry-compatible traces & logs (export to any OTLP backend) · Opt-in Langfuse LLM observability with client-side PII masking                                                                                           |
 | **i18n**                | Swedish (default) + English · Locale-aware dates and numbers                                                                                                                                                                                                                                                                                                                                    |
@@ -146,7 +146,6 @@ See [Local development](docs/development.md) for environment setup, workers, tes
 - [MCP servers (templates, gateways, ask_user)](docs/mcp-servers.md)
 - [Management MCP server (manage Ladan over MCP)](docs/management-mcp.md)
 - [Prompt recipes (one catalog → Eneo MCP prompts + OpenWebUI presets)](docs/mcp-prompts.md)
-- [Declarative configuration (plan/apply)](docs/declarative-config.md)
 - [Completion endpoints (published chat scoped by a grant)](docs/completion-endpoints.md)
 - [Consuming Ladan MCP servers (client system prompt)](docs/consuming-servers.md)
 - [OpenWebUI integration (OpenAPI tool server + model-admin from chat)](docs/openwebui.md)

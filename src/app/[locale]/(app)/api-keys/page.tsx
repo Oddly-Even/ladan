@@ -61,8 +61,6 @@ function originLabel(origin: string, t: (k: string) => string): string {
       return t("openwebui");
     case "external-knowledge":
       return t("externalKnowledge");
-    case "config":
-      return t("config");
     default:
       return origin;
   }
