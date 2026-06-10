@@ -322,6 +322,7 @@ export const MANAGEMENT_OUTPUT_SCHEMAS = {
   // provider credentials
   list_provider_credentials: z.array(ProviderCredential),
   create_provider_credential: ProviderCredential,
+  update_provider_credential: ProviderCredential,
   delete_provider_credential: DeleteCredentialResult,
   // embedding models
   list_embedding_models: z.array(EmbeddingModel),

@@ -21,6 +21,22 @@ export const ProviderCredentialCreateSchema = z
   })
   .openapi("ProviderCredentialCreate");
 
+/**
+ * Patch shape for editing an existing credential. Editable: label, base URL,
+ * and the API key itself (rotation — e.g. after revoking the old key at the
+ * provider). `kind` is immutable; the baseUrl-required-for-openai-compatible
+ * rule is enforced in the service against the stored kind.
+ */
+export const ProviderCredentialUpdateShape = {
+  label: z.string().min(1).max(120).optional(),
+  baseUrl: z.string().url().nullish(),
+  apiKey: z.string().min(1).optional(),
+};
+
+export const ProviderCredentialUpdateSchema = z
+  .object(ProviderCredentialUpdateShape)
+  .openapi("ProviderCredentialUpdate");
+
 export const ProviderCredentialPublicSchema = z
   .object({
     id: z.uuid(),
@@ -33,4 +49,5 @@ export const ProviderCredentialPublicSchema = z
   .openapi("ProviderCredentialPublic");
 
 export type ProviderCredentialCreate = z.infer<typeof ProviderCredentialCreateSchema>;
+export type ProviderCredentialUpdate = z.infer<typeof ProviderCredentialUpdateSchema>;
 export type ProviderCredentialPublicSerialized = z.infer<typeof ProviderCredentialPublicSchema>;

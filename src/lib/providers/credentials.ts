@@ -1,9 +1,10 @@
 /**
  * Service layer for provider_credential rows.
  *
- * `createProviderCredential` is the *only* place that accepts a cleartext API
- * key — the rest of the codebase always reads the encrypted blob and only
- * decrypts at the point of use (see ai-sdk-factory).
+ * `createProviderCredential` and `updateProviderCredential` are the *only*
+ * places that accept a cleartext API key — the rest of the codebase always
+ * reads the encrypted blob and only decrypts at the point of use (see
+ * ai-sdk-factory).
  */
 import { asc, count, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -54,6 +55,40 @@ export async function createProviderCredential(
 
   if (!row) throw new Error("insert returned no row");
   return toPublic(row);
+}
+
+export type UpdateProviderCredentialInput = {
+  label?: string;
+  /** `null` clears the base URL (rejected for openai-compatible credentials). */
+  baseUrl?: string | null;
+  /** Cleartext replacement key (rotation) — re-encrypted, preview recomputed. */
+  apiKey?: string;
+};
+
+export async function updateProviderCredential(
+  id: string,
+  input: UpdateProviderCredentialInput,
+): Promise<ProviderCredentialPublic | null> {
+  const existing = await loadProviderCredential(id);
+  if (!existing) return null;
+  if (existing.kind === "openai-compatible" && input.baseUrl === null) {
+    throw new Error("openai-compatible credentials require a baseUrl");
+  }
+  const set: Partial<typeof providerCredential.$inferInsert> = {};
+  if (input.label !== undefined) set.label = input.label;
+  if (input.baseUrl !== undefined) set.baseUrl = input.baseUrl;
+  if (input.apiKey !== undefined) {
+    set.apiKeyEncrypted = encryptString(input.apiKey);
+    set.apiKeyPreview = preview(input.apiKey);
+  }
+  if (Object.keys(set).length === 0) return toPublic(existing);
+
+  const [row] = await db
+    .update(providerCredential)
+    .set(set)
+    .where(eq(providerCredential.id, id))
+    .returning();
+  return row ? toPublic(row) : null;
 }
 
 export async function listProviderCredentials(): Promise<ProviderCredentialPublic[]> {

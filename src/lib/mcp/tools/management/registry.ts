@@ -19,6 +19,8 @@ import { McpServerUpdateSchema } from "@/lib/schemas/mcp-server";
 import {
   ProviderCredentialCreateSchema,
   ProviderCredentialCreateShape,
+  ProviderCredentialUpdateSchema,
+  ProviderCredentialUpdateShape,
 } from "@/lib/schemas/provider-credential";
 import {
   EmbeddingModelCreateSchema,
@@ -112,6 +114,7 @@ import {
   createCompletionModelCommand,
   createEmbeddingModelCommand,
   createProviderCredentialCommand,
+  updateProviderCredentialCommand,
   createRerankModelCommand,
   createTranscriptionModelCommand,
   deleteCompletionModelCommand,
@@ -792,6 +795,20 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     ProviderCredentialCreateShape,
     {},
     (authz, input) => createProviderCredentialCommand(authz, input),
+  ),
+  pathBodyOp(
+    {
+      name: "update_provider_credential",
+      resource: "providers",
+      title: "Update provider credential",
+      description: "Edit a provider credential's label or base URL, or rotate its API key.",
+    },
+    "id",
+    uuid("Provider credential id (UUID)."),
+    ProviderCredentialUpdateSchema,
+    ProviderCredentialUpdateShape,
+    {},
+    (authz, id, body) => updateProviderCredentialCommand(authz, id, body),
   ),
   argOp(
     {

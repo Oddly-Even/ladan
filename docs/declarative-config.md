@@ -98,16 +98,20 @@ A minimal example (`config/specs/example.json`):
 
 A spec never contains a secret value. Secret-bearing fields carry a `SecretRef`
 (`{from:"env",var}` | `{from:"file",path}` | `{from:"literal",value}`) the engine
-resolves to plaintext **only at apply time, only on create**:
+resolves to plaintext **only at apply time**:
 
 - provider credential API key (`apiKeyRef`), crawl basic-auth (`httpAuth.passwordRef`).
 - API-key tokens are **generated** on create. The one-time cleartext is returned
   in the apply result's `newSecrets` (store it then, since it is not retrievable
   later).
 
-Apply **never rotates** a secret: re-applying a spec leaves existing token hashes
-and ciphertext byte-identical. Export emits placeholder refs/previews, never
-values, so `export → apply` is a no-op even for secret-bearing rows.
+Provider credential keys are the one secret apply **rotates**: when `apiKeyRef`
+resolves to a different key than the stored one (compared by last-4 preview, so
+a rotation to a key sharing the last 4 chars is not detected), the plan shows an
+in-place `update` and apply re-encrypts the new key. All other secrets are
+create-only: re-applying a spec leaves existing token hashes and ciphertext
+byte-identical. Export emits placeholder refs/previews, never values, so
+`export → apply` is a no-op even for secret-bearing rows.
 
 ## Modules (templates as Terraform modules)
 
@@ -137,8 +141,8 @@ resources, not `modules[]`, so a module-authored spec round-trips behaviorally
 
 ## Limitations
 
-- Provider credentials have no update path (no service). A `baseUrl`/secret
-  change is a plan error advising delete + recreate.
+- Provider credential `kind` and `label` form the natural key, so changing
+  either pairs as delete + create. `baseUrl` and the API key update in place.
 - Model `modelName` / `dim` / provider are immutable. Changing them is a plan
   error (register a new model and migrate).
 - `api_key.name` is not DB-unique. Two live keys with one name are flagged

@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { authzFromSession } from "@/lib/auth/authz";
-import { ProviderCredentialCreateSchema } from "@/lib/schemas/provider-credential";
+import {
+  ProviderCredentialCreateSchema,
+  ProviderCredentialUpdateSchema,
+} from "@/lib/schemas/provider-credential";
 import {
   EmbeddingModelCreateSchema,
   EmbeddingModelUpdateSchema,
@@ -46,6 +49,7 @@ import {
   startModelMigrationCommand,
   updateCompletionModelCommand,
   updateEmbeddingModelCommand,
+  updateProviderCredentialCommand,
   updateRerankModelCommand,
   updateTranscriptionModelCommand,
 } from "@/lib/commands/providers";
@@ -62,6 +66,16 @@ export async function createProviderCredentialAction(input: unknown) {
   const row = await createProviderCredentialCommand(
     await authzFromSession(),
     ProviderCredentialCreateSchema.parse(input),
+  );
+  revalidatePath("/providers");
+  return row;
+}
+
+export async function updateProviderCredentialAction(id: string, input: unknown) {
+  const row = await updateProviderCredentialCommand(
+    await authzFromSession(),
+    id,
+    ProviderCredentialUpdateSchema.parse(input),
   );
   revalidatePath("/providers");
   return row;

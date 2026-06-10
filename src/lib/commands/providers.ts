@@ -8,7 +8,10 @@
  */
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
-import type { ProviderCredentialCreate } from "@/lib/schemas/provider-credential";
+import type {
+  ProviderCredentialCreate,
+  ProviderCredentialUpdate,
+} from "@/lib/schemas/provider-credential";
 import type { EmbeddingModelCreate, EmbeddingModelUpdate } from "@/lib/schemas/embedding-model";
 import type { CompletionModelCreate, CompletionModelUpdate } from "@/lib/schemas/completion-model";
 import type { RerankModelCreate, RerankModelUpdate } from "@/lib/schemas/rerank-model";
@@ -20,6 +23,7 @@ import {
   createProviderCredential,
   deleteProviderCredential,
   listProviderCredentials,
+  updateProviderCredential,
 } from "@/lib/providers/credentials";
 import {
   createEmbeddingModel,
@@ -87,6 +91,29 @@ export function createProviderCredentialCommand(
       params: input,
     },
     () => createProviderCredential(input),
+  );
+}
+
+export function updateProviderCredentialCommand(
+  authz: AuthzContext,
+  id: string,
+  input: ProviderCredentialUpdate,
+) {
+  authz.require("manage", "Provider");
+  return withAudit(
+    {
+      action: "admin.provider.update",
+      ...actorFields(authz),
+      targetType: "provider_credential",
+      targetId: id,
+      // `input.apiKey` is redacted by the audit layer's key-based pass.
+      params: input,
+    },
+    async () => {
+      const updated = await updateProviderCredential(id, input);
+      if (!updated) throw new Error(`provider_credential ${id} not found`);
+      return updated;
+    },
   );
 }
 

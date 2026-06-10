@@ -28,6 +28,7 @@ import { CompletionModelRow } from "./completion-model-row";
 import { RerankModelRow } from "./rerank-model-row";
 import { TranscriptionModelRow } from "./transcription-model-row";
 import { DeleteProviderButton } from "./delete-provider-button";
+import { EditCredentialButton } from "./edit-credential-button";
 import { ModelMigrationsPanel } from "./model-migrations-panel";
 
 export const dynamic = "force-dynamic";
@@ -158,6 +159,12 @@ export default async function ProvidersPage() {
                       credentials={credentialOptions}
                       defaultCredentialId={c.id}
                       triggerSize="sm"
+                    />
+                    <EditCredentialButton
+                      id={c.id}
+                      label={c.label}
+                      kind={c.kind}
+                      baseUrl={c.baseUrl}
                     />
                     <DeleteProviderButton
                       id={c.id}

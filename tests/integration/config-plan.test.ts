@@ -88,7 +88,7 @@ describe("plan()", () => {
     expect(p.summary.create).toBe(0);
   });
 
-  it("flags a changed api-key value as a recreate plan error", async () => {
+  it("plans a changed api-key value as an in-place rotation update", async () => {
     await createProviderCredential({ kind: "openai", label: "main", apiKey: "sk-aaaa" });
 
     process.env.NEW_KEY = "sk-bbbb";
@@ -99,7 +99,10 @@ describe("plan()", () => {
           { kind: "openai", label: "main", apiKeyRef: { from: "env", var: "NEW_KEY" } },
         ],
       });
-      expect(p.errors.some((e) => e.includes("resolves to a different key"))).toBe(true);
+      expect(p.errors).toEqual([]);
+      const action = actionFor(p, "providerCredentials", "openai main");
+      expect(action?.action).toBe("update");
+      expect(action?.changedFields).toContain("apiKey");
     } finally {
       delete process.env.NEW_KEY;
     }
