@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 import {
   CAPABILITIES,
   capabilityForToolKind,
+  pruneUnsatisfiedCapabilities,
   toolKindAllowedByCapabilities,
+  unsatisfiedCapabilityDependencies,
 } from "@/lib/mcp/tools/capabilities";
 
 describe("capabilityForToolKind", () => {
@@ -48,7 +50,7 @@ describe("capabilityForToolKind", () => {
     // A knowledge-only grant must NOT silently grow them.
     expect(toolKindAllowedByCapabilities("get_lineage", ["knowledge"])).toBe(false);
     expect(toolKindAllowedByCapabilities("estimate_cost", ["knowledge"])).toBe(false);
-    expect(toolKindAllowedByCapabilities("get_lineage", ["introspection"])).toBe(true);
+    expect(toolKindAllowedByCapabilities("get_lineage", ["knowledge", "introspection"])).toBe(true);
   });
 
   it("maps the standalone bundles", () => {
@@ -101,6 +103,45 @@ describe("toolKindAllowedByCapabilities", () => {
   it("always-on kinds pass through even under a restrictive ceiling", () => {
     expect(toolKindAllowedByCapabilities("grounding", ["knowledge"])).toBe(true);
     expect(toolKindAllowedByCapabilities("ask_user", ["feeds"])).toBe(true);
+  });
+
+  it("a dangling introspection grant blocks its tools (legacy-row backstop)", () => {
+    // introspection present but no retrieval bundle — the AND-gate refuses.
+    const dangling = ["introspection"] as const;
+    expect(toolKindAllowedByCapabilities("get_lineage", dangling)).toBe(false);
+    expect(toolKindAllowedByCapabilities("estimate_cost", dangling)).toBe(false);
+    // Any single retrieval bundle satisfies the ANY-OF requirement.
+    expect(toolKindAllowedByCapabilities("get_lineage", ["deep_research", "introspection"])).toBe(
+      true,
+    );
+    expect(toolKindAllowedByCapabilities("estimate_cost", ["overview", "introspection"])).toBe(
+      true,
+    );
+    // Null ceiling (unscoped key) is unaffected by the graph.
+    expect(toolKindAllowedByCapabilities("get_lineage", null)).toBe(true);
+  });
+
+  it("unsatisfiedCapabilityDependencies reports the violations in a set", () => {
+    expect(unsatisfiedCapabilityDependencies(["knowledge"])).toEqual([]);
+    expect(unsatisfiedCapabilityDependencies(["knowledge", "introspection"])).toEqual([]);
+    expect(unsatisfiedCapabilityDependencies(["introspection"])).toEqual([
+      {
+        capability: "introspection",
+        requiresAnyOf: ["knowledge", "deep_retrieve", "overview", "deep_research"],
+      },
+    ]);
+    expect(unsatisfiedCapabilityDependencies(["introspection", "file_workbench"])).toHaveLength(1);
+  });
+
+  it("pruneUnsatisfiedCapabilities drops dependents whose prerequisites are absent", () => {
+    expect(pruneUnsatisfiedCapabilities(["knowledge", "introspection"])).toEqual([
+      "knowledge",
+      "introspection",
+    ]);
+    expect(pruneUnsatisfiedCapabilities(["introspection", "file_workbench"])).toEqual([
+      "file_workbench",
+    ]);
+    expect(pruneUnsatisfiedCapabilities([])).toEqual([]);
   });
 
   it("CAPABILITIES is the closed enum the schemas validate against", () => {

@@ -7,7 +7,9 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import {
   CAPABILITIES,
+  CAPABILITY_REQUIRES,
   isExplicitOnlyCapability,
+  pruneUnsatisfiedCapabilities,
   type Capability,
 } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
@@ -107,6 +109,7 @@ export function ScopeFields({
   selectedCollections: Set<string>;
   onToggleCollection: (id: string) => void;
   selectedCapabilities: Set<Capability>;
+  /** Must be a pure membership flip (both consumers use functional set updates) — the dependency pruning below issues extra flips. */
   onToggleCapability: (cap: Capability) => void;
   toolExposure: ToolExposure;
   onToolExposureChange: (value: ToolExposure) => void;
@@ -121,13 +124,48 @@ export function ScopeFields({
   // Retrieval bundles in the main picker; the explicit-only control planes
   // (management, openwebui_admin) live in their own admin-warned section —
   // leaving the main picker empty ("All") never grants them.
+  // Dependent bundles (CAPABILITY_REQUIRES, ANY-OF) can't be checked until a
+  // prerequisite is — render them disabled with a "requires …" hint. This
+  // applies from the empty ("All") state too: checking a dependent first
+  // would create an invalid single-bundle scope.
+  // Cluster a dependent with ALL the bundles that can unlock it: every
+  // capability that is a prerequisite of (or is itself) a dependent shares the
+  // dependent's cluster key, and contiguous cluster members render inside one
+  // bordered box. Derived from the graph, so a new dependency groups itself.
+  const clusterOf = new Map<Capability, string>();
+  for (const [dependent, requiresAnyOf] of Object.entries(CAPABILITY_REQUIRES) as [
+    Capability,
+    readonly Capability[],
+  ][]) {
+    for (const prerequisite of requiresAnyOf) clusterOf.set(prerequisite, dependent);
+    clusterOf.set(dependent, dependent);
+  }
+
   const capabilityItems: SelectableItem[] = CAPABILITIES.filter(
     (cap) => !isExplicitOnlyCapability(cap),
-  ).map((cap) => ({
-    id: cap,
-    label: t(`capability.${cap}`),
-    sublabel: cap === "file_workbench" ? t("fileWorkbenchHint") : undefined,
-  }));
+  ).map((cap) => {
+    const requiresAnyOf = CAPABILITY_REQUIRES[cap];
+    const unsatisfied =
+      requiresAnyOf !== undefined && !requiresAnyOf.some((r) => selectedCapabilities.has(r));
+    return {
+      id: cap,
+      label: t(`capability.${cap}`),
+      // The dependency hint is permanent (not only-when-unsatisfied): it
+      // explains the cluster box, and toggling prerequisites must not make
+      // the row's height jump.
+      sublabel:
+        requiresAnyOf !== undefined
+          ? t(`capabilityRequires.${cap}`)
+          : cap === "file_workbench"
+            ? t("fileWorkbenchHint")
+            : undefined,
+      disabled: unsatisfied && !selectedCapabilities.has(cap),
+      // The dependent indents within the cluster box — any box member unlocks
+      // it, so the nesting belongs to the box, not the row above.
+      indent: requiresAnyOf !== undefined,
+      group: clusterOf.get(cap),
+    };
+  });
   const privilegedItems: SelectableItem[] = CAPABILITIES.filter(isExplicitOnlyCapability).map(
     (cap) => ({
       id: cap,
@@ -135,6 +173,18 @@ export function ScopeFields({
       sublabel: t(`privilegedSublabel.${cap}`),
     }),
   );
+
+  // Toggle, then prune: unchecking the last prerequisite of a checked
+  // dependent unchecks the dependent too, so the selection can never persist
+  // a set that write-time validation would reject.
+  function handleToggleCapability(cap: Capability) {
+    onToggleCapability(cap);
+    const next = new Set(selectedCapabilities);
+    if (next.has(cap)) next.delete(cap);
+    else next.add(cap);
+    const pruned = new Set(pruneUnsatisfiedCapabilities([...next]));
+    for (const c of next) if (!pruned.has(c)) onToggleCapability(c);
+  }
 
   return (
     <>
@@ -162,7 +212,7 @@ export function ScopeFields({
         <SelectableList
           items={capabilityItems}
           selected={selectedCapabilities as Set<string>}
-          onToggle={(id) => onToggleCapability(id as Capability)}
+          onToggle={(id) => handleToggleCapability(id as Capability)}
           searchPlaceholder=""
           emptyText=""
           monoSublabel={false}

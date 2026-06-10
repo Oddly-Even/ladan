@@ -2223,6 +2223,9 @@
       "capabilitiesSomeHint": "This grant can only use the selected capability bundles.",
       "capabilitiesCount": "{count, plural, one {# capability} other {# capabilities}}",
       "fileWorkbenchHint": "Includes upload, Q&A, summarize, tables, audio",
+      "capabilityRequires": {
+        "introspection": "Requires at least one of the capabilities above"
+      },
       "exposureLabel": "Tool exposure",
       "exposureHint": "How tools appear to this integration. Discovery suits large surfaces and clients that support dynamic tool lists.",
       "exposureFlat": "Flat",

@@ -68,16 +68,21 @@ export function isSessionScopedToolKind(kind: string): boolean {
  * deployment. Endpoints carry no per-grant access of their own, so this is THE
  * gate in front of the control plane.
  */
+// Order is presentation-canonical: the grant wizard's picker and the
+// effective-tools grouping both render in this order. A dependent bundle
+// (CAPABILITY_REQUIRES) sits directly after its prerequisites so the
+// relationship reads top-to-bottom — introspection right under the four
+// retrieval bundles it requires.
 export const CAPABILITIES = [
   "knowledge",
   "deep_retrieve",
   "overview",
   "deep_research",
+  "introspection",
   "file_workbench",
   "ingest",
   "feeds",
   "eservices",
-  "introspection",
   "management",
   "openwebui_admin",
 ] as const;
@@ -141,10 +146,71 @@ export function capabilityForToolKind(kind: string): Capability | null {
 }
 
 /**
+ * Capability dependency graph — ANY-OF semantics, like recipes' `requiresTools`:
+ * a dependent bundle is only meaningful when at least one of its prerequisites
+ * is also granted. `introspection`'s meta-tools trace and price retrieval, so a
+ * grant with no retrieval bundle would get tools that can never do useful work.
+ *
+ * One graph, three consumers (keep them in sync by construction, not by hand):
+ *   - write-time validation (`CapabilitiesField` superRefine in
+ *     `src/lib/commands/api-keys.ts`) rejects unsatisfied sets,
+ *   - the grant wizard disables dependents until a prerequisite is checked
+ *     (`scope-fields.tsx`),
+ *   - `toolKindAllowedByCapabilities` AND-gates at request time as the backstop
+ *     for rows that predate the rule.
+ */
+export const CAPABILITY_REQUIRES: Partial<Record<Capability, readonly Capability[]>> = {
+  introspection: ["knowledge", "deep_retrieve", "overview", "deep_research"],
+};
+
+export type CapabilityDependencyViolation = {
+  capability: Capability;
+  requiresAnyOf: readonly Capability[];
+};
+
+/**
+ * The dependency violations in a capability set: every selected bundle whose
+ * `CAPABILITY_REQUIRES` entry is satisfied by none of the other selections.
+ * Empty array ⇒ the set is valid.
+ */
+export function unsatisfiedCapabilityDependencies(
+  caps: readonly Capability[],
+): CapabilityDependencyViolation[] {
+  const selected = new Set(caps);
+  const violations: CapabilityDependencyViolation[] = [];
+  for (const cap of selected) {
+    const requiresAnyOf = CAPABILITY_REQUIRES[cap];
+    if (requiresAnyOf && !requiresAnyOf.some((r) => selected.has(r))) {
+      violations.push({ capability: cap, requiresAnyOf });
+    }
+  }
+  return violations;
+}
+
+/**
+ * Drop dependents whose prerequisites are absent, to fixpoint (a removed
+ * dependent may itself have been another bundle's prerequisite). Order is
+ * preserved. Used by the wizard's toggle handler so unchecking the last
+ * prerequisite auto-unchecks the dependent instead of leaving a dangling check.
+ */
+export function pruneUnsatisfiedCapabilities(caps: readonly Capability[]): Capability[] {
+  let current = [...caps];
+  for (;;) {
+    const invalid = new Set(unsatisfiedCapabilityDependencies(current).map((v) => v.capability));
+    if (invalid.size === 0) return current;
+    current = current.filter((c) => !invalid.has(c));
+  }
+}
+
+/**
  * Whether a key whose capability ceiling is `allowed` may expose a tool of this
  * kind. `allowed === null` ⇒ every implicit bundle (legacy/unscoped key) — but
  * NEVER an explicit-only capability, which requires literal membership.
- * Un-bundled kinds (capability `null`) are always allowed.
+ * Un-bundled kinds (capability `null`) are always allowed. A bundled kind whose
+ * bundle has an unsatisfied `CAPABILITY_REQUIRES` entry is blocked even when
+ * the bundle itself is granted — the backstop for sets that predate the
+ * dependency rule (write-time validation rejects them now). A null ceiling
+ * satisfies every dependency by construction (it covers all implicit bundles).
  */
 export function toolKindAllowedByCapabilities(
   kind: string,
@@ -153,5 +219,7 @@ export function toolKindAllowedByCapabilities(
   const cap = capabilityForToolKind(kind);
   if (cap === null) return true;
   if (allowed === null) return !EXPLICIT_ONLY_CAPABILITIES.has(cap);
-  return allowed.includes(cap);
+  if (!allowed.includes(cap)) return false;
+  const requiresAnyOf = CAPABILITY_REQUIRES[cap];
+  return !requiresAnyOf || requiresAnyOf.some((r) => allowed.includes(r));
 }

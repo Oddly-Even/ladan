@@ -26,6 +26,7 @@ import { slugify } from "@/lib/text/slug";
 import {
   CAPABILITIES,
   isExplicitOnlyCapability,
+  unsatisfiedCapabilityDependencies,
   type Capability,
 } from "@/lib/mcp/tools/capabilities";
 import { OPERATOR_GRANT_SURFACES, type ApiKeySurface } from "@/lib/auth/surfaces";
@@ -78,8 +79,20 @@ const CapabilitiesField = z
   .array(z.enum(CAPABILITIES))
   .min(1)
   .optional()
+  .superRefine((caps, ctx) => {
+    // Dependent bundles (CAPABILITY_REQUIRES, ANY-OF) must travel with a
+    // prerequisite — e.g. `introspection` without any retrieval bundle would
+    // grant tools that trace/price retrieval the key can't perform.
+    if (!caps) return;
+    for (const violation of unsatisfiedCapabilityDependencies(caps)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${violation.capability} requires at least one of: ${violation.requiresAnyOf.join(", ")}`,
+      });
+    }
+  })
   .describe(
-    "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices). Omit for all retrieval capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio). 'management' and 'openwebui_admin' are explicit-only privileged control planes: omitting never grants them, and only a caller that itself carries them may mint them.",
+    "Capability-bundle ceiling (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices, introspection). Omit for all retrieval capabilities. file_workbench is all-or-nothing (includes upload, Q&A, summarize, tables, audio). introspection (get_lineage, estimate_cost) requires at least one retrieval bundle (knowledge, deep_retrieve, overview, or deep_research). 'management' and 'openwebui_admin' are explicit-only privileged control planes: omitting never grants them, and only a caller that itself carries them may mint them.",
   );
 const ToolExposureField = z
   .enum(["flat", "discovery", "code"])

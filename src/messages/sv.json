@@ -2198,6 +2198,9 @@
       "capabilitiesSomeHint": "Åtkomsten kan bara använda de valda funktionspaketen.",
       "capabilitiesCount": "{count, plural, one {# funktion} other {# funktioner}}",
       "fileWorkbenchHint": "Inkluderar uppladdning, frågor och svar, sammanfattning, tabeller, ljud",
+      "capabilityRequires": {
+        "introspection": "Kräver minst en av funktionerna ovan"
+      },
       "exposureLabel": "Verktygsexponering",
       "exposureHint": "Hur verktygen visas för den här integrationen. Discovery passar stora verktygsytor och klienter som stöder dynamiska verktygslistor.",
       "exposureFlat": "Platt",

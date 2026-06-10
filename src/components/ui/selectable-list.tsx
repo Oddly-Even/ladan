@@ -13,7 +13,28 @@ export type SelectableItem = {
   sublabel?: string;
   /** When true the row is shown but cannot be toggled (e.g. a cross-constraint option). */
   disabled?: boolean;
+  /** Render nested within its cluster (a dependent option). */
+  indent?: boolean;
+  /**
+   * Opaque cluster key. Contiguous items sharing a key render inside one
+   * bordered box — used to show that a dependent option belongs to the whole
+   * cluster of options that can unlock it, not to the row directly above.
+   */
+  group?: string;
 };
+
+/** Split an ordered item list into contiguous runs sharing a `group` key. */
+function chunkByGroup(
+  items: SelectableItem[],
+): { group: string | undefined; items: SelectableItem[] }[] {
+  const runs: { group: string | undefined; items: SelectableItem[] }[] = [];
+  for (const item of items) {
+    const last = runs[runs.length - 1];
+    if (last && last.group === item.group) last.items.push(item);
+    else runs.push({ group: item.group, items: [item] });
+  }
+  return runs;
+}
 
 /**
  * Searchable, scrollable checkbox multi-select. Built to scale to hundreds of
@@ -67,6 +88,37 @@ export function SelectableList({
     );
   }
 
+  const row = (item: SelectableItem) => (
+    <label
+      key={item.id}
+      className={cn(
+        "hover:bg-surface-2 flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+        item.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+        item.indent && "border-border/70 mt-0.5 rounded-t-none border-t border-dashed pt-2 pl-8",
+      )}
+    >
+      <Checkbox
+        checked={selected.has(item.id)}
+        onCheckedChange={() => !item.disabled && onToggle(item.id)}
+        disabled={item.disabled}
+        className="mt-0.5"
+      />
+      <div className="grid min-w-0 gap-0.5">
+        <span className="truncate font-medium">{item.label}</span>
+        {item.sublabel ? (
+          <span
+            className={cn(
+              "text-muted-foreground truncate text-[11px]",
+              monoSublabel ? "font-mono" : "leading-snug",
+            )}
+          >
+            {item.sublabel}
+          </span>
+        ) : null}
+      </div>
+    </label>
+  );
+
   return (
     <div className="grid gap-2">
       {showSearch ? (
@@ -90,35 +142,18 @@ export function SelectableList({
             {noMatchText ?? emptyText}
           </p>
         ) : (
-          filtered.map((item) => (
-            <label
-              key={item.id}
-              className={cn(
-                "hover:bg-surface-2 flex items-start gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-                item.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
-              )}
-            >
-              <Checkbox
-                checked={selected.has(item.id)}
-                onCheckedChange={() => !item.disabled && onToggle(item.id)}
-                disabled={item.disabled}
-                className="mt-0.5"
-              />
-              <div className="grid min-w-0 gap-0.5">
-                <span className="truncate font-medium">{item.label}</span>
-                {item.sublabel ? (
-                  <span
-                    className={cn(
-                      "text-muted-foreground truncate text-[11px]",
-                      monoSublabel ? "font-mono" : "leading-snug",
-                    )}
-                  >
-                    {item.sublabel}
-                  </span>
-                ) : null}
+          chunkByGroup(filtered).map((run) =>
+            run.group ? (
+              <div
+                key={`group-${run.group}-${run.items[0]!.id}`}
+                className="border-border/70 grid gap-1 rounded-md border border-dashed p-1"
+              >
+                {run.items.map(row)}
               </div>
-            </label>
-          ))
+            ) : (
+              run.items.map(row)
+            ),
+          )
         )}
       </div>
     </div>

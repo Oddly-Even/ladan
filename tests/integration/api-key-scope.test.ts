@@ -27,7 +27,7 @@ import { createMcpServerFromTemplate, type McpServerPublic } from "@/lib/mcp/mcp
 import { createApiKey, type ApiKeyCeiling } from "@/lib/auth/api-keys";
 import { createMcpServerInstance } from "@/lib/mcp/server";
 import { authzFromActor } from "@/lib/auth/authz-context";
-import { createApiKeyCommand } from "@/lib/commands/api-keys";
+import { ApiKeyCreateSchema, createApiKeyCommand } from "@/lib/commands/api-keys";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import "@/mcp-templates";
@@ -204,6 +204,24 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     });
     return { a, b, callerAuthz, operatorAuthz };
   }
+
+  it("rejects a capability set whose dependencies are unsatisfied (schema gate)", () => {
+    // introspection (get_lineage, estimate_cost) traces and prices retrieval —
+    // a grant carrying it without any retrieval bundle is rejected at parse
+    // time, before the command runs.
+    const bad = ApiKeyCreateSchema.safeParse({
+      name: "dangling-introspection",
+      capabilities: ["introspection"],
+    });
+    expect(bad.success).toBe(false);
+    expect(JSON.stringify(bad.error?.issues)).toMatch(/requires at least one of/i);
+
+    const ok = ApiKeyCreateSchema.safeParse({
+      name: "introspection-with-retrieval",
+      capabilities: ["knowledge", "introspection"],
+    });
+    expect(ok.success).toBe(true);
+  });
 
   it("rejects a child collection outside the minting key's collection ceiling", async () => {
     const { b, callerAuthz } = await setup();

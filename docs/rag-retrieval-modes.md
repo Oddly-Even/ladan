@@ -151,7 +151,7 @@ Retrieval answers "what does the knowledge base say". `get_lineage` answers "whe
 
 It is an exact, read-only lookup with no model and no embedding cost. Scope is the server's Collections like every retrieval tool, and out-of-scope anchors return not-found (scope-opaque). Use it when an answer needs a trust trail: verifying a quoted number's source, checking whether a page has changed since it was indexed, or explaining to an operator why a result is stale.
 
-**Opt‑in per server** on the `knowledge` template (`Expose get_lineage`), and **opt-in per grant** via the `introspection` capability bundle (a scoped grant must check it explicitly — "Kunskap" alone does not include it). Source: `src/lib/mcp/tools/get-lineage.ts`.
+**Opt‑in per server** on the `knowledge` template (`Expose get_lineage`), and **opt-in per grant** via the `introspection` capability bundle (a scoped grant must check it explicitly — "Kunskap" alone does not include it). The bundle depends on a retrieval bundle: a scoped grant must also carry at least one of `knowledge`, `deep_retrieve`, `overview`, or `deep_research`. Source: `src/lib/mcp/tools/get-lineage.ts`.
 
 ## Result coverage
 
@@ -161,7 +161,7 @@ Every `search_knowledge` result carries a coverage envelope so the model can jud
 
 The ladder spans four price points (`search_knowledge` < `deep_retrieve` < `overview` < `research`), and a model that cannot see prices recurses into the most expensive strategy blind. `estimate_cost` is the dry-run price tag: given a tool name (plus optional `top_k`, `max_sub_questions`, `max_hops`), it builds the tool's per-phase call plan (which `usage_event.call_phase`s one invocation produces and how many) and prices each phase from the deployment's own usage history, averaging the last 30 days of the ledger. The answer reports per-phase baselines (samples, average tokens, average cost), the multiplied estimate, and a total with its currency. Totals never sum across currencies, and a phase with no history estimates `null` rather than guessing. Estimates are heuristics: phase plans model loops at their defaults and do not model retries.
 
-Read-only and instant (one aggregate query, no LLM call). **Opt‑in per server** on the `knowledge` template (`Expose estimate_cost`), **opt-in per grant** via the `introspection` capability bundle, and present on universal endpoints that expose the deep strategies (a scoped grant still needs the bundle to see it). Source: `src/lib/usage/estimate.ts`, `src/lib/mcp/tools/estimate-cost.ts`.
+Read-only and instant (one aggregate query, no LLM call). **Opt‑in per server** on the `knowledge` template (`Expose estimate_cost`), **opt-in per grant** via the `introspection` capability bundle (which itself requires a retrieval bundle on the same grant), and present on universal endpoints that expose the deep strategies (a scoped grant still needs the bundle to see it). Source: `src/lib/usage/estimate.ts`, `src/lib/mcp/tools/estimate-cost.ts`.
 
 ## Filtering by source type
 
