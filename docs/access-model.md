@@ -6,57 +6,78 @@ narrow them. It is the reference companion to the prose in
 [MCP servers](mcp-servers.md) (the mental model) and
 [End-user authentication and access policy](end-user-auth.md) (the human plane).
 
-Source: `src/lib/db/schema.ts` (`mcp_server`, `api_key`, `collection`,
-`resource_tag`, and the `api_key_*` join tables), `src/lib/auth/api-keys.ts`
-(resolution), `src/lib/mcp/mcp-servers.ts` (`resolveMcpServerForRequest`).
-
 ## The three objects
 
-| Object           | Table        | UI surface                | Owns                                                                                                |
-| ---------------- | ------------ | ------------------------- | --------------------------------------------------------------------------------------------------- |
-| **Endpoint**     | `mcp_server` | _Knowledge → Endpoints_   | The `/mcp/{slug}` URL, auth mode, template/embedding model, model bindings, `types` ceiling. Infra. |
-| **Access grant** | `api_key`    | _Administration → Access_ | A bearer credential and its scope ceiling (which endpoints, collections, capabilities, end-users).  |
-| **Collection**   | `collection` | _Knowledge → Collections_ | A knowledge universe bound to one embedding model. The thing search reaches.                        |
+| Object           | Table        | UI surface                | Owns                                                                                   |
+| ---------------- | ------------ | ------------------------- | -------------------------------------------------------------------------------------- |
+| **Endpoint**     | `mcp_server` | _Knowledge → Endpoints_   | The `/mcp/{slug}` URL, auth mode, template/embedding model, model bindings. Transport. |
+| **Access grant** | `api_key`    | _Administration → Access_ | A bearer credential and its scope (surfaces, collections, capabilities, end-users).    |
+| **Collection**   | `collection` | _Knowledge → Collections_ | A knowledge universe bound to one embedding model. The thing search reaches.           |
 
-An **Endpoint** is a rare infra mount point. You create one only for a new auth
-mode or a new embedding model. A **grant** is the day-to-day per-integration
-object: one grant maps 1:1 to one AI client (an assistant, an OpenWebUI
-connection, an agent). Collections "join" a universal endpoint implicitly by
-sharing its embedding model, so there is no endpoint↔collection join row.
+One sentence each:
 
-Everything a grant points at narrows access. The fan-out from `api_key`:
+- An **Endpoint** is pure transport: a mount point with an auth mode. It
+  carries **no per-grant access decisions**. You create one only for a new auth
+  mode or a new template surface. Universal endpoints appear by themselves.
+- A **grant** is THE access object and the day-to-day per-integration row. One
+  grant maps 1:1 to one AI client (an assistant, an OpenWebUI connection, an
+  agent, a published chat). Everything about "who reaches what" lives here.
+- A **Collection** joins its embedding model's universal endpoint implicitly by
+  sharing the model. There is no endpoint↔collection join row.
+
+The fan-out from `api_key`:
 
 ```
 api_key (a grant)
-  ├─ api_key_mcp_server ─────▶ mcp_server (Endpoint)   only when scopeKind='restricted'
-  ├─ api_key_collection ─────▶ collection              the collection ceiling
-  ├─ api_key_user_binding ───▶ resource_tag ─▶ collection   ABAC: role/group claim → tagKey
+  ├─ surfaces (jsonb)                                  WHERE the bearer is valid: mcp / rest / provisioning / chat
+  ├─ api_key_collection ─────▶ collection              the collection ceiling (absent ⇒ all)
   ├─ capabilityScope (jsonb), toolExposure (enum)      tool bundles + exposure mode, inline
+  ├─ api_key_user_binding ───▶ resource_tag ─▶ collection   ABAC: role/group claim → tagKey
   ├─ end-user policy columns                           trustForwardedUser, minAssurance, ip/email rules
   └─ resource_tag (resourceType='api_key')             freeform grant tags, separate from groupLabel
 
 mcp_server (Endpoint)
   └─ embeddingModelId ─▶ embedding_model ◀─ embedding_model_id ─ collection
-     (a universal endpoint reaches every collection of its embedding model — no join row)
+     (a universal endpoint reaches every collection of its embedding model, no join row)
+
+completion_endpoint ─ grantId ─▶ api_key               a published chat consumes the same scope object
+collection ─ provisionedGrantId ─▶ api_key             the grant minted for an externally provisioned collection
 ```
 
-The end-user / auth plane is the middle three branches: `api_key_user_binding`
-(role/group ABAC) and the inline end-user policy columns. It is a first-class
-part of the access model, layered on top of the grant ceiling and detailed
-under [End-user plane](#end-user-plane-subject) below.
+Every axis only ever **narrows**. There is no server axis: any `api_key`-mode
+endpoint accepts any grant whose surfaces include `mcp`. What the caller sees
+there is the endpoint's universe intersected with the grant's own ceiling.
+
+## Surfaces (`api_key.surfaces`)
+
+Where the grant's bearer is valid. A set, not an enum (a grant serves MCP and
+REST at once when both are checked).
+
+| Surface        | Gates                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| `mcp`          | `/mcp/{slug}` (Streamable HTTP) and its REST/OpenAPI projection (`/mcp/{slug}/openapi.json`, `/tools/{n}`). |
+| `rest`         | The REST data plane: upload staging (`/api/uploads`) and push data sources (`/api/sources/{id}/documents`). |
+| `provisioning` | The collection-provisioning routes an external knowledge provider drives. **Exclusive.**                    |
+| `chat`         | Internal: the grant a completion endpoint owns. Every wire gate rejects this bearer. **Exclusive.**         |
+
+A bearer presented outside its surfaces gets `insufficient_scope` (403). A
+provisioning grant reaches nothing but the provisioning routes. A chat grant's
+bearer is minted and discarded: only the endpoint's runtime consumes its scope.
 
 ## Endpoint (`mcp_server`)
 
 A separately-addressable MCP endpoint at `/mcp/{slug}`. Two kinds:
 
-- **`universal`** — auto-provisioned, keyed by `embeddingModelId` (+ `authMode`).
-  Exposes the full tool surface over **all** collections of that model, resolved
-  dynamically at request time. No template, no per-collection rows. At most one
-  per `(embedding_model_id, auth_mode)` (partial unique index). This is what
-  most grants reach.
-- **`template`** — driven by `templateId` + `parameterValues` (e.g. the
-  `management` control-plane template), or a freeform row whose tools live as
-  `mcp_server_tool` rows.
+- **`universal`** auto-provisions, keyed by `embeddingModelId` (+ `authMode`).
+  It exposes the full tool surface over **all** collections of that model,
+  resolved dynamically at request time. At most one exists per
+  `(embedding_model_id, auth_mode)` (partial unique index). This is what most
+  grants reach.
+- **`template`** is driven by `templateId` + `parameterValues` (the
+  `management` control plane, `file-workbench`, `feeds`, …).
+
+Freeform endpoints (per-row tool tables) no longer exist. A check constraint
+(`mcp_server_template_requires_template_id`) enforces the shape.
 
 Key columns:
 
@@ -76,37 +97,45 @@ tables entirely.
 A first-class bearer credential. Resolution is two-stage: an indexed
 `tokenLookupPrefix` equality probe (first 12 chars of cleartext), then an
 argon2 verify of the surviving candidate against `tokenHash`. Revocation is soft
-(`revokedAt`) so audit history stays attached; rotation overwrites the hash
+(`revokedAt`) so audit history stays attached. Rotation overwrites the hash
 atomically.
 
-A grant narrows access on several **independent** axes, all intersected at
+A grant narrows access on **independent** axes, all intersected at
 request-build time:
 
 | Axis              | Columns / tables                               | Meaning                                                                                                     |
 | ----------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **Server**        | `scopeKind` + `api_key_mcp_server`             | `all` ⇒ accepted by every `api_key`-mode endpoint. `restricted` ⇒ only the endpoints in the join table.     |
+| **Surfaces**      | `surfaces` (jsonb)                             | Where the bearer is valid (table above).                                                                    |
 | **Collection**    | `api_key_collection`                           | Rows present ⇒ retrieval is clamped to exactly these collections. **Absent ⇒ unrestricted.**                |
-| **Capability**    | `capabilityScope` (jsonb)                      | The tool bundles (`knowledge`, `file_workbench`, …) the grant may exercise. `null` ⇒ all.                   |
+| **Capability**    | `capabilityScope` (jsonb)                      | The tool bundles (`knowledge`, `file_workbench`, …) the grant exercises. `null` ⇒ all implicit bundles.     |
 | **Tool exposure** | `toolExposure`                                 | `flat` (list all), `discovery` (Tool Search handshake), or `code` (code-mode sandbox). Per-client property. |
-| **End-user**      | inline policy columns + `api_key_user_binding` | Which human behind the integration may call, and what they see. See below.                                  |
+| **End-user**      | inline policy columns + `api_key_user_binding` | Which human behind the integration calls, and what they see. See below.                                     |
+
+### Explicit-only capabilities (the control planes)
+
+`management` and `openwebui_admin` gate the privileged control planes (the
+`management_op` / `openwebui_op` tool kinds). They are **explicit-only**: a
+`null` capability scope covers every implicit retrieval bundle but NEVER these.
+An unscoped grant searches knowledge everywhere yet does not administer the
+deployment. The gate enforces twice: disallowed tools never register (so
+`tools/list` and `tools/call` reject automatically), and the builders re-check
+the actor's capabilities via `authzFromActor(actor, { requireCapability })` as
+defense-in-depth. Attenuation follows: a grant mints a child carrying an
+explicit-only capability only when its own array literally contains it.
 
 Two metadata columns drive the `/api-keys` list, never authz:
 
-- `origin` — who minted the grant (`manual`, `eneo`, `openwebui`,
-  `external-knowledge`, `config`). Backs the origin facet.
-- `groupLabel` — the parent object the grant belongs to (an Eneo assistant, an
-  OpenWebUI connection). `null` ⇒ "Ungrouped". The primary collapsible-group
-  axis.
-
-`provisioning` is its own axis: a provisioning key carries **no** MCP-server
-access and grants nothing on `/mcp/{slug}`. It only authorizes the
-collection-provisioning REST routes (`POST /api/collections`,
-`GET /api/collections/{slug}/mcp`) an external knowledge provider presents.
+- `origin`: who minted the grant (`manual`, `eneo`, `openwebui`,
+  `external-knowledge`, `completion-endpoint`, `config`). Backs the origin
+  facet.
+- `groupLabel`: the parent object the grant belongs to (an Eneo assistant, an
+  OpenWebUI connection, a chat endpoint). `null` ⇒ "Ungrouped". The primary
+  collapsible-group axis.
 
 ## End-user plane (subject)
 
-A grant is the integration credential; these columns enforce **which human**
-behind it may use it. Claim-based — the end-user need not exist as a Ladan row.
+A grant is the integration credential. These columns enforce **which human**
+behind it uses it. Claim-based: the end-user need not exist as a Ladan row.
 All default to the all-permissive shape, so a grant with none of these set
 behaves as a plain machine credential. Full treatment in
 [End-user authentication and access policy](end-user-auth.md).
@@ -120,18 +149,18 @@ behaves as a plain machine credential. Full treatment in
 | `userAllow/DenyEmails`, `userAllowDomains` | Email allow/deny rules (deny always wins).                                            |
 | `allowedTenants`                           | Allowed Eneo tenant id/name. `NULL` ⇒ any tenant.                                     |
 | `ipAllowCidrs`                             | Source-IP CIDR allowlist. `NULL` ⇒ any IP.                                            |
-| `unmappedUserAccess`                       | `none` (default) or `ceiling` — what an end-user matching no binding gets.            |
+| `unmappedUserAccess`                       | `none` (default) or `ceiling`: what an end-user matching no binding gets.             |
 
 ### ABAC bindings (`api_key_user_binding`)
 
-One shared grant can give different users different collections. A binding maps
+One shared grant gives different users different collections. A binding maps
 an end-user `role` or `group` claim value to a collection **`tagKey`**. At
-request time the subject's roles ∪ groups select the matching bindings; the
+request time the subject's roles ∪ groups select the matching bindings. The
 union of their `tagKey`s resolves through `resource_tag`
 (`resourceType='collection'`) to a collection set that is **intersected** with
-the grant's own ceiling. Bindings are pure narrowing — they can never widen a
-grant past its `api_key_collection` ceiling. Absent ⇒ ABAC inactive (every
-authorized end-user sees the full ceiling).
+the grant's own ceiling. Bindings are pure narrowing. They never widen a grant
+past its `api_key_collection` ceiling. Absent ⇒ ABAC inactive (every authorized
+end-user sees the full ceiling).
 
 ## Tags (`resource_tag`)
 
@@ -139,10 +168,10 @@ A polymorphic tag table keyed by `(resourceType, resourceId)` with no FK, so one
 table tags collections, sources, MCP servers, and grants alike. Two roles in the
 access model:
 
-- `resourceType='collection'` — the **target** of ABAC bindings (`tagKey` above).
+- `resourceType='collection'`: the **target** of ABAC bindings (`tagKey` above).
   Tag collections by purpose (`hr`, `public`), then bind end-user roles to those
   tags.
-- `resourceType='api_key'` — freeform **grant** tags, independent of the
+- `resourceType='api_key'`: freeform **grant** tags, independent of the
   single-valued `groupLabel`.
 
 `kind` is `system` (set by a minting path) or `user` (operator-applied).
@@ -150,36 +179,54 @@ access model:
 ## Collection (`collection`)
 
 The knowledge universe. Bound to exactly one active `embedding_model_id`, which
-is what determines the universal endpoint it is reachable through. Notable
-columns:
+determines the universal endpoint it is reachable through. Notable columns:
 
-- `externallyManaged` — provisioned by an upstream integration; the operator can
-  still edit/delete but the UI collapses these into an accordion.
-- `mcpApiKeyId` — the per-collection retrieval grant minted when an external
-  provider provisioned the collection over `POST /api/collections`. Scoped to
-  this one collection. `set null` on key delete (the collection outlives a
-  revoked token).
+- `externallyManaged`: provisioned by an upstream integration. The operator
+  still edits/deletes, but the UI collapses these rows into an accordion.
+- `provisionedGrantId`: the per-collection retrieval grant minted when an
+  external provider provisioned the collection over `POST /api/collections`. An
+  ordinary, Access-page-visible grant scoped to this one collection
+  (`surfaces: ["mcp"]`). The pointer exists so
+  `GET /api/collections/{slug}/mcp` rotates + re-issues the token. `set null`
+  on grant delete: the collection outlives a revoked token.
 
 The embedding-storage tiers behind a collection (`ce_*` tables, the reconcile
 worker, model migrations) are a retrieval-internals concern documented in
 [Architecture](architecture.md), not part of the access model.
+
+## Every consumption path goes through a grant
+
+| Path                                       | Credential                                | Scope                                                                                              |
+| ------------------------------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| MCP wire (`/mcp/{slug}`)                   | mcp-surface grant bearer                  | the grant's ceiling (collections × capabilities × end-user)                                        |
+| REST tool projection (`/mcp/{slug}/tools`) | the same bearer                           | the same ceiling                                                                                   |
+| Upload staging + push sources              | rest-surface grant bearer                 | `api_key_data_source` rows (absent ⇒ all sources)                                                  |
+| Collection provisioning REST               | provisioning-surface grant bearer         | the provisioning routes only                                                                       |
+| Published chat (`/api/public-chat/{slug}`) | none on the wire (session token + limits) | the endpoint's own chat-surface grant ceiling, see [Completion endpoints](completion-endpoints.md) |
 
 ## How a request resolves
 
 For an `api_key`-mode `/mcp/{slug}` call:
 
 1. **Authenticate** the bearer → an `api_key` row (prefix probe + argon2).
-2. **Server check** — `scopeKind='all'`, or this endpoint is in
-   `api_key_mcp_server`. Otherwise reject.
+2. **Surface check**: the grant's `surfaces` must include `mcp`. Otherwise
+   403 `insufficient_scope`. There is no per-endpoint access list.
 3. **Resolve the tool surface** for the endpoint (universal ⇒ all collections of
-   its embedding model; template ⇒ materialized tools).
-4. **Narrow** by the grant's `capabilityScope` (bundles) and `api_key_collection`
+   its embedding model, template ⇒ materialized tools).
+4. **Narrow** by the grant's `capabilityScope` (bundles, with explicit-only
+   capabilities requiring literal membership) and `api_key_collection`
    (collections). A tool clamped to zero collections is dropped.
-5. **End-user gate** — if the grant trusts/requires a subject, resolve identity,
+5. **End-user gate**: if the grant trusts/requires a subject, resolve identity,
    enforce assurance/email/IP/tenant rules, then apply `api_key_user_binding`
    ABAC to further intersect the collection set.
-6. **Exposure** — present the surviving tools per `toolExposure`
+6. **Exposure**: present the surviving tools per `toolExposure`
    (`flat`/`discovery`/`code`).
 
-Each axis only ever **removes** access. A grant can never reach a collection
-outside its ceiling, and a binding can never widen past it.
+Each axis only ever **removes** access. A grant never reaches a collection
+outside its ceiling, and a binding never widens past it.
+
+Source: `src/lib/db/schema.ts` (`mcp_server`, `api_key`, `collection`,
+`resource_tag`, and the `api_key_*` join tables), `src/lib/auth/surfaces.ts`,
+`src/lib/auth/api-keys.ts` (resolution),
+`src/lib/mcp/tools/capabilities.ts` (capability policy),
+`src/lib/mcp/mcp-servers.ts` (`resolveMcpServerForRequest`).

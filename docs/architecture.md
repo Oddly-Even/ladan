@@ -54,10 +54,10 @@ Alongside the dense vectors, `chunk.text_search` is a **generated** `tsvector` c
 - `page.url` is globally unique. `page.contentHash` (bytea) drives dedup. A re-crawl that finds the same hash skips chunk and embedding rewriting and logs `unchanged` in `crawl_run_page`.
 - `crawl_run_page` is a per-URL event log with composite PK `(crawl_run_id, url)`. Statuses: `indexed`, `unchanged`, `http_error`, `timeout`, `fetch_error`, `indexing_error`. `page_id` FK uses `ON DELETE SET NULL` so deleting a page preserves historical run records.
 
-**MCP server / tool decoupling**
+**MCP server / tool model**
 
-- `mcp_server` and `mcp_server_tool` are separate tables. One server exposes N tools. N servers expose one Collection. `mcp_server_tool.toolKind` is the implementation (Phase 1: only `search_knowledge`), `toolName` is what the MCP client sees in `tools/list`, and `config` is a per-kind jsonb blob validated at write time.
-- `search_knowledge` config is `{ collectionIds: uuid[] }`. The service layer enforces that all referenced Collections share one `embedding_model_id`. Multi-collection search runs as a single kNN query over the union, never a cross-model merge.
+- There is no stored tool table. An `mcp_server` row is `universal` (keyed by an embedding model, its tools run over all of that model's collections, resolved at request time) or `template` (tools materialized from `templateId` + `parameterValues` on each request). Adding a tool is a template change, not a row write.
+- The service layer enforces that the collections a knowledge tool searches share one `embedding_model_id`. Multi-collection search runs as a single kNN query over the union, never a cross-model merge.
 
 **Embedding model metadata**
 

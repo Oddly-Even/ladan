@@ -9,7 +9,7 @@ This is the same server you manage under `/mcp-servers`, exposed over a second p
 ## Setup
 
 1. **Have an `api_key` (or `none`) MCP server.** Create one from a template under `/mcp-servers` (e.g. the `knowledge` template bound to a Collection). `oauth`-mode servers are not projectable.
-2. **Mint an API key with access to it.** Under `/api-keys`, create a key scoped to the server (or a global key). Copy the cleartext. It is shown once.
+2. **Mint an API key.** Under `/api-keys`, create a grant whose surfaces include `mcp`, optionally narrowed to the collections the tools should reach. Copy the cleartext. It is shown once.
 3. **Copy the OpenAPI URL.** On the server's detail page, the **Connect** panel shows both the MCP endpoint and the **OpenAPI tool-server URL**:
 
    ```
@@ -119,7 +119,7 @@ Why this stays isolated and is simpler:
 
 **Steps (per trial user):**
 
-1. **Mint a Ladan api_key** scoped to the trial MCP server (`/api-keys`).
+1. **Mint a Ladan api_key** for the trial (`/api-keys`), scoped to the trial collections.
 2. **Add the file-workbench as a Direct tool server:** Settings ▸ Tools ▸ add an OpenAPI tool server. URL = the **base** `https://<your-ladan-host>/mcp/<slug>` (browser-reachable, or `http://localhost:3001/mcp/<slug>` for local dev). Bearer = the api_key. (Same base-URL rule as the global case: don't append `/openapi.json`.)
 3. **Import the bridge privately:** Workspace ▸ Tools ▸ Import `ladan_file_bridge.owui-tool.json`, set its Valves, and leave **Access = Private** (you only), not Public.
 4. **Create a private model preset** "Ladan Trial": duplicate your base model, apply the [verified model settings](#verified-working-setup-v096-gpt-oss-120b) (Native, File Context off, Knowledge Base off, system prompt), bind the bridge under Tools, and set the preset's **Access** to yourself or the trial group.
@@ -133,9 +133,9 @@ Why this stays isolated and is simpler:
 
 The quickest way to connect an instance is the **Add connection** wizard on **Ladan ▸ Integrations ▸ OpenWebUI**. It walks the whole setup in one flow instead of three separate actions:
 
-1. **Connection** — label, base URL, and admin token, with a **Test connection** button that live-probes the instance (reachability + that the token is a valid admin key, via one admin-gated read) before you continue.
-2. **Set up OpenWebUI** — pick which knowledge endpoints to expose (the pairing step) plus the optional extras (curated prompts, a turnkey Knowledge Assistant + base model, a banner). An advanced **model administration** toggle also provisions the `openwebui-models` endpoint here; it is off by default.
-3. **Review** — confirm, then Finish runs create-connection, then the optional model-admin endpoint, then pairing, in that order.
+1. **Connection**: label, base URL, and admin token, with a **Test connection** button that live-probes the instance (reachability + that the token is a valid admin key, via one admin-gated read) before you continue.
+2. **Set up OpenWebUI**: pick which knowledge endpoints to expose (the pairing step) plus the optional extras (curated prompts, a turnkey Knowledge Assistant + base model, a banner). An advanced **model administration** toggle also provisions the `openwebui-models` endpoint here. It is off by default.
+3. **Review**: confirm, then Finish runs create-connection, then the optional model-admin endpoint, then pairing, in that order.
 
 The connection is created first, so a later step that fails (an unreachable tool server, assistant creation) surfaces as a warning toast and leaves a connection card you can retry from, rather than rolling everything back. The wizard is the **new-connection** path only. Ongoing changes (edit, re-pair, **Extras**, **Unpair**, add another endpoint, delete) stay on the per-connection card controls. A chatting operator drives the same underlying steps over the management MCP server (e.g. `pair_openwebui_connection`).
 
@@ -172,7 +172,7 @@ From the connection, click **Create endpoint** (or enable the model-administrati
 
 Same flow as any Ladan server (see [Setup](#setup)), with one reversal: now **OpenWebUI calls Ladan**.
 
-1. **Mint a Ladan API key** scoped to this server (`/api-keys`).
+1. **Mint a Ladan API key** carrying the explicit `openwebui_admin` capability (`/api-keys`). The `openwebui_op` tools are explicit-only: an unscoped grant never reaches them.
 2. **Add it in OpenWebUI.** For a quick per-user trial use **Settings ▸ Tools** (a _Direct_ server, called **browser-side**, so a browser-reachable Ladan URL like `http://localhost:3001/mcp/<slug>` works). URL = the server's base `…/mcp/<slug>`, Bearer = the Ladan key. For an org-wide/global tool server (Admin ▸ Tools, called **server-side** from the OpenWebUI container) use a container-reachable Ladan URL (`http://host.docker.internal:3001/mcp/<slug>`) and set `ENABLE_FORWARD_USER_INFO_HEADERS=true`.
 3. **Use Native function calling.** On the model preset: Advanced Params ▸ **Function Calling = Native**. OpenWebUI's default prompt-based mode calls these tools unreliably.
 4. **In chat**, enable the tool and ask e.g. "list my OpenWebUI models", which calls `list_models`.
@@ -188,7 +188,7 @@ Same flow as any Ladan server (see [Setup](#setup)), with one reversal: now **Op
 
 > **Version caveat.** OpenWebUI's `/api/v1/models/...` routes are marked experimental and have shifted between versions. If a call fails, confirm the route shape on your build: set `ENV=dev` and open `/docs`, or watch the request a model's edit page fires in your browser's network tab. `Source:` [`src/mcp-templates/openwebui-models.ts`](../src/mcp-templates/openwebui-models.ts), [`src/lib/openwebui/client.ts`](../src/lib/openwebui/client.ts), [`src/lib/openwebui/ops.ts`](../src/lib/openwebui/ops.ts).
 
-> **Security.** The connection's admin token grants global model-config rights. Anyone with an API key scoped to this MCP server reconfigures or deletes model presets across the whole OpenWebUI instance. Scope the API key to this server, treat it like an admin credential, and prefer a dedicated OpenWebUI service account as the token's owner.
+> **Security.** The connection's admin token grants global model-config rights. Anyone with a grant carrying the `openwebui_admin` capability reconfigures or deletes model presets across the whole OpenWebUI instance. Mint that capability only on a dedicated key, treat it like an admin credential, and prefer a dedicated OpenWebUI service account as the token's owner.
 
 ## One-click pairing (Ladan configures OpenWebUI for you)
 
@@ -198,7 +198,7 @@ Everything in [Default-on in every chat](#default-on-in-every-chat-adminglobal-t
 
 **What pairing does**, all against the connection's admin token:
 
-1. **Mints a restricted callback API key** scoped to exactly the servers you picked (reused on re-pair, see idempotency below).
+1. **Mints a callback API key** with the `mcp` surface and a **collection ceiling derived from the endpoints you picked** at pair time (`derivePairingScope`, re-derived on every re-pair, so a collection added to a model after pairing is unreachable until you re-pair). Pushing the file bridge adds the `rest` surface (the bridge's `/api/uploads` staging calls need it), and exposing the `openwebui-models` endpoint adds the explicit-only `openwebui_admin` capability. Reused on re-pair, see idempotency below.
 2. **Registers each picked server as an OpenAPI tool server** in OpenWebUI (`TOOL_SERVER_CONNECTIONS`): `url = ${PUBLIC_BASE_URL}/mcp/<slug>`, `path = openapi.json`, `auth_type = bearer`, `key =` the callback key. Existing/foreign tool servers are left untouched, and re-pairing adds no duplicates.
 3. **Pushes the file bridge** (`ladan_file_bridge`) via `tools/create` (or updates it if already present), with no manual import.
 4. **Sets the bridge valves:** `ladan_base_url = PUBLIC_BASE_URL`, `ladan_api_key =` the callback key, `owui_files_base_url =` the connection's base URL, `mode = auto`.
@@ -256,4 +256,4 @@ Source: [`src/lib/openwebui/pairing.ts`](../src/lib/openwebui/pairing.ts), [`src
 
 ## Security
 
-Adding Ladan over OpenAPI means OpenWebUI's admin gate is no longer what protects it. **Ladan's per-key authorization is the access-control boundary.** Scope each API key to exactly the server(s) it should reach (restricted keys via `api_key_mcp_server`), and rotate keys you no longer trust. See [Integrations and authentication model](./integrations.md).
+Adding Ladan over OpenAPI means OpenWebUI's admin gate is no longer what protects it. **Ladan's per-grant authorization is the access-control boundary.** Scope each grant to exactly the collections and capabilities it needs (the collection + capability ceilings), keep the explicit-only `openwebui_admin` capability off ordinary knowledge keys, and rotate keys you no longer trust. See [Access model](./access-model.md) and [Integrations and authentication model](./integrations.md).

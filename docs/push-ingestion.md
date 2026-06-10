@@ -10,7 +10,7 @@ Source: `src/app/api/sources/[id]/documents/**`, `src/lib/data-sources/documents
 
 A **push source** is a `data_source` of kind `push` inside a collection. Create one in the operator UI (Sources > Add source > Push API, or a collection's Sources tab) or over the [management MCP](./management-mcp.md). Creating it gives you the source id used in every endpoint path. Documents pushed to it become searchable through every MCP tool that exposes the owning collection.
 
-Authentication is an **API key bearer** with API access. A key with `scope_kind: all` reaches any push source. A `restricted` key needs an explicit data-source grant (operator UI: the key's detail page, or `PUT /api/api-keys/{id}/data-sources`).
+Authentication is an **API key bearer** whose surfaces include `rest` (the REST data plane). Data-source scoping is per key: a key with no `api_key_data_source` rows reaches every push source, and a key with rows reaches exactly those sources (operator UI: the key's detail page, or `PUT /api/api-keys/{id}/data-sources`).
 
 ## Ingestion is asynchronous
 

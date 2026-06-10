@@ -1,31 +1,32 @@
-# Code mode (gateway exposure)
+# Code mode (tool exposure)
 
-A gateway (unified) MCP server presents its members' tools in one of three
-ways. **Code mode** is the third, alongside flat and discovery:
+A grant presents an endpoint's tools in one of three **tool-exposure** modes
+(`api_key.tool_exposure`). **Code mode** is the third, alongside flat and
+discovery:
 
-| Mode          | Wire surface                                                | Use when                                 |
-| ------------- | ----------------------------------------------------------- | ---------------------------------------- |
-| **Flat**      | every member tool listed                                    | few tools                                |
-| **Discovery** | `search_tools` + `load_tools` (members hidden until loaded) | many tools, one-at-a-time calls          |
-| **Code**      | `search_docs` + `run_code`                                  | many fine-grained tools, multi-step work |
+| Mode          | Wire surface                                              | Use when                                 |
+| ------------- | --------------------------------------------------------- | ---------------------------------------- |
+| **Flat**      | every tool listed                                         | few tools                                |
+| **Discovery** | `search_tools` + `load_tools` (tools hidden until loaded) | many tools, one-at-a-time calls          |
+| **Code**      | `search_docs` + `run_code`                                | many fine-grained tools, multi-step work |
 
-In code mode the model doesn't call members directly. It reads their TypeScript
-signatures with `search_docs`, then writes a short JavaScript program with
-`run_code` that orchestrates them in a single call: loops, joins, filtering,
-and branching without a round trip per tool.
+In code mode the model doesn't call the tools directly. It reads their
+TypeScript signatures with `search_docs`, then writes a short JavaScript program
+with `run_code` that orchestrates them in a single call: loops, joins,
+filtering, and branching without a round trip per tool.
 
 The server's `initialize` response carries an `instructions` block with a
-names-only index of the whole surface (one line per member,
-`codemode.<member>: toolA, toolB`). Clients fold `instructions` into the model's
-context, so it sees every available tool name up front (where to start) before
-calling `search_docs` for a signature. Source: `codeModeInstructions` +
+names-only index of the whole surface (one line per namespace,
+`codemode.<namespace>: toolA, toolB`). Clients fold `instructions` into the
+model's context, so it sees every available tool name up front (where to start)
+before calling `search_docs` for a signature. Source: `codeModeInstructions` +
 `renderSymbolIndex`.
 
 Source: `src/lib/mcp/code-mode.ts`, `src/lib/codemode/**`, `src/lib/mcp/server.ts`.
 
 ## The two tools
 
-- **`search_docs(query?)`** ranks the members' tools (BM25, shared with
+- **`search_docs(query?)`** ranks the endpoint's tools (BM25, shared with
   discovery's `search_tools`) and returns their signatures as a `codemode.*`
   TypeScript API. With no query it returns the whole API when it is small.
 
@@ -40,11 +41,12 @@ Source: `src/lib/mcp/code-mode.ts`, `src/lib/codemode/**`, `src/lib/mcp/server.t
   }
   ```
 
-  Member prefixes become namespaces: a gateway member tool `billing__findCustomer`
-  is called as `codemode.billing.findCustomer(...)`.
+  A namespace-prefixed tool name (`billing__findCustomer`) is called as
+  `codemode.billing.findCustomer(...)`. Unprefixed tools are called flat as
+  `codemode.<tool>(...)`.
 
 - **`run_code(code)`** runs the JavaScript body in an in-process sandbox.
-  `await codemode.<member>.<tool>(args)` and `return` the result:
+  `await codemode.<namespace>.<tool>(args)` and `return` the result:
 
   ```js
   const c = await codemode.billing.findCustomer({ email: "alice@example.com" });
@@ -57,21 +59,23 @@ Source: `src/lib/mcp/code-mode.ts`, `src/lib/codemode/**`, `src/lib/mcp/server.t
 
 ## Enabling it
 
-Code mode is a gateway setting. Create a gateway (operator UI → MCP servers →
-New → Unified server), pick the members, and under **Tool exposure** choose
-**Code mode**. Switch an existing gateway via Edit. It is stored on the
-server's `discovery_config` as `{ enabled: true, mode: "code" }`.
+Code mode is a **per-grant** setting. Set the grant's **Tool exposure** to
+**Code** on the `/api-keys` UI (alongside the Collections + Capabilities
+pickers) or via the management `create_api_key` / `set_api_key_scope` ops
+(`toolExposure: "code"`). It is stored as `api_key.tool_exposure`. The grant
+toggle only changes the exposure of an otherwise-flat endpoint: a
+template-forced surface (the `management` template's discovery) wins.
 
-The operator playground exercises code mode directly: the chat against a
-code-mode gateway sees `search_docs` + `run_code`, so you can test the flow
-before pointing a real client at `/mcp/<slug>`.
+The operator playground exercises code mode directly: pick the grant in the
+playground chat and the model sees `search_docs` + `run_code`, so you can test
+the flow before pointing a real client at `/mcp/<slug>`.
 
-**Plan-then-act.** On servers that change state (code-mode gateways, or any
+**Plan-then-act.** On state-changing surfaces (a code-mode exposure, or any
 server exposing a destructive tool), the playground chat routes each turn through
 a cheap classifier (`generateObject`, no tools) to decide whether the request
 intends a state change. When it does, a **planning pass** runs first against a
 **read-only connection** (`readOnlyToolsOnly` exposes only tools whose
-`readOnlyHint` is true, so even a code-mode `run_code` reaches no mutating member
+`readOnlyHint` is true, so even a code-mode `run_code` reaches no mutating
 op). It researches the live state, confirms tool names + argument shapes, and
 emits a plan. A separate execution turn then carries it out with the full
 toolset. The plan renders as a collapsible "Plan" step above the answer (a
@@ -98,29 +102,29 @@ QuickJS and DuckDB execution are fenced (and what was deliberately left out), se
 
 ## Composing with file-workbench (DuckDB)
 
-A file-workbench server exposed in code mode makes `query_table` / `inspect_table`
-members, so the model writes one `run_code` program that runs heavy SQL via
-`codemode.query_table(...)` (DuckDB does the vectorised work in a locked-down
-instance) and then reshapes/filters the small result set in QuickJS. The dataset
-never enters the WASM heap, only the result does. The member call carries the
-same `extra` (incl. `sessionId`), so session-scoped file authorization holds
-inside `run_code`. Under `EXEC_INLINE=false`, Ladan dispatches the DuckDB
+A file-workbench server consumed through a code-exposure grant offers
+`query_table` / `inspect_table` inside the sandbox, so the model writes one
+`run_code` program that runs heavy SQL via `codemode.query_table(...)` (DuckDB
+does the vectorised work in a locked-down instance) and then reshapes/filters
+the small result set in QuickJS. The dataset never enters the WASM heap, only
+the result does. The bridged call carries the same `extra` (incl. `sessionId`),
+so session-scoped file authorization holds inside `run_code`. Under `EXEC_INLINE=false`, Ladan dispatches the DuckDB
 execution to the `exec` worker, and the QuickJS glue stays inline. See
 [Sandboxing](./sandboxing.md).
 
 ## Authorization and limitations
 
-- **Auth is not re-implemented.** `run_code` invokes the same member tool
-  handlers as any other call, so each member's authorization applies unchanged.
-  A gateway whose members need a caller identity (e.g. the management template)
+- **Auth is not re-implemented.** `run_code` invokes the same tool
+  handlers as any other call, so each tool's authorization applies unchanged.
+  An endpoint whose tools need a caller identity (e.g. the management template)
   must therefore use `auth_mode: api_key`, not `none`. Over a no-auth endpoint
-  those member tools fail safe (deny).
-- **Member input is re-validated.** Each member call inside `run_code` is parsed
+  those tools fail safe (deny).
+- **Tool input is re-validated.** Each call inside `run_code` is parsed
   against that tool's own input schema before its handler runs, so the bounds,
   defaults, and coercions a tool declares hold the same as a direct wire call.
   A schema violation throws inside the program (catchable with `try/catch`).
 - **Elicitation is unavailable.** Code mode is non-interactive orchestration.
   Tools that rely on `elicitation` (e.g. `ask_user`) don't work inside
   `run_code`.
-- **Member-tool calls inside `run_code` are not separately traced** (the
+- **Tool calls inside `run_code` are not separately traced** (the
   `run_code` call itself is).

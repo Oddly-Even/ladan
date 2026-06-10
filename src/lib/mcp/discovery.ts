@@ -69,12 +69,10 @@ export type DiscoverySettings = { mode: "discovery" | "code"; pinned: string[] }
  * Load the managed-exposure settings for a server, given the calling grant's
  * tool-exposure preference. Two layers, server-forced first:
  *
- *   1. **Server/template-forced** — the row carries `discoveryConfig.enabled`
- *      (code-mode servers) OR the server's template declares
+ *   1. **Template-forced** — the server's template declares
  *      `discoveryConfig.enabled` (the management template, whose ~80 tools would
  *      otherwise flood `tools/list`). This is intrinsic to the endpoint and wins
- *      regardless of the grant: the row's `discoveryConfig.mode` chooses
- *      discovery vs code (default discovery); templates only ever use discovery.
+ *      regardless of the grant; templates only ever force discovery.
  *
  *   2. **Grant opt-in** — when the endpoint is otherwise flat and the calling
  *      grant set `toolExposure='discovery'`, put it behind the
