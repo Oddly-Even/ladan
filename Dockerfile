@@ -33,7 +33,9 @@ FROM node:22-slim AS build
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-COPY --from=deps /app/node_modules ./node_modules
+# --link materializes the ~1GB node_modules copy as an independent layer
+# instead of merging it into the stage's snapshot — significantly faster.
+COPY --link --from=deps /app/node_modules ./node_modules
 COPY . .
 # --mount caches Next's compilation cache across builds (persisted in CI via
 # buildkit-cache-dance). It also keeps .next/cache out of the copied .next layer,
@@ -70,19 +72,20 @@ ENV PORT=3001
 
 # `oven/bun:*-slim` already ships a non-root `bun` user (uid 1000). Reuse it
 # rather than creating another account; the COPY --chown lines wire ownership
-# without an explicit chown layer.
-COPY --chown=bun:bun --from=prod-deps /app/node_modules ./node_modules
-COPY --chown=bun:bun --from=build /app/.next ./.next
-COPY --chown=bun:bun --from=build /app/package.json /app/bun.lock ./
-COPY --chown=bun:bun --from=build /app/next.config.mjs ./next.config.mjs
-COPY --chown=bun:bun --from=build /app/tsconfig.json ./tsconfig.json
-COPY --chown=bun:bun --from=build /app/postcss.config.mjs ./postcss.config.mjs
-COPY --chown=bun:bun --from=build /app/drizzle ./drizzle
-COPY --chown=bun:bun --from=build /app/src ./src
-COPY --chown=bun:bun --from=build /app/data ./data
-COPY --chown=bun:bun --from=build /app/LICENSE ./LICENSE
-COPY --chown=bun:bun docker/entrypoint.sh /usr/local/bin/ladan-entrypoint
-RUN chmod +x /usr/local/bin/ladan-entrypoint
+# without an explicit chown layer. --link builds each COPY as an independent
+# layer (no sequential snapshot merging — much faster for the big node_modules
+# copy) but can't resolve names from /etc/passwd, hence numeric 1000:1000.
+COPY --link --chown=1000:1000 --from=prod-deps /app/node_modules ./node_modules
+COPY --link --chown=1000:1000 --from=build /app/.next ./.next
+COPY --link --chown=1000:1000 --from=build /app/package.json /app/bun.lock ./
+COPY --link --chown=1000:1000 --from=build /app/next.config.mjs ./next.config.mjs
+COPY --link --chown=1000:1000 --from=build /app/tsconfig.json ./tsconfig.json
+COPY --link --chown=1000:1000 --from=build /app/postcss.config.mjs ./postcss.config.mjs
+COPY --link --chown=1000:1000 --from=build /app/drizzle ./drizzle
+COPY --link --chown=1000:1000 --from=build /app/src ./src
+COPY --link --chown=1000:1000 --from=build /app/data ./data
+COPY --link --chown=1000:1000 --from=build /app/LICENSE ./LICENSE
+COPY --link --chmod=0755 docker/entrypoint.sh /usr/local/bin/ladan-entrypoint
 
 USER bun
 EXPOSE 3001
