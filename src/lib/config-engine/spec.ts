@@ -114,36 +114,15 @@ export const SpecCrawlSourceSchema = z.object({
   runOnCreate: z.boolean().optional(),
 });
 
-const SpecMcpToolSchema = z.object({
-  toolKind: z.enum(["search_knowledge"]),
-  toolName: z
-    .string()
-    .min(1)
-    .max(120)
-    .regex(/^[a-z0-9_]+$/),
-  description: z.string().max(1000).optional(),
-  /** Collections (by slug) this tool searches; resolved to ids at apply time. */
-  collections: z.array(CollectionSlugSchema).min(1),
+export const SpecMcpServerSchema = z.object({
+  kind: z.literal("template"),
+  slug: CollectionSlugSchema,
+  name: z.string().min(1).max(200),
+  templateId: z.string().min(1).max(120),
+  parameterValues: z.record(z.string(), z.unknown()).default({}),
+  toolOverrides: McpToolOverridesSchema.optional(),
+  auth: McpServerAuthSchema.optional(),
 });
-
-export const SpecMcpServerSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("freeform"),
-    slug: CollectionSlugSchema,
-    name: z.string().min(1).max(200),
-    auth: McpServerAuthSchema.optional(),
-    tools: z.array(SpecMcpToolSchema).default([]),
-  }),
-  z.object({
-    kind: z.literal("template"),
-    slug: CollectionSlugSchema,
-    name: z.string().min(1).max(200),
-    templateId: z.string().min(1).max(120),
-    parameterValues: z.record(z.string(), z.unknown()).default({}),
-    toolOverrides: McpToolOverridesSchema.optional(),
-    auth: McpServerAuthSchema.optional(),
-  }),
-]);
 
 export const SpecApiKeySchema = z.object({
   name: z.string().min(1).max(120),

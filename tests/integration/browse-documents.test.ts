@@ -19,14 +19,15 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { chunk, dataSource, sourceDocument } from "@/lib/db/schema";
 import { createMcpServerInstance } from "@/lib/mcp/server";
-import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
+import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import {
-  BROWSE_DOCUMENTS_KIND,
   browseDocuments,
   intersectTypes,
   type BrowseDocumentRecord,
 } from "@/lib/mcp/tools/browse-documents";
 import { closeQueueConnections } from "@/lib/queue/queues";
+// Side-effect: register the `knowledge` template.
+import "@/mcp-templates";
 
 afterAll(async () => {
   await closeQueueConnections();
@@ -277,12 +278,11 @@ describe("browse_documents", () => {
     await seedDoc(c, { externalId: "a", title: "Alpha", effectiveDate: new Date("2026-01-01Z") });
     await seedDoc(c, { externalId: "b", title: "Beta", effectiveDate: new Date("2026-02-01Z") });
 
-    const server = await createMcpServer({ slug: "browse-server", name: "Browse server" });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: BROWSE_DOCUMENTS_KIND,
-      toolName: "browse_documents",
-      config: { collectionIds: [c.collectionId] },
+    const server = await createMcpServerFromTemplate({
+      slug: "browse-server",
+      name: "Browse server",
+      templateId: "knowledge",
+      parameterValues: { collections: ["browse-wire"], enable_browse_documents: true },
     });
 
     const instance = await createMcpServerInstance({

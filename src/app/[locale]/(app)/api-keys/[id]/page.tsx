@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 
 import { KeyRound } from "lucide-react";
 
+import { Link } from "@/i18n/navigation";
+import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -91,6 +93,11 @@ export default async function ApiKeyDetailPage({
   ]);
   if (!key) notFound();
 
+  // A chat-surface grant is owned by a completion endpoint: its bearer is
+  // unusable on every wire and its scope is edited from the endpoint form, so
+  // the grant page renders read-only with a pointer instead of the editors.
+  const isChatGrant = key.surfaces.includes("chat");
+
   const collectionOptions = collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }));
 
   // Endpoints this grant can reach. When it's anchored to specific knowledge
@@ -157,31 +164,39 @@ export default async function ApiKeyDetailPage({
         <ApiKeyDetailTabs
           initialTab={initialTab}
           connect={
-            <div className="grid gap-4">
-              <ApiKeyConnectPanel
-                apiKeyId={key.id}
-                name={key.name}
-                ceilinged={key.collectionIds.length > 0}
-                endpoints={connectEndpoints}
-                spansMultipleModels={connections.spansMultipleModels}
-              />
-              <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
-            </div>
+            isChatGrant ? (
+              <ChatGrantNotice />
+            ) : (
+              <div className="grid gap-4">
+                <ApiKeyConnectPanel
+                  apiKeyId={key.id}
+                  name={key.name}
+                  ceilinged={key.collectionIds.length > 0}
+                  endpoints={connectEndpoints}
+                  spansMultipleModels={connections.spansMultipleModels}
+                />
+                <ApiKeySteeringPromptPanel prompt={steeringPrompt} />
+              </div>
+            )
           }
           access={
-            <ApiKeyAccessEditor
-              apiKeyId={key.id}
-              surfaces={key.surfaces}
-              collectionIds={key.collectionIds}
-              capabilities={key.capabilities}
-              toolExposure={key.toolExposure}
-              userPolicy={key.userPolicy}
-              unmappedUserAccess={key.unmappedUserAccess}
-              bindings={key.bindings}
-              collectionTagOptions={collectionTagOptions}
-              collections={collectionOptions}
-              revoked={key.revokedAt !== null}
-            />
+            isChatGrant ? (
+              <ChatGrantNotice />
+            ) : (
+              <ApiKeyAccessEditor
+                apiKeyId={key.id}
+                surfaces={key.surfaces}
+                collectionIds={key.collectionIds}
+                capabilities={key.capabilities}
+                toolExposure={key.toolExposure}
+                userPolicy={key.userPolicy}
+                unmappedUserAccess={key.unmappedUserAccess}
+                bindings={key.bindings}
+                collectionTagOptions={collectionTagOptions}
+                collections={collectionOptions}
+                revoked={key.revokedAt !== null}
+              />
+            )
           }
           tools={
             // Tools panel goes in the playground's left column when there's a
@@ -217,5 +232,25 @@ export default async function ApiKeyDetailPage({
         />
       </div>
     </div>
+  );
+}
+
+/**
+ * Replaces the connect/access editors for a completion endpoint's chat grant —
+ * the scope is owned by the endpoint, not editable here.
+ */
+async function ChatGrantNotice() {
+  const t = await getTranslations("ApiKeys.chatGrant");
+  return (
+    <Card className="mt-5 grid gap-1 px-4 py-4">
+      <span className="text-sm font-medium">{t("title")}</span>
+      <p className="text-muted-foreground text-[12px]">{t("body")}</p>
+      <Link
+        href="/completion-endpoints"
+        className="text-foreground hover:text-brand w-fit text-[12px] font-medium underline-offset-4 hover:underline"
+      >
+        {t("link")}
+      </Link>
+    </Card>
   );
 }

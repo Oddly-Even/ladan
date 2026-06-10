@@ -244,7 +244,6 @@
     "enabled": "Aktiv",
     "disabled": "Inaktiv",
     "modelLabel": "Modell",
-    "serversLabel": "MCP-servrar",
     "edit": "Redigera",
     "delete": "Ta bort",
     "try": "Prova",
@@ -255,10 +254,6 @@
       "slug": "Slug",
       "slugHelp": "Publik URL-identifierare. Gemener, siffror och bindestreck.",
       "model": "Chattmodell",
-      "servers": "MCP-servrar (skrivskyddat)",
-      "serversHelp": "En eller flera. Servrar som inte har auth 'none' exponeras publikt, skrivskyddat.",
-      "serversSelected": "{count} valda",
-      "searchServers": "Sök servrar…",
       "enabled": "Aktiv",
       "advanced": "Åtkomst & gränser",
       "sessionTtl": "Sessionstid (sekunder)",
@@ -273,7 +268,24 @@
       "save": "Spara",
       "saving": "Sparar…",
       "noModels": "Registrera en chattmodell först (Leverantörer & modeller).",
-      "noServers": "Skapa en MCP-server först."
+      "collections": "Kunskapsytor",
+      "collectionsHelp": "Chatten söker i exakt de här kunskapsytorna. Lämna tomt för alla.",
+      "searchCollections": "Sök kunskapsytor…",
+      "noCollections": "Inga kunskapsytor ännu.",
+      "collectionsSelected": "{count, plural, one {# vald} other {# valda}}",
+      "capabilities": "Förmågor",
+      "capabilitiesHelp": "Verktygspaketen chattens modell får använda. Lämna tomt för alla sökförmågor.",
+      "capability": {
+        "knowledge": "Kunskap (sök, bläddra, hämta, utöka, senaste ändringar)",
+        "deep_retrieve": "Fördjupad sökning",
+        "overview": "Översikt",
+        "deep_research": "Djupresearch",
+        "file_workbench": "Filverkstad",
+        "ingest": "Lägg till dokument i kunskapsytan (varaktigt)",
+        "feeds": "Flöden",
+        "eservices": "E-tjänster",
+        "introspection": "Insyn (ursprung, kostnadsuppskattning)"
+      }
     },
     "deleteConfirm": {
       "title": "Ta bort endpoint?",
@@ -292,7 +304,9 @@
       "send": "Fråga",
       "empty": "Ställ en fråga för att testa endpointens modell + servrar.",
       "error": "Något gick fel. Försök igen."
-    }
+    },
+    "knowledgeLabel": "Kunskap",
+    "allCollections": "Alla kunskapsytor"
   },
   "Dashboard": {
     "metaTitle": "Översikt",
@@ -410,7 +424,6 @@
         "none": "Ingen auth",
         "templateLabel": "Mall",
         "allTemplates": "Alla mallar",
-        "freeform": "Fri konfiguration",
         "ownerLabel": "Ägare",
         "allOwners": "Alla ägare",
         "operatorOwned": "Operatörsägd",
@@ -2404,6 +2417,11 @@
       "previous": "Föregående",
       "next": "Nästa",
       "page": "Sida {page}"
+    },
+    "chatGrant": {
+      "title": "Ägs av en chatt-endpoint",
+      "body": "Det här åtkomstbeviset avgränsar en publicerad chatt-endpoint. Nyckeln går inte att använda mot något API, och kunskaps-/förmågeomfånget redigeras från endpointen själv.",
+      "link": "Hantera chatt-endpoints"
     }
   },
   "Providers": {

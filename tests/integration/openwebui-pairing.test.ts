@@ -22,8 +22,18 @@ import {
 } from "@/lib/openwebui/connection";
 import { pairConnection, unpairConnection, updateProvisioning } from "@/lib/openwebui/pairing";
 import { loadConfig } from "@/lib/config";
-import { createMcpServer, mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import {
+  createMcpServerFromTemplate,
+  mcpEndpointFor,
+  type McpServerAuthInput,
+  type McpServerPublic,
+} from "@/lib/mcp/mcp-servers";
+import { createProviderCredential } from "@/lib/providers/credentials";
+import { createEmbeddingModel } from "@/lib/providers/embedding-models";
+import { createCollection } from "@/lib/providers/collections";
 import { loadApiKeyWithScope, resolveApiKey } from "@/lib/auth/api-keys";
+// Side-effect: register the `knowledge` template.
+import "@/mcp-templates";
 
 type ToolServerEntry = {
   url: string;
@@ -189,6 +199,26 @@ function stubOpenWebUi(seed: ToolServerEntry[] = [], unreachable: string[] = [])
 }
 
 let connectionId: string;
+let collectionId: string;
+
+/**
+ * The exposed endpoints are knowledge-template servers over the one seeded
+ * collection (freeform tool-less servers no longer exist) — so the pairing's
+ * derived collection ceiling is observable.
+ */
+async function knowledgeServer(
+  slug: string,
+  name: string,
+  auth: McpServerAuthInput,
+): Promise<McpServerPublic> {
+  return createMcpServerFromTemplate({
+    slug,
+    name,
+    templateId: "knowledge",
+    parameterValues: { collections: ["kb-data"] },
+    auth,
+  });
+}
 
 /** Seed two always-available recipes (requiresTools []) so prompt provisioning
  * yields a deterministic count regardless of the (bare) exposed server's tools. */
@@ -208,8 +238,26 @@ beforeEach(async () => {
   await db.delete(openwebuiContent);
   await db.delete(recipeOverride);
   invalidateRecipeOverridesCache();
-  await db.delete(apiKey);
-  await db.execute(sql`TRUNCATE mcp_server RESTART IDENTITY CASCADE`);
+  await db.execute(
+    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, embedding_model, provider_credential RESTART IDENTITY CASCADE`,
+  );
+  const cred = await createProviderCredential({
+    kind: "openai",
+    label: "pairing-cred",
+    apiKey: "sk-test-pairing-XXXX",
+  });
+  const model = await createEmbeddingModel({
+    name: "pairing-model",
+    providerCredentialId: cred.id,
+    modelName: "text-embedding-3-small",
+    dim: 3,
+  });
+  const col = await createCollection({
+    slug: "kb-data",
+    name: "KB data",
+    embeddingModelId: model.id,
+  });
+  collectionId = col.id;
   const conn = await createConnection({
     label: "Prod",
     baseUrl: "https://chat.example.org",
@@ -227,20 +275,20 @@ afterEach(async () => {
 
 describe("OpenWebUI pairing — callback key + tool servers", () => {
   it("mints an mcp-surface key (rest gated on the bridge) and registers the exposed servers as tool servers", async () => {
-    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
-    const b = await createMcpServer({ slug: "svc", name: "Services", auth: { mode: "api_key" } });
+    const a = await knowledgeServer("kb", "Knowledge", { mode: "api_key" });
+    const b = await knowledgeServer("svc", "Services", { mode: "api_key" });
     const stub = stubOpenWebUi();
 
     const result = await pairConnection(connectionId, { exposedServerIds: [a.id, b.id] });
 
     // (a) the callback key carries the mcp surface plus rest (the bridge
-    // installed, so OpenWebUI can stage files); these bare freeform servers
-    // expose no collections, so the derived ceiling is empty (unceilinged) and
-    // no explicit capability is implied.
+    // installed, so OpenWebUI can stage files); both knowledge servers expose
+    // the seeded collection, so the derived ceiling is exactly that collection
+    // and no explicit capability is implied.
     expect(result.keyReused).toBe(false);
     const scope = await loadApiKeyWithScope(result.callbackApiKeyId);
     expect(scope?.surfaces).toEqual(["mcp", "rest"]);
-    expect(scope?.collectionIds).toEqual([]);
+    expect(scope?.collectionIds).toEqual([collectionId]);
     expect(scope?.capabilities).toBeNull();
 
     // (b) one tool-server entry per exposed server, posted with the right
@@ -281,7 +329,7 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
   });
 
   it("preserves foreign tool-server entries and is idempotent on re-pair (reuses the key, no dups)", async () => {
-    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const a = await knowledgeServer("kb", "Knowledge", { mode: "api_key" });
     const foreign: ToolServerEntry = {
       url: "https://other.example/api",
       path: "openapi.json",
@@ -316,7 +364,7 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
   });
 
   it("unpair revokes the callback key and removes the tool servers + bridge", async () => {
-    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const a = await knowledgeServer("kb", "Knowledge", { mode: "api_key" });
     const foreign: ToolServerEntry = { url: "https://other.example/api", path: "openapi.json" };
     const stub = stubOpenWebUi([foreign]);
 
@@ -339,10 +387,10 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
   });
 
   it("provisions curated prompts, the knowledge assistant, and the banner; unpair removes them", async () => {
-    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
-    // Recipe provisioning is tool-gated; this bare server exposes no tools, so
-    // seed always-available recipes (requiresTools []) to exercise provisioning
-    // mechanics deterministically. (Gating itself is covered in recipes.test.ts.)
+    const a = await knowledgeServer("kb", "Knowledge", { mode: "api_key" });
+    // Recipe provisioning is tool-gated; seed always-available recipes
+    // (requiresTools []) so the count is deterministic regardless of the
+    // server's tools. (Gating itself is covered in recipes.test.ts.)
     await seedAlwaysOnRecipes();
     const stub = stubOpenWebUi();
 
@@ -381,7 +429,7 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
   });
 
   it("updateProvisioning toggles extras on a paired connection without touching the pairing", async () => {
-    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const a = await knowledgeServer("kb", "Knowledge", { mode: "api_key" });
     await seedAlwaysOnRecipes();
     const stub = stubOpenWebUi();
 
@@ -424,7 +472,7 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
   });
 
   it("reports tool servers OpenWebUI cannot reach (incomplete pairing)", async () => {
-    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const a = await knowledgeServer("kb", "Knowledge", { mode: "api_key" });
     // OpenWebUI's verify says it can't reach the registered kb tool server.
     stubOpenWebUi([], [mcpEndpointFor("kb")]);
 
@@ -437,7 +485,7 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
   });
 
   it("pairing applies the deployment content overrides (recipes, system prompt, banner)", async () => {
-    const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
+    const a = await knowledgeServer("kb", "Knowledge", { mode: "api_key" });
     await db.insert(openwebuiContent).values({
       id: "singleton",
       assistantSystemPrompt: "Custom grounded prompt.",
@@ -482,7 +530,7 @@ describe("OpenWebUI pairing — callback key + tool servers", () => {
   });
 
   it("rejects exposing an oauth-mode server", async () => {
-    const o = await createMcpServer({ slug: "secure", name: "Secure", auth: { mode: "oauth" } });
+    const o = await knowledgeServer("secure", "Secure", { mode: "oauth" });
     stubOpenWebUi();
     await expect(pairConnection(connectionId, { exposedServerIds: [o.id] })).rejects.toThrow(
       /oauth-mode/,

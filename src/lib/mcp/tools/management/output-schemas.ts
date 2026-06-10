@@ -25,7 +25,6 @@ import {
   dataSource,
   embeddingModel,
   mcpServer,
-  mcpServerTool,
   providerCredential,
   rerankModel,
   transcriptionModel,
@@ -76,7 +75,6 @@ const McpServer = createSelectSchema(mcpServer, {
   parameterValues: jsonRecord.nullable(),
   toolOverrides: jsonRecord,
 }).extend({ mcpEndpoint: z.string() }) satisfies z.ZodType<McpServerPublic>;
-const McpServerTool = createSelectSchema(mcpServerTool, { config: jsonRecord });
 const CollectionWithMcp = z.object({
   collection: Collection,
   mcpServer: McpServer,
@@ -134,11 +132,14 @@ const ProviderCredential = createSelectSchema(providerCredential, { apiKeyEncryp
   .extend({ apiKeyPreview: z.string() }) satisfies z.ZodType<ProviderCredentialPublic>;
 const EmbeddingModel = createSelectSchema(embeddingModel);
 const CompletionModel = createSelectSchema(completionModel);
-// Public shape: ciphertext stripped, attached server ids attached (matches
+// Public shape: ciphertext stripped, the owning grant's scope attached (matches
 // CompletionEndpointPublic from src/lib/completion-endpoints/store.ts).
 const CompletionEndpoint = createSelectSchema(completionEndpoint)
   .omit({ turnstileSecretEncrypted: true })
-  .extend({ serverIds: z.array(z.string()) });
+  .extend({
+    collectionIds: z.array(z.string()),
+    capabilities: z.array(z.enum(CAPABILITIES)).nullable(),
+  });
 const RerankModel = createSelectSchema(rerankModel);
 const TranscriptionModel = createSelectSchema(transcriptionModel);
 
@@ -300,9 +301,6 @@ export const MANAGEMENT_OUTPUT_SCHEMAS = {
   create_unified_mcp_server: McpServer,
   update_unified_mcp_server: McpServer,
   delete_mcp_server: foundWithId,
-  list_mcp_server_tools: z.array(McpServerTool),
-  add_mcp_server_tool: McpServerTool,
-  update_mcp_server_tool: McpServerTool,
   delete_mcp_server_tool: foundResult,
   // api keys
   list_api_keys: z.array(ApiKeyWithScope),

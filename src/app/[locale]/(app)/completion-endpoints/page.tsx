@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { requireCan } from "@/lib/auth/authz";
 import { listCompletionEndpoints } from "@/lib/completion-endpoints/store";
 import { listCompletionModels } from "@/lib/providers/completion-models";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listCollections } from "@/lib/providers/collections";
 import { CompletionEndpointsClient } from "./_components/completion-endpoints-client";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +16,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CompletionEndpointsPage() {
   await requireCan("manage", "CompletionEndpoint");
-  const [endpoints, models, servers] = await Promise.all([
+  const [endpoints, models, collections] = await Promise.all([
     listCompletionEndpoints(),
     listCompletionModels(),
-    listMcpServers(),
+    listCollections(),
   ]);
 
   return (
@@ -31,7 +31,8 @@ export default async function CompletionEndpointsPage() {
         description: e.description,
         completionModelId: e.completionModelId,
         enabled: e.enabled,
-        serverIds: e.serverIds,
+        collectionIds: e.collectionIds,
+        capabilities: e.capabilities,
         sessionTtlSeconds: e.sessionTtlSeconds,
         rateLimitPerIp: e.rateLimitPerIp,
         rateLimitWindowSeconds: e.rateLimitWindowSeconds,
@@ -41,12 +42,7 @@ export default async function CompletionEndpointsPage() {
         turnstileExpectedHostname: e.turnstileExpectedHostname,
       }))}
       models={models.map((m) => ({ id: m.id, name: m.name, modelName: m.modelName }))}
-      servers={servers.map((s) => ({
-        id: s.id,
-        slug: s.slug,
-        name: s.name,
-        authMode: s.authMode,
-      }))}
+      collections={collections.map((c) => ({ id: c.id, slug: c.slug, name: c.name }))}
     />
   );
 }

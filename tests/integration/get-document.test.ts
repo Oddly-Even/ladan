@@ -19,9 +19,11 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { dataSource, sourceDocument } from "@/lib/db/schema";
 import { createMcpServerInstance } from "@/lib/mcp/server";
-import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
-import { GET_DOCUMENT_KIND, getDocument, type DocumentDetail } from "@/lib/mcp/tools/get-document";
+import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { getDocument, type DocumentDetail } from "@/lib/mcp/tools/get-document";
 import { closeQueueConnections } from "@/lib/queue/queues";
+// Side-effect: register the `knowledge` template.
+import "@/mcp-templates";
 
 afterAll(async () => {
   await closeQueueConnections();
@@ -162,12 +164,11 @@ describe("get_document", () => {
       rawText: "Wire body.",
     });
 
-    const server = await createMcpServer({ slug: "get-server", name: "Get server" });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: GET_DOCUMENT_KIND,
-      toolName: "get_document",
-      config: { collectionIds: [c.collectionId] },
+    const server = await createMcpServerFromTemplate({
+      slug: "get-server",
+      name: "Get server",
+      templateId: "knowledge",
+      parameterValues: { collections: ["get-wire"], enable_get_document: true },
     });
 
     const instance = await createMcpServerInstance({

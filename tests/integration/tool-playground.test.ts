@@ -1,5 +1,5 @@
 /**
- * Operator tool-playground: legacy + template-backed dispatch.
+ * Operator tool-playground: template-backed dispatch.
  *
  * Exercises `runToolOnServer` directly (the service-layer twin of the
  * session-gated server action). Auth is tested elsewhere; this suite only
@@ -7,12 +7,11 @@
  * staying in sync with the MCP wire path.
  *
  * Done-when criteria:
- *   1. Legacy server with a search_knowledge tool returns hits + a valid
- *      LLM-view (parses, byte-cap honored, same shape MCP would return).
- *   2. Template-backed server resolves slugs → ids via materialize and
- *      returns the same shape against the same content.
- *   3. Empty Collection → 0 hits, empty results array, no error.
- *   4. Unknown tool name → thrown error with "not found".
+ *   1. A knowledge-template server resolves slugs → ids via materialize and
+ *      returns hits + a valid LLM-view (parses, byte-cap honored, same shape
+ *      MCP would return).
+ *   2. Empty Collection → 0 hits, empty results array, no error.
+ *   3. Unknown tool name → thrown error with "not found".
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
@@ -24,11 +23,7 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow as enqueueRun } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import {
-  addToolToMcpServer,
-  createMcpServer,
-  createMcpServerFromTemplate,
-} from "@/lib/mcp/mcp-servers";
+import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import {
   SEARCH_KNOWLEDGE_KIND,
   SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT,
@@ -127,19 +122,15 @@ async function setupEmptyCollection(slug: string): Promise<{ id: string; slug: s
 }
 
 describe("tool playground: runToolOnServer", () => {
-  it("legacy server: dispatches by tool name, returns hits + valid LLM view", async () => {
+  it("template-backed server: resolves slugs via materialize, dispatches by tool name, returns hits + valid LLM view", async () => {
     const text = "Stadshuset har öppet måndag till fredag 08-17.";
-    const c = await setupCollection("playground-legacy", `<p>${text}</p>`);
+    const c = await setupCollection("playground-template", `<p>${text}</p>`);
 
-    const server = await createMcpServer({
-      slug: "playground-legacy-server",
-      name: "Playground legacy",
-    });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: SEARCH_KNOWLEDGE_KIND,
-      toolName: "search_knowledge",
-      config: { collectionIds: [c.id] },
+    const server = await createMcpServerFromTemplate({
+      slug: "playground-template-server",
+      name: "Playground template",
+      templateId: "knowledge",
+      parameterValues: { collections: [c.slug] },
     });
 
     const result = await runToolOnServer(
@@ -165,44 +156,14 @@ describe("tool playground: runToolOnServer", () => {
     expect(resources.length).toBe(result.hits.length);
   });
 
-  it("template-backed server: resolves slugs via materialize and returns equivalent shape", async () => {
-    const text = "Biblioteket har öppet alla dagar i veckan.";
-    const c = await setupCollection("playground-template", `<p>${text}</p>`);
-
-    const server = await createMcpServerFromTemplate({
-      slug: "playground-template-server",
-      name: "Playground template",
-      templateId: "knowledge",
-      parameterValues: { collections: [c.slug] },
-    });
-
-    const result = await runToolOnServer(
-      server.slug,
-      "search_knowledge",
-      { query: text, top_k: 5 },
-      testDeps,
-    );
-
-    expect(result.kind).toBe(SEARCH_KNOWLEDGE_KIND);
-    expect(result.hits.length).toBeGreaterThanOrEqual(1);
-    expect(Number.isFinite(result.hits[0]!.score)).toBe(true);
-    const parsed = JSON.parse(result.llmView) as { content: Array<{ type: string }> };
-    const resources = parsed.content.filter((b) => b.type === "resource");
-    expect(resources.length).toBe(result.hits.length);
-  });
-
   it("empty collection: returns 0 hits + zero resource blocks (no throw)", async () => {
     const c = await setupEmptyCollection("playground-empty");
 
-    const server = await createMcpServer({
+    const server = await createMcpServerFromTemplate({
       slug: "playground-empty-server",
       name: "Playground empty",
-    });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: SEARCH_KNOWLEDGE_KIND,
-      toolName: "search_knowledge",
-      config: { collectionIds: [c.id] },
+      templateId: "knowledge",
+      parameterValues: { collections: [c.slug] },
     });
 
     const result = await runToolOnServer(
@@ -222,15 +183,11 @@ describe("tool playground: runToolOnServer", () => {
   it("unknown tool name on a server throws a clean error", async () => {
     const c = await setupEmptyCollection("playground-missing-tool");
 
-    const server = await createMcpServer({
+    const server = await createMcpServerFromTemplate({
       slug: "playground-missing-tool-server",
       name: "Playground missing-tool",
-    });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: SEARCH_KNOWLEDGE_KIND,
-      toolName: "search_knowledge",
-      config: { collectionIds: [c.id] },
+      templateId: "knowledge",
+      parameterValues: { collections: [c.slug] },
     });
 
     await expect(

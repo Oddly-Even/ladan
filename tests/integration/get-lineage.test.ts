@@ -27,9 +27,11 @@ import {
   uploadedFile,
 } from "@/lib/db/schema";
 import { createMcpServerInstance } from "@/lib/mcp/server";
-import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
-import { GET_LINEAGE_KIND, getLineage } from "@/lib/mcp/tools/get-lineage";
+import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { getLineage } from "@/lib/mcp/tools/get-lineage";
 import { closeQueueConnections } from "@/lib/queue/queues";
+// Side-effect: register the `knowledge` template.
+import "@/mcp-templates";
 
 afterAll(async () => {
   await closeQueueConnections();
@@ -290,12 +292,11 @@ describe("get_lineage", () => {
     const c = await seedCollection("gl-wire");
     const seeded = await seedCrawledPage(c, "https://gl-wire.example.test/page");
 
-    const server = await createMcpServer({ slug: "gl-server", name: "Lineage server" });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: GET_LINEAGE_KIND,
-      toolName: "get_lineage",
-      config: { collectionIds: [c.collectionId] },
+    const server = await createMcpServerFromTemplate({
+      slug: "gl-server",
+      name: "Lineage server",
+      templateId: "knowledge",
+      parameterValues: { collections: [c.collectionSlug], enable_get_lineage: true },
     });
 
     const instance = await createMcpServerInstance({

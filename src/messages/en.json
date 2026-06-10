@@ -244,7 +244,6 @@
     "enabled": "Enabled",
     "disabled": "Disabled",
     "modelLabel": "Model",
-    "serversLabel": "MCP servers",
     "edit": "Edit",
     "delete": "Delete",
     "try": "Try",
@@ -255,10 +254,6 @@
       "slug": "Slug",
       "slugHelp": "Public URL handle. Lowercase letters, digits and dashes.",
       "model": "Completion model",
-      "servers": "MCP servers (read-only)",
-      "serversHelp": "One or more. Servers that aren't 'none'-auth are exposed publicly, read-only.",
-      "serversSelected": "{count} selected",
-      "searchServers": "Search servers…",
       "enabled": "Enabled",
       "advanced": "Access & limits",
       "sessionTtl": "Session TTL (seconds)",
@@ -273,7 +268,24 @@
       "save": "Save",
       "saving": "Saving…",
       "noModels": "Register a completion model first (Providers & models).",
-      "noServers": "Create an MCP server first."
+      "collections": "Knowledge spaces",
+      "collectionsHelp": "The chat searches exactly these knowledge spaces. Leave empty for all.",
+      "searchCollections": "Search knowledge spaces…",
+      "noCollections": "No knowledge spaces yet.",
+      "collectionsSelected": "{count, plural, one {# selected} other {# selected}}",
+      "capabilities": "Abilities",
+      "capabilitiesHelp": "The tool bundles the chat's model may use. Leave empty for all retrieval abilities.",
+      "capability": {
+        "knowledge": "Knowledge (search, browse, get, expand, recent changes)",
+        "deep_retrieve": "Deep retrieve",
+        "overview": "Overview",
+        "deep_research": "Deep research",
+        "file_workbench": "File workbench",
+        "ingest": "Add documents to the collection (durable)",
+        "feeds": "Feeds",
+        "eservices": "E-services",
+        "introspection": "Introspection (provenance, cost estimate)"
+      }
     },
     "deleteConfirm": {
       "title": "Delete endpoint?",
@@ -292,7 +304,9 @@
       "send": "Ask",
       "empty": "Ask a question to test the endpoint's model + servers.",
       "error": "Something went wrong. Try again."
-    }
+    },
+    "knowledgeLabel": "Knowledge",
+    "allCollections": "All knowledge spaces"
   },
   "Dashboard": {
     "metaTitle": "Dashboard",
@@ -410,7 +424,6 @@
         "none": "No auth",
         "templateLabel": "Template",
         "allTemplates": "All templates",
-        "freeform": "Freeform",
         "ownerLabel": "Owner",
         "allOwners": "All owners",
         "operatorOwned": "Operator-owned",
@@ -2429,6 +2442,11 @@
       "previous": "Previous",
       "next": "Next",
       "page": "Page {page}"
+    },
+    "chatGrant": {
+      "title": "Owned by a chat endpoint",
+      "body": "This grant scopes a published chat endpoint. Its bearer is unusable on every API surface, and its knowledge/ability scope is edited from the endpoint itself.",
+      "link": "Manage chat endpoints"
     }
   },
   "Providers": {

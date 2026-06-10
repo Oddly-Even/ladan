@@ -46,14 +46,6 @@ export const McpToolOverridesSchema = z
   .default({})
   .openapi("McpToolOverrides");
 
-export const McpServerCreateSchema = z
-  .object({
-    slug: CollectionSlugSchema,
-    name: z.string().min(1).max(200),
-    auth: McpServerAuthSchema.optional(),
-  })
-  .openapi("McpServerCreate");
-
 /**
  * Generic creator for a template-backed MCP server. Used by
  * `POST /api/mcp-servers`. `templateId` selects a template registered in
@@ -112,7 +104,7 @@ export const McpServerPublicSchema = z
 /**
  * Response shape for `POST /api/collections` — the collection row plus the
  * paired knowledge MCP server. No inline bearer; operators grant access by
- * minting an `api_key` from `/api-keys` and scoping it to this server.
+ * minting a grant from `/api-keys` (any mcp-surface grant reaches it).
  * Lives here to avoid a circular import between `collection.ts` and
  * `mcp-server.ts`.
  */
@@ -123,51 +115,6 @@ export const CollectionWithPairedMcpSchema = z
   })
   .openapi("CollectionWithPairedMcp");
 
-export const McpServerToolAddSchema = z
-  .object({
-    toolKind: z.enum(["search_knowledge"]).openapi({
-      description: "Implementation kind. Phase 1 only ships `search_knowledge`.",
-    }),
-    toolName: z
-      .string()
-      .min(1)
-      .max(120)
-      .regex(/^[a-z0-9_]+$/, "lowercase letters, digits, underscores"),
-    description: z.string().max(1000).default("").optional().openapi({
-      description:
-        "What the LLM reads when deciding whether to invoke this tool. Empty falls back to the kind's hardcoded default. Critical for disambiguating multiple instances of the same kind.",
-    }),
-    config: z.record(z.string(), z.unknown()).openapi({
-      description: "Per-kind config. For `search_knowledge`, `{ collectionId: <uuid> }`.",
-    }),
-  })
-  .openapi("McpServerToolAdd");
-
-export const McpServerToolUpdateSchema = z
-  .object({
-    description: z.string().max(1000).optional(),
-    config: z.record(z.string(), z.unknown()).optional(),
-  })
-  .openapi("McpServerToolUpdate");
-
-export const McpServerToolPublicSchema = z
-  .object({
-    id: z.uuid(),
-    mcpServerId: z.uuid(),
-    toolKind: z.string(),
-    toolName: z.string(),
-    config: z.record(z.string(), z.unknown()),
-    createdAt: z.iso.datetime(),
-  })
-  .openapi("McpServerToolPublic");
-
-/**
- * Patch shape for editing an existing MCP server. `slug` is intentionally
- * immutable — it's the URL identifier an upstream host's MCP-server config
- * points at, and renaming it would break every running integration. Bearer
- * rotation is a separate operation (not implemented yet); operators
- * currently "rotate" by deleting and recreating the server.
- */
 export const McpServerUpdateSchema = z
   .object({
     name: z.string().min(1).max(200).optional(),
@@ -194,10 +141,7 @@ export const McpServerUpdateSchema = z
   })
   .openapi("McpServerUpdate");
 
-export type McpServerCreate = z.infer<typeof McpServerCreateSchema>;
 export type McpServerFromTemplateCreate = z.infer<typeof McpServerFromTemplateCreateSchema>;
 export type McpServerUpdate = z.infer<typeof McpServerUpdateSchema>;
-export type McpServerToolAdd = z.infer<typeof McpServerToolAddSchema>;
-export type McpServerToolUpdate = z.infer<typeof McpServerToolUpdateSchema>;
 export type McpToolOverride = z.infer<typeof McpToolOverrideSchema>;
 export type McpToolOverrides = z.infer<typeof McpToolOverridesSchema>;

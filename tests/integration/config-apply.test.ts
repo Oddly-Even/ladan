@@ -162,13 +162,20 @@ describe("apply()", () => {
   });
 
   it("changes a server's auth mode in place (no delete + recreate)", async () => {
-    await apply(admin, {
+    const base = {
       version: 1 as const,
+      ...baseModels,
+      collections: [{ slug: "docs", name: "Docs" }],
+    };
+    await apply(admin, {
+      ...base,
       mcpServers: [
         {
-          kind: "freeform" as const,
+          kind: "template" as const,
           slug: "authflip",
           name: "AuthFlip",
+          templateId: "knowledge",
+          parameterValues: { collections: ["docs"] },
           auth: { mode: "api_key" as const },
         },
       ],
@@ -177,12 +184,14 @@ describe("apply()", () => {
     expect(before?.authMode).toBe("api_key");
 
     const res = await apply(admin, {
-      version: 1 as const,
+      ...base,
       mcpServers: [
         {
-          kind: "freeform" as const,
+          kind: "template" as const,
           slug: "authflip",
           name: "AuthFlip",
+          templateId: "knowledge",
+          parameterValues: { collections: ["docs"] },
           auth: { mode: "none" as const },
         },
       ],

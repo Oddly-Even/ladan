@@ -1,8 +1,8 @@
 /**
  * `POST /api/public-chat/[slug]/chat` — public, streaming chat for a published
  * completion endpoint. Gated by a session token (minted by `.../session`) that
- * is bound to this slug. Runs the endpoint's model over its attached MCP servers
- * (read-only) via the shared `runEndpointChat`. CORS-open: the bearer token is
+ * is bound to this slug. Runs the endpoint's model over the knowledge its
+ * grant scopes (read-only) via the shared `runEndpointChat`. CORS-open: the bearer token is
  * the gate, same posture as the MCP routes.
  *
  * Cost control: each token is capped to the endpoint's `chatMaxPerSession` turns
@@ -80,7 +80,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     const response = await runEndpointChat({
       model,
       resolved,
-      serverSlugs: ep.serverSlugs,
+      grantId: ep.grantId,
       sessionId: claims.sessionId,
       modelMessages,
       attachments: parsed.data.attachments,

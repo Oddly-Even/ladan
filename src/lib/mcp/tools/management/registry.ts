@@ -15,12 +15,7 @@ import { argOp, bodyOp, defineOp, listOp, pathBodyOp, type ManagementOp } from "
 import { LadanConfigSpecSchema } from "@/lib/config-engine/spec";
 
 import { CollectionCreateSchema, CollectionUpdateSchema } from "@/lib/schemas/collection";
-import {
-  McpServerCreateSchema,
-  McpServerToolAddSchema,
-  McpServerToolUpdateSchema,
-  McpServerUpdateSchema,
-} from "@/lib/schemas/mcp-server";
+import { McpServerUpdateSchema } from "@/lib/schemas/mcp-server";
 import {
   ProviderCredentialCreateSchema,
   ProviderCredentialCreateShape,
@@ -84,15 +79,10 @@ import {
   updateCollectionCommand,
 } from "@/lib/commands/collections";
 import {
-  addToolCommand,
-  createMcpServerCommand,
   deleteMcpServerCommand,
-  deleteToolCommand,
   listMcpServersCommand,
-  listToolsCommand,
   loadMcpServerCommand,
   updateMcpServerCommand,
-  updateToolCommand,
 } from "@/lib/commands/mcp-servers";
 import {
   ApiKeyCreateSchema,
@@ -492,26 +482,13 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     { readOnly: true },
     (authz, s) => loadMcpServerCommand(authz, s),
   ),
-  bodyOp(
-    {
-      name: "create_mcp_server",
-      resource: "mcp_servers",
-      title: "Create MCP server",
-      description:
-        "Create a freeform MCP server. `auth` defaults to api_key when omitted. To create a template- or collection-backed server (e.g. a knowledge server over collections), use apply_config with a template/module spec instead.",
-    },
-    McpServerCreateSchema,
-    McpServerCreateSchema.shape,
-    {},
-    (authz, input) => createMcpServerCommand(authz, input),
-  ),
   pathBodyOp(
     {
       name: "update_mcp_server",
       resource: "mcp_servers",
       title: "Update MCP server",
       description:
-        "Edit an MCP server's name, description, auth mode (api_key | oauth | none), or OAuth required scopes. To connect a server to collections or change its kind (freeform↔template), use the declarative export_config → apply_config flow instead — those aren't editable here.",
+        "Edit an MCP server's name, description, auth mode (api_key | oauth | none), or OAuth required scopes. To connect a server to collections or change its template, use the declarative export_config → apply_config flow instead — those aren't editable here.",
     },
     "slug",
     slug("MCP server slug."),
@@ -525,66 +502,14 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "delete_mcp_server",
       resource: "mcp_servers",
       title: "Delete MCP server",
-      description: "Delete an MCP server and its tools.",
+      description:
+        "Delete an MCP server (its tools are template-materialized, nothing else to clean up).",
     },
     "slug",
     slug("MCP server slug."),
     { destructive: true, confirmSummary: (s) => `Delete MCP server "${s}" and its tools.` },
     (authz, s) => deleteMcpServerCommand(authz, s),
   ),
-  argOp(
-    {
-      name: "list_mcp_server_tools",
-      resource: "mcp_servers",
-      title: "List MCP server tools",
-      description: "List the tools configured on one MCP server.",
-    },
-    "mcpServerId",
-    uuid("MCP server id (UUID)."),
-    { readOnly: true },
-    (authz, id) => listToolsCommand(authz, id),
-  ),
-  pathBodyOp(
-    {
-      name: "add_mcp_server_tool",
-      resource: "mcp_servers",
-      title: "Add MCP server tool",
-      description: "Add a tool to a freeform MCP server.",
-    },
-    "mcpServerId",
-    uuid("MCP server id (UUID)."),
-    McpServerToolAddSchema,
-    McpServerToolAddSchema.shape,
-    {},
-    (authz, id, body) => addToolCommand(authz, id, body),
-  ),
-  pathBodyOp(
-    {
-      name: "update_mcp_server_tool",
-      resource: "mcp_servers",
-      title: "Update MCP server tool",
-      description: "Edit a tool's description or config.",
-    },
-    "toolId",
-    uuid("MCP server tool id (UUID)."),
-    McpServerToolUpdateSchema,
-    McpServerToolUpdateSchema.shape,
-    {},
-    (authz, id, body) => updateToolCommand(authz, id, body),
-  ),
-  argOp(
-    {
-      name: "delete_mcp_server_tool",
-      resource: "mcp_servers",
-      title: "Delete MCP server tool",
-      description: "Remove a tool from an MCP server.",
-    },
-    "toolId",
-    uuid("MCP server tool id (UUID)."),
-    { destructive: true, confirmSummary: () => "Delete this MCP server tool." },
-    (authz, id) => deleteToolCommand(authz, id),
-  ),
-
   // -------------------------------------------------------------------------
   // OpenWebUI pairing
   // -------------------------------------------------------------------------
@@ -1036,7 +961,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "completion_endpoints",
       title: "List completion endpoints",
       description:
-        "List published completion endpoints (a completion model + attached MCP servers, exposed for public chat by slug).",
+        "List published completion endpoints (a completion model + a grant scoping the knowledge, exposed for public chat by slug).",
     },
     (authz) => listCompletionEndpointsCommand(authz),
   ),

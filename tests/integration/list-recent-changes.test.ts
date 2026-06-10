@@ -18,13 +18,11 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { dataSource, sourceDocument } from "@/lib/db/schema";
 import { createMcpServerInstance } from "@/lib/mcp/server";
-import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
-import {
-  LIST_RECENT_CHANGES_KIND,
-  listRecentChanges,
-  type RecentChangeRecord,
-} from "@/lib/mcp/tools/list-recent-changes";
+import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
+import { listRecentChanges, type RecentChangeRecord } from "@/lib/mcp/tools/list-recent-changes";
 import { closeQueueConnections } from "@/lib/queue/queues";
+// Side-effect: register the `knowledge` template.
+import "@/mcp-templates";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -270,12 +268,11 @@ describe("list_recent_changes", () => {
     const c = await seedCollection("feed-wire");
     await seedStandardWindow(c);
 
-    const server = await createMcpServer({ slug: "feed-server", name: "Feed server" });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: LIST_RECENT_CHANGES_KIND,
-      toolName: "list_recent_changes",
-      config: { collectionIds: [c.collectionId] },
+    const server = await createMcpServerFromTemplate({
+      slug: "feed-server",
+      name: "Feed server",
+      templateId: "knowledge",
+      parameterValues: { collections: ["feed-wire"], enable_recent_changes: true },
     });
 
     const instance = await createMcpServerInstance({

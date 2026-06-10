@@ -1,33 +1,24 @@
 /**
  * MCP-server commands — shared controller for the web actions
- * (`src/app/actions/mcp-servers.ts`) and the management MCP tools. Covers
- * freeform servers and their tool lists. Commands take already-validated input;
- * the view adapters parse with the shared schemas (which live here, next to
- * their commands).
+ * (`src/app/actions/mcp-servers.ts`) and the management MCP tools. Commands
+ * take already-validated input; the view adapters parse with the shared
+ * schemas (which live here, next to their commands).
  */
 
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import type {
-  McpServerCreate,
   McpServerFromTemplateCreate,
-  McpServerToolAdd,
-  McpServerToolUpdate,
   McpServerUpdate,
   McpToolOverrides,
 } from "@/lib/schemas/mcp-server";
 import {
-  addToolToMcpServer,
-  createMcpServer,
   deleteMcpServerBySlug,
-  deleteMcpServerTool,
   listMcpServers,
-  listToolsForMcpServer,
   loadMcpServerBySlug,
   updateMcpServer,
   updateMcpServerParameters,
   updateMcpServerTemplate,
-  updateMcpServerTool,
 } from "@/lib/mcp/mcp-servers";
 import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { buildParameterSchema, getMcpTemplate } from "@/lib/mcp/templates";
@@ -42,20 +33,6 @@ export function listMcpServersCommand(authz: AuthzContext) {
 export function loadMcpServerCommand(authz: AuthzContext, slug: string) {
   authz.require("manage", "McpServer");
   return loadMcpServerBySlug(slug);
-}
-
-export function createMcpServerCommand(authz: AuthzContext, input: McpServerCreate) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.mcp_server.create",
-      ...actorFields(authz),
-      targetType: "mcp_server",
-      resolveTargetId: (c) => c.id,
-      params: input,
-    },
-    () => createMcpServer({ slug: input.slug, name: input.name, auth: input.auth }),
-  );
 }
 
 /**
@@ -184,62 +161,6 @@ export function deleteMcpServerCommand(authz: AuthzContext, slug: string) {
     async () => {
       const id = await deleteMcpServerBySlug(slug);
       return { found: id !== null, id };
-    },
-  );
-}
-
-export function listToolsCommand(authz: AuthzContext, mcpServerId: string) {
-  authz.require("manage", "McpServer");
-  return listToolsForMcpServer(mcpServerId);
-}
-
-export function addToolCommand(authz: AuthzContext, mcpServerId: string, input: McpServerToolAdd) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      // Tool-list edits are bundled under mcp_server.update; the params
-      // carry a subtype tag so reporting can split them out.
-      action: "admin.mcp_server.update",
-      ...actorFields(authz),
-      targetType: "mcp_server",
-      targetId: mcpServerId,
-      params: { subtype: "tool.add", ...input },
-    },
-    () => addToolToMcpServer({ mcpServerId, ...input }),
-  );
-}
-
-export function updateToolCommand(authz: AuthzContext, toolId: string, input: McpServerToolUpdate) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.mcp_server.update",
-      ...actorFields(authz),
-      targetType: "mcp_server_tool",
-      targetId: toolId,
-      params: { subtype: "tool.update", ...input },
-    },
-    async () => {
-      const updated = await updateMcpServerTool(toolId, input);
-      if (!updated) throw new Error(`mcp_server_tool ${toolId} not found`);
-      return updated;
-    },
-  );
-}
-
-export function deleteToolCommand(authz: AuthzContext, toolId: string) {
-  authz.require("manage", "McpServer");
-  return withAudit(
-    {
-      action: "admin.mcp_server.update",
-      ...actorFields(authz),
-      targetType: "mcp_server_tool",
-      targetId: toolId,
-      params: { subtype: "tool.delete", toolId },
-    },
-    async () => {
-      const found = await deleteMcpServerTool(toolId);
-      return { found };
     },
   );
 }

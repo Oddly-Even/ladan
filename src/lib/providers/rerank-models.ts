@@ -6,7 +6,7 @@
  */
 import { count, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { mcpServerTool, providerCredential, rerankModel } from "@/lib/db/schema";
+import { mcpServer, providerCredential, rerankModel } from "@/lib/db/schema";
 import { rowToRerankPricing } from "@/lib/usage/pricing";
 import type { ModelPricing, ProviderKind } from "@/lib/usage/types";
 import type { RerankModelRow } from "./types";
@@ -109,22 +109,24 @@ export async function updateRerankModel(
 export type RerankModelUsage = { toolCount: number };
 
 export async function getRerankModelUsage(id: string): Promise<RerankModelUsage> {
-  const [row] = await db
-    .select({ n: count() })
-    .from(mcpServerTool)
-    .where(sql`${mcpServerTool.config}->>'rerankModelId' = ${id}`);
+  const [row] = await db.select({ n: count() }).from(mcpServer).where(sql`EXISTS (
+      SELECT 1 FROM jsonb_each_text(${mcpServer.parameterValues}) kv WHERE kv.value = ${id}
+    )`);
   return { toolCount: row?.n ?? 0 };
 }
 
 export async function listRerankModelUsage(): Promise<Map<string, RerankModelUsage>> {
   const rows = await db
     .select({
-      id: sql<string>`${mcpServerTool.config}->>'rerankModelId'`.as("id"),
+      id: sql<string>`kv.value`.as("id"),
       n: count(),
     })
-    .from(mcpServerTool)
-    .where(sql`${mcpServerTool.config} ? 'rerankModelId'`)
-    .groupBy(sql`${mcpServerTool.config}->>'rerankModelId'`);
+    .from(mcpServer)
+    .innerJoin(
+      sql`LATERAL jsonb_each_text(${mcpServer.parameterValues}) kv`,
+      sql`kv.value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`,
+    )
+    .groupBy(sql`kv.value`);
 
   const usage = new Map<string, RerankModelUsage>();
   for (const r of rows) {

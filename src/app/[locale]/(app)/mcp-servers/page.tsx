@@ -99,7 +99,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
   const collectionRefsByServer = await mapCollectionRefsByServer(collectionRows);
 
   const collectionSlugs = new Set(["all", ...collectionRows.map((collection) => collection.slug)]);
-  const templateIds = new Set(["all", "freeform", ...templates.map((template) => template.id)]);
+  const templateIds = new Set(["all", ...templates.map((template) => template.id)]);
   const query = firstParam(params.q);
   const collectionFilter = option(firstParam(params.collection), collectionSlugs);
   const authFilter = option(firstParam(params.auth), new Set(["all", "api_key", "oauth", "none"]));
@@ -156,12 +156,7 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
       return false;
     }
     if (authFilter !== "all" && server.authMode !== authFilter) return false;
-    if (templateFilter === "freeform" && server.templateId) return false;
-    if (
-      templateFilter !== "all" &&
-      templateFilter !== "freeform" &&
-      server.templateId !== templateFilter
-    ) {
+    if (templateFilter !== "all" && server.templateId !== templateFilter) {
       return false;
     }
     if (ownerFilter === "operator" && server.externallyManaged) return false;
@@ -304,7 +299,6 @@ export default async function McpServersPage({ searchParams }: { searchParams: S
                 value: templateFilter,
                 options: [
                   { value: "all", label: t("filters.allTemplates") },
-                  { value: "freeform", label: t("filters.freeform") },
                   ...templates.map((template) => ({
                     value: template.id,
                     label: template.name,

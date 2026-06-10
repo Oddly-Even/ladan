@@ -68,7 +68,7 @@ export interface ResourceAdapter<TSpec, TActual> {
 
   /**
    * Live row → spec entry, for export. Emits secret refs/previews, never values.
-   * May be async (e.g. the mcp-servers adapter loads a freeform server's tools).
+   * May be async (adapters may need extra reads to build the spec shape).
    */
   fromDb(a: TActual, ctx: ResolveCtx): TSpec | Promise<TSpec>;
 

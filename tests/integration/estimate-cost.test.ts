@@ -13,18 +13,24 @@ import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { usageEvent } from "@/lib/db/schema";
+import { createProviderCredential } from "@/lib/providers/credentials";
+import { createEmbeddingModel } from "@/lib/providers/embedding-models";
+import { createCollection } from "@/lib/providers/collections";
 import { createMcpServerInstance } from "@/lib/mcp/server";
-import { addToolToMcpServer, createMcpServer } from "@/lib/mcp/mcp-servers";
-import { ESTIMATE_COST_KIND } from "@/lib/mcp/tools/estimate-cost";
+import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { estimateToolCost } from "@/lib/usage/estimate";
 import { closeQueueConnections } from "@/lib/queue/queues";
+// Side-effect: register the `knowledge` template.
+import "@/mcp-templates";
 
 afterAll(async () => {
   await closeQueueConnections();
 });
 
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE mcp_server, usage_event RESTART IDENTITY CASCADE`);
+  await db.execute(
+    sql`TRUNCATE mcp_server, collection, embedding_model, provider_credential, usage_event RESTART IDENTITY CASCADE`,
+  );
 });
 
 type Phase = (typeof usageEvent.callPhase.enumValues)[number];
@@ -105,12 +111,25 @@ describe("estimateToolCost", () => {
   it("tools/list pins the golden schema; tools/call returns the estimate envelope", async () => {
     await seedUsage("search-embed", { costTotal: "0.00000200", currency: "USD" });
 
-    const server = await createMcpServer({ slug: "est-server", name: "Estimate server" });
-    await addToolToMcpServer({
-      mcpServerId: server.id,
-      toolKind: ESTIMATE_COST_KIND,
-      toolName: "estimate_cost",
-      config: {},
+    // The knowledge template requires at least one collection; estimate_cost
+    // itself reads only the usage ledger.
+    const cred = await createProviderCredential({
+      kind: "openai",
+      label: "est-cred",
+      apiKey: "sk-test-est-XXXX",
+    });
+    const model = await createEmbeddingModel({
+      name: "est-model",
+      providerCredentialId: cred.id,
+      modelName: "text-embedding-3-small",
+      dim: 3,
+    });
+    await createCollection({ slug: "est-wire", name: "Estimate wire", embeddingModelId: model.id });
+    const server = await createMcpServerFromTemplate({
+      slug: "est-server",
+      name: "Estimate server",
+      templateId: "knowledge",
+      parameterValues: { collections: ["est-wire"], enable_estimate_cost: true },
     });
 
     const instance = await createMcpServerInstance({

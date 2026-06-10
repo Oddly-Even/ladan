@@ -72,7 +72,7 @@ describe("exportSpec()", () => {
     expect(replan.summary.delete).toBe(0);
   });
 
-  it("round-trips freeform server tools through export", async () => {
+  it("round-trips a template server's parameterValues through export", async () => {
     await apply(admin, {
       version: 1,
       providerCredentials: [
@@ -90,22 +90,21 @@ describe("exportSpec()", () => {
       collections: [{ slug: "docs", name: "Docs" }],
       mcpServers: [
         {
-          kind: "freeform",
-          slug: "ff",
-          name: "FF",
-          tools: [{ toolKind: "search_knowledge", toolName: "search_docs", collections: ["docs"] }],
+          kind: "template",
+          slug: "kb",
+          name: "KB",
+          templateId: "knowledge",
+          parameterValues: { collections: ["docs"], enable_browse_documents: true },
         },
       ],
     });
 
     const exported = await exportSpec(admin);
-    const ff = exported.mcpServers.find((s) => s.slug === "ff");
-    expect(ff?.kind).toBe("freeform");
-    if (ff?.kind === "freeform") {
-      expect(ff.tools).toHaveLength(1);
-      expect(ff.tools[0]!.toolName).toBe("search_docs");
-      expect(ff.tools[0]!.collections).toEqual(["docs"]);
-    }
+    const kb = exported.mcpServers.find((s) => s.slug === "kb");
+    expect(kb?.kind).toBe("template");
+    expect(kb?.templateId).toBe("knowledge");
+    expect(kb?.parameterValues.collections).toEqual(["docs"]);
+    expect(kb?.parameterValues.enable_browse_documents).toBe(true);
 
     // And the exported spec still re-plans to all no-op.
     const replan = await plan(admin, exported);
