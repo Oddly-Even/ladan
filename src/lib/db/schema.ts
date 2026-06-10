@@ -14,6 +14,8 @@ import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
 import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { StoredRecipe } from "@/lib/recipes/types";
+import type { PiiCounts } from "@/lib/pii/kinds";
+import type { RetrievedSource } from "@/lib/analytics/query-signal";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
   type AnyPgColumn,
@@ -1198,6 +1200,23 @@ export const sourceDocument = pgTable(
     pathText: text("path_text"),
     mimeType: text("mime_type").notNull().default("text/plain"),
     rawText: text("raw_text").notNull(),
+    /**
+     * Masked variant of `raw_text` (PII_MASK_KINDS placeholders applied, see
+     * src/lib/pii/scan.ts). NULL when masking changed nothing — most rows.
+     * `raw_text` stays the unmodified original so masking can be rebuilt
+     * retroactively (`bun run pii:remask`). Index-derived artifacts (chunks,
+     * embeddings) and LLM-facing reads use COALESCE(masked_text, raw_text)
+     * (`indexedTextSql`); the operator preview reads the original.
+     */
+    maskedText: text("masked_text"),
+    /**
+     * Canonical key of the PII_MASK_KINDS config `masked_text` was computed
+     * under (`maskConfigKey`, e.g. "personnummer,samordningsnummer"; "" =
+     * masking off). NULL = row predates masking. The remask job's candidate
+     * filter: rows whose key differs from the current config need rework,
+     * everything else is skipped.
+     */
+    piiMaskConfig: text("pii_mask_config"),
     metadata: jsonb("metadata").$type<Record<string, unknown>>(),
     /**
      * Full-row fingerprint over content AND presentational fields (title, uri,
@@ -1242,9 +1261,23 @@ export const sourceDocument = pgTable(
      * date strings it's indexable. Never null on a fresh write.
      */
     effectiveDate: timestamp("effective_date", { withTimezone: true }).notNull(),
+    /**
+     * Programmatic personal-data scan result (src/lib/pii/scan.ts): unique-match
+     * counts per kind, e.g. `{"personnummer": 2, "email": 5}`. `{}` = scanned
+     * and clean. `NULL` = written before the scan existed (the backfill cursor,
+     * see `bun run pii:backfill`). Kinds + counts only — matched values are
+     * deliberately never stored.
+     */
+    piiCounts: jsonb("pii_counts").$type<PiiCounts>(),
+    piiScannedAt: timestamp("pii_scanned_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("source_document_source_external_uq").on(t.dataSourceId, t.externalId),
+    // Backs the "documents containing personal data" listings. Partial: most
+    // rows are clean, so the index stays tiny.
+    index("source_document_pii_idx")
+      .on(t.collectionId)
+      .where(sql`pii_counts IS NOT NULL AND pii_counts <> '{}'::jsonb`),
     index("source_document_collection_status_idx").on(t.collectionId, t.status),
     index("source_document_data_source_idx").on(t.dataSourceId),
     index("source_document_seen_run_idx").on(t.dataSourceId, t.lastSeenCrawlRunId),
@@ -1934,6 +1967,16 @@ export const querySignal = pgTable(
      * check. NULL when the check is off or the tool returns passages, not prose.
      */
     groundedness: real("groundedness"),
+    /**
+     * Which sources the tool returned (capped at `QUERY_SIGNAL_RETRIEVED_CAP`,
+     * see `toRetrievedSources`):
+     * the per-query input→output record (IMY explainability duty) that
+     * otherwise only lives in optional 30-day OTel traces. Soft document refs
+     * plus denormalized url/title so display survives document deletion. NULL
+     * on error rows, zero-hit rows, and rows predating the column. Rides the
+     * `QUERY_SIGNAL_RETENTION_DAYS` prune with the rest of the row.
+     */
+    retrieved: jsonb("retrieved").$type<RetrievedSource[]>(),
     result: text("result", { enum: ["ok", "error"] }).notNull(),
   },
   (t) => [

@@ -44,6 +44,8 @@ import { Separator } from "@/components/ui/separator";
 import { NewCollectionDialog } from "./new-collection-dialog";
 import { Sparkline } from "./_components/sparkline";
 import { QueueHealthPanel } from "./_components/queue-health-panel";
+import { PiiMaskPanel } from "./_components/pii-mask-panel";
+import { countStaleMaskRows } from "@/lib/pii/remask";
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +96,8 @@ export default async function DashboardPage() {
   const canReadHealth = auth.ability.can("read", "Health");
   const queueHealth = canReadHealth ? await loadQueueHealth() : null;
   const canManageHealth = auth.ability.can("manage", "Health");
+  // Documents masked under an older PII_MASK_KINDS setting (0 = current).
+  const staleMaskCount = canReadHealth ? await countStaleMaskRows() : null;
 
   const credentialLabels = new Map(credentials.map((c) => [c.id, c.label]));
   const defaultEmbeddingModelId = models.find((m) => m.isDefault)?.id;
@@ -319,6 +323,10 @@ export default async function DashboardPage() {
       </section>
 
       {queueHealth ? <QueueHealthPanel rows={queueHealth} canManage={canManageHealth} /> : null}
+
+      {staleMaskCount !== null ? (
+        <PiiMaskPanel staleCount={staleMaskCount} canManage={canManageHealth} />
+      ) : null}
 
       {storage ? (
         <Card className="grid gap-4 p-5">

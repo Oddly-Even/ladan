@@ -388,6 +388,15 @@
       "rerunDone": "Re-queued",
       "retried": "{count, plural, =0 {No jobs to re-run} one {# job re-queued} other {# jobs re-queued}}",
       "retryFailed": "Could not re-run jobs"
+    },
+    "piiMask": {
+      "title": "Personal-data masking",
+      "current": "Current for every document",
+      "stale": "Older masking remains",
+      "staleBadge": "{count, plural, one {# document} other {# documents}}",
+      "run": "Run remasking",
+      "enqueued": "{count, plural, one {Remask queued: # document} other {Remask queued: # documents}}",
+      "enqueueFailed": "Could not queue the remask pass"
     }
   },
   "McpServers": {
@@ -2948,6 +2957,7 @@
         "folderDocCount": "{count, plural, one {# document} other {# documents}}",
         "treeTruncated": "Showing folders for the first {shown} of {total} documents. Use the list view and search for the rest.",
         "statusAll": "All statuses",
+        "piiFilter": "Personal data",
         "noDocuments": "No documents yet",
         "noDocumentsDetail": "Documents appear here once an external system pushes them.",
         "colExternalId": "External id",
@@ -3229,6 +3239,28 @@
         "skipped_robots": "Skipped by robots.txt",
         "skipped_unavailable": "Skipped — link unavailable (auth or gone)",
         "unknown": "No status"
+      },
+      "pii": {
+        "badgeAria": "Contains personal data",
+        "kind": {
+          "personnummer": "{count, plural, one {# personal identity number} other {# personal identity numbers}}",
+          "samordningsnummer": "{count, plural, one {# coordination number} other {# coordination numbers}}",
+          "email": "{count, plural, one {# email address} other {# email addresses}}"
+        },
+        "filterAvailable": "{count, plural, one {1 page contains personal data} other {# pages contain personal data}}",
+        "showFilter": "Show them",
+        "filterActive": "Showing only pages with personal data",
+        "clearFilter": "Show all pages"
+      },
+      "delete": {
+        "menuLabel": "Delete page",
+        "title": "Delete indexed page?",
+        "description": "The page is removed from the index in every knowledge space the source is linked to. Files linked from the page are deleted separately.",
+        "excludeLabel": "Exclude the page from future crawls",
+        "confirm": "Delete",
+        "deleting": "Deleting…",
+        "toastDeleted": "The page was removed from the index.",
+        "toastFailed": "Could not delete the page."
       },
       "preview": {
         "loading": "Loading content…",
@@ -3629,7 +3661,27 @@
         "previous": "Previous",
         "next": "Next",
         "page": "Page {page}"
-      }
+      },
+      "queriesLink": "Query log"
+    },
+    "queries": {
+      "metaTitle": "Query log",
+      "title": "Query log",
+      "subtitle": "Questions asked against the knowledge base and which sources each answer was built on. Query text is redacted automatically and the log is pruned per the retention window.",
+      "emptyTitle": "No queries logged yet",
+      "emptyDescription": "When assistants search the knowledge base, every question shows up here together with the sources that were returned.",
+      "colTime": "Time",
+      "colTool": "Tool",
+      "colQuery": "Query",
+      "colHits": "Hits",
+      "colTopScore": "Top score",
+      "colGroundedness": "Groundedness",
+      "colResult": "Result",
+      "result": {
+        "ok": "OK",
+        "error": "Error"
+      },
+      "retrievedHeading": "{count, plural, one {# returned source} other {# returned sources}}"
     }
   },
   "Evaluations": {

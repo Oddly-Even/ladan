@@ -6,6 +6,7 @@ import { db } from "@/lib/db/client";
 import { sourceDocument } from "@/lib/db/schema";
 import { getExtractor } from "@/lib/files/extractors";
 import { chunkWithLocators } from "@/lib/files/chunk-with-locators";
+import { maskExtractionPii } from "@/lib/pii/mask-extraction";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { persistFilePage } from "@/lib/indexer/persistence";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -108,7 +109,11 @@ export async function processCrawlFile(
   }
 
   // ---- 3. Chunk with locators -----------------------------------------------
-  const locatedChunks = await chunkWithLocators(extraction.segments, {
+  // Chunks (and the embeddings below) derive from the MASKED variant; the
+  // original markdown persists as rawText with the masked text alongside —
+  // see docs/personal-data.md.
+  const masked = maskExtractionPii(extraction);
+  const locatedChunks = await chunkWithLocators(masked.segments, {
     chunkSize: data.chunkSize,
     chunkOverlap: data.chunkOverlap,
   });
@@ -168,6 +173,7 @@ export async function processCrawlFile(
       url: data.fileUrl,
       title,
       rawText: extraction.fullMarkdown,
+      maskedText: masked.fullMarkdown !== extraction.fullMarkdown ? masked.fullMarkdown : null,
       contentHash,
       mimeType: data.mimeType,
       linkedFromUrl: data.linkedFromUrl,

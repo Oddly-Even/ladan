@@ -5,10 +5,13 @@
  * sitemap coverage, municipality autocomplete, single-page content) stay as
  * plain actions — they are not management operations and are not over MCP.
  */
+import { z } from "zod";
 import { withAudit } from "@/lib/audit/audited";
 import type { AuthzContext } from "@/lib/auth/authz-context";
 import { addResourceTags } from "@/lib/resource-tags";
+import { listDocumentsWithPii } from "@/lib/pii/list";
 import type {
+  CrawlPageDelete,
   CrawlSourceCreate,
   CrawlSourceUpdate,
   LinkExistingSource,
@@ -19,6 +22,7 @@ import {
   createCrawlSourceForCollection,
   createOrphanCrawlSource,
   createSubScopeForCollection,
+  deleteCrawledPage,
   deleteCrawlSource,
   linkExistingCrawlSourceToCollection,
   listAllCrawlSources,
@@ -198,6 +202,26 @@ export function listPushDocumentsCommand(
   return listPushDocuments(id, opts);
 }
 
+export const ListDocumentsWithPiiShape = {
+  collectionId: z.uuid().optional().describe("Restrict to one collection."),
+  limit: z.number().int().min(1).max(200).optional(),
+  offset: z.number().int().min(0).optional(),
+};
+export const ListDocumentsWithPiiSchema = z.object(ListDocumentsWithPiiShape);
+export type ListDocumentsWithPiiInput = z.infer<typeof ListDocumentsWithPiiSchema>;
+
+/**
+ * Documents flagged by the ingest PII scan (kinds + counts only, never the
+ * matched values or the text). Read-only — backs the DPO inventory view.
+ */
+export function listDocumentsWithPiiCommand(
+  authz: AuthzContext,
+  input: ListDocumentsWithPiiInput = {},
+) {
+  authz.require("read", "Source");
+  return listDocumentsWithPii(input);
+}
+
 export function setPushSourcePausedCommand(authz: AuthzContext, id: string, paused: boolean) {
   authz.require("update", "Source");
   return withAudit(
@@ -286,6 +310,29 @@ export function deleteSourceStandaloneCommand(authz: AuthzContext, sourceId: str
       params: { sourceId },
     },
     () => deleteCrawlSource(sourceId),
+  );
+}
+
+/**
+ * Delete one indexed page from a crawl source (right-to-erasure path). The
+ * page's URL is excluded from future crawls unless the caller opts out.
+ */
+export function deleteCrawledPageCommand(authz: AuthzContext, input: CrawlPageDelete) {
+  authz.require("update", "Source");
+  return withAudit(
+    {
+      action: "admin.crawl_page.delete",
+      ...actorFields(authz),
+      targetType: "source_document",
+      params: input,
+    },
+    async () => {
+      const result = await deleteCrawledPage(input.sourceId, input.url, {
+        excludeFromFutureCrawls: input.excludeFromFutureCrawls,
+      });
+      if (result.kind === "not-found") throw new Error("Page not found");
+      return result;
+    },
   );
 }
 

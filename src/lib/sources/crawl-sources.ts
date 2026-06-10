@@ -28,12 +28,15 @@ import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { ensureWebDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { compareScopes, normalizeForLookup } from "@/lib/sources/normalize-url";
+import { EXCLUDE_URL_PATTERN_MAX_LENGTH } from "@/lib/schemas/crawl-source";
+import { piiFlaggedSql } from "@/lib/pii/list";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 
 import {
   buildRobotsSnapshot,
   canonicalizeSourceUrl,
+  isExcludedCrawlUrl,
   loadRobotsPolicyForUrl,
   normalizeExcludeUrlPatterns,
   type RobotsSnapshot,
@@ -858,6 +861,103 @@ export async function deleteCrawlSource(id: string): Promise<DeleteCrawlSourceRe
   return { kind: "deleted" };
 }
 
+export type DeleteCrawledPageResult =
+  | { kind: "not-found" }
+  | {
+      kind: "deleted";
+      deleted: number;
+      collectionIds: string[];
+      /** The exclude pattern appended to the source, or null when none was. */
+      excludePatternAdded: string | null;
+    };
+
+/**
+ * Delete one indexed page from a crawl source — the right-to-erasure path for
+ * crawled content. Removes every `source_document` row for the URL across the
+ * source's collections (chunks and derived vector rows cascade via FKs), then
+ * reconciles each affected collection.
+ *
+ * With `excludeFromFutureCrawls` the page's pathname + search is appended to
+ * the source's exclude patterns so the next crawl run does not re-ingest it.
+ * Skipped for feed sources (the feed runner re-emits entries while they remain
+ * in the feed), for external ids that aren't parseable URLs, and for patterns
+ * exceeding the schema's per-pattern length cap.
+ *
+ * Linked file documents discovered from the page are separate rows with their
+ * own external id — delete them with their own call.
+ */
+export async function deleteCrawledPage(
+  crawlSourceId: string,
+  externalId: string,
+  opts: { excludeFromFutureCrawls: boolean },
+): Promise<DeleteCrawledPageResult> {
+  // One transaction: the delete and the exclude-pattern append land together
+  // or not at all. FOR UPDATE on the source row serializes the pattern
+  // read-merge-write against a concurrent settings edit (`updateCrawlSource`).
+  const result = await db.transaction(async (tx): Promise<DeleteCrawledPageResult> => {
+    const [source] = await tx
+      .select({
+        id: crawlSource.id,
+        crawlType: crawlSource.crawlType,
+        excludeUrlPatterns: crawlSource.excludeUrlPatterns,
+      })
+      .from(crawlSource)
+      .where(eq(crawlSource.id, crawlSourceId))
+      .limit(1)
+      .for("update");
+    if (!source) return { kind: "not-found" };
+
+    const sourceDataSourceIds = tx
+      .select({ id: dataSource.id })
+      .from(dataSource)
+      .where(eq(dataSource.crawlSourceId, crawlSourceId));
+    const deleted = await tx
+      .delete(sourceDocument)
+      .where(
+        and(
+          inArray(sourceDocument.dataSourceId, sourceDataSourceIds),
+          eq(sourceDocument.externalId, externalId),
+        ),
+      )
+      .returning({ collectionId: sourceDocument.collectionId });
+    if (deleted.length === 0) return { kind: "not-found" };
+
+    let excludePatternAdded: string | null = null;
+    if (opts.excludeFromFutureCrawls && source.crawlType !== "feed") {
+      try {
+        const parsed = new URL(externalId);
+        const pattern = parsed.pathname + parsed.search;
+        // The sanity check guards glob-metacharacter URLs: a pattern that does
+        // not match its own URL would be silently useless, so don't store it.
+        if (
+          pattern.length <= EXCLUDE_URL_PATTERN_MAX_LENGTH &&
+          isExcludedCrawlUrl(externalId, [pattern])
+        ) {
+          const merged = normalizeExcludeUrlPatterns([...source.excludeUrlPatterns, pattern]);
+          if (merged.length !== source.excludeUrlPatterns.length) {
+            await tx
+              .update(crawlSource)
+              .set({ excludeUrlPatterns: merged })
+              .where(eq(crawlSource.id, source.id));
+          }
+          excludePatternAdded = pattern;
+        }
+      } catch {
+        // externalId is not a parseable URL (e.g. a feed guid) — nothing to exclude.
+      }
+    }
+
+    const collectionIds = [...new Set(deleted.map((d) => d.collectionId))];
+    return { kind: "deleted", deleted: deleted.length, collectionIds, excludePatternAdded };
+  });
+
+  // Enqueue after commit so the reconcile worker never races an open transaction.
+  if (result.kind === "deleted") {
+    await enqueueReconcileForCollections(result.collectionIds);
+  }
+  return result;
+}
+
 /**
  * Top-level source lookup by id (not collection-scoped). Returns the
  * source plus the list of Collections it's linked to — the Source detail
@@ -911,11 +1011,15 @@ export async function syncRobotsForSource(sourceId: string): Promise<RobotsSnaps
  */
 export async function listPagesForSource(
   sourceId: string,
-  opts: { limit?: number; offset?: number; withLinkedFiles?: boolean } = {},
+  opts: { limit?: number; offset?: number; withLinkedFiles?: boolean; withPiiOnly?: boolean } = {},
 ): Promise<PageRow[]> {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
   const offset = Math.max(opts.offset ?? 0, 0);
-  const filters = pageListFilters(sourceId, opts.withLinkedFiles ?? false);
+  const filters = pageListFilters(
+    sourceId,
+    opts.withLinkedFiles ?? false,
+    opts.withPiiOnly ?? false,
+  );
   return db
     .select({
       id: sourceDocument.id,
@@ -948,6 +1052,10 @@ export async function listPagesForSource(
       updatedAt: sourceDocument.updatedAt,
       indexedAt: sourceDocument.indexedAt,
       effectiveDate: sourceDocument.effectiveDate,
+      piiCounts: sourceDocument.piiCounts,
+      piiScannedAt: sourceDocument.piiScannedAt,
+      maskedText: sourceDocument.maskedText,
+      piiMaskConfig: sourceDocument.piiMaskConfig,
     })
     .from(sourceDocument)
     .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
@@ -959,17 +1067,19 @@ export async function listPagesForSource(
 
 export async function countPagesForSource(
   sourceId: string,
-  opts: { withLinkedFiles?: boolean } = {},
+  opts: { withLinkedFiles?: boolean; withPiiOnly?: boolean } = {},
 ): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`COUNT(*)::int` })
     .from(sourceDocument)
     .innerJoin(dataSource, eq(dataSource.id, sourceDocument.dataSourceId))
-    .where(and(...pageListFilters(sourceId, opts.withLinkedFiles ?? false)));
+    .where(
+      and(...pageListFilters(sourceId, opts.withLinkedFiles ?? false, opts.withPiiOnly ?? false)),
+    );
   return row?.count ?? 0;
 }
 
-function pageListFilters(sourceId: string, withLinkedFiles: boolean) {
+function pageListFilters(sourceId: string, withLinkedFiles: boolean, withPiiOnly = false) {
   const filters = [
     eq(dataSource.crawlSourceId, sourceId),
     inSourceDocumentKinds(["web_page", "e_service", "feed_entry"]),
@@ -983,6 +1093,9 @@ function pageListFilters(sourceId: string, withLinkedFiles: boolean) {
         AND rel.relation_type = 'attachment'
         AND linked_document.kind = 'file'
     )`);
+  }
+  if (withPiiOnly) {
+    filters.push(piiFlaggedSql());
   }
   return filters;
 }

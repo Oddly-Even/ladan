@@ -92,6 +92,8 @@ The sweep covers JSON documents only. Binary files pushed via `/documents/file` 
 
 Every write carries two fingerprints. A row hash over `externalId`, title, uri, path, mimeType, text, and metadata gates whether anything changed at all: an identical re-push is a true no-op, the row is not rewritten, and the response is `status: unchanged`. A separate index hash over only mimeType and text gates re-embedding: a re-push that changes only presentational fields (title, uri, path, metadata) updates the row in place and keeps its `ready` status, so a folder move or rename costs no re-chunking and no re-embedding. Only a content change flips the document back to `pending`. A re-sync of a corpus where most documents are unchanged does almost no work.
 
+Every accepted write also runs the [personal-data scan](./personal-data.md): the document row records which PII kinds the text contains (personnummer, samordningsnummer, emails) as counts, surfaced on the push source's document panel. The kinds in `PII_MASK_KINDS` (default: identity numbers) are masked in the variant the drain job chunks from, so they never become searchable. The pushed original is kept on the row, which makes masking rebuildable when the setting changes.
+
 ## Folder hierarchy
 
 Hierarchical sources (a SharePoint library, a file share) have a multi-level folder tree. Ladan does not nest collections. Instead, each pushed document carries an optional `path`: its ancestor folder chain, root-first, excluding the document's own title.

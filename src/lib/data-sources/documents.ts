@@ -6,6 +6,9 @@ import { ensurePushDataSourceForCollection } from "@/lib/data-sources/data-sourc
 import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { enqueuePushDrain } from "@/lib/queue/file-ingest-queue";
+import { maskConfigKey, maskedTextOrNull, piiColumns } from "@/lib/pii/scan";
+import { piiFlaggedSql } from "@/lib/pii/list";
+import type { PiiCounts } from "@/lib/pii/kinds";
 
 export type UpsertSourceDocumentInput = {
   externalId: string;
@@ -194,6 +197,12 @@ export async function upsertPushDocumentRaw(
   const resolved = contentFromInput(input);
   const rawText = resolved.text.trim();
   if (!rawText) throw new Error("document text is empty");
+  // The masking step of the pipeline (docs/personal-data.md): the original is
+  // stored as raw_text and hashed below; the drain job chunks from
+  // COALESCE(masked_text, raw_text). A masked-variant change flips the row
+  // back to `pending` even when the content hash is unchanged.
+  const maskedText = maskedTextOrNull(rawText);
+  const piiMaskConfig = maskConfigKey();
 
   const title = input.title ?? null;
   const uri = input.uri ?? null;
@@ -215,11 +224,13 @@ export async function upsertPushDocumentRaw(
   // back to the write time when they don't (push has no fetch signal).
   const now = new Date();
   const effectiveDate = computeEffectiveDate(input.metadata ?? null, { updatedAt: now });
+  const pii = piiColumns(rawText);
 
   // In the conflict path `sourceDocument.indexHash` is the EXISTING row's value
   // (pre-update); a content change reverts to `pending` and clears the
-  // index timestamp/error, a presentational-only change preserves them.
-  const contentChanged = sql`${sourceDocument.indexHash} IS DISTINCT FROM ${iHash}`;
+  // index timestamp/error, a presentational-only change preserves them. The
+  // masked variant feeds the chunks, so a mask change re-indexes too.
+  const contentChanged = sql`(${sourceDocument.indexHash} IS DISTINCT FROM ${iHash} OR ${sourceDocument.maskedText} IS DISTINCT FROM ${maskedText})`;
 
   const [row] = await db
     .insert(sourceDocument)
@@ -234,6 +245,8 @@ export async function upsertPushDocumentRaw(
       pathText,
       mimeType: resolved.mimeType,
       rawText,
+      maskedText,
+      piiMaskConfig,
       metadata: input.metadata ?? null,
       contentHash: rHash,
       indexHash: iHash,
@@ -247,6 +260,7 @@ export async function upsertPushDocumentRaw(
       // present document as seen and `sweepUnseenPushDocuments` deletes the rest.
       lastSeenAt: now,
       effectiveDate,
+      ...pii,
     })
     .onConflictDoUpdate({
       target: [sourceDocument.dataSourceId, sourceDocument.externalId],
@@ -257,6 +271,8 @@ export async function upsertPushDocumentRaw(
         pathText,
         mimeType: resolved.mimeType,
         rawText,
+        maskedText,
+        piiMaskConfig,
         metadata: input.metadata ?? null,
         contentHash: rHash,
         indexHash: iHash,
@@ -267,10 +283,13 @@ export async function upsertPushDocumentRaw(
         indexedAt: sql`CASE WHEN ${contentChanged} THEN NULL ELSE ${sourceDocument.indexedAt} END`,
         lastSeenAt: now,
         effectiveDate,
+        ...pii,
       },
-      // Dedup short-circuit: only (re)write when SOMETHING changed (content or
-      // presentation). An identical re-push leaves the row untouched.
-      setWhere: sql`${sourceDocument.contentHash} IS DISTINCT FROM ${rHash}`,
+      // Dedup short-circuit: only (re)write when SOMETHING changed (content,
+      // presentation, or the masked variant). An identical re-push leaves the
+      // row untouched (the PII flags are a pure function of the unchanged
+      // text, so they stay accurate).
+      setWhere: sql`(${sourceDocument.contentHash} IS DISTINCT FROM ${rHash} OR ${sourceDocument.maskedText} IS DISTINCT FROM ${maskedText})`,
     })
     .returning({ id: sourceDocument.id, status: sourceDocument.status });
 
@@ -409,6 +428,8 @@ export type PushDocumentRow = {
   mimeType: string;
   status: SourceDocumentStatus;
   error: string | null;
+  /** Personal-data scan result (kinds + counts). `null` = not yet scanned. */
+  piiCounts: PiiCounts | null;
   createdAt: Date;
   updatedAt: Date;
   indexedAt: Date | null;
@@ -418,6 +439,8 @@ export type ListPushDocumentsOptions = {
   status?: SourceDocumentStatus;
   /** Case-insensitive substring match against externalId + title. */
   search?: string;
+  /** Only documents whose PII scan found personal data. */
+  piiOnly?: boolean;
   limit?: number;
   offset?: number;
 };
@@ -436,6 +459,9 @@ export async function listPushDocuments(
 
   const filters = [eq(sourceDocument.dataSourceId, dataSourceId)];
   if (opts.status) filters.push(eq(sourceDocument.status, opts.status));
+  if (opts.piiOnly) {
+    filters.push(piiFlaggedSql());
+  }
   const search = opts.search?.trim();
   if (search) {
     const like = `%${search}%`;
@@ -454,6 +480,7 @@ export async function listPushDocuments(
       mimeType: sourceDocument.mimeType,
       status: sourceDocument.status,
       error: sourceDocument.error,
+      piiCounts: sourceDocument.piiCounts,
       createdAt: sourceDocument.createdAt,
       updatedAt: sourceDocument.updatedAt,
       indexedAt: sourceDocument.indexedAt,

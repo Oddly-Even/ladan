@@ -31,7 +31,7 @@ import {
   type DeepResearchGraphDeps,
   type DeepResearchProgress,
 } from "@/lib/llm/graphs/deep-research";
-import { recordQuerySignal } from "@/lib/analytics/query-signal";
+import { recordQuerySignal, type RetrievedSource } from "@/lib/analytics/query-signal";
 import { createGroundednessScorer } from "@/lib/llm/groundedness";
 
 export const DEEP_RESEARCH_KIND = "deep_research" as const;
@@ -191,6 +191,7 @@ export function buildDeepResearchTool(args: BuildDeepResearchArgs): ToolDefiniti
           // Captured for the query_signal row recorded in `finally`.
           let hitCount = 0;
           let groundednessScore: number | null = null;
+          let retrieved: RetrievedSource[] | null = null;
           let outcome: "ok" | "error" = "ok";
           try {
             const attribution = {
@@ -233,6 +234,7 @@ export function buildDeepResearchTool(args: BuildDeepResearchArgs): ToolDefiniti
             );
             hitCount = result.sourceCount;
             groundednessScore = result.groundedness?.score ?? null;
+            retrieved = result.retrieved;
             return {
               content: [{ type: "text", text: result.answer }],
               structuredContent: {
@@ -257,6 +259,7 @@ export function buildDeepResearchTool(args: BuildDeepResearchArgs): ToolDefiniti
               collectionId: args.config.collectionIds[0] ?? null,
               hitCount,
               groundedness: groundednessScore,
+              retrieved,
               result: outcome,
             });
           }

@@ -33,6 +33,7 @@ import {
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
 import { hitsToCitations, type RetrievalCitation } from "@/lib/mcp/citations";
+import { toRetrievedSources, type RetrievedSource } from "@/lib/analytics/query-signal";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { llmTelemetry } from "@/lib/usage/telemetry";
@@ -63,6 +64,8 @@ export type OverviewGraphResult = {
   sourceCount: number;
   /** Set when a groundedness model is configured; null otherwise. */
   groundedness: GroundednessResult | null;
+  /** The kept sources, projected for the query_signal retrieval record. */
+  retrieved: RetrievedSource[] | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -88,6 +91,7 @@ const OverviewState = Annotation.Root({
   answer: Annotation<string | undefined>(),
   citations: Annotation<OverviewCitation[] | undefined>(),
   groundedness: Annotation<GroundednessResult | null | undefined>(),
+  retrieved: Annotation<RetrievedSource[] | null | undefined>(),
 });
 
 type OverviewStateT = typeof OverviewState.State;
@@ -210,10 +214,12 @@ async function reduceNode(
       answer: `I could not find anything in this knowledge base to build an overview of "${state.query}".`,
       citations: [],
       groundedness: null,
+      retrieved: null,
     };
   }
 
   const citations = hitsToCitations(kept.map(({ hit }) => hit));
+  const retrieved = toRetrievedSources(kept.map(({ hit }) => hit));
 
   const sourceBlock = kept
     .map(({ hit, summary }, i) => {
@@ -257,7 +263,7 @@ async function reduceNode(
         text: summary,
       })),
     });
-    return { answer: result.text, citations, groundedness };
+    return { answer: result.text, citations, groundedness, retrieved };
   });
 }
 
@@ -387,5 +393,6 @@ export async function runOverview(
     citations: final.citations ?? [],
     sourceCount: final.citations?.length ?? 0,
     groundedness: final.groundedness ?? null,
+    retrieved: final.retrieved ?? null,
   };
 }

@@ -112,6 +112,22 @@ The dialog shows a live coverage estimate while the operator types, counted inst
 
 Source: `src/lib/sources/crawl-sources.ts` (`createSubScopeForCollection`), `packages/core/src/sitemap.ts` in the kravla repo.
 
+## Deleting a single page
+
+Delete one indexed page from the source detail page (row menu on the "Indexed pages" table), the management MCP op `delete_crawled_page`, or `deleteCrawledPageCommand`. This is the right-to-erasure path for crawled content (see [Personal data](./personal-data.md)). Pages whose text contains personal data are badged in the table and filterable, so the erasure workflow starts from the same list. The deletion:
+
+- Removes the page's `source_document` rows in **every** collection the source is linked to. Chunks and derived vector rows cascade, and the affected collections reconcile.
+- Appends the page's exact pathname + search to the source's `excludeUrlPatterns` (on by default, uncheck to skip), so the next crawl run does not re-ingest it. Without the pattern, a refresh re-indexes the page.
+- Lands one `admin.crawl_page.delete` audit row.
+
+Caveats:
+
+- **Feed sources**: the feed runner ignores exclude patterns, so a deleted entry re-appears while it remains in the feed. The exclude checkbox is disabled for feeds.
+- **Linked files**: a PDF or DOCX discovered from the page is its own `source_document` with its own URL. Delete it with its own call.
+- The cached Tier-1 vector of deleted text is removed by the daily `embedding-cache-purge` job, see [Architecture](./architecture.md).
+
+Source: `src/lib/sources/crawl-sources.ts` (`deleteCrawledPage`), `src/lib/commands/sources.ts`.
+
 ## Image preservation
 
 Ladan preserves images inside ingested documents and crawled pages and serves them back, so search results and `qa`/`summarize` answers reference figures.

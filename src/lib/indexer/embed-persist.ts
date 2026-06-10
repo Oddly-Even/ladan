@@ -25,6 +25,7 @@ import { withLlmSpan } from "@/lib/usage/with-llm-span";
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { persistPage, type PersistResult } from "@/lib/indexer/persistence";
+import { maskedTextOrNull, maskPii } from "@/lib/pii/scan";
 
 const config = loadConfig();
 const log = logger.child({ mod: "embed-persist" });
@@ -99,7 +100,17 @@ export async function embedAndPersistPage(input: EmbedAndPersistInput): Promise<
     );
   }
 
-  const splitInputs = [page.rawText, ...(input.extraChunks ?? [])];
+  // The masking step of the pipeline (docs/personal-data.md): chunks and
+  // embeddings derive from the masked variant, `rawText` persists unmodified,
+  // and `maskedText` lands on the row (NULL when masking changed nothing).
+  // Because every caller routes through here — live crawl, sub-scope
+  // backfill, pii:remask — replaying a page re-masks it under the current
+  // PII_MASK_KINDS.
+  const maskedText = maskedTextOrNull(page.rawText);
+  const splitInputs = [
+    maskedText ?? page.rawText,
+    ...(input.extraChunks ?? []).map((c) => maskPii(c)),
+  ];
   const chunkLists = await Promise.all(
     splitInputs.map((text) =>
       splitText(text, {
@@ -151,6 +162,7 @@ export async function embedAndPersistPage(input: EmbedAndPersistInput): Promise<
       url: page.url,
       title: page.title,
       rawText: page.rawText,
+      maskedText,
       contentHash: page.contentHash,
       etag: page.etag,
       lastModified: page.lastModified,

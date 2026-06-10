@@ -15,7 +15,7 @@ import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import { querySignal } from "@/lib/db/schema";
-import { recordQuerySignal } from "@/lib/analytics/query-signal";
+import { listQuerySignals, recordQuerySignal } from "@/lib/analytics/query-signal";
 import { buildSearchKnowledgeTool } from "@/lib/mcp/tools/search-knowledge";
 import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
@@ -82,6 +82,42 @@ describe("recordQuerySignal", () => {
     expect(row?.result).toBe("error");
     expect(row?.hitCount).toBe(0);
     expect(row?.topScore).toBeNull();
+    expect(row?.retrieved).toBeNull();
+  });
+
+  it("stores the retrieved-source record and lists it back", async () => {
+    await recordQuerySignal({
+      toolKind: "search_knowledge",
+      toolName: "search_knowledge",
+      query: "parkeringstillstånd",
+      hitCount: 2,
+      topScore: 0.9,
+      retrieved: [
+        {
+          sourceDocumentId: "22222222-2222-2222-2222-222222222222",
+          chunkId: "33333333-3333-3333-3333-333333333333",
+          score: 0.9,
+          sourceUrl: "https://example.com/parkering",
+          title: "Parkeringstillstånd",
+        },
+        {
+          sourceDocumentId: null,
+          chunkId: null,
+          score: 0.5,
+          sourceUrl: "https://example.com/avgifter",
+          title: null,
+        },
+      ],
+      result: "ok",
+    });
+
+    const { items, total } = await listQuerySignals();
+    expect(total).toBe(1);
+    expect(items[0]?.retrieved).toHaveLength(2);
+    expect(items[0]?.retrieved?.[0]).toMatchObject({
+      sourceUrl: "https://example.com/parkering",
+      title: "Parkeringstillstånd",
+    });
   });
 });
 

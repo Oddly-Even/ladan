@@ -14,7 +14,7 @@ import "@/lib/otel/register";
 import { startReconcileWorker } from "@/workers/start/reconcile";
 import { logger } from "@/lib/logger";
 
-const worker = startReconcileWorker();
+const worker = await startReconcileWorker();
 
 const shutdown = async () => {
   logger.info("reconcile worker: shutting down");

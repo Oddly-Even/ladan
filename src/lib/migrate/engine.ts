@@ -53,6 +53,7 @@ import {
 import { splitText } from "@/lib/indexer/chunking";
 import { embedAllCached } from "@/lib/indexer/embed-cached";
 import { chunkHeaderLabel } from "@/lib/indexer/embed-persist";
+import { indexedTextSql } from "@/lib/pii/list";
 import { enqueueReconcileForModel } from "@/lib/reconcile/enqueue";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 import { loadProviderCredential } from "@/lib/providers/credentials";
@@ -211,7 +212,9 @@ async function resplitChunkRows(collectionId: string, toModel: EmbeddingModelRow
         id: sourceDocument.id,
         title: sourceDocument.title,
         uri: sourceDocument.uri,
-        rawText: sourceDocument.rawText,
+        // Chunks for the target model derive from the masked variant, like
+        // every index artifact (docs/personal-data.md).
+        rawText: indexedTextSql(),
       })
       .from(sourceDocument)
       .where(

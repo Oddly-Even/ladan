@@ -19,6 +19,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { db } from "@/lib/db/client";
 import { sourceDocument } from "@/lib/db/schema";
+import { indexedTextSql } from "@/lib/pii/list";
 import type { PageType } from "@/lib/db/chunk-embedding-tables";
 import { pageTypeForKind } from "@/lib/mcp/page-type-kinds";
 import type { ToolDefinition } from "@/lib/mcp/types";
@@ -136,7 +137,8 @@ export async function getDocument(q: GetDocumentQuery): Promise<DocumentDetail |
       title: sourceDocument.title,
       uri: sourceDocument.uri,
       kind: sourceDocument.kind,
-      rawText: sourceDocument.rawText,
+      // LLM-facing: serve the masked variant (docs/personal-data.md).
+      rawText: indexedTextSql(),
       effectiveDate: sourceDocument.effectiveDate,
       createdAt: sourceDocument.createdAt,
       indexedAt: sourceDocument.indexedAt,

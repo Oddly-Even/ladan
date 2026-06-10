@@ -868,6 +868,10 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
         log.info({ url: p.url }, "processing page");
         try {
           touchedHtmlUrls.add(p.url);
+          // PII masking happens inside `embedAndPersistPage` (raw text is
+          // persisted unmodified, chunks derive from the masked variant), so
+          // the hash below tracks the SOURCE — a PII_MASK_KINDS change never
+          // masquerades as a content change.
           // Hash the text that affects embedding output. Generic metadata is
           // persisted for display/filtering, but metadata-only enrichments
           // must not make legacy pages look content-changed after deploy.

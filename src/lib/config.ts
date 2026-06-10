@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { SEARCH_KNOWLEDGE_RESPONSE_CAP_BYTES_DEFAULT } from "@/lib/mcp/tools/search-knowledge-meta";
+import { PII_KINDS } from "@/lib/pii/kinds";
 
 const ConfigSchema = z
   .object({
@@ -176,6 +177,39 @@ const ConfigSchema = z
     // steady-state size (also a privacy control — redacted query text does not
     // accumulate forever). The miner only needs recent rows.
     QUERY_SIGNAL_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
+
+    // How many retrieved sources each `query_signal` row stores (the per-query
+    // input→output record, see docs/personal-data.md). Bounds the jsonb column;
+    // knowledge tools return ~a dozen hits, research graphs keep more
+    // internally, so the default covers what shaped the answer.
+    QUERY_SIGNAL_RETRIEVED_CAP: z.coerce.number().int().min(1).max(100).default(20),
+
+    // Which detected personal-data kinds the ingest pipelines MASK in indexed
+    // text (docs/personal-data.md). Masked matches are replaced with a
+    // placeholder before chunking/embedding, so the value never reaches chunks,
+    // vectors, or search results; the scan still counts them. Emails are
+    // deliberately not masked by default — contact addresses are real content
+    // on municipal pages. Empty string disables masking; applies to NEW
+    // ingests (re-crawl/re-push to rewrite existing content).
+    PII_MASK_KINDS: z
+      .string()
+      .default("personnummer,samordningsnummer")
+      .transform((s) => [
+        ...new Set(
+          s
+            .split(",")
+            .map((t) => t.trim().toLowerCase())
+            .filter((t) => t.length > 0),
+        ),
+      ])
+      .pipe(z.array(z.enum(PII_KINDS))),
+
+    // Grace window for the daily `embedding_cache` orphan purge (reconcile
+    // worker). Cache rows are written before their chunk commits, so rows
+    // younger than this are kept even when they look unreferenced. The purge
+    // itself is always on — it is what makes content deletion reach Tier-1
+    // vectors (a privacy control, see docs/personal-data.md).
+    EMBEDDING_CACHE_PURGE_MIN_AGE_HOURS: z.coerce.number().int().min(1).default(48),
 
     // ---- Worker concurrency (vertical scaling knobs) ----
     // Number of jobs each worker process handles in parallel. Horizontal

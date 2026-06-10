@@ -49,6 +49,7 @@ import {
   TranscriptionModelUpdateShape,
 } from "@/lib/schemas/transcription-model";
 import {
+  CrawlPageDeleteSchema,
   CrawlSourceCreateSchema,
   CrawlSourceUpdateSchema,
   LinkExistingSourceSchema,
@@ -152,8 +153,12 @@ import {
   createPushSourceCommand,
   createSourceCommand,
   createSubScopeCommand,
+  deleteCrawledPageCommand,
   deletePushSourceCommand,
   deleteSourceStandaloneCommand,
+  ListDocumentsWithPiiSchema,
+  ListDocumentsWithPiiShape,
+  listDocumentsWithPiiCommand,
   linkExistingSourceCommand,
   linkSourceToCollectionsCommand,
   listLinkableSourcesCommand,
@@ -246,7 +251,11 @@ import {
   UpdateGapStatusSchema,
   UpdateGapStatusShape,
 } from "@/lib/commands/insights";
-import { loadQueueHealthCommand, retryFailedQueueJobsCommand } from "@/lib/commands/health";
+import {
+  enqueuePiiRemaskCommand,
+  loadQueueHealthCommand,
+  retryFailedQueueJobsCommand,
+} from "@/lib/commands/health";
 // Import the queue list from the leaf module (not `queue/health`) so the
 // eval-time `z.enum(SURFACED_QUEUES)` below can't hit the registry↔health cycle.
 import { SURFACED_QUEUES, type SurfacedQueue } from "@/lib/queue/surfaced";
@@ -1379,6 +1388,35 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     confirmSummary: (a) => `Delete crawl source ${a.sourceId} from "${a.collectionSlug}".`,
     run: (authz, a) => unlinkSourceCommand(authz, a.collectionSlug, a.sourceId),
   }),
+  bodyOp(
+    {
+      name: "list_documents_with_pii",
+      resource: "sources",
+      title: "List documents with personal data",
+      description:
+        "List indexed documents the programmatic PII scan flagged as containing personal data (Swedish personnummer, samordningsnummer, email addresses). Returns document identity plus per-kind counts — never the matched values or the document text. Backs GDPR right-to-information and erasure workflows.",
+    },
+    ListDocumentsWithPiiSchema,
+    ListDocumentsWithPiiShape,
+    { readOnly: true },
+    (authz, input) => listDocumentsWithPiiCommand(authz, input),
+  ),
+  bodyOp(
+    {
+      name: "delete_crawled_page",
+      resource: "sources",
+      title: "Delete crawled page",
+      description:
+        "Delete one indexed page from a crawl source — the right-to-erasure path for crawled content. Removes the page across every collection the source is linked to. By default the URL is also excluded from future crawls.",
+    },
+    CrawlPageDeleteSchema,
+    CrawlPageDeleteSchema.shape,
+    {
+      destructive: true,
+      confirmSummary: (a) => `Delete indexed page ${a.url} from crawl source ${a.sourceId}.`,
+    },
+    (authz, input) => deleteCrawledPageCommand(authz, input),
+  ),
   argOp(
     {
       name: "delete_source_standalone",
@@ -1990,6 +2028,17 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
     // The enum validates `queue` against SURFACED_QUEUES, so the cast is sound.
     (authz, queue) => retryFailedQueueJobsCommand(authz, queue as SurfacedQueue),
   ),
+  defineOp<Record<string, never>>({
+    name: "remask_pii",
+    resource: "health",
+    title: "Re-run PII masking",
+    description:
+      "Reapply the current PII_MASK_KINDS masking to documents masked under an older setting (raw text is kept, so masking is rebuildable). Enqueues the pii-remask pass on the file-ingest worker and returns how many documents are stale. The pass also runs automatically at worker startup.",
+    readOnly: false,
+    inputSchema: {},
+    parse: () => ({}),
+    run: (authz) => enqueuePiiRemaskCommand(authz),
+  }),
 ];
 
 export const MANAGEMENT_OPS_BY_NAME: Map<string, ManagementOp> = new Map(

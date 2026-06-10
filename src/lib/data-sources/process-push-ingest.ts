@@ -118,7 +118,9 @@ export async function processPushIngest(
       LIMIT ${maxDocsPerRun}
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING id, external_id, title, raw_text
+    RETURNING id, external_id, title,
+      -- Chunks derive from the masked variant (see indexedTextSql / docs/personal-data.md).
+      COALESCE(masked_text, raw_text) AS raw_text
   `)) as unknown as ClaimedRow[];
 
   if (claimed.length === 0) {

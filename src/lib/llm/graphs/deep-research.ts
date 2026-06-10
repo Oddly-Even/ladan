@@ -47,6 +47,7 @@ import {
   type DeepRetrieveJudge,
 } from "./deep-retrieve";
 import type { OverviewCitation } from "./overview";
+import { toRetrievedSources, type RetrievedSource } from "@/lib/analytics/query-signal";
 
 /** Bounded fan-out for the per-sub-question deep_retrieve calls. */
 const INVESTIGATE_CONCURRENCY = 3;
@@ -201,6 +202,8 @@ export type DeepResearchGraphResult = {
   subQuestions: string[];
   /** Set when a groundedness model is configured; null otherwise. */
   groundedness: GroundednessResult | null;
+  /** The cited sources, projected for the query_signal retrieval record. */
+  retrieved: RetrievedSource[] | null;
 };
 
 const DeepResearchState = Annotation.Root({
@@ -222,6 +225,7 @@ const DeepResearchState = Annotation.Root({
   answer: Annotation<string | undefined>(),
   citations: Annotation<OverviewCitation[] | undefined>(),
   groundedness: Annotation<GroundednessResult | null | undefined>(),
+  retrieved: Annotation<RetrievedSource[] | null | undefined>(),
 });
 
 type DeepResearchStateT = typeof DeepResearchState.State;
@@ -321,6 +325,7 @@ async function synthesizeNode(
       answer: `I could not find anything in this knowledge base to build a report on "${state.query}".`,
       citations: [],
       groundedness: null,
+      retrieved: null,
     };
   }
 
@@ -348,7 +353,7 @@ async function synthesizeNode(
     answer,
     sources: synthSources.map((s) => ({ n: s.n, title: s.title, text: s.text })),
   });
-  return { answer, citations, groundedness };
+  return { answer, citations, groundedness, retrieved: toRetrievedSources(sources) };
 }
 
 // ---------------------------------------------------------------------------
@@ -452,5 +457,6 @@ export async function runDeepResearch(
     sourceCount: final.citations?.length ?? 0,
     subQuestions: final.subQuestions ?? [],
     groundedness: final.groundedness ?? null,
+    retrieved: final.retrieved ?? null,
   };
 }

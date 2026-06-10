@@ -31,6 +31,7 @@ import { loadProviderCredential } from "@/lib/providers/credentials";
 import { chatModelForCredential, resolveCompletionModel } from "@/lib/llm/chat-model";
 import { searchKnowledge, type SearchHit, type SearchDeps } from "@/lib/mcp/search-service";
 import type { RetrievalCitation } from "@/lib/mcp/citations";
+import { toRetrievedSources, type RetrievedSource } from "@/lib/analytics/query-signal";
 import { extractImageRefs, type ImageRef } from "@/lib/files/image-rewrite";
 import { recordLlmUsage } from "@/lib/usage/recorder";
 import { rowToEmbeddingPricing } from "@/lib/usage/pricing";
@@ -92,6 +93,8 @@ export type QaGraphResult = {
   citations: Citation[];
   /** Set when a groundedness model is configured; null otherwise. */
   groundedness: GroundednessResult | null;
+  /** The cited hits, projected for the query_signal retrieval record. */
+  retrieved: RetrievedSource[] | null;
 };
 
 // ---------------------------------------------------------------------------
@@ -380,5 +383,6 @@ export async function runQa(input: QaGraphInput, deps?: QaGraphDeps): Promise<Qa
     answer: final.answer ?? "",
     citations: final.citations ?? [],
     groundedness: final.groundedness ?? null,
+    retrieved: toRetrievedSources(final.hits ?? []),
   };
 }

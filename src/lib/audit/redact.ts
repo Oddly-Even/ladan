@@ -21,6 +21,8 @@
  * when a tool echoes large content back.
  */
 
+import { EMAIL_RE } from "@/lib/pii/patterns";
+
 const CENSOR = "[REDACTED]";
 const MAX_STRING_LEN = 4096;
 
@@ -46,10 +48,10 @@ const SENSITIVE_KEYS = new Set(
 
 // Personnummer: YYMMDD-XXXX or YYYYMMDD-XXXX (the dash may be a "+" for
 // people over 100). Match on word boundaries so we don't catch random
-// 10-digit sequences embedded in URLs.
+// 10-digit sequences embedded in URLs. Deliberately NOT the validated
+// matcher from src/lib/pii/scan.ts: redaction wants to over-match.
 const PERSONNUMMER_RE = /\b(?:\d{6}|\d{8})[-+]\d{4}\b/g;
-// Loose email matcher — adequate for redaction (over-matches deliberately).
-const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+// EMAIL_RE is shared with the ingest PII scanner (src/lib/pii/patterns.ts).
 // Long alphanumerics that smell like API keys / bearers (sk-..., 32+ hex,
 // long base64-ish blobs). Pure heuristic; over-redacts deliberately.
 const HIGH_ENTROPY_RE = /\b(?:sk-[A-Za-z0-9_-]{20,}|[A-Fa-f0-9]{32,}|[A-Za-z0-9+/=_-]{40,})\b/g;

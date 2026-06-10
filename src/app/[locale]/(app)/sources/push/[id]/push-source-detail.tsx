@@ -11,6 +11,7 @@ import {
   Play,
   RefreshCw,
   Search,
+  ShieldAlert,
   Trash2,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -31,6 +32,7 @@ import {
   setPushSourcePausedAction,
 } from "@/app/actions/sources";
 import type { PushDocumentRow } from "@/lib/data-sources/documents";
+import { PII_KINDS, type PiiCounts } from "@/lib/pii/kinds";
 import { buildFolderTree, type FolderNode } from "@/lib/data-sources/folder-tree";
 import { NewApiKeyDialog } from "@/app/[locale]/(app)/api-keys/new-api-key-dialog";
 import type { CollectionOption } from "@/app/[locale]/(app)/api-keys/_components/scope-fields";
@@ -53,6 +55,25 @@ function statusBadgeVariant(
   return "secondary";
 }
 
+function PiiIndicator({
+  counts,
+  t,
+}: {
+  counts: PiiCounts | null;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  if (!counts) return null;
+  const parts = PII_KINDS.filter((kind) => (counts[kind] ?? 0) > 0).map((kind) =>
+    t(`kind.${kind}`, { count: counts[kind]! }),
+  );
+  if (parts.length === 0) return null;
+  return (
+    <span title={parts.join(" · ")} aria-label={t("badgeAria")} className="inline-flex shrink-0">
+      <ShieldAlert className="text-warning size-3.5" aria-hidden />
+    </span>
+  );
+}
+
 export function PushSourceDetail({
   id,
   name,
@@ -71,6 +92,7 @@ export function PushSourceDetail({
   wizardCollections: CollectionOption[];
 }) {
   const t = useTranslations("Sources.push");
+  const tPii = useTranslations("Sources.indexedPages.pii");
   const format = useFormatter();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -79,6 +101,7 @@ export function PushSourceDetail({
 
   const [view, setView] = useState<DocView>("flat");
   const [statusFilter, setStatusFilter] = useState<DocStatus | "all">("all");
+  const [piiOnly, setPiiOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [docs, setDocs] = useState<{ items: PushDocumentRow[]; total: number }>({
@@ -103,11 +126,12 @@ export function PushSourceDetail({
   const loadDocs = useCallback(async () => {
     return listPushDocumentsAction(id, {
       status: statusFilter === "all" ? undefined : statusFilter,
+      piiOnly: piiOnly || undefined,
       search: search.trim() || undefined,
       limit: view === "tree" ? TREE_FETCH_LIMIT : PAGE_SIZE,
       offset: view === "tree" ? 0 : page * PAGE_SIZE,
     });
-  }, [id, statusFilter, search, page, view]);
+  }, [id, statusFilter, piiOnly, search, page, view]);
 
   useEffect(() => {
     let active = true;
@@ -345,6 +369,18 @@ export function PushSourceDetail({
               {s === "all" ? t("detail.statusAll") : t(`docStatus.${s}`)}
             </Button>
           ))}
+          <Button
+            variant={piiOnly ? "secondary" : "ghost"}
+            size="sm"
+            className="h-7 text-[12px]"
+            onClick={() => {
+              setPiiOnly((v) => !v);
+              setPage(0);
+            }}
+          >
+            <ShieldAlert className="size-3.5" aria-hidden />
+            {t("detail.piiFilter")}
+          </Button>
         </div>
 
         {docs.items.length === 0 ? (
@@ -378,7 +414,12 @@ export function PushSourceDetail({
                     <td className="max-w-[220px] truncate py-2 pr-3 font-mono text-[12px]">
                       {doc.externalId}
                     </td>
-                    <td className="max-w-[260px] truncate py-2 pr-3">{doc.title ?? "—"}</td>
+                    <td className="max-w-[260px] truncate py-2 pr-3">
+                      <span className="inline-flex items-center gap-1.5">
+                        {doc.title ?? "—"}
+                        <PiiIndicator counts={doc.piiCounts} t={tPii} />
+                      </span>
+                    </td>
                     <td className="py-2 pr-3">
                       <Badge
                         variant={statusBadgeVariant(doc.status)}

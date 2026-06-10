@@ -12,7 +12,7 @@ import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
 import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
-import { recordQuerySignal } from "@/lib/analytics/query-signal";
+import { recordQuerySignal, type RetrievedSource } from "@/lib/analytics/query-signal";
 import { createGroundednessScorer } from "@/lib/llm/groundedness";
 import {
   assertSessionId,
@@ -100,6 +100,7 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
           // Captured for the query_signal row recorded in `finally`.
           let hitCount = 0;
           let groundednessScore: number | null = null;
+          let retrieved: RetrievedSource[] | null = null;
           let outcome: "ok" | "error" = "ok";
           try {
             const sessionId = args.skipSessionCheck ? undefined : assertSessionId(extra?.sessionId);
@@ -147,6 +148,7 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
             );
             hitCount = result.citations.length;
             groundednessScore = result.groundedness?.score ?? null;
+            retrieved = result.retrieved;
             // Standard MCP shape: the answer prose is a `text` block; figures
             // from the cited passages follow as typed `resource_link` image
             // blocks (audience-gated, deduped by URL) — the reliable channel for
@@ -182,6 +184,7 @@ export function buildFileWorkbenchQaTool(args: BuildFileWorkbenchQaArgs): ToolDe
               collectionId: args.config.pinnedCollectionIds[0] ?? null,
               hitCount,
               groundedness: groundednessScore,
+              retrieved,
               result: outcome,
             });
           }

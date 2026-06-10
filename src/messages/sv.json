@@ -388,6 +388,15 @@
       "rerunDone": "Köade om",
       "retried": "{count, plural, =0 {Inga jobb att köra om} one {# jobb köades om} other {# jobb köades om}}",
       "retryFailed": "Kunde inte köra om jobb"
+    },
+    "piiMask": {
+      "title": "Personuppgiftsmaskning",
+      "current": "Aktuell för alla dokument",
+      "stale": "Äldre maskning kvarstår",
+      "staleBadge": "{count, plural, one {# dokument} other {# dokument}}",
+      "run": "Kör ommaskning",
+      "enqueued": "{count, plural, one {Ommaskning köad: # dokument} other {Ommaskning köad: # dokument}}",
+      "enqueueFailed": "Kunde inte köa ommaskningen"
     }
   },
   "McpServers": {
@@ -2923,6 +2932,7 @@
         "folderDocCount": "{count, plural, one {# dokument} other {# dokument}}",
         "treeTruncated": "Visar mappar för de första {shown} av {total} dokumenten. Använd listvyn och sök för resten.",
         "statusAll": "Alla statusar",
+        "piiFilter": "Personuppgifter",
         "noDocuments": "Inga dokument ännu",
         "noDocumentsDetail": "Dokument visas här när ett externt system skickar dem.",
         "colExternalId": "Externt id",
@@ -3204,6 +3214,28 @@
         "skipped_robots": "Blockerad av robots.txt",
         "skipped_unavailable": "Hoppades över – länk otillgänglig (inloggning eller borttagen)",
         "unknown": "Ingen status"
+      },
+      "pii": {
+        "badgeAria": "Innehåller personuppgifter",
+        "kind": {
+          "personnummer": "{count, plural, one {# personnummer} other {# personnummer}}",
+          "samordningsnummer": "{count, plural, one {# samordningsnummer} other {# samordningsnummer}}",
+          "email": "{count, plural, one {# e-postadress} other {# e-postadresser}}"
+        },
+        "filterAvailable": "{count, plural, one {1 sida innehåller personuppgifter} other {# sidor innehåller personuppgifter}}",
+        "showFilter": "Visa dem",
+        "filterActive": "Visar bara sidor med personuppgifter",
+        "clearFilter": "Visa alla sidor"
+      },
+      "delete": {
+        "menuLabel": "Ta bort sida",
+        "title": "Ta bort indexerad sida?",
+        "description": "Sidan tas bort från indexet i alla kunskapsytor som källan är kopplad till. Filer som länkats från sidan tas bort separat.",
+        "excludeLabel": "Uteslut sidan från framtida crawler",
+        "confirm": "Ta bort",
+        "deleting": "Tar bort…",
+        "toastDeleted": "Sidan togs bort från indexet.",
+        "toastFailed": "Kunde inte ta bort sidan."
       },
       "preview": {
         "loading": "Laddar innehåll…",
@@ -3629,7 +3661,27 @@
         "previous": "Föregående",
         "next": "Nästa",
         "page": "Sida {page}"
-      }
+      },
+      "queriesLink": "Frågelogg"
+    },
+    "queries": {
+      "metaTitle": "Frågelogg",
+      "title": "Frågelogg",
+      "subtitle": "Frågor som ställts mot kunskapsbasen och vilka källor varje svar byggde på. Frågetexten maskeras automatiskt och loggen gallras enligt lagringstiden.",
+      "emptyTitle": "Inga frågor loggade ännu",
+      "emptyDescription": "När assistenter söker i kunskapsbasen visas varje fråga här tillsammans med de källor som returnerades.",
+      "colTime": "Tid",
+      "colTool": "Verktyg",
+      "colQuery": "Fråga",
+      "colHits": "Träffar",
+      "colTopScore": "Toppoäng",
+      "colGroundedness": "Förankring",
+      "colResult": "Resultat",
+      "result": {
+        "ok": "OK",
+        "error": "Fel"
+      },
+      "retrievedHeading": "{count, plural, one {# returnerad källa} other {# returnerade källor}}"
     }
   },
   "Evaluations": {

@@ -32,7 +32,7 @@ import {
   type OverviewProgress,
 } from "@/lib/llm/graphs/overview";
 import { rerankHits, type RerankDeps } from "@/lib/mcp/rerank-service";
-import { recordQuerySignal } from "@/lib/analytics/query-signal";
+import { recordQuerySignal, type RetrievedSource } from "@/lib/analytics/query-signal";
 import { createGroundednessScorer } from "@/lib/llm/groundedness";
 
 export const OVERVIEW_KIND = "overview" as const;
@@ -202,6 +202,7 @@ export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
           // Captured for the query_signal row recorded in `finally`.
           let hitCount = 0;
           let groundednessScore: number | null = null;
+          let retrieved: RetrievedSource[] | null = null;
           let outcome: "ok" | "error" = "ok";
           try {
             const attribution = {
@@ -266,6 +267,7 @@ export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
             );
             hitCount = result.sourceCount;
             groundednessScore = result.groundedness?.score ?? null;
+            retrieved = result.retrieved;
             return {
               content: [{ type: "text", text: result.answer }],
               structuredContent: {
@@ -289,6 +291,7 @@ export function buildOverviewTool(args: BuildOverviewArgs): ToolDefinition {
               collectionId: args.config.collectionIds[0] ?? null,
               hitCount,
               groundedness: groundednessScore,
+              retrieved,
               result: outcome,
             });
           }

@@ -11,6 +11,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument } from "@/lib/db/schema";
 import { computeEffectiveDate } from "@/lib/mcp/page-dates";
+import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
 import type { LocatedChunk } from "./chunk-with-locators";
 
 export type PersistFileChunksInput = {
@@ -19,7 +20,10 @@ export type PersistFileChunksInput = {
   dataSourceId?: string | null;
   fileName?: string;
   mimeType?: string;
+  /** The unmodified original extraction markdown. */
   rawText?: string;
+  /** Masked variant (the chunks' source), or null when masking changed nothing. */
+  maskedText?: string | null;
   contentHash?: Buffer;
   chunks: LocatedChunk[];
   embeddingModelId: string;
@@ -46,6 +50,11 @@ export async function persistFileChunks(
       // back to the write time so the document still sorts/filters by recency.
       const now = new Date();
       const effectiveDate = computeEffectiveDate(null, { updatedAt: now });
+      // The legacy uploadedFileId-only branch below has no source_document row,
+      // so there is nowhere to store PII flags for it.
+      const pii = piiColumns(input.rawText);
+      const maskedText = input.maskedText ?? null;
+      const piiMaskConfig = maskConfigKey();
       const [doc] = await tx
         .insert(sourceDocument)
         .values({
@@ -57,6 +66,8 @@ export async function persistFileChunks(
           uri: null,
           mimeType: input.mimeType,
           rawText: input.rawText,
+          maskedText,
+          piiMaskConfig,
           metadata: { legacy: { uploadedFileId: input.uploadedFileId } },
           contentHash: input.contentHash,
           status: "ready",
@@ -65,6 +76,7 @@ export async function persistFileChunks(
           updatedAt: now,
           indexedAt: now,
           effectiveDate,
+          ...pii,
         })
         .onConflictDoUpdate({
           target: [sourceDocument.dataSourceId, sourceDocument.externalId],
@@ -74,6 +86,8 @@ export async function persistFileChunks(
             uri: null,
             mimeType: input.mimeType,
             rawText: input.rawText,
+            maskedText,
+            piiMaskConfig,
             metadata: { legacy: { uploadedFileId: input.uploadedFileId } },
             contentHash: input.contentHash,
             status: "ready",
@@ -82,6 +96,7 @@ export async function persistFileChunks(
             updatedAt: now,
             indexedAt: now,
             effectiveDate,
+            ...pii,
           },
         })
         .returning({ id: sourceDocument.id });

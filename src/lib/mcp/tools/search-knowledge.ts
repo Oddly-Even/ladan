@@ -41,7 +41,11 @@ import { TOOL_KIND_METADATA } from "./tool-metadata";
 import { extractImageRefs } from "@/lib/files/image-rewrite";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
 import { hitsToCitations } from "@/lib/mcp/citations";
-import { recordQuerySignal } from "@/lib/analytics/query-signal";
+import {
+  recordQuerySignal,
+  toRetrievedSources,
+  type RetrievedSource,
+} from "@/lib/analytics/query-signal";
 import { loadConfig } from "@/lib/config";
 
 /** `ui://` resource for the opt-in interactive search-results MCP App. */
@@ -328,6 +332,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
           // reads these instead.
           let hitCount = 0;
           let topScore: number | null = null;
+          let retrieved: RetrievedSource[] | null = null;
           let outcome: "ok" | "error" = "ok";
           try {
             const {
@@ -380,6 +385,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
             hitCount = finalHits.length;
             // Hits arrive sorted by score desc, so the first hit's score is the top.
             topScore = finalHits[0]?.score ?? null;
+            retrieved = toRetrievedSources(finalHits);
             // Scope size for the coverage envelope (TTL-cached). Best-effort:
             // a counting failure must not fail the search itself.
             const scopeDocuments = await countDocumentsInScope(args.config.collectionIds).catch(
@@ -402,6 +408,7 @@ export function buildSearchKnowledgeTool(args: BuildSearchKnowledgeArgs): ToolDe
               collectionId: args.config.collectionIds[0] ?? null,
               hitCount,
               topScore,
+              retrieved,
               result: outcome,
             });
           }

@@ -16,6 +16,7 @@ import {
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
 import { computeEffectiveDate } from "@/lib/mcp/page-dates";
+import { maskConfigKey, piiColumns } from "@/lib/pii/scan";
 
 export type PersistInput = {
   collectionId: string;
@@ -24,7 +25,10 @@ export type PersistInput = {
   page: {
     url: string;
     title: string | null;
+    /** The unmodified original — `contentHash` is computed over this. */
     rawText: string;
+    /** Masked variant (the chunks' source), or null when masking changed nothing. */
+    maskedText?: string | null;
     contentHash: Buffer;
     etag: string | null;
     lastModified: string | null;
@@ -75,10 +79,17 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       ? input.page.metadata.link
       : input.page.url;
   const effectiveDate = computeEffectiveDate(metadata, { fetchedAt: now, updatedAt: now });
+  const pii = piiColumns(input.page.rawText);
+  const maskedText = input.page.maskedText ?? null;
+  const piiMaskConfig = maskConfigKey();
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
-      .select({ id: sourceDocument.id, contentHash: sourceDocument.contentHash })
+      .select({
+        id: sourceDocument.id,
+        contentHash: sourceDocument.contentHash,
+        maskedText: sourceDocument.maskedText,
+      })
       .from(sourceDocument)
       .where(
         and(
@@ -89,8 +100,14 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
       .limit(1);
 
     const isNew = !existing;
+    // A masked-variant change re-chunks even when the source is identical —
+    // chunks derive from the masked text, so a PII_MASK_KINDS change must not
+    // hide behind an unchanged content hash.
     const contentChanged =
-      input.force || !existing || !existing.contentHash.equals(input.page.contentHash);
+      input.force ||
+      !existing ||
+      !existing.contentHash.equals(input.page.contentHash) ||
+      (existing.maskedText ?? null) !== maskedText;
 
     const [doc] = await tx
       .insert(sourceDocument)
@@ -103,6 +120,8 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
         uri,
         mimeType: "text/html",
         rawText: input.page.rawText,
+        maskedText,
+        piiMaskConfig,
         metadata,
         contentHash: input.page.contentHash,
         status: "ready",
@@ -116,6 +135,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
         updatedAt: now,
         indexedAt: now,
         effectiveDate,
+        ...pii,
       })
       .onConflictDoUpdate({
         target: [sourceDocument.dataSourceId, sourceDocument.externalId],
@@ -125,6 +145,8 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           uri,
           mimeType: "text/html",
           rawText: input.page.rawText,
+          maskedText,
+          piiMaskConfig,
           metadata,
           contentHash: input.page.contentHash,
           status: "ready",
@@ -138,6 +160,7 @@ export async function persistPage(input: PersistInput): Promise<PersistResult> {
           updatedAt: now,
           indexedAt: now,
           effectiveDate,
+          ...pii,
         },
       })
       .returning({ id: sourceDocument.id });
@@ -212,7 +235,10 @@ export type PersistFilePageInput = {
   page: {
     url: string;
     title: string | null;
+    /** The unmodified original — `contentHash` is computed over this. */
     rawText: string;
+    /** Masked variant (the chunks' source), or null when masking changed nothing. */
+    maskedText?: string | null;
     contentHash: Buffer;
     mimeType: string;
     linkedFromUrl: string;
@@ -232,10 +258,17 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
     linkedFromTitle: input.page.linkedFromTitle,
   };
   const effectiveDate = computeEffectiveDate(metadata, { fetchedAt: now, updatedAt: now });
+  const pii = piiColumns(input.page.rawText);
+  const maskedText = input.page.maskedText ?? null;
+  const piiMaskConfig = maskConfigKey();
 
   return db.transaction(async (tx) => {
     const [existing] = await tx
-      .select({ id: sourceDocument.id, contentHash: sourceDocument.contentHash })
+      .select({
+        id: sourceDocument.id,
+        contentHash: sourceDocument.contentHash,
+        maskedText: sourceDocument.maskedText,
+      })
       .from(sourceDocument)
       .where(
         and(
@@ -246,8 +279,13 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
       .limit(1);
 
     const isNew = !existing;
+    // Mask-variant changes re-chunk even under an unchanged content hash —
+    // see the matching comment in `persistPage`.
     const contentChanged =
-      input.force || !existing || !existing.contentHash.equals(input.page.contentHash);
+      input.force ||
+      !existing ||
+      !existing.contentHash.equals(input.page.contentHash) ||
+      (existing.maskedText ?? null) !== maskedText;
 
     const [doc] = await tx
       .insert(sourceDocument)
@@ -260,6 +298,8 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
         uri: input.page.url,
         mimeType: input.page.mimeType,
         rawText: input.page.rawText,
+        maskedText,
+        piiMaskConfig,
         metadata,
         contentHash: input.page.contentHash,
         status: "ready",
@@ -273,6 +313,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
         updatedAt: now,
         indexedAt: now,
         effectiveDate,
+        ...pii,
       })
       .onConflictDoUpdate({
         target: [sourceDocument.dataSourceId, sourceDocument.externalId],
@@ -282,6 +323,8 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
           uri: input.page.url,
           mimeType: input.page.mimeType,
           rawText: input.page.rawText,
+          maskedText,
+          piiMaskConfig,
           metadata,
           contentHash: input.page.contentHash,
           status: "ready",
@@ -295,6 +338,7 @@ export async function persistFilePage(input: PersistFilePageInput): Promise<Pers
           updatedAt: now,
           indexedAt: now,
           effectiveDate,
+          ...pii,
         },
       })
       .returning({ id: sourceDocument.id });

@@ -1,0 +1,53 @@
+/**
+ * Resolve an embedding model row + a live embedder client for indexing jobs
+ * that run outside a crawl (PII remask, backfill-style replays). Returns null
+ * when the model or its credential no longer exists (collection mid-teardown)
+ * so callers can skip instead of throwing mid-batch.
+ */
+import { eq } from "drizzle-orm";
+import type { EmbeddingModelV3 } from "@ai-sdk/provider";
+import { db } from "@/lib/db/client";
+import { embeddingModel, providerCredential } from "@/lib/db/schema";
+import { loadProviderCredential } from "@/lib/providers/credentials";
+import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
+import type { ProviderKind } from "@/lib/usage/types";
+
+export type ResolvedEmbedModel = {
+  model: typeof embeddingModel.$inferSelect;
+  providerKind: ProviderKind;
+  embedder: EmbeddingModelV3;
+};
+
+export async function resolveEmbedModelForCollection(
+  embeddingModelId: string,
+  embeddingModelFactory?: (
+    credentialId: string,
+    modelName: string,
+  ) => Promise<EmbeddingModelV3> | EmbeddingModelV3,
+): Promise<ResolvedEmbedModel | null> {
+  const [resolved] = await db
+    .select({ model: embeddingModel, providerKind: providerCredential.kind })
+    .from(embeddingModel)
+    .innerJoin(providerCredential, eq(providerCredential.id, embeddingModel.providerCredentialId))
+    .where(eq(embeddingModel.id, embeddingModelId))
+    .limit(1);
+  if (!resolved) return null;
+
+  if (embeddingModelFactory) {
+    return {
+      model: resolved.model,
+      providerKind: resolved.providerKind,
+      embedder: await embeddingModelFactory(
+        resolved.model.providerCredentialId,
+        resolved.model.modelName,
+      ),
+    };
+  }
+  const cred = await loadProviderCredential(resolved.model.providerCredentialId);
+  if (!cred) return null;
+  return {
+    model: resolved.model,
+    providerKind: resolved.providerKind,
+    embedder: embeddingModelForCredential(cred, resolved.model.modelName),
+  };
+}

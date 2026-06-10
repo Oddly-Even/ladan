@@ -47,6 +47,13 @@ export const PUSH_DRAIN_JOB = "push-drain" as const;
  * otherwise strand the new rows until the next push.
  */
 export const PUSH_SWEEP_JOB = "push-sweep" as const;
+/**
+ * Retroactive PII remask sweep (`remaskDocuments`): reapply the current
+ * `PII_MASK_KINDS` to rows masked under an older config. Enqueued at every
+ * worker boot (a config change requires a restart) and on demand from the
+ * operator UI / management MCP. No-ops when nothing is stale.
+ */
+export const PII_REMASK_JOB = "pii-remask" as const;
 
 export type CrawlFileJobData = {
   fileUrl: string;
@@ -137,6 +144,20 @@ export async function enqueuePushDrain(dataSourceId: string): Promise<void> {
     PUSH_DRAIN_JOB,
     { dataSourceId },
     { jobId: `push-drain-${dataSourceId}` },
+  );
+}
+
+/**
+ * Enqueue one PII remask pass. The fixed `jobId` coalesces concurrent
+ * triggers (worker boot + operator button); `removeOnComplete: true` means a
+ * finished pass never blocks the next trigger. One attempt — the pass is
+ * idempotent and re-runs at the next boot or button press anyway.
+ */
+export async function enqueuePiiRemask(): Promise<void> {
+  await fileIngestQueue().add(
+    PII_REMASK_JOB,
+    {},
+    { jobId: "pii-remask", attempts: 1, removeOnComplete: true, removeOnFail: { count: 10 } },
   );
 }
 

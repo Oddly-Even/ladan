@@ -19,9 +19,11 @@ import {
   CRAWL_FILE_JOB,
   MCP_CLEANUP_JOB,
   OTEL_CLEANUP_JOB,
+  PII_REMASK_JOB,
   STAGED_CLEANUP_JOB,
   PUSH_DRAIN_JOB,
   PUSH_SWEEP_JOB,
+  enqueuePiiRemask,
   scheduleMcpCleanup,
   scheduleOtelCleanup,
   scheduleStagedCleanup,
@@ -34,6 +36,7 @@ import { processCrawlFile } from "@/lib/indexer/process-crawl-file";
 import { processPushIngest, sweepPendingPushSources } from "@/lib/data-sources/process-push-ingest";
 import { cleanupExpiredMcpFiles } from "@/lib/files/mcp-cleanup";
 import { cleanupExpiredStagedFiles } from "@/lib/files/staged-cleanup";
+import { remaskDocuments } from "@/lib/pii/remask";
 import { purgeExpiredOtel } from "@/lib/otel/store";
 import { logger } from "@/lib/logger";
 
@@ -62,6 +65,11 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
       if (job.name === PUSH_SWEEP_JOB) {
         const r = await sweepPendingPushSources();
         if (r.sources > 0) log.info(r, "push sweep re-enqueued pending sources");
+        return;
+      }
+      if (job.name === PII_REMASK_JOB) {
+        const r = await remaskDocuments();
+        if (r.checked > 0) log.info(r, "pii remask pass done");
         return;
       }
       if (job.name === PUSH_DRAIN_JOB) {
@@ -112,7 +120,10 @@ export function startFileIngestWorker(): Worker<FileIngestJobData> {
       await scheduleStagedCleanup();
       await schedulePushSweep();
       await scheduleOtelCleanup();
-      logger.info("mcp + staged + otel cleanup + push sweep schedulers registered");
+      // One remask pass per boot: a PII_MASK_KINDS change requires a restart,
+      // so the sweep follows it automatically; with nothing stale it no-ops.
+      await enqueuePiiRemask();
+      logger.info("mcp + staged + otel cleanup + push sweep schedulers + pii remask registered");
     } catch (err) {
       logger.error(
         { err: err instanceof Error ? err.message : err },

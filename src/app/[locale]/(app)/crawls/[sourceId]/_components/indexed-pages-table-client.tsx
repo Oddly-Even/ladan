@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,23 +11,33 @@ import {
   FileText,
   Loader2,
   MoreHorizontal,
+  ShieldAlert,
+  Trash2,
 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DataTable } from "@/components/ui/data-table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ConfirmDialog } from "@/components/ui/form-dialog";
+import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { Link } from "@/i18n/navigation";
-import { getPageContentAction, type PagePreviewContent } from "@/app/actions/sources";
+import { Link, useRouter } from "@/i18n/navigation";
+import {
+  deleteCrawledPageAction,
+  getPageContentAction,
+  type PagePreviewContent,
+} from "@/app/actions/sources";
 
 export type SerializedLinkedFile = {
   id: string;
@@ -45,6 +57,8 @@ type SerializedPage = {
   displayUrl: string;
   title: string | null;
   status: string | null;
+  /** Pre-formatted "2 personnummer · 5 e-postadresser", null when clean/unscanned. */
+  piiLabel: string | null;
   fetchedAt: string;
   /** Feed-entry metadata (null/empty for crawled pages). */
   published?: string | null;
@@ -76,6 +90,11 @@ type Labels = {
   emptyWithFiles: string;
   fileFilterActive: string;
   clearFileFilter: string;
+  piiBadgeAria: string;
+  piiFilterAvailable: string;
+  piiShowFilter: string;
+  piiFilterActive: string;
+  piiClearFilter: string;
   columnTitle: string;
   columnUrl: string;
   columnFetched: string;
@@ -93,13 +112,19 @@ type Labels = {
 };
 
 export function IndexedPagesTableClient({
+  sourceId,
+  canExcludeFromCrawls,
   pages,
   linkedFiles,
   fileCountLabels,
   labels,
   pagination,
   fileFilter,
+  piiFilter,
 }: {
+  sourceId: string;
+  /** False for feed sources — the feed runner ignores exclude patterns. */
+  canExcludeFromCrawls: boolean;
   pages: SerializedPage[];
   linkedFiles: Record<string, (SerializedLinkedFile & { fetchedAtFormatted: string })[]>;
   fileCountLabels: Record<string, string>;
@@ -111,12 +136,18 @@ export function IndexedPagesTableClient({
     nextHref: string;
   };
   fileFilter?: { active: boolean; clearHref: string };
+  piiFilter?: { active: boolean; toggleHref: string; total: number };
 }) {
+  const tDelete = useTranslations("Sources.indexedPages.delete");
+  const router = useRouter();
   const [dialogPageUrl, setDialogPageUrl] = useState<string | null>(null);
   const [dialogPageTitle, setDialogPageTitle] = useState<string | null>(null);
   const [previewPage, setPreviewPage] = useState<SerializedPage | null>(null);
   const [previewContent, setPreviewContent] = useState<PagePreviewContent | null>(null);
   const [previewLoading, startPreviewTransition] = useTransition();
+  const [deletePage, setDeletePage] = useState<SerializedPage | null>(null);
+  const [excludeFromCrawls, setExcludeFromCrawls] = useState(true);
+  const [deleting, setDeleting] = useState(false);
 
   function openPagePreview(p: SerializedPage) {
     setPreviewPage(p);
@@ -125,6 +156,25 @@ export function IndexedPagesTableClient({
       const next = await getPageContentAction(p.id);
       setPreviewContent(next);
     });
+  }
+
+  async function onConfirmDelete() {
+    if (!deletePage) return;
+    setDeleting(true);
+    try {
+      await deleteCrawledPageAction({
+        sourceId,
+        url: deletePage.url,
+        excludeFromFutureCrawls: canExcludeFromCrawls && excludeFromCrawls,
+      });
+      toast.success(tDelete("toastDeleted"));
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : tDelete("toastFailed"));
+    } finally {
+      setDeleting(false);
+      setDeletePage(null);
+    }
   }
 
   const filterBar = fileFilter?.active ? (
@@ -139,10 +189,27 @@ export function IndexedPagesTableClient({
     </div>
   ) : null;
 
+  const piiBar =
+    piiFilter && (piiFilter.active || piiFilter.total > 0) ? (
+      <div className="border-border-subtle bg-surface-2/60 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-[12px]">
+        <span className="text-muted-foreground inline-flex items-center gap-1.5">
+          <ShieldAlert className="text-warning size-3.5 shrink-0" aria-hidden />
+          {piiFilter.active ? labels.piiFilterActive : labels.piiFilterAvailable}
+        </span>
+        <Link
+          href={piiFilter.toggleHref}
+          className="hover:text-brand shrink-0 font-medium transition-colors hover:underline"
+        >
+          {piiFilter.active ? labels.piiClearFilter : labels.piiShowFilter}
+        </Link>
+      </div>
+    ) : null;
+
   if (pages.length === 0) {
     return (
       <div className="grid gap-2">
         {filterBar}
+        {piiBar}
         <div className="border-border-subtle text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-[12px]">
           {fileFilter?.active ? labels.emptyWithFiles : labels.empty}
         </div>
@@ -157,6 +224,24 @@ export function IndexedPagesTableClient({
       id: "status",
       header: "",
       cell: ({ row }) => <StatusDot status={row.original.status} labels={labels.statusLabels} />,
+      meta: { width: "w-8" },
+    },
+    {
+      id: "pii",
+      header: "",
+      cell: ({ row }) =>
+        row.original.piiLabel ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span aria-label={labels.piiBadgeAria} className="inline-flex">
+                  <ShieldAlert className="text-warning size-3.5" aria-hidden />
+                </span>
+              }
+            />
+            <TooltipContent side="top">{row.original.piiLabel}</TooltipContent>
+          </Tooltip>
+        ) : null,
       meta: { width: "w-8" },
     },
     {
@@ -253,6 +338,17 @@ export function IndexedPagesTableClient({
                   {fileCount}
                 </DropdownMenuItem>
               ) : null}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => {
+                  setExcludeFromCrawls(true);
+                  setDeletePage(row.original);
+                }}
+              >
+                <Trash2 />
+                {tDelete("menuLabel")}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         );
@@ -288,6 +384,7 @@ export function IndexedPagesTableClient({
   return (
     <>
       {filterBar}
+      {piiBar}
       <DataTable
         columns={columns}
         data={pages}
@@ -319,6 +416,35 @@ export function IndexedPagesTableClient({
         loading={previewLoading}
         labels={labels.preview}
       />
+
+      <ConfirmDialog
+        open={!!deletePage}
+        onOpenChange={(open) => {
+          if (!open) setDeletePage(null);
+        }}
+        contentClassName="sm:max-w-md"
+        title={tDelete("title")}
+        description={tDelete("description")}
+        destructive
+        pending={deleting}
+        confirmLabel={deleting ? tDelete("deleting") : tDelete("confirm")}
+        onConfirm={onConfirmDelete}
+      >
+        <div className="grid gap-3">
+          <p className="text-muted-foreground truncate font-mono text-[11px]">
+            {deletePage?.displayUrl}
+          </p>
+          {canExcludeFromCrawls ? (
+            <Label className="flex items-center gap-2 text-[12px] font-normal">
+              <Checkbox
+                checked={excludeFromCrawls}
+                onCheckedChange={(checked) => setExcludeFromCrawls(checked === true)}
+              />
+              {tDelete("excludeLabel")}
+            </Label>
+          ) : null}
+        </div>
+      </ConfirmDialog>
     </>
   );
 }

@@ -43,15 +43,16 @@ export default async function SourceDetailPage({
   searchParams,
 }: {
   params: Promise<{ sourceId: string }>;
-  searchParams: Promise<{ files?: string; from?: string; page?: string }>;
+  searchParams: Promise<{ files?: string; from?: string; page?: string; pii?: string }>;
 }) {
   const { sourceId } = await params;
-  const { files, from, page: pageParam } = await searchParams;
+  const { files, from, page: pageParam, pii } = await searchParams;
 
   const source = await loadCrawlSource(sourceId);
   if (!source) notFound();
 
   const showFilePagesOnly = files === "1";
+  const showPiiPagesOnly = pii === "1";
   const pageNum = Math.max(parseInt(pageParam ?? "1", 10) || 1, 1);
   const offset = (pageNum - 1) * PAGES_PER_PAGE;
 
@@ -60,6 +61,7 @@ export default async function SourceDetailPage({
     runs,
     pages,
     indexedPagesTotal,
+    piiPagesTotal,
     embeddingModels,
     linkedFiles,
     pageStatuses,
@@ -75,8 +77,13 @@ export default async function SourceDetailPage({
       limit: PAGES_PER_PAGE,
       offset,
       withLinkedFiles: showFilePagesOnly,
+      withPiiOnly: showPiiPagesOnly,
     }),
-    countPagesForSource(sourceId, { withLinkedFiles: showFilePagesOnly }),
+    countPagesForSource(sourceId, {
+      withLinkedFiles: showFilePagesOnly,
+      withPiiOnly: showPiiPagesOnly,
+    }),
+    countPagesForSource(sourceId, { withPiiOnly: true }),
     listEmbeddingModelsForSource(sourceId),
     linkedFilesForSource(sourceId),
     lastRunStatusByUrl(sourceId),
@@ -124,9 +131,19 @@ export default async function SourceDetailPage({
   const backLabel = fromCollection?.name ?? tSidebar("crawls");
   const clearFileFilterParams = new URLSearchParams();
   if (from) clearFileFilterParams.set("from", from);
+  if (showPiiPagesOnly) clearFileFilterParams.set("pii", "1");
   const clearFileFilterQuery = clearFileFilterParams.toString();
   const clearFileFilterHref = clearFileFilterQuery
     ? `/crawls/${sourceId}?${clearFileFilterQuery}`
+    : `/crawls/${sourceId}`;
+  // Toggle href for the personal-data filter, preserving the other params.
+  const piiToggleParams = new URLSearchParams();
+  if (from) piiToggleParams.set("from", from);
+  if (showFilePagesOnly) piiToggleParams.set("files", "1");
+  if (!showPiiPagesOnly) piiToggleParams.set("pii", "1");
+  const piiToggleQuery = piiToggleParams.toString();
+  const piiToggleHref = piiToggleQuery
+    ? `/crawls/${sourceId}?${piiToggleQuery}`
     : `/crawls/${sourceId}`;
   // For mutating actions (cadence/url/etc) the audit log + revalidate need
   // a collection scope. Use the explicit `from` slug when present, else
@@ -249,15 +266,22 @@ export default async function SourceDetailPage({
               : t("indexedPagesTitle", { count: format.number(stats.totalPagesIndexed) })}
         </h2>
         <IndexedPagesTable
+          sourceId={sourceId}
+          crawlType={source.crawlType}
           pages={pages}
           total={indexedPagesTotal}
           page={pageNum}
           pageSize={PAGES_PER_PAGE}
           paginationHrefBase={`/crawls/${sourceId}`}
-          paginationExtraParams={{ files: showFilePagesOnly ? "1" : undefined, from }}
+          paginationExtraParams={{
+            files: showFilePagesOnly ? "1" : undefined,
+            pii: showPiiPagesOnly ? "1" : undefined,
+            from,
+          }}
           fileFilter={
             showFilePagesOnly ? { active: true, clearHref: clearFileFilterHref } : undefined
           }
+          piiFilter={{ active: showPiiPagesOnly, toggleHref: piiToggleHref, total: piiPagesTotal }}
           linkedFiles={Object.fromEntries(
             Array.from(linkedFiles.entries()).map(([k, v]) => [
               k,

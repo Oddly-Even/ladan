@@ -14,14 +14,21 @@ import { Worker } from "bullmq";
 import { loadConfig } from "@/lib/config";
 import { redisConnection } from "@/lib/queue/connection";
 import {
+  EMBEDDING_CACHE_PURGE_JOB,
   RECONCILE_QUEUE,
   RECONCILE_TUPLE_JOB,
+  registerEmbeddingCachePurgeSchedule,
   type ReconcileTupleJobData,
 } from "@/lib/queue/reconcile-queue";
 import { reconcileTuple } from "@/lib/reconcile/reconcile-tuple";
+import { purgeOrphanedEmbeddingCache } from "@/lib/reconcile/purge-embedding-cache";
 import { logger } from "@/lib/logger";
 
-export function startReconcileWorker(): Worker<ReconcileTupleJobData> {
+export async function startReconcileWorker(): Promise<Worker<ReconcileTupleJobData>> {
+  // Register the daily Tier-1 orphan purge schedule (idempotent).
+  await registerEmbeddingCachePurgeSchedule();
+  logger.info({ schedulers: ["embedding-cache-purge"] }, "registered");
+
   const worker = new Worker<ReconcileTupleJobData>(
     RECONCILE_QUEUE,
     async (job) => {
@@ -29,6 +36,11 @@ export function startReconcileWorker(): Worker<ReconcileTupleJobData> {
       if (job.name === RECONCILE_TUPLE_JOB) {
         log.info(job.data, "reconciling derived table");
         await reconcileTuple(job.data);
+        return;
+      }
+      if (job.name === EMBEDDING_CACHE_PURGE_JOB) {
+        const result = await purgeOrphanedEmbeddingCache();
+        log.info(result, "embedding-cache purge complete");
         return;
       }
       log.warn({ jobName: job.name }, "unknown job kind; skipping");

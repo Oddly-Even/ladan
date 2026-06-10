@@ -1,8 +1,11 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import type { PageRow } from "@/lib/providers/types";
+import { PII_KINDS, type PiiCounts } from "@/lib/pii/kinds";
 import { IndexedPagesTableClient, type SerializedLinkedFile } from "./indexed-pages-table-client";
 
 export async function IndexedPagesTable({
+  sourceId,
+  crawlType,
   pages,
   total,
   page,
@@ -10,9 +13,12 @@ export async function IndexedPagesTable({
   paginationHrefBase,
   paginationExtraParams,
   fileFilter,
+  piiFilter,
   linkedFiles,
   pageStatuses,
 }: {
+  sourceId: string;
+  crawlType: string;
   pages: PageRow[];
   total: number;
   page: number;
@@ -20,11 +26,20 @@ export async function IndexedPagesTable({
   paginationHrefBase: string;
   paginationExtraParams?: Record<string, string | undefined>;
   fileFilter?: { active: boolean; clearHref: string };
+  piiFilter?: { active: boolean; toggleHref: string; total: number };
   linkedFiles?: Record<string, SerializedLinkedFile[]>;
   pageStatuses?: Record<string, string>;
 }) {
   const [t, format] = await Promise.all([getTranslations("Sources.indexedPages"), getFormatter()]);
   const statuses = pageStatuses ?? {};
+
+  function piiLabelOf(counts: PiiCounts | null | undefined): string | null {
+    if (!counts) return null;
+    const parts = PII_KINDS.filter((kind) => (counts[kind] ?? 0) > 0).map((kind) =>
+      t(`pii.kind.${kind}`, { count: counts[kind]! }),
+    );
+    return parts.length > 0 ? parts.join(" · ") : null;
+  }
 
   const serializedPages = pages.map((p) => {
     // Feed entries carry richer metadata than crawled pages — surface the
@@ -39,6 +54,7 @@ export async function IndexedPagesTable({
       displayUrl: p.uri ?? p.url,
       title: p.title,
       status: statuses[p.url] ?? null,
+      piiLabel: piiLabelOf(p.piiCounts),
       fetchedAt: format.dateTime(new Date(p.fetchedAt), {
         day: "numeric",
         month: "short",
@@ -98,6 +114,8 @@ export async function IndexedPagesTable({
 
   return (
     <IndexedPagesTableClient
+      sourceId={sourceId}
+      canExcludeFromCrawls={crawlType !== "feed"}
       pages={serializedPages}
       linkedFiles={formattedLinkedFiles}
       fileCountLabels={fileCountLabels}
@@ -106,6 +124,11 @@ export async function IndexedPagesTable({
         emptyWithFiles: t("emptyWithFiles"),
         fileFilterActive: t("fileFilterActive"),
         clearFileFilter: t("clearFileFilter"),
+        piiBadgeAria: t("pii.badgeAria"),
+        piiFilterAvailable: piiFilter ? t("pii.filterAvailable", { count: piiFilter.total }) : "",
+        piiShowFilter: t("pii.showFilter"),
+        piiFilterActive: t("pii.filterActive"),
+        piiClearFilter: t("pii.clearFilter"),
         columnTitle: t("columnTitle"),
         columnUrl: t("columnUrl"),
         columnFetched: t("columnFetched"),
@@ -159,6 +182,7 @@ export async function IndexedPagesTable({
         nextHref: hrefFor(page + 1),
       }}
       fileFilter={fileFilter}
+      piiFilter={piiFilter}
     />
   );
 }

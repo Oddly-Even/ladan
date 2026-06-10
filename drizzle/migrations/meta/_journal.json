@@ -701,6 +701,27 @@
       "when": 1781095650334,
       "tag": "0099_next_pride",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1781130623762,
+      "tag": "0100_supreme_speedball",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1781134339575,
+      "tag": "0101_yummy_cobalt_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1781134502481,
+      "tag": "0102_sparkling_ricochet",
+      "breakpoints": true
     }
   ]
 }

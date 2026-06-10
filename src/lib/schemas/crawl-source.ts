@@ -21,9 +21,16 @@ export const HttpAuthSchema = z
     description: "HTTP Basic Auth credentials. Stored encrypted at rest (AES-256-GCM).",
   });
 
+/**
+ * Cap on one exclude pattern. Shared with `deleteCrawledPage`, which appends
+ * machine-built patterns and must not store one the schema would later reject
+ * when the operator round-trips the source settings.
+ */
+export const EXCLUDE_URL_PATTERN_MAX_LENGTH = 200;
+
 export const ExcludeUrlPatternsSchema = z
-  .array(z.string().trim().min(1).max(200))
-  .max(50)
+  .array(z.string().trim().min(1).max(EXCLUDE_URL_PATTERN_MAX_LENGTH))
+  .max(500)
   .openapi("ExcludeUrlPatterns", {
     description:
       "Additive URL exclusion globs matched against pathname + search. `*` matches one segment/search fragment; `**` matches anything.",
@@ -135,6 +142,27 @@ export const CrawlSourceUpdateSchema = z
   .openapi("CrawlSourceUpdate");
 
 /**
+ * Delete one indexed page from a crawl source — the right-to-erasure path for
+ * crawled content. By default the page's URL is appended to the source's
+ * exclude patterns so the next crawl run does not re-ingest it.
+ */
+export const CrawlPageDeleteSchema = z
+  .object({
+    sourceId: z.uuid().describe("Crawl source id."),
+    url: z
+      .string()
+      .min(1)
+      .describe("The page's URL exactly as indexed (`source_document.external_id`)."),
+    excludeFromFutureCrawls: z
+      .boolean()
+      .default(true)
+      .describe(
+        "Append the URL to the source's exclude patterns so re-crawls skip it. Ignored for feed sources (entries re-appear while they remain in the feed).",
+      ),
+  })
+  .openapi("CrawlPageDelete");
+
+/**
  * Create a sub-scope: link an existing crawl to a collection for a narrower
  * URL prefix, reusing the parent's already-fetched pages instead of crawling
  * again. `pathPrefix` must be the parent's URL or a descendant of it.
@@ -158,6 +186,7 @@ export const LinkExistingSourceSchema = z
   .openapi("LinkExistingSource");
 
 export type CrawlSourceCreate = z.infer<typeof CrawlSourceCreateSchema>;
+export type CrawlPageDelete = z.infer<typeof CrawlPageDeleteSchema>;
 export type LinkExistingSource = z.infer<typeof LinkExistingSourceSchema>;
 export type CrawlSourceUpdate = z.infer<typeof CrawlSourceUpdateSchema>;
 export type CrawlSourcePublicSerialized = z.infer<typeof CrawlSourcePublicSchema>;

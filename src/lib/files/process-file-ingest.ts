@@ -39,6 +39,7 @@ import { embeddableText } from "./image-rewrite";
 import { getTabularKind } from "./tabular";
 import { processTabularIngest } from "./tabular/process-tabular-ingest";
 import { chunkWithLocators } from "./chunk-with-locators";
+import { maskExtractionPii } from "@/lib/pii/mask-extraction";
 import { persistFileChunks } from "./persistence";
 import { s3GetBuffer } from "./storage";
 import { loadUploadedFile, updateFileStatus, type UploadedFileRow } from "./uploaded-files";
@@ -202,6 +203,11 @@ export async function indexExtractionForFile(
   extraction: ExtractionResult,
   deps: ProcessFileIngestDeps = {},
 ): Promise<number | null> {
+  // Chunks and embeddings derive from the MASKED variant; the original
+  // markdown persists unmodified (rawText, extracted_markdown) with the
+  // masked text alongside — see docs/personal-data.md.
+  const masked = maskExtractionPii(extraction);
+
   // ---- Resolve embedder ---------------------------------------------------
   const [resolved] = await db
     .select({ model: embeddingModel, providerKind: providerCredential.kind })
@@ -218,7 +224,7 @@ export async function indexExtractionForFile(
     : await defaultEmbedderFactory(model.providerCredentialId, model.modelName);
 
   // ---- Chunk ----------------------------------------------------------
-  const chunks = await chunkWithLocators(extraction.segments, {
+  const chunks = await chunkWithLocators(masked.segments, {
     chunkSize: model.chunkSize,
     chunkOverlap: model.chunkOverlap,
   });
@@ -285,6 +291,7 @@ export async function indexExtractionForFile(
     fileName: file.name,
     mimeType: file.mimeType,
     rawText: extraction.fullMarkdown,
+    maskedText: masked.fullMarkdown !== extraction.fullMarkdown ? masked.fullMarkdown : null,
     contentHash: createHash("sha256").update(extraction.fullMarkdown).digest(),
     chunks,
     embeddingModelId: model.id,

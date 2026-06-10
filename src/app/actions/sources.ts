@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { authzFromSession, requireCan } from "@/lib/auth/authz";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
 import {
+  CrawlPageDeleteSchema,
   CrawlSourceCreateSchema,
   CrawlSourceUpdateSchema,
   LinkExistingSourceSchema,
@@ -29,6 +30,7 @@ import {
   createPushSourceCommand,
   createSourceCommand,
   createSubScopeCommand,
+  deleteCrawledPageCommand,
   deletePushSourceCommand,
   deleteSourceStandaloneCommand,
   linkExistingSourceCommand,
@@ -232,6 +234,17 @@ export async function createOrphanSourceAction(input: unknown) {
   );
   revalidatePath("/crawls");
   return source;
+}
+
+/**
+ * Delete one indexed page from a crawl source (right-to-erasure path).
+ * Excludes the URL from future crawls unless the operator unchecked it.
+ */
+export async function deleteCrawledPageAction(input: unknown) {
+  const parsed = CrawlPageDeleteSchema.parse(input);
+  const result = await deleteCrawledPageCommand(await authzFromSession(), parsed);
+  revalidatePath(`/crawls/${parsed.sourceId}`);
+  return result;
 }
 
 export async function deleteSourceStandaloneAction(sourceId: string) {

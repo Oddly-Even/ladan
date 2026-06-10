@@ -1,0 +1,1 @@
+ALTER TABLE "source_document" ADD COLUMN "masked_text" text;
