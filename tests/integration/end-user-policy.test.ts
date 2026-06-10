@@ -36,7 +36,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_mcp_server, api_key_collection, api_key_user_binding, resource_tag, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, api_key_collection, api_key_user_binding, resource_tag, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -57,9 +57,9 @@ async function makeServer(): Promise<void> {
   });
 }
 
-/** A grant (scopeKind 'all', so it reaches the server) with the given user policy. */
+/** An mcp-surface grant (any such grant reaches the server) with the given user policy. */
 async function grantWith(userPolicy: UserPolicyInput): Promise<string> {
-  const key = await createApiKey({ name: "g", scopeKind: "all", apiAccess: true, userPolicy });
+  const key = await createApiKey({ name: "g", userPolicy });
   return key.cleartext;
 }
 
@@ -238,8 +238,6 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
     ]);
     const key = await createApiKey({
       name: "g",
-      scopeKind: "all",
-      apiAccess: true,
       bindings: [
         { claimType: "role", claimValue: "hr-admin", tagKey: "hr" },
         { claimType: "role", claimValue: "employee", tagKey: "public" },
@@ -270,8 +268,6 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
 
     const denyKey = await createApiKey({
       name: "deny",
-      scopeKind: "all",
-      apiAccess: true,
       bindings: [{ claimType: "role", claimValue: "hr-admin", tagKey: "hr" }],
     });
     const denied = await narrowCollectionCeilingForSubject(
@@ -283,8 +279,6 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
 
     const ceilKey = await createApiKey({
       name: "ceil",
-      scopeKind: "all",
-      apiAccess: true,
       userPolicy: { unmappedUserAccess: "ceiling" },
       bindings: [{ claimType: "role", claimValue: "hr-admin", tagKey: "hr" }],
     });
@@ -297,7 +291,7 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
   });
 
   it("is a no-op when the grant has no bindings", async () => {
-    const key = await createApiKey({ name: "g", scopeKind: "all", apiAccess: true });
+    const key = await createApiKey({ name: "g" });
     const out = await narrowCollectionCeilingForSubject(
       await grantAxes(key.id),
       OPEN_CEILING,
@@ -324,8 +318,6 @@ describe("ABAC — role/group → collection-tag bindings narrow the ceiling", (
     ]);
     const key = await createApiKey({
       name: "g",
-      scopeKind: "all",
-      apiAccess: true,
       userPolicy: { trustForwardedUser: true, forwardedHeaderProfile: "eneo" },
       bindings: [{ claimType: "role", claimValue: "hr-admin", tagKey: "hr" }],
     });

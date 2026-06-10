@@ -1,9 +1,8 @@
 /**
- * API-key commands — shared controller for `src/app/actions/api-keys.ts` and
- * the management MCP tools. The validation schemas are discriminated unions
- * (scopeKind), so they can't be a flat MCP `inputSchema`; the `*WireShape`
- * constants give the management tool a flat shape while the union stays the
- * authoritative validator both adapters parse with.
+ * API-key (Access grant) commands — shared controller for
+ * `src/app/actions/api-keys.ts` and the management MCP tools. The schemas are
+ * flat objects, so the management tool's wire `inputSchema` is simply
+ * `Schema.shape` — one validator for both adapters.
  */
 import { z } from "@/lib/openapi/zod";
 import { withAudit } from "@/lib/audit/audited";
@@ -30,6 +29,7 @@ import {
   isExplicitOnlyCapability,
   type Capability,
 } from "@/lib/mcp/tools/capabilities";
+import { OPERATOR_GRANT_SURFACES, type ApiKeySurface } from "@/lib/auth/surfaces";
 import { HEADER_PROFILES } from "@/lib/auth/identity/header-profiles";
 import { actorFields } from "./audit";
 
@@ -67,8 +67,7 @@ function toTagPairs(labels: string[]): { key: string; label: string }[] {
 /**
  * The two caller-scope axes (collections + capabilities), shared by create and
  * set-scope. Both narrow only: omit `collections` for "all collections", omit
- * `capabilities` for "all capabilities". They compose with the server axis
- * (scopeKind / mcpServerIds) — a key can be server-`all` yet collection-scoped.
+ * `capabilities` for "all retrieval capabilities".
  */
 const CollectionsField = z
   .array(z.string().uuid())
@@ -147,46 +146,33 @@ const BindingsField = z
   .optional()
   .describe("ABAC bindings: map an end-user role/group claim to a collection tag key.");
 
-export const ApiKeyCreateSchema = z.discriminatedUnion("scopeKind", [
-  z.object({
-    name: NameSchema,
-    scopeKind: z.literal("all"),
-    apiAccess: z.boolean(),
-    collections: CollectionsField,
-    capabilities: CapabilitiesField,
-    toolExposure: ToolExposureField,
-    origin: OriginField,
-    groupLabel: GroupLabelField,
-    tags: TagsField,
-    userPolicy: UserPolicyField,
-    bindings: BindingsField,
-  }),
-  z.object({
-    name: NameSchema,
-    scopeKind: z.literal("restricted"),
-    mcpServerIds: z.array(z.string().uuid()).min(1),
-    apiAccess: z.boolean(),
-    collections: CollectionsField,
-    capabilities: CapabilitiesField,
-    toolExposure: ToolExposureField,
-    origin: OriginField,
-    groupLabel: GroupLabelField,
-    tags: TagsField,
-    userPolicy: UserPolicyField,
-    bindings: BindingsField,
-  }),
-]);
-export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
+/**
+ * Where the grant's bearer is valid. `chat` is internal-only (minted by the
+ * completion-endpoint service) and never settable here; `provisioning` is
+ * exclusive (refined below).
+ */
+const SurfacesField = z
+  .array(z.enum(OPERATOR_GRANT_SURFACES))
+  .min(1)
+  .describe(
+    "Where the bearer is valid: 'mcp' (the /mcp endpoints + their OpenAPI projection), 'rest' (upload staging + push data sources), 'provisioning' (collection-provisioning routes; exclusive — cannot combine with other surfaces).",
+  );
 
-/** Flat wire shape for the management tool; the union above is the validator. */
-export const ApiKeyCreateWireShape = {
+function refineSurfaces(surfaces: readonly string[] | undefined, ctx: z.RefinementCtx): void {
+  if (surfaces?.includes("provisioning") && surfaces.length > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["surfaces"],
+      message: "a provisioning grant is exclusive — it cannot carry other surfaces",
+    });
+  }
+}
+
+const ApiKeyCreateObject = z.object({
   name: NameSchema,
-  scopeKind: z.enum(["all", "restricted"]),
-  mcpServerIds: z
-    .array(z.string().uuid())
-    .optional()
-    .describe("Required (≥1) when scopeKind is 'restricted'; omit for 'all'."),
-  apiAccess: z.boolean().describe("Whether the key may call the REST API in addition to MCP."),
+  surfaces: SurfacesField.optional().describe(
+    "Where the bearer is valid. Omit for ['mcp','rest'].",
+  ),
   collections: CollectionsField,
   capabilities: CapabilitiesField,
   toolExposure: ToolExposureField,
@@ -195,7 +181,14 @@ export const ApiKeyCreateWireShape = {
   tags: TagsField,
   userPolicy: UserPolicyField,
   bindings: BindingsField,
-};
+});
+export const ApiKeyCreateSchema = ApiKeyCreateObject.superRefine((v, ctx) =>
+  refineSurfaces(v.surfaces, ctx),
+);
+export type ApiKeyCreateInput = z.infer<typeof ApiKeyCreateSchema>;
+
+/** Flat wire shape for the management tool (the refined schema is the validator). */
+export const ApiKeyCreateWireShape = ApiKeyCreateObject.shape;
 
 /** Set a grant's grouping axis (origin and/or group bucket). */
 export const ApiKeyGroupingSchema = z.object({
@@ -227,42 +220,20 @@ export const ApiKeyUpdateSchema = z.object({ name: NameSchema.optional() });
 export const ApiKeyUpdateShape = ApiKeyUpdateSchema.shape;
 export type ApiKeyUpdateInput = z.infer<typeof ApiKeyUpdateSchema>;
 
-export const ApiKeyScopeSchema = z.discriminatedUnion("scopeKind", [
-  z.object({
-    scopeKind: z.literal("all"),
-    apiAccess: z.boolean(),
-    collections: CollectionsField,
-    capabilities: CapabilitiesField,
-    toolExposure: ToolExposureField,
-    userPolicy: UserPolicyField,
-    bindings: BindingsField,
-  }),
-  z.object({
-    scopeKind: z.literal("restricted"),
-    mcpServerIds: z.array(z.string().uuid()).min(1),
-    apiAccess: z.boolean(),
-    collections: CollectionsField,
-    capabilities: CapabilitiesField,
-    toolExposure: ToolExposureField,
-    userPolicy: UserPolicyField,
-    bindings: BindingsField,
-  }),
-]);
-export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
-
-export const ApiKeyScopeWireShape = {
-  scopeKind: z.enum(["all", "restricted"]),
-  mcpServerIds: z
-    .array(z.string().uuid())
-    .optional()
-    .describe("Required (≥1) when scopeKind is 'restricted'; omit for 'all'."),
-  apiAccess: z.boolean(),
+const ApiKeyScopeObject = z.object({
+  surfaces: SurfacesField,
   collections: CollectionsField,
   capabilities: CapabilitiesField,
   toolExposure: ToolExposureField,
   userPolicy: UserPolicyField,
   bindings: BindingsField,
-};
+});
+export const ApiKeyScopeSchema = ApiKeyScopeObject.superRefine((v, ctx) =>
+  refineSurfaces(v.surfaces, ctx),
+);
+export type ApiKeyScopeInput = z.infer<typeof ApiKeyScopeSchema>;
+
+export const ApiKeyScopeWireShape = ApiKeyScopeObject.shape;
 
 /**
  * Creator-ceiling attenuation ("Anna can't grant salaries"): when the *calling*
@@ -274,9 +245,14 @@ export const ApiKeyScopeWireShape = {
  */
 async function assertWithinCallerCeiling(
   authz: AuthzContext,
-  child: { collections?: string[]; capabilities?: Capability[] },
+  child: { collections?: string[]; capabilities?: Capability[]; surfaces?: ApiKeySurface[] },
 ): Promise<void> {
   if (authz.actorKind !== "api-key" || !authz.actorRef) return;
+  // A provisioning credential creates collections — minting one is an
+  // operator-only act, never something a key can do to itself or a child.
+  if (child.surfaces?.includes("provisioning")) {
+    throw new Error("an api key cannot mint or edit a provisioning grant");
+  }
   const parent = await resolveApiKeyCeiling(authz.actorRef);
   if (parent.collectionIds !== null) {
     const childCols = child.collections ?? [];
@@ -335,9 +311,7 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
       targetType: "api_key",
       params: {
         name: input.name,
-        scopeKind: input.scopeKind,
-        apiAccess: input.apiAccess,
-        ...(input.scopeKind === "restricted" ? { mcpServerIds: input.mcpServerIds } : {}),
+        surfaces: input.surfaces ?? ["mcp", "rest"],
         ...(input.collections ? { collections: input.collections } : {}),
         ...(input.capabilities ? { capabilities: input.capabilities } : {}),
         ...(input.toolExposure ? { toolExposure: input.toolExposure } : {}),
@@ -353,40 +327,20 @@ export function createApiKeyCommand(authz: AuthzContext, input: ApiKeyCreateInpu
       await assertWithinCallerCeiling(authz, {
         collections: input.collections,
         capabilities: input.capabilities,
+        surfaces: input.surfaces,
       });
-      const grouping = {
+      return createApiKey({
+        name: input.name,
+        surfaces: input.surfaces,
+        collectionIds: input.collections,
+        capabilities: input.capabilities,
+        toolExposure: input.toolExposure,
         origin: input.origin,
         groupLabel: input.groupLabel ?? null,
         tags: input.tags ? toTagPairs(input.tags) : undefined,
-      };
-      const subjectPlane = {
         userPolicy: input.userPolicy,
         bindings: input.bindings,
-      };
-      return createApiKey(
-        input.scopeKind === "restricted"
-          ? {
-              name: input.name,
-              scopeKind: "restricted",
-              mcpServerIds: input.mcpServerIds,
-              apiAccess: input.apiAccess,
-              collectionIds: input.collections,
-              capabilities: input.capabilities,
-              toolExposure: input.toolExposure,
-              ...grouping,
-              ...subjectPlane,
-            }
-          : {
-              name: input.name,
-              scopeKind: "all",
-              apiAccess: input.apiAccess,
-              collectionIds: input.collections,
-              capabilities: input.capabilities,
-              toolExposure: input.toolExposure,
-              ...grouping,
-              ...subjectPlane,
-            },
-      );
+      });
     },
   );
 }
@@ -465,11 +419,10 @@ export function setApiKeyScopeCommand(authz: AuthzContext, id: string, input: Ap
       await assertWithinCallerCeiling(authz, {
         collections: input.collections,
         capabilities: input.capabilities,
+        surfaces: input.surfaces,
       });
       const updated = await setApiKeyScope(id, {
-        scopeKind: input.scopeKind,
-        mcpServerIds: input.scopeKind === "restricted" ? input.mcpServerIds : [],
-        apiAccess: input.apiAccess,
+        surfaces: input.surfaces,
         // Both axes are a full replace from the UI/MCP caller — pass through
         // even when empty/absent so clearing a scope works (empty array ⇒
         // unrestricted collections; `null` capabilities ⇒ all capabilities).

@@ -78,28 +78,21 @@ function toProvision(
 }
 
 /**
- * Mint a per-collection retrieval key scoped to exactly this collection +
- * endpoint, record it on the collection row, and return the cleartext token.
- * `apiAccess:false` — the token is for `/mcp/{slug}` calls only, not the REST
- * surface.
+ * Mint a per-collection retrieval key scoped to exactly this collection,
+ * record it on the collection row, and return the cleartext token. Surfaces
+ * `["mcp"]` — the token is for `/mcp/{slug}` calls only, not the REST surface.
  */
 type GrantGrouping = { group?: string; tags?: string[]; origin?: string };
 
-async function mintCollectionToken(
-  col: CollectionRow,
-  mcpServerId: string,
-  grouping?: GrantGrouping,
-): Promise<string> {
+async function mintCollectionToken(col: CollectionRow, grouping?: GrantGrouping): Promise<string> {
   const key = await createApiKey({
     name: `External knowledge — ${col.name}`,
-    scopeKind: "restricted",
-    mcpServerIds: [mcpServerId],
+    surfaces: ["mcp"],
     collectionIds: [col.id],
     // `knowledge` = retrieval; `ingest` = durable file ingest into this
     // collection (the `ingest_documents` tool), so the host can add operator-
     // attached files via signed URL. Not `file_workbench` (ephemeral scratch).
     capabilities: ["knowledge", "ingest"],
-    apiAccess: false,
     origin: grouping?.origin ?? "external-knowledge",
     groupLabel: grouping?.group,
     tags: grouping?.tags?.map((t) => ({ key: slugify(t, "tag"), label: t })),
@@ -134,7 +127,7 @@ export async function provisionExternalKnowledgeCollection(
     embeddingModelId: input.embeddingModelId,
     externallyManaged: true,
   });
-  const token = await mintCollectionToken(col, mcpServer.id, {
+  const token = await mintCollectionToken(col, {
     group: input.group,
     tags: input.tags,
     origin: input.origin,
@@ -188,6 +181,6 @@ export async function getExternalKnowledgeMcpBlock(
     if (rotated) return toProvision(col, mcpServer, rotated.cleartext);
     // The recorded key was deleted out from under us — mint a fresh one.
   }
-  const token = await mintCollectionToken(col, mcpServer.id);
+  const token = await mintCollectionToken(col);
   return toProvision(col, mcpServer, token);
 }

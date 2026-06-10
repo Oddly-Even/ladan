@@ -3,21 +3,23 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { ChevronRight, KeyRound } from "lucide-react";
+import { KeyRound } from "lucide-react";
 
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { RadioGroup, RadioGroupCard } from "@/components/ui/radio-group";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { createApiKeyAction } from "@/app/actions/api-keys";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
-import { ScopeFields, type CollectionOption, type ToolExposure } from "./_components/scope-fields";
-import { SelectableList, type SelectableItem } from "@/components/ui/selectable-list";
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
+import {
+  ScopeFields,
+  SurfacesField,
+  type CollectionOption,
+  type ToolExposure,
+} from "./_components/scope-fields";
 import {
   WizardRail,
   WizardReviewRow,
@@ -25,12 +27,10 @@ import {
   type WizardStepItem,
 } from "../_components/wizard";
 
-type ServerOption = { id: string; slug: string; name: string };
 type WizardStep = 1 | 2 | 3;
 const TOTAL_STEPS = 3;
 
 export function NewApiKeyDialog({
-  servers,
   collections,
   initialOpen = false,
   initialCollectionIds,
@@ -39,7 +39,6 @@ export function NewApiKeyDialog({
   triggerSize,
   triggerVariant,
 }: {
-  servers: ServerOption[];
   collections: CollectionOption[];
   /** Auto-open on mount — used by the Dashboard "Connect an integration" CTA (`?new=1`). */
   initialOpen?: boolean;
@@ -67,27 +66,21 @@ export function NewApiKeyDialog({
   const [open, setOpen] = useState(initialOpen);
   const [step, setStep] = useState<WizardStep>(1);
   const [name, setName] = useState("");
-  const [scopeKind, setScopeKind] = useState<"all" | "restricted">("all");
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [selectedServers, setSelectedServers] = useState<Set<string>>(new Set());
+  const [surfaces, setSurfaces] = useState<Set<ApiKeySurface>>(() => new Set(["mcp", "rest"]));
   const [selectedCollections, setSelectedCollections] = useState<Set<string>>(
     () => new Set(initialCollectionIds ?? []),
   );
   const [selectedCapabilities, setSelectedCapabilities] = useState<Set<Capability>>(new Set());
   const [toolExposure, setToolExposure] = useState<ToolExposure>("flat");
-  const [apiAccess, setApiAccess] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   function reset() {
     setStep(1);
     setName("");
-    setScopeKind("all");
-    setAdvancedOpen(false);
-    setSelectedServers(new Set());
+    setSurfaces(new Set(["mcp", "rest"]));
     setSelectedCollections(new Set(initialCollectionIds ?? []));
     setSelectedCapabilities(new Set());
     setToolExposure("flat");
-    setApiAccess(true);
     setSubmitting(false);
   }
 
@@ -105,11 +98,10 @@ export function NewApiKeyDialog({
         return next;
       });
   }
-  const toggleServer = toggle(setSelectedServers);
   const toggleCollection = toggle(setSelectedCollections);
   const toggleCapability = toggle(setSelectedCapabilities);
 
-  const step1Valid = name.trim().length > 0 && (scopeKind === "all" || selectedServers.size > 0);
+  const step1Valid = name.trim().length > 0 && surfaces.size > 0;
 
   async function onCreate() {
     if (!step1Valid) {
@@ -120,25 +112,13 @@ export function NewApiKeyDialog({
     const cols = selectedCollections.size > 0 ? [...selectedCollections] : undefined;
     const caps = selectedCapabilities.size > 0 ? [...selectedCapabilities] : undefined;
     try {
-      const created =
-        scopeKind === "restricted"
-          ? await createApiKeyAction({
-              name: name.trim(),
-              scopeKind: "restricted",
-              mcpServerIds: [...selectedServers],
-              apiAccess,
-              collections: cols,
-              capabilities: caps,
-              toolExposure,
-            })
-          : await createApiKeyAction({
-              name: name.trim(),
-              scopeKind: "all",
-              apiAccess,
-              collections: cols,
-              capabilities: caps,
-              toolExposure,
-            });
+      const created = await createApiKeyAction({
+        name: name.trim(),
+        surfaces: [...surfaces],
+        collections: cols,
+        capabilities: caps,
+        toolExposure,
+      });
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem(`api-key-bearer:${created.id}`, created.cleartext);
       }
@@ -162,12 +142,6 @@ export function NewApiKeyDialog({
       setStep(3);
     }
   }
-
-  const serverItems: SelectableItem[] = servers.map((s) => ({
-    id: s.id,
-    label: s.name,
-    sublabel: s.slug,
-  }));
 
   const railSteps: WizardStepItem[] = [
     { value: 1, title: tw("steps.basics"), description: tw("steps.basicsDescription") },
@@ -218,11 +192,11 @@ export function NewApiKeyDialog({
                     {name.trim() || tw("summaryUnnamed")}
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    <Badge variant="soft" className="font-mono text-[10px]">
-                      {scopeKind === "all"
-                        ? t("list.scopeAll")
-                        : t("list.scopeRestrictedCount", { count: selectedServers.size })}
-                    </Badge>
+                    {[...surfaces].map((s) => (
+                      <Badge key={s} variant="soft" className="font-mono text-[10px]">
+                        {t(`list.surface.${s}`)}
+                      </Badge>
+                    ))}
                     <Badge variant="soft" className="font-mono text-[10px]">
                       {selectedCapabilities.size === 0
                         ? tw("allCapabilities")
@@ -258,82 +232,7 @@ export function NewApiKeyDialog({
                       />
                     </div>
 
-                    <label className="flex items-start gap-2 text-sm">
-                      <Checkbox
-                        checked={apiAccess}
-                        onCheckedChange={(checked) => setApiAccess(!!checked)}
-                        className="mt-0.5"
-                      />
-                      <div className="grid gap-0.5">
-                        <span className="font-medium">{t("newDialog.apiAccessLabel")}</span>
-                        <span className="text-muted-foreground text-[11px]">
-                          {t("newDialog.apiAccessHelp")}
-                        </span>
-                      </div>
-                    </label>
-
-                    {/* The endpoint (server) axis is a power-user lockdown: by
-                        default a grant reaches all endpoints and the concrete URL
-                        is derived from the collections picked in step 2. Tuck it
-                        behind Advanced so the common path is name → knowledge →
-                        abilities, not "pick a server URL". */}
-                    <Collapsible
-                      open={advancedOpen}
-                      onOpenChange={setAdvancedOpen}
-                      className="border-border-subtle rounded-lg border"
-                    >
-                      <CollapsibleTrigger
-                        render={
-                          <button
-                            type="button"
-                            className="group hover:bg-muted/40 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left"
-                          >
-                            <ChevronRight
-                              className="text-muted-foreground size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-90"
-                              aria-hidden
-                            />
-                            <span className="flex-1 text-sm font-medium">{tw("advanced")}</span>
-                            <Badge variant="soft" className="font-mono text-[10px]">
-                              {scopeKind === "all"
-                                ? t("list.scopeAll")
-                                : t("list.scopeRestrictedCount", { count: selectedServers.size })}
-                            </Badge>
-                          </button>
-                        }
-                      />
-                      <CollapsibleContent>
-                        <div className="border-border-subtle grid gap-2 border-t p-3">
-                          <Label>{t("newDialog.scopeLabel")}</Label>
-                          <p className="text-muted-foreground text-[11px]">{tw("advancedHint")}</p>
-                          <RadioGroup
-                            value={scopeKind}
-                            onValueChange={(v) => setScopeKind(v as "all" | "restricted")}
-                          >
-                            <RadioGroupCard
-                              value="all"
-                              title={t("newDialog.scopeAll")}
-                              description={t("newDialog.scopeAllHelp")}
-                            />
-                            <RadioGroupCard
-                              value="restricted"
-                              title={t("newDialog.scopeRestricted")}
-                              description={t("newDialog.scopeRestrictedHelp")}
-                            />
-                          </RadioGroup>
-                          {scopeKind === "restricted" ? (
-                            <SelectableList
-                              items={serverItems}
-                              selected={selectedServers}
-                              onToggle={toggleServer}
-                              searchPlaceholder={tw("serverSearchPlaceholder")}
-                              emptyText={t("newDialog.noServersAvailable")}
-                              noMatchText={tw("noServerMatch")}
-                              countLabel={(n) => tw("serversSelected", { count: n })}
-                            />
-                          ) : null}
-                        </div>
-                      </CollapsibleContent>
-                    </Collapsible>
+                    <SurfacesField surfaces={surfaces} onChange={setSurfaces} />
                   </div>
                 ) : null}
 
@@ -369,16 +268,8 @@ export function NewApiKeyDialog({
                         value={name.trim() || "—"}
                       />
                       <WizardReviewRow
-                        label={tw("reviewServerScope")}
-                        value={
-                          scopeKind === "all"
-                            ? t("list.scopeAll")
-                            : t("list.scopeRestrictedCount", { count: selectedServers.size })
-                        }
-                      />
-                      <WizardReviewRow
-                        label={t("newDialog.apiAccessLabel")}
-                        value={apiAccess ? tw("valueYes") : tw("valueNo")}
+                        label={t("scope.surfacesLabel")}
+                        value={[...surfaces].map((s) => t(`list.surface.${s}`)).join(" + ")}
                       />
                       <WizardReviewRow
                         label={t("scope.capabilitiesLabel")}

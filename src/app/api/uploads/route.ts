@@ -59,12 +59,12 @@ export async function POST(request: Request): Promise<Response> {
       error: "invalid bearer (api_key required)",
     });
   }
-  if (!resolved.apiAccess) {
+  if (!resolved.surfaces.includes("rest")) {
     log.warn(
-      { stage: "auth", reason: "no-api-access" },
-      "/api/uploads rejected: key lacks api access",
+      { stage: "auth", reason: "no-rest-surface" },
+      "/api/uploads rejected: grant lacks the rest surface",
     );
-    return mcpJsonError(403, { error: "api key does not have API access" });
+    return mcpJsonError(403, { error: "this grant's bearer is not valid on the REST surface" });
   }
 
   // ---- Multipart parse ----

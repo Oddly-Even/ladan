@@ -11,12 +11,15 @@
  * (`POST /mcp-servers/settings/{id}/` with `env_vars.token`), sync
  * (`/tools/sync/`), and approve (`/tools/review/approve-all/`).
  *
- * Credential model: the bearer Eneo presents to Ladan is a restricted Ladan
- * `api_key` scoped to exactly the exposed servers. Ladan never stores api_key
- * cleartext (only a hash), and Eneo never hands a stored credential back — so a
- * re-pair *re-mints* the callback key and re-pushes it to every Eneo server's
- * settings. This keeps every Eneo registration's token valid without trying to
- * recover an unrecoverable secret. The prior key is revoked first.
+ * Credential model: the bearer Eneo presents to Ladan is a Ladan `api_key`
+ * whose collection ceiling (and any explicit-only capabilities) is **derived
+ * from the exposed servers** at pair time (`derivePairingScope`), so the key
+ * reaches exactly the knowledge those endpoints serve — re-derived on every
+ * re-pair. Ladan never stores api_key cleartext (only a hash), and Eneo never
+ * hands a stored credential back — so a re-pair *re-mints* the callback key
+ * and re-pushes it to every Eneo server's settings. This keeps every Eneo
+ * registration's token valid without trying to recover an unrecoverable
+ * secret. The prior key is revoked first.
  *
  * Keeps the command (`src/lib/commands/eneo.ts`) thin: this module owns the
  * Eneo-side choreography; the command owns authz + audit.
@@ -26,6 +29,8 @@ import { db } from "@/lib/db/client";
 import { mcpServer } from "@/lib/db/schema";
 import { createApiKey, revokeApiKey } from "@/lib/auth/api-keys";
 import { mcpEndpointFor } from "@/lib/mcp/mcp-servers";
+import { derivePairingScope } from "@/lib/mcp/pairing-scope";
+import { IMPLICIT_CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 import {
   clearPairingState,
   getConnectionPublic,
@@ -91,10 +96,18 @@ export async function pairConnection(
 
   // Fresh callback key every pair (see file header). Revoke the prior one first.
   if (conn.callbackApiKeyId) await revokeApiKey(conn.callbackApiKeyId);
+  const scope = await derivePairingScope(serverIds);
   const key = await createApiKey({
     name: `Eneo pairing — ${conn.label}`,
-    scopeKind: "restricted",
-    mcpServerIds: serverIds,
+    surfaces: ["mcp"],
+    collectionIds: scope.collectionIds,
+    // An exposed control plane (management) implies its explicit-only
+    // capability; the implicit retrieval bundles must then be listed too
+    // (an array scope is exhaustive).
+    capabilities:
+      scope.explicitCapabilities.length > 0
+        ? [...IMPLICIT_CAPABILITIES, ...scope.explicitCapabilities]
+        : undefined,
     origin: "eneo",
     groupLabel: conn.label,
   });

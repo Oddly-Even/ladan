@@ -11,23 +11,26 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireCanApi } from "@/lib/auth/authz";
 import { createApiKey, listApiKeys } from "@/lib/auth/api-keys";
+import { OPERATOR_GRANT_SURFACES } from "@/lib/auth/surfaces";
 import { withAudit } from "@/lib/audit/audited";
 
 export const dynamic = "force-dynamic";
 
-const CreateInputSchema = z.discriminatedUnion("scopeKind", [
-  z.object({
+const CreateInputSchema = z
+  .object({
     name: z.string().min(1).max(120),
-    scopeKind: z.literal("all"),
-    apiAccess: z.boolean(),
-  }),
-  z.object({
-    name: z.string().min(1).max(120),
-    scopeKind: z.literal("restricted"),
-    mcpServerIds: z.array(z.string().uuid()).min(1),
-    apiAccess: z.boolean(),
-  }),
-]);
+    /** Where the bearer is valid. Omit for ['mcp','rest']. */
+    surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.surfaces?.includes("provisioning") && v.surfaces.length > 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["surfaces"],
+        message: "a provisioning grant is exclusive — it cannot carry other surfaces",
+      });
+    }
+  });
 
 export async function GET(_request: Request) {
   const { denied } = await requireCanApi("manage", "ApiKey");
@@ -51,24 +54,10 @@ export async function POST(request: Request) {
       targetType: "api_key",
       params: {
         name: parsed.data.name,
-        scopeKind: parsed.data.scopeKind,
-        apiAccess: parsed.data.apiAccess,
-        ...(parsed.data.scopeKind === "restricted"
-          ? { mcpServerIds: parsed.data.mcpServerIds }
-          : {}),
+        surfaces: parsed.data.surfaces ?? ["mcp", "rest"],
       },
     },
-    async () =>
-      createApiKey(
-        parsed.data.scopeKind === "restricted"
-          ? {
-              name: parsed.data.name,
-              scopeKind: "restricted",
-              mcpServerIds: parsed.data.mcpServerIds,
-              apiAccess: parsed.data.apiAccess,
-            }
-          : { name: parsed.data.name, scopeKind: "all", apiAccess: parsed.data.apiAccess },
-      ),
+    async () => createApiKey({ name: parsed.data.name, surfaces: parsed.data.surfaces }),
   );
   return NextResponse.json(created, { status: 201 });
 }

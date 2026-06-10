@@ -34,11 +34,13 @@ export type GrantEffectiveEndpoint = {
 };
 
 /**
- * The tools a grant actually exposes, grouped by the endpoint it reaches. A
- * `scopeKind: "all"` grant reaches every `api_key`-mode endpoint; a restricted
- * grant reaches only its listed ones. Per endpoint, the tool list is the
- * collection-clamped materialization (`toolsForMcpServer({ collectionCeiling })`)
- * minus any kind the grant's capability ceiling drops — mirroring `server.ts`.
+ * The tools a grant actually exposes, grouped by the endpoint it reaches.
+ * Every `api_key`-mode data endpoint accepts the grant; per endpoint, the tool
+ * list is the collection-clamped materialization
+ * (`toolsForMcpServer({ collectionCeiling })`) minus any kind the grant's
+ * capability ceiling drops — mirroring `server.ts`. Endpoints whose surface
+ * clamps to zero tools are dropped (a ceilinged grant "reaches" them but sees
+ * nothing there).
  */
 export async function apiKeyEffectiveToolsAction(
   apiKeyId: string,
@@ -51,13 +53,9 @@ export async function apiKeyEffectiveToolsAction(
 
   // Exclude system endpoints (management, grounding) — infrastructure, not the
   // grant's own data endpoints. Mirrors the grant detail page's reachable list.
-  const apiKeyServers = (await listMcpServers()).filter(
+  const reachable = (await listMcpServers()).filter(
     (s) => s.authMode === "api_key" && !isSystemEndpoint(s),
   );
-  const reachable =
-    grant.scopeKind === "all"
-      ? apiKeyServers
-      : apiKeyServers.filter((s) => grant.mcpServerIds.includes(s.id));
 
   const locale = (await getLocale()) as AppLocale;
   const baseUrl = loadConfig().PUBLIC_BASE_URL;
@@ -92,7 +90,9 @@ export async function apiKeyEffectiveToolsAction(
         description: operatorToolDescription(t.kind ?? "", locale) ?? t.description,
         kind: t.kind ?? null,
       }));
-    out.push({ slug: server.slug, name: server.name, tools: effective });
+    if (effective.length > 0) {
+      out.push({ slug: server.slug, name: server.name, tools: effective });
+    }
   }
   return out;
 }

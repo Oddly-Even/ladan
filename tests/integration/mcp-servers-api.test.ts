@@ -24,10 +24,9 @@ import { provisionMcpFromTemplate } from "@/lib/mcp/provisioning";
 import { createTemplateServerCommand } from "@/lib/commands/mcp-servers";
 import { authzFromActor, AuthzError } from "@/lib/auth/authz-context";
 import {
-  apiKeyHasAccessToMcp,
   createApiKey,
   resolveApiKey,
-  resolveApiKeyMcpGrant,
+  resolveApiKeyGrant,
   revokeApiKey,
   rotateApiKey,
   setApiKeyScope,
@@ -44,7 +43,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_mcp_server, collection, embedding_model, embedding_cache, completion_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, embedding_model, embedding_cache, completion_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -87,16 +86,16 @@ describe("provisionMcpFromTemplate (generic POST /api/mcp-servers)", () => {
     expect(created.authMode).toBe("api_key");
     expect(created.mcpEndpoint).toMatch(/\/mcp\/fw-tenant-x$/);
 
-    // Mint an api_key scoped to this server and verify it resolves + grants access.
+    // Mint an mcp-surface api_key and verify it resolves (any such key
+    // authorizes on any api_key-mode endpoint — no per-server axis).
     const key = await createApiKey({
       name: "tenant-x access",
-      scopeKind: "restricted",
-      mcpServerIds: [created.id],
+      surfaces: ["mcp"],
     });
     expect(key.cleartext.length).toBeGreaterThan(20);
     const resolved = await resolveApiKey(key.cleartext);
     expect(resolved?.apiKeyId).toBe(key.id);
-    expect(await apiKeyHasAccessToMcp(key.id, created.id)).toBe(true);
+    expect(resolved?.surfaces).toContain("mcp");
   });
 
   it("rejects unknown template", async () => {
@@ -197,11 +196,8 @@ describe("rotateApiKey", () => {
         completion_model_id: completion.id,
       },
     });
-    const original = await createApiKey({
-      name: "rotate target",
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
-    });
+    void server;
+    const original = await createApiKey({ name: "rotate target", surfaces: ["mcp"] });
 
     const rotated = await rotateApiKey(original.id);
     expect(rotated).not.toBeNull();
@@ -235,11 +231,7 @@ describe("bearer-auth cache invalidation", () => {
         completion_model_id: completion.id,
       },
     });
-    const key = await createApiKey({
-      name: "cache target",
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
-    });
+    const key = await createApiKey({ name: "cache target", surfaces: ["mcp"] });
     return { server, key, embedding, completion };
   }
 
@@ -262,29 +254,14 @@ describe("bearer-auth cache invalidation", () => {
     expect(await resolveApiKey(key.cleartext)).toBeNull();
   });
 
-  it("scope change busts a warm grant entry — access flips on the very next call", async () => {
-    const { server, key, embedding, completion } = await makeServerAndKey();
-    const other = await provisionMcpFromTemplate({
-      slug: "cache-test-other",
-      name: "Cache test other",
-      templateId: "file-workbench",
-      parameterValues: {
-        embedding_model_id: embedding.id,
-        completion_model_id: completion.id,
-      },
-    });
+  it("scope change busts a warm grant entry — the ceiling flips on the very next call", async () => {
+    const { key } = await makeServerAndKey();
 
-    // Warm both grant entries.
-    expect((await resolveApiKeyMcpGrant(key.id, server.id))?.hasAccess).toBe(true);
-    expect((await resolveApiKeyMcpGrant(key.id, other.id))?.hasAccess).toBe(false);
+    // Warm the grant entry (unscoped: all capabilities).
+    expect((await resolveApiKeyGrant(key.id))?.ceiling.capabilities).toBeNull();
 
-    await setApiKeyScope(key.id, {
-      scopeKind: "restricted",
-      mcpServerIds: [other.id],
-      apiAccess: false,
-    });
+    await setApiKeyScope(key.id, { capabilities: ["knowledge"] });
 
-    expect((await resolveApiKeyMcpGrant(key.id, server.id))?.hasAccess).toBe(false);
-    expect((await resolveApiKeyMcpGrant(key.id, other.id))?.hasAccess).toBe(true);
+    expect((await resolveApiKeyGrant(key.id))?.ceiling.capabilities).toEqual(["knowledge"]);
   });
 });

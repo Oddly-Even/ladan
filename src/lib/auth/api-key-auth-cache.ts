@@ -10,8 +10,8 @@
  *    sha256 (not argon2) is safe as the cache key — the token carries 256
  *    bits of entropy, the digest never leaves the process, and lookup is
  *    hash-equality so there is no timing channel on the cleartext.
- *  - **Grant entries**: `(apiKeyId, mcpServerId)` → access + the
- *    **un-narrowed** ceiling + policy + ABAC bindings. ABAC *narrowing* is
+ *  - **Grant entries**: `apiKeyId` → the **un-narrowed** ceiling + policy +
+ *    ABAC bindings (grants carry no per-server state). ABAC *narrowing* is
  *    deliberately NOT cached: it depends on per-request forwarded-identity
  *    headers and on collection `resource_tag` rows that mutate outside the
  *    api-key service functions. Caching the narrowed result would leave a
@@ -34,7 +34,7 @@
  */
 import { createHash } from "node:crypto";
 import { loadConfig } from "@/lib/config";
-import type { ApiKeyMcpGrant, ResolvedApiKey } from "@/lib/auth/api-keys"; // type-only: erased at runtime, no import cycle
+import type { ApiKeyGrant, ResolvedApiKey } from "@/lib/auth/api-keys"; // type-only: erased at runtime, no import cycle
 
 const MAX_ENTRIES = 1000;
 
@@ -53,8 +53,7 @@ type BearerEntry = {
 };
 
 type GrantEntry = {
-  apiKeyId: string;
-  value: ApiKeyMcpGrant;
+  value: ApiKeyGrant;
   expiresAt: number;
 };
 
@@ -102,27 +101,26 @@ export function putCachedBearer(cacheKey: string, value: ResolvedApiKey): void {
   });
 }
 
-export function getCachedGrant(apiKeyId: string, mcpServerId: string): ApiKeyMcpGrant | null {
-  const entry = grantCache.get(grantKey(apiKeyId, mcpServerId));
+export function getCachedGrant(apiKeyId: string): ApiKeyGrant | null {
+  const entry = grantCache.get(apiKeyId);
   if (!entry) return null;
   if (entry.expiresAt <= Date.now()) {
-    grantCache.delete(grantKey(apiKeyId, mcpServerId));
+    grantCache.delete(apiKeyId);
     return null;
   }
   return entry.value;
 }
 
-export function putCachedGrant(apiKeyId: string, mcpServerId: string, value: ApiKeyMcpGrant): void {
+export function putCachedGrant(apiKeyId: string, value: ApiKeyGrant): void {
   const ttl = ttlMs();
   if (ttl <= 0) return;
-  const key = grantKey(apiKeyId, mcpServerId);
-  evictIfFull(grantCache, key);
-  grantCache.set(key, { apiKeyId, value, expiresAt: Date.now() + ttl });
+  evictIfFull(grantCache, apiKeyId);
+  grantCache.set(apiKeyId, { value, expiresAt: Date.now() + ttl });
 }
 
 /**
  * Drop every cached entry derived from the given key — bearer entries by
- * value-scan (the maps are small and capped), grant entries by key scan.
+ * value-scan (the maps are small and capped), the grant entry by key.
  * Called by the api-key service functions after rotate / revoke / delete /
  * scope / binding writes.
  */
@@ -130,9 +128,7 @@ export function invalidateApiKey(apiKeyId: string): void {
   for (const [k, entry] of bearerCache) {
     if (entry.value.apiKeyId === apiKeyId) bearerCache.delete(k);
   }
-  for (const [k, entry] of grantCache) {
-    if (entry.apiKeyId === apiKeyId) grantCache.delete(k);
-  }
+  grantCache.delete(apiKeyId);
 }
 
 /**
@@ -143,10 +139,6 @@ export function invalidateApiKey(apiKeyId: string): void {
 export function _resetApiKeyAuthCache(): void {
   bearerCache.clear();
   grantCache.clear();
-}
-
-function grantKey(apiKeyId: string, mcpServerId: string): string {
-  return `${apiKeyId}:${mcpServerId}`;
 }
 
 /** Drop-oldest when at capacity (Map preserves insertion order). */

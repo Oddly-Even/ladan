@@ -2,9 +2,10 @@
  * OpenWebUI pairing (Phase 2: callback key + tool-server registration).
  *
  * `pairConnection` derives the reverse-direction OpenWebUI config from the
- * stored admin connection: it mints a restricted callback api_key scoped to the
- * exposed MCP servers and registers one OpenAPI tool server per server in
- * OpenWebUI's `TOOL_SERVER_CONNECTIONS`. OpenWebUI is stubbed via a stateful
+ * stored admin connection: it mints an mcp-surface callback api_key (the `rest`
+ * surface gated on the file bridge install; collection ceiling derived from the
+ * exposed servers' collections) and registers one OpenAPI tool server per
+ * exposed server in OpenWebUI's `TOOL_SERVER_CONNECTIONS`. OpenWebUI is stubbed via a stateful
  * fetch mock that persists the posted tool-server list so re-pair idempotency
  * is observable. Also asserts the Phase 1 host-uniqueness invariant.
  */
@@ -225,18 +226,22 @@ afterEach(async () => {
 });
 
 describe("OpenWebUI pairing — callback key + tool servers", () => {
-  it("mints a restricted key scoped to the exposed servers and registers them as tool servers", async () => {
+  it("mints an mcp-surface key (rest gated on the bridge) and registers the exposed servers as tool servers", async () => {
     const a = await createMcpServer({ slug: "kb", name: "Knowledge", auth: { mode: "api_key" } });
     const b = await createMcpServer({ slug: "svc", name: "Services", auth: { mode: "api_key" } });
     const stub = stubOpenWebUi();
 
     const result = await pairConnection(connectionId, { exposedServerIds: [a.id, b.id] });
 
-    // (a) the callback key is restricted, scoped to exactly the exposed servers.
+    // (a) the callback key carries the mcp surface plus rest (the bridge
+    // installed, so OpenWebUI can stage files); these bare freeform servers
+    // expose no collections, so the derived ceiling is empty (unceilinged) and
+    // no explicit capability is implied.
     expect(result.keyReused).toBe(false);
     const scope = await loadApiKeyWithScope(result.callbackApiKeyId);
-    expect(scope?.scopeKind).toBe("restricted");
-    expect([...(scope?.mcpServerIds ?? [])].sort()).toEqual([a.id, b.id].sort());
+    expect(scope?.surfaces).toEqual(["mcp", "rest"]);
+    expect(scope?.collectionIds).toEqual([]);
+    expect(scope?.capabilities).toBeNull();
 
     // (b) one tool-server entry per exposed server, posted with the right
     // URL + bearer, and the installed key resolves back to the minted key.

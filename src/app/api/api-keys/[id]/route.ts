@@ -13,6 +13,7 @@ import {
   setApiKeyScope,
   updateApiKey,
 } from "@/lib/auth/api-keys";
+import { OPERATOR_GRANT_SURFACES } from "@/lib/auth/surfaces";
 import { withAudit } from "@/lib/audit/audited";
 
 export const dynamic = "force-dynamic";
@@ -22,14 +23,18 @@ const ParamsSchema = z.object({ id: z.string().uuid() });
 const PatchInputSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   scope: z
-    .discriminatedUnion("scopeKind", [
-      z.object({ scopeKind: z.literal("all"), apiAccess: z.boolean() }),
-      z.object({
-        scopeKind: z.literal("restricted"),
-        mcpServerIds: z.array(z.string().uuid()).min(1),
-        apiAccess: z.boolean(),
-      }),
-    ])
+    .object({
+      surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1),
+    })
+    .superRefine((v, ctx) => {
+      if (v.surfaces.includes("provisioning") && v.surfaces.length > 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["surfaces"],
+          message: "a provisioning grant is exclusive — it cannot carry other surfaces",
+        });
+      }
+    })
     .optional(),
 });
 
@@ -68,10 +73,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       }
       if (body.data.scope) {
         const updated = await setApiKeyScope(parsed.data.id, {
-          scopeKind: body.data.scope.scopeKind,
-          mcpServerIds:
-            body.data.scope.scopeKind === "restricted" ? body.data.scope.mcpServerIds : [],
-          apiAccess: body.data.scope.apiAccess,
+          surfaces: body.data.scope.surfaces,
         });
         if (!updated) return null;
       }

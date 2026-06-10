@@ -709,7 +709,8 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       name: "get_api_key",
       resource: "api_keys",
       title: "Get API key",
-      description: "Fetch one API key with its MCP-server scope.",
+      description:
+        "Fetch one API key (Access grant) with its scope (surfaces, collections, capabilities).",
     },
     "id",
     uuid("API key id (UUID)."),
@@ -722,7 +723,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "api_keys",
       title: "Create API key",
       description:
-        "Mint an API key, optionally caller-scoped to specific collections and capability bundles (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices) so it sees exactly that knowledge + those tools over a shared endpoint — no per-assistant server needed. Omit `collections`/`capabilities` for unrestricted. Returns the cleartext token once — store it securely.",
+        "Mint an API key (Access grant), optionally scoped to specific collections and capability bundles (knowledge, deep_retrieve, overview, file_workbench, feeds, eservices) so it sees exactly that knowledge + those tools over any shared endpoint. `surfaces` says where the bearer is valid (mcp/rest/provisioning; default mcp+rest). Omit `collections`/`capabilities` for all knowledge + all retrieval capabilities; the privileged `management`/`openwebui_admin` capabilities must be granted explicitly. Returns the cleartext token once — store it securely.",
     },
     ApiKeyCreateSchema,
     ApiKeyCreateWireShape,
@@ -749,7 +750,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "api_keys",
       title: "Set API key scope",
       description:
-        "Change an API key's scope: server axis (all vs restricted to specific MCP servers), REST API access, and the caller-scope axes — `collections` (collection-id ceiling) and `capabilities` (bundles). Both caller-scope axes are a full replace: pass them to set, omit `collections` for all collections and `capabilities` for all capabilities.",
+        "Change an API key's scope: `surfaces` (where the bearer is valid: mcp/rest/provisioning), `collections` (collection-id ceiling), and `capabilities` (bundles). The scope axes are a full replace: omit `collections` for all collections and `capabilities` for all retrieval capabilities (the privileged management/openwebui_admin capabilities must be listed explicitly).",
     },
     "id",
     uuid("API key id (UUID)."),
@@ -794,7 +795,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "api_keys",
       title: "Set API key push-source access",
       description:
-        "Replace which push data sources a restricted API key may upsert documents to (full replace — pass the complete desired set, empty to deny all). Only meaningful for restricted keys; keys with full access reach every push source and ignore this list.",
+        "Replace which push data sources an API key may upsert documents to (full replace). No rows means the key reaches every push source; pass the complete desired set to restrict it to exactly those.",
     },
     "id",
     uuid("API key id (UUID)."),

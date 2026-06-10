@@ -22,7 +22,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_mcp_server, collection, collection_embedding_model, crawl_source, data_source, source_document, embedding_model, embedding_cache, completion_model, rerank_model, transcription_model, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, collection_embedding_model, crawl_source, data_source, source_document, embedding_model, embedding_cache, completion_model, rerank_model, transcription_model, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -58,7 +58,9 @@ describe("exportSpec()", () => {
           parameterValues: { collections: ["docs"] },
         },
       ],
-      apiKeys: [{ name: "ci", scopeKind: "restricted", mcpServers: ["kb"], apiAccess: true }],
+      apiKeys: [
+        { name: "ci", surfaces: ["mcp"], capabilities: ["knowledge"], collections: ["docs"] },
+      ],
     });
 
     const exported = await exportSpec(admin);

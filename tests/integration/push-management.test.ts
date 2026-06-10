@@ -130,7 +130,7 @@ describe("push source management", () => {
 
   it("pauses ingestion: drain skips, REST returns 409, resume drains", async () => {
     const { source } = await seed();
-    const key = await createApiKey({ name: "mgmt key", scopeKind: "all" });
+    const key = await createApiKey({ name: "mgmt key" });
     await db.insert(apiKeyDataSource).values({ apiKeyId: key.id, dataSourceId: source.id });
 
     await upsertPushDocumentRaw(source.id, {

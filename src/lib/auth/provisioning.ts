@@ -44,10 +44,13 @@ export async function resolveProvisioningBearer(request: Request): Promise<Provi
       denied: NextResponse.json({ error: "bearer not recognised or revoked" }, { status: 401 }),
     };
   }
-  if (!resolved.provisioning) {
+  if (!resolved.surfaces.includes("provisioning")) {
     return {
       apiKeyId: null,
-      denied: NextResponse.json({ error: "api key lacks provisioning authority" }, { status: 403 }),
+      denied: NextResponse.json(
+        { error: "this grant's bearer is not valid on the provisioning surface" },
+        { status: 403 },
+      ),
     };
   }
   return { apiKeyId: resolved.apiKeyId, denied: null };

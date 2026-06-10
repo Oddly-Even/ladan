@@ -19,7 +19,7 @@ import { createProviderCredential, loadProviderCredential } from "@/lib/provider
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { createMcpServer } from "@/lib/mcp/mcp-servers";
-import { apiKeyHasAccessToMcp, createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
+import { createApiKey, resolveApiKey } from "@/lib/auth/api-keys";
 import { decryptString } from "@/lib/crypto/encryption";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 
@@ -114,14 +114,13 @@ describe("sub-task 2: bootstrap pipeline", () => {
 
     const key = await createApiKey({
       name: "sundsvall-public access",
-      scopeKind: "restricted",
-      mcpServerIds: [server.id],
+      surfaces: ["mcp"],
     });
     expect(key.cleartext).toMatch(/^[A-Za-z0-9_-]{40,}$/);
 
     const right = await resolveApiKey(key.cleartext);
     expect(right?.apiKeyId).toBe(key.id);
-    expect(await apiKeyHasAccessToMcp(key.id, server.id)).toBe(true);
+    expect(right?.surfaces).toEqual(["mcp"]);
 
     expect(await resolveApiKey("not-the-real-token")).toBeNull();
   });

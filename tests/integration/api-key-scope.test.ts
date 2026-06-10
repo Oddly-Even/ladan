@@ -40,7 +40,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.execute(
-    sql`TRUNCATE mcp_server, api_key, api_key_mcp_server, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE mcp_server, api_key, api_key_collection, collection, embedding_model, embedding_cache, provider_credential RESTART IDENTITY CASCADE`,
   );
 });
 
@@ -189,7 +189,6 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     // A minting key itself scoped to {collections:[A], capabilities:[knowledge]}.
     const minting = await createApiKey({
       name: "minting",
-      scopeKind: "all",
       collectionIds: [a.id],
       capabilities: ["knowledge"],
     });
@@ -211,8 +210,6 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     await expect(
       createApiKeyCommand(callerAuthz, {
         name: "child",
-        scopeKind: "all",
-        apiAccess: true,
         collections: [b.id], // B is outside the minting key's [A] ceiling
         capabilities: ["knowledge"],
       }),
@@ -224,8 +221,6 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     await expect(
       createApiKeyCommand(callerAuthz, {
         name: "child",
-        scopeKind: "all",
-        apiAccess: true,
         collections: [a.id],
         capabilities: ["file_workbench"], // outside the minting key's [knowledge]
       }),
@@ -237,8 +232,6 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     await expect(
       createApiKeyCommand(callerAuthz, {
         name: "child",
-        scopeKind: "all",
-        apiAccess: true,
         collections: [a.id],
         // capabilities omitted ⇒ "all" — broader than the minting key's [knowledge]
       }),
@@ -249,8 +242,6 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     const { a, callerAuthz } = await setup();
     const child = await createApiKeyCommand(callerAuthz, {
       name: "child",
-      scopeKind: "all",
-      apiAccess: true,
       collections: [a.id],
       capabilities: ["knowledge"],
     });
@@ -261,8 +252,6 @@ describe("creator-ceiling attenuation on create_api_key", () => {
     const { b, operatorAuthz } = await setup();
     const child = await createApiKeyCommand(operatorAuthz, {
       name: "wide",
-      scopeKind: "all",
-      apiAccess: true,
       collections: [b.id],
       capabilities: ["file_workbench"],
     });

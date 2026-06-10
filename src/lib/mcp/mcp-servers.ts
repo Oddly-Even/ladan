@@ -17,7 +17,7 @@ import { collection, mcpServer, mcpServerTool } from "@/lib/db/schema";
 import {
   narrowCollectionCeilingForSubject,
   resolveApiKey,
-  resolveApiKeyMcpGrant,
+  resolveApiKeyGrant,
   type ApiKeyCeiling,
 } from "@/lib/auth/api-keys";
 import { resolveForwardedSubject } from "@/lib/auth/identity/resolve-subject";
@@ -353,8 +353,9 @@ export async function deleteMcpServerBySlug(slug: string): Promise<string | null
  * Per-request auth resolution for the `/mcp/{slug}` route handler.
  * Dispatches by the row's `auth_mode`:
  *   - `api_key`: looks up the bearer in `api_key` (prefix-indexed, argon2-
- *     verified), checks `apiKeyHasAccessToMcp(apiKeyId, row.id)`. On
- *     success returns `{ id, identity: null, apiKeyId }`.
+ *     verified) and requires the grant's `mcp` surface — there is no
+ *     per-server access check. On success returns `{ id, identity, apiKeyId,
+ *     keyCeiling }` with the grant's (ABAC-narrowed) ceiling.
  *   - `oauth`: validates the JWT against the deployment's OAUTH_ISSUER
  *     (audience derived per-resource from PUBLIC_BASE_URL + slug, or the
  *     OAUTH_AUDIENCE override), then enforces the row's effective
@@ -466,15 +467,28 @@ export async function resolveMcpServerForRequest(
         slug: row.slug,
       };
     }
+    // Surface gate: any api_key-mode endpoint accepts any grant whose bearer
+    // is valid on the MCP surface — what the caller then SEES is the grant's
+    // own collection/capability ceiling. provisioning/rest/chat-only keys are
+    // rejected here.
+    if (!resolved.surfaces.includes("mcp")) {
+      return {
+        ok: false,
+        code: "insufficient_scope",
+        message: "this grant's bearer is not valid on the MCP surface",
+        audience: null,
+        slug: row.slug,
+      };
+    }
     // One combined (and TTL-cached) load of everything the grant decides:
-    // server access, collection/capability ceiling, end-user policy, ABAC
-    // bindings. See resolveApiKeyMcpGrant + api-key-auth-cache.ts.
-    const grant = await resolveApiKeyMcpGrant(resolved.apiKeyId, row.id);
-    if (!grant || !grant.hasAccess) {
+    // collection/capability ceiling, end-user policy, ABAC bindings. See
+    // resolveApiKeyGrant + api-key-auth-cache.ts.
+    const grant = await resolveApiKeyGrant(resolved.apiKeyId);
+    if (!grant) {
       return {
         ok: false,
         code: "invalid_token",
-        message: "api key is not scoped to this mcp server",
+        message: "bearer not recognised or revoked",
         audience: null,
         slug: row.slug,
       };

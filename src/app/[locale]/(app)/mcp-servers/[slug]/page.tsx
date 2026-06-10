@@ -19,8 +19,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { McpServerActions } from "../mcp-server-actions";
 import { McpServerTitleEditor } from "./_components/mcp-server-title-editor";
-import { listApiKeysForMcpServer } from "@/lib/auth/api-keys";
-import { KeysWithAccessPanel } from "./_components/keys-with-access-panel";
+import { listApiKeys } from "@/lib/auth/api-keys";
+import { KeysWithAccessPanel, type GrantOnEndpointRow } from "./_components/keys-with-access-panel";
 import { AuthModeBadge } from "../auth-mode-badge";
 import { ManagementBadge } from "../management-badge";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
@@ -79,11 +79,22 @@ export default async function McpServerDetailPage({
   const server = await loadMcpServerBySlug(slug);
   if (!server) notFound();
 
-  const [usage, keysWithAccess, tags] = await Promise.all([
+  const [usage, allKeys, tags] = await Promise.all([
     mcpServerUsageSummary(server.id),
-    server.authMode === "api_key" ? listApiKeysForMcpServer(server.id) : Promise.resolve([]),
+    server.authMode === "api_key" ? listApiKeys() : Promise.resolve([]),
     listResourceTagsById("mcp_server", server.id),
   ]);
+  // Every active mcp-surface grant authorizes on this endpoint; its own
+  // collection/capability ceiling decides what it sees here.
+  const keysWithAccess: GrantOnEndpointRow[] = allKeys
+    .filter((k) => k.revokedAt === null && k.surfaces.includes("mcp"))
+    .map((k) => ({
+      id: k.id,
+      name: k.name,
+      tokenPreview: k.tokenPreview,
+      revoked: k.revokedAt !== null,
+      ceilinged: k.collectionIds.length > 0 || k.capabilities !== null,
+    }));
 
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;

@@ -39,6 +39,7 @@ import type { CollectionWithPairedMcp, CollectionPublic } from "@/lib/providers/
 import type { McpServerPublic } from "@/lib/mcp/mcp-servers";
 import type { ApiKeyPublic, ApiKeyWithScope, ApiKeyWithCleartext } from "@/lib/auth/api-keys";
 import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
+import { API_KEY_SURFACES } from "@/lib/auth/surfaces";
 import type { UserPublic } from "@/lib/auth/users";
 import type {
   ProviderCredentialPublic,
@@ -85,6 +86,7 @@ const CollectionWithMcp = z.object({
 const stringArrayNullable = z.array(z.string()).nullable();
 // jsonb policy columns refined to their `$type` so the rendered shape is precise.
 const ApiKeyPublicSchema = createSelectSchema(apiKey, {
+  surfaces: z.array(z.enum(API_KEY_SURFACES)),
   userAllowEmails: stringArrayNullable,
   userAllowDomains: stringArrayNullable,
   userDenyEmails: stringArrayNullable,
@@ -107,8 +109,6 @@ const UserPolicySchema = z.object({
   ipAllowCidrs: stringArrayNullable,
 });
 const ApiKeyWithScope = ApiKeyPublicSchema.extend({
-  scopeKind: z.enum(["all", "restricted"]),
-  mcpServerIds: z.array(z.string()),
   collectionIds: z.array(z.string()),
   capabilities: z.array(z.enum(CAPABILITIES)).nullable(),
   tags: z.array(z.object({ key: z.string(), label: z.string(), kind: z.enum(["system", "user"]) })),

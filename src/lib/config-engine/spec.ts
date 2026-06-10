@@ -25,6 +25,8 @@ import { RerankModelCreateShape } from "@/lib/schemas/rerank-model";
 import { TranscriptionModelCreateShape } from "@/lib/schemas/transcription-model";
 import { CrawlSourceCreateSchema } from "@/lib/schemas/crawl-source";
 import { McpServerAuthSchema, McpToolOverridesSchema } from "@/lib/schemas/mcp-server";
+import { OPERATOR_GRANT_SURFACES } from "@/lib/auth/surfaces";
+import { CAPABILITIES } from "@/lib/mcp/tools/capabilities";
 
 /** Drop one key from a zod raw shape without leaving an unused binding. */
 function omitKey<T extends Record<string, unknown>, K extends keyof T>(
@@ -145,10 +147,12 @@ export const SpecMcpServerSchema = z.discriminatedUnion("kind", [
 
 export const SpecApiKeySchema = z.object({
   name: z.string().min(1).max(120),
-  scopeKind: z.enum(["all", "restricted"]),
-  /** MCP server slugs this key is restricted to (required ≥1 when restricted). */
-  mcpServers: z.array(CollectionSlugSchema).default([]),
-  apiAccess: z.boolean().default(true),
+  /** Where the bearer is valid (mcp / rest / provisioning). Omitted ⇒ ['mcp','rest']. */
+  surfaces: z.array(z.enum(OPERATOR_GRANT_SURFACES)).min(1).default(["mcp", "rest"]),
+  /** Capability-bundle ceiling. Omitted ⇒ all retrieval capabilities (never the explicit-only control planes). */
+  capabilities: z.array(z.enum(CAPABILITIES)).min(1).optional(),
+  /** Collection slugs forming the grant's collection ceiling. Omitted ⇒ all collections. */
+  collections: z.array(CollectionSlugSchema).optional(),
   /** Optional explicit token via SecretRef; omitted ⇒ generated on create, kept on update. */
   tokenRef: SecretRefSchema.optional(),
   /** Navigation origin for the grant list. Omitted ⇒ `"config"`. */

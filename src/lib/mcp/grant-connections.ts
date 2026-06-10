@@ -12,11 +12,9 @@
  * Resolution:
  *  - **Collection-scoped grant** (has `api_key_collection` rows): walk the
  *    collections to their distinct embedding models and return the universal
- *    endpoint serving each, intersected with what the grant is authorized to
- *    reach. A restricted grant's explicitly-chosen non-universal servers (a
- *    template/freeform endpoint the operator picked on purpose) are kept too.
- *  - **Unrestricted grant** (no collection rows): fall back to the server axis —
- *    every reachable `api_key`-mode data endpoint, exactly as before.
+ *    endpoint serving each.
+ *  - **Unrestricted grant** (no collection rows): every `api_key`-mode data
+ *    endpoint (any mcp-surface grant authorizes on all of them).
  *
  * System endpoints (management, grounding) are deployment infrastructure, never
  * a grant's own data endpoints, so they're filtered out throughout.
@@ -46,8 +44,6 @@ export type GrantConnections = {
 
 /** The grant axes this resolver reads (a subset of `ApiKeyWithScope`). */
 export type GrantConnectionInput = {
-  scopeKind: "all" | "restricted";
-  mcpServerIds: string[];
   /** Collection ceiling. `[]` ⇒ unrestricted on the collection axis. */
   collectionIds: string[];
 };
@@ -71,38 +67,24 @@ export async function resolveGrantConnections(
   grant: GrantConnectionInput,
   servers: McpServerPublic[],
 ): Promise<GrantConnections> {
-  // Every api_key-mode data endpoint (system endpoints excluded), narrowed to
-  // what this grant is authorized to reach.
+  // Every api_key-mode data endpoint (system endpoints excluded) accepts any
+  // mcp-surface grant; what the grant SEES there is its own ceiling.
   const dataServers = servers.filter((s) => s.authMode === "api_key" && !isSystemEndpoint(s));
-  const reachable =
-    grant.scopeKind === "all"
-      ? dataServers
-      : dataServers.filter((s) => grant.mcpServerIds.includes(s.id));
 
   // No collection ceiling ⇒ the grant isn't anchored to knowledge bases; the
-  // best we can say is "every endpoint you can reach" (the server axis).
+  // best we can say is "every data endpoint".
   if (grant.collectionIds.length === 0) {
-    return { endpoints: reachable.map(toEndpoint), spansMultipleModels: false };
+    return { endpoints: dataServers.map(toEndpoint), spansMultipleModels: false };
   }
 
-  const modelIds = await embeddingModelIdsForCollections(grant.collectionIds);
-  const byId = new Map<string, McpServerPublic>();
   // The universal endpoint per model the grant's collections live on.
-  for (const s of reachable) {
-    if (s.kind === "universal" && s.embeddingModelId && modelIds.has(s.embeddingModelId)) {
-      byId.set(s.id, s);
-    }
-  }
-  // A restricted grant's explicit non-universal picks are deliberate operator
-  // choices — keep them so a scoped template/freeform endpoint isn't hidden.
-  if (grant.scopeKind === "restricted") {
-    for (const s of reachable) {
-      if (s.kind !== "universal") byId.set(s.id, s);
-    }
-  }
+  const modelIds = await embeddingModelIdsForCollections(grant.collectionIds);
+  const endpoints = dataServers.filter(
+    (s) => s.kind === "universal" && s.embeddingModelId && modelIds.has(s.embeddingModelId),
+  );
 
   return {
-    endpoints: [...byId.values()].map(toEndpoint),
+    endpoints: endpoints.map(toEndpoint),
     spansMultipleModels: modelIds.size > 1,
   };
 }

@@ -70,24 +70,25 @@ function buildClientConfig(
 export function ApiKeyConnectPanel({
   apiKeyId,
   name,
-  scopeKind,
+  ceilinged,
   endpoints,
   spansMultipleModels = false,
 }: {
   apiKeyId: string;
   name: string;
-  scopeKind: "all" | "restricted";
+  /** True when the grant has a collection ceiling (its endpoint list is anchored + short). */
+  ceilinged: boolean;
   endpoints: ConnectEndpoint[];
   /** Grant's collections span >1 embedding model ⇒ explain the multiple URLs. */
   spansMultipleModels?: boolean;
 }) {
   const t = useTranslations("ApiKeys.connect");
   const [bearer, setBearer] = useState<string | null>(null);
-  // A global ("all") grant reaches every data endpoint, which is noise on this
+  // An unceilinged grant reaches every data endpoint, which is noise on this
   // page — collapse the list to the summary line and let the operator expand on
-  // demand. A restricted grant's endpoints are few and explicitly chosen, so we
-  // list them inline.
-  const isAll = scopeKind === "all";
+  // demand. A ceilinged grant's endpoints are few (the universal endpoint(s) of
+  // its collections' models), so we list them inline.
+  const isAll = !ceilinged;
   const [expanded, setExpanded] = useState(!isAll);
   const showEndpointBlocks = !isAll || expanded;
   const storageKey = STORAGE_PREFIX + apiKeyId;

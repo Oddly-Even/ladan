@@ -798,7 +798,7 @@ registry.registerPath({
   method: "put",
   path: "/api/api-keys/{id}/data-sources",
   summary:
-    "Replace a restricted API key's push-source grants. Scopes which push data sources the key may write to. An `all`-scope key already reaches every source, so grants only apply to `restricted` keys.",
+    "Replace an API key's push-source grants. Scopes which push data sources the key may write to. A key with no grants reaches every source; a non-empty set restricts it to exactly those.",
   description:
     "Auth: operator session (this is an admin route, not an api_key bearer call). Send the full grant set in `dataSourceIds` — it is a replace, not a merge, so an empty array clears all grants.",
   security: [{ [sessionCookie.name]: [] }],

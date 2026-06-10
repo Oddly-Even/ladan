@@ -90,8 +90,9 @@ export const SourceDocumentFileResponseSchema = z
   .openapi("SourceDocumentFileResponse");
 
 /**
- * Body of `PUT /api/api-keys/{id}/data-sources` — full replace of a restricted
- * key's push-source grants. The response echoes the same shape back.
+ * Body of `PUT /api/api-keys/{id}/data-sources` — full replace of a key's
+ * push-source grants (empty ⇒ unrestricted). The response echoes the same
+ * shape back.
  */
 export const ApiKeyDataSourcesUpdateSchema = z
   .object({

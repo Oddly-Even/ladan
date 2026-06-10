@@ -58,11 +58,14 @@ describe("LadanConfigSpecSchema", () => {
           parameterValues: { collections: ["docs", "wiki"] },
         },
       ],
-      apiKeys: [{ name: "ci", scopeKind: "restricted", mcpServers: ["kb"], apiAccess: true }],
+      apiKeys: [
+        { name: "ci", surfaces: ["mcp"], capabilities: ["knowledge"], collections: ["docs"] },
+      ],
     });
     expect(parsed.providerCredentials[0]!.label).toBe("main");
     expect(parsed.mcpServers[0]!.kind).toBe("template");
     expect(parsed.crawlSources[0]!.collections).toEqual(["docs"]);
+    expect(parsed.apiKeys[0]!.surfaces).toEqual(["mcp"]);
   });
 
   it("requires templateId on a template server (discriminated by kind)", () => {

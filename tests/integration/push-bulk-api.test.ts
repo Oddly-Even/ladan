@@ -59,7 +59,7 @@ async function seed() {
     embeddingModelId: model.id,
   });
   const source = await createPushDataSourceForCollection(collection.slug, { name: "Bulk source" });
-  const key = await createApiKey({ name: "bulk key", scopeKind: "all" });
+  const key = await createApiKey({ name: "bulk key" });
   await db.insert(apiKeyDataSource).values({ apiKeyId: key.id, dataSourceId: source.id });
   return { source, key };
 }

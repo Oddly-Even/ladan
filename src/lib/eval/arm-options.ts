@@ -76,12 +76,10 @@ export async function listEvalArmOptions(): Promise<EvalArmOptions> {
     .filter((e) => e.tools.length > 0);
 
   const grantOptions: EvalGrantOption[] = grants
-    // Skip revoked keys and provisioning keys (no /mcp access — they can't answer).
-    .filter((g) => !g.revokedAt && !g.provisioning)
+    // Skip revoked keys and keys without the MCP surface (they can't answer).
+    .filter((g) => !g.revokedAt && g.surfaces.includes("mcp"))
     .map((g) => {
-      const reachable =
-        g.scopeKind === "all" ? endpoints : endpoints.filter((e) => g.mcpServerIds.includes(e.id));
-      const gated = reachable
+      const gated = endpoints
         .map((e) => ({
           ...e,
           tools: e.tools.filter((t) => toolKindAllowedByCapabilities(t, g.capabilities)),

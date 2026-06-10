@@ -12,6 +12,7 @@ import type {
 import type { OwuiPairingConfig } from "@/lib/openwebui/pairing-types";
 import type { EneoPairingConfig } from "@/lib/eneo/pairing-types";
 import type { Capability } from "@/lib/mcp/tools/capabilities";
+import type { ApiKeySurface } from "@/lib/auth/surfaces";
 import type { StoredRecipe } from "@/lib/recipes/types";
 import { USER_ROLES } from "@/lib/auth/rbac";
 import {
@@ -758,11 +759,13 @@ export const mcpServer = pgTable(
 );
 
 /**
- * API key: a first-class bearer credential operators mint and manage from the
- * `/api-keys` page. Replaces the per-MCP `mcp_token_hash` model. A key is
- * either **global** (`scopeKind='all'` — accepted by any `api_key`-mode MCP
- * server) or **restricted** (`scopeKind='restricted'` — accepted only by MCP
- * servers listed in `api_key_mcp_server`).
+ * API key (the **Access grant**): a first-class bearer credential operators
+ * mint and manage from the `/api-keys` page. THE access object — a grant's
+ * reach is its `surfaces` (where the bearer is valid) intersected with its
+ * collection ceiling (`api_key_collection`), capability ceiling
+ * (`capabilityScope`), and the end-user plane. Endpoints carry no per-grant
+ * access decisions: any `api_key`-mode endpoint accepts any grant whose
+ * surfaces include `mcp`, narrowed by the grant's own scope.
  *
  * Lookup is two-stage: `tokenLookupPrefix` (first 12 chars of cleartext) is
  * an indexed equality probe; the surviving candidate row is then argon2-
@@ -783,8 +786,12 @@ export const apiKey = pgTable(
     tokenHash: text("token_hash").notNull(),
     tokenPreview: text("token_preview").notNull(),
     tokenLookupPrefix: text("token_lookup_prefix").notNull(),
-    scopeKind: text("scope_kind", { enum: ["all", "restricted"] }).notNull(),
-    apiAccess: boolean("api_access").notNull().default(true),
+    /**
+     * Where this grant's bearer is valid — a set, not an enum (a grant can
+     * serve MCP and REST at once). `provisioning` and `chat` are exclusive,
+     * enforced at the command layer. See `src/lib/auth/surfaces.ts`.
+     */
+    surfaces: jsonb("surfaces").$type<ApiKeySurface[]>().notNull().default(["mcp", "rest"]),
     /**
      * Tool-exposure mode for this grant's MCP endpoints — a per-client
      * compatibility property (a grant maps 1:1 to an integration):
@@ -807,22 +814,13 @@ export const apiKey = pgTable(
       .default("flat"),
     /**
      * Capability ceiling — the bundles (`knowledge`, `file_workbench`, …) this
-     * key may exercise. `null` ⇒ all capabilities (unscoped /
-     * legacy key). Composes with `scopeKind`/`api_key_mcp_server` (the server
-     * axis) and `api_key_collection` (the collection axis): server access first,
-     * then capability + collection narrowing at request build time. Lean jsonb —
-     * a small fixed enum with no FK. See `src/lib/mcp/tools/capabilities.ts`.
+     * key may exercise. `null` ⇒ all implicit capabilities (unscoped key) but
+     * never the explicit-only control planes (`management`, `openwebui_admin`),
+     * which require literal membership. Composes with `api_key_collection`
+     * (the collection axis) at request build time. Lean jsonb — a small fixed
+     * enum with no FK. See `src/lib/mcp/tools/capabilities.ts`.
      */
     capabilityScope: jsonb("capability_scope").$type<Capability[] | null>(),
-    /**
-     * Provisioning authority — a deployment-wide key an external knowledge
-     * provider (e.g. Eneo) presents to the collection-provisioning REST routes
-     * (`POST /api/collections`, `GET /api/collections/{slug}/mcp`). It is its own
-     * axis: a provisioning key carries NO MCP-server access (no
-     * `api_key_mcp_server` rows) and grants nothing on `/mcp/{slug}`. `false` for
-     * every ordinary grant. See `src/lib/auth/provisioning.ts`.
-     */
-    provisioning: boolean("provisioning").notNull().default(false),
     /**
      * Who minted this grant — the navigation axis for the `/api-keys` list.
      * Free text owned by the minting path, never branched on by core
@@ -893,6 +891,8 @@ export const apiKey = pgTable(
       "api_key_forwarded_profile_requires_trust",
       sql`${t.trustForwardedUser} OR ${t.forwardedHeaderProfile} IS NULL`,
     ),
+    // A grant with no surfaces would be a credential valid nowhere — reject.
+    check("api_key_surfaces_nonempty", sql`jsonb_array_length(${t.surfaces}) > 0`),
   ],
 );
 
@@ -900,9 +900,7 @@ export const apiKey = pgTable(
  * Collection ceiling for a key — the set of Collections a key's retrieval tools
  * may reach. Rows present ⇒ the key is restricted to exactly these collections
  * (retrieval configs are intersected with this set at request build time, and a
- * tool clamped to zero collections is dropped). **Absent ⇒ unrestricted**
- * (back-compat: today's keys have no rows here). Independent of `scopeKind`
- * (the server axis) — a key can be server-`all` yet collection-scoped.
+ * tool clamped to zero collections is dropped). **Absent ⇒ unrestricted.**
  */
 export const apiKeyCollection = pgTable(
   "api_key_collection",
@@ -944,25 +942,6 @@ export const apiKeyUserBinding = pgTable(
     uniqueIndex("api_key_user_binding_uq").on(t.apiKeyId, t.claimType, t.claimValue, t.tagKey),
     index("api_key_user_binding_key_idx").on(t.apiKeyId),
   ],
-);
-
-/**
- * Restricted-scope join: which MCP servers a given `api_key` row may
- * authorize. Only consulted when `apiKey.scopeKind = 'restricted'`. A key
- * with `scopeKind='all'` has no rows here and is accepted by every
- * `api_key`-mode MCP server.
- */
-export const apiKeyMcpServer = pgTable(
-  "api_key_mcp_server",
-  {
-    apiKeyId: uuid("api_key_id")
-      .references(() => apiKey.id, { onDelete: "cascade" })
-      .notNull(),
-    mcpServerId: uuid("mcp_server_id")
-      .references(() => mcpServer.id, { onDelete: "cascade" })
-      .notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.apiKeyId, t.mcpServerId] })],
 );
 
 /**

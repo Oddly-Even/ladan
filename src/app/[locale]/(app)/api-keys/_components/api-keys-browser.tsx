@@ -63,11 +63,11 @@ export function ApiKeyCards({ keys }: { keys: ApiKeyListRow[] }) {
                 {t("list.revoked")}
               </Badge>
             ) : null}
-            <Badge variant="soft" className="font-mono text-[11px]">
-              {k.scopeKind === "all"
-                ? t("list.scopeAll")
-                : t("list.scopeRestrictedCount", { count: k.mcpServerCount })}
-            </Badge>
+            {k.surfaces.map((s) => (
+              <Badge key={s} variant="soft" className="font-mono text-[11px]">
+                {t(`list.surface.${s}`)}
+              </Badge>
+            ))}
             {k.capabilityCount !== null ? (
               <Badge variant="soft" className="font-mono text-[11px]">
                 {t("scope.capabilitiesCount", { count: k.capabilityCount })}
@@ -76,11 +76,6 @@ export function ApiKeyCards({ keys }: { keys: ApiKeyListRow[] }) {
             {k.collectionCount > 0 ? (
               <Badge variant="soft" className="font-mono text-[11px]">
                 {t("scope.collectionsCount", { count: k.collectionCount })}
-              </Badge>
-            ) : null}
-            {k.apiAccess ? (
-              <Badge variant="soft" className="font-mono text-[11px]">
-                {t("list.scopeApi")}
               </Badge>
             ) : null}
           </ItemActions>
