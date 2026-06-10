@@ -27,6 +27,7 @@ import { CodeBlock } from "@/components/ai-elements/code-block";
 import { Source, Sources, SourcesContent, SourcesTrigger } from "@/components/ai-elements/sources";
 import { Task, TaskContent, TaskItem, TaskTrigger } from "@/components/ai-elements/task";
 import type { ElicitationUIData } from "@/lib/mcp/chat/elicitation-ui";
+import { lastToolCitations, linkifyCitationMarkers } from "@/lib/mcp/chat/citation-links";
 import type { PlanUIData } from "@/lib/mcp/chat/plan-ui";
 import { PlaygroundElicitationForm, type ElicitationAnswer } from "./playground-elicitation-form";
 
@@ -60,6 +61,9 @@ export function ChatMessage({
         {(() => {
           const blocks: React.ReactNode[] = [];
           const parts = message.parts;
+          // Make the model's inline [n] markers clickable against the last
+          // citing tool call (each tool numbers its citations from 1).
+          const proseCitations = isUser ? [] : lastToolCitations(parts);
           // Between tool calls the AI SDK emits separators — `step-start` parts
           // and empty text parts. Treat both as non-rendering separators so a run
           // of tool calls stays one connected group.
@@ -79,7 +83,7 @@ export function ChatMessage({
                   </span>
                 ) : (
                   <Markdown key={i} className="text-[13px] leading-snug [&>*:first-child]:mt-0">
-                    {part.text}
+                    {linkifyCitationMarkers(part.text, proseCitations)}
                   </Markdown>
                 ),
               );
@@ -256,7 +260,9 @@ function ToolOutput({ output }: { output: unknown }) {
       ) : text.trim() ? (
         <div className="grid gap-1">
           <span className="text-muted-foreground text-[11px]">{t("toolOutput")}</span>
-          <Markdown className="text-[12px] leading-snug [&>*:first-child]:mt-0">{text}</Markdown>
+          <Markdown className="text-[12px] leading-snug [&>*:first-child]:mt-0">
+            {linkifyCitationMarkers(text, citations)}
+          </Markdown>
         </div>
       ) : null}
       {citations.length > 0 ? (

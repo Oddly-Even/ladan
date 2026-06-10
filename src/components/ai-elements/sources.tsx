@@ -52,14 +52,15 @@ export type SourceProps = {
 };
 
 export function Source({ href, title }: SourceProps) {
-  const external = /^https?:\/\//i.test(href);
+  // App-relative URLs (the file preview/download route) are navigable too.
+  const navigable = /^https?:\/\//i.test(href) || href.startsWith("/");
   return (
     <a
       className="text-muted-foreground hover:text-foreground bg-background/60 flex items-center gap-1.5 rounded p-1.5 break-all"
-      href={external ? href : undefined}
+      href={navigable ? href : undefined}
       // ladan:// citation URIs are not navigable; show them without a link target.
-      rel={external ? "noreferrer" : undefined}
-      target={external ? "_blank" : undefined}
+      rel={navigable ? "noreferrer" : undefined}
+      target={navigable ? "_blank" : undefined}
     >
       <BookIcon className="size-3 shrink-0" />
       <span className="min-w-0 font-medium">{title}</span>
