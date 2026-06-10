@@ -645,6 +645,13 @@
       "when": 1781024102294,
       "tag": "0091_dry_nova",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1781039898345,
+      "tag": "0092_breezy_red_wolf",
+      "breakpoints": true
     }
   ]
 }

@@ -34,6 +34,7 @@ import {
   SourceDocumentBulkUpsertSchema,
   SourceDocumentFileResponseSchema,
   SourceDocumentUpsertSchema,
+  SyncCompleteSchema,
 } from "@/lib/schemas/data-source";
 
 export const registry = new OpenAPIRegistry();
@@ -791,6 +792,41 @@ registry.registerPath({
     204: { description: "Deleted." },
     401: { description: "Missing, invalid, or out-of-scope bearer." },
     404: { description: "Document not found." },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sources/{id}/sync/complete",
+  summary:
+    "Close out a full re-sync of a push data source: delete every document not seen since `since`. Use this to reconcile deletions a pusher can't detect incrementally — record a timestamp before the sync, re-push everything that still exists, then call this with that timestamp.",
+  description:
+    "Auth: api_key bearer with API access (same scoping as the document endpoints).\n\n" +
+    "Every push (including an unchanged no-op) bumps the document's `last_seen_at`, so after a full re-sync the documents with `last_seen_at < since` are exactly the ones removed upstream. They are deleted and their chunks reconciled out of band. `since` is required — there is no 'delete everything' mode. Pass `dryRun: true` to get the count without deleting.",
+  security: [{ [mcpBearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.uuid() }),
+    body: {
+      required: true,
+      content: { "application/json": { schema: SyncCompleteSchema } },
+    },
+  },
+  responses: {
+    202: {
+      description: "Sweep accepted; reports how many documents were deleted (or would be).",
+      content: {
+        "application/json": {
+          schema: z.object({
+            dataSourceId: z.uuid(),
+            deleted: z.number(),
+            dryRun: z.boolean(),
+          }),
+        },
+      },
+    },
+    400: { description: "Validation error (e.g. missing or malformed `since`)." },
+    401: { description: "Missing, invalid, or out-of-scope bearer." },
+    404: { description: "Push data source not found." },
   },
 });
 

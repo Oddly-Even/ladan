@@ -46,7 +46,10 @@ export async function POST(request: Request, ctx: { params: Params }) {
       },
       async () => upsertPushDocumentRaw(id, parsed.data, pushCtx),
     );
-    if (outcome.kind === "accepted") await enqueuePushDrain(id);
+    // Only wake the drain when (re)embedding is actually needed. A
+    // presentational-only re-push (e.g. a folder move) is `accepted` but
+    // `needsDrain: false` — the row updated in place and stays `ready`.
+    if (outcome.needsDrain) await enqueuePushDrain(id);
     return NextResponse.json(
       { id: outcome.id, externalId: outcome.externalId, status: outcome.status },
       { status: 202 },

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import createMiddleware from "next-intl/middleware";
 import { SESSION_COOKIE, decodeSession } from "@/lib/auth/session";
+import { isBearerBypassPath } from "@/lib/api/bearer-bypass-paths";
 import { routing } from "@/i18n/routing";
 
 /**
@@ -53,20 +54,6 @@ const PUBLIC_API_PREFIXES = [
   "/api/public-chat",
 ];
 const CHANGE_CREDENTIALS_API_PATHS = ["/api/auth/change-credentials"];
-
-/**
- * Provisioning-bearer API endpoints: authenticated inside the route handler
- * via `resolveProvisioningBearer` (an `api_key` carrying the `provisioning`
- * authority), NOT the operator session cookie. Like `/mcp/:slug`, these must
- * skip the session gate so external knowledge-base providers — which call with
- * a Bearer token and no cookie — can reach the handler that authenticates them.
- *
- *   POST /api/collections                 (dual-mode: Bearer → provisioning)
- *   GET  /api/collections/:slug/mcp       (Bearer → provisioning)
- *
- * Source: src/app/api/collections/route.ts, src/app/api/collections/[slug]/mcp/route.ts
- */
-const PROVISIONING_BEARER_PATH_RE = /^\/api\/collections(?:\/[^/]+\/mcp)?$/;
 
 /**
  * Matches a leading locale segment so the auth gate can compare against the
@@ -128,12 +115,12 @@ export const proxy = async (request: NextRequest) => {
   // Operator API — session cookie only. No locale prefix.
   if (pathname.startsWith("/api/")) {
     if (isPublicApiPath(pathname)) return NextResponse.next();
-    // Provisioning-bearer endpoints authenticate in the handler (no operator
-    // cookie). Only bypass the session gate when a Bearer token is actually
-    // present, so the cookie-mode operator UI paths (e.g. dual-mode
+    // Provisioning- and push-bearer endpoints authenticate in the handler (no
+    // operator cookie). Only bypass the session gate when a Bearer token is
+    // actually present, so cookie-mode operator UI paths (e.g. dual-mode
     // `POST /api/collections` from the browser) stay session-gated.
     if (
-      PROVISIONING_BEARER_PATH_RE.test(pathname) &&
+      isBearerBypassPath(pathname) &&
       (request.headers.get("authorization") ?? "").startsWith("Bearer ")
     ) {
       return NextResponse.next();

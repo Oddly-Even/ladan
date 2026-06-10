@@ -80,6 +80,7 @@ export type AuditAction =
   | "data_source.document.upsert"
   | "data_source.document.bulk_upsert"
   | "data_source.document.delete"
+  | "data_source.document.sync_sweep"
   | "admin.crawl_source.create"
   | "admin.crawl_source.import"
   | "admin.crawl_source.update"

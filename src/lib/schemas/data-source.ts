@@ -45,6 +45,14 @@ export const SourceDocumentUpsertSchema = z
     externalId: z.string().min(1).max(500),
     title: z.string().min(1).max(500).nullable().optional(),
     uri: z.string().min(1).max(2000).nullable().optional(),
+    path: z
+      .array(z.string().min(1).max(400))
+      .max(64)
+      .nullable()
+      .optional()
+      .describe(
+        'Ancestor folder chain (breadcrumb), root-first, EXCLUDING the document\'s own title, e.g. ["Shared Documents","HR","Benefits"]. Lets a hierarchical source (SharePoint, a file share) be browsed and searched as a tree without nesting collections. This is NOT the document URL — use `uri` for that. Omit or pass null/[] for root. Changing only the path moves the document without re-embedding it.',
+      ),
     mimeType: z.string().min(1).max(200).optional(),
     text: z.string().optional(),
     markdown: z.string().optional(),
@@ -88,6 +96,20 @@ export const SourceDocumentFileResponseSchema = z
     createdAt: z.iso.datetime(),
   })
   .openapi("SourceDocumentFileResponse");
+
+/**
+ * Body of `POST /api/sources/{id}/sync/complete` — close out a full re-sync.
+ * `since` is the timestamp the client recorded BEFORE it began pushing; every
+ * document not seen since then is treated as deleted upstream and removed.
+ * `dryRun` reports the count without deleting.
+ */
+export const SyncCompleteSchema = z
+  .object({
+    since: z.iso.datetime(),
+    dryRun: z.boolean().optional(),
+  })
+  .openapi("SyncComplete");
+export type SyncComplete = z.infer<typeof SyncCompleteSchema>;
 
 /**
  * Body of `PUT /api/api-keys/{id}/data-sources` — full replace of a restricted

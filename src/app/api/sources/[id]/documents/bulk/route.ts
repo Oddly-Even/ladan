@@ -78,7 +78,7 @@ export async function POST(request: Request, ctx: { params: Params }) {
         const results: ItemResult[] = [];
         const counts = { accepted: 0, unchanged: 0, rejected: 0 };
         const seen = new Set<string>();
-        let anyAccepted = false;
+        let anyNeedsDrain = false;
 
         for (const doc of documents) {
           if (seen.has(doc.externalId)) {
@@ -95,7 +95,7 @@ export async function POST(request: Request, ctx: { params: Params }) {
             const outcome = await upsertPushDocumentRaw(id, doc, pushCtx);
             results.push({ externalId: doc.externalId, status: outcome.kind, id: outcome.id });
             counts[outcome.kind]++;
-            if (outcome.kind === "accepted") anyAccepted = true;
+            if (outcome.needsDrain) anyNeedsDrain = true;
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             results.push({ externalId: doc.externalId, status: "rejected", error: message });
@@ -103,7 +103,9 @@ export async function POST(request: Request, ctx: { params: Params }) {
           }
         }
 
-        if (anyAccepted) await enqueuePushDrain(id);
+        // Wake the drain only if at least one row actually needs (re)embedding —
+        // a pure folder-reorg batch (all presentational changes) enqueues nothing.
+        if (anyNeedsDrain) await enqueuePushDrain(id);
         return { counts: { ...counts, total: documents.length }, results };
       },
     );

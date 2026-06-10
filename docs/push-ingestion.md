@@ -34,7 +34,7 @@ curl -X POST "$LADAN/api/sources/$SOURCE_ID/documents" \
   -d '{"externalId":"case-4711","title":"Case 4711","uri":"crm://case/4711","text":"..."}'
 ```
 
-Body: `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Optional `title`, `uri`, `mimeType`, and a free-form `metadata` object (article or Dublin Core dates in `metadata` set the document's sortable effective date). Returns `202` with `{ id, externalId, status }` where status is `pending` or `unchanged`.
+Body: `externalId` plus exactly one content field (`text`, `markdown`, or `json`). Optional `title`, `uri`, `mimeType`, a `path` array (folder breadcrumb, see [Folder hierarchy](#folder-hierarchy)), and a free-form `metadata` object (article or Dublin Core dates in `metadata` set the document's sortable effective date). Returns `202` with `{ id, externalId, status }` where status is `pending` or `unchanged`.
 
 ### Bulk
 
@@ -62,11 +62,51 @@ Returns per-status counts for the source (`pending`, `indexing`, `ready`, `faile
 
 Removes the document and its chunks. Derived search rows clear on the next reconcile.
 
+### Sync complete (orphan sweep)
+
+`POST /api/sources/{id}/sync/complete`
+
+Deletes every document in the source not seen since a watermark, the way to reconcile deletions a pusher cannot detect incrementally. Record a timestamp before a full sync, re-push everything that still exists, then call this with that timestamp:
+
+```sh
+SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+# ... push every current document (bulk + file) ...
+curl -X POST "$LADAN/api/sources/$SOURCE_ID/sync/complete" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d "{\"since\":\"$SINCE\"}"
+```
+
+Every push (including an unchanged no-op) stamps the document's last-seen time, so after a full re-sync the documents older than `since` are exactly the ones removed upstream. They are deleted and their chunks reconciled out of band. `since` is required, there is no "delete everything" mode, so a partial sync can never wipe the source. Pass `"dryRun": true` to get the count without deleting. Returns `202` with `{ dataSourceId, deleted, dryRun }`.
+
 ## Upsert and dedup semantics
 
 `externalId` is the document's stable identity within the source. Re-pushing the same `externalId` updates the existing document and replaces its chunks. Use the source system's native id (a SharePoint item id, a CRM case number) so a re-sync upserts in place and never duplicates.
 
-Every write is content-hashed over `externalId`, title, uri, mimeType, text, and metadata. An identical re-push is a true no-op: the row is not rewritten, nothing is re-embedded, and the response is `status: unchanged`. A re-sync of a corpus where most documents are unchanged does almost no work.
+Every write carries two fingerprints. A row hash over `externalId`, title, uri, path, mimeType, text, and metadata gates whether anything changed at all: an identical re-push is a true no-op, the row is not rewritten, and the response is `status: unchanged`. A separate index hash over only mimeType and text gates re-embedding: a re-push that changes only presentational fields (title, uri, path, metadata) updates the row in place and keeps its `ready` status, so a folder move or rename costs no re-chunking and no re-embedding. Only a content change flips the document back to `pending`. A re-sync of a corpus where most documents are unchanged does almost no work.
+
+## Folder hierarchy
+
+Hierarchical sources (a SharePoint library, a file share) have a multi-level folder tree. Ladan does not nest collections. Instead, each pushed document carries an optional `path`: its ancestor folder chain, root-first, excluding the document's own title.
+
+```json
+{
+  "externalId": "sp-item-8842",
+  "title": "Benefits 2026.pdf",
+  "uri": "https://contoso.sharepoint.com/.../Benefits%202026.pdf",
+  "path": ["Shared Documents", "HR", "Benefits"],
+  "text": "..."
+}
+```
+
+`path` is the breadcrumb, not the document URL. Keep the real URL in `uri`. Omit `path` (or send `[]`/`null`) for a root document. The tree is stored flat and reconstructed at read time, so reorganizing folders never re-embeds: `path` is excluded from the index hash (see above), and a move is a cheap in-place update visible to search immediately.
+
+Three places use the path:
+
+- **Operator UI.** The push source detail page has a Folders view that groups the documents into a collapsible tree with per-folder counts, alongside the flat list.
+- **Retrieval.** `search_knowledge` accepts `filters.path_prefix` (an ancestor chain) to scope a query to one subtree, e.g. `["Shared Documents","HR"]` returns everything in HR and below. Hits carry the folder breadcrumb in their citation header and in `_meta["ladan.folderPath"]`.
+- **Browsing.** `browse_documents` accepts `path_prefix` to navigate the tree like `ls`: it returns the immediate child folders (with recursive document counts) plus the documents in the subtree. Omit it to browse from the root.
+
+Documents without a path (crawled pages, uploaded files) never match a `path_prefix`, so a folder-scoped query is implicitly push-document only.
 
 ## Pushing from a source system
 

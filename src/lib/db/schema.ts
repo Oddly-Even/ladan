@@ -1226,10 +1226,43 @@ export const sourceDocument = pgTable(
     externalId: text("external_id").notNull(),
     title: text("title"),
     uri: text("uri"),
+    /**
+     * Ancestor folder chain for hierarchical sources (e.g. a SharePoint
+     * library), root-first, EXCLUDING the document's own title. `NULL`/`{}` =
+     * root. `uri` stays the document's real URL; this is the breadcrumb only.
+     * Stored flat and reconstructed into a tree at read time — Ladan never
+     * nests collections. Deliberately NOT part of `index_hash`, so a folder
+     * move/rename rewrites the row in place without re-chunking/re-embedding.
+     */
+    path: text("path").array(),
+    /**
+     * Query key for subtree-prefix scans and folder grouping: `path` segments
+     * joined by US (`\x1f`, unreachable in a folder name) and wrapped in
+     * leading + trailing sentinels, so `path_text LIKE E'\x1fA\x1fB\x1f%'` is
+     * an unambiguous "B and below" with no segment-boundary false positives.
+     * Written by the app at upsert time via `pathTextOf` (not a generated
+     * column — pg's `array_to_string` is only STABLE, which a generated column
+     * rejects). `NULL` on non-push rows that have no folder path. Read only
+     * through raw `sql`; `pathPrefixLike` builds matching patterns.
+     */
+    pathText: text("path_text"),
     mimeType: text("mime_type").notNull().default("text/plain"),
     rawText: text("raw_text").notNull(),
     metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    /**
+     * Full-row fingerprint over content AND presentational fields (title, uri,
+     * path, metadata). Drives the upsert no-op short-circuit: an identical
+     * re-push leaves the row untouched.
+     */
     contentHash: bytea("content_hash").notNull(),
+    /**
+     * Fingerprint over only the inputs that change chunks/embeddings
+     * (`mime_type` ‖ `raw_text`). When a re-push changes `content_hash` but not
+     * `index_hash` (a folder move/rename/metadata edit) the row is rewritten
+     * but keeps its `ready` status — no re-embed. `NULL` on legacy rows means
+     * "unknown", so the next push reindexes them (NULL IS DISTINCT FROM any).
+     */
+    indexHash: bytea("index_hash"),
     // `pending` → raw row written by the push HTTP request, awaiting the
     // push drain job on the file-ingest worker. `indexing` → worker has claimed
     // it. `ready` → chunks written + reconcile-visible. `failed` → embed/chunk
@@ -1272,6 +1305,10 @@ export const sourceDocument = pgTable(
     index("source_document_pending_idx")
       .on(t.dataSourceId, t.createdAt)
       .where(sql`status = 'pending'`),
+    // Subtree-prefix scans (`path_text LIKE E'\x1f…\x1f%'`) for folder-scoped
+    // search/browse. `text_pattern_ops` makes the btree usable for LIKE
+    // prefixes; scoped by data source so each source's tree stays tight.
+    index("source_document_path_prefix_idx").on(t.dataSourceId, t.pathText.op("text_pattern_ops")),
   ],
 );
 

@@ -65,6 +65,16 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 40
+          },
+          "path_prefix": {
+            "description": "Restrict to documents under this folder subtree (ancestor chain, root-first), e.g. [\"Shared Documents\",\"HR\"] returns everything in HR and below. Only documents pushed with a folder path match; crawled pages and uploaded files are excluded when set.",
+            "minItems": 1,
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         }
       }
