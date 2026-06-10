@@ -376,6 +376,21 @@ const ConfigSchema = z
     // Set to "true" to surface the OTel SDK's internal diagnostic logs at DEBUG.
     OTEL_DEBUG: z.coerce.boolean().default(false),
 
+    // ---- Built-in telemetry store ----
+    // Bearer for the in-app OTLP/HTTP ingest routes (/api/otlp/v1/*). Setting it
+    // enables the routes; unset (default) they answer 404. To make Ladan its own
+    // telemetry backend, point the exporter at the app and pass the same key:
+    //   OTEL_EXPORTER_OTLP_ENDPOINT=http://<web-host>:3000/api/otlp
+    //   OTEL_EXPORTER_OTLP_HEADERS=authorization=Bearer <key>
+    // A static deployment-config bearer (not a DB-backed api_key grant): both
+    // ends of the connection are env on the same deployment, and a grant would
+    // only add a manual minting step to every rollout. Generate with e.g.
+    // `openssl rand -base64 32`.
+    OTEL_INGEST_KEY: z.string().min(16).optional(),
+    // Days of spans/logs the built-in store keeps. The recurring
+    // `cleanup-otel-expired` job on the file-ingest worker prunes by event time.
+    OTEL_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
+
     // ---- Langfuse (plane-2 observability) ----
     // Server-side export keys. When all three are set AND OTEL_ENABLED=true, the
     // OTel SDK routes traces to Langfuse (client-side masked) instead of the

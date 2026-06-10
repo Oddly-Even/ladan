@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import {
+  Activity,
   Blocks,
   BookText,
   Boxes,
@@ -122,6 +123,12 @@ const ADMIN: NavEntry[] = [
   },
   { href: "/config", labelKey: "nav.config", icon: FileCog, can: ["manage", "McpServer"] },
   { href: "/usage", labelKey: "nav.usage", icon: HardDrive, can: ["read", "Usage"] },
+  {
+    href: "/observability",
+    labelKey: "nav.observability",
+    icon: Activity,
+    can: ["read", "Health"],
+  },
   { href: "/audit", labelKey: "nav.audit", icon: ScrollText, can: ["read", "AuditLog"] },
 ];
 

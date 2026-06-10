@@ -176,6 +176,7 @@
       "openwebui": "OpenWebUI",
       "eneo": "Eneo",
       "apiDocs": "API docs",
+      "observability": "Telemetry",
       "audit": "Logs",
       "usage": "Storage & hosting"
     },
@@ -229,6 +230,7 @@
       "completionEndpoints": "Chat endpoints",
       "config": "Config (plan/apply)",
       "usage": "Storage & hosting",
+      "observability": "Telemetry",
       "audit": "Logs",
       "integrations": "Integrations",
       "openwebui": "OpenWebUI",
@@ -3473,6 +3475,93 @@
       "completion_model": "Completion model",
       "embedding_model": "Embedding model",
       "rerank_model": "Rerank model"
+    }
+  },
+  "Observability": {
+    "metaTitle": "Telemetry",
+    "title": "Telemetry",
+    "subtitle": "Traces and logs from the web and worker processes, stored in the built-in telemetry store.",
+    "tabs": {
+      "logs": "Logs",
+      "traces": "Traces"
+    },
+    "severity": {
+      "debug": "Debug",
+      "info": "Info",
+      "warn": "Warning",
+      "error": "Error"
+    },
+    "status": {
+      "ok": "OK",
+      "error": "Error",
+      "unset": "—"
+    },
+    "filters": {
+      "reset": "Reset",
+      "serviceLabel": "Service",
+      "allServices": "All services",
+      "periodLabel": "Period",
+      "allPeriods": "All time",
+      "period1h": "Last hour",
+      "period24h": "Last 24 hours",
+      "period7d": "Last 7 days"
+    },
+    "logs": {
+      "emptyTitle": "No log entries",
+      "emptyDescription": "Log entries appear here once the processes export telemetry to the built-in store.",
+      "openTrace": "Open trace",
+      "columns": {
+        "time": "Time",
+        "severity": "Severity",
+        "service": "Service",
+        "body": "Message"
+      },
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Message, service, or trace id…",
+        "results": "{count} log entries",
+        "severityLabel": "Severity",
+        "allSeverities": "All severities"
+      }
+    },
+    "traces": {
+      "emptyTitle": "No traces",
+      "emptyDescription": "Traces appear here once the processes export telemetry to the built-in store.",
+      "errorCount": "{count, plural, one {# error} other {# errors}}",
+      "columns": {
+        "time": "Time",
+        "name": "Name",
+        "service": "Service",
+        "duration": "Duration",
+        "spans": "Spans",
+        "status": "Status"
+      },
+      "filters": {
+        "searchLabel": "Search",
+        "searchPlaceholder": "Name, service, or trace id…",
+        "results": "{count} traces",
+        "statusLabel": "Status",
+        "allStatuses": "All statuses"
+      }
+    },
+    "trace": {
+      "metaTitle": "Trace",
+      "title": "Trace",
+      "back": "Back to telemetry",
+      "spansHeading": "Spans ({count})",
+      "logsHeading": "Log entries ({count})",
+      "columns": {
+        "name": "Span",
+        "service": "Service",
+        "time": "Start",
+        "duration": "Duration",
+        "status": "Status"
+      }
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {page}"
     }
   },
   "Roles": {

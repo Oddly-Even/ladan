@@ -45,6 +45,32 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the backend's OTLP/HTTP receiver. Examples:
 
 `OTEL_EXPORTER_OTLP_HEADERS` accepts comma-separated `key=value` pairs.
 
+### Built-in telemetry store
+
+Ladan also runs as its own OTLP backend. Point the exporter at the app itself and spans + logs land in Postgres (`otel_span` / `otel_log`), readable on the **/observability** operator page. No collector, no extra containers, no second box.
+
+```bash
+OTEL_ENABLED=true
+OTEL_INGEST_KEY=$(openssl rand -base64 32)
+# The web app's own address, reachable from both web and worker processes.
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:3000/api/otlp
+OTEL_EXPORTER_OTLP_HEADERS="authorization=Bearer ${OTEL_INGEST_KEY}"
+```
+
+How it works:
+
+- The routes `POST /api/otlp/v1/{traces,logs,metrics}` accept the OTLP/HTTP **JSON** encoding, uncompressed (both are the JS SDK defaults). Auth is the static `OTEL_INGEST_KEY` bearer. When the key is unset the routes answer 404 and the store is off.
+- Spans dedupe on the `(trace_id, span_id)` primary key, so exporter retries are idempotent.
+- **Metrics are accepted and discarded.** The store keeps traces and logs. Span aggregates cover the current /observability views. A 404 on the metrics route would put the SDK's metric reader into a permanent retry loop, so the route acknowledges and drops instead.
+- Retention: the recurring `cleanup-otel-expired` job on the file-ingest worker deletes rows older than `OTEL_RETENTION_DAYS` (default 30 days), measured by event time.
+- The **/observability** page (readable by every operator role, like the audit log) lists logs with severity/service/period filters and free-text search, and traces with duration plus span and error counts. Each trace opens into a depth-indented span table with correlated log lines.
+
+Self-ingestion is loop-guarded in two places (`src/lib/otel/processors.ts`): the ingest requests' own HTTP/framework spans are dropped at export, and everything inside the ingest handler runs under `suppressTracing(...)`, which also mutes pino log records emitted while persisting a batch. Handling telemetry therefore never generates telemetry.
+
+The ingest surface is standard OTLP, not a Ladan-only protocol. Any other OTLP/HTTP-JSON sender with the bearer exports to the same routes, and the built-in store remains one backend among many: set `OTEL_EXPORTER_OTLP_ENDPOINT` to Jaeger, Grafana Cloud, or any other collector and the in-app store is bypassed entirely. Langfuse layering (below) is unaffected either way, since the Langfuse plane has its own exporter.
+
+Source: `src/lib/otel/ingest.ts`, `src/lib/otel/otlp-json.ts`, `src/lib/otel/store.ts`, `src/lib/otel/processors.ts`, `src/app/api/otlp/`, `src/app/[locale]/(app)/observability/`.
+
 ### Env vars
 
 | Var                           | Default                 | Notes                                                                                                                                                                                                                                |
@@ -55,6 +81,8 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the backend's OTLP/HTTP receiver. Examples:
 | `OTEL_SERVICE_NAME`           | `ladan`                 | Resource attribute.                                                                                                                                                                                                                  |
 | `OTEL_DEPLOYMENT_ENVIRONMENT` | `production`            | E.g. `prod-malmo`, `staging`.                                                                                                                                                                                                        |
 | `OTEL_DEBUG`                  | `false`                 | Surface the SDK's internal diagnostic logs at DEBUG.                                                                                                                                                                                 |
+| `OTEL_INGEST_KEY`             | unset                   | Bearer for the in-app OTLP ingest routes (`/api/otlp/v1/*`). Setting it enables the built-in telemetry store. Min 16 chars, generate with `openssl rand -base64 32`.                                                                 |
+| `OTEL_RETENTION_DAYS`         | `30`                    | Days of spans/logs the built-in store keeps. Pruned hourly by the `cleanup-otel-expired` job on the file-ingest worker.                                                                                                              |
 
 ### Workers
 
