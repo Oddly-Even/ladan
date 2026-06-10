@@ -1,6 +1,6 @@
 /**
  * Reranker client — a thin wrapper over the provider's Cohere-style
- * `POST {baseUrl}/rerank` endpoint (Berget, vLLM, GPUStack, Cohere-compatible
+ * `POST {baseUrl}/rerank` endpoint (vLLM, Infinity, GPUStack, Cohere-compatible
  * gateways). The Vercel AI SDK has no rerank primitive and OpenAI exposes no
  * rerank endpoint, so this is a direct `fetch` — but it rides the existing
  * `openai-compatible` credential kind (baseUrl + bearer key), so no new
@@ -33,7 +33,7 @@ export type RerankClient = {
 
 type RerankItem = { index?: number; relevance_score?: number; relevanceScore?: number };
 type RerankApiResponse = {
-  // OpenAI-style list envelope (Berget, Infinity, vLLM /v1/rerank):
+  // OpenAI-style list envelope (Infinity, vLLM /v1/rerank):
   //   { object: "list", data: [{ index, relevance_score }], usage: { total_tokens } }
   // Cohere/Jina-style: { results: [...] } with no token usage. Accept both;
   // `usage` is read for billing when present.
@@ -112,7 +112,7 @@ export function rerankerForCredential(
     case "openai":
     case "anthropic": {
       throw new Error(
-        "reranking requires an openai-compatible provider with a baseUrl (e.g. Berget); " +
+        "reranking requires an openai-compatible provider with a baseUrl; " +
           `provider_credential ${cred.id} is "${cred.kind}"`,
       );
     }

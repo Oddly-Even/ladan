@@ -115,14 +115,14 @@ describe("computeCost — embedding", () => {
 });
 
 describe("computeCost — transcription", () => {
-  const bergetWhisper: ModelPricing = { currency: "EUR", pricePerMinute: "0.00300000" };
+  const whisperPerMinute: ModelPricing = { currency: "EUR", pricePerMinute: "0.00300000" };
 
   it("bills per minute of audio from audioSeconds", () => {
     // 0.003 EUR/min over 600s (10 min) = 0.03 EUR.
     const result = computeCost({
       modelKind: "transcription",
       tokens: {},
-      pricing: bergetWhisper,
+      pricing: whisperPerMinute,
       audioSeconds: 600,
     });
     expect(result.currency).toBe("EUR");
@@ -135,7 +135,7 @@ describe("computeCost — transcription", () => {
     const result = computeCost({
       modelKind: "transcription",
       tokens: {},
-      pricing: bergetWhisper,
+      pricing: whisperPerMinute,
       audioSeconds: 0,
     });
     expect(result.costTotal).toBe("0.00000000");

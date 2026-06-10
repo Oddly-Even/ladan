@@ -51,7 +51,7 @@ beforeAll(async () => {
     id: credentialId,
     kind: "openai-compatible",
     label: "universal-test",
-    baseUrl: "https://api.berget.ai/v1",
+    baseUrl: "https://llm.example/v1",
     apiKeyEncrypted: encryptString("sk-test"),
     apiKeyPreview: "test",
   });

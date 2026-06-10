@@ -49,9 +49,9 @@ function hit(id: string, text: string, score: number): SearchHit {
 async function makeRerankModel() {
   const cred = await createProviderCredential({
     kind: "openai-compatible",
-    label: "berget",
-    apiKey: "sk-test-berget",
-    baseUrl: "https://api.berget.ai/v1",
+    label: "rerank-host",
+    apiKey: "sk-test-cred",
+    baseUrl: "https://llm.example/v1",
   });
   return createRerankModel({
     name: "bge-reranker",
@@ -157,9 +157,9 @@ describe("rerankHits", () => {
   it("truncates documents (and query) to the model's max input window before scoring", async () => {
     const cred = await createProviderCredential({
       kind: "openai-compatible",
-      label: "berget",
-      apiKey: "sk-test-berget",
-      baseUrl: "https://api.berget.ai/v1",
+      label: "rerank-host",
+      apiKey: "sk-test-cred",
+      baseUrl: "https://llm.example/v1",
     });
     const model = await createRerankModel({
       name: "tiny",

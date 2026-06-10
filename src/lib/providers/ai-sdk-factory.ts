@@ -48,7 +48,7 @@ export function embeddingModelForCredential(
  * (speech-to-text) from the Vercel AI SDK.
  *
  *  - "openai" → `createOpenAI({ apiKey }).transcription(modelName)`
- *  - "openai-compatible" → adds `baseURL` (Berget KB-Whisper, self-hosted
+ *  - "openai-compatible" → adds `baseURL` (KB-Whisper, self-hosted
  *    Whisper, LiteLLM-proxy — anything exposing `POST /audio/transcriptions`)
  *  - "anthropic" → throws (no transcription endpoint)
  */
@@ -72,7 +72,7 @@ export function transcriptionModelForCredential(
     }
     case "anthropic": {
       throw new Error(
-        "anthropic credentials cannot be used for transcription; pick an OpenAI or openai-compatible provider (e.g. Berget KB-Whisper)",
+        "anthropic credentials cannot be used for transcription; pick an OpenAI or openai-compatible provider",
       );
     }
   }

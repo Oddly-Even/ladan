@@ -21,7 +21,7 @@ import { PRICING_CURRENCIES } from "@/lib/schemas/embedding-model";
 /**
  * Form body for registering a new transcription (speech-to-text) model. Works
  * with any OpenAI or OpenAI-compatible credential — the latter covers
- * EU-sovereign hosts like Berget serving KB-Whisper. Priced per minute of
+ * EU-sovereign hosts serving KB-Whisper. Priced per minute of
  * audio (the de facto transcription billing unit).
  */
 export function NewTranscriptionModelForm({

@@ -414,7 +414,7 @@ export const completionModel = pgTable(
  * Used to reorder candidate passages by relevance after the dense kNN
  * (search_knowledge `precise` mode + deep_retrieve). The reranker rides the
  * existing `openai-compatible` credential kind and calls the provider's
- * Cohere-style `POST {baseUrl}/rerank` endpoint (e.g. Berget's
+ * Cohere-style `POST {baseUrl}/rerank` endpoint (e.g. a provider's
  * `bge-reranker-v2-m3`).
  *
  * Input-billed per million tokens, mirroring `embedding_model` (a reranker
@@ -463,9 +463,9 @@ export const rerankModel = pgTable(
  * Registered speech-to-text model. Mirrors `rerank_model` (a credential FK +
  * wire-level model name + single default), but priced **per minute of audio**
  * rather than per token: every transcription provider bills by duration
- * (Berget KB-Whisper €3 / 1,000 min, OpenAI whisper-1 $0.006 / min). Cost is
+ * (e.g. KB-Whisper hosting at €3 / 1,000 min, OpenAI whisper-1 at $0.006 / min). Cost is
  * `durationSeconds / 60 * pricePerMinute`. Self-hosted / EU-sovereign Whisper
- * (Berget serving KBLab's KB-Whisper) is reached through an `openai-compatible`
+ * (a host serving KBLab's KB-Whisper) is reached through an `openai-compatible`
  * credential's `baseUrl` → `POST {baseUrl}/audio/transcriptions`.
  */
 export const transcriptionModel = pgTable(
