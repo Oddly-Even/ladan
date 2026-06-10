@@ -806,6 +806,34 @@ export async function listToolNamesForMcpServer(server: {
   return rows.map((r) => r.toolName);
 }
 
+/**
+ * Display-only sibling of {@link listToolNamesForMcpServer} that returns the
+ * tool *kinds* a server materializes, for callers that classify a server by
+ * what its tools are (e.g. "does it carry session-scoped file tools") rather
+ * than what they're named.
+ */
+export async function listToolKindsForMcpServer(server: {
+  id: string;
+  templateId: string | null;
+  parameterValues: Record<string, unknown> | null;
+}): Promise<string[]> {
+  if (server.templateId) {
+    const { getMcpTemplate } = await import("./templates/registry");
+    await import("@/mcp-templates"); // side-effect: register built-ins
+    const template = getMcpTemplate(server.templateId);
+    if (!template) return [];
+    try {
+      return template.materialize(server.parameterValues ?? {}).map((d) => d.kind);
+    } catch {
+      // Template params may be invalid (operator hasn't finished setup);
+      // surface 0 tools rather than crashing the list view.
+      return [];
+    }
+  }
+  const rows = await listToolsForMcpServer(server.id);
+  return rows.map((r) => r.toolKind);
+}
+
 export type McpServerExposingCollection = McpServerPublic & {
   mcpEndpoint: string;
   tools: Array<{

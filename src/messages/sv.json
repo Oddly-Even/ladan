@@ -43,7 +43,8 @@
     "loading": "Laddar…",
     "saving": "Sparar…",
     "noMatches": "Inga träffar",
-    "filterSearchPlaceholder": "Sök…"
+    "filterSearchPlaceholder": "Sök…",
+    "experimental": "Experimentell"
   },
   "BulkActions": {
     "selectedCount": "{count, plural, =0 {Inget valt} one {# vald} other {# valda}}",
@@ -1860,7 +1861,9 @@
       "toastPaired": "Parkopplad med Eneo",
       "notice": "Koppla de registrerade servrarna till dina Eneo-assistenter i Eneo.",
       "toastUnpaired": "Avparkopplad",
-      "toastFailed": "Parkoppling misslyckades"
+      "toastFailed": "Parkoppling misslyckades",
+      "fileToolsBadge": "Experimentella filverktyg",
+      "fileToolsWarning": "Serverns filverktyg visas i Eneo men misslyckas vid anrop — Eneo kan ännu inte mellanlagra eller lämna över filer. Övriga verktyg fungerar som vanligt."
     },
     "provider": {
       "title": "Använd Ladan som extern kunskapsleverantör",
@@ -1881,7 +1884,44 @@
       "revoke": "Återkalla nyckel",
       "revokeConfirm": "Återkalla provisioneringsnyckeln ”{name}”? Eneo kan då inte längre skapa kunskapsytor med den.",
       "revoked": "Nyckel återkallad",
-      "revokeFailed": "Kunde inte återkalla nyckeln"
+      "revokeFailed": "Kunde inte återkalla nyckeln",
+      "experimentalNote": "Experimentell — kräver Eneos stöd för externa kunskapsleverantörer, som ännu inte finns i någon släppt Eneo-version."
+    },
+    "compat": {
+      "title": "Eneo-kompatibilitet",
+      "subtitle": "Vad som fungerar mot ett släppt Eneo i dag, och vad som kräver Eneo-stöd som ännu inte släppts.",
+      "statusWorks": "Fungerar i dag",
+      "statusExperimental": "Experimentell",
+      "rows": {
+        "pairing": {
+          "name": "Parning",
+          "note": "Registrerar Ladans MCP-servrar i Eneo via /api/v1/mcp-servers och skickar en avgränsad callback-nyckel."
+        },
+        "knowledgeTools": {
+          "name": "Kunskapsverktyg",
+          "note": "search_knowledge och övriga läsverktyg fungerar över parade servrar med vanliga verktygsanrop."
+        },
+        "steeringPrompt": {
+          "name": "Styrprompt",
+          "note": "Kopiera och klistra in per parning, levereras också via MCP-fältet instructions."
+        },
+        "identityForwarding": {
+          "name": "Identitetsvidarebefordran (åtkomst per användare)",
+          "note": "Kräver flaggan forward_identity, som inte finns i någon släppt Eneo-version."
+        },
+        "provisioning": {
+          "name": "Extern kunskapsleverantör",
+          "note": "Eneo levererar ännu inte konceptet extern kunskapsleverantör. Ladans sida är klar."
+        },
+        "fileWorkbench": {
+          "name": "Filverkstad från Eneo",
+          "note": "Eneo kan ännu inte mellanlagra filer eller skicka fil-URL:er till verktyg."
+        },
+        "ingestFromChat": {
+          "name": "Filinmatning från Eneo-chatt",
+          "note": "Kräver att Eneo skickar signerade fil-URL:er till modellen."
+        }
+      }
     }
   },
   "Prompts": {
@@ -2179,7 +2219,7 @@
       "trustWarningBody": "Den som har åtkomstens bearer kan själv sätta identitetshuvudena och utge sig för att vara vilken slutanvändare som helst. Lägg till integrationsserverns IP under Tillåtna käll-IP nedan så accepteras vidarebefordrad identitet bara därifrån.",
       "profile": {
         "openwebui": "OpenWebUI (X-OpenWebUI-User-*)",
-        "eneo": "Eneo (X-Eneo-User-*, roll, tenant)",
+        "eneo": "Eneo (X-Eneo-User-*, roll, tenant) · Experimentell",
         "forward-auth": "Forward-auth-proxy (X-Forwarded-*)"
       },
       "requireUserLabel": "Kräv en slutanvändare",
@@ -2214,7 +2254,8 @@
       "unmapped": {
         "none": "Får inga kunskapsytor",
         "ceiling": "Får åtkomstens kunskapsytor"
-      }
+      },
+      "profileEneoExperimentalHint": "Experimentell: kräver Eneo PR #464 (forward_identity), som ännu inte finns i någon släppt Eneo-version."
     },
     "wizard": {
       "sidebarDescription": "Skapa åtkomst för en MCP-klient — Claude Code, en chattplattform eller en egen agent — och välj vilka kunskapsytor den får söka i.",

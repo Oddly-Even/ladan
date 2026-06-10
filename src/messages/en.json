@@ -43,7 +43,8 @@
     "loading": "Loading…",
     "saving": "Saving…",
     "noMatches": "No matches",
-    "filterSearchPlaceholder": "Search…"
+    "filterSearchPlaceholder": "Search…",
+    "experimental": "Experimental"
   },
   "BulkActions": {
     "selectedCount": "{count, plural, =0 {Nothing selected} one {# selected} other {# selected}}",
@@ -1885,7 +1886,9 @@
       "toastPaired": "Paired with Eneo",
       "notice": "Attach the registered servers to your Eneo assistants in Eneo.",
       "toastUnpaired": "Unpaired",
-      "toastFailed": "Pairing failed"
+      "toastFailed": "Pairing failed",
+      "fileToolsBadge": "Experimental file tools",
+      "fileToolsWarning": "This server's file tools will appear in Eneo but fail when called — Eneo cannot stage or hand over files yet. Its other tools work normally."
     },
     "provider": {
       "title": "Use Ladan as an external knowledge provider",
@@ -1906,7 +1909,44 @@
       "revoke": "Revoke key",
       "revokeConfirm": "Revoke the provisioning key “{name}”? Eneo can no longer provision knowledge spaces with it.",
       "revoked": "Key revoked",
-      "revokeFailed": "Could not revoke the key"
+      "revokeFailed": "Could not revoke the key",
+      "experimentalNote": "Experimental — requires Eneo's external knowledge provider support, which is not in any released Eneo version yet."
+    },
+    "compat": {
+      "title": "Eneo compatibility",
+      "subtitle": "What works against a released Eneo today, and what needs unreleased Eneo support.",
+      "statusWorks": "Works today",
+      "statusExperimental": "Experimental",
+      "rows": {
+        "pairing": {
+          "name": "Pairing",
+          "note": "Registers Ladan MCP servers in Eneo via /api/v1/mcp-servers and pushes a scoped callback key."
+        },
+        "knowledgeTools": {
+          "name": "Knowledge tools",
+          "note": "search_knowledge and the other read tools work over paired servers with plain tool calls."
+        },
+        "steeringPrompt": {
+          "name": "Steering prompt",
+          "note": "Copy-paste prompt per pairing, also served via the MCP instructions field."
+        },
+        "identityForwarding": {
+          "name": "Identity forwarding (per-user access)",
+          "note": "Requires the forward_identity flag, which is not in a released Eneo version."
+        },
+        "provisioning": {
+          "name": "External knowledge provider",
+          "note": "Eneo does not ship the external knowledge provider concept yet. Ladan's side is ready."
+        },
+        "fileWorkbench": {
+          "name": "File workbench from Eneo",
+          "note": "Eneo cannot stage files or hand file URLs to tools yet."
+        },
+        "ingestFromChat": {
+          "name": "File ingest from Eneo chat",
+          "note": "Needs Eneo to hand signed file URLs to the model."
+        }
+      }
     }
   },
   "Prompts": {
@@ -2204,7 +2244,7 @@
       "trustWarningBody": "Anyone holding this grant's bearer can set the identity headers themselves and impersonate any end-user. Add the integration server's IP under Allowed source IPs below so forwarded identity is only accepted from there.",
       "profile": {
         "openwebui": "OpenWebUI (X-OpenWebUI-User-*)",
-        "eneo": "Eneo (X-Eneo-User-*, role, tenant)",
+        "eneo": "Eneo (X-Eneo-User-*, role, tenant) · Experimental",
         "forward-auth": "Forward-auth proxy (X-Forwarded-*)"
       },
       "requireUserLabel": "Require an end-user",
@@ -2239,7 +2279,8 @@
       "unmapped": {
         "none": "Get no knowledge spaces",
         "ceiling": "Get the grant's knowledge spaces"
-      }
+      },
+      "profileEneoExperimentalHint": "Experimental: requires Eneo PR #464 (forward_identity), not yet in a released Eneo version."
     },
     "wizard": {
       "sidebarDescription": "Create access for one MCP client — Claude Code, a chat platform, or a custom agent — and choose which knowledge spaces it can search.",

@@ -146,6 +146,11 @@ export function EndUserAccessCard({
                 </SelectContent>
               </Select>
               <p className="text-muted-foreground text-[11px]">{t("profileHelp")}</p>
+              {value.forwardedHeaderProfile === "eneo" ? (
+                <p className="text-warning text-[11px] leading-snug">
+                  {t("profileEneoExperimentalHint")}
+                </p>
+              ) : null}
               {value.ipAllowCidrs.trim().length === 0 ? (
                 // Forwarded identity without a network anchor: anyone holding
                 // the bearer can assert any end-user. Nudge toward the source-IP

@@ -9,7 +9,8 @@ import { apiKeySteeringPromptAction } from "@/app/actions/api-key-playground";
 import { listEneoProvisioningKeysCommand } from "@/lib/commands/eneo";
 import { authzFromSession } from "@/lib/auth/authz";
 import { loadConfig } from "@/lib/config";
-import { listMcpServers } from "@/lib/mcp/mcp-servers";
+import { listMcpServers, listToolKindsForMcpServer } from "@/lib/mcp/mcp-servers";
+import { isSessionScopedToolKind } from "@/lib/mcp/tools/capabilities";
 import { Link } from "@/i18n/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +21,7 @@ import { ConnectionDialog } from "./_components/connection-dialog";
 import { DeleteConnectionButton } from "./_components/delete-connection-button";
 import { PairConnectionButton, type PairableServer } from "./_components/pair-connection-button";
 import { ProvisioningKeyCard } from "./_components/provisioning-key-card";
+import { CompatibilityCard } from "./_components/compatibility-card";
 
 export const dynamic = "force-dynamic";
 
@@ -57,20 +59,25 @@ export default async function EneoIntegrationPage() {
   // static bearer (the callback api_key), so oauth-mode servers are excluded;
   // grounding is deployment metadata; openwebui-models is Ladan's control plane
   // for OpenWebUI's own admin API — neither is a useful tool surface in Eneo.
-  const pairableServers: PairableServer[] = servers
-    .filter(
-      (s) =>
-        s.authMode !== "oauth" &&
-        s.templateId !== "grounding" &&
-        s.templateId !== "openwebui-models",
-    )
-    .map((s) => ({
-      id: s.id,
-      name: s.name,
-      slug: s.slug,
-      defaultName: defaultEneoServerName(s.name),
-      isManagement: s.slug === MANAGEMENT_SLUG,
-    }));
+  const pairableServers: PairableServer[] = await Promise.all(
+    servers
+      .filter(
+        (s) =>
+          s.authMode !== "oauth" &&
+          s.templateId !== "grounding" &&
+          s.templateId !== "openwebui-models",
+      )
+      .map(async (s) => ({
+        id: s.id,
+        name: s.name,
+        slug: s.slug,
+        defaultName: defaultEneoServerName(s.name),
+        isManagement: s.slug === MANAGEMENT_SLUG,
+        // Session-scoped file tools need the client to stage or hand over
+        // files, which a released Eneo can't do yet — the dialog warns.
+        hasFileWorkbenchTools: (await listToolKindsForMcpServer(s)).some(isSessionScopedToolKind),
+      })),
+  );
   const defaultNameByServerId = new Map(pairableServers.map((s) => [s.id, s.defaultName]));
 
   // The display name a registered server has in Eneo: the persisted name, else
@@ -80,16 +87,13 @@ export default async function EneoIntegrationPage() {
 
   return (
     <div className="grid gap-5">
-      <PageHeader title={t("title")} subtitle={t("subtitle")} action={<ConnectionDialog />} />
-
-      <ProvisioningKeyCard
-        providerUrl={providerUrl}
-        keys={provisioningKeys.map((k) => ({
-          id: k.id,
-          name: k.name,
-          tokenPreview: k.tokenPreview,
-          createdAt: k.createdAt.toISOString(),
-        }))}
+      {/* "Ny anslutning" lives in the empty state until a connection exists —
+          one CTA per state, so it never competes with the provider card's
+          "Skapa nyckel" (an independent, experimental flow further down). */}
+      <PageHeader
+        title={t("title")}
+        subtitle={t("subtitle")}
+        action={connections.length > 0 ? <ConnectionDialog /> : undefined}
       />
 
       {connections.length === 0 ? (
@@ -178,6 +182,18 @@ export default async function EneoIntegrationPage() {
           })}
         </div>
       )}
+
+      <ProvisioningKeyCard
+        providerUrl={providerUrl}
+        keys={provisioningKeys.map((k) => ({
+          id: k.id,
+          name: k.name,
+          tokenPreview: k.tokenPreview,
+          createdAt: k.createdAt.toISOString(),
+        }))}
+      />
+
+      <CompatibilityCard />
     </div>
   );
 }
