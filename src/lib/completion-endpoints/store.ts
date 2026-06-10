@@ -9,14 +9,14 @@
  * (every wire gate rejects it), so the grant is pure scope. Create/update/
  * delete here keep the grant in lockstep with the endpoint.
  *
- * The Turnstile secret is encrypted at rest (`encryptString`), exactly like
- * provider API keys; the public shape never returns the ciphertext — only the
- * last-4 preview.
+ * Turnstile is deployment-wide env config (TURNSTILE_SITE_KEY /
+ * TURNSTILE_SECRET_KEY); the row only opts in, and opting in requires the env
+ * to be set.
  */
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { completionEndpoint } from "@/lib/db/schema";
-import { decryptString, encryptString, preview } from "@/lib/crypto/encryption";
+import { turnstileConfig } from "./turnstile";
 import {
   createApiKey,
   deleteApiKey,
@@ -37,9 +37,8 @@ export type CompletionEndpointScope = {
   capabilities: Capability[] | null;
 };
 
-/** Operator/UI-facing shape — ciphertext stripped, the grant's scope attached. */
-export type CompletionEndpointPublic = Omit<CompletionEndpointRow, "turnstileSecretEncrypted"> &
-  CompletionEndpointScope;
+/** Operator/UI-facing shape — the row with the grant's scope attached. */
+export type CompletionEndpointPublic = CompletionEndpointRow & CompletionEndpointScope;
 
 export type CompletionEndpointInput = {
   slug: string;
@@ -55,10 +54,8 @@ export type CompletionEndpointInput = {
   rateLimitPerIp?: number;
   rateLimitWindowSeconds?: number;
   chatMaxPerSession?: number;
-  turnstileSitekey?: string | null;
-  /** Plaintext; encrypted before write. `null` clears it, `undefined` leaves it. */
-  turnstileSecret?: string | null;
-  turnstileExpectedHostname?: string | null;
+  /** Requires TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY to be set when true. */
+  turnstileEnabled?: boolean;
 };
 
 /**
@@ -74,9 +71,17 @@ function assertChatCapabilities(capabilities: Capability[] | undefined): void {
   }
 }
 
+/** Turnstile can only be required when the deployment carries the widget keys. */
+function assertTurnstileAvailable(turnstileEnabled: boolean | undefined): void {
+  if (turnstileEnabled && !turnstileConfig()) {
+    throw new Error(
+      "Turnstile is not configured on this deployment (set TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY)",
+    );
+  }
+}
+
 function toPublic(row: CompletionEndpointRow, scope: CompletionEndpointScope) {
-  const { turnstileSecretEncrypted: _drop, ...rest } = row;
-  return { ...rest, ...scope };
+  return { ...row, ...scope };
 }
 
 async function grantScope(grantId: string): Promise<CompletionEndpointScope> {
@@ -117,24 +122,17 @@ export async function loadCompletionEndpointBySlug(
 }
 
 /**
- * Internal resolution for the runtime routes: the full row (incl. the decrypted
- * Turnstile secret) plus the owning grant id. Never hand this to a client.
+ * Internal resolution for the runtime routes: the full row plus the owning
+ * grant id. Never hand this to a client.
  */
 export type ResolvedCompletionEndpoint = {
   row: CompletionEndpointRow;
   /** The chat-surface grant whose ceiling the chat runner enforces. */
   grantId: string;
-  turnstileSecret: string | null;
 };
 
 function resolveRow(row: CompletionEndpointRow): ResolvedCompletionEndpoint {
-  return {
-    row,
-    grantId: row.grantId,
-    turnstileSecret: row.turnstileSecretEncrypted
-      ? decryptString(row.turnstileSecretEncrypted)
-      : null,
-  };
+  return { row, grantId: row.grantId };
 }
 
 export async function resolveCompletionEndpointBySlug(
@@ -163,6 +161,7 @@ export async function createCompletionEndpoint(
   input: CompletionEndpointInput,
 ): Promise<CompletionEndpointPublic> {
   assertChatCapabilities(input.capabilities);
+  assertTurnstileAvailable(input.turnstileEnabled);
   // Mint the endpoint's chat grant first (the service owns its own
   // transaction), then the row; compensate by deleting the grant if the
   // endpoint insert fails so no orphan scope lingers. The minted bearer is
@@ -189,12 +188,7 @@ export async function createCompletionEndpoint(
         rateLimitPerIp: input.rateLimitPerIp,
         rateLimitWindowSeconds: input.rateLimitWindowSeconds,
         chatMaxPerSession: input.chatMaxPerSession,
-        turnstileSitekey: input.turnstileSitekey ?? null,
-        turnstileSecretEncrypted: input.turnstileSecret
-          ? encryptString(input.turnstileSecret)
-          : null,
-        turnstileSecretPreview: input.turnstileSecret ? preview(input.turnstileSecret) : null,
-        turnstileExpectedHostname: input.turnstileExpectedHostname ?? null,
+        turnstileEnabled: input.turnstileEnabled ?? false,
       })
       .returning();
     if (!created) throw new Error("insert returned no row");
@@ -212,6 +206,7 @@ export async function updateCompletionEndpointBySlug(
   input: UpdateCompletionEndpointInput,
 ): Promise<CompletionEndpointPublic | null> {
   assertChatCapabilities(input.capabilities);
+  assertTurnstileAvailable(input.turnstileEnabled);
   const patch: Partial<typeof completionEndpoint.$inferInsert> = { updatedAt: new Date() };
   if (input.name !== undefined) patch.name = input.name;
   if (input.description !== undefined) patch.description = input.description;
@@ -222,15 +217,7 @@ export async function updateCompletionEndpointBySlug(
   if (input.rateLimitWindowSeconds !== undefined)
     patch.rateLimitWindowSeconds = input.rateLimitWindowSeconds;
   if (input.chatMaxPerSession !== undefined) patch.chatMaxPerSession = input.chatMaxPerSession;
-  if (input.turnstileSitekey !== undefined) patch.turnstileSitekey = input.turnstileSitekey;
-  if (input.turnstileExpectedHostname !== undefined)
-    patch.turnstileExpectedHostname = input.turnstileExpectedHostname;
-  if (input.turnstileSecret !== undefined) {
-    patch.turnstileSecretEncrypted = input.turnstileSecret
-      ? encryptString(input.turnstileSecret)
-      : null;
-    patch.turnstileSecretPreview = input.turnstileSecret ? preview(input.turnstileSecret) : null;
-  }
+  if (input.turnstileEnabled !== undefined) patch.turnstileEnabled = input.turnstileEnabled;
 
   const [updated] = await db
     .update(completionEndpoint)

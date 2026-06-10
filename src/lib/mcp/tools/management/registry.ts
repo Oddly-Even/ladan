@@ -984,7 +984,7 @@ export const MANAGEMENT_OPS: ManagementOp[] = [
       resource: "completion_endpoints",
       title: "Update completion endpoint",
       description:
-        "Edit a completion endpoint's model, attached servers, access policy (rate limits, session TTL), or Turnstile config.",
+        "Edit a completion endpoint's model, attached servers, access policy (rate limits, session TTL), or Turnstile opt-in (requires the deployment's TURNSTILE_* env).",
     },
     "slug",
     slug("Completion endpoint slug."),

@@ -2298,8 +2298,8 @@ export const evalResult = pgTable(
  * `mcp_server` (which exposes tools), a completion endpoint runs a completion
  * model over the knowledge its **grant** scopes (read-only) and is what an
  * external site calls for a grounded chat. Access is public-by-slug, gated by
- * per-IP/per-session rate limits + optional Cloudflare Turnstile (secret
- * encrypted at rest, like provider credentials).
+ * per-IP/per-session rate limits + optional Cloudflare Turnstile (keys come
+ * from env — TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY — the row only opts in).
  *
  * The endpoint is a CONSUMER of the same access object as everything else: it
  * owns a `chat`-surface grant whose collection + capability ceiling defines
@@ -2325,12 +2325,9 @@ export const completionEndpoint = pgTable("completion_endpoint", {
   rateLimitPerIp: integer("rate_limit_per_ip").notNull().default(20),
   rateLimitWindowSeconds: integer("rate_limit_window_seconds").notNull().default(3600),
   chatMaxPerSession: integer("chat_max_per_session").notNull().default(30),
-  // Cloudflare Turnstile, per-endpoint (no env). Sitekey is public; the secret
-  // is AES-GCM ciphertext like provider keys, with a last-4 preview for the UI.
-  turnstileSitekey: text("turnstile_sitekey"),
-  turnstileSecretEncrypted: bytea("turnstile_secret_encrypted"),
-  turnstileSecretPreview: text("turnstile_secret_preview"),
-  turnstileExpectedHostname: text("turnstile_expected_hostname"),
+  // Cloudflare Turnstile opt-in. The widget keys are deployment-wide env
+  // (TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY); enabling requires them set.
+  turnstileEnabled: boolean("turnstile_enabled").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

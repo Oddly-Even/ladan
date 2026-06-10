@@ -132,14 +132,12 @@ const ProviderCredential = createSelectSchema(providerCredential, { apiKeyEncryp
   .extend({ apiKeyPreview: z.string() }) satisfies z.ZodType<ProviderCredentialPublic>;
 const EmbeddingModel = createSelectSchema(embeddingModel);
 const CompletionModel = createSelectSchema(completionModel);
-// Public shape: ciphertext stripped, the owning grant's scope attached (matches
+// Public shape: the row with the owning grant's scope attached (matches
 // CompletionEndpointPublic from src/lib/completion-endpoints/store.ts).
-const CompletionEndpoint = createSelectSchema(completionEndpoint)
-  .omit({ turnstileSecretEncrypted: true })
-  .extend({
-    collectionIds: z.array(z.string()),
-    capabilities: z.array(z.enum(CAPABILITIES)).nullable(),
-  });
+const CompletionEndpoint = createSelectSchema(completionEndpoint).extend({
+  collectionIds: z.array(z.string()),
+  capabilities: z.array(z.enum(CAPABILITIES)).nullable(),
+});
 const RerankModel = createSelectSchema(rerankModel);
 const TranscriptionModel = createSelectSchema(transcriptionModel);
 

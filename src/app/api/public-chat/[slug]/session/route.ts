@@ -2,13 +2,16 @@
  * `POST /api/public-chat/[slug]/session` — mint a short-lived session token for
  * a published completion endpoint. Browser-callable (CORS-open). 404 unless the
  * endpoint exists and is enabled. Gated by a per-IP rate limit and, when the
- * endpoint has a Turnstile secret configured, a Turnstile check. The token pins
- * the endpoint, so `.../chat` can trust it. See src/lib/completion-endpoints/*.
+ * endpoint opts into Turnstile, a Turnstile check against the deployment-wide
+ * keys (TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY). A rejected/missing token
+ * gets a 403 whose body carries `turnstileSitekey`, so a client can render the
+ * widget and retry the mint with `turnstileToken`. The token pins the endpoint,
+ * so `.../chat` can trust it. See src/lib/completion-endpoints/*.
  */
 import { resolveCompletionEndpointBySlug } from "@/lib/completion-endpoints/store";
 import { clientIpFromRequest } from "@/lib/audit/source-ip";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { verifyTurnstile } from "@/lib/completion-endpoints/turnstile";
+import { turnstileConfig, verifyTurnstile } from "@/lib/completion-endpoints/turnstile";
 import { mintPublicChatToken } from "@/lib/completion-endpoints/token";
 import { withMcpCors, mcpJsonError, mcpOptionsResponse } from "@/lib/mcp/cors";
 
@@ -28,14 +31,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   });
   if (!rl.ok) return mcpJsonError(429, { error: "rate limited" });
 
-  if (ep.turnstileSecret) {
+  if (ep.row.turnstileEnabled) {
+    const turnstile = turnstileConfig();
+    // Fail closed: an endpoint that requires Turnstile must not silently go
+    // unprotected because the deployment lost its keys.
+    if (!turnstile) return mcpJsonError(503, { error: "turnstile not configured" });
     const ok = await verifyTurnstile(
-      ep.turnstileSecret,
+      turnstile.secret,
       body.turnstileToken,
       clientIpFromRequest(request),
-      ep.row.turnstileExpectedHostname,
     );
-    if (!ok) return mcpJsonError(403, { error: "human verification failed" });
+    if (!ok) {
+      return withMcpCors(
+        new Response(
+          JSON.stringify({
+            error: "human verification required",
+            turnstileSitekey: turnstile.sitekey,
+          }),
+          { status: 403, headers: { "content-type": "application/json" } },
+        ),
+      );
+    }
   }
 
   const { token, payload } = mintPublicChatToken({
@@ -45,14 +61,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   });
 
   return withMcpCors(
-    new Response(
-      JSON.stringify({
-        token,
-        expiresAt: payload.expiresAt,
-        turnstileSitekey: ep.row.turnstileSitekey ?? undefined,
-      }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    ),
+    new Response(JSON.stringify({ token, expiresAt: payload.expiresAt }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
   );
 }
 
