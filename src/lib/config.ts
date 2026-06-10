@@ -21,6 +21,10 @@ const ConfigSchema = z.object({
     .refine(
       (v) => {
         if (process.env.NODE_ENV !== "production") return true;
+        // `next build` runs with NODE_ENV=production but only needs env that
+        // *parses* — the Docker build stage passes throwaway values and never
+        // touches real ciphertexts, so the placeholder is fine there.
+        if (process.env.NEXT_PHASE === "phase-production-build") return true;
         // The deterministic CI/dev key (bytes 0..31) is published in this
         // repo's docs; the all-zero key is the other obvious placeholder.
         // Either one in production would expose every encrypted credential.
