@@ -6,6 +6,8 @@
 #   worker-files     BullMQ worker for the `file-ingest` queue
 #   worker-reconcile BullMQ worker for derived search-index reconciliation
 #   worker-migrate   BullMQ worker for embedding-model migrations (retire A → B)
+#   worker-eval      BullMQ worker for the `eval` queue (evaluation runs)
+#   worker-exec      BullMQ worker for the `exec` queue (isolated query_table SQL)
 #   worker-all       All queue workers (crawl + file-ingest + reconcile +
 #                    embedding-migration + eval) in ONE process — small-footprint
 #                    deploy. WORKER_QUEUES selects a subset (default: all), so
@@ -38,6 +40,12 @@ case "$1" in
     ;;
   worker-migrate)
     exec bun src/workers/migrate.ts
+    ;;
+  worker-eval)
+    exec bun src/workers/eval.ts
+    ;;
+  worker-exec)
+    exec bun src/workers/exec.ts
     ;;
   worker-all)
     exec bun src/workers/all.ts
