@@ -82,6 +82,48 @@ export async function probeAudioMetadata(
 }
 
 /**
+ * Curated diagnostic for a provider response the SDK rejected — enough to take
+ * to the provider (endpoint, HTTP status, which fields failed validation and
+ * why) WITHOUT dumping the response body, which contains the transcript.
+ * The AI SDK chain is APICallError → TypeValidationError → ZodError; the zod
+ * issues carry path/code/message ("Expected number, received string"), never
+ * the spoken content.
+ */
+export function providerResponseDiagnostic(err: unknown): Record<string, unknown> {
+  const e = err as {
+    message?: unknown;
+    statusCode?: unknown;
+    url?: unknown;
+    responseBody?: unknown;
+    cause?: unknown;
+  };
+  let validationIssues: unknown = null;
+  let node: unknown = e.cause;
+  for (let depth = 0; depth < 4 && node; depth++) {
+    const issues = (node as { issues?: unknown }).issues;
+    if (Array.isArray(issues)) {
+      validationIssues = issues.slice(0, 10).map((i) => {
+        const it = i as { path?: unknown[]; code?: unknown; message?: unknown };
+        return {
+          path: Array.isArray(it.path) ? it.path.join(".") : "",
+          code: it.code,
+          message: it.message,
+        };
+      });
+      break;
+    }
+    node = (node as { cause?: unknown }).cause;
+  }
+  return {
+    providerError: typeof e.message === "string" ? e.message : String(err),
+    statusCode: typeof e.statusCode === "number" ? e.statusCode : null,
+    url: typeof e.url === "string" ? e.url : null,
+    responseBytes: typeof e.responseBody === "string" ? e.responseBody.length : null,
+    validationIssues,
+  };
+}
+
+/**
  * Recover a transcription from a response the SDK rejected. The AI SDK's
  * `APICallError` (and its causes) carry the raw `responseBody`/`text`; when it
  * parses as Whisper-style JSON with a transcript, the billed work is already
@@ -174,19 +216,22 @@ export const audioExtractor: FileExtractor = async ({
         // SDK's response schema rejects ("Invalid JSON response") even though
         // the body carries the finished — and billed — transcript. Salvage it
         // from the error before even thinking about a second provider call.
+        // The diagnostic (status, endpoint, exact failing fields) is what you
+        // hand the provider to get their response shape fixed.
+        const diagnostic = providerResponseDiagnostic(err);
         const salvaged = salvageTranscription(err);
         if (salvaged) {
           logger.warn(
-            { modelName: resolved.modelName },
-            "SDK rejected the verbose_json transcription response; salvaged transcript from the response body",
+            { modelName: resolved.modelName, ...diagnostic },
+            "transcription provider returned a verbose_json response the SDK rejected — transcript salvaged from the response body; report validationIssues to the provider",
           );
           return salvaged;
         }
         // No usable body → one retry with the provider's default format.
         // Costs the segment timestamps (whole-clip fallback), not the words.
         logger.warn(
-          { err, modelName: resolved.modelName },
-          "verbose_json transcription failed; retrying with provider default format",
+          { modelName: resolved.modelName, ...diagnostic },
+          "verbose_json transcription failed with no salvageable body; retrying with provider default format",
         );
         return await transcribe({ model, audio: audioBytes });
       }

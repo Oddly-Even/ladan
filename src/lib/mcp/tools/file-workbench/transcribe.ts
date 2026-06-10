@@ -44,7 +44,7 @@ import {
 export const FILE_WORKBENCH_TRANSCRIBE_KIND = "file_workbench_transcribe" as const;
 
 const DEFAULT_DESCRIPTION =
-  'Transcribe an uploaded audio file (mp3, m4a, wav, …). Only call this when the user asks for the transcript or asks about the audio\'s content — uploading a file alone is NOT a reason to transcribe (it is billed per minute). Pass the composite file_id from ingest/list_files, or omit it for the most recent audio file in this session. The FIRST call starts the transcription (the response includes the estimated cost) — check transcription_status for progress, then call transcribe again for the transcript: text with inline [mm:ss] markers plus structured per-segment timings, the detected language, and the duration. Set format to "srt" or "vtt" to get the transcript as SubRip/WebVTT subtitles instead of inline [mm:ss] text.';
+  'Transcribe an uploaded audio file (mp3, m4a, wav, …). Only call this to START a transcription (when the user asks for the transcript or about the audio\'s content — uploading alone is NOT a reason; it is billed per minute) or to FETCH the finished transcript. Never call it to check progress — that is transcription_status\'s job. Pass the composite file_id from ingest/list_files, or omit it for the most recent audio file in this session. The first call starts the transcription (the response includes the estimated cost); once transcription_status reports ready, call transcribe again for the transcript: text with inline [mm:ss] markers plus structured per-segment timings, the detected language, and the duration. Set format to "srt" or "vtt" to get the transcript as SubRip/WebVTT subtitles instead of inline [mm:ss] text.';
 
 export const TranscribeInputSchema = z.object({
   file_id: FileRefSchema.optional().describe(
@@ -267,7 +267,7 @@ export function buildFileWorkbenchTranscribeTool(
                 content: [
                   {
                     type: "text",
-                    text: `audio "${file.name}" is still ${file.status} — transcription is in progress. Do NOT poll in a loop: tell the user it's underway, end your turn, and check transcription_status on their next message (it reports ready when done).`,
+                    text: `audio "${file.name}" is still ${file.status} — transcription is in progress. Use transcription_status (NOT transcribe) for progress checks. Do not poll in a loop: tell the user it's underway, end your turn, and check transcription_status on their next message; call transcribe again only once it reports ready.`,
                   },
                 ],
                 isError: true,

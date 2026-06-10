@@ -4,7 +4,7 @@
  * no network.
  */
 import { describe, expect, it } from "vitest";
-import { salvageTranscription } from "@/lib/files/extractors/audio";
+import { providerResponseDiagnostic, salvageTranscription } from "@/lib/files/extractors/audio";
 
 const VERBOSE_JSON = JSON.stringify({
   task: "transcribe",
@@ -47,6 +47,37 @@ describe("salvageTranscription", () => {
     expect(salvageTranscription({ responseBody: JSON.stringify({ error: "nope" }) })).toBeNull();
     expect(salvageTranscription(new Error("boom"))).toBeNull();
     expect(salvageTranscription(null)).toBeNull();
+  });
+
+  it("providerResponseDiagnostic extracts the zod issues without the transcript", () => {
+    // APICallError → TypeValidationError → ZodError chain, as the AI SDK throws it.
+    const d = providerResponseDiagnostic({
+      message: "Invalid JSON response",
+      statusCode: 200,
+      url: "https://stt.example/v1/audio/transcriptions",
+      responseBody: VERBOSE_JSON,
+      cause: {
+        message: "Type validation failed",
+        cause: {
+          issues: [
+            {
+              path: ["segments", 0, "id"],
+              code: "invalid_type",
+              message: "Expected number, received string",
+            },
+          ],
+        },
+      },
+    });
+    expect(d.providerError).toBe("Invalid JSON response");
+    expect(d.statusCode).toBe(200);
+    expect(d.url).toContain("/audio/transcriptions");
+    expect(d.responseBytes).toBe(VERBOSE_JSON.length);
+    expect(d.validationIssues).toEqual([
+      { path: "segments.0.id", code: "invalid_type", message: "Expected number, received string" },
+    ]);
+    // The diagnostic must never carry the spoken content.
+    expect(JSON.stringify(d)).not.toContain("budgeten");
   });
 
   it("skips malformed segment entries instead of failing the salvage", () => {
