@@ -19,7 +19,7 @@
  */
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { probePortal } from "../src/lib/crawler/open-eplatform/parser";
+import { probePortal } from "@oddly-even/kravla";
 
 const SKL_URL = "https://catalog.skl.se/rowstore/dataset/ed60ba69-f267-4b63-9f62-840342ba29f6/json";
 

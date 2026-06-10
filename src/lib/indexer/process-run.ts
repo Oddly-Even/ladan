@@ -34,16 +34,22 @@ import { decryptString } from "@/lib/crypto/encryption";
 import { logger } from "@/lib/logger";
 import {
   runCrawl,
+  loadSitemap,
+  isInSeedScope,
+  runOpenEplatformAsStreaming,
+  runFeedAsStreaming,
+  isFeedMetadata,
+  isNonHtmlUrl,
+  isOpenEplatformMetadata,
   type CacheHint,
   type CrawlOutcome,
   type CrawlRunnerInput,
-} from "@/lib/crawler/crawl-runner";
-import { loadSitemap } from "@/lib/crawler/sitemap";
-import type { SitemapLoadResult } from "@/lib/crawler/sitemap";
-import { isInSeedScope } from "@/lib/crawler/scope";
-import { runOpenEplatformAsStreaming } from "@/lib/crawler/open-eplatform/streaming";
-import { runFeedAsStreaming } from "@/lib/crawler/feed/streaming";
-import { isFeedMetadata } from "@/lib/crawler/feed/types";
+  type SitemapLoadResult,
+  type FileLink,
+  type DetectorMatch,
+} from "@oddly-even/kravla";
+import { crawlerKnobs, crawlerRuntime } from "@/lib/crawler-runtime";
+import { guessMunicipalityName } from "@/lib/municipalities";
 import { embedAndPersistPage } from "@/lib/indexer/embed-persist";
 import { describeIndexingError } from "@/lib/indexer/error-message";
 import { contentDateFromMetadata } from "@/lib/mcp/page-dates";
@@ -61,9 +67,6 @@ import { recordAudit } from "@/lib/audit/recorder";
 import { loadConfig } from "@/lib/config";
 import { enqueueCrawlFileIngest, type CrawlFileJobData } from "@/lib/queue/file-ingest-queue";
 import { isCancelRequested, clearCancelKey } from "@/lib/queue/cancel";
-import { isNonHtmlUrl, type FileLink } from "@/lib/crawler/file-links";
-import type { DetectorMatch } from "@/lib/crawler/detectors";
-import { isOpenEplatformMetadata } from "@/lib/crawler/open-eplatform/types";
 import { ensureWebDataSourceForCollection } from "@/lib/data-sources/data-sources";
 
 /**
@@ -604,7 +607,7 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     let sitemapSkippedUrls: string[] = [];
 
     if (source.crawlType === "sitemap" && !deps.force) {
-      const result = await loadSitemap(source.url);
+      const result = await loadSitemap(source.url, crawlerRuntime());
       newSitemapState = buildSitemapState(result);
 
       if (result.errors.length > 0) {
@@ -835,6 +838,12 @@ export async function processCrawlRun(runId: string, deps: ProcessRunDeps = {}):
     }
 
     const outcome = await crawler({
+      ...crawlerRuntime(),
+      ...crawlerKnobs(),
+      // Display name for harvested e-services (open_eplatform only) — kravla
+      // ships no municipality registry, so the caller derives it.
+      municipalityName:
+        source.crawlType === "open_eplatform" ? guessMunicipalityName(source.url) : undefined,
       seedUrl: source.url,
       crawlType: source.crawlType,
       depth: source.depth,

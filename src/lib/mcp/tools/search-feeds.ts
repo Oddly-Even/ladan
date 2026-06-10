@@ -23,7 +23,7 @@ import {
 } from "@/lib/mcp/search-service";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { FeedEntryMetadataSchema, isFeedMetadata } from "@/lib/crawler/feed/types";
+import { FeedEntryMetadataSchema, isFeedMetadata } from "@oddly-even/kravla";
 
 export const SEARCH_FEEDS_KIND = "search_feeds";
 

@@ -31,13 +31,14 @@ import { compareScopes, normalizeForLookup } from "@/lib/sources/normalize-url";
 import { loadProviderCredential } from "@/lib/providers/credentials";
 import { embeddingModelForCredential } from "@/lib/providers/ai-sdk-factory";
 
-import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
 import {
   buildRobotsSnapshot,
+  canonicalizeSourceUrl,
   loadRobotsPolicyForUrl,
+  normalizeExcludeUrlPatterns,
   type RobotsSnapshot,
-} from "@/lib/crawler/robots";
-import { normalizeExcludeUrlPatterns } from "@/lib/crawler/url-exclusions";
+} from "@oddly-even/kravla";
+import { crawlerRuntime } from "@/lib/crawler-runtime";
 import { encryptString } from "@/lib/crypto/encryption";
 import type { CrawlRunRow, CrawlSourceRow, PageRow } from "@/lib/providers/types";
 import { groupTagsByResourceId, listResourceTags, type ResourceTagRow } from "@/lib/resource-tags";
@@ -127,7 +128,9 @@ export async function createCrawlSourceForCollection(
   // The redirect probe is a live fetch — skipped for bulk imports where N probes
   // would block the request for minutes (the URL is stored as given instead).
   const canonicalUrl =
-    opts.canonicalize === false ? input.url : await canonicalizeSourceUrl(input.url);
+    opts.canonicalize === false
+      ? input.url
+      : await canonicalizeSourceUrl(input.url, crawlerRuntime());
 
   const { row, reused, collectionId } = await db.transaction(async (tx) => {
     const [c] = await tx
@@ -222,7 +225,9 @@ export async function createOrphanCrawlSource(
   const httpAuthUser = input.httpAuth?.user ?? null;
   const httpAuthPassEncrypted = input.httpAuth ? encryptString(input.httpAuth.password) : null;
   const canonicalUrl =
-    opts.canonicalize === false ? input.url : await canonicalizeSourceUrl(input.url);
+    opts.canonicalize === false
+      ? input.url
+      : await canonicalizeSourceUrl(input.url, crawlerRuntime());
 
   const { row, reused } = await db.transaction(async (tx) => {
     const [existing] = await tx
@@ -894,7 +899,7 @@ export async function syncRobotsForSource(sourceId: string): Promise<RobotsSnaps
     .where(eq(crawlSource.id, sourceId))
     .limit(1);
   if (!row) return null;
-  const policy = await loadRobotsPolicyForUrl(row.url);
+  const policy = await loadRobotsPolicyForUrl(row.url, undefined, crawlerRuntime());
   const snapshot = buildRobotsSnapshot(policy, row.url);
   await db.update(crawlSource).set({ robotsState: snapshot }).where(eq(crawlSource.id, sourceId));
   return snapshot;

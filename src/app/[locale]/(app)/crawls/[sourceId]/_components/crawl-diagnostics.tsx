@@ -1,7 +1,7 @@
 import { getFormatter, getNow, getTranslations } from "next-intl/server";
 import { AlertTriangle, Bot, CheckCircle2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import type { RobotsSnapshot } from "@/lib/crawler/robots";
+import type { RobotsSnapshot } from "@oddly-even/kravla";
 import type { SourceStats } from "@/lib/sources/crawl-sources";
 import { RobotsSyncButton } from "./robots-sync-button";
 

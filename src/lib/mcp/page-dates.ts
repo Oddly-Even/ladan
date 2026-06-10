@@ -17,7 +17,7 @@
  * difference fine. We don't normalise.
  */
 
-import { FEED_PROVIDER } from "@/lib/crawler/feed/types";
+import { FEED_PROVIDER } from "@oddly-even/kravla";
 
 export type PageDates = {
   publishedAt: string | null;

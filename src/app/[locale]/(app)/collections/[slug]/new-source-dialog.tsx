@@ -62,19 +62,15 @@ import {
   triggerRunAction,
 } from "@/app/actions/sources";
 import type { ScopeCheckResponse } from "@/lib/schemas/scope-check";
-import type { SitemapProbeStatus } from "@/lib/crawler/sitemap";
+import type { SitemapProbeStatus } from "@oddly-even/kravla";
 import { Link } from "@/i18n/navigation";
 import {
   allMunicipalities,
   isRegistryEmpty,
   preferredPortalFor,
   type MunicipalityClient,
-} from "@/lib/crawler/open-eplatform/municipalities.client";
-import {
-  findFeedTemplateByUrl,
-  listFeedTemplates,
-  type FeedTemplate,
-} from "@/lib/crawler/feed/templates";
+} from "@/lib/municipalities.client";
+import { findFeedTemplateByUrl, listFeedTemplates, type FeedTemplate } from "@/lib/feed-templates";
 
 type PreviewResult = Awaited<ReturnType<typeof previewSourceAction>>;
 

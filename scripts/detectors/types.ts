@@ -9,16 +9,15 @@
  *   - The meta-detector's fingerprint clusters (which unknown signatures
  *     repeat across many munis?).
  *
- * Detector LOGIC lives in `src/lib/crawler/detectors/` so the
- * crawl-runtime hook in `crawl-runner.ts` and this script see the same
- * matches. The script-only concerns are:
+ * Detector LOGIC lives in kravla (`DETECTORS`) so live crawls and this
+ * script see the same matches. The script-only concerns are:
  *   - Which URLs to probe (`candidateUrls(muni)` per detector).
  *   - HTTP fetching with concurrency + timeout.
  *   - Fingerprint extraction for the meta-detector (the runtime doesn't
  *     yet persist fingerprints — only matches).
  */
-import type { Municipality } from "../../src/lib/crawler/open-eplatform/municipalities";
-import type { Detector as RuntimeDetector, DetectorMatch } from "../../src/lib/crawler/detectors";
+import type { Municipality } from "../../src/lib/municipalities";
+import type { Detector as RuntimeDetector, DetectorMatch } from "@oddly-even/kravla";
 
 /**
  * The result of fetching one candidate URL. `html` is the response body

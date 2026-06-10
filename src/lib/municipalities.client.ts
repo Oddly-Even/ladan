@@ -7,7 +7,7 @@
  * Server-side code still uses `./municipalities.ts` for the same data plus
  * the `findMunicipalityByUrl` reverse lookup that runs in a server action.
  */
-import data from "../../../../data/swedish-municipalities.json" with { type: "json" };
+import data from "../../data/swedish-municipalities.json" with { type: "json" };
 
 export type MunicipalityClient = {
   name: string;

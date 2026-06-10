@@ -181,7 +181,7 @@ Ladan is a real backend, not a plugin. Be honest about the cost:
   re-crawls, duplicate boilerplate, and second collections on the same model. Conditional GET (`304 Not
 Modified`) and content-hash checks skip re-embedding unchanged pages. A child collection reuses a
   parent crawl's pages without re-fetching. _Source:_ `src/lib/usage/summary.ts`, `src/lib/usage/cost.ts`,
-  `src/lib/indexer/embed-cached.ts`, `src/lib/crawler/crawl-runner.ts`, [Observability](observability.md),
+  `src/lib/indexer/embed-cached.ts`, `src/lib/indexer/process-run.ts`, [Observability](observability.md),
   [Storage metering](storage-metering.md).
 - **Some host-side wiring stays manual** (model-preset tuning in OpenWebUI, attaching servers to assistants
   in Eneo). Pairing gets you most of the way, not all of it.

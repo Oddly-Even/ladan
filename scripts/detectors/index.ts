@@ -1,14 +1,14 @@
 /**
  * Script-side detector registry. Each entry pairs a runtime detector
- * (from `src/lib/crawler/detectors/`) with a `candidateUrls(muni)`
+ * (from kravla's `DETECTORS`) with a `candidateUrls(muni)`
  * function — discovery-only concern that doesn't apply on a live crawl.
  *
  * Adding a new platform:
- *   1. Write the runtime detector under `src/lib/crawler/detectors/<id>.ts`.
- *   2. Register it in `src/lib/crawler/detectors/index.ts`'s `DETECTORS`.
- *   3. Write the script wrapper here (`scripts/detectors/<id>.ts`) — usually
- *      just `{ ...runtime, candidateUrls: muni => [...] }`.
- *   4. Add it to the array below.
+ *   1. Write the runtime detector in the kravla repo and register it in its
+ *      `DETECTORS` array (then bump the package here).
+ *   2. Write the script wrapper here (`scripts/detectors/<id>.ts`) — usually
+ *      just `{ ...runtimeDetector("<id>"), candidateUrls: muni => [...] }`.
+ *   3. Add it to the array below.
  */
 import type { ScriptDetector } from "./types";
 import openEplatform from "./open-eplatform";

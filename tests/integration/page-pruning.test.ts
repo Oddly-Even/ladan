@@ -26,7 +26,7 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import type { CrawlPage, FailedUrl } from "@/lib/crawler/crawl-runner";
+import type { CrawlPage, FailedUrl } from "@oddly-even/kravla";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";

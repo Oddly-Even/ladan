@@ -10,7 +10,9 @@
  * Crawlee's link traversal naturally reaches the politik pages and the
  * runtime detector picks them up.
  */
-import runtime from "../../src/lib/crawler/detectors/netpublicator";
+import { runtimeDetector } from "./util";
+
+const runtime = runtimeDetector("netpublicator");
 import type { ScriptDetector } from "./types";
 
 const detector: ScriptDetector = {

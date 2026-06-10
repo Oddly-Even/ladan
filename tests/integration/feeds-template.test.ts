@@ -24,8 +24,8 @@ import { createMcpServerInstance } from "@/lib/mcp/server";
 import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { createTemplateBackedMcpSetup } from "@/lib/mcp/template-setup";
 import { authzFromActor } from "@/lib/auth/authz-context";
-import { FEED_PROVIDER } from "@/lib/crawler/feed/types";
-import type { CrawlPage } from "@/lib/crawler/crawl-runner";
+import { FEED_PROVIDER } from "@oddly-even/kravla";
+import type { CrawlPage } from "@oddly-even/kravla";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
 

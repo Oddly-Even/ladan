@@ -24,7 +24,7 @@ import {
   OPEN_EPLATFORM_PROVIDER,
   OpenEplatformPageMetadataSchema,
   isOpenEplatformMetadata,
-} from "@/lib/crawler/open-eplatform/types";
+} from "@oddly-even/kravla";
 
 export const SEARCH_ESERVICES_KIND = "search_eservices";
 

@@ -15,16 +15,14 @@ import { db } from "@/lib/db/client";
 import { crawlSource, sourceDocument } from "@/lib/db/schema";
 import { countSitemapUrlsUnderPrefix } from "@/lib/sources/sitemap-urls";
 import { normalizeForLookup } from "@/lib/sources/normalize-url";
-import { previewCrawlSource } from "@/lib/crawler/preview";
 import {
+  previewCrawlSource,
   isOpenEplatformMetadata,
   OpenEplatformPageMetadataSchema,
   type OpenEplatformOverview,
-} from "@/lib/crawler/open-eplatform/types";
-import {
-  findMunicipalityByUrl,
-  searchMunicipalities,
-} from "@/lib/crawler/open-eplatform/municipalities";
+} from "@oddly-even/kravla";
+import { crawlerRuntime } from "@/lib/crawler-runtime";
+import { findMunicipalityByUrl, searchMunicipalities } from "@/lib/municipalities";
 import {
   cancelRunCommand,
   createOrphanSourceCommand,
@@ -273,7 +271,7 @@ export async function syncRobotsAction(sourceId: string) {
 export async function previewSourceAction(input: unknown) {
   await requireCan("update", "Source");
   const parsed = CrawlSourcePreviewInputSchema.parse(input);
-  return previewCrawlSource(parsed);
+  return previewCrawlSource(parsed, crawlerRuntime());
 }
 
 /**

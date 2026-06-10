@@ -20,7 +20,8 @@ import {
   listCrawlSourcesForCollection,
 } from "@/lib/sources/crawl-sources";
 import { enqueueRun, listRunsForSource } from "@/lib/sources/crawl-runs";
-import { previewCrawlSource } from "@/lib/crawler/preview";
+import { previewCrawlSource } from "@oddly-even/kravla";
+import { crawlerRuntime } from "@/lib/crawler-runtime";
 import { ProviderCredentialCreateSchema } from "@/lib/schemas/provider-credential";
 import { EmbeddingModelCreateSchema } from "@/lib/schemas/embedding-model";
 import { CompletionModelCreateSchema } from "@/lib/schemas/completion-model";
@@ -183,7 +184,7 @@ source
       maxSampleFetches: opts.maxSampleFetches,
       httpAuth,
     });
-    const result = await previewCrawlSource(input);
+    const result = await previewCrawlSource(input, crawlerRuntime());
     console.log(JSON.stringify(result, null, 2));
   });
 

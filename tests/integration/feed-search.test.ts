@@ -12,7 +12,7 @@ import { createProviderCredential } from "@/lib/providers/credentials";
 import { createEmbeddingModel } from "@/lib/providers/embedding-models";
 import { createCollection } from "@/lib/providers/collections";
 import { listRecentFeedEntries } from "@/lib/mcp/search-service";
-import { FEED_PROVIDER } from "@/lib/crawler/feed/types";
+import { FEED_PROVIDER } from "@oddly-even/kravla";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 const DIM = 1536;

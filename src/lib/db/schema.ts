@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import type { RobotsSnapshot } from "@/lib/crawler/robots";
+import type { RobotsSnapshot } from "@oddly-even/kravla";
 import type { AudioMetadata, TranscriptSegment } from "@/lib/files/extract";
 import type {
   EvalArm,

@@ -11,7 +11,15 @@
  * matched), so the report can surface unknown-but-shared signatures.
  */
 import * as cheerio from "cheerio";
+import { DETECTORS, type Detector } from "@oddly-even/kravla";
 import type { Fingerprint, Probe } from "./types";
+
+/** Look up a kravla runtime detector by id so each wrapper shares its logic. */
+export function runtimeDetector(id: string): Detector {
+  const detector = DETECTORS.find((d) => d.id === id);
+  if (!detector) throw new Error(`runtime detector "${id}" not found in kravla DETECTORS`);
+  return detector;
+}
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 const USER_AGENT = "ladan/municipal-service-detector (+https://github.com/Oddly-Even/ladan)";

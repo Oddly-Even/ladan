@@ -2,7 +2,9 @@
  * Script-side wrapper for the Sitevision runtime detector. Probes the
  * muni's main site (Sitevision is the dominant municipal CMS).
  */
-import runtime from "../../src/lib/crawler/detectors/sitevision";
+import { runtimeDetector } from "./util";
+
+const runtime = runtimeDetector("sitevision");
 import type { ScriptDetector } from "./types";
 
 const detector: ScriptDetector = {

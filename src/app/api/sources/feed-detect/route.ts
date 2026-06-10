@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireCanApi } from "@/lib/auth/authz";
-import { probeFeed } from "@/lib/crawler/feed/parse";
+import { probeFeed } from "@oddly-even/kravla";
 
 export const dynamic = "force-dynamic";
 

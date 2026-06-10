@@ -4,6 +4,8 @@ A **web source** points Ladan at a URL. The crawl worker fetches pages, chunks t
 
 For how Ladan searches crawled pages, see [RAG retrieval modes](./rag-retrieval-modes.md). For the storage model, see [Architecture](./architecture.md).
 
+The crawl engine itself (fetching, robots.txt, sitemap and feed parsing, Open ePlatform harvesting, platform detection, content extraction) is the MIT-licensed [`@oddly-even/kravla`](https://github.com/Oddly-Even/kravla) library, consumed in-process. Ladan owns everything around it: hash checks, chunking, embedding, reconcile, audit, and the Swedish product data the pickers use (the SKL municipality registry at `data/swedish-municipalities.json` and the curated feed templates in `src/lib/feed-templates.ts` — kravla deliberately ships no registries). Ladan passes the robots.txt token `ladan` and forwards the `CRAWL_PAGE_CONCURRENCY` / `CRAWLEE_MEMORY_MBYTES` / `CRAWL_REQUEST_HANDLER_TIMEOUT_SECS` / `CRAWL_MAX_HTML_BYTES` env vars into every run (`src/lib/crawler-runtime.ts`), so crawl behavior and tuning are unchanged from when the crawler lived in-repo.
+
 ## Crawl types
 
 A source has one `crawl_type`:
@@ -70,9 +72,9 @@ The registry is curated and lists only verified, working feeds:
 - **Riksdagen** provides one shortcut per document type (`doktyp`): Författningar (SFS), Propositioner, Betänkanden, Motioner, Riksdagsskrivelser, SOU, Departementsserien (Ds), EU-förslag (KOM). These are direct feed URLs.
 - **SKR**: Pressmeddelanden och debattartiklar. SKR exposes its only public feed via an opaque SiteVision portlet id, so this shortcut points at the **site root** (`https://skr.se/`) and relies on autodiscovery to resolve the feed, with no brittle id to maintain. SKR doesn't publish its Cirkulär or agency författningssamlingar as RSS anywhere (they go through SKR's email-subscription system), so the registry omits them.
 
-To add a provider, append a row to `FEED_TEMPLATES`. Its `feedUrl` is either a direct feed URL or a page that autodiscovers one. Entries are plain data. Their labels are not translated.
+To add a provider, append a row to `FEED_TEMPLATES` in `src/lib/feed-templates.ts`. Its `feedUrl` is either a direct feed URL or a page that autodiscovers one. Entries are plain data. Their labels are not translated.
 
-Source: `src/lib/crawler/feed/**` (`parse.ts`, `streaming.ts`, `discover.ts`, `types.ts`, `templates.ts`), wired into `src/lib/indexer/process-run.ts`. The picker + probe live in `src/app/[locale]/(app)/collections/[slug]/new-source-dialog.tsx` and `src/app/api/sources/feed-detect/route.ts`.
+Source: `src/lib/feed-templates.ts` (curated registry), feed parsing/streaming in the kravla repo (`packages/core/src/feed/**`), wired into `src/lib/indexer/process-run.ts`. The picker + probe live in `src/app/[locale]/(app)/collections/[slug]/new-source-dialog.tsx` and `src/app/api/sources/feed-detect/route.ts`.
 
 ## Sitemap discovery
 
@@ -108,7 +110,7 @@ Adding a sub-path of a site you already crawl no longer spawns a duplicate crawl
 
 The dialog shows a live coverage estimate while the operator types, counted instantly against the parent's persisted in-scope sitemap URLs (`sitemap_url` table), with no sitemap re-fetch. A source card shows "Scoped to …" when a `path_prefix` is set.
 
-Source: `src/lib/sources/crawl-sources.ts` (`createSubScopeForCollection`), `src/lib/crawler/sitemap.ts`.
+Source: `src/lib/sources/crawl-sources.ts` (`createSubScopeForCollection`), `packages/core/src/sitemap.ts` in the kravla repo.
 
 ## Image preservation
 

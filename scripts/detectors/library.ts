@@ -3,7 +3,9 @@
  * the muni main site (often links to bibliotek.*) plus a few
  * conventional library subdomains.
  */
-import runtime from "../../src/lib/crawler/detectors/library";
+import { runtimeDetector } from "./util";
+
+const runtime = runtimeDetector("library-catalog");
 import type { ScriptDetector } from "./types";
 
 const detector: ScriptDetector = {

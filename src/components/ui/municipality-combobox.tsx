@@ -20,7 +20,7 @@ import {
   isRegistryEmpty,
   preferredPortalFor,
   type MunicipalityClient,
-} from "@/lib/crawler/open-eplatform/municipalities.client";
+} from "@/lib/municipalities.client";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,

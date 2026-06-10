@@ -8,7 +8,7 @@
  * It's imported as a module — no I/O at request time, no caching layer
  * needed.
  */
-import data from "../../../../data/swedish-municipalities.json" with { type: "json" };
+import data from "../../data/swedish-municipalities.json" with { type: "json" };
 
 export type Municipality = {
   name: string;
@@ -133,6 +133,31 @@ export function findMunicipalityByUrl(url: string): Municipality | null {
       (m) => m.domain && m.domain.toLowerCase() === candidate,
     );
     if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * Display name for an Open ePlatform seed URL ("Sundsvall" for
+ * `https://sjalvservice.sundsvall.se`). Wraps `findMunicipalityByUrl`, with a
+ * fallback name lookup on the leading subdomain so portals on personalised
+ * hostnames still get a sensible value. Passed into kravla's `open_eplatform`
+ * crawl as `municipalityName` — the crawler ships no municipality registry.
+ */
+export function guessMunicipalityName(url: string): string | null {
+  const byUrl = findMunicipalityByUrl(url);
+  if (byUrl) return byUrl.name;
+
+  let hostname: string;
+  try {
+    hostname = new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  const leading = hostname.split(".")[0];
+  if (leading) {
+    const byName = findMunicipalityByName(leading);
+    if (byName) return byName.name;
   }
   return null;
 }

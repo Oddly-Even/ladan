@@ -20,8 +20,8 @@ import { createCollection } from "@/lib/providers/collections";
 import { createCrawlSourceForCollection } from "@/lib/sources/crawl-sources";
 import { enqueueRunOrThrow } from "@/lib/sources/crawl-runs";
 import { processCrawlRun } from "@/lib/indexer/process-run";
-import type { CrawlPage } from "@/lib/crawler/crawl-runner";
-import { FEED_PROVIDER } from "@/lib/crawler/feed/types";
+import type { CrawlPage } from "@oddly-even/kravla";
+import { FEED_PROVIDER } from "@oddly-even/kravla";
 import { closeQueueConnections } from "@/lib/queue/queues";
 
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";

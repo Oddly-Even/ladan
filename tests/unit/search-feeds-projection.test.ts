@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { projectToFeeds, withinFilters, type FeedHit } from "@/lib/mcp/tools/search-feeds";
 import type { RawSearchHit } from "@/lib/mcp/search-service";
-import { FEED_PROVIDER } from "@/lib/crawler/feed/types";
+import { FEED_PROVIDER } from "@oddly-even/kravla";
 
 function rawHit(over: Partial<RawSearchHit> & { url: string }): RawSearchHit {
   return {

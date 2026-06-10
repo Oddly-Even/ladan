@@ -38,19 +38,11 @@ import { reconcileCollection } from "../helpers/reconcile";
 
 const DIM = 1536;
 
+// Local copy of kravla's sundsvall-portal fixture (the package doesn't
+// publish test fixtures) — this test exercises Ladan's template flow, not
+// the parser itself.
 const FIXTURE_HTML = readFileSync(
-  join(
-    import.meta.dirname,
-    "..",
-    "..",
-    "src",
-    "lib",
-    "crawler",
-    "open-eplatform",
-    "__tests__",
-    "fixtures",
-    "sundsvall-portal.html",
-  ),
+  join(import.meta.dirname, "fixtures", "sundsvall-portal.html"),
   "utf8",
 );
 

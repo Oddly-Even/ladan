@@ -8,7 +8,8 @@ import {
   dataSource,
   sourceDocument,
 } from "@/lib/db/schema";
-import { canonicalizeSourceUrl } from "@/lib/crawler/canonical-url";
+import { canonicalizeSourceUrl } from "@oddly-even/kravla";
+import { crawlerRuntime } from "@/lib/crawler-runtime";
 import { getMcpTemplate } from "@/lib/mcp/templates";
 import { apply } from "@/lib/config-engine";
 import { addResourceTags, SYSTEM_RESOURCE_TAGS } from "@/lib/resource-tags";
@@ -188,7 +189,9 @@ export async function createTemplateBackedMcpSetup(
 
   const setup = template.setup;
   const collectionSlug = input.collection.slug;
-  const canonicalUrl = wantsSource ? await canonicalizeSourceUrl(input.source!.url) : null;
+  const canonicalUrl = wantsSource
+    ? await canonicalizeSourceUrl(input.source!.url, crawlerRuntime())
+    : null;
 
   // Validate before any write (the engine wouldn't enforce these wizard rules).
   let embeddingModel: Awaited<ReturnType<typeof embeddingModelRef>> | undefined;

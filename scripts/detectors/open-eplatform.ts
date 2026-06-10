@@ -5,7 +5,9 @@
  * four most-common Open ePlatform subdomain prefixes (stellan's
  * frequency-ordered list).
  */
-import runtime from "../../src/lib/crawler/detectors/open-eplatform";
+import { runtimeDetector } from "./util";
+
+const runtime = runtimeDetector("open-eplatform");
 import type { ScriptDetector } from "./types";
 
 const SUBDOMAINS = ["sjalvservice", "e-tjanster", "minasidor", "etjanster"];

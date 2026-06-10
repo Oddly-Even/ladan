@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireCanApi } from "@/lib/auth/authz";
 import { CrawlSourcePreviewInputSchema } from "@/lib/schemas/crawl-source-preview";
-import { previewCrawlSource } from "@/lib/crawler/preview";
+import { previewCrawlSource } from "@oddly-even/kravla";
+import { crawlerRuntime } from "@/lib/crawler-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "validation", issues: parsed.error.issues }, { status: 400 });
   }
 
-  const result = await previewCrawlSource(parsed.data);
+  const result = await previewCrawlSource(parsed.data, crawlerRuntime());
   return NextResponse.json(result);
 }

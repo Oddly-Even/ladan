@@ -27,10 +27,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import * as cheerio from "cheerio";
-import {
-  listMunicipalities,
-  type Municipality,
-} from "../src/lib/crawler/open-eplatform/municipalities";
+import { listMunicipalities, type Municipality } from "../src/lib/municipalities";
 import { detectors, detectorIds } from "./detectors";
 import { buildMetaReport, type MetaReport } from "./detectors/meta";
 import { extractFingerprints, fetchProbe, withPool } from "./detectors/util";

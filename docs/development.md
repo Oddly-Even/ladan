@@ -101,6 +101,10 @@ Or use the operator UI under `/providers` and `/`.
 | `bun run db:studio`              | Drizzle Studio at <https://local.drizzle.studio>                           |
 | `bun run cli`                    | Operator CLI (`bootstrap`, provider/collection management)                 |
 
+### Working on the crawler (kravla)
+
+The crawl engine is the separate [`@oddly-even/kravla`](https://github.com/Oddly-Even/kravla) package, not in-repo code. To iterate on crawler internals against Ladan, `bun link` a local kravla checkout (`bun link` in `kravla/packages/core`, then `bun link @oddly-even/kravla` in the Ladan workspace) and rebuild kravla (`bun run build`) after each change — Ladan consumes the built `dist/`. Normal development just uses the pinned published version; Renovate floats it.
+
 ### Test lanes and parallelism
 
 The suite is split into two Vitest projects (`vitest.config.ts`):

@@ -14,7 +14,7 @@
  * backfill into a same-model collection costs nothing.
  */
 import type { EmbeddingModelV3 } from "@ai-sdk/provider";
-import type { DetectorMatch } from "@/lib/crawler/detectors";
+import type { DetectorMatch } from "@oddly-even/kravla";
 import { loadConfig } from "@/lib/config";
 import { logger } from "@/lib/logger";
 import type { embeddingModel } from "@/lib/db/schema";

@@ -2,7 +2,9 @@
  * Script-side wrapper for the EpiServer / Optimizely runtime detector.
  * Probes the muni's main site.
  */
-import runtime from "../../src/lib/crawler/detectors/episerver";
+import { runtimeDetector } from "./util";
+
+const runtime = runtimeDetector("episerver");
 import type { ScriptDetector } from "./types";
 
 const detector: ScriptDetector = {

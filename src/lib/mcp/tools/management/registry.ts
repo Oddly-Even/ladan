@@ -175,11 +175,8 @@ import {
   unlinkSourceCommand,
   updateSourceCommand,
 } from "@/lib/commands/sources";
-import {
-  searchMunicipalities,
-  type Municipality,
-} from "@/lib/crawler/open-eplatform/municipalities";
-import { listFeedTemplates, type FeedTemplate } from "@/lib/crawler/feed/templates";
+import { searchMunicipalities, type Municipality } from "@/lib/municipalities";
+import { listFeedTemplates, type FeedTemplate } from "@/lib/feed-templates";
 import { listMcpTemplates } from "@/lib/mcp/templates/registry";
 import type { McpTemplate } from "@/lib/mcp/templates/types";
 import {

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  FEED_TEMPLATES,
-  findFeedTemplateByUrl,
-  listFeedTemplates,
-} from "@/lib/crawler/feed/templates";
+import { FEED_TEMPLATES, findFeedTemplateByUrl, listFeedTemplates } from "@/lib/feed-templates";
 
 describe("feed templates", () => {
   it("ships a non-empty registry with unique ids and valid feed URLs", () => {

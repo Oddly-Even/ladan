@@ -7,9 +7,12 @@
  * when the document changed or chunks are missing.
  */
 import { and, eq } from "drizzle-orm";
-import { OPEN_EPLATFORM_PROVIDER } from "@/lib/crawler/open-eplatform/types";
-import { FEED_PROVIDER, isFeedMetadata } from "@/lib/crawler/feed/types";
-import type { DetectorMatch } from "@/lib/crawler/detectors";
+import {
+  OPEN_EPLATFORM_PROVIDER,
+  FEED_PROVIDER,
+  isFeedMetadata,
+  type DetectorMatch,
+} from "@oddly-even/kravla";
 import { db } from "@/lib/db/client";
 import { chunk, sourceDocument, sourceDocumentRelation } from "@/lib/db/schema";
 import { computeEffectiveDate } from "@/lib/mcp/page-dates";
