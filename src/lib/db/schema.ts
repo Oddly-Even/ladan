@@ -1467,6 +1467,14 @@ export const uploadedFile = pgTable(
     dataSourceId: uuid("data_source_id").references(() => dataSource.id, {
       onDelete: "cascade",
     }),
+    /**
+     * Pusher-supplied stable identity within the push data source — the file
+     * counterpart of `source_document.external_id`, giving binary pushes the
+     * same upsert-in-place + delete-by-external-id contract as the JSON
+     * documents. Null for operator/MCP uploads and for push uploads that
+     * omit it. Unique per source via the partial index below.
+     */
+    externalId: text("external_id"),
     /** Set ⇔ this row is MCP-owned (uploaded via /api/mcp/{slug}/files). */
     mcpServerId: uuid("mcp_server_id").references(() => mcpServer.id, {
       onDelete: "cascade",
@@ -1544,6 +1552,9 @@ export const uploadedFile = pgTable(
     index("uploaded_file_mcp_session_idx").on(t.mcpServerId, t.mcpSessionId),
     index("uploaded_file_expires_at_idx").on(t.expiresAt),
     index("uploaded_file_data_source_idx").on(t.dataSourceId),
+    uniqueIndex("uploaded_file_source_external_uq")
+      .on(t.dataSourceId, t.externalId)
+      .where(sql`${t.externalId} IS NOT NULL`),
     check(
       "uploaded_file_data_source_requires_collection",
       sql`${t.dataSourceId} IS NULL OR ${t.collectionId} IS NOT NULL`,

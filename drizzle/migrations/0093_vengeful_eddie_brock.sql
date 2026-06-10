@@ -1,0 +1,2 @@
+ALTER TABLE "uploaded_file" ADD COLUMN "external_id" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "uploaded_file_source_external_uq" ON "uploaded_file" USING btree ("data_source_id","external_id") WHERE "uploaded_file"."external_id" IS NOT NULL;

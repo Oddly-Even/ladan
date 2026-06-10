@@ -45,6 +45,7 @@ import {
   liveRunsAggregateCommand,
   loadPushSourceCommand,
   pauseSourceCommand,
+  pushSourceProgressCommand,
   resumeSourceCommand,
   retryFailedPushDocumentsCommand,
   setPushSourcePausedCommand,
@@ -191,6 +192,10 @@ export async function listPushSourcesAction() {
 
 export async function loadPushSourceAction(id: string) {
   return loadPushSourceCommand(await authzFromSession(), id);
+}
+
+export async function pushSourceProgressAction(id: string) {
+  return pushSourceProgressCommand(await authzFromSession(), id);
 }
 
 export async function listPushDocumentsAction(id: string, opts: ListPushDocumentsOptions) {

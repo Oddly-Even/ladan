@@ -48,19 +48,21 @@ Backpressure: the endpoint returns `413` when the batch exceeds the cap, and `42
 
 `POST /api/sources/{id}/documents/file`
 
-Send `multipart/form-data` with one `file` field. The bytes route through Ladan's existing file extractor (PDF, DOCX, and the other [supported types](./file-workbench.md)) and are indexed as a `file`-typed document tagged to the same source. Use this for Office and PDF items alongside the JSON endpoints for text.
+Send `multipart/form-data` with one `file` field and an optional `externalId` field (1 to 500 characters). The bytes route through Ladan's existing file extractor (PDF, DOCX, and the other [supported types](./file-workbench.md)) and are indexed as a `file`-typed document tagged to the same source. Use this for Office and PDF items alongside the JSON endpoints for text.
+
+With an `externalId` the upload follows the same identity model as the JSON documents. Re-sending identical bytes for the same `externalId` is a true no-op: nothing is stored or re-ingested and the `202` response carries `kind: "unchanged"`. Changed bytes replace the previous document and its chunks (`kind: "accepted"`), and `DELETE /documents/{externalId}` removes it. Without an `externalId` every upload creates a new document that can only be removed in the operator UI.
 
 ### Status
 
 `GET /api/sources/{id}/documents/status`
 
-Returns per-status counts for the source (`pending`, `indexing`, `ready`, `failed`) plus `pendingTotal`, the global backlog the bulk endpoint enforces.
+Returns per-status counts for the source (`pending`, `indexing`, `ready`, `failed`) plus `pendingTotal`, the global backlog the bulk endpoint enforces. The counts include the source's binary documents: a queued file counts as `pending` and an extracting one as `indexing`, so a file-only sync is observable here too.
 
 ### Delete
 
 `DELETE /api/sources/{id}/documents/{externalId}`
 
-Removes the document and its chunks. Derived search rows clear on the next reconcile.
+Removes the document and its chunks, whether it was pushed as JSON or as a binary file with that `externalId`. Derived search rows clear on the next reconcile.
 
 ### Sync complete (orphan sweep)
 
@@ -78,9 +80,11 @@ curl -X POST "$LADAN/api/sources/$SOURCE_ID/sync/complete" \
 
 Every push (including an unchanged no-op) stamps the document's last-seen time, so after a full re-sync the documents older than `since` are exactly the ones removed upstream. They are deleted and their chunks reconciled out of band. `since` is required, there is no "delete everything" mode, so a partial sync can never wipe the source. Pass `"dryRun": true` to get the count without deleting. Returns `202` with `{ dataSourceId, deleted, dryRun }`.
 
+The sweep covers JSON documents only. Binary files pushed via `/documents/file` are not swept; propagate their deletions explicitly with `DELETE /documents/{externalId}`.
+
 ## Upsert and dedup semantics
 
-`externalId` is the document's stable identity within the source. Re-pushing the same `externalId` updates the existing document and replaces its chunks. Use the source system's native id (a SharePoint item id, a CRM case number) so a re-sync upserts in place and never duplicates.
+`externalId` is the document's stable identity within the source. Re-pushing the same `externalId` updates the existing document and replaces its chunks. Use the source system's native id (a SharePoint item id, a CRM case number) so a re-sync upserts in place and never duplicates. Binary files follow the same model with a simpler fingerprint: a hash of the raw bytes gates the no-op, and any byte change replaces the document outright.
 
 Every write carries two fingerprints. A row hash over `externalId`, title, uri, path, mimeType, text, and metadata gates whether anything changed at all: an identical re-push is a true no-op, the row is not rewritten, and the response is `status: unchanged`. A separate index hash over only mimeType and text gates re-embedding: a re-push that changes only presentational fields (title, uri, path, metadata) updates the row in place and keeps its `ready` status, so a folder move or rename costs no re-chunking and no re-embedding. Only a content change flips the document back to `pending`. A re-sync of a corpus where most documents are unchanged does almost no work.
 

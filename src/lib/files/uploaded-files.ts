@@ -6,7 +6,7 @@
  */
 import { and, count, desc, eq, gt, inArray, isNull, like, notInArray, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, uploadedFile } from "@/lib/db/schema";
+import { collection, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
 import { buildFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
 import type { AudioMetadata, TranscriptSegment } from "./extract";
@@ -28,6 +28,7 @@ export type UploadedFileStatus = UploadedFileRow["status"];
  *   - `transcriptionModelId` (internal ingest wiring; the UI never needs it)
  *   - `audioMetadata` (surfaced by the audio_metadata tool, not the file list)
  *   - `dataSourceId` (internal push-source tag; the file list never needs it)
+ *   - `externalId` (internal push-source identity; same)
  */
 export type UploadedFilePublic = Omit<
   UploadedFileRow,
@@ -37,6 +38,7 @@ export type UploadedFilePublic = Omit<
   | "transcriptionModelId"
   | "audioMetadata"
   | "dataSourceId"
+  | "externalId"
 >;
 
 export type CreateUploadedFileInput = {
@@ -60,6 +62,12 @@ export type CreateUploadedFileInput = {
    * documents. Only valid in the collection-owned mode.
    */
   dataSourceId?: string;
+  /**
+   * Pusher-supplied stable identity within `dataSourceId` — enables
+   * upsert-in-place + delete-by-external-id for binary pushes. Only
+   * meaningful together with `dataSourceId`.
+   */
+  externalId?: string;
 };
 
 export async function createUploadedFile(input: CreateUploadedFileInput): Promise<UploadedFileRow> {
@@ -69,6 +77,7 @@ export async function createUploadedFile(input: CreateUploadedFileInput): Promis
       ...(input.id ? { id: input.id } : {}),
       collectionId: input.collectionId,
       dataSourceId: input.dataSourceId ?? null,
+      externalId: input.externalId ?? null,
       name: input.name,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
@@ -132,6 +141,25 @@ export async function createMcpUploadedFile(
 
 export async function loadUploadedFile(id: string): Promise<UploadedFileRow | null> {
   const [row] = await db.select().from(uploadedFile).where(eq(uploadedFile.id, id)).limit(1);
+  return row ?? null;
+}
+
+/**
+ * Resolve a push-uploaded file by its pusher-supplied identity. Backs the
+ * upsert-in-place check in `performUpload` and the file branch of
+ * `DELETE /api/sources/{id}/documents/{externalId}`.
+ */
+export async function loadUploadedFileByExternalId(
+  dataSourceId: string,
+  externalId: string,
+): Promise<UploadedFileRow | null> {
+  const [row] = await db
+    .select()
+    .from(uploadedFile)
+    .where(
+      and(eq(uploadedFile.dataSourceId, dataSourceId), eq(uploadedFile.externalId, externalId)),
+    )
+    .limit(1);
   return row ?? null;
 }
 
@@ -561,9 +589,14 @@ export async function deleteMcpFileScopedToSession(
 }
 
 /**
- * Delete a file: DB row first (cascades chunks + embeddings via FKs), then
- * the S3 object. If the S3 delete fails the DB row is already gone — the
- * orphan object is bounded and cleanable via bucket lifecycle rules.
+ * Delete a file: DB rows first, then the S3 object. If the S3 delete fails
+ * the DB rows are already gone — the orphan object is bounded and cleanable
+ * via bucket lifecycle rules.
+ *
+ * Collection-owned files index through a `manual_upload` source_document
+ * (externalId = this file's UUID, written by `persistFileChunks`) and the
+ * chunks hang off THAT row, not this one — so it must be deleted explicitly
+ * (chunks cascade from it) or the content stays searchable forever.
  */
 export async function deleteUploadedFile(id: string): Promise<{ deleted: boolean }> {
   // Read + delete asset objects before the cascade removes the file_asset rows.
@@ -573,6 +606,9 @@ export async function deleteUploadedFile(id: string): Promise<{ deleted: boolean
     .where(eq(uploadedFile.id, id))
     .returning({ storageKey: uploadedFile.storageKey, collectionId: uploadedFile.collectionId });
   if (!row) return { deleted: false };
+  await db
+    .delete(sourceDocument)
+    .where(and(eq(sourceDocument.kind, "manual_upload"), eq(sourceDocument.externalId, id)));
   try {
     await s3Storage().delete(row.storageKey);
   } catch (err) {
@@ -648,6 +684,12 @@ export async function bulkDeleteUploadedFiles(
     .delete(uploadedFile)
     .where(inArray(uploadedFile.id, ids))
     .returning({ storageKey: uploadedFile.storageKey, collectionId: uploadedFile.collectionId });
+
+  // The files' manual_upload source_documents own the chunks — drop them too
+  // (same rationale as the single deleteUploadedFile).
+  await db
+    .delete(sourceDocument)
+    .where(and(eq(sourceDocument.kind, "manual_upload"), inArray(sourceDocument.externalId, ids)));
 
   const results = await Promise.allSettled(rows.map((r) => s3Storage().delete(r.storageKey)));
   const orphaned = results.filter((r) => r.status === "rejected").length;

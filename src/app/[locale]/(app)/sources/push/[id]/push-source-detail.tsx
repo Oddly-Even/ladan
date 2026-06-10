@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import {
   deletePushSourceAction,
   listPushDocumentsAction,
+  pushSourceProgressAction,
   retryFailedPushDocumentsAction,
   setPushSourcePausedAction,
 } from "@/app/actions/sources";
@@ -89,7 +90,19 @@ export function PushSourceDetail({
     total: 0,
   });
 
-  const inflight = counts.pending + counts.indexing > 0;
+  // Status board state. Seeded by the server render, kept fresh by the poll
+  // below, and re-adopted whenever a server re-render (router.refresh /
+  // revalidatePath) delivers a new counts prop. Adopting during render
+  // (guarded so it converges) is React's documented "store info from
+  // previous renders" pattern — see LiveEvalRun.
+  const [liveCounts, setLiveCounts] = useState(counts);
+  const [adoptedCounts, setAdoptedCounts] = useState(counts);
+  if (counts !== adoptedCounts) {
+    setAdoptedCounts(counts);
+    setLiveCounts(counts);
+  }
+
+  const inflight = liveCounts.pending + liveCounts.indexing > 0;
 
   const loadDocs = useCallback(async () => {
     return listPushDocumentsAction(id, {
@@ -110,16 +123,56 @@ export function PushSourceDetail({
     };
   }, [loadDocs]);
 
-  // Live refresh while documents are still indexing: re-pull the document page
-  // and re-render the server counts.
+  // Always-on status poll — 5 s while documents are inflight, 10 s idle,
+  // paused while the tab is hidden (mirrors LiveEvalRun). Always-on so a push
+  // run STARTING against an idle page becomes visible without a reload; the
+  // document list + server-rendered bits refresh while active and once more
+  // on the active→idle transition.
   useEffect(() => {
-    if (!inflight) return;
-    const handle = setInterval(() => {
-      loadDocs().then(setDocs);
-      router.refresh();
-    }, 5000);
-    return () => clearInterval(handle);
-  }, [inflight, loadDocs, router]);
+    let alive = true;
+    let wasActive = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    function schedule(ms: number) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(poll, ms);
+    }
+    async function poll() {
+      if (document.hidden) return; // resumed by the visibility handler
+      try {
+        const next = await pushSourceProgressAction(id);
+        if (!alive) return;
+        setLiveCounts(next);
+        const active = next.pending + next.indexing > 0;
+        if (active || (wasActive && !active)) {
+          loadDocs().then((result) => {
+            if (alive) setDocs(result);
+          });
+          router.refresh();
+        }
+        wasActive = active;
+        schedule(active ? 5_000 : 10_000);
+      } catch {
+        if (alive) schedule(10_000);
+      }
+    }
+    function onVisibility() {
+      if (document.hidden) {
+        if (timer) clearTimeout(timer);
+        timer = null;
+      } else {
+        poll();
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    // The server render just delivered fresh counts — start with a delay
+    // instead of an immediate duplicate fetch.
+    schedule(5_000);
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [id, loadDocs, router]);
 
   function runAction(fn: () => Promise<unknown>, successMsg: string) {
     startTransition(async () => {
@@ -180,7 +233,7 @@ export function PushSourceDetail({
               ) : null}
             </div>
             <div className="text-foreground text-2xl font-medium tracking-tight">
-              {format.number(counts[s])}
+              {format.number(liveCounts[s])}
             </div>
           </Card>
         ))}
@@ -219,11 +272,11 @@ export function PushSourceDetail({
         <Button
           variant="outline"
           size="sm"
-          disabled={isPending || counts.failed === 0}
+          disabled={isPending || liveCounts.failed === 0}
           onClick={() =>
             runAction(
               () => retryFailedPushDocumentsAction(id),
-              t("detail.retriedToast", { count: counts.failed }),
+              t("detail.retriedToast", { count: liveCounts.failed }),
             )
           }
         >

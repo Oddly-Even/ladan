@@ -719,7 +719,7 @@ registry.registerPath({
     "Push a binary document (PDF, DOCX, …) into a push data source. The bytes route through the file extractor and are indexed asynchronously as a `file`-typed document under the same source.",
   description:
     "Auth: api_key bearer with API access (same scoping as the JSON endpoints).\n\n" +
-    "Send `multipart/form-data` with a single `file` field. Returns 409 when the source is paused, 413/415 for oversize/unsupported files.",
+    "Send `multipart/form-data` with a single `file` field, plus an optional `externalId` field (1-500 chars) — the binary counterpart of the JSON documents' stable identity. With an `externalId`, re-sending identical bytes is a no-op (`kind: unchanged`), changed bytes replace the previous document and its chunks, and `DELETE /documents/{externalId}` removes it. Returns 409 when the source is paused, 413/415 for oversize/unsupported files.",
   security: [{ [mcpBearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.uuid() }),
@@ -729,6 +729,14 @@ registry.registerPath({
         "multipart/form-data": {
           schema: z.object({
             file: z.string().describe("Binary file contents (multipart field).") as never,
+            externalId: z
+              .string()
+              .min(1)
+              .max(500)
+              .optional()
+              .describe(
+                "Stable document identity within the source — enables upsert-in-place and delete.",
+              ),
           }),
         },
       },
@@ -783,7 +791,7 @@ registry.registerPath({
   method: "delete",
   path: "/api/sources/{id}/documents/{externalId}",
   summary:
-    "Delete one document from a push data source by external id. Chunks and derived search rows are removed through cascade + reconcile.",
+    "Delete one document from a push data source by external id — JSON documents and binary files (pushed via /documents/file with that `externalId`) alike. Chunks and derived search rows are removed through cascade + reconcile.",
   security: [{ [mcpBearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.uuid(), externalId: z.string() }),

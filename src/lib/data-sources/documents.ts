@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { collection, dataSource, sourceDocument } from "@/lib/db/schema";
+import { collection, dataSource, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import { ensurePushDataSourceForCollection } from "@/lib/data-sources/data-sources";
 import { computeEffectiveDate } from "@/lib/mcp/page-dates";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
@@ -351,16 +351,36 @@ export type PushSourceProgress = {
   counts: { pending: number; indexing: number; ready: number; failed: number };
 };
 
-/** Per-status document counts for a push source — backs the status endpoint. */
+/**
+ * Per-status document counts for a push source — backs the status endpoint
+ * and the operator status board. Folds in the source's binary documents
+ * (`uploaded_file` rows pushed via /documents/file), whose lifecycle maps
+ * queued→pending and processing→indexing, so a file-only push run is just
+ * as observable as a JSON one.
+ */
 export async function pushSourceProgress(dataSourceId: string): Promise<PushSourceProgress> {
-  const rows = await db
-    .select({ status: sourceDocument.status, count: sql<number>`count(*)::int` })
-    .from(sourceDocument)
-    .where(eq(sourceDocument.dataSourceId, dataSourceId))
-    .groupBy(sourceDocument.status);
+  const [rows, fileRows] = await Promise.all([
+    db
+      .select({ status: sourceDocument.status, count: sql<number>`count(*)::int` })
+      .from(sourceDocument)
+      .where(eq(sourceDocument.dataSourceId, dataSourceId))
+      .groupBy(sourceDocument.status),
+    db
+      .select({ status: uploadedFile.status, count: sql<number>`count(*)::int` })
+      .from(uploadedFile)
+      .where(eq(uploadedFile.dataSourceId, dataSourceId))
+      .groupBy(uploadedFile.status),
+  ]);
 
   const counts = { pending: 0, indexing: 0, ready: 0, failed: 0 };
-  for (const r of rows) counts[r.status] = r.count;
+  for (const r of rows) counts[r.status] += r.count;
+  const fileStatusMap = {
+    queued: "pending",
+    processing: "indexing",
+    ready: "ready",
+    failed: "failed",
+  } as const;
+  for (const r of fileRows) counts[fileStatusMap[r.status]] += r.count;
   return { dataSourceId, counts };
 }
 

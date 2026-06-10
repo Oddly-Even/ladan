@@ -62,6 +62,23 @@ export async function POST(request: Request, ctx: { params: Params }) {
     );
   }
 
+  // Optional pusher-supplied identity — same bounds as the JSON path's
+  // SourceDocumentUpsertSchema.externalId. Enables upsert-in-place and
+  // DELETE /documents/{externalId} for binary documents.
+  const externalIdField = form.get("externalId");
+  if (
+    externalIdField !== null &&
+    (typeof externalIdField !== "string" ||
+      externalIdField.length < 1 ||
+      externalIdField.length > 500)
+  ) {
+    return NextResponse.json(
+      { error: "`externalId` must be a string of 1-500 characters" },
+      { status: 400 },
+    );
+  }
+  const externalId = externalIdField ?? undefined;
+
   try {
     const result = await withAudit(
       {
@@ -69,9 +86,9 @@ export async function POST(request: Request, ctx: { params: Params }) {
         actorKind: "api-key",
         actorRef: resolved.apiKeyId,
         targetType: "uploaded_file",
-        params: { dataSourceId: id, name: fileField.name, mimeType: fileField.type },
+        params: { dataSourceId: id, name: fileField.name, mimeType: fileField.type, externalId },
       },
-      async () => performUpload(src.slug, fileField, { dataSourceId: id }),
+      async () => performUpload(src.slug, fileField, { dataSourceId: id, externalId }),
     );
     return NextResponse.json(result, { status: 202 });
   } catch (err) {

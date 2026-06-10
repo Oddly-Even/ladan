@@ -94,6 +94,12 @@ export const SourceDocumentFileResponseSchema = z
     sizeBytes: z.number().int().nonnegative(),
     status: z.string(),
     createdAt: z.iso.datetime(),
+    kind: z
+      .enum(["accepted", "unchanged"])
+      .describe(
+        "`unchanged` ⇔ the request re-sent identical bytes for an existing `externalId`: a true no-op, nothing was re-ingested.",
+      ),
+    externalId: z.string().nullable(),
   })
   .openapi("SourceDocumentFileResponse");
 
