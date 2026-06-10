@@ -209,6 +209,28 @@ function scopeName(scope: unknown): string | null {
   return isRecord(scope) && typeof scope.name === "string" && scope.name ? scope.name : null;
 }
 
+// The HTTP server instrumentation names spans after the bare method ("GET")
+// when no route is known at span start, which makes the trace list unreadable.
+// The route/path IS on the finished span's attributes, so resolve the display
+// name at ingest.
+const BARE_HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
+
+// `http.route` is most specific; `url.path` (stable semconv) and `http.target`
+// (legacy, may carry a query string) are fallbacks.
+const NAME_PATH_ATTRIBUTE_KEYS = ["http.route", "url.path", "http.target"] as const;
+
+function resolveSpanName(name: string, attributes: Record<string, unknown>): string {
+  if (!BARE_HTTP_METHODS.has(name)) return name;
+  for (const key of NAME_PATH_ATTRIBUTE_KEYS) {
+    const value = attributes[key];
+    if (typeof value === "string" && value.startsWith("/")) {
+      const path = value.split("?", 1)[0];
+      return `${name} ${path}`;
+    }
+  }
+  return name;
+}
+
 // ---------------------------------------------------------------------------
 // Export-request mapping
 // ---------------------------------------------------------------------------
@@ -233,6 +255,7 @@ export function spanRowsFromExport(payload: unknown): OtelSpanRow[] {
         const endedAt = dateFromUnixNano(span.endTimeUnixNano) ?? startedAt;
         if (!startedAt || !endedAt) continue;
         const status = isRecord(span.status) ? span.status : {};
+        const attributes = decodeAttributes(span.attributes);
         rows.push({
           traceId: span.traceId.toLowerCase(),
           spanId: span.spanId.toLowerCase(),
@@ -240,7 +263,7 @@ export function spanRowsFromExport(payload: unknown): OtelSpanRow[] {
             typeof span.parentSpanId === "string" && span.parentSpanId.length > 0
               ? span.parentSpanId.toLowerCase()
               : null,
-          name: typeof span.name === "string" ? span.name : "",
+          name: resolveSpanName(typeof span.name === "string" ? span.name : "", attributes),
           kind: decodeKind(span.kind),
           service,
           scope,
@@ -251,7 +274,7 @@ export function spanRowsFromExport(payload: unknown): OtelSpanRow[] {
           statusCode: decodeStatusCode(status.code),
           statusMessage:
             typeof status.message === "string" && status.message ? status.message : null,
-          attributes: decodeAttributes(span.attributes),
+          attributes,
           resourceAttributes,
           events: decodeEvents(span.events),
         });

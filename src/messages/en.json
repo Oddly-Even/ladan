@@ -3550,6 +3550,9 @@
       "back": "Back to telemetry",
       "spansHeading": "Spans ({count})",
       "logsHeading": "Log entries ({count})",
+      "detailsLabel": "Span details",
+      "attributes": "Attributes",
+      "event": "Event: {name}",
       "columns": {
         "name": "Span",
         "service": "Service",

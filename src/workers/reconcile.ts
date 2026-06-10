@@ -9,8 +9,7 @@
  * reuses the same factory.
  */
 // MUST be the first import — see the comment in `src/workers/crawl.ts`.
-import { register as registerOtel } from "@/lib/otel/bootstrap";
-registerOtel();
+import "@/lib/otel/register";
 
 import { startReconcileWorker } from "@/workers/start/reconcile";
 import { logger } from "@/lib/logger";

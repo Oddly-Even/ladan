@@ -27,10 +27,12 @@ When `OTEL_ENABLED=true`:
 
 - **HTTP requests** (`@opentelemetry/instrumentation-undici` + `-http`): every Next.js route, every outbound `fetch`.
 - **Postgres** via the underlying `pg` driver (HTTP-level only, Drizzle queries appear as Postgres operations).
-- **Redis / BullMQ** via `@opentelemetry/instrumentation-ioredis`: every Redis call. BullMQ producer-to-worker trace continuity is not auto-instrumented (the community package is unmaintained). Workers still get their own service traces.
+- **Redis / BullMQ** via `@opentelemetry/instrumentation-ioredis`: Redis calls inside an active trace (`requireParentSpan` is on, so the workers' blocking poll loop does not mint a single-span trace per poll). BullMQ producer-to-worker trace continuity is not auto-instrumented (the community package is unmaintained). Workers still get their own service traces.
 - **Pino logs** via `@opentelemetry/instrumentation-pino`: every `logger.info(...)` line carries the active `trace_id` / `span_id` and is mirrored to the OTel LoggerProvider.
 - **AI SDK calls**: `experimental_telemetry` is enabled at every `generateText` / `embed` / `embedMany` call site. Each call has a wrapping `llm.embed` / `llm.complete` span emitted by `withLlmSpan(...)`, with the AI SDK's `ai.embed` / `ai.generateText` as children. The recorder stamps `gen_ai.usage.*` + `ladan.cost.*` attributes on the `llm.*` span.
 - **MCP tool calls**: every `tools/call` is wrapped in an `mcp.request` span. Each handler is wrapped in an `mcp.tool.handler` span by the registry's `instrumentToolHandlers(...)` patch.
+
+**What's deliberately NOT traced**: requests to `/api/healthz`, `/api/readyz`, `/_next/static`, `/_next/image`, and `/favicon*` are dropped whole at the sampler (`src/lib/otel/noise-sampler.ts`). The Docker healthcheck and kamal-proxy probe `/api/healthz` every ~15s; without this head sampling those probes dominate every trace backend. The drop applies to all export planes (OTLP and Langfuse).
 
 ### Pointing at a different backend
 
@@ -61,6 +63,7 @@ How it works:
 
 - The routes `POST /api/otlp/v1/{traces,logs,metrics}` accept the OTLP/HTTP **JSON** encoding, uncompressed (both are the JS SDK defaults). Auth is the static `OTEL_INGEST_KEY` bearer. When the key is unset the routes answer 404 and the store is off.
 - Spans dedupe on the `(trace_id, span_id)` primary key, so exporter retries are idempotent.
+- Spans named after a bare HTTP method (the `-http` instrumentation's naming when no route is known, e.g. `GET`) are renamed at ingest to `GET <route-or-path>` from the span's `http.route` / `url.path` / `http.target` attributes, so the trace list reads as routes instead of a column of `GET`s.
 - **Metrics are accepted and discarded.** The store keeps traces and logs. Span aggregates cover the current /observability views. A 404 on the metrics route would put the SDK's metric reader into a permanent retry loop, so the route acknowledges and drops instead.
 - Retention: the recurring `cleanup-otel-expired` job on the file-ingest worker deletes rows older than `OTEL_RETENTION_DAYS` (default 30 days), measured by event time.
 - The **/observability** page (readable by every operator role, like the audit log) lists logs with severity/service/period filters and free-text search, and traces with duration plus span and error counts. Each trace opens into a depth-indented span table with correlated log lines.
@@ -86,7 +89,7 @@ Source: `src/lib/otel/ingest.ts`, `src/lib/otel/otlp-json.ts`, `src/lib/otel/sto
 
 ### Workers
 
-`src/workers/crawl.ts`, `src/workers/file-ingest.ts`, and `src/workers/reconcile.ts` import the bootstrap on line 1, so worker processes register their own SDK instance and export their own traces under the same `service.name`. Producer-to-worker trace continuity (the parent trace from an HTTP enqueue carries into the worker job) is **not** auto-instrumented today. If dashboards want that, wire a manual `context.inject` / `context.extract` around the `Queue.add` / worker processor call.
+Every worker entrypoint (`src/workers/*.ts`) has `import "@/lib/otel/register"` as its first import — a **side-effect** module that calls `register()` during import evaluation. This ordering is load-bearing: ESM hoists static imports, so a `register()` call placed in the entrypoint's body would run only after pino/ioredis/bullmq were already loaded, and the instrumentation hooks would never patch them (the symptom is worker traces and pino log records silently missing). Worker processes register their own SDK instance and export their own traces under the same `service.name`. Producer-to-worker trace continuity (the parent trace from an HTTP enqueue carries into the worker job) is **not** auto-instrumented today. If dashboards want that, wire a manual `context.inject` / `context.extract` around the `Queue.add` / worker processor call.
 
 ### Langfuse (LLM-native traces)
 

@@ -156,6 +156,43 @@ describe("spanRowsFromExport", () => {
     expect(spanRowsFromExport("nope")).toEqual([]);
     expect(spanRowsFromExport({ resourceSpans: "nope" })).toEqual([]);
   });
+
+  it("resolves bare HTTP-method span names from path attributes", () => {
+    const base = {
+      traceId: "0af7651916cd43dd8448eb211c80319c",
+      spanId: "b7ad6b7169203331",
+      startTimeUnixNano: T0,
+      endTimeUnixNano: T1,
+    };
+    const nameOf = (span: Record<string, unknown>) =>
+      spanRowsFromExport(tracePayload(span))[0]!.name;
+
+    expect(
+      nameOf({
+        ...base,
+        name: "GET",
+        attributes: [{ key: "http.route", value: { stringValue: "/api/collections/[slug]" } }],
+      }),
+    ).toBe("GET /api/collections/[slug]");
+    // legacy http.target keeps the path, drops the query
+    expect(
+      nameOf({
+        ...base,
+        name: "POST",
+        attributes: [{ key: "http.target", value: { stringValue: "/api/uploads?x=1" } }],
+      }),
+    ).toBe("POST /api/uploads");
+    // no path attribute → name stays bare
+    expect(nameOf({ ...base, name: "GET" })).toBe("GET");
+    // already-routed names are untouched
+    expect(
+      nameOf({
+        ...base,
+        name: "GET /collections",
+        attributes: [{ key: "http.route", value: { stringValue: "/other" } }],
+      }),
+    ).toBe("GET /collections");
+  });
 });
 
 describe("logRowsFromExport", () => {

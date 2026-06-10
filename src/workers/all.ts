@@ -21,10 +21,10 @@
  * blocking consumers cannot share one connection.
  */
 // MUST be the first import: registers the OTel SDK exactly once for the whole
-// process before any instrumented module is pulled in. No-op when
+// process before any instrumented module is pulled in. Side-effect import on
+// purpose — see the comment in `src/workers/crawl.ts`. No-op when
 // OTEL_ENABLED is not "true".
-import { register as registerOtel } from "@/lib/otel/bootstrap";
-registerOtel();
+import "@/lib/otel/register";
 
 import type { Worker } from "bullmq";
 import { startCrawlWorker } from "@/workers/start/crawl";

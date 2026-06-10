@@ -3550,6 +3550,9 @@
       "back": "Tillbaka till telemetri",
       "spansHeading": "Spans ({count})",
       "logsHeading": "Loggrader ({count})",
+      "detailsLabel": "Spandetaljer",
+      "attributes": "Attribut",
+      "event": "Händelse: {name}",
       "columns": {
         "name": "Span",
         "service": "Tjänst",

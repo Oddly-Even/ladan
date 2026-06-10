@@ -8,8 +8,7 @@
  * the same factory.
  */
 // MUST be the first import — see the comment in `src/workers/crawl.ts`.
-import { register as registerOtel } from "@/lib/otel/bootstrap";
-registerOtel();
+import "@/lib/otel/register";
 
 import { startExecWorker } from "@/workers/start/exec";
 import { logger } from "@/lib/logger";

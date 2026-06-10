@@ -42,6 +42,8 @@ export default async function TracePage({ params }: { params: Promise<{ traceId:
     durationMs: s.durationMs,
     statusCode: s.statusCode,
     statusMessage: s.statusMessage,
+    attributes: s.attributes,
+    events: s.events,
     depth: s.depth,
   }));
   const logRows: LogTableRow[] = logs.map((r) => ({

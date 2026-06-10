@@ -9,9 +9,11 @@
  */
 // MUST be the first import: the OTel SDK patches require() / module resolution
 // as it boots, so anything imported before this line escapes instrumentation.
+// A side-effect import (not an exported register() called from this body) is
+// load-bearing — ESM hoists static imports, so a call placed here would run
+// only AFTER pino/ioredis/bullmq were already loaded, escaping the patcher.
 // No-op when OTEL_ENABLED is not "true".
-import { register as registerOtel } from "@/lib/otel/bootstrap";
-registerOtel();
+import "@/lib/otel/register";
 
 import { startCrawlWorker } from "@/workers/start/crawl";
 import { logger } from "@/lib/logger";

@@ -36,6 +36,7 @@ import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { BatchLogRecordProcessor } from "@opentelemetry/sdk-logs";
 import {
   BatchSpanProcessor,
+  ParentBasedSampler,
   type ReadableSpan,
   type SpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
@@ -46,6 +47,7 @@ import {
 } from "@opentelemetry/semantic-conventions/incubating";
 import { LangfuseSpanProcessor, isDefaultExportSpan } from "@langfuse/otel";
 import { redactAuditParams } from "../audit/redact";
+import { NoisePathSampler } from "./noise-sampler";
 import { SelfIngestSpanFilterProcessor, SuppressedContextLogFilterProcessor } from "./processors";
 
 let sdk: NodeSDK | null = null;
@@ -106,6 +108,11 @@ export function register(): void {
       [ATTR_SERVICE_NAME]: serviceName,
       [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: environment,
     }),
+    // Head sampling: health probes (Docker HEALTHCHECK + kamal-proxy hit
+    // /api/healthz every ~15s) and static-asset requests would otherwise be
+    // the bulk of the trace stream. ParentBased propagates the root decision
+    // so the whole noise trace is dropped, children included.
+    sampler: new ParentBasedSampler({ root: new NoisePathSampler() }),
     spanProcessors: guardedSpanProcessors,
     metricReader: new PeriodicExportingMetricReader({
       exporter: new OTLPMetricExporter({ url: `${endpoint}/v1/metrics`, headers }),
@@ -123,6 +130,16 @@ export function register(): void {
         "@opentelemetry/instrumentation-fs": { enabled: false },
         "@opentelemetry/instrumentation-dns": { enabled: false },
         "@opentelemetry/instrumentation-net": { enabled: false },
+        // BullMQ workers poll Redis with blocking commands in a loop; without
+        // a parent each poll becomes its own single-span trace and floods the
+        // trace list. Redis spans inside real traces are unaffected.
+        "@opentelemetry/instrumentation-ioredis": { requireParentSpan: true },
+        // Log export is wired directly into the logger (the multistream bridge
+        // in src/lib/otel/pino-otel-stream.ts) because this instrumentation's
+        // loader hook never fires for ESM imports under Bun. Keep only the
+        // trace-context injection into stdout lines; sending here too would
+        // duplicate every record where the hook DOES fire.
+        "@opentelemetry/instrumentation-pino": { disableLogSending: true },
       }),
     ],
   });
