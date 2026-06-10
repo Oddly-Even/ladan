@@ -118,7 +118,7 @@ Tool names are **not** namespaced across separate server connections. That is th
 - **A server-bound `file_id`.** A `file_id` is scoped to its `(server, session)`. Calling `qa` on the wrong server returns a corrective error that names _this_ server and tells the model to re-ingest here or call qa on the server where it ingested. It stays opaque about whether the id exists elsewhere.
 - **Operator levers.** Every file-capable template's tool descriptions are operator-editable (generate or hand-write copy on the server's detail page) on top of the auto suffix.
 
-Source: `src/lib/mcp/templates/materialize.ts` (`buildServerScopeSuffix`), `src/lib/mcp/tools/file-workbench/authorize.ts`.
+Source: `src/lib/mcp/templates/materialize.ts` (`buildServerScopeSuffix`), `src/lib/mcp/tools/session-files/authorize.ts`.
 
 ### Tool call flow preview
 
@@ -208,7 +208,7 @@ A grant carries two independent **caller-scope** axes that only ever _narrow_ wh
   - `knowledge`: `search_knowledge`, `browse_documents`, `get_document`, `expand_context`, `list_recent_changes`
   - `deep_retrieve`: `deep_retrieve` · `overview`: `overview` · `deep_research`: `deep_research`
   - `file_workbench`: the intake→qa→summarize→list→delete→table cluster (granting it grants upload, and you can't get `qa` without `ingest`)
-  - `audio`: `transcribe` + `audio_metadata`, plus the session-file plumbing (`ingest`, `list_files`, `delete_file`) it shares with `file_workbench` — so an audio-only grant is self-sufficient (ingest → transcribe). Split out of `file_workbench` because `transcribe` starts a per-minute billed provider call — granting "files" must not silently grant metered speech-to-text. The shared plumbing is ANY-OF: a grant holding both bundles sees one ingest tool, not two.
+  - `audio`: `transcribe` + `transcription_status` + `audio_metadata`, plus the session-file plumbing (`ingest`, `list_files`, `delete_file`) and the `qa`/`summarize` analysis pair it shares with `file_workbench` — so an audio-only grant is self-sufficient (ingest → transcribe → qa over the transcript). Split out of `file_workbench` because `transcribe` starts a per-minute billed provider call — granting "files" must not silently grant metered speech-to-text. Shared kinds are ANY-OF: a grant holding both bundles sees one ingest tool, not two. The tabular tools stay `file_workbench`-only.
   - `ingest`: durable collection-scoped ingest (`ingest_documents`), distinct from the ephemeral `file_workbench` intake
   - `feeds`: `search_feeds` · `eservices`: `search_eservices` · `introspection`: `get_lineage`, `estimate_cost`
   - `management` and `openwebui_admin` are **explicit-only**: a grant reaches the `management_op` / `openwebui_op` control planes only when its capability array literally lists them. An unscoped grant never gets them.

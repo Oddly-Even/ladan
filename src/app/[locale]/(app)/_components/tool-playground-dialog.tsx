@@ -145,10 +145,10 @@ const TOOL_KIND_FIELDS: Record<string, FieldDecl[]> = {
     },
   ],
   list_files: [],
-  file_workbench_transcribe: [
+  audio_transcribe: [
     { name: "file_id", kind: "file_select", label: "file_id (optional — newest audio if blank)" },
   ],
-  file_workbench_audio_metadata: [
+  audio_metadata: [
     { name: "file_id", kind: "file_select", label: "file_id (optional — newest audio if blank)" },
   ],
   delete_file: [{ name: "file_id", kind: "file_select", label: "file_id" }],

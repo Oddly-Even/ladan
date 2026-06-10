@@ -1,5 +1,5 @@
 /**
- * `file_workbench_transcription_status` tool — the free poll companion to
+ * `audio_transcription_status` tool — the free poll companion to
  * `transcribe`. Pure read of the file's state, so a model checking progress
  * renders as "Transcription status" in chat instead of looking like a
  * re-transcription, and a `failed` job surfaces its error instead of an
@@ -19,13 +19,12 @@ import {
 } from "@/lib/files/uploaded-files";
 import { resolveTranscriptionModel } from "@/lib/providers/transcription-models";
 import { estimateTranscriptionCost } from "@/lib/usage/pricing";
-import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
-import { buildFileRef, FileRefSchema, parseFileRef } from "./file-ref";
+import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
+import { buildFileRef, FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 import { TranscriptionCostEstimateSchema } from "./transcribe";
 
-export const FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND =
-  "file_workbench_transcription_status" as const;
+export const AUDIO_TRANSCRIPTION_STATUS_KIND = "audio_transcription_status" as const;
 
 export const TranscriptionStatusInputSchema = z.object({
   file_id: FileRefSchema.optional().describe(
@@ -46,7 +45,7 @@ export const TranscriptionStatusOutputSchema = z.object({
   estimated_cost: TranscriptionCostEstimateSchema,
 });
 
-export type BuildFileWorkbenchTranscriptionStatusArgs = {
+export type BuildAudioTranscriptionStatusArgs = {
   toolName: string;
   title?: string;
   description?: string;
@@ -74,10 +73,10 @@ function statusText(file: McpTranscriptFile, status: ReturnType<typeof statusOf>
   }
 }
 
-export function buildFileWorkbenchTranscriptionStatusTool(
-  args: BuildFileWorkbenchTranscriptionStatusArgs,
+export function buildAudioTranscriptionStatusTool(
+  args: BuildAudioTranscriptionStatusArgs,
 ): ToolDefinition {
-  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND]!;
+  const meta = TOOL_KIND_METADATA[AUDIO_TRANSCRIPTION_STATUS_KIND]!;
   const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? meta.defaultDescription;
   const annotations = meta.defaultAnnotations;

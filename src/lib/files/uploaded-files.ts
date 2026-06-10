@@ -8,7 +8,7 @@ import { and, count, desc, eq, gt, inArray, isNull, like, notInArray, or } from 
 import { db } from "@/lib/db/client";
 import { collection, sourceDocument, uploadedFile } from "@/lib/db/schema";
 import { enqueueReconcileForCollections } from "@/lib/reconcile/enqueue";
-import { buildFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
+import { buildFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import type { AudioMetadata, TranscriptSegment } from "./extract";
 import {
   assetStorageKeysForFiles,
@@ -439,7 +439,7 @@ export async function listMcpFilesForServer(mcpServerId: string): Promise<McpFil
 
 /**
  * A transcribed audio file plus its time-coded segments, scoped to a session.
- * Returned by the loaders the `file_workbench_transcribe` tool uses.
+ * Returned by the loaders the `audio_transcribe` tool uses.
  */
 export type McpTranscriptFile = {
   id: string;
@@ -522,7 +522,7 @@ export async function loadMcpAudioFileForSession(
 
 /**
  * Load the most-recently-uploaded audio file in the (server, session) pair —
- * the default target when `file_workbench_transcribe` is called without a
+ * the default target when `audio_transcribe` is called without a
  * file_id. Audio is identified by an `audio/*` MIME type.
  */
 export async function loadLatestMcpAudioFileForSession(

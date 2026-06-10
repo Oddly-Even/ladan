@@ -30,7 +30,7 @@ import { createMcpServerInstance } from "@/lib/mcp/server";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
-import { parseFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
+import { parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 // Side-effect: register the bundled file-workbench template.
 import "@/mcp-templates";
 

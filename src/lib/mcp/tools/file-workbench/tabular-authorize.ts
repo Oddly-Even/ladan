@@ -11,8 +11,8 @@ import { db } from "@/lib/db/client";
 import { uploadedFile } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import type { TabularMetadata } from "@/lib/files/tabular/types";
-import { FileWorkbenchAuthError } from "./authorize";
-import { normalizeName, type FileRef } from "./file-ref";
+import { FileWorkbenchAuthError } from "../session-files/authorize";
+import { normalizeName, type FileRef } from "../session-files/file-ref";
 
 export type AuthorizedTabularFile = {
   id: string;

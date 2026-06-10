@@ -25,7 +25,7 @@ import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
 
-import { parseFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
+import { parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 
 const DIM = 1536;

@@ -1,7 +1,8 @@
 /**
- * Authorization helpers for file-workbench tools. Three invariants:
+ * Authorization helpers for session-file tools (shared by the file-workbench,
+ * audio, and tabular tool sets). Three invariants:
  *
- *   1. The MCP session must be established (file-workbench tools refuse to
+ *   1. The MCP session must be established (session-file tools refuse to
  *      run without it — the bearer is shared by many chat sessions, so it
  *      can't be the only scoping key). The session id comes from the MCP
  *      transport's `RequestHandlerExtra.sessionId`, which the SDK sets
@@ -24,6 +25,7 @@ import { uploadedFile } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
 import { normalizeName, type FileRef } from "./file-ref";
 
+// Name is historical — thrown by every session-file consumer (workbench, audio, tabular).
 export class FileWorkbenchAuthError extends Error {
   constructor(message: string) {
     super(message);

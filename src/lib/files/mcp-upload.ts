@@ -18,7 +18,7 @@
 import { eq, and, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { mcpServer, uploadedFile } from "@/lib/db/schema";
-import { buildFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
+import { buildFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import { s3GetBuffer, s3Storage, storageKeyForMcpFile } from "./storage";
 import { createMcpUploadedFile, type UploadedFileRow } from "./uploaded-files";
 import { enqueueFileIngest } from "@/lib/queue/file-ingest-queue";

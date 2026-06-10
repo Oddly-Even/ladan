@@ -1,5 +1,5 @@
 /**
- * `file_workbench_transcribe` tool — start-or-read. Ingest only stores audio
+ * `audio_transcribe` tool — start-or-read. Ingest only stores audio
  * bytes + probes metadata; THIS tool is where the billed (per-minute)
  * transcription begins, so on manual-approval hosts the metered provider call
  * is exactly the call the user approves.
@@ -31,8 +31,8 @@ import { resolveTranscriptionModel } from "@/lib/providers/transcription-models"
 import { estimateTranscriptionCost } from "@/lib/usage/pricing";
 import { formatTimestamp } from "@/lib/files/extractors/audio";
 import { segmentsToSrt, segmentsToVtt } from "@/lib/files/transcript-formats";
-import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
-import { buildFileRef, FileRefSchema, parseFileRef } from "./file-ref";
+import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
+import { buildFileRef, FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 import { MCP_APP_MIME_TYPE } from "@/lib/mcp/apps/bundle";
 import {
@@ -41,7 +41,7 @@ import {
   transcriptViewerAppHtml,
 } from "./transcribe-meta";
 
-export const FILE_WORKBENCH_TRANSCRIBE_KIND = "file_workbench_transcribe" as const;
+export const AUDIO_TRANSCRIBE_KIND = "audio_transcribe" as const;
 
 const DEFAULT_DESCRIPTION =
   'Transcribe an uploaded audio file (mp3, m4a, wav, …). Only call this to START a transcription (when the user asks for the transcript or about the audio\'s content — uploading alone is NOT a reason; it is billed per minute) or to FETCH the finished transcript. Never call it to check progress — that is transcription_status\'s job. Pass the composite file_id from ingest/list_files, or omit it for the most recent audio file in this session. The first call starts the transcription (the response includes the estimated cost); once transcription_status reports ready, call transcribe again for the transcript: text with inline [mm:ss] markers plus structured per-segment timings, the detected language, and the duration. Set format to "srt" or "vtt" to get the transcript as SubRip/WebVTT subtitles instead of inline [mm:ss] text.';
@@ -99,7 +99,7 @@ export const TranscribeOutputSchema = z.object({
   segments: z.array(TranscriptSegmentSchema).describe('Empty while status is "started".'),
 });
 
-export type BuildFileWorkbenchTranscribeArgs = {
+export type BuildAudioTranscribeArgs = {
   toolName: string;
   title?: string;
   description?: string;
@@ -116,10 +116,8 @@ function transcriptText(file: McpTranscriptFile): string {
   return segments.map((s) => `[${formatTimestamp(s.start)}] ${s.text}`).join("\n");
 }
 
-export function buildFileWorkbenchTranscribeTool(
-  args: BuildFileWorkbenchTranscribeArgs,
-): ToolDefinition {
-  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_TRANSCRIBE_KIND]!;
+export function buildAudioTranscribeTool(args: BuildAudioTranscribeArgs): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[AUDIO_TRANSCRIBE_KIND]!;
   const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? DEFAULT_DESCRIPTION;
   const annotations = meta.defaultAnnotations;

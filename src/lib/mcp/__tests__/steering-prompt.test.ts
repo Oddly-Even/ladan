@@ -27,10 +27,18 @@ describe("buildAssistantSteeringPrompt", () => {
   });
 
   it("adds the audio add-on only when transcribe is present", () => {
-    const withAudio = buildAssistantSteeringPrompt({ toolKinds: ["file_workbench_transcribe"] });
+    const withAudio = buildAssistantSteeringPrompt({ toolKinds: ["audio_transcribe"] });
     expect(withAudio).toContain('call "ingest_audiofiles"');
     const withoutAudio = buildAssistantSteeringPrompt({ toolKinds: ["file_workbench_qa"] });
     expect(withoutAudio).not.toContain('call "ingest_audiofiles"');
+  });
+
+  it("audio-only kinds (no file_workbench_* kind) still get the files + resource_link add-ons", () => {
+    const out = buildAssistantSteeringPrompt({
+      toolKinds: ["ingest_url", "audio_transcribe", "audio_transcription_status"],
+    });
+    expect(out).toContain("The user may attach files.");
+    expect(out).toContain("linked resource (a reusable URI)");
   });
 
   it("adds the ask_user add-on when ask_user is present", () => {

@@ -21,6 +21,8 @@
  * language, so a Swedish end-user still gets Swedish answers.
  */
 
+import { SESSION_SCOPED_TOOL_KINDS } from "@/lib/mcp/tools/capabilities";
+
 export type SteeringExposureMode = "flat" | "discovery" | "code";
 
 export type SteeringPromptInput = {
@@ -39,8 +41,6 @@ export type SteeringPromptInput = {
    */
   orgName?: string;
 };
-
-const FILE_WORKBENCH_PREFIX = "file_workbench_";
 
 function baseBlock(orgName: string | undefined): string {
   const who = orgName ? `You are an assistant for ${orgName}.` : "You are a grounded assistant.";
@@ -91,17 +91,19 @@ const DISCOVERY_ADDON =
  */
 export function buildAssistantSteeringPrompt(input: SteeringPromptInput): string {
   const kinds = new Set(input.toolKinds);
-  const hasFileWorkbench = [...kinds].some((k) => k.startsWith(FILE_WORKBENCH_PREFIX));
+  // The whole session-file cluster (plumbing + workbench + audio) shares the
+  // ingest→qa/summarize flow the FILES add-on describes.
+  const hasFileTools = [...kinds].some((k) => SESSION_SCOPED_TOOL_KINDS.has(k));
 
   const blocks: string[] = [baseBlock(input.orgName)];
 
   if (kinds.has("grounding")) blocks.push(GROUNDING_ADDON);
   if (kinds.has("ask_user")) blocks.push(ASK_USER_ADDON);
-  if (hasFileWorkbench) blocks.push(FILES_ADDON);
-  if (kinds.has("file_workbench_transcribe")) blocks.push(AUDIO_ADDON);
+  if (hasFileTools) blocks.push(FILES_ADDON);
+  if (kinds.has("audio_transcribe")) blocks.push(AUDIO_ADDON);
   // resource_link reuse applies to any server whose tools return reusable URIs.
   // The file-workbench / audio cluster is the clear case.
-  if (hasFileWorkbench) blocks.push(RESOURCE_LINK_ADDON);
+  if (hasFileTools) blocks.push(RESOURCE_LINK_ADDON);
   if (input.exposureMode === "discovery") blocks.push(DISCOVERY_ADDON);
 
   return blocks.join("\n\n");

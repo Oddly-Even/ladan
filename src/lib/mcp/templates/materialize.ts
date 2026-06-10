@@ -46,7 +46,7 @@ import {
 import {
   INGEST_URL_KIND,
   buildFileWorkbenchIngestUrlTool,
-} from "@/lib/mcp/tools/file-workbench/ingest-url";
+} from "@/lib/mcp/tools/session-files/ingest-url";
 import {
   FILE_WORKBENCH_QA_KIND,
   QaConfigSchema,
@@ -59,26 +59,20 @@ import {
   buildFileWorkbenchSummarizeTool,
   type SummarizeConfig,
 } from "@/lib/mcp/tools/file-workbench/summarize";
+import { AUDIO_TRANSCRIBE_KIND, buildAudioTranscribeTool } from "@/lib/mcp/tools/audio/transcribe";
 import {
-  FILE_WORKBENCH_TRANSCRIBE_KIND,
-  buildFileWorkbenchTranscribeTool,
-} from "@/lib/mcp/tools/file-workbench/transcribe";
-import {
-  FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND,
-  buildFileWorkbenchTranscriptionStatusTool,
-} from "@/lib/mcp/tools/file-workbench/transcription-status";
-import {
-  FILE_WORKBENCH_AUDIO_METADATA_KIND,
-  buildFileWorkbenchAudioMetadataTool,
-} from "@/lib/mcp/tools/file-workbench/audio-metadata";
+  AUDIO_TRANSCRIPTION_STATUS_KIND,
+  buildAudioTranscriptionStatusTool,
+} from "@/lib/mcp/tools/audio/transcription-status";
+import { AUDIO_METADATA_KIND, buildAudioMetadataTool } from "@/lib/mcp/tools/audio/audio-metadata";
 import {
   LIST_FILES_KIND,
   buildFileWorkbenchListFilesTool,
-} from "@/lib/mcp/tools/file-workbench/list-files";
+} from "@/lib/mcp/tools/session-files/list-files";
 import {
   DELETE_FILE_KIND,
   buildFileWorkbenchDeleteFileTool,
-} from "@/lib/mcp/tools/file-workbench/delete-file";
+} from "@/lib/mcp/tools/session-files/delete-file";
 import {
   FILE_WORKBENCH_INSPECT_TABLE_KIND,
   buildInspectTableTool,
@@ -370,21 +364,21 @@ export type MaterializedToolConfig =
       skipSessionCheck: boolean;
     }
   | {
-      kind: typeof FILE_WORKBENCH_TRANSCRIBE_KIND;
+      kind: typeof AUDIO_TRANSCRIBE_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
       skipSessionCheck: boolean;
     }
   | {
-      kind: typeof FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND;
+      kind: typeof AUDIO_TRANSCRIPTION_STATUS_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
       skipSessionCheck: boolean;
     }
   | {
-      kind: typeof FILE_WORKBENCH_AUDIO_METADATA_KIND;
+      kind: typeof AUDIO_METADATA_KIND;
       name: string;
       title: string | undefined;
       description: string | undefined;
@@ -642,27 +636,27 @@ export function toMaterializedConfig(toolDef: TemplateToolDef): MaterializedTool
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
-    case "file_workbench_transcribe": {
+    case "audio_transcribe": {
       return {
-        kind: FILE_WORKBENCH_TRANSCRIBE_KIND,
+        kind: AUDIO_TRANSCRIBE_KIND,
         name: toolDef.name ?? "transcribe",
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
-    case "file_workbench_transcription_status": {
+    case "audio_transcription_status": {
       return {
-        kind: FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND,
+        kind: AUDIO_TRANSCRIPTION_STATUS_KIND,
         name: toolDef.name ?? "transcription_status",
         title: toolDef.title,
         description: toolDef.description,
         skipSessionCheck: toolDef.skipSessionCheck ?? false,
       };
     }
-    case "file_workbench_audio_metadata": {
+    case "audio_metadata": {
       return {
-        kind: FILE_WORKBENCH_AUDIO_METADATA_KIND,
+        kind: AUDIO_METADATA_KIND,
         name: toolDef.name ?? "audio_metadata",
         title: toolDef.title,
         description: toolDef.description,
@@ -954,24 +948,24 @@ function toToolDefinition(
         graphDeps: toolDeps.summarizeGraphDeps,
         skipSessionCheck: mat.skipSessionCheck,
       });
-    case FILE_WORKBENCH_TRANSCRIBE_KIND:
-      return buildFileWorkbenchTranscribeTool({
+    case AUDIO_TRANSCRIBE_KIND:
+      return buildAudioTranscribeTool({
         toolName: mat.name,
         title: mat.title,
         description: mat.description,
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
       });
-    case FILE_WORKBENCH_TRANSCRIPTION_STATUS_KIND:
-      return buildFileWorkbenchTranscriptionStatusTool({
+    case AUDIO_TRANSCRIPTION_STATUS_KIND:
+      return buildAudioTranscriptionStatusTool({
         toolName: mat.name,
         title: mat.title,
         description: mat.description,
         ctx,
         skipSessionCheck: mat.skipSessionCheck,
       });
-    case FILE_WORKBENCH_AUDIO_METADATA_KIND:
-      return buildFileWorkbenchAudioMetadataTool({
+    case AUDIO_METADATA_KIND:
+      return buildAudioMetadataTool({
         toolName: mat.name,
         title: mat.title,
         description: mat.description,

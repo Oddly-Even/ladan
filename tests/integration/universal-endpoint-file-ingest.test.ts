@@ -21,7 +21,7 @@ import { createCollection } from "@/lib/providers/collections";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { listMcpFilesForSession } from "@/lib/files/uploaded-files";
-import { parseFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
+import { parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import { closeQueueConnections } from "@/lib/queue/queues";
 import "@/mcp-templates";
 

@@ -40,7 +40,7 @@ import { closeQueueConnections } from "@/lib/queue/queues";
 // Side-effect: register the bundled file-workbench template.
 import "@/mcp-templates";
 
-import { buildFileRef, parseFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
+import { buildFileRef, parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import { deterministicEmbedder } from "../helpers/deterministic-embedder";
 import { deterministicChatModel } from "../helpers/deterministic-chat";
 

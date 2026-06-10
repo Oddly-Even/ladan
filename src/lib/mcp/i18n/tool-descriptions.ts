@@ -45,10 +45,10 @@ const SV_DESCRIPTIONS: Record<string, string> = {
   ingest_url: "Läser in filer från URL:er i den aktuella sessionen så att de går att fråga om.",
   file_workbench_qa: "Besvarar frågor om uppladdade filer med källhänvisningar.",
   file_workbench_summarize: "Sammanfattar en uppladdad fil i valt format.",
-  file_workbench_transcribe: "Transkriberar en uppladdad ljudfil med tidsstämplar.",
-  file_workbench_transcription_status:
+  audio_transcribe: "Transkriberar en uppladdad ljudfil med tidsstämplar.",
+  audio_transcription_status:
     "Visar transkriberingsstatus för en uppladdad ljudfil — gratis, startar inget.",
-  file_workbench_audio_metadata: "Visar teknisk metadata för en uppladdad ljudfil.",
+  audio_metadata: "Visar teknisk metadata för en uppladdad ljudfil.",
   list_files: "Listar filer som laddats upp i den aktuella sessionen.",
   delete_file: "Tar bort en fil som laddats upp i den aktuella sessionen.",
   file_workbench_inspect_table: "Inspekterar kolumner och exempelrader i en uppladdad tabellfil.",
@@ -86,10 +86,10 @@ const EN_DESCRIPTIONS: Record<string, string> = {
   ingest_url: "Ingests files from URLs in the current session so they can be asked about.",
   file_workbench_qa: "Answers questions about uploaded files with citations.",
   file_workbench_summarize: "Summarizes an uploaded file in a chosen format.",
-  file_workbench_transcribe: "Transcribes an uploaded audio file with timestamps.",
-  file_workbench_transcription_status:
+  audio_transcribe: "Transcribes an uploaded audio file with timestamps.",
+  audio_transcription_status:
     "Shows the transcription status of an uploaded audio file — free, starts nothing.",
-  file_workbench_audio_metadata: "Shows technical metadata for an uploaded audio file.",
+  audio_metadata: "Shows technical metadata for an uploaded audio file.",
   list_files: "Lists files uploaded in the current session.",
   delete_file: "Deletes a file uploaded in the current session.",
   file_workbench_inspect_table: "Inspects the columns and sample rows of an uploaded table file.",

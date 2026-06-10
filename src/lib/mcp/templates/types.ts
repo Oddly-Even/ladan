@@ -270,7 +270,8 @@ export type SearchKnowledgeToolDef = {
 };
 
 /**
- * file-workbench: fetch a file from a (signed) URL and index it. The host's
+ * session-file plumbing (shared by file-workbench, audio, and any file-intake
+ * template): fetch a file from a (signed) URL and index it. The host's
  * chat backend uploads the user-attached file to its own storage, mints a
  * signed URL, and tells the LLM the URL. The LLM calls this tool with the
  * URL; our server downloads, validates, persists, and queues ingest. Bytes
@@ -408,13 +409,13 @@ export type FileWorkbenchSummarizeToolDef = {
 };
 
 /**
- * file-workbench: start-or-read transcription of an uploaded audio file. The
+ * audio: start-or-read transcription of an uploaded audio file. The
  * first call starts the billed transcribe-audio job (with a cost quote); once
  * done it returns the transcript (text with inline [mm:ss] markers +
- * structured per-segment timings). See `tools/file-workbench/transcribe.ts`.
+ * structured per-segment timings). See `tools/audio/transcribe.ts`.
  */
-export type FileWorkbenchTranscribeToolDef = {
-  kind: "file_workbench_transcribe";
+export type AudioTranscribeToolDef = {
+  kind: "audio_transcribe";
   name?: string;
   title?: string;
   description?: string;
@@ -424,12 +425,12 @@ export type FileWorkbenchTranscribeToolDef = {
 };
 
 /**
- * file-workbench: free read of an audio file's transcription state
+ * audio: free read of an audio file's transcription state
  * (not_started / transcribing / ready / failed + the cost estimate). The poll
- * companion to transcribe. See `tools/file-workbench/transcription-status.ts`.
+ * companion to transcribe. See `tools/audio/transcription-status.ts`.
  */
-export type FileWorkbenchTranscriptionStatusToolDef = {
-  kind: "file_workbench_transcription_status";
+export type AudioTranscriptionStatusToolDef = {
+  kind: "audio_transcription_status";
   name?: string;
   title?: string;
   description?: string;
@@ -439,13 +440,13 @@ export type FileWorkbenchTranscriptionStatusToolDef = {
 };
 
 /**
- * file-workbench: return technical + tag metadata for an uploaded audio file
+ * audio: return technical + tag metadata for an uploaded audio file
  * (duration, codec, bitrate, sample rate, channels, container, tags) probed
  * from the file at ingest. Reads the stored `audio_metadata` — no transcript.
- * See `tools/file-workbench/audio-metadata.ts`.
+ * See `tools/audio/audio-metadata.ts`.
  */
-export type FileWorkbenchAudioMetadataToolDef = {
-  kind: "file_workbench_audio_metadata";
+export type AudioMetadataToolDef = {
+  kind: "audio_metadata";
   name?: string;
   title?: string;
   description?: string;
@@ -454,7 +455,7 @@ export type FileWorkbenchAudioMetadataToolDef = {
   skipSessionCheck?: boolean;
 };
 
-/** file-workbench: list the calling session's uploaded files. */
+/** session-file plumbing: list the calling session's uploaded files. */
 export type FileWorkbenchListFilesToolDef = {
   kind: "list_files";
   name?: string;
@@ -465,7 +466,7 @@ export type FileWorkbenchListFilesToolDef = {
   skipSessionCheck?: boolean;
 };
 
-/** file-workbench: delete a single file from the calling session. */
+/** session-file plumbing: delete a single file from the calling session. */
 export type FileWorkbenchDeleteFileToolDef = {
   kind: "delete_file";
   name?: string;
@@ -750,9 +751,9 @@ export type TemplateToolDef =
   | FileWorkbenchIngestUrlToolDef
   | FileWorkbenchQaToolDef
   | FileWorkbenchSummarizeToolDef
-  | FileWorkbenchTranscribeToolDef
-  | FileWorkbenchTranscriptionStatusToolDef
-  | FileWorkbenchAudioMetadataToolDef
+  | AudioTranscribeToolDef
+  | AudioTranscriptionStatusToolDef
+  | AudioMetadataToolDef
   | FileWorkbenchListFilesToolDef
   | FileWorkbenchDeleteFileToolDef
   | FileWorkbenchInspectTableToolDef

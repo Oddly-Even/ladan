@@ -42,12 +42,10 @@ describe("capabilityForToolKind", () => {
   it("maps the audio pair to its own standalone `audio` bundle (≠ file_workbench)", () => {
     // transcribe starts a per-minute billed provider call — a "files" grant
     // must not silently include metered speech-to-text.
-    expect(capabilityForToolKind("file_workbench_transcribe")).toBe("audio");
-    expect(capabilityForToolKind("file_workbench_audio_metadata")).toBe("audio");
-    expect(toolKindAllowedByCapabilities("file_workbench_transcribe", ["file_workbench"])).toBe(
-      false,
-    );
-    expect(toolKindAllowedByCapabilities("file_workbench_transcribe", ["audio"])).toBe(true);
+    expect(capabilityForToolKind("audio_transcribe")).toBe("audio");
+    expect(capabilityForToolKind("audio_metadata")).toBe("audio");
+    expect(toolKindAllowedByCapabilities("audio_transcribe", ["file_workbench"])).toBe(false);
+    expect(toolKindAllowedByCapabilities("audio_transcribe", ["audio"])).toBe(true);
   });
 
   it("the session-file plumbing belongs to BOTH file_workbench and audio (ANY-OF)", () => {
@@ -57,9 +55,15 @@ describe("capabilityForToolKind", () => {
       expect(toolKindAllowedByCapabilities(kind, ["file_workbench"])).toBe(true);
       expect(toolKindAllowedByCapabilities(kind, ["knowledge"])).toBe(false);
     }
-    // qa/summarize/tables stay file_workbench-only.
-    expect(toolKindAllowedByCapabilities("file_workbench_qa", ["audio"])).toBe(false);
-    expect(toolKindAllowedByCapabilities("file_workbench_summarize", ["audio"])).toBe(false);
+    // qa/summarize work over transcripts too, so an audio-only grant keeps them…
+    expect(toolKindAllowedByCapabilities("file_workbench_qa", ["audio"])).toBe(true);
+    expect(toolKindAllowedByCapabilities("file_workbench_summarize", ["audio"])).toBe(true);
+    // …but they still group under file_workbench (primary = first bundle)…
+    expect(capabilityForToolKind("file_workbench_qa")).toBe("file_workbench");
+    expect(capabilityForToolKind("file_workbench_summarize")).toBe("file_workbench");
+    // …and the tabular tools stay file_workbench-only.
+    expect(toolKindAllowedByCapabilities("file_workbench_query_table", ["audio"])).toBe(false);
+    expect(toolKindAllowedByCapabilities("file_workbench_inspect_table", ["audio"])).toBe(false);
   });
 
   it("maps durable file ingest to its own `ingest` bundle (≠ file_workbench)", () => {

@@ -25,11 +25,11 @@ export function toolNameForTemplateTool(toolDef: Pick<TemplateToolDef, "kind" | 
       return "qa";
     case "file_workbench_summarize":
       return "summarize";
-    case "file_workbench_transcribe":
+    case "audio_transcribe":
       return "transcribe";
-    case "file_workbench_transcription_status":
+    case "audio_transcription_status":
       return "transcription_status";
-    case "file_workbench_audio_metadata":
+    case "audio_metadata":
       return "audio_metadata";
     case "list_files":
       return "list_files";

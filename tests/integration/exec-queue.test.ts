@@ -35,7 +35,7 @@ import { createMcpServerFromTemplate } from "@/lib/mcp/mcp-servers";
 import { performMcpUpload } from "@/lib/files/mcp-upload";
 import { processFileIngest } from "@/lib/files/process-file-ingest";
 import { closeQueueConnections } from "@/lib/queue/queues";
-import { parseFileRef } from "@/lib/mcp/tools/file-workbench/file-ref";
+import { parseFileRef } from "@/lib/mcp/tools/session-files/file-ref";
 import "@/mcp-templates";
 
 const DIM = 1536;

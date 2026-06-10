@@ -74,4 +74,4 @@ The MCP playground (a server's detail page) mirrors the real wire flow:
 
 This intentionally avoids any server-side shortcut that a real MCP client wouldn't have. Upload is staging-only. Ingest stores; transcription is the transcribe tool's job.
 
-Source: `src/mcp-templates/audio-transcription.ts`, `src/lib/files/extractors/audio.ts`, `src/lib/files/process-audio-transcription.ts`, `src/lib/files/transcript-formats.ts`, `src/lib/mcp/tools/file-workbench/transcribe.ts`, `src/lib/mcp/tools/file-workbench/audio-metadata.ts`, `src/lib/providers/transcription-models.ts`.
+Source: `src/mcp-templates/audio-transcription.ts`, `src/lib/files/extractors/audio.ts`, `src/lib/files/process-audio-transcription.ts`, `src/lib/files/transcript-formats.ts`, `src/lib/mcp/tools/audio/transcribe.ts`, `src/lib/mcp/tools/audio/audio-metadata.ts`, `src/lib/providers/transcription-models.ts`.

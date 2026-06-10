@@ -1,5 +1,5 @@
 /**
- * `file_workbench_audio_metadata` tool. Returns technical + tag metadata for an
+ * `audio_metadata` tool. Returns technical + tag metadata for an
  * uploaded audio file — duration, container, codec, bitrate, sample rate,
  * channels, plus file name/size/status and any embedded tags. The technical
  * fields are probed from the file at ingest (music-metadata) and stored on
@@ -20,11 +20,11 @@ import {
 import { resolveTranscriptionModel } from "@/lib/providers/transcription-models";
 import { estimateTranscriptionCost, type TranscriptionCostEstimate } from "@/lib/usage/pricing";
 import { TranscriptionCostEstimateSchema } from "./transcribe";
-import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
-import { buildFileRef, FileRefSchema, parseFileRef } from "./file-ref";
+import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
+import { buildFileRef, FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
-export const FILE_WORKBENCH_AUDIO_METADATA_KIND = "file_workbench_audio_metadata" as const;
+export const AUDIO_METADATA_KIND = "audio_metadata" as const;
 
 export const AudioMetadataInputSchema = z.object({
   file_id: FileRefSchema.optional().describe(
@@ -68,7 +68,7 @@ export const AudioMetadataOutputSchema = z.object({
     .describe("Probed container metadata — null when probing failed."),
 });
 
-export type BuildFileWorkbenchAudioMetadataArgs = {
+export type BuildAudioMetadataArgs = {
   toolName: string;
   title?: string;
   description?: string;
@@ -102,10 +102,8 @@ function metadataPayload(
   };
 }
 
-export function buildFileWorkbenchAudioMetadataTool(
-  args: BuildFileWorkbenchAudioMetadataArgs,
-): ToolDefinition {
-  const meta = TOOL_KIND_METADATA[FILE_WORKBENCH_AUDIO_METADATA_KIND]!;
+export function buildAudioMetadataTool(args: BuildAudioMetadataArgs): ToolDefinition {
+  const meta = TOOL_KIND_METADATA[AUDIO_METADATA_KIND]!;
   const title = args.title ?? meta.defaultTitle;
   const description = args.description ?? meta.defaultDescription;
   const annotations = meta.defaultAnnotations;

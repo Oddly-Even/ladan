@@ -70,7 +70,7 @@ A user often uploads a file once but wants more than one server to use it, e.g. 
 - **A non-Ladan server consumes the file the same way:** it fetches the URL and ingests it itself. The only requirement is that it can dereference the URL. Note that `/api/uploads/{id}` is bearer-authed (an API key with API access) and TTL-bound, so cross-deployment reuse needs a valid credential and network reachability.
 - **`ingest_urls` returns a `resource_link`.** Each successfully ingested file is echoed as a typed MCP `resource_link` content block (alongside the JSON result) whose `uri` is the reusable source URL. A host that surfaces resource links routes the file into another server's `ingest_urls` without a human copy-pasting URLs.
 
-Source: `src/lib/files/staged-files.ts`, `src/lib/files/mcp-upload.ts` (`performMcpUploadFromStaging`), `src/lib/mcp/tools/file-workbench/ingest-url.ts`.
+Source: `src/lib/files/staged-files.ts`, `src/lib/files/mcp-upload.ts` (`performMcpUploadFromStaging`), `src/lib/mcp/tools/session-files/ingest-url.ts`.
 
 ## Two layers: bytes vs ingested file
 

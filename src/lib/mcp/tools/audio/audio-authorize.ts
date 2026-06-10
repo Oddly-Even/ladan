@@ -8,8 +8,8 @@
 import { and, eq, gt, inArray, isNull, like, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { uploadedFile } from "@/lib/db/schema";
-import { FileWorkbenchAuthError } from "./authorize";
-import type { FileRef } from "./file-ref";
+import { FileWorkbenchAuthError } from "../session-files/authorize";
+import type { FileRef } from "../session-files/file-ref";
 
 export async function assertNoUntranscribedAudio(
   refs: FileRef[],

@@ -11,8 +11,8 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolDefinition } from "@/lib/mcp/types";
 import type { ToolContext } from "@/lib/mcp/templates/types";
-import { assertSessionId, FileWorkbenchAuthError } from "./authorize";
-import { FileRefSchema, parseFileRef } from "./file-ref";
+import { assertSessionId, FileWorkbenchAuthError } from "../session-files/authorize";
+import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { loadAuthorizedTabularFile } from "./tabular-authorize";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 

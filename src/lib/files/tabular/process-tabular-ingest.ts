@@ -26,7 +26,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { uploadedFile } from "@/lib/db/schema";
 import { logger } from "@/lib/logger";
-import { slugifyName } from "@/lib/mcp/tools/file-workbench/file-ref";
+import { slugifyName } from "@/lib/mcp/tools/session-files/file-ref";
 import { loadUploadedFile, updateFileStatus } from "@/lib/files/uploaded-files";
 import { s3GetBuffer, s3Storage, storageKeyForSheetCsv } from "@/lib/files/storage";
 import { describeCsv } from "./duckdb";

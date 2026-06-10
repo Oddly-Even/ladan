@@ -14,10 +14,14 @@ import { runQa, type QaGraphDeps } from "@/lib/llm/graphs/qa";
 import { imageRefsToResourceLinks } from "@/lib/mcp/image-links";
 import { recordQuerySignal } from "@/lib/analytics/query-signal";
 import { createGroundednessScorer } from "@/lib/llm/groundedness";
-import { assertSessionId, assertSessionOwnsFiles, FileWorkbenchAuthError } from "./authorize";
+import {
+  assertSessionId,
+  assertSessionOwnsFiles,
+  FileWorkbenchAuthError,
+} from "../session-files/authorize";
 import { assertNoTabularFiles } from "./tabular-authorize";
-import { assertNoUntranscribedAudio } from "./audio-authorize";
-import { FileRefSchema, parseFileRef } from "./file-ref";
+import { assertNoUntranscribedAudio } from "../audio/audio-authorize";
+import { FileRefSchema, parseFileRef } from "../session-files/file-ref";
 import { TOOL_KIND_METADATA } from "../tool-metadata";
 
 export const FILE_WORKBENCH_QA_KIND = "file_workbench_qa" as const;

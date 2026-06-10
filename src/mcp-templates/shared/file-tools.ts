@@ -158,7 +158,7 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
         break;
       case "transcribe":
         defs.push({
-          kind: "file_workbench_transcribe",
+          kind: "audio_transcribe",
           name: names.transcribe ?? "transcribe",
           skipSessionCheck,
           descriptionOverride,
@@ -166,7 +166,7 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
         break;
       case "transcriptionStatus":
         defs.push({
-          kind: "file_workbench_transcription_status",
+          kind: "audio_transcription_status",
           name: names.transcriptionStatus ?? "transcription_status",
           skipSessionCheck,
           descriptionOverride,
@@ -174,7 +174,7 @@ export function fileToolDefs(opts: FileToolDefsOpts): TemplateToolDef[] {
         break;
       case "audioMetadata":
         defs.push({
-          kind: "file_workbench_audio_metadata",
+          kind: "audio_metadata",
           name: names.audioMetadata ?? "audio_metadata",
           skipSessionCheck,
           descriptionOverride,

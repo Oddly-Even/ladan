@@ -22,7 +22,7 @@ import type { DeepRetrieveGraphDeps } from "@/lib/llm/graphs/deep-retrieve";
 import type { OverviewGraphDeps } from "@/lib/llm/graphs/overview";
 import type { DeepResearchGraphDeps } from "@/lib/llm/graphs/deep-research";
 import type { RerankDeps } from "./rerank-service";
-import type { IngestUrlDeps } from "./tools/file-workbench/ingest-url";
+import type { IngestUrlDeps } from "./tools/session-files/ingest-url";
 import type { IngestDocumentsDeps } from "./tools/ingest-documents";
 import type { ToolContext } from "./templates/types";
 import type { McpCallerAccess } from "./mcp-servers";

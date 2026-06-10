@@ -255,7 +255,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
-  file_workbench_transcribe: {
+  audio_transcribe: {
     defaultTitle: "Transcribe audio",
     defaultDescription:
       'Transcribe an uploaded audio file. Only call this to START a transcription (when the user asks for the transcript or about the content — uploading alone is NOT a reason; billed per minute) or to FETCH the finished transcript; progress checks belong to transcription_status. Pass the composite file_id, or omit it for the most recent audio file in this session. The first call starts the transcription (the response includes the estimated cost); once transcription_status reports ready, call again for the transcript with inline [mm:ss] markers plus structured per-segment timings, language, and duration. Set format to "srt" or "vtt" for SubRip/WebVTT subtitles instead.',
@@ -280,7 +280,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
-  file_workbench_transcription_status: {
+  audio_transcription_status: {
     defaultTitle: "Transcription status",
     defaultDescription:
       'Check the transcription status of an uploaded audio file — free, never starts or re-runs anything. ALWAYS use this tool (never transcribe) when the user asks about progress — "are you done?", "is it ready?", "how is it going?". Returns not_started (with the estimated cost of transcribing), transcribing, ready, or failed (with the error). Call transcribe only to start a transcription or to fetch the finished transcript. Pass the composite file_id, or omit it for the most recent audio file in this session.',
@@ -299,7 +299,7 @@ export const TOOL_KIND_METADATA: Record<string, ToolKindMeta> = {
       },
     ],
   },
-  file_workbench_audio_metadata: {
+  audio_metadata: {
     defaultTitle: "Audio metadata",
     defaultDescription:
       "Return technical metadata for an uploaded audio file — duration, container, codec, bitrate, sample rate, channel count, plus file name/size/status, any embedded tags (title/artist/…), and the estimated cost of transcribing it. Pass the composite file_id, or omit it for the most recent audio file in this session. Probed from the file at ingest; free — no transcription is performed.",

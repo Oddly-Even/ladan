@@ -23,22 +23,58 @@ export function isFileIntakeToolKind(kind: string): boolean {
 }
 
 /**
- * Tool kinds whose handlers consume `ctx.sessionId`. The playground surfaces a
- * shared Mcp-Session-Id bar when any tool on the server is in this set, so all
- * dialogs run under the same session by default.
+ * The session-file tool cluster, in three first-class groups. Neither bundle
+ * "owns" the plumbing — `file_workbench` and `audio` both depend on it.
  */
-export const SESSION_SCOPED_TOOL_KINDS: ReadonlySet<string> = new Set([
+
+/**
+ * Session-file plumbing BOTH `file_workbench` and `audio` carry: either bundle
+ * needs a way to get files into the session and manage them, so these kinds
+ * are members of both (ANY-OF at gate time). The tool materializes once per
+ * server — a grant holding both bundles sees one ingest tool, not two.
+ * Implementations: `src/lib/mcp/tools/session-files/`.
+ */
+export const SHARED_FILE_PLUMBING_KINDS: ReadonlySet<string> = new Set([
   "ingest_url",
   "list_files",
   "delete_file",
+]);
+
+/**
+ * The audio tools' own standalone bundle: transcribe starts a per-minute
+ * billed provider call, so granting `file_workbench` must not silently grant
+ * metered speech-to-text. Implementations: `src/lib/mcp/tools/audio/`.
+ */
+export const AUDIO_TOOL_KINDS: ReadonlySet<string> = new Set([
+  "audio_transcribe",
+  "audio_transcription_status",
+  "audio_metadata",
+]);
+
+/**
+ * The file-workbench analysis tools. qa / summarize are ALSO usable by an
+ * audio-only grant (Q&A / summary over the transcript — see
+ * `capabilitiesForToolKind`); the tabular trio stays `file_workbench`-only.
+ * Implementations: `src/lib/mcp/tools/file-workbench/`.
+ */
+export const FILE_WORKBENCH_TOOL_KINDS: ReadonlySet<string> = new Set([
   "file_workbench_qa",
   "file_workbench_summarize",
-  "file_workbench_transcribe",
-  "file_workbench_transcription_status",
-  "file_workbench_audio_metadata",
   "file_workbench_inspect_table",
   "file_workbench_query_table",
   "file_workbench_assert_table",
+]);
+
+/**
+ * Tool kinds whose handlers consume `ctx.sessionId` — the union of the three
+ * groups above. The playground surfaces a shared Mcp-Session-Id bar when any
+ * tool on the server is in this set, so all dialogs run under the same
+ * session by default.
+ */
+export const SESSION_SCOPED_TOOL_KINDS: ReadonlySet<string> = new Set([
+  ...SHARED_FILE_PLUMBING_KINDS,
+  ...AUDIO_TOOL_KINDS,
+  ...FILE_WORKBENCH_TOOL_KINDS,
 ]);
 
 export function isSessionScopedToolKind(kind: string): boolean {
@@ -114,7 +150,7 @@ export function isCapability(value: string): value is Capability {
   return CAPABILITY_SET.has(value);
 }
 
-/** Non-file-workbench kind → bundle. The file cluster is `SESSION_SCOPED_TOOL_KINDS`. */
+/** Kind → bundle for everything outside the session-file cluster (the three groups above). */
 const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
   search_knowledge: "knowledge",
   browse_documents: "knowledge",
@@ -138,39 +174,29 @@ const CAPABILITY_BY_TOOL_KIND: Readonly<Record<string, Capability>> = {
 };
 
 /**
- * The audio pair splits out of `file_workbench` into its own standalone
- * bundle: transcribe starts a per-minute billed provider call, so granting
- * "files" must not silently grant metered speech-to-text.
+ * qa / summarize work over whatever is in the session — documents or a
+ * transcript — so BOTH bundles carry them: an audio-only grant can interrogate
+ * its transcripts without also being granted the full workbench (tabular
+ * tools stay `file_workbench`-only).
  */
-const AUDIO_TOOL_KINDS: ReadonlySet<string> = new Set([
-  "file_workbench_transcribe",
-  "file_workbench_transcription_status",
-  "file_workbench_audio_metadata",
-]);
-
-/**
- * Session-file plumbing BOTH `file_workbench` and `audio` carry: either bundle
- * needs a way to get files into the session and manage them, so these kinds
- * are members of both (ANY-OF at gate time). The tool materializes once per
- * server — a grant holding both bundles sees one ingest tool, not two.
- */
-const SHARED_FILE_PLUMBING_KINDS: ReadonlySet<string> = new Set([
-  "ingest_url",
-  "list_files",
-  "delete_file",
+const TRANSCRIPT_ANALYSIS_KINDS: ReadonlySet<string> = new Set([
+  "file_workbench_qa",
+  "file_workbench_summarize",
 ]);
 
 /**
  * Every capability bundle a tool kind belongs to (a kind can sit in more than
- * one — the session-file plumbing above). Empty array ⇒ always-on /
+ * one — the session-file plumbing and qa/summarize). Empty array ⇒ always-on /
  * not-capability-gated (grounding, ask_user), exempt from capability-scope
  * filtering. The FIRST entry is the kind's primary bundle, used for display
- * grouping.
+ * grouping — keep `file_workbench` first on the dual-membership kinds so they
+ * group under the workbench, not audio.
  */
 export function capabilitiesForToolKind(kind: string): readonly Capability[] {
   if (SHARED_FILE_PLUMBING_KINDS.has(kind)) return ["file_workbench", "audio"];
+  if (TRANSCRIPT_ANALYSIS_KINDS.has(kind)) return ["file_workbench", "audio"];
   if (AUDIO_TOOL_KINDS.has(kind)) return ["audio"];
-  if (SESSION_SCOPED_TOOL_KINDS.has(kind)) return ["file_workbench"];
+  if (FILE_WORKBENCH_TOOL_KINDS.has(kind)) return ["file_workbench"];
   const single = CAPABILITY_BY_TOOL_KIND[kind];
   return single ? [single] : [];
 }

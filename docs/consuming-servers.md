@@ -111,4 +111,4 @@ Some behaviors can't live in the system prompt because they are host-code, not m
 - **Optionally handle `notifications/progress`.** Long-running tools like `deep_retrieve` emit best-effort progress notifications keyed by `progressToken`. Display them if you can, but never depend on them for correctness, since some transports drop them.
 - **Authenticate per the endpoint's auth mode.** An `api_key`-mode endpoint takes any Access grant bearer whose surfaces include `mcp`. An `oauth` endpoint takes a verified JWT. Operator sessions are never valid for `/mcp/{slug}`. See [Access model](./access-model.md) and [Integrations](./integrations.md).
 
-Source: `src/app/api/mcp-playground/chat/route.ts` (the reference host prompt), `src/lib/mcp/tools/ask-user.ts`, `src/lib/mcp/tools/file-workbench/`, `src/lib/mcp/discovery.ts`.
+Source: `src/app/api/mcp-playground/chat/route.ts` (the reference host prompt), `src/lib/mcp/tools/ask-user.ts`, `src/lib/mcp/tools/session-files/` + `src/lib/mcp/tools/file-workbench/` + `src/lib/mcp/tools/audio/`, `src/lib/mcp/discovery.ts`.
