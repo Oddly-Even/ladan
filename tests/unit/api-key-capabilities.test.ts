@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  anyToolKindAllowedByCapabilities,
   CAPABILITIES,
   capabilityForToolKind,
   pruneUnsatisfiedCapabilities,
@@ -142,6 +143,22 @@ describe("toolKindAllowedByCapabilities", () => {
       "file_workbench",
     ]);
     expect(pruneUnsatisfiedCapabilities([])).toEqual([]);
+  });
+
+  it("anyToolKindAllowedByCapabilities says whether a grant reaches a tool surface", () => {
+    const managementSurface = ["management_op"];
+    // Neither a null ceiling nor a scoped one without `management` reaches the
+    // control plane — the endpoint page must not list such grants there.
+    expect(anyToolKindAllowedByCapabilities(managementSurface, null)).toBe(false);
+    expect(anyToolKindAllowedByCapabilities(managementSurface, ["knowledge", "feeds"])).toBe(false);
+    expect(anyToolKindAllowedByCapabilities(managementSurface, ["management"])).toBe(true);
+
+    const knowledgeSurface = ["search_knowledge", "search_feeds"];
+    expect(anyToolKindAllowedByCapabilities(knowledgeSurface, null)).toBe(true);
+    expect(anyToolKindAllowedByCapabilities(knowledgeSurface, ["feeds"])).toBe(true);
+    expect(anyToolKindAllowedByCapabilities(knowledgeSurface, ["eservices"])).toBe(false);
+
+    expect(anyToolKindAllowedByCapabilities([], null)).toBe(false);
   });
 
   it("CAPABILITIES is the closed enum the schemas validate against", () => {

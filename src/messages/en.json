@@ -1283,7 +1283,7 @@
     },
     "keysWithAccess": {
       "title": "Grants using this endpoint",
-      "subtitle": "Every active grant with the MCP surface can call this endpoint. What each one sees here is narrowed by its own collection and capability scope.",
+      "subtitle": "Active grants with the MCP surface whose capability scope reaches at least one tool on this endpoint. What each one sees here is narrowed by its own collection and capability scope.",
       "emptyTitle": "No grants reach this endpoint yet",
       "emptyDescription": "Create a grant on the Access page; pick this endpoint in its scope (or use a global grant).",
       "manageLink": "Manage in Access →",

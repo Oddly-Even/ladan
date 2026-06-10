@@ -25,6 +25,7 @@ import { KeysWithAccessPanel, type GrantOnEndpointRow } from "./_components/keys
 import { AuthModeBadge } from "../auth-mode-badge";
 import { ManagementBadge } from "../management-badge";
 import { TOOL_KIND_METADATA } from "@/lib/mcp/tools/tool-metadata";
+import { anyToolKindAllowedByCapabilities } from "@/lib/mcp/tools/capabilities";
 import { defaultToolTitle } from "@/lib/mcp/i18n/tool-titles";
 import { descriptionOverrideFor } from "@/lib/mcp/tool-overrides";
 import type { AppLocale } from "@/i18n/routing";
@@ -85,18 +86,6 @@ export default async function McpServerDetailPage({
     server.authMode === "api_key" ? listApiKeys() : Promise.resolve([]),
     listResourceTagsById("mcp_server", server.id),
   ]);
-  // Every active mcp-surface grant authorizes on this endpoint; its own
-  // collection/capability ceiling decides what it sees here.
-  const keysWithAccess: GrantOnEndpointRow[] = allKeys
-    .filter((k) => k.revokedAt === null && k.surfaces.includes("mcp"))
-    .map((k) => ({
-      id: k.id,
-      name: k.name,
-      tokenPreview: k.tokenPreview,
-      revoked: k.revokedAt !== null,
-      ceilinged: k.collectionIds.length > 0 || k.capabilities !== null,
-    }));
-
   const baseUrl = loadConfig().PUBLIC_BASE_URL.replace(/\/+$/, "");
   const endpoint = `${baseUrl}/mcp/${server.slug}`;
   const template = server.templateId ? getMcpTemplate(server.templateId) : null;
@@ -140,6 +129,26 @@ export default async function McpServerDetailPage({
       : [];
 
   const toolCards = tools.map((tool) => <ToolSpecDisclosure key={tool.name} tool={tool} />);
+
+  // Every active mcp-surface grant authenticates on this endpoint, but only
+  // grants whose capability ceiling reaches at least one tool here can do
+  // anything — list those. Keeps unscoped keys off the management endpoint,
+  // whose surface is entirely explicit-only.
+  const toolKinds = tools.map((tool) => tool.kind);
+  const keysWithAccess: GrantOnEndpointRow[] = allKeys
+    .filter(
+      (k) =>
+        k.revokedAt === null &&
+        k.surfaces.includes("mcp") &&
+        anyToolKindAllowedByCapabilities(toolKinds, k.capabilities),
+    )
+    .map((k) => ({
+      id: k.id,
+      name: k.name,
+      tokenPreview: k.tokenPreview,
+      revoked: k.revokedAt !== null,
+      ceilinged: k.collectionIds.length > 0 || k.capabilities !== null,
+    }));
 
   // The editable surface on this read-only page: a template-backed server's
   // tool + model configuration (toggles, synthesis / judge / rerank /

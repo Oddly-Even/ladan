@@ -1283,7 +1283,7 @@
     },
     "keysWithAccess": {
       "title": "Åtkomster som använder den här endpointen",
-      "subtitle": "Alla aktiva åtkomstbevis med MCP-ytan kan anropa den här endpointen. Vad varje bevis ser här begränsas av dess egen samlings- och funktionsomfattning.",
+      "subtitle": "Aktiva åtkomstbevis med MCP-ytan vars funktionsomfattning når minst ett verktyg på den här endpointen. Vad varje bevis ser här begränsas av dess egen samlings- och funktionsomfattning.",
       "emptyTitle": "Ingen åtkomst når den här endpointen än",
       "emptyDescription": "Skapa en åtkomst under Åtkomst; välj den här endpointen i dess behörighet (eller använd en global åtkomst).",
       "manageLink": "Hantera under Åtkomst →",

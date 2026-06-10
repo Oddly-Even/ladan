@@ -16,8 +16,9 @@ type AuthMode = "api_key" | "oauth" | "none";
 
 /**
  * A grant row for the endpoint panel. With no server axis, every active grant
- * carrying the `mcp` surface authorizes here — `ceilinged` says whether its
- * own collection/capability scope narrows what it sees.
+ * carrying the `mcp` surface authenticates here — the page lists the ones whose
+ * capability ceiling reaches at least one tool on this endpoint. `ceilinged`
+ * says whether the grant's own collection/capability scope narrows what it sees.
  */
 export type GrantOnEndpointRow = {
   id: string;

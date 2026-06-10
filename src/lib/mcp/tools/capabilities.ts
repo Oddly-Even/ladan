@@ -223,3 +223,18 @@ export function toolKindAllowedByCapabilities(
   const requiresAnyOf = CAPABILITY_REQUIRES[cap];
   return !requiresAnyOf || requiresAnyOf.some((r) => allowed.includes(r));
 }
+
+/**
+ * Whether a key whose capability ceiling is `allowed` reaches ANY tool of the
+ * given kinds — i.e. whether the grant is usable at all on an endpoint with
+ * this tool surface. The endpoint detail page lists only grants that pass this:
+ * a key without `management` authenticates on the management endpoint but its
+ * tool list clamps to zero, so showing it as "using this endpoint" would be
+ * misleading.
+ */
+export function anyToolKindAllowedByCapabilities(
+  kinds: readonly string[],
+  allowed: readonly Capability[] | null,
+): boolean {
+  return kinds.some((kind) => toolKindAllowedByCapabilities(kind, allowed));
+}
