@@ -104,7 +104,21 @@ jobs:
       # cache misses and `bun install` re-runs — restoring the previous
       # package cache turns that from a full re-download into a delta fetch.
       # Exact-key hits skip extraction (the cache is already saved).
+      # Probe first (lookup-only downloads nothing): an exact hit on the
+      # lockfile-keyed cache means a previous run already built this lockfile,
+      # so the registry layer cache restores the `bun install` layers and the
+      # download cache is never read — skip the ~3 min restore+inject. On a
+      # lockfile change the probe misses and the dance runs as before.
+      - name: Probe bun install cache
+        id: bun-cache-probe
+        uses: actions/cache/restore@v4
+        with:
+          path: .bun-cache
+          key: bun-install-cache-${{ hashFiles('bun.lock') }}
+          lookup-only: true
+
       - name: Restore bun install cache
+        if: steps.bun-cache-probe.outputs.cache-hit != 'true'
         id: bun-cache
         uses: actions/cache@v4
         with:
@@ -114,6 +128,7 @@ jobs:
             bun-install-cache-
 
       - name: Inject bun cache into Buildx
+        if: steps.bun-cache-probe.outputs.cache-hit != 'true'
         uses: reproducible-containers/buildkit-cache-dance@v3
         with:
           builder: ${{ steps.buildx.outputs.name }}
