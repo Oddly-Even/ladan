@@ -224,7 +224,9 @@ export async function listCollectionsWithStats(): Promise<CollectionWithStats[]>
       dim: embeddingModel.dim,
       sourceCount: sql<number>`COUNT(DISTINCT ${collectionSource.crawlSourceId})::int`,
       fileCount: sql<number>`COUNT(DISTINCT ${uploadedFile.id})::int`,
-      lastCrawlStartedAt: sql<Date | null>`MAX(${crawlRun.startedAt})`,
+      // .mapWith applies the column's driver-value mapping — without it the raw
+      // aggregate comes back as a string at runtime despite the Date type.
+      lastCrawlStartedAt: sql<Date | null>`MAX(${crawlRun.startedAt})`.mapWith(crawlRun.startedAt),
     })
     .from(collection)
     .leftJoin(embeddingModel, eq(embeddingModel.id, collection.embeddingModelId))
